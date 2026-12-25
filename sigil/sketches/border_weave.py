@@ -5,7 +5,7 @@ so every corner is two sharp turns with the cut between them. The rule
 runs all the way round, or stands at the corners alone, or everywhere but
 there, or thickens at the turns with a second rule further in. The last
 plate is a circle, which turns nowhere, so the rule that stands at the
-corners alone draws nothing. One corner is seen twelve times as large with
+corners alone draws nothing. One corner is seen many times as large with
 its measures, the five are laid out straight under one another, and the
 corner rule is given other reaches and other outlines. Nothing moves.
 
@@ -13,6 +13,7 @@ EDIT THESE FIRST
   WIDTH, INSET — the rule's weight and how far inside the outline it runs.
   ARM — how far either side of a turn a bracket reaches, or a gap.
   REACHES, OUTLINES — what else the corner rule is shown with.
+  SCALE — how many times as large the one corner is seen.
 """
 
 from itertools import accumulate, pairwise
@@ -23,7 +24,8 @@ from sigil.elements import Stroke, Tree, box, text
 from sigil.paths import offset
 
 WIDTH, INSET, ARM = 1.8, 7, 18
-PLAQUE, CHAMFER = 148, 14
+PLAQUE, CHAMFER, SCALE = 148, 14, 13
+FIELD = 180  # how high the field of a plaque is
 LEAST = 30  # degrees: an outline that turns by no more than this has no corner there
 INK, RED, HAIR, PAPER, ASH = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.rule, kit.DARK.figure, kit.DARK.ash
 
@@ -41,8 +43,8 @@ CIRCLE = Path.circle(PLAQUE / 2, PLAQUE / 2, PLAQUE / 2)
 
 
 def plaque(*rules, outline: Path = CHAMFERED, **style):
-    return box(rules, width=PLAQUE, height=PLAQUE, flex_shrink=0, background=INK, border_shape=lambda *size: outline,
-               **{"position": "relative", **style})
+    return box(rules, width=PLAQUE, height=PLAQUE, flex_shrink=0, border_shape=lambda *size: outline,
+               **{"position": "relative", "background": INK, **style})
 
 
 def rule(inset: float = INSET, outline: Path = CHAMFERED, **stroke):
@@ -52,13 +54,17 @@ def rule(inset: float = INSET, outline: Path = CHAMFERED, **stroke):
 
 
 def turns(outline: Path) -> tuple[dict[float, float], float]:
-    """How many degrees the rule in an outline turns at each of its points, by how far along the point is, and how long it is."""
-    points = offset(outline, -INSET).points()
+    """How many degrees the rule in an outline turns at each of its points, by how far along the point is, and how long it is.
+
+    The points are those of the straight sides, so that how far along one is holds where the outline has no curve.
+    """
+    line = offset(outline, -INSET)
+    points = line.points()
     sides = [*pairwise([*points, points[0]])]
     headings = [atan2(y - from_y, x - from_x) for (from_x, from_y), (x, y) in sides]
-    *starts, around = accumulate((dist(*side) for side in sides), initial=0.0)
+    *starts, _ = accumulate((dist(*side) for side in sides), initial=0.0)
     return {start: abs(degrees(remainder(headings[place] - headings[place - 1], tau)))
-            for place, start in enumerate(starts)}, around
+            for place, start in enumerate(starts)}, line.length()
 
 
 def stretches(outline: Path, reach: float) -> list[tuple[float, bool]]:
@@ -78,6 +84,8 @@ TURNS, AROUND = turns(CHAMFERED)
 FIRST, SECOND, THIRD, *_ = TURNS
 #: The cut between the two turns of a corner, and the straight side between two corners.
 CUT, SIDE = SECOND - FIRST, THIRD - SECOND
+#: What one bracket comes to, over the cut and so far on along either side, and what two of them leave of a side.
+BRACKET, OPEN = CUT + 2 * ARM, SIDE - 2 * ARM
 
 
 def share(reach: float) -> float:
@@ -85,20 +93,21 @@ def share(reach: float) -> float:
 
 
 WAYS = [
-    ("All the way round", "It turns with every chamfer.", (), lambda: rule()),
-    ("At the corners", "So far either side of each turn, no further.", "stroke_corners", lambda: rule(stroke_corners=ARM)),
-    ("Between them", "Dashes that leave out those same stretches.", "stroke_dasharray",
-     lambda: rule(stroke_dasharray=(SIDE - 2 * ARM, CUT + 2 * ARM), stroke_dashoffset=SIDE - ARM)),
-    ("Two rules", "Heavy at the turns, and a second one further in.", "Stroke",
+    ("All the way round", "It turns with every chamfer.", CHAMFERED, (), lambda: rule()),
+    ("At the corners", "So far either side of each turn, no further.", CHAMFERED, "stroke_corners",
+     lambda: rule(stroke_corners=ARM)),
+    ("Between them", "Dashes that leave out those same stretches.", CHAMFERED, "stroke_dasharray",
+     lambda: rule(stroke_dasharray=(OPEN, BRACKET), stroke_dashoffset=OPEN + ARM)),
+    ("Two rules", "Heavy at the turns, and a second one further in.", CHAMFERED, "Stroke",
      lambda: [rule(stroke=[Stroke(RED, WIDTH * 3, corners=ARM), Stroke(RED, WIDTH)]), rule(14, stroke=PAPER, stroke_width=0.9)]),
-    ("Round a circle", "The same setting as 2. A circle turns nowhere.", "CIRCLE",
+    ("Round a circle", "The same setting as 2. A circle turns nowhere.", CIRCLE, "CIRCLE",
      lambda: rule(outline=CIRCLE, stroke_corners=ARM)),
 ]
 REACHES = [
     (3, "Each turn has a piece of its own: eight."),
     (8, "Two of them meet over each cut: four brackets."),
-    (ARM, "The reach of the plaques above."),
-    (40, "Little is left of each side."),
+    (28, "About half of each side is left."),
+    (40, "Less than a third of each side is left."),
     (58, "More than half a side: all the way round."),
 ]
 OUTLINES = [
@@ -110,12 +119,13 @@ OUTLINES = [
 ]
 
 
-def specimen(index: int, label: str, caption: str, marked, call):
+def specimen(index: int, label: str, caption: str, outline: Path, marked, call):
+    written = kit.source(call).replace(", stroke_dashoffset", ",\nstroke_dashoffset").replace("), rule(", "),\nrule(")
     return kit.figure(
-        kit.well(plaque(call(), outline=CIRCLE if marked == "CIRCLE" else CHAMFERED), height=196),
-        text(caption, classes="caption"),
-        kit.listing(kit.source(call), marked=marked, white_space="pre-wrap", font_size=11, line_height=1.3),
-        index=f"{index}", label=label)
+        kit.well(plaque(call(), outline=outline), height=FIELD),
+        # Four lines high whatever it holds, so that what is said of the five stands at one height.
+        kit.listing(written, marked=marked, white_space="pre-wrap", font_size=11, line_height="14px", min_height=56),
+        index=f"{index}", label=label, caption=caption)
 
 
 def turning(outline: Path) -> str:
@@ -125,42 +135,49 @@ def turning(outline: Path) -> str:
     return f"{max(turns(outline)[0].values()):.3g}°"
 
 
-def variation(number: str, caption: str, reach: float = ARM, outline: Path = CHAMFERED, label: str | None = None,
-              marked: bool = False):
-    return kit.figure(kit.well(plaque(rule(outline=outline, stroke_corners=reach), outline=outline), height=180),
-                      kit.numeral(number, minor=True, color=RED if marked else INK), label=label, caption=caption)
+def variation(number: str, caption: str, reach: float = ARM, outline: Path = CHAMFERED, label: str | None = None):
+    """The corner rule at a reach in an outline, on a plaque that is only drawn round, over the number that differs."""
+    drawn = plaque(rule(outline=outline, stroke_corners=reach), outline=outline, background=None, stroke=INK)
+    return kit.figure(kit.well(drawn, height=FIELD), kit.numeral(number, minor=True), label=label, caption=caption)
 
 
 def close():
-    """The corner at the top left, twelve times as large, with its measures in units, and the plaque it is cut from."""
-    scale, left, top, width, height = 12, 134, 92, 900, 592
+    """The corner at the top left, many times as large, with its measures in units, and the plaque it is cut from."""
+    left, top, width, height = 134, 66, 900, 540
 
-    def place(x: float, y: float) -> dict:
-        return {"position": "absolute", "left": left + scale * x, "top": top + scale * y}
+    def at(x: float, y: float) -> tuple[float, float]:
+        return left + SCALE * x, top + SCALE * y
 
-    begins, ends = INSET + CUT / sqrt(2), INSET + CUT / sqrt(2) + ARM
-    small_left, small_top = width - PLAQUE - 28, height - PLAQUE - 48
-    light, below, before = {"color": PAPER}, {"flex_direction": "column-reverse"}, {"flex_direction": "row-reverse"}
+    def measure(words: str, start: tuple[float, float], end: tuple[float, float], **said):
+        return kit.dimension(words, start=at(*start), end=at(*end), **{"color": PAPER, **said})
+
+    first, last, inside = INSET + CUT / sqrt(2), INSET + CUT / sqrt(2) + ARM, 1.7 / sqrt(2)
+    before, below = {"flex_direction": "row-reverse"}, {"flex_direction": "column-reverse"}
+    small_left, small_top = 426, 288
+
+    def note(words: str, x: float, y: float):
+        across, down = at(x, y)
+        return text(words, color=PAPER, position="absolute", left=across, top=down, font_size=11)
+
     return kit.well(
-        box(plaque(rule(stroke=ASH, stroke_width=1 / scale), rule(stroke_corners=ARM)), position="absolute", left=left, top=top,
-            scale=scale, transform_origin="0 0"),
-        kit.dimension(f"chamfer {CHAMFER}", **place(0, -3.2), width=scale * CHAMFER),
-        kit.dimension(CHAMFER, orientation="vertical", **before, position="absolute", right=width - left + 14, top=top,
-                      height=scale * CHAMFER),
-        kit.dimension(f"reach {ARM}", **light, **place(begins, INSET - 3.6), width=scale * ARM),
-        kit.dimension(ARM, orientation="vertical", **light, **before, position="absolute",
-                      right=width - left - scale * (INSET - 1.6), top=top + scale * begins, height=scale * ARM),
-        kit.dimension(f"cut {CUT:.1f}", **light, **below, **place(6.6, 13), width=scale * CUT, rotate="-45deg"),
-        kit.dimension(f"weight {WIDTH}", orientation="vertical", **light, **place(ends + 0.7, INSET - WIDTH / 2), background=INK,
-                      padding_right=6, height=scale * WIDTH),
-        kit.dimension(f"inset {INSET}", **light, **below, **place(0, ends + 1), width=scale * INSET),
-        box(**place(INSET, INSET), width=scale * (begins - INSET), border_top=(1, "dashed", ASH)),
-        text(f"{TURNS[FIRST]:.0f}°", **light, **place(INSET + 3.2, INSET + 0.4), font_size=11),
+        box(plaque(rule(stroke=ASH, stroke_width=1 / SCALE), rule(stroke_corners=ARM)), position="absolute", left=left, top=top,
+            scale=SCALE, transform_origin="0 0"),
+        measure(f"chamfer {CHAMFER}", (0, -1.6), (CHAMFER, -1.6), color=INK),
+        measure(f"chamfer {CHAMFER}", (-1.6, 0), (-1.6, CHAMFER), color=INK, **before),
+        measure(f"reach {ARM}", (first, INSET - 1.8), (last, INSET - 1.8)),
+        measure(f"reach {ARM}", (INSET - 1.8, first), (INSET - 1.8, last), **before),
+        measure(f"cut {CUT:.1f}", (INSET + inside, first + inside), (first + inside, INSET + inside), **below),
+        measure(None, (last + 1.2, INSET - WIDTH / 2), (last + 1.2, INSET + WIDTH / 2)),
+        note(f"weight {WIDTH}", last + 2.1, INSET + 0.4),
+        measure(f"inset {INSET}", (last + 11, 0), (last + 11, INSET)),
+        box(position="absolute", left=at(INSET, INSET)[0], top=at(INSET, INSET)[1], width=SCALE * (first - INSET),
+            border_top=(1, "dashed", ASH)),
+        note(f"{TURNS[FIRST]:.0f}°", INSET + 3.2, INSET + 0.4),
         plaque(rule(stroke_corners=ARM), position="absolute", left=small_left, top=small_top, stroke=ASH),
-        box(position="absolute", left=small_left - left / scale, top=small_top - top / scale, width=width / scale,
-            height=height / scale, border=(1, "solid", PAPER)),
-        text("As large as it is. In the frame, what is seen here.", position="absolute", left=small_left, top=height - 40,
-             width=PLAQUE + 10, font_size=11, color=ASH),
+        box(position="absolute", left=small_left - left / SCALE, top=small_top - top / SCALE, width=width / SCALE,
+            height=height / SCALE, border=(1, "solid", PAPER)),
+        text("The plaque as large as it is. In the frame, what is seen here.", position="absolute",
+             left=small_left + PLAQUE + 20, bottom=height - small_top - PLAQUE, width=150, font_size=11, color=ASH),
         position="relative", height=height)
 
 
@@ -195,16 +212,16 @@ def unrolled():
 def sheet():
     return kit.stage(
         kit.columns(
-            kit.section("One corner, twelve times as large", close(),
+            kit.section(f"One corner, {SCALE} times as large", close(),
                         note="The rule is parallel to the edge, and turns twice at each cut.",
-                        code="box(plaque(rule(stroke_corners=ARM)), scale=12)"),
+                        code="box(plaque(rule(stroke_corners=ARM)), scale=SCALE)"),
             kit.section(
                 "How far it reaches",
                 kit.numeral(ARM, "units", caption="along the rule, either side of each turn"),
                 kit.numeral(f"{ARM} + {CUT:.0f} + {ARM} = {CUT + 2 * ARM:.0f}", minor=True,
                             caption="one bracket: to the cut, over it, and on"),
                 kit.figure(kit.chart(share, x=(0, 70), y=(0, 1), at=ARM, marked=True, y_ticks=(0, share(ARM), 1), y_tick_format=".0%",
-                                     x_ticks={reach: f"{reach:.3g}" for reach in (0, CUT / 2, ARM, SIDE / 2, 70)}, height=176),
+                                     x_ticks={reach: f"{reach:.3g}" for reach in (0, CUT / 2, ARM, SIDE / 2, 70)}, height=126),
                            label="How much of the way round is drawn, by the reach"),
                 kit.table([(f"{reach:.1f}", met, f"{share(reach):.0%}") for reach, met in (
                     (CUT / 2, "the two stretches at a cut meet"), (ARM, "a bracket, as in the plaques below"),
@@ -214,18 +231,19 @@ def sheet():
             spans=(8, 4)),
         kit.section("Five ways", kit.comparison(specimen(index, *way) for index, way in enumerate(WAYS, 1)),
                     note="The rule follows the outline of its plaque. No corner is a piece set in place by hand.",
-                    code=f"WIDTH, INSET, ARM = {WIDTH}, {INSET}, {ARM}"),
+                    code=f"WIDTH, INSET, ARM, BRACKET, OPEN = {WIDTH}, {INSET}, {ARM}, {BRACKET:.0f}, {OPEN:.1f}"),
         kit.section("The same, laid out straight", unrolled(),
                     note="From the cut at the top left, clockwise. In grey, what is left out. Lengths in units."),
         kit.section("Other reaches", kit.comparison(
-            variation(f"{reach}", caption, reach, marked=reach == ARM) for reach, caption in REACHES),
-            note="A stretch that meets the next is one with it.", code="stroke_corners=reach"),
+            variation(f"{reach}", caption, reach) for reach, caption in REACHES),
+            note=f"Beside the {ARM} of the plaques above. A stretch that meets the next is one with it.", code="stroke_corners=reach"),
         kit.section("Other outlines", kit.comparison(
             variation(turning(outline), caption, outline=outline, label=label) for label, caption, outline in OUTLINES),
-            kit.timeline([(turned / 90, name) for turned, name in (
-                (0, "a circle, 0°"), (22.5, "22.5°"), (LEAST, f"up to {LEAST}°, none"), (36, "36°"), (45, "the plaque, 45°"),
-                (60, "60°"), (90, "90°"))],
-                         at=LEAST / 90, margin_top=10),
+            box(box(position="absolute", left=f"{100 * LEAST / 90:.3f}%", right=0, top=-6, height=6, background=kit.PALETTE.rose),
+                kit.timeline([(turned / 90, name) for turned, name in (
+                    (0, "a circle, 0°"), (22.5, "22.5°"), (LEAST, f"over {LEAST}°, a corner"), (36, "36°"),
+                    (45, "the plaque, 45°"), (60, "60°"), (90, "90°"))], at=LEAST / 90),
+                position="relative", margin_top=12),
             note=f"A corner is a turn of more than {LEAST}° at a point, however many points there are.", code="border_shape=outline"),
         title="An edge, dressed five ways",
         subtitle="One rule inside one plaque. What differs is where along the outline it is drawn. A circle has no corner to draw it at.",
@@ -233,7 +251,7 @@ def sheet():
     )
 
 
-@sketch(size=(1440, 2162))
+@sketch(size=(1440, 2102))
 class BorderWeave:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
