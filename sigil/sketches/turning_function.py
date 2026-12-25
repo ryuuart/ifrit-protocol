@@ -2,8 +2,8 @@
 
 `cube` runs once for each. What it calls answers the body itself, which is
 there from then on, and in every frame `turn` adds to how far it is turned.
-The second is brought up to full size and back by a value that follows the
-time, and nothing in a frame assigns to that.
+The second is as large as a value that follows the time, and nothing in a
+frame assigns to that.
 
 EDIT THESE FIRST
   RED — the colour of the cube on the right, and of the line that says how large it is.
