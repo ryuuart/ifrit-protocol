@@ -8,8 +8,9 @@ import sys
 import pytest
 
 from sigil import Graphics, render_cpu, scales, shapes
-from sigil.elements import Tree, box, rule
+from sigil.elements import Tree, box, rule, var
 from sigil.plot import area, axis, bars, dots, label, line, paint, plot, rules
+from sigil.signals import computed, signal
 
 
 def test_the_package_and_its_kit_do_without_the_plot_until_it_is_asked_for():
@@ -339,3 +340,55 @@ def test_an_axis_stood_over_the_data_knocks_its_numbers_out_of_the_lines_they_na
     assert any(red()[math.ceil(left):math.floor(left + wide)])
     # The room round the words is room the axis takes beside the field.
     assert fields(axis("y", padding=(0, 6)), y=(0, 1)).left == pytest.approx(fields(axis("y"), y=(0, 1)).left + 12)
+
+
+def test_an_axis_that_is_flush_keeps_its_words_inside_its_ends_and_asks_no_room_past_them():
+    def places(**stated):
+        placed = []
+
+        class Pen(Graphics):
+            def text(self, content, left, top, **options):
+                placed.append((left, left + content.width))
+
+        paint(Pen(200, 100), axis("x", ticks=[0, 500, 1000], **stated), x=(0, 1000))
+        return placed
+
+    over, inside = places(), places(flush=True)
+    assert fields(axis("x"), x=(0, 1000)).left > 0 == fields(axis("x", flush=True), x=(0, 1000)).left
+    assert inside[0][0] == pytest.approx(0, abs=1) and inside[-1][1] == pytest.approx(200, abs=1)
+    middle = [sum(place) / 2 for place in (inside[1], over[1])]
+    assert middle[0] == pytest.approx(100, abs=1)
+
+
+def test_a_colour_that_is_a_variable_has_its_value_where_the_plot_stands_and_a_kept_one_follows_it():
+    tree = Tree(100, 40)
+    seen = []
+    for stated in ({"accent": "#ff0000"}, {"accent": "#0000ff"}, {}):
+        tree.render(box(plot(line([1, 1], stroke=var("accent", "#00ff00"), stroke_width=10), y=(0, 2), height=40),
+                        variables=stated))
+        seen.append(render_cpu(tree.paint(), 100, 40).pixel(50, 20)[:3])
+    assert seen == [(255, 0, 0), (0, 0, 255), (0, 255, 0)]
+
+
+def test_a_line_says_where_it_stands_on_the_curve_that_is_drawn_and_nowhere_it_is_not():
+    def heights(layer, *across):
+        field = fields(layer, x=(0, 2), y=(0, 2), width=200, height=200)
+        return [None if place is None else round(field.y.invert(place[1]), 2) for place in (layer.over(field.x).place(field, x) for x in across)]
+
+    assert heights(line([0, 1, 2]), 0, 0.5, 2, 3) == [0, 0.5, 2, None]
+    assert heights(line([0, 1, 2], curve="step-after"), 0.5, 1, 1.5) == [0, 1, 1]
+    assert heights(line([0, None, 2, 2]), 1) == [None]
+    assert heights(line(lambda x: x * x / 2), 1) == [0.5]
+    assert heights(dots([1, 1]), 1) == [None]
+
+
+def test_a_plot_given_signals_shows_what_it_would_if_it_were_given_the_values_they_have_now():
+    data, top = signal([1, 2]), signal(2)
+    tree = Tree(300, 200)
+    tree.render(plot(axis("y"), computed(lambda: [line(data()), rules(y=top())]), x=(0, 2), y=computed(lambda: (0, top()))))
+    tree.paint()
+    data.set([1, 3, 2])
+    top.set(3)
+    fresh = Tree(300, 200)
+    fresh.render(plot(axis("y"), [line([1, 3, 2]), rules(y=3)], x=(0, 2), y=(0, 3)))
+    assert tree.paint().transcript() == fresh.paint().transcript()

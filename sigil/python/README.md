@@ -4103,7 +4103,8 @@ tree.render([
 - A `width`, a `stroke_width`, a `radius` or a `corner_radius` below 0 and
   `samples` below 1 are refused where the layer is written
 
-`background=` on a `label` or an `axis` is laid behind its words and hides
+`flush=True` on an `axis` keeps the words at its ends within them, so nothing
+stands out past the plot there. `background=` on a `label` or an `axis` is laid behind its words and hides
 what is drawn before them, and `padding=` the room it has round them. An
 axis that stands over the data, by `at=`, comes after what it covers.
 
@@ -4111,7 +4112,8 @@ The axes find room inside the box for their own words, so the field moves
 as the words change; `axis("y", margin=40)` holds it still. Nothing states a
 colour or a size: a plot is drawn in the `color` and type of where it
 stands, behind the data more faintly, and carries the class `plot` for a
-rule to style. It shrinks and grows with its box, and is 300 by 150 where
+rule to style. A colour a layer is given may be `var("name", fallback)`, which
+has its value where the plot stands. It shrinks and grows with its box, and is 300 by 150 where
 nothing else decides its size. Where data leaves its domain it is drawn outside the axes
 unless `clip=True`.
 
@@ -4119,7 +4121,13 @@ Layers hold what they read and not the list they read it from, so a plot
 made each frame from the same data equals the last and is painted from
 its recording. Any function of a graphics and the field, which has `x`,
 `y`, `left`, `top`, `right`, `bottom`, `color` and `at(x, y)`, is a layer
-too, and is called at every paint. `paint(graphics, *layers, within=)`,
+too, and is called at every paint. `field.paint(colour)` there is what a
+variable comes to. A layer that is to be equal when it is made again, as those
+here are, is a frozen dataclass on `Layer`, which says its values, its `paint`
+and the `margins` it asks for outside the field. A line's
+`place(field, x)` is where it stands at an x, and the angle it goes on at. The
+layers, one or a list, and the scales may be signals, and the plot follows them.
+`paint(graphics, *layers, within=)`,
 from the same module, draws a plot on a graphics with no tree, in its
 fill and its type.
 

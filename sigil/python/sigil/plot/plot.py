@@ -5,7 +5,7 @@ from __future__ import annotations
 import datetime
 import itertools
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from numbers import Real
 from typing import Any, Unpack
@@ -13,10 +13,12 @@ from typing import Any, Unpack
 from sigil import scales
 from sigil import text as typesetting
 from sigil._native import Path
+from sigil.elements import variable
 from sigil.elements.element import Element
 from sigil.elements.keywords import PieceKeywords
 from sigil.elements.kind import Kind
 from sigil.scales import Scale
+from sigil.signals import Readable, computed
 
 from .layers import Field, Layer, _Axis
 
@@ -46,9 +48,10 @@ class _Plot:
         y = _found("y", [layer for layer in layers if isinstance(layer, Layer)], x, y) if y is None else y
         return _Plot(layers, x, y, clip)
 
-    def paint(self, graphics, width: float, height: float, color: Any, set_text: Callable) -> None:
+    def paint(self, graphics, width: float, height: float, color: Any, set_text: Callable,
+              variables: Mapping = variable.NONE) -> None:
         """Draws the plot from the graphics' origin, ``width`` by ``height``, in the type the graphics is set in."""
-        field = self._field(width, height, color, set_text)
+        field = self._field(width, height, color, set_text, variables)
         if field.right <= field.left or field.bottom <= field.top:
             return
         inside = Path.rect(field.left, field.top, field.right - field.left, field.bottom - field.top)
@@ -59,19 +62,15 @@ class _Plot:
             else:
                 _paint(graphics, layers, field)
 
-    def _field(self, width: float, height: float, color: Any, set_text: Callable) -> Field:
-        """The room the axes leave the data, in whole units, and the scales carried to it."""
-        left = top = right = bottom = 0.0
-        for layer in self.layers:
-            if isinstance(layer, _Axis):
-                scale, length = (self.y, height) if layer.of == "y" else (self.x, width)
-                needed = layer.margins(layer.marked(scale, length, set_text), scale, length, set_text)
-                left, top = max(left, needed["left"]), max(top, needed["top"])
-                right, bottom = max(right, needed["right"]), max(bottom, needed["bottom"])
+    def _field(self, width: float, height: float, color: Any, set_text: Callable, variables: Mapping) -> Field:
+        """The room the layers leave the data, in whole units, and the scales carried to it."""
+        asked = [layer.margins(self.x, self.y, width, height, set_text) for layer in self.layers if isinstance(layer, Layer)]
+        left, top, right, bottom = (max((margins.get(side, 0.0) for margins in asked), default=0.0)
+                                    for side in ("left", "top", "right", "bottom"))
         left, top = float(round(left)), float(round(top))
         right, bottom = float(round(width - right)), float(round(height - bottom))
         return Field(self.x.replace(range=(left, right)), self.y.replace(range=(bottom, top)), left, top, right,
-                     bottom, color, set_text)
+                     bottom, color, set_text, variables)
 
 
 def _paint(graphics, layers: Iterable, field: Field) -> None:
@@ -160,7 +159,7 @@ class _PlotKind(Kind):
                 found = now[words] = before.get(words) or typesetting.layout(words, **placed.depends)
             return found
 
-        placed.element.content.paint(graphics, width, height, placed.color, set_text)
+        placed.element.content.paint(graphics, width, height, placed.color, set_text, placed.inherited["variables"])
         # Words the plot no longer shows are let go.
         placed.state[_SET] = now
 
@@ -176,12 +175,22 @@ def plot(*layers: Any, x: Any = None, y: Any = None, clip: bool = False,
     Each of ``x`` and ``y`` is a scale or a domain, or is made from the
     data where it is left out. ``clip`` cuts what is drawn of the data to
     the room inside the axes; without it a mark at the edge is whole, and
-    data past the end of a domain is drawn outside. The rest are an
-    element's declarations.
+    data past the end of a domain is drawn outside. A layer, or a list of
+    them, a scale or a domain may be a signal or a computed, which the plot
+    follows. The rest are an element's declarations.
     """
     classes = declared.pop("classes", None)
     classes = "plot" if classes is None else f"plot {classes}" if isinstance(classes, str) else ("plot", *classes)
-    return Element(_PLOT, content=_Plot.of(layers, x, y, clip), classes=classes, **declared)
+    if any(isinstance(given, Readable) for given in (*layers, x, y)):
+        content = computed(lambda: _Plot.of(map(_now, layers), _now(x), _now(y), clip))
+    else:
+        content = _Plot.of(layers, x, y, clip)
+    return Element(_PLOT, content=content, classes=classes, **declared)
+
+
+def _now(given: Any) -> Any:
+    """What a signal or a computed has now, and anything else as it is."""
+    return given() if isinstance(given, Readable) else given
 
 
 def paint(graphics, *layers: Any, x: Any = None, y: Any = None, clip: bool = False,

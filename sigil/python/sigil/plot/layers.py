@@ -18,9 +18,10 @@ A ``line`` or an ``area`` may be given a function of x instead, which is
 read at ``samples`` places along the plot. A value that is ``None``, or is
 no number, leaves a gap.
 
-Where a layer states no colour it is drawn in the plot's ``color``. Any
-function of a graphics and the :class:`Field` is a layer too, for what none of
-these draws.
+Where a layer states no colour it is drawn in the plot's ``color``, and one it
+states may be a variable, :func:`sigil.elements.var`, that has its value where
+the plot stands. Any function of a graphics and the :class:`Field` is a layer
+too, for what none of these draws.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from sigil._checked import count, number
 from sigil._length import read as _units
 from sigil._native import Path
 from sigil.color import rgba, with_alpha
+from sigil.elements import variable
 from sigil.scales import Band, Format, Scale
 
 __all__ = ["Channel", "Curve", "Field", "Layer", "area", "axis", "bars", "dots", "label", "line", "rules"]
@@ -62,8 +64,9 @@ class Field(NamedTuple):
 
     ``x`` and ``y`` answer places on the graphics being drawn on, ``y``
     running up from ``bottom`` to ``top``. ``color`` is what the plot draws
-    in where a layer states no colour, and ``set_text`` sets a line of
-    text in the plot's type, once for as long as the plot shows it.
+    in where a layer states no colour, ``set_text`` sets a line of text in
+    the plot's type, once for as long as the plot shows it, and
+    ``variables`` are those in force where it stands.
     """
 
     x: Scale
@@ -74,6 +77,7 @@ class Field(NamedTuple):
     bottom: float
     color: Any
     set_text: Callable[[str], Any]
+    variables: Mapping = variable.NONE
 
     def at(self, x: Any, y: Any) -> tuple[float, float] | None:
         """Where a datum's mark stands, the middle of its band on a band scale, or ``None`` where it has no place."""
@@ -81,6 +85,11 @@ class Field(NamedTuple):
             return None
         place = (self.x.center(x), self.y.center(y))
         return place if math.isfinite(place[0]) and math.isfinite(place[1]) else None
+
+    def paint(self, paint: Any) -> Any:
+        """A colour as it is where the plot stands: the value of a variable, and the plot's own for ``None``."""
+        paint = variable.bound(paint, self.variables.get)
+        return self.color if paint is None or paint is variable.UNSET else paint
 
     def scale(self, of: str) -> Scale:
         """The scale an axis measures, by its name: ``"x"`` or ``"y"``."""
@@ -101,6 +110,23 @@ class Layer:
     def names(self, of: str, x: Scale | None, y: Scale | None) -> bool:
         """Whether its values along a scale are names, each given a band, though they may be numbers."""
         return False
+
+    def place(self, field: Field, x: Any) -> tuple[float, float, float] | None:
+        """Where a line or the top of an area stands at a value of x, and the angle it goes on at.
+
+        It is on the curve that is drawn, between two data as well, and after
+        the rise of a step that stands there. ``None`` is of a gap, of a
+        value past the ends and of a layer that is no line.
+        """
+        return None
+
+    def margins(self, x: Scale, y: Scale, width: float, height: float, set_text: Callable[[str], Any]) -> Mapping[str, float]:
+        """The room it takes outside the field, by the side it is on: ``left``, ``top``, ``right`` and ``bottom``.
+
+        The room is of a plot ``width`` by ``height``, and each side of the
+        field gives way by the most that any layer asks for there.
+        """
+        return {}
 
     def paint(self, graphics, field: Field) -> None:
         """Draws the layer on a graphics, in the room and by the scales of the field."""
@@ -296,6 +322,20 @@ class _Series(Layer):
             _trace(path, run, self.curve)
         return path if runs else None
 
+    def place(self, field, x):
+        across, path = field.x.center(x), self._outline(field)
+        if path is None or not math.isfinite(across):
+            return None
+        # The last place along the line that is no further across.
+        before, after = 0.0, path.length()
+        if path.point_at_length(after)[0] <= across + 1e-3:
+            before = after
+        while after - before > 1e-3:
+            middle = (before + after) / 2
+            before, after = (middle, after) if path.point_at_length(middle)[0] <= across + 1e-3 else (before, middle)
+        place = path.point_at_length(before)
+        return place if abs(place[0] - across) < 0.5 else None
+
 
 @dataclass(frozen=True)
 class _Line(_Series):
@@ -306,7 +346,7 @@ class _Line(_Series):
     def paint(self, graphics, field):
         path = self._outline(field)
         if path is not None:
-            _pen(graphics, field.color if self.stroke is None else self.stroke, self.stroke_width,
+            _pen(graphics, field.paint(self.stroke), self.stroke_width,
                  self.stroke_dasharray, "butt" if self.stroke_dasharray else "round")
             graphics.path(path)
 
@@ -332,7 +372,7 @@ class _Area(_Series):
             _trace(path, [(x, base) for x, _, base in reversed(run)], back)
             path.close()
         graphics.no_stroke()
-        graphics.fill(_faded(field.color, _AREA) if self.fill is None else self.fill)
+        graphics.fill(_faded(field.color, _AREA) if self.fill is None else field.paint(self.fill))
         graphics.path(path)
 
     @staticmethod
@@ -376,7 +416,7 @@ class _Bars(Layer):
                 continue
             middle, end = place[::-1] if across else place
             low, extent = min(start, end), abs(end - start)
-            graphics.fill(field.color if fill is None else fill)
+            graphics.fill(field.paint(fill))
             radius = min(self.corner_radius, width / 2, extent / 2)
             if across:
                 graphics.rect(low, middle - width / 2, extent, width, radius)
@@ -405,13 +445,13 @@ class _Dots(Layer):
         return [datum[0 if of == "x" else 1] for datum in self.data]
 
     def paint(self, graphics, field):
-        graphics.stroke(self.stroke)
+        graphics.stroke(None if self.stroke is None else field.paint(self.stroke))
         graphics.stroke_width(self.stroke_width)
         for x, y, radius, fill in self.data:
             place = field.at(x, y)
             if place is None or not radius > 0:
                 continue
-            graphics.fill(field.color if fill is None else fill)
+            graphics.fill(field.paint(fill))
             if self.symbol is None:
                 graphics.circle(*place, radius)
             else:
@@ -430,7 +470,7 @@ class _Rules(Layer):
         return self.x if of == "x" else self.y
 
     def paint(self, graphics, field):
-        _pen(graphics, _faded(field.color, _LINE) if self.stroke is None else self.stroke, self.stroke_width,
+        _pen(graphics, _faded(field.color, _LINE) if self.stroke is None else field.paint(self.stroke), self.stroke_width,
              self.stroke_dasharray)
         _across_field(graphics, field, "x", self.x, self.stroke_width)
         _across_field(graphics, field, "y", self.y, self.stroke_width)
@@ -477,7 +517,7 @@ class _Label(Layer):
                place[0] + self.offset[0] - {"left": 0.0, "center": wide / 2, "right": wide}[self.text_align],
                place[1] + self.offset[1]
                - {"alphabetic": baseline, "top": 0.0, "middle": high / 2, "bottom": high}[self.text_baseline],
-               self.padding, self.background, field.color if self.color is None else self.color)
+               self.padding, None if self.background is None else field.paint(self.background), field.paint(self.color))
 
 
 def _coordinates(data: Any, x: Channel | None, y: Channel | None, base: Any) -> tuple:
@@ -604,6 +644,7 @@ class _Axis(Layer):
     tick_padding: float
     line: bool
     grid: bool
+    flush: bool
     label: str | None
     margin: float | None
     stroke: Any
@@ -639,14 +680,22 @@ class _Axis(Layer):
 
     def _clear(self, marked: list[tuple[Any, str]], across: Scale, set_text) -> bool:
         """Whether no tick's words run into the next one's."""
-        placed = [(across.center(tick), _extent(set_text(words), self.padding)) for tick, words in marked if words]
-        long = [high if self.of == "y" else wide + 4.0 for _, (wide, high) in placed]
+        length = max(across.range)
+        sizes = [(tick, _extent(set_text(words), self.padding)) for tick, words in marked if words]
+        long = [high if self.of == "y" else wide + 4.0 for _, (wide, high) in sizes]
+        placed = [(self._middle(across.center(tick), size[self.of == "y"], 0.0, length), size) for tick, size in sizes]
         return all(abs(after[0] - before[0]) >= (one + other) / 2
                    for before, after, one, other in zip(placed, placed[1:], long, long[1:]))
 
-    def margins(self, marked: list[tuple[Any, str]], scale: Scale, length: float, set_text) -> dict[str, float]:
-        """The room an axis takes outside the field on each side of it: its ticks and words, and what overhangs its ends."""
+    def _middle(self, place: float, long: float, start: float, end: float) -> float:
+        """Where the middle of a tick's words stands: on the tick, or within the ends of the axis where it is flush."""
+        return min(max(place, start + long / 2), end - long / 2) if self.flush and start - 0.5 <= place <= end + 0.5 else place
+
+    def margins(self, x, y, width, height, set_text):
+        """Its ticks and words on the side it stands on, and what overhangs its ends."""
         upright = self.of == "y"
+        scale, length = (y, height) if upright else (x, width)
+        marked = self.marked(scale, length, set_text)
         words = [(tick, *_extent(set_text(written), self.padding)) for tick, written in marked if written]
         deep = max((wide if upright else high for _, wide, high in words), default=0.0)
         needed = self.tick_size + (self.tick_padding + deep if words else 0.0)
@@ -656,7 +705,7 @@ class _Axis(Layer):
         first, last = ("bottom", "top") if upright else ("left", "right")
         for tick, wide, high in words:
             half, place = (high if upright else wide) / 2, across.center(tick)
-            if 0 <= place <= length:
+            if 0 <= place <= length and not self.flush:
                 margins[first] = max(margins[first], half - place)
                 margins[last] = max(margins[last], half - (length - place))
         if self.label:
@@ -691,7 +740,7 @@ class _Axis(Layer):
             ends = (from_along, stands + out * from_out), (to_along, stands + out * to_out)
             graphics.line(*(each for end in ends for each in (end[::-1] if upright else end)))
 
-        _pen(graphics, _faded(field.color, _LINE) if self.stroke is None else self.stroke, 1.0, None)
+        _pen(graphics, _faded(field.color, _LINE) if self.stroke is None else field.paint(self.stroke), 1.0, None)
         if self.line:
             stroke(near, 0, far, 0)
         if self.tick_size:
@@ -699,11 +748,12 @@ class _Axis(Layer):
                 place = _crisp(scale.center(tick), 1.0)
                 stroke(place, 0, place, self.tick_size)
 
-        color = _faded(field.color, _WORDS) if self.color is None else self.color
+        color = _faded(field.color, _WORDS) if self.color is None else field.paint(self.color)
 
         def write(words, center, reach, padding, ground):
             """Writes words centred along the axis, beginning ``reach`` out from it."""
             wide, high = _extent(words, padding)
+            center = self._middle(center, high if upright else wide, min(near, far), max(near, far))
             if upright:
                 left, top = stands + out * reach - (wide if out < 0 else 0), center - high / 2
             else:
@@ -711,9 +761,10 @@ class _Axis(Layer):
             _write(graphics, words, left, top, padding, ground, color)
 
         reach = self.tick_size + self.tick_padding
+        ground = None if self.background is None else field.paint(self.background)
         written = [(tick, field.set_text(text)) for tick, text in marked if text]
         for tick, words in written:
-            write(words, scale.center(tick), reach, self.padding, self.background)
+            write(words, scale.center(tick), reach, self.padding, ground)
         if not self.label:
             return
         named, bare = field.set_text(self.label), (0.0,) * 4
@@ -730,7 +781,7 @@ class _Axis(Layer):
 
 def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "right"] | None = None, at: Any = None,
          ticks: int | Iterable | None = None, tick_format: Format | None = None, tick_size: float = 5.0,
-         tick_padding: float = 4.0, line: bool = True, grid: bool = False, label: str | None = None,
+         tick_padding: float = 4.0, line: bool = True, grid: bool = False, flush: bool = False, label: str | None = None,
          margin: float | None = None, stroke: Any = None, color: Any = None, background: Any = None,
          padding: Padding = 0.0) -> Layer:
     """The axis of ``"x"`` or of ``"y"``: its line, its ticks and the words for them.
@@ -740,8 +791,10 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     instead. ``ticks`` is about how many there are, as many as the axis
     has room for unless stated, or the values to mark. ``tick_format``
     says how each is written, as :meth:`sigil.scales.Scale.tick_format`
-    takes it. ``grid`` draws a line across the plot at every tick, and
-    ``label`` says what the axis measures. ``background`` is laid behind the
+    takes it. ``grid`` draws a line across the plot at every tick,
+    ``flush`` keeps the words of a tick near an end of the axis within that
+    end, so that nothing stands out past the plot there, and ``label`` says
+    what the axis measures. ``background`` is laid behind the
     words of each tick and ``padding`` the room it has round them, so an
     axis stood over the data with ``at`` has its numbers clear of what is
     drawn before it.
@@ -756,4 +809,4 @@ def axis(of: Literal["x", "y"], *, anchor: Literal["bottom", "top", "left", "rig
     if anchor not in _SIDES[of]:
         raise ValueError(f"an axis of {of} stands at the {' or the '.join(_SIDES[of])}, not at {anchor!r}")
     return _Axis(of, anchor, at, ticks if ticks is None or isinstance(ticks, int) else tuple(ticks), tick_format,
-                 tick_size, tick_padding, line, grid, label, margin, stroke, color, background, _padding(padding))
+                 tick_size, tick_padding, line, grid, flush, label, margin, stroke, color, background, _padding(padding))
