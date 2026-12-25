@@ -132,10 +132,12 @@ def _on_units(outline: Path, width: float) -> Path:
     """An outline whose level and upright lines are moved to where a line ``width`` wide covers whole units.
 
     What meets such a line goes with it, so nothing comes apart, and a line
-    that slants is moved only where it meets one.
+    that slants is moved only where it meets one. Where the outline is open,
+    such a line also ends between two units.
     """
-    level, upright = set(), set()
     key = lambda point: (round(point[0], 3), round(point[1], 3))
+    level, upright = set(), set()
+    ends = {key(place) for contour in outline.subpaths() if not contour.is_closed() for place in (contour.points()[0], contour.points()[-1])}
     at = start = (0.0, 0.0)
     for letter, numbers in outline.segments():
         before, at = at, start if letter == "Z" else numbers[-2:]
@@ -149,8 +151,10 @@ def _on_units(outline: Path, width: float) -> Path:
 
     def moved(point):
         """How far a point goes, across and down."""
-        return (_on_unit(point[0], width) - point[0] if key(point) in upright else 0.0,
-                _on_unit(point[1], width) - point[1] if key(point) in level else 0.0)
+        place = key(point)
+        across = width if place in upright else 0.0 if place in ends & level else None
+        down = width if place in level else 0.0 if place in ends & upright else None
+        return tuple(0.0 if wide is None else _on_unit(part, wide) - part for part, wide in zip(point, (across, down)))
 
     whole = Path()
     at = start = (0.0, 0.0)

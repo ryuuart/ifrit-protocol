@@ -689,6 +689,8 @@ def test_a_path_that_is_crisp_has_its_level_and_upright_lines_on_whole_units_and
     for stated in ({"stroke_width": 1}, {"stroke_width": 2}, {"fill": "#ff0000"}):
         assert shades(path(outline, **stated), view_box=(0, 0, 10, 10)) != (set(), set())
         assert shades(path(outline, shape_rendering="crisp-edges", **stated), view_box=(0, 0, 10, 10)) == (set(), set())
+    # A line that ends does so between two units.
+    assert shades(path(Outline.line(1.23, 1.23, 1.23, 8.17), stroke_width=1, shape_rendering="crisp-edges"), view_box=(0, 0, 10, 10)) == (set(), set())
     # What slopes or bends meets the lines that were moved, and nothing of it goes further than they do.
     round_one = Outline.rounded_rect(1.23, 1.23, 7.11, 6.37, 2)
     (moved,) = moves(path(round_one, shape_rendering="crisp-edges"), view_box=(0, 0, 10, 10))
