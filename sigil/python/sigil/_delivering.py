@@ -243,6 +243,10 @@ class Delivery:
         problems, self._problems = self._problems, []
         return problems
 
+    def add(self, problems: list[Exception]) -> None:
+        """Has what was raised as messages were heard be told with what the handlers raised."""
+        self._problems += problems
+
     def _looks_again(self) -> bool:
         """Whether something else may be under the pointer than was last found there, and anything is to be told of it."""
         return (self._seen and not self._kept and bool(self._last.inside or self._over)

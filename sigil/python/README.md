@@ -130,6 +130,7 @@ where a thing is seen: *What is to follow a thing*, below.
 | the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
 | the component given to `error_boundary` | once, as the body it is in runs, and once more each time that is tried again |
 | the fallback given to `error_boundary` | once each time that what it stands for has failed, in the frame in which it did |
+| the function given to a `Feed` as `on_message` | once for every message, at the start of a frame, before those under `@use_frame` |
 | a function under `@use_frame` | before the first picture its component is in, and once in every frame |
 | a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
 | the function of a computed | when its value is asked for, if something it read has changed |
@@ -265,27 +266,32 @@ every whole step the clock has passed since the body ran, with that for
 2. The time is told. What a transition is moving is brought to where this frame shows it, and what
    has gone by then ends. A thing no picture has shown yet is left as it was
    stated, since nothing it is given before its first picture takes time.
-3. The steps that are due, of whatever lengths, in the order of their times;
+3. The messages that came from outside since the last frame are heard, feed by feed in
+   the order the bodies opened them and message by message in the order they came. It is
+   before the functions of the frame, so that those act on what arrived, and once the time
+   is told, so that a function that hears a message and asks where a thing is or what time it is
+   is answered as they are.
+4. The steps that are due, of whatever lengths, in the order of their times;
    two at one time in the order they were written. None is due at the start. One
    is due up to 1/240 of a second before its time, and by no more than a quarter
    of the shortest length in use, so that at a step of a display's own pace each
    frame has one, though its frames come a little unevenly.
-4. The other functions under `@use_frame`, in the order they were written.
-5. Lists and conditions: rows whose item is gone rest, new ones are made, those that
+5. The other functions under `@use_frame`, in the order they were written.
+6. Lists and conditions: rows whose item is gone rest, new ones are made, those that
    moved are told their place, and the functions under `@use_frame` of the new ones
    are called, again until no more appear. Rows that nothing shows any more end after
    the picture. Solid 2 has the new made before the old end too, where Solid 1 ends
    the old first.
-6. What else was assigned and written since the last picture is brought up:
+7. What else was assigned and written since the last picture is brought up:
    live values, the transitions that begin in this frame, the layout.
-7. What `use_bounds` answered is told where its thing is now, what follows that is
+8. What `use_bounds` answered is told where its thing is now, what follows that is
    brought up, rows of lists and conditions with it, and the page is laid out
    again, until nothing is told of another.
-8. The functions given to `effect` whose sources are others, in the order they were
+9. The functions given to `effect` whose sources are others, in the order they were
    written, and those given to `on_mount` of what is new. Where that wrote or assigned
-   anything, 5 to 8 are gone through again for it, before anything is drawn.
-9. The drawings that read something which is another now.
-10. The picture, where anything it shows is another.
+   anything, 6 to 9 are gone through again for it, before anything is drawn.
+10. The drawings that read something which is another now.
+11. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -773,7 +779,8 @@ all others as they are. As an error it keeps out every row that does so. A readi
 the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.
 
-**What the body opened, it closes.** `sigil.on_cleanup(function)` has a function
+**What the body opened, it closes,** but for a feed, which closes itself: *Messages from
+outside*. `sigil.on_cleanup(function)` has a function
 of no arguments called once when its component ends. The body of the sketch ends
 when that is closed or started again, when a save has had it run again and that
 new run has drawn, and also when it raises after that line. A row ends when it is
@@ -5862,8 +5869,47 @@ what `wait` allows for. `python -m sigil info` prints the same list.
 ## Messages from outside: `sigil.feed`
 
 A controller, another program or a server sends messages while a sketch
-runs. A `sigil.feed.Feed` is opened on their address in `setup` and read
-in `update`:
+runs. A `sigil.feed.Feed` is opened on their address in the body of a component,
+with a function that hears them:
+
+```python
+from sigil import sketch
+from sigil.elements import box
+from sigil.feed import Feed
+from sigil.signals import computed, signal
+
+@sketch(size=(640, 360))
+def meter():
+    level = signal(0.0)
+    Feed("udp://0.0.0.0:9000", on_message=lambda message: level.set(message.data["level"]))
+    return box(box(height=360, width=computed(lambda: 640 * level()), background="#efb87e"), background="#14161c")
+```
+
+- **Every message is heard once, in the order they came,** on the sketch's own thread, at
+  the start of a frame: after the time is told and before the functions under
+  `@use_frame`, as *A sketch that is a function* lists. What the function writes is in the
+  picture of that frame, and a message that comes in the middle of a frame is heard in the next.
+  The function is given the message, or nothing where it takes nothing. It makes no things, as
+  a handler makes none: it writes a signal.
+- **The feed belongs to the component that opened it,** and is closed as that ends: with
+  the sketch, with the row of an `each` or a `when`, with the part of an `error_boundary` that
+  failed. Nothing is heard after that. It needs no name and no `close()`, which closes it earlier.
+- **A row on its way out hears nothing.** What arrives meanwhile waits, and is heard if the
+  row comes back.
+- **A message whose function raises costs that message alone.** The next one is heard, the
+  frame goes on, and it is told once, by the line that raised and the one that gave the function.
+  Inside an `error_boundary` it goes to that, as what a handler raises does.
+- **A message that cannot be read costs that message alone too.** It is passed over, and the
+  first of a feed is warned of, at the line of the function given as `decode` that raised.
+- **An address that changes** is that of a row: `each(addresses, line)`, or
+  `each(computed(lambda: [address()]), line)`, with the feed opened in the body of `line`, which is
+  closed and opened anew as the address is another.
+- While a host is paused no frame is, so nothing is heard: the messages wait, as many as `capacity`
+  says.
+
+A feed that is opened anywhere else, in a sketch that is a class, a program or a function given to
+`effect`, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
+read. In a class that is done in `update`:
 
 ```python
 from sigil import sketch
@@ -5886,8 +5932,8 @@ class Meter:
         canvas.rect(0, 0, 640 * self.level, 360)
 ```
 
-`feed.read()` gives every message since the last read, oldest first, and
-`feed.latest` the newest, read or not, or `None` before the first. A
+`feed.read()` gives every message since the last read, oldest first, of a feed that a body
+opened those that came by the start of the frame. `feed.latest` is the newest, read or not, or `None` before the first. A
 `sigil.feed.Message` is its `data`, its `time_stamp` in seconds as
 `time.time()` counts them, and its `origin`, the address it came from.
 
@@ -5908,7 +5954,7 @@ message is passed over and `latest` stands.
 Data is JSON where the bytes are JSON, else text, else the bytes.
 `decode=` takes a function of the bytes instead, and one that yields
 gives a message for each value it yields. It runs on the sketch's thread,
-when the feed is read. `sigil.feed.osc` is one, for Open Sound Control,
+when the message is heard or the feed is read. `sigil.feed.osc` is one, for Open Sound Control,
 whose messages are an `address` and typed `arguments`:
 
 ```python
@@ -5931,12 +5977,18 @@ of JSON. A stream is cut at each newline unless `delimiter=` says what
 ends a message; `delimiter=None` hands `decode` the bytes as they come.
 The last line of a file is a message with nothing to end it, once the file
 has stood still for half a second.
-Up to `capacity` messages wait to be read, and past it the oldest are let
-go.
+Up to `capacity` messages, 1024 unless it is said, wait to be heard or read, and past it the
+oldest are let go.
 
-Saving a sketch keeps its feed open. A feed is closed by `feed.close()`,
+Saving a sketch that is a class keeps its feed open. There a feed is closed by `feed.close()`,
 which belongs in `finish`, and otherwise once nothing holds it: a sketch
 started again on an address its last run still held gets the address.
+
+`on_message` is the web's `onmessage`, written as every handler here is. That a feed ends with
+its component is Solid's `onCleanup`, and what `createWS` of its library solid-primitives does. A
+message is heard in the next frame and not as it arrives, since a frame is what a turn of the
+event loop is there; and every one is heard, in order, as `wsMessageIterable` of that library has
+it, where a signal made of a source keeps the latest alone.
 
 What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time

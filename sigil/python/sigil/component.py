@@ -104,8 +104,8 @@ class Component:
         self.stood()
 
     def turn(self) -> None:
-        """Hands on what happened, tells what follows the time what it is, calls what is to be called in a frame, has rows come and
-        go, and then the effects act.
+        """Hands on what happened, tells what follows the time what it is, has messages heard, calls what is to be called in a
+        frame, has rows come and go, and then the effects act.
 
         What a transition is moving is told the time too before anything is
         called, so that whatever asks where it is is answered as the picture
@@ -127,6 +127,9 @@ class Component:
             # still may be what is changed now, and is raised as the picture is drawn if it is not.
             with suppress(Exception):
                 self.context.tree.render(self._shown)
+        # Before what is called in a frame, for that to act on what arrived.
+        for each in [*self.owner.work.feeds]:
+            self.events.add(each.hear())
         frame.run(self.owner.work, self.context)
         self._bring_rows()
         self._act()

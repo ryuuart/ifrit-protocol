@@ -202,11 +202,14 @@ class Work:
     whose functions of a frame are still to be called, and ``is_painting``
     that the picture of the sketch is being painted. ``settle`` has rows come
     and go and effects act by what was written meanwhile, or is ``None``.
+    ``feeds`` are what brings messages from outside, in the order the bodies
+    opened them, each with a ``hear`` that has those heard which came since the
+    last frame, and answers what was raised.
     """
 
     __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
                  "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects",
-                 "has_boundaries", "caught", "has_returned", "is_painting", "settle")
+                 "has_boundaries", "caught", "has_returned", "is_painting", "settle", "feeds")
 
     def __init__(self) -> None:
         self.turn = 0
@@ -229,6 +232,7 @@ class Work:
         self.has_effects = self.has_boundaries = self.has_returned = self.is_painting = False
         self.caught: list[Any] = []
         self.settle: Callable[[], object] | None = None
+        self.feeds: dict[Any, None] = {}
 
 
 class BrokenOff(BaseException):

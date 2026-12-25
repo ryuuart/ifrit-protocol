@@ -1,0 +1,277 @@
+"""A feed that a component opens: who hears its messages, when in a frame, and what becomes of it as the component ends."""
+
+import json
+import threading
+import warnings
+
+import pytest
+
+from sigil import effect, on_cleanup, on_mount, use_frame
+from sigil.elements import box, column, text
+from sigil.feed import Feed, Message
+from sigil.signals import computed, each, error_boundary, signal, when
+from sigil.testing import mount
+
+from test_feed import LOOPBACK, nothing_is_left_running, send, threads, until  # noqa: F401
+
+SMALL = {"size": (200, 100), "fps": 10, "target": "cpu"}
+
+
+def showing(body):
+    """Mounts a page of one component on black."""
+    return mount(lambda: column(body(), background="#000000", color="white"), **SMALL)
+
+
+def heard_by(page, log, count):
+    """Lets frames pass until ``log`` holds so many."""
+    until(lambda: page.advance() is not None and len(log) >= count, f"{count} messages being heard")
+
+
+# -- what a component opens ----------------------------------------------------------------
+
+
+def test_every_message_is_heard_once_in_order_on_the_thread_of_the_sketch_before_the_functions_of_the_frame():
+    log, opened = [], []
+
+    def body():
+        opened.append(Feed(LOOPBACK, on_message=lambda message: log.append((message.data, threading.current_thread()))))
+        use_frame(lambda frame: log.append("frame"))
+        return box()
+
+    with showing(body) as page:
+        log.clear()
+        send(opened[0], b"0", b"1", b"2")
+        until(lambda: len(opened[0]._line.arrived) == 3, "three messages arriving")
+        assert log == []
+        page.advance()
+        here = threading.current_thread()
+        assert log == [(0, here), (1, here), (2, here), "frame"]
+        page.advance()
+        assert log[4:] == ["frame"]
+
+
+def test_what_a_message_writes_is_in_the_picture_of_the_frame_it_is_heard_in():
+    level, opened = signal(0), []
+
+    def body():
+        opened.append(Feed(LOOPBACK, on_message=lambda message: level.set(message.data)))
+        return text(computed(lambda: f"level {level()}"))
+
+    with showing(body) as page:
+        send(opened[0], b"7")
+        until(lambda: opened[0]._line.arrived, "the message arriving")
+        assert page.advance() == 1 and page.find("level 7")
+
+
+def test_a_feed_is_closed_with_the_sketch_and_with_the_row_or_the_part_that_opened_it():
+    names, is_there, opened, log = signal(["one", "two"]), signal(True), {}, []
+
+    def listening(name):
+        opened[name] = Feed(LOOPBACK, on_message=lambda message: log.append((name, message.data)))
+        return text(name)
+
+    def failing():
+        fails = signal(False)
+
+        @use_frame
+        def fail(frame):
+            if fails():
+                raise ValueError("the part")
+
+        opened["part"] = Feed(LOOPBACK, on_message=lambda message: fails.set(True))
+        return box()
+
+    def body():
+        listening("body")
+        return column(each(names, listening), when(is_there, lambda: listening("condition")),
+                      error_boundary(failing, lambda: text("fallback")))
+
+    with showing(body) as page:
+        assert all(feed.open for feed in opened.values()) and len(threads()) == 5
+        for feed, end in (("one", lambda: names.set(["two"])), ("condition", lambda: is_there.set(False)),
+                          ("part", lambda: send(opened["part"], b"1"))):
+            end()
+            until(lambda: page.advance() is not None and not opened[feed].open, f"{feed} being closed")
+        assert opened["two"].open and opened["body"].open and len(threads()) == 2 and page.find("fallback")
+        for name in ("two", "body"):
+            send(opened[name], b"5")
+        heard_by(page, log, 2)
+        assert sorted(log) == [("body", 5), ("two", 5)]
+    assert not any(feed.open for feed in opened.values()) and not threads()
+
+
+def test_a_row_on_its_way_out_hears_nothing_and_hears_what_waited_where_it_is_back():
+    names, opened, log = signal(["one"]), [], []
+
+    def listening(name):
+        opened.append(Feed(LOOPBACK, on_message=lambda message: log.append(message.data)))
+        return box(width=5, height=5, transition="opacity 1s linear", ending_style={"opacity": 0})
+
+    with showing(lambda: column(each(names, listening))) as page:
+        names.set([])
+        page.advance()
+        send(opened[0], b"1")
+        until(lambda: opened[0]._line.arrived, "the message arriving")
+        page.advance(3)
+        assert log == [] and opened[0].open
+        names.set(["one"])
+        page.advance(2)
+        assert log == [1] and len(opened) == 1
+        # One that hears a message by which its row goes hears no other.
+        send(opened[0], b"2", b"3")
+        until(lambda: len(opened[0]._line.arrived) == 2, "two messages arriving")
+        opened[0]._heard.listeners[0].function = lambda message: (log.append(message.data), names.set([]))
+        page.advance(20)
+        assert log == [1, 2] and not opened[0].open
+
+
+def test_a_message_whose_function_raises_costs_that_message_alone_and_is_told_once_by_the_authors_line():
+    log, opened = [], []
+
+    def hear(message):
+        if message.data == 2:
+            raise ValueError("two is refused")  # here
+        log.append(message.data)
+
+    def body():
+        opened.append(Feed(LOOPBACK, on_message=hear))
+        use_frame(lambda frame: log.append("frame"))
+        return box()
+
+    with showing(body) as page:
+        log.clear()
+        send(opened[0], b"1", b"2", b"3")
+        until(lambda: len(opened[0]._line.arrived) == 3, "three messages arriving")
+        with pytest.raises(ValueError, match="two is refused") as raised:
+            page.advance()
+        assert log == [1, 3, "frame"]
+        note, = raised.value.__notes__
+        assert note.startswith(f"raised by the on_message of Feed({LOOPBACK!r}), which is given here:\n")
+        assert "opened.append(Feed(LOOPBACK, on_message=hear))" in note
+        page.advance(2)
+
+
+def test_what_the_function_of_a_message_raises_is_handed_to_the_error_boundary_round_it():
+    opened, log, others = [], [], []
+
+    def part():
+        def hear(message):
+            log.append(message.data)
+            raise ValueError(f"refused {message.data}")
+
+        opened.append(Feed(LOOPBACK, on_message=hear))
+        return text("part")
+
+    def body():
+        opened.append(Feed(LOOPBACK, on_message=lambda message: others.append(message.data)))
+        return column(error_boundary(part, lambda error: text(str(error))))
+
+    with showing(body) as page:
+        for feed in opened:
+            send(feed, b"1", b"2")
+            until(lambda: len(feed._line.arrived) == 2, "two messages arriving")
+        page.advance()
+        assert page.find("refused 1") and log == [1] and others == [1, 2]
+        assert opened[0].open and not opened[1].open
+
+
+def test_a_message_that_cannot_be_read_costs_only_itself_and_is_warned_of_once_at_the_line_that_reads_it():
+    log, opened = [], []
+
+    def body():
+        opened.append(Feed(LOOPBACK, on_message=lambda message: log.append(message.data), decode=lambda raw: json.loads(raw)))
+        return box()
+
+    with showing(body) as page:
+        send(opened[0], b"1", b"{oops", b"2", b"oh", b"3")
+        until(lambda: len(opened[0]._line.arrived) == 5, "five messages arriving")
+        page.advance(3)
+        assert log == [1, 2, 3]
+        warned, = page.warnings
+        assert "could not be read: JSONDecodeError" in str(warned.message) and warned.filename == __file__
+
+
+def test_a_port_that_is_held_is_warned_of_at_the_line_that_opens_the_feed():
+    with Feed(LOOPBACK) as holder:
+        def body():
+            Feed(holder.url)
+            return box()
+
+        with showing(body) as page:
+            warned, = page.warnings
+            assert "did not open, and is tried again" in str(warned.message) and warned.filename == __file__
+
+
+def test_a_message_makes_no_things_and_a_function_that_cannot_hear_one_is_refused_where_it_is_given():
+    opened = []
+
+    def body():
+        opened.append(Feed(LOOPBACK, on_message=lambda message: box()))
+        return box()
+
+    with showing(body) as page:
+        send(opened[0], b"1")
+        with pytest.raises(RuntimeError, match=r"box\(...\) is called inside a function that hears a message.*each\(messages"):
+            until(lambda: page.advance(), "the message being heard")
+
+    async def later(message):
+        pass
+
+    for given, said in ((3, "takes a function that hears a message, not 3"), (later, "would never run"),
+                        (lambda message, row: None, "asks for more"), (signal(0), "takes a function that hears")):
+        with pytest.raises(TypeError, match=said):
+            with showing(lambda: (Feed(LOOPBACK, on_message=given), box())[1]):
+                pass
+
+
+@pytest.mark.parametrize("place", ["nowhere", "frame", "effect"])
+def test_a_function_that_hears_is_given_in_a_body_and_a_class_is_told_to_read(place):
+    def body():
+        if place == "frame":
+            use_frame(lambda frame: Feed(LOOPBACK, on_message=print))
+        else:
+            on_mount(lambda: Feed(LOOPBACK, on_message=print) and None)
+        return box()
+
+    with pytest.raises(RuntimeError, match=r"on_message=...\) is called .*self.feed.read\(\)"):
+        if place == "nowhere":
+            Feed(LOOPBACK, on_message=print)
+        else:
+            with showing(body) as page:
+                page.advance()
+
+
+def test_a_feed_that_an_effect_opens_is_as_it_is_in_a_class_and_is_closed_by_what_the_effect_answers():
+    address, opened = signal(LOOPBACK), []
+
+    def body():
+        @effect(address)
+        def listen(now):
+            opened.append(Feed(now))
+            return opened[-1].close
+
+        return box()
+
+    with showing(body) as page:
+        send(opened[0], b"1")
+        until(lambda: opened[0].latest and opened[0].latest.data == 1, "the message arriving")
+        address.set("udp://localhost:0")
+        page.advance()
+        assert not opened[0].open and opened[1].open
+    assert not opened[1].open
+
+
+def test_messages_that_no_function_hears_are_read_in_a_function_of_the_frame():
+    log, opened = [], []
+
+    def body():
+        feed = Feed(LOOPBACK)
+        opened.append(feed)
+        use_frame(lambda frame: log.extend(message.data for message in feed.read()))
+        return box()
+
+    with showing(body) as page:
+        send(opened[0], b"1", b"2")
+        heard_by(page, log, 2)
+        page.advance()
+        assert log == [1, 2]
