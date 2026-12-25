@@ -438,23 +438,31 @@ def test_a_page_that_shows_a_video_is_painted_while_that_plays_and_once_for_what
 
 
 @pytest.mark.parametrize("make", [
-    lambda clip: lambda: box(image(Video(clip))),
-    lambda clip: lambda: scene(plane(2, 2, material=material(color_texture=Video(clip), unlit=True)), camera((0, 0, 1))),
-    lambda clip: sketch(type("Shows", (), {"setup": lambda self: setattr(self, "video", Video(clip)),
-                                           "draw": lambda self: self.video})),
+    lambda watched: lambda: box(image(watched())),
+    lambda watched: lambda: scene(plane(2, 2, material=material(color_texture=watched(), unlit=True)), camera((0, 0, 1))),
+    lambda watched: sketch(type("Shows", (), {"setup": lambda self: setattr(self, "video", watched()),
+                                              "draw": lambda self: self.video})),
 ], ids=["in a page", "worn in a scene", "in a class"])
 def test_in_a_test_every_frame_waits_for_the_frame_of_the_video_at_its_time_each_time(make, clip, needs_device):
+    videos = []
+
+    def watched():
+        video = Video(clip)
+        videos.append(Told(video))
+        return video
+
     for _ in range(3):
         # Two frames of the sketch to one of the video, and between two of those in time.
-        with mount(make(clip), size=(WIDTH, HEIGHT), fps=2 * FPS) as shown:
+        with mount(make(watched), size=(WIDTH, HEIGHT), fps=2 * FPS) as shown:
             shown.advance(seconds=0.25 / FPS)
             told = []
             for _ in range(2 * FRAMES - 1):
                 told.append((number(shown.image().pixel(5, 5)), shown.advance()))
-    # The first of each two frames is over what the one before showed, and has no picture where that is known.
-    assert [index for index, _ in told] == [count // 2 for count in range(2 * FRAMES - 1)]
-    if not inspect.isclass(make(clip)):
-        assert [pictures for _, pictures in told] == [count % 2 for count in range(2 * FRAMES - 1)]
+        assert [index for index, _ in told] == [count // 2 for count in range(2 * FRAMES - 1)]
+        if not inspect.isclass(make(watched)):
+            # The second frame of each two shows what the first does, and is known to without a picture.
+            assert [pictures for _, pictures in told] == [count % 2 for count in range(2 * FRAMES - 1)]
+        assert videos[-1].asked and all(waits for _, waits in videos[-1].asked)
 
 
 def test_a_video_nothing_holds_is_let_go(clip, needs_device):
