@@ -33,8 +33,10 @@ MOST = 100
 class Observed:
     """The bounds of a thing as a live value, which the component that asked for it owns.
 
-    It is not told of while that is a row on its way out, whose values
-    stand as they were.
+    What reads it may be outside that component, as a drawing that joins the
+    things of many rows is. So it is told of while the component is a row on
+    its way out, and once that is shown no more it is told that the thing is
+    nowhere, which is the last it is told.
     """
 
     __slots__ = ("thing", "value", "owner", "line")
@@ -47,6 +49,8 @@ class Observed:
 
     def now(self, tree: Any) -> Rectangle:
         """Where the thing is in the tree as that is laid out."""
+        if self.owner.has_ended or self.owner.has_left():
+            return NOWHERE
         placed = self.thing._mounted
         return NOWHERE if placed is None or placed._tree is not tree else measuring.bounds(placed)
 
@@ -54,18 +58,25 @@ class Observed:
 def observe(thing: Element, owner: owners.Owner, line: tuple[str, int]) -> Observed:
     """Has the bounds of a thing be told to a component, until that ends."""
     observed = Observed(thing, owner, line)
-    owner.observed.append(observed)
     owner.work.observed[observed] = None
     return observed
 
 
 def settle(tree: Any, work: owners.Work, lay_out: Callable[[], None]) -> None:
     """Lays out a tree, and again after each value that is another then was written, until none is."""
+    try:
+        _go_round(tree, work, lay_out)
+    finally:
+        for each in [each for each in work.observed if each.owner.has_ended]:
+            del work.observed[each]
+
+
+def _go_round(tree: Any, work: owners.Work, lay_out: Callable[[], None]) -> None:
     lay_out()
     late: dict[Observed, None] = {}
     rounds = 0
     while moved := [(each, now) for each in work.observed
-                    if not each.owner.rests() and (now := each.now(tree)) != each.value.peek()]:
+                    if (now := each.now(tree)) != each.value.peek()]:
         rounds += 1
         most = max(MOST, len(work.observed) + 1)
         if rounds > most // 2:

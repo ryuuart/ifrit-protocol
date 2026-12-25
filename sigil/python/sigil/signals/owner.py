@@ -175,7 +175,7 @@ class Work:
     since brought or took be mounted or let go, for one to be asked where it
     is, or is ``None`` where nothing is mounted for the sketch. ``observed``
     are the live values of where things are, as :mod:`sigil.elements.observed`
-    keeps them, and ``rows`` brings the rows of lists and conditions up to
+    keeps them, those of a component that has ended until they are told so, and ``rows`` brings the rows of lists and conditions up to
     what was written among them, or is ``None``.
     """
 
@@ -200,9 +200,9 @@ class Owner:
     ``name`` is the component's, for an error to say, and ``time`` the time
     of the sketch it is part of, as a live value. ``cleanups`` are the
     functions it gave to :func:`on_cleanup`, as they were given,
-    ``frames`` those it gave to be called in every frame, ``observed`` the
-    live values it asked for of where things are, and ``lists`` the
+    ``frames`` those it gave to be called in every frame, and ``lists`` the
     lists and conditions its body made, each with the owners of its rows.
+    ``has_ended`` says that it holds nothing any more.
     ``given`` is every function the body gave to be called later, those
     among them, in the order it did, but for the components of its lists,
     each with the calls that led to it.
@@ -212,7 +212,7 @@ class Owner:
     ``depth`` owners deep.
     """
 
-    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "observed", "lists", "given", "_reads")
+    __slots__ = ("name", "time", "outer", "row", "depth", "work", "cleanups", "frames", "lists", "given", "has_ended", "_reads")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
@@ -220,9 +220,9 @@ class Owner:
         self.work: Work = Work() if outer is None else outer.work
         self.cleanups: list[Callable[[], object]] = []
         self.frames: list[Any] = []
-        self.observed: list[Any] = []
         self.lists: list[Any] = []
         self.given: list[Given] = []
+        self.has_ended = False
         # What the body read itself, by the code that did and the signal, each with its lines. Those that were read in
         # order to write are let go of as the signal is written.
         self._reads: dict[tuple[CodeType, object], dict[int, None]] = {}
@@ -264,10 +264,10 @@ class Owner:
         for each in self.frames:
             self.work.calls.pop(each, None)
         self.frames.clear()
-        for each in self.observed:
-            self.work.observed.pop(each, None)
-        self.observed.clear()
         self.given.clear()
+        self.has_ended = True
+        if self.outer is None:
+            self.work.observed.clear()
         while self.lists:
             errors += self.lists.pop().ended()
         with At(CLEANUP, self):

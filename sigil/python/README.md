@@ -395,8 +395,12 @@ def joined():
   a thing before the function that moves it is a picture behind. What only follows
   needs no function, and `use_bounds` has no such order.
 - **While the thing is not there it is a rectangle of zeros,** before it first is and
-  after it has gone alike. While it is on its way out it is where that is seen. It
-  ends with the component that asked, and rests with a row on its way out.
+  after it has gone alike. While it is on its way out it is where that is seen.
+- **The component of a row may hand on what it asked,** to a drawing outside the
+  list that joins them all, by `joined.append(use_bounds(card))` to a list that the
+  body made. It goes on while the row is on its way out, and is zeros for good once
+  that has ended. `on_cleanup(lambda: joined.remove(at))` takes it out of the list
+  then, where many come and go.
 - **Two that move each other** as they follow one another are laid out until they
   come to rest. Those that never do are shown as they are after 100 rounds, or one
   more than there are of these values where that is more, and are warned of once, by

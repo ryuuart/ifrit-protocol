@@ -279,7 +279,7 @@ def test_a_thing_that_has_gone_and_one_that_never_came_give_the_same_picture():
 # -- whose it is -------------------------------------------------------------------------------
 
 
-def test_it_ends_with_the_row_that_asked_and_rests_while_that_is_on_its_way_out():
+def test_it_goes_on_while_the_row_that_asked_is_on_its_way_out_and_is_zeros_once_that_has_ended():
     kept = {}
 
     def body():
@@ -303,11 +303,52 @@ def test_it_ends_with_the_row_that_asked_and_rests_while_that_is_on_its_way_out(
     for moment in range(7):
         session.frame(moment / 10).render("cpu")
         widths.append((kept["a"]().width, kept["b"]().width, len(work.observed)))
-    assert [width for width, *_ in widths] == pytest.approx([20, 30, 30, 30, 30, 30, 30])
+    assert [width for width, *_ in widths] == pytest.approx([20, 30, 40, 50, 0, 0, 0])
     assert [width for _, width, _ in widths] == pytest.approx([20, 30, 40, 50, 60, 70, 80])
     assert [count for *_, count in widths] == [2, 2, 2, 2, 1, 1, 1]
     session.finish()
     assert not work.observed
+
+
+@pytest.mark.parametrize("leaves", [{}, dict(transition="translate_x 300ms linear", ending_style=dict(translate_x=60))])
+def test_a_drawing_outside_a_list_that_joins_its_rows_follows_one_out_and_then_is_the_drawing_of_a_new_page(leaves):
+    cards, joined = {}, {}
+
+    def page(names, later=None):
+        joined.clear()
+
+        def body():
+            listed = signal(names)
+
+            def card(name):
+                cards[name] = made = box(width=60, height=20, background="#ff0000", **leaves)
+                joined[name] = use_bounds(made)
+                return made
+
+            def wires(pen):
+                pen.stroke("#00ff00")
+                for at in joined.values():
+                    if at().width:
+                        pen.line(0, 150, at().x, at().y)
+
+            @use_frame
+            def leave(frame):
+                if later is not None and frame.time > 0.15:
+                    listed.set(later)
+            return box(box(each(listed, card), left=100, gap=20, position="absolute"), canvas(wires, position="absolute", inset=0),
+                       background="#000000")
+        return mounted(body, target="cpu")
+
+    with page(["a", "b"], ["a"]) as kept:
+        kept.advance(3)
+        if leaves:
+            assert cards["b"].bounds.x == pytest.approx(120)
+            assert joined["b"].peek() == cards["b"].bounds
+        kept.advance(3)
+        assert joined["b"].peek() == GONE != joined["a"].peek()
+        shown = bytes(kept.image().rgba8())
+    with page(["a"]) as new:
+        assert bytes(new.image().rgba8()) == shown
 
 
 def test_it_is_asked_in_a_body_of_a_thing_and_refused_elsewhere_with_what_to_write():
