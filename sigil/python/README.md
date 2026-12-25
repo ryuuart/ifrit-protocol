@@ -1553,6 +1553,12 @@ where x follows one, raise `TypeError` too, and `level.set(level.peek() + 1)` is
 what they are to say. `==` asks whether two are the same one, so they
 serve as keys of a dictionary.
 
+Nor does either go into a text by an f-string or `format()`: `f"{count} pressed"`
+raises `TypeError` at its line, since the text would have the signal's own name in
+it and never change. `text(count, " pressed")` follows it, `f"{count()} pressed"`
+has the value of that moment, and for looking at one `f"{count!r}"`, `str(count)`
+and `print(count)` say what it is and holds.
+
 None of the three is to be extended, and a class that does is refused where
 it is written. A class with more to it holds a signal or a computed, and
 gives that one: `box(width=dial.level)`.

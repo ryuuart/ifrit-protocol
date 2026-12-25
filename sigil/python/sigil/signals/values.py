@@ -27,7 +27,9 @@ is as it was nothing tells that it was.
 
 Both are a :class:`Readable`, which is what an annotation says of whatever
 takes either: ``level: Readable[float]``. Neither is true or false itself,
-so ``if level:`` is refused, and ``if level():`` asks its value.
+so ``if level:`` is refused, and ``if level():`` asks its value. Nor does either
+go into a text by itself: ``f"{level}"`` is refused, and ``f"{level()}"`` has the
+value it holds then.
 
 A computed holds what it read; nothing holds those that read it. One that
 its author lets go is let go here too.
@@ -297,6 +299,13 @@ class Readable(Generic[Answer]):
         raise TypeError(
             f"a {type(self).__name__.lower()} is neither true nor false itself: call it to ask its value, "
             "as in level() for one named level"
+        )
+
+    def __format__(self, form: str) -> NoReturn:
+        raise TypeError(
+            f"{_brief.repr(self)} is put into a text here itself, as an f-string does, and the text would never change: for "
+            "one named count, text(count, \" pressed\") shows its value and follows it, count() is the value it has now, "
+            "and {count!r} names the signal itself"
         )
 
     if not TYPE_CHECKING:

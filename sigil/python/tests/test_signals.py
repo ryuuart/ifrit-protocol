@@ -115,6 +115,25 @@ def test_the_truth_of_a_signal_or_a_computed_is_refused_and_says_to_call_it(made
         tested(made)
 
 
+@pytest.mark.parametrize("made", [signal(3), computed(lambda: 3)])
+@pytest.mark.parametrize("written", [
+    lambda count: f"{count} pressed",
+    lambda count: f"{count:.1f}",
+    lambda count: "{} pressed".format(count),
+    lambda count: format(count),
+])
+def test_a_signal_or_a_computed_in_a_format_string_is_refused_and_says_what_to_write(made, written):
+    with pytest.raises(TypeError, match=r'text\(count, " pressed"\) .* count\(\) is') as raised:
+        written(made)
+    assert raised.traceback[-2].frame.code.raw is written.__code__
+
+
+def test_a_signal_is_still_shown_for_looking_at_it(capsys):
+    count = signal(3)
+    print(count)
+    assert (capsys.readouterr().out, f"{count!r}", str(count), "%s" % count) == ("Signal(3)\n", *["Signal(3)"] * 3)
+
+
 def test_changing_a_signal_or_a_computed_in_place_as_a_number_is_refused_and_says_what_to_write():
     level = signal(2)
     with pytest.raises(TypeError, match=r"follows Signal\(2\), or is that itself: write to the signal, as in level\.set\("):
