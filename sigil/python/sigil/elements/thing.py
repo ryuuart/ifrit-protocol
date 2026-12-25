@@ -496,7 +496,7 @@ class Thing(Element):
             self._written = {}
             given = {name: value for name, value in written.items() if name != "content"}
             try:
-                self._element = self._element.replace(content=written.get("content"), **given)
+                self._element = self._element._replaced(written.get("content"), given)
             except (TypeError, ValueError) as problem:
                 raise self._blamed(problem)
         return self._element

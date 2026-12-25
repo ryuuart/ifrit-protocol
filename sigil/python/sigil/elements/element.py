@@ -13,7 +13,7 @@ import dataclasses
 from types import MappingProxyType, MethodType
 from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping
 
-from sigil._reports import about
+from sigil._reports import about, stated_anew
 from sigil.signals import Computed, Signal
 from sigil.signals import owner as owners
 from . import border, covering, following, naming, shorthand, style, variable
@@ -208,6 +208,16 @@ class Element(Attributes):
         ``None`` taking them away. The children, the key and the rest stay,
         and are refused here: each is given where the element is described.
         """
+        replaced = self._replaced(content, declared)
+        words = {*declared, *(part for name in declared if name in shorthand.NAMES for part in shorthand.several(name, None))}
+        if content is not None:
+            words.add("content")
+        object.__setattr__(replaced, "_site", stated_anew(self._site, words, owners.nearest()))
+        return replaced
+
+    def _replaced(self, content, declared: Mapping[str, Any]) -> "Element":
+        """What :meth:`replace` answers, as made on the line that wrote the element."""
+        declared = {**declared}
         for name in declared:
             if name in style._GIVEN and name not in ("classes", "stylesheet"):
                 raise TypeError(f"'{name}' is given to an element where it is described, not set: "
@@ -244,7 +254,6 @@ class Element(Attributes):
             _following(replaced)
         # The very options, unchanged, so they are known unchanged without a comparison.
         object.__setattr__(replaced, "options", self.options)
-        # It is the line that wrote the element, and not the one that has it state another thing.
         object.__setattr__(replaced, "_site", self._site)
         return replaced
 

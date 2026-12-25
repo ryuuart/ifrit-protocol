@@ -539,6 +539,31 @@ def test_an_element_that_is_restated_goes_by_the_line_that_wrote_it():
     assert f"line {made}, in test_an_element_that_is_restated" in refused.value.__notes__[0]
 
 
+def test_a_word_that_was_replaced_names_the_line_that_gave_it_and_another_the_one_that_made_the_element(tmp_path):
+    for first, second, named in (("height=3", 'width="wide"', 2), ('height="high"', "width=3", 1),
+                                 ("height=3", 'margin="wide"', 2)):
+        told = Told(tmp_path, f"""
+            @sketch
+            class Page:
+                def draw(self):
+                    logo = box({first})  #1
+                    return box(logo.replace({second}).replace(opacity=0.5))  #2
+        """)
+        assert told.names((named, "draw")), told.text
+
+
+def test_what_a_mounted_element_was_set_to_follow_names_the_line_of_the_set():
+    tree = Tree(20, 20)
+    wide = signal(3)
+    tree.render(box(key="a", height=3))
+    tree.find("a").set(width=wide); given = sys._getframe().f_lineno
+    wide.set("wide")
+    with pytest.raises(ValueError, match="'width' follows") as refused:
+        tree.paint()
+    [note] = refused.value.__notes__
+    assert note.startswith("'width' was given here:") and f"line {given}, in test_what_a_mounted" in note
+
+
 def test_each_of_several_mistakes_names_its_own_line(tmp_path):
     told = Told(tmp_path, """
         @sketch

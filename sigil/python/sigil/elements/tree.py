@@ -30,7 +30,7 @@ from typing import Iterable, Iterator
 from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
-from sigil._reports import Raised, about, begins, beside, blame
+from sigil._reports import Raised, about, begins, beside, blame, blame_made, is_blamed
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
@@ -310,8 +310,8 @@ class Tree:
             thing = coming.get(placed) or placed._thing or placed._left
             if thing is not None:
                 return thing._blamed(error)
-            if placed.element._site:
-                return blame(error, "made here", placed.element._site)
+            if is_blamed(blame_made(error, placed.element._site)):
+                return error
             placed = placed.parent
         return error
 

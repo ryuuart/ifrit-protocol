@@ -504,6 +504,7 @@ made here:
   only quotes. In a scene two words may be at odds, as the `inner_cone_angle` of a light
   that is wider than its `outer_cone_angle`: that names the line of the one that was
   assigned last, or that changed.
+- A word that `replace` or `placed.set` gave an element names the line of that call.
 - What a rule states names the line of the rule, and a place that a layout of your own gives
   wrongly that of its `arrange`.
 - A computed that raises names its own line, and then that of the thing that follows it,

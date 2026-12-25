@@ -22,8 +22,8 @@ from types import CodeType
 from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary, ref
 
-__all__ = ["PACKAGE", "Site", "about", "begins", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "ran",
-           "renewed", "restated", "told", "written"]
+__all__ = ["PACKAGE", "Restated", "Site", "about", "begins", "beside", "blame", "blame_made", "is_blamed", "lines", "names_a_line", "ran",
+           "renewed", "restated", "stated_anew", "told", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -33,6 +33,13 @@ _LIBRARY = os.path.dirname(os.path.abspath(os.__file__)) + os.sep
 #: Calls of an author's that were under way, the outermost first: the code each is written in, and the offset of the
 #: instruction there. It holds no frame, and so nothing of what the functions held.
 Site: TypeAlias = tuple[tuple[CodeType, int], ...]
+
+
+class Restated(tuple[tuple[CodeType, int], ...]):
+    """The site of what was made in one place and had words stated anew in others: ``words`` has the site of each of those."""
+
+    words: dict[str, Site]
+
 
 Raised = TypeVar("Raised", bound=BaseException)
 
@@ -146,12 +153,21 @@ def about(error: Raised, *words: str, instead: bool = False) -> Raised:
     return error
 
 
-def blame_made(error: Raised, made: Site, assigned: dict[str, Site] | None) -> Raised:
-    """Has an error of a thing say the line that made it, or the one that ``assigned`` the word it is about."""
-    if assigned:
-        for word in error.__dict__.get(_ABOUT, ()):
-            if word in assigned:
-                return blame(error, f"'{word}' was assigned here", assigned[word])
+def stated_anew(made: Site, words: Iterable[str], site: Site) -> Site:
+    """The site of what is made of another by stating some words anew, whose lines are then those of ``site``."""
+    anew = Restated(made)
+    anew.words = {**(made.words if isinstance(made, Restated) else {}), **dict.fromkeys(words, site)}
+    return anew
+
+
+def blame_made(error: Raised, made: Site, assigned: dict[str, Site] | None = None) -> Raised:
+    """Has an error of a thing say the line that made it, or the one that ``assigned`` or stated anew the word it is about."""
+    given = made.words if isinstance(made, Restated) else {}
+    for word in error.__dict__.get(_ABOUT, ()):
+        if assigned and word in assigned:
+            return blame(error, f"'{word}' was assigned here", assigned[word])
+        if word in given:
+            return blame(error, f"'{word}' was given here", given[word])
     return blame(error, "made here", made)
 
 
