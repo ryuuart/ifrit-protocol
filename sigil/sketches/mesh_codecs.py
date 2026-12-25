@@ -222,26 +222,11 @@ def longest(mesh):
     return np.ptp(lanes_of(mesh)[0]["position"], axis=0).max()
 
 
-def parts_of(files):
+def parts_of(sizes):
     """The files one over the other, each as long as it is large: its points, and in grey its triangles."""
-    largest = max(sum(map(len, parts)) for parts in files)
-
-    def draw(pen: Graphics):
-        pen.no_stroke()
-        pen.text_style(kit.SANS, 12, font_weight=500, font_variant_numeric="tabular-nums")
-        for place, (name, parts, color) in enumerate(zip(("Text", "Bytes"), files, (INK, RED))):
-            head, points, faces = (len(part) / largest * pen.width for part in parts)
-            top, end = 26 * place, head + points + faces
-            pen.fill(color)
-            pen.rect(0, top, head + points - 1, 20)
-            pen.fill(GREY)
-            pen.rect(head + points, top, faces, 20)
-            for words, across, side, over in ((name, 7, "left", PAPER), (f"{sum(map(len, parts)) / 1024:.1f} KiB", end - 7, "right", INK)):
-                pen.fill(over)
-                pen.text_align(side, "middle")
-                pen.text(words, across, top + 10)
-
-    return canvas(draw, height=46)
+    largest = max(map(sum, sizes))
+    return [kit.meter(((head + points) / largest, faces / largest), name, f"{(head + points + faces) / 1024:.1f} KiB", bar=(color, GREY))
+            for name, color, (head, points, faces) in zip(("Text", "Bytes"), (INK, RED), sizes)]
 
 
 def mesh_row(source, files, returned):
@@ -283,7 +268,7 @@ def mesh_row(source, files, returned):
             "Its size as bytes",
             kit.numeral(f"{sum(sizes[1]) / sum(sizes[0]):.0%}",
                         caption="of the file of text. Below, what each has in points and, in grey, in triangles."),
-            parts_of(files),
+            parts_of(sizes),
             kit.table(weights, heads=("", "head", "points", "triangles", "file"), marked=1),
             kit.section("What came back", kit.table(counts, heads=("", "points", "triangles", "furthest moved")),
                         minor=True, code="mesh.measures", margin_top=8),
@@ -408,7 +393,7 @@ def group_row(houdini):
         spans=(8, 4))
 
 
-@sketch(size=(1440, 1824), tags=("Geometry/Meshes", "Media/Models"))
+@sketch(size=(1440, 1854), tags=("Geometry/Meshes", "Media/Models"))
 class MeshCodecs:
     def setup(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -437,5 +422,7 @@ class MeshCodecs:
                    "and a .geo, which read_geo reads, as JSON.",
             stylesheet=[kit.STYLESHEET, rule(".title", font_size=72),
                         rule(".code_table", font_family=kit.MONO, font_size=11),
-                        rule(".written", line_height="17px")],
+                        rule(".written", line_height="17px"),
+                        # What the shorter file lacks of the longer is left bare.
+                        rule(".track", height=12, background="transparent")],
         )
