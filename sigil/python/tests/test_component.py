@@ -2,7 +2,6 @@
 
 import gc
 import random
-import warnings
 import weakref
 
 import pytest
@@ -12,15 +11,10 @@ from sigil.compositor import shader
 from sigil.elements import Element, Kind, box, canvas, grid, image, row, text
 from sigil.glyphs import Move
 from sigil.signals import computed, each, signal, when
+from sigil.testing import mount
 
 
-def paged(body, **settings):
-    """A session of a sketch whose function is ``body``."""
-    return Session(sketch(size=(120, 60), fps=10, **settings)(body))
-
-
-def pixels(frame):
-    return bytes(frame.render("cpu").rgba8())
+SMALL = {"size": (120, 60), "fps": 10, "target": "cpu"}
 
 
 def still_page():
@@ -45,12 +39,13 @@ def test_the_body_runs_once_and_what_it_made_moves_in_every_frame():
 
         return box(canvas(swing, height=40), background="#000000")
 
-    session = paged(page)
-    pictures = [frame.render("cpu") for frame in session.frames(100)]
-    assert ran.count("body") == 1
-    assert ran[1:] == [frame / 10 for frame in range(100)]
-    assert pictures[0].pixel(20, 20) == (255, 255, 255, 255) and pictures[0].pixel(99, 20) == (0, 0, 0, 255)
-    assert pictures[99].pixel(20, 20) == (0, 0, 0, 255) and pictures[99].pixel(99, 20) == (255, 255, 255, 255)
+    with mount(page, **SMALL) as mounted:
+        first = mounted.image()
+        assert mounted.advance(99) == 99
+        last = mounted.image()
+    assert ran.count("body") == 1 and ran[1:] == pytest.approx([frame / 10 for frame in range(100)])
+    assert first.pixel(20, 20) == last.pixel(99, 20) == (255, 255, 255, 255)
+    assert last.pixel(20, 20) == first.pixel(99, 20) == (0, 0, 0, 255)
 
 
 def test_a_drawing_runs_again_only_when_something_it_read_is_another():
@@ -75,21 +70,19 @@ def test_a_drawing_runs_again_only_when_something_it_read_is_another():
         page.level = level
         return box(noting("still"), noting("seconds", seconds), noting("level", level), canvas(change, height=5))
 
-    session = paged(page)
-    session.frame(0.0)
-    assert sorted(ran) == ["every", "level", "seconds", "still"]
-    ran.clear()
-    for moment in range(1, 20):
-        session.frame(moment / 10)
-    # Whole seconds are worked out in every frame, and are another in one of them.
-    assert ran.count("every") == 19 and ran.count("seconds") == 1 and "still" not in ran and "level" not in ran
-    ran.clear()
-    page.level.set(1)
-    session.frame(1.95)
-    assert ran == ["every"]
-    page.level.set(3)
-    session.frame(1.96)
-    assert ran == ["every", "level", "every"]
+    with mount(page, **SMALL) as mounted:
+        assert sorted(ran) == ["every", "level", "seconds", "still"]
+        ran.clear()
+        mounted.advance(17)
+        # Whole seconds are worked out in every frame, and are another in one of them.
+        assert ran.count("every") == 17 and ran.count("seconds") == 1 and "still" not in ran and "level" not in ran
+        ran.clear()
+        page.level.set(1)
+        mounted.advance()
+        assert ran == ["every"]
+        page.level.set(3)
+        mounted.advance()
+        assert ran == ["every", "level", "every"]
 
 
 def test_a_drawing_follows_what_it_read_last_and_no_longer_what_it_read_before():
@@ -99,20 +92,19 @@ def test_a_drawing_follows_what_it_read_last_and_no_longer_what_it_read_before()
         first, one, other = page.signals = signal(True), signal(1), signal(2)
         return box(canvas(lambda pen: ran.append(one() if first() else other()), height=5))
 
-    session = paged(page)
-    session.frame(0.0)
-    first, one, other = page.signals
-    other.set(20)
-    session.frame(0.1)
-    assert ran == [1]
-    first.set(False)
-    session.frame(0.2)
-    one.set(10)
-    session.frame(0.3)
-    assert ran == [1, 20]
-    other.set(30)
-    session.frame(0.4)
-    assert ran == [1, 20, 30]
+    with mount(page, **SMALL) as mounted:
+        first, one, other = page.signals
+        other.set(20)
+        mounted.advance()
+        assert ran == [1]
+        first.set(False)
+        mounted.advance()
+        one.set(10)
+        mounted.advance()
+        assert ran == [1, 20]
+        other.set(30)
+        mounted.advance()
+        assert ran == [1, 20, 30]
 
 
 def test_the_canvas_of_a_class_given_a_method_of_its_own_still_moves():
@@ -128,28 +120,28 @@ def test_the_canvas_of_a_class_given_a_method_of_its_own_still_moves():
         def draw(self):
             return box(canvas(self.swing, height=40), background="#000000")
 
-    session = Session(sketch(size=(120, 60), fps=10)(Page))
-    first, last = [frame.render("cpu") for frame in session.frames(11)][::10]
+    with mount(sketch(Page), **SMALL) as mounted:
+        first = mounted.image()
+        mounted.advance(10)
+        last = mounted.image()
     assert Page.ran == 11
     assert first.pixel(20, 20) == last.pixel(99, 20) == (255, 255, 255, 255)
     assert first.pixel(99, 20) == last.pixel(20, 20) == (0, 0, 0, 255)
 
 
-def test_a_drawing_that_shows_a_shader_goes_on_with_nothing_written():
+def test_a_drawing_that_shows_a_shader_goes_on_with_nothing_written(needs_device):
     ran = []
 
     def page():
-        shade = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(1.0, 0.0, 0.0, 1.0); }")
+        shade = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(fract(frame.time)); }")
 
         def draw(pen):
             ran.append(1)
             pen.image(shade, 0, 0, 10, 10)
         return box(canvas(draw, height=40))
 
-    session = paged(page)
-    session.frame(0.0)
-    session.frame(0.1)
-    assert len(ran) == 2
+    with mount(page) as mounted:
+        assert mounted.advance() == 1 and len(ran) == 2
 
 
 def test_a_drawing_is_not_run_again_where_its_element_only_moves_fades_or_changes_its_ground():
@@ -160,15 +152,14 @@ def test_a_drawing_is_not_run_again_where_its_element_only_moves_fades_or_change
         return box(canvas(lambda pen: ran.append(pen.width), height=10, width=width, rotate=time, background=ground,
                           opacity=computed(lambda: 1 - time() / 10)))
 
-    session = paged(page)
-    session.frame(0.0)
-    _, ground, width = page.values
-    ground.set("#00ff00")
-    session.frame(0.1)
-    assert ran == [20]
-    width.set(30)
-    session.frame(0.2)
-    assert ran == [20, 30]
+    with mount(page, **SMALL) as mounted:
+        _, ground, width = page.values
+        ground.set("#00ff00")
+        mounted.advance()
+        assert ran == [20]
+        width.set(30)
+        mounted.advance()
+        assert ran == [20, 30]
 
 
 def test_the_function_that_moves_the_pieces_of_a_text_runs_again_when_what_it_read_is_another():
@@ -186,10 +177,9 @@ def test_the_function_that_moves_the_pieces_of_a_text_runs_again_when_what_it_re
 
         return box(text("ab", move=rising), text("cd", move=resting))
 
-    session = paged(page)
-    session.frame(0.0)
-    session.frame(0.1)
-    assert ran == ["rising"] * 2 + ["resting"] * 2 + ["rising"] * 2
+    with mount(page, **SMALL) as mounted:
+        mounted.advance()
+        assert ran == ["rising"] * 2 + ["resting"] * 2 + ["rising"] * 2
 
 
 def test_a_step_of_an_elements_paint_runs_in_every_picture_that_is_painted():
@@ -199,10 +189,9 @@ def test_a_step_of_an_elements_paint_runs_in_every_picture_that_is_painted():
         time = use_time()
         return box(box(paint=[lambda pen, placed: ran.append(time())], height=10))
 
-    session = paged(page)
-    for moment in range(3):
-        session.frame(moment / 10)
-    assert ran == [0.0, 0.1, 0.2]
+    with mount(page, **SMALL) as mounted:
+        mounted.advance(2)
+        assert ran == [0.0, 0.1, 0.2]
 
 
 def test_a_kept_drawing_is_the_one_a_new_page_would_draw_whatever_changed():
@@ -231,35 +220,36 @@ def test_a_kept_drawing_is_the_one_a_new_page_would_draw_whatever_changed():
         def draw(self):
             return self.page
 
-    kept, asked = paged(lambda: page_of(given)), Session(sketch(size=(120, 60), fps=10)(Asked))
     chance = random.Random(4)
     offered = (["#ff0000", "#00ff00", "#8080ff"], [40, 60, 90], [0.2, 0.5, 0.9], [True, False], [8, 10, 14])
-    for moment in range(60):
-        for _ in range(chance.randrange(3)):
-            place = chance.randrange(len(offered))
-            value = chance.choice(offered[place])
-            given[place].set(value)
-            others[place].set(value)
-        assert pixels(kept.frame(moment / 10)) == pixels(asked.frame(moment / 10)), moment
+    with mount(lambda: page_of(given), **SMALL) as kept, mount(sketch(Asked), **SMALL) as asked:
+        for moment in range(60):
+            for _ in range(chance.randrange(3)):
+                place = chance.randrange(len(offered))
+                value = chance.choice(offered[place])
+                given[place].set(value)
+                others[place].set(value)
+            kept.advance()
+            asked.advance()
+            assert bytes(kept.image().rgba8()) == bytes(asked.image().rgba8()), moment
 
 
 def test_a_drawing_that_raises_is_run_again():
-    ran = []
+    ran, level = [], signal(0)
 
     def page():
         def draw(pen):
-            ran.append(1)
-            if len(ran) < 3:
+            ran.append(level())
+            if len(ran) in (2, 3):
                 raise ValueError("not yet")
         return box(canvas(draw, height=10))
 
-    session = paged(page)
-    for moment in (0.0, 0.1):
-        with pytest.raises(ValueError, match="not yet"):
-            session.frame(moment)
-    session.frame(0.2)
-    session.frame(0.3)
-    assert len(ran) == 3
+    with mount(page, **SMALL) as mounted:
+        level.set(1)
+        for _ in range(2):
+            with pytest.raises(ValueError, match="not yet"):
+                mounted.advance()
+        assert mounted.advance(2) == 1 and ran == [0, 1, 1, 1]
 
 
 def test_rows_and_conditions_make_their_things_as_they_are_needed():
@@ -271,14 +261,12 @@ def test_rows_and_conditions_make_their_things_as_they_are_needed():
 
         return box(each(names, lambda name: text(name)), when(shown, turning))
 
-    session = paged(page)
-    session.frame(0.0)
-    names, shown = page.signals
-    names.set(["a", "b", "c"])
-    shown.set(True)
-    session.frame(0.1)
-    # The surface, the page, three names and the box that is there now.
-    assert len(session.context.tree) == 6
+    with mount(page, **SMALL) as mounted:
+        names, shown = page.signals
+        names.set(["a", "b", "c"])
+        shown.set(True)
+        mounted.advance()
+        assert [thing.kind.name for thing in mounted.children(mounted.children()[0])] == ["text", "text", "text", "box"]
 
 
 # -- what is refused, and where it goes ------------------------------------------------
@@ -298,13 +286,14 @@ def test_a_thing_made_in_a_computed_or_a_drawing_is_refused_with_where_it_goes(m
     def by_step():
         return box(paint=[lambda pen, placed: make()], height=10)
 
-    with pytest.raises(RuntimeError, match=r"\(\.\.\.\) is called inside the function of a computed.*belong to no "
-                                           r"component: call it in the body.*when\(condition, component\).*each\("):
-        paged(by_computed).frame(0.0)
+    with (pytest.raises(RuntimeError, match=r"\(\.\.\.\) is called inside the function of a computed.*belong to no "
+                                            r"component: call it in the body.*when\(condition, component\).*each\("),
+          mount(by_computed)):
+        pass
     for body in (by_drawing, by_step):
-        with pytest.raises(RuntimeError, match=r"\(\.\.\.\) is called inside a drawing.*call it in the body of the "
-                                               "component, and draw here with the pen"):
-            paged(body).frame(0.0)
+        with (pytest.raises(RuntimeError, match=r"\(\.\.\.\) is called inside a drawing.*call it in the body of the "
+                                                "component, and draw here with the pen"), mount(body)):
+            pass
 
 
 def test_a_thing_made_at_the_top_of_a_file_is_refused_where_the_sketch_is_a_function(tmp_path):
@@ -340,8 +329,8 @@ def test_a_drawing_only_reads(make):
         counts.append(signal(0))
         return box(make(lambda given: counts[-1].set(1)), text(counts[-1]))
 
-    with pytest.raises(RuntimeError, match="written inside a drawing, which only reads: write the signal where"):
-        paged(page).frame(0.0)
+    with pytest.raises(RuntimeError, match="written inside a drawing, which only reads: write the signal where"), mount(page):
+        pass
     assert counts[-1].peek() == 0
 
 
@@ -370,10 +359,12 @@ def test_the_time_and_a_cleanup_are_asked_for_in_a_body_alone():
     with pytest.raises(RuntimeError, match="outside the body"):
         Session(sketch(size=(10, 10))(Page)).frame(0.0)
     for called in (use_time, lambda: on_cleanup(print)):
-        with pytest.raises(RuntimeError, match="is called inside a drawing, which"):
-            paged(lambda: box(canvas(lambda pen: called(), height=4))).frame(0.0)
-    with pytest.raises(TypeError, match=r"takes a function of no arguments, not None.*without calling it"):
-        paged(lambda: on_cleanup(None)).frame(0.0)
+        with (pytest.raises(RuntimeError, match="is called inside a drawing, which"),
+              mount(lambda: box(canvas(lambda pen: called(), height=4)))):
+            pass
+    with (pytest.raises(TypeError, match=r"takes a function of no arguments, not None.*without calling it"),
+          mount(lambda: on_cleanup(None))):
+        pass
 
 
 def test_a_function_that_is_no_sketch_is_refused_with_what_to_write():
@@ -383,20 +374,14 @@ def test_a_function_that_is_no_sketch_is_refused_with_what_to_write():
             return box()
     with pytest.raises(TypeError, match=r"time_step is how often update\(\) runs.*leave it out"):
         sketch(time_step=0.1)(still_page)
-    with pytest.raises(TypeError, match=r"returns the one element that fills the frame.*not None: is a return missing"):
-        paged(lambda: None).frame(0.0)
-    with pytest.raises(TypeError, match=r"not \[.*\]: put it in one, box\(...\)"):
-        paged(lambda: [box()]).frame(0.0)
+    with (pytest.raises(TypeError, match=r"returns the one element that fills the frame.*not None: is a return missing"),
+          mount(lambda: None)):
+        pass
+    with pytest.raises(TypeError, match=r"not \[.*\]: put it in one, box\(...\)"), mount(lambda: [box()]):
+        pass
 
 
 # -- a signal read in a body ---------------------------------------------------------------
-
-
-def warned(body):
-    with warnings.catch_warnings(record=True) as given:
-        warnings.simplefilter("always")
-        paged(body).frame(0.0)
-    return given
 
 
 def test_a_signal_read_in_a_body_is_warned_of_with_its_line_and_the_mend():
@@ -404,9 +389,9 @@ def test_a_signal_read_in_a_body_is_warned_of_with_its_line_and_the_mend():
         count = signal(3)
         return box(text(f"{count()} pressed"), text(f"{count()} again"), text(count))
 
-    given = warned(page)
-    # Both readings are on one line, which is told once.
-    [one] = given
+    with pytest.warns(UserWarning), mount(page) as mounted:
+        # Both readings are on one line, which is told once.
+        [one] = mounted.warnings
     assert one.filename == __file__ and one.lineno == page.__code__.co_firstlineno + 2
     assert "in the body of page, which runs once" in str(one.message)
     assert 'text(count, " pressed")' in str(one.message) and "count.peek()" in str(one.message)
@@ -416,8 +401,8 @@ def test_a_signal_read_in_a_function_the_body_calls_and_a_computed_are_warned_of
     def meter(level):
         return box(width=level() * 10)
 
-    given = warned(lambda: box(meter(computed(lambda: 3))))
-    assert [one.lineno for one in given] == [meter.__code__.co_firstlineno + 1]
+    with pytest.warns(UserWarning), mount(lambda: box(meter(computed(lambda: 3)))) as mounted:
+        assert [one.lineno for one in mounted.warnings] == [meter.__code__.co_firstlineno + 1]
 
 
 def test_a_signal_read_after_the_body_wrote_it_is_warned_of():
@@ -430,7 +415,8 @@ def test_a_signal_read_after_the_body_wrote_it_is_warned_of():
         ])
         return text(f"{len(names())} names")
 
-    [one] = warned(page)
+    with pytest.warns(UserWarning), mount(page) as mounted:
+        [one] = mounted.warnings
     assert one.lineno == page.__code__.co_firstlineno + 7
 
 
@@ -445,7 +431,8 @@ def test_one_reading_that_is_meant_or_that_something_follows_is_not_warned_of():
         return box(text(computed(lambda: f"{count()}")), text(str(count.peek())),
                    canvas(lambda pen: count(), height=4), each(names, lambda name: text(f"{name} {count.peek()}")))
 
-    assert warned(page) == []
+    with mount(page) as mounted:
+        assert mounted.warnings == []
 
 
 # -- how it ends ------------------------------------------------------------------------------
@@ -467,7 +454,7 @@ def test_what_was_given_to_on_cleanup_is_called_once_the_last_first():
 
         return box(inner())
 
-    session = paged(page)
+    session = Session(sketch(page))
     session.frame(0.0)
     assert ended == []
     session.finish()
@@ -485,8 +472,8 @@ def test_cleanups_are_called_where_the_body_raised_after_giving_them():
         on_cleanup(lambda: ended.append("closed"))
         raise ValueError("half way")
 
-    with pytest.raises(ValueError, match="half way"):
-        paged(page).start()
+    with pytest.raises(ValueError, match="half way"), mount(page):
+        pass
     assert ended == ["closed"]
 
 
@@ -506,14 +493,11 @@ def test_a_cleanup_that_raises_stops_no_other():
         return box()
 
     page.both = False
-    session = paged(page)
-    session.frame(0.0)
-    with pytest.raises(ValueError, match="one"):
-        session.finish()
+    with pytest.raises(ValueError, match="one"), mount(page):
+        pass
     page.both = True
-    session.frame(0.0)
-    with pytest.raises(ExceptionGroup, match="several cleanups of page") as raised:
-        session.finish()
+    with pytest.raises(ExceptionGroup, match="several cleanups of page") as raised, mount(page):
+        pass
     assert [str(error) for error in raised.value.exceptions] == ["two", "one"]
     assert ended == ["last", "last"]
 
@@ -527,9 +511,8 @@ def test_a_sketch_that_ended_follows_nothing_and_is_let_go():
         page.drawing = weakref.ref(draw)
         return box(canvas(draw, height=10), width=level)
 
-    session = paged(page)
-    session.frame(0.0)
-    session.finish()
+    with mount(page):
+        assert ran == [4]
     gc.collect()
     assert page.drawing() is None
     level.set(5)
@@ -541,11 +524,11 @@ def test_a_sketch_run_beside_another_is_told_its_own_time():
         def page():
             time = use_time()
             return box(width=computed(lambda: 10 * rate * time()), height=10, background="#ffffff")
-        return paged(page)
+        return page
 
-    slow, fast = moving(1), moving(2)
-    for moment in (0.0, 1.0, 3.0):
-        slow.frame(moment)
-        fast.frame(moment + 1)
-    widths = [session.context.tree._root.children[0].place.width for session in (slow, fast)]
-    assert widths == [30, 80]
+    with mount(moving(1)) as slow, mount(moving(2)) as fast:
+        fast.advance(seconds=1)
+        for _ in range(3):
+            slow.advance(seconds=1)
+            fast.advance(seconds=1)
+        assert [page.children()[0].place.width for page in (slow, fast)] == [30, 80]

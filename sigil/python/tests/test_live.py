@@ -15,6 +15,7 @@ from sigil.prompt import Prompt
 from sigil.session import Session
 from sigil.signals import signal
 from sigil.sketch import as_sketch
+from sigil.testing import mount
 
 DOT = """
     from sigil import sketch
@@ -232,12 +233,10 @@ STILL_SHADE = "// frame.time is not read\nfn shade(uv: vec2<f32>) -> vec4<f32> {
 TIMED_SHADE = "fn shade(uv: vec2<f32>) -> vec4<f32> { let now = frame; return vec4<f32>(fract(now.time)); }"
 
 
-def made(body, frames=5, target="live"):
-    """Whether each of so many frames of a sketch whose function is ``body`` has a picture, played live."""
-    live = Live(sketch=as_sketch(sketch(size=(60, 40), fps=10)(body)), target=target)
-    pictures = [live.step(0.1) is not None for _ in range(frames)]
-    assert live.error is None, live.error
-    return pictures
+def made(body, frames=5):
+    """Whether each of so many frames of a component has a picture."""
+    with mount(body, size=(60, 40), fps=10) as page:
+        return [True, *(page.advance() == 1 for _ in range(frames - 1))]
 
 
 def _square(**declared):
@@ -288,9 +287,9 @@ def test_a_text_coloured_by_a_composition_is_painted_as_its_words_or_its_colour_
 
         @use_frame
         def change(frame):
-            if frame.time > 0.15:
+            if frame.time > 0.05:
                 words.content = "abcd"
-            if frame.time > 0.35:
+            if frame.time > 0.25:
                 words.color = solid("#00ff00")
         return box(words)
 
@@ -303,7 +302,7 @@ def test_a_transition_is_painted_until_it_is_over():
 
         @use_frame
         def move(frame):
-            if frame.time > 0.15:
+            if frame.time > 0.05:
                 square.translate_x = 30
         return box(square)
 

@@ -7,13 +7,12 @@ import pytest
 from sigil import Frame, Session, sketch, use_frame, use_time
 from sigil.elements import box, text
 from sigil.signals import computed, each, signal
+from sigil.testing import mount
 
 RED, BLACK = (255, 0, 0, 255), (0, 0, 0, 255)
 
 
-def paged(body, **settings):
-    """A session of a sketch whose function is ``body``."""
-    return Session(sketch(**{"size": (120, 60), "fps": 10, **settings})(body))
+SMALL = {"size": (120, 60), "fps": 10, "target": "cpu"}
 
 
 def test_a_frame_function_is_called_before_the_first_picture_and_once_in_every_frame():
@@ -23,14 +22,12 @@ def test_a_frame_function_is_called_before_the_first_picture_and_once_in_every_f
         @use_frame
         def tell(frame):
             told.append((round(frame.time, 6), round(frame.delta, 6)))
+        told.append("body")
         return box()
 
-    session = paged(page)
-    session.start()
-    assert told == []
-    for _ in session.frames(4):
-        pass
-    assert told == [(0.0, 0.0), (0.1, 0.1), (0.2, 0.1), (0.3, 0.1)]
+    with mount(page, **SMALL) as mounted:
+        mounted.advance(3)
+        assert told == ["body", (0.0, 0.0), (0.1, 0.1), (0.2, 0.1), (0.3, 0.1)]
 
 
 def test_what_a_frame_function_changes_is_in_that_very_picture():
@@ -44,12 +41,13 @@ def test_what_a_frame_function_changes_is_in_that_very_picture():
             level.set(100 * frame.time)
         return box(square, follows, background="#000000")
 
-    session = paged(page)
-    for moment in range(5):
-        image = session.frame(moment / 10).render("cpu")
-        for row in (5, 15):
-            assert image.pixel(10 * moment + 5, row) == RED
-            assert moment == 0 or image.pixel(5, row) == BLACK
+    with mount(page, **SMALL) as mounted:
+        for moment in range(5):
+            image = mounted.image()
+            for row in (5, 15):
+                assert image.pixel(10 * moment + 5, row) == RED
+                assert moment == 0 or image.pixel(5, row) == BLACK
+            mounted.advance()
 
 
 def test_the_frame_says_the_time_the_size_the_pointer_and_the_keys():
@@ -61,20 +59,19 @@ def test_the_frame_says_the_time_the_size_the_pointer_and_the_keys():
             told.append(frame)
         return box()
 
-    session = paged(page)
-    session.frame(0.0)
-    session.pointer(30, 20, True)
-    session.key("a", True)
-    session.frame(0.1)
-    first, second = told
-    assert isinstance(first, Frame) and first.size == (120, 60) and first.size.width == 120
-    assert not first.pointer.pressed and not first.keys.pressed("a")
-    assert (second.pointer.x, second.pointer.y, second.pointer.inside, second.pointer.pressed) == (30, 20, True, True)
-    assert second.keys.pressed("a") and second.keys.held == {"a"} and not second.keys.pressed("b")
-    # A frame is what was so then, whatever comes after.
-    session.key("a", False)
-    session.frame(0.2)
-    assert second.keys.pressed("a") and not told[2].keys.pressed("a")
+    with mount(page, **SMALL) as mounted:
+        mounted.pointer(30, 20, True)
+        mounted.key("a", True)
+        mounted.advance()
+        first, second = told
+        assert isinstance(first, Frame) and first.size == (120, 60) and first.size.width == 120
+        assert not first.pointer.pressed and not first.keys.pressed("a")
+        assert (second.pointer.x, second.pointer.y, second.pointer.inside, second.pointer.pressed) == (30, 20, True, True)
+        assert second.keys.pressed("a") and second.keys.held == {"a"} and not second.keys.pressed("b")
+        # A frame is what was so then, whatever comes after.
+        mounted.key("a", False)
+        mounted.advance()
+        assert second.keys.pressed("a") and not told[2].keys.pressed("a")
 
 
 def test_a_stepped_function_is_called_for_every_whole_step_with_the_time_of_the_step():
@@ -86,12 +83,13 @@ def test_a_stepped_function_is_called_for_every_whole_step_with_the_time_of_the_
             told.append((round(frame.time, 6), frame.delta))
         return box()
 
-    session = paged(page)
+    session = Session(sketch(page))
     session.frame(0.0)
     # Not at the beginning: no step has passed.
     assert told == []
     session.frame(0.1)
     assert told == [(0.04, 0.04), (0.08, 0.04)]
+    # A frame at the time of the last has none again.
     session.frame(0.1)
     session.frame(0.2)
     assert [time for time, _ in told] == [0.04, 0.08, 0.12, 0.16, 0.2]
@@ -118,14 +116,13 @@ def test_steps_of_several_lengths_run_in_the_order_of_their_times_and_before_the
             told.append("last")
         return box()
 
-    session = paged(page)
-    session.frame(0.0)
-    assert told == ["frame", "last"]
-    told.clear()
-    session.frame(0.1)
-    # At one time they are taken in the order they were given.
-    assert told == [("quick", 0.025), ("slow", 0.05), ("quick", 0.05), ("quick", 0.075), ("slow", 0.1), ("quick", 0.1),
-                    "frame", "last"]
+    with mount(page, **SMALL) as mounted:
+        assert told == ["frame", "last"]
+        told.clear()
+        mounted.advance()
+        # At one time they are taken in the order they were given.
+        assert told == [("quick", 0.025), ("slow", 0.05), ("quick", 0.05), ("quick", 0.075), ("slow", 0.1), ("quick", 0.1),
+                        "frame", "last"]
 
 
 def test_the_same_time_at_24_and_at_60_frames_a_second_finds_the_same_discs():
@@ -151,9 +148,9 @@ def test_the_same_time_at_24_and_at_60_frames_a_second_finds_the_same_discs():
 
     found = []
     for rate in (24, 60):
-        session = paged(page, fps=rate)
-        *_, last = session.frames(2 * rate + 1)
-        found.append((session.context.clock.time, page.places, bytes(last.render("cpu").rgba8())))
+        with mount(page, **{**SMALL, "fps": rate}) as mounted:
+            mounted.advance(seconds=2)
+            found.append((mounted.time, page.places, bytes(mounted.image().rgba8())))
     assert found[0] == found[1] and found[0][0] == 2.0
 
 
@@ -174,7 +171,8 @@ def test_steps_of_two_lengths_are_taken_in_the_order_of_their_times_at_any_frame
 
     found = []
     for rate in (10, 24, 30, 60):
-        paged(page, fps=rate).run_to(1.5)
+        with mount(page, fps=rate) as mounted:
+            mounted.advance(seconds=1.5)
         # The two that fall on one time are a rounding apart.
         assert all(before <= after + 1e-9 for before, after in zip(page.steps, page.steps[1:]))
         found.append((page.state, page.steps))
@@ -189,14 +187,10 @@ def test_a_step_is_taken_no_more_than_a_little_before_its_time():
         use_frame(time_step=1)(lambda frame: told.append(frame.time))
         return box()
 
-    session = paged(page)
-    for time in (0.0, 0.75, 0.99):
-        session.frame(time)
-    assert told == []
-    session.frame(0.997)
-    assert told == [1.0]
-    session.frame(1.003)
-    assert told == [1.0]
+    with mount(page, fps=1) as mounted:
+        for passed, taken in ((0.75, []), (0.24, []), (0.007, [1.0]), (0.006, [1.0])):
+            mounted.advance(seconds=passed)
+            assert told == taken
 
 
 def test_uneven_frames_at_the_pace_of_a_step_have_one_each():
@@ -206,11 +200,10 @@ def test_uneven_frames_at_the_pace_of_a_step_have_one_each():
         use_frame(time_step=1 / 60)(lambda frame: told.append(frame.time))
         return box()
 
-    session, time = paged(page), 0.0
-    session.frame(time)
-    for number, late in enumerate([0.1, -0.1, 0.2, -0.2, 0.15, -0.15] * 5, 1):
-        session.frame((number + late) / 60)
-        assert len(told) == number
+    with mount(page, fps=30) as mounted:
+        for number, late in enumerate([0.1, -0.1, 0.2, -0.2, 0.15, -0.15] * 5, 1):
+            mounted.advance(seconds=(number + late) / 60 - mounted.time)
+            assert len(told) == number
 
 
 def test_a_sketch_played_again_finds_what_it_found():
@@ -229,7 +222,8 @@ def test_a_sketch_played_again_finds_what_it_found():
         return box(dot, background="#000000")
 
     def played():
-        return [bytes(frame.render("cpu").rgba8()) for frame in paged(page).frames(20)]
+        with mount(page, **SMALL) as mounted:
+            return [(mounted.advance(), bytes(mounted.image().rgba8())) for _ in range(20)]
 
     assert played() == played()
 
@@ -247,11 +241,11 @@ def test_a_frame_function_changes_what_the_body_made_and_makes_nothing():
             use_frame(print)
         return box()
 
-    with pytest.raises(RuntimeError, match=r"is called inside a function under @use_frame.*call it in the body.*"
-                                           r"circle.translate_x = 5; .*when\(condition, component\).*each\("):
-        paged(page).frame(0.0)
-    with pytest.raises(RuntimeError, match="use_frame is called inside a function under @use_frame.*call it in the body"):
-        paged(nested).frame(0.0)
+    for body, says in ((page, r"is called inside a function under @use_frame.*call it in the body.*"
+                              r"circle.translate_x = 5; .*when\(condition, component\).*each\("),
+                       (nested, "use_frame is called inside a function under @use_frame.*call it in the body")):
+        with pytest.raises(RuntimeError, match=says), mount(body):
+            pass
 
 
 @pytest.mark.parametrize("place", ["computed", "outside"])
@@ -263,7 +257,7 @@ def test_use_frame_is_called_in_the_body_alone(place):
         return box(text(computed(lambda: watch() and "")))
 
     with pytest.raises(RuntimeError, match=r"use_frame.* is called .*the body"):
-        use_frame(print) if place == "outside" else paged(page).frame(0.0)
+        use_frame(print) if place == "outside" else mount(page).__enter__()
 
 
 def test_what_cannot_be_called_with_a_frame_is_refused_with_what_to_write():
@@ -283,8 +277,8 @@ def test_what_cannot_be_called_with_a_frame_is_refused_with_what_to_write():
 
     for body, said in ((none, r"write def tick\(frame\)"), (zero, "more than zero seconds"),
                        (called, r"write @use_frame, or @use_frame\(time_step=1 / 240\)")):
-        with pytest.raises((TypeError, ValueError), match=said):
-            paged(body).frame(0.0)
+        with pytest.raises((TypeError, ValueError), match=said), mount(body):
+            pass
 
 
 def test_a_step_that_raises_is_not_taken_again():
@@ -298,12 +292,11 @@ def test_a_step_that_raises_is_not_taken_again():
                 raise ValueError("once")
         return box()
 
-    session = paged(page)
-    session.frame(0.0)
-    with pytest.raises(ValueError, match="once"):
-        session.frame(0.1)
-    session.frame(0.1)
-    assert told == [0.05, 0.1]
+    with mount(page, **SMALL) as mounted:
+        with pytest.raises(ValueError, match="once"):
+            mounted.advance()
+        mounted.advance(seconds=0.01)
+        assert told == [0.05, 0.1]
 
 
 def test_a_frame_function_is_called_no_more_once_the_sketch_has_ended():
@@ -315,7 +308,7 @@ def test_a_frame_function_is_called_no_more_once_the_sketch_has_ended():
             told.append(1)
         return box(rotate=use_time())
 
-    session = paged(page)
+    session = Session(sketch(page))
     session.frame(0.0)
     owner = session.instance.owner
     assert len(owner.frames) == 1
