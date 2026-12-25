@@ -13,7 +13,7 @@ import weakref
 import pytest
 
 from sigil import signals
-from sigil.signals import Readable, Watcher, computed, signal
+from sigil.signals import Readable, Watcher, computed, signal, untrack
 
 
 class Counted:
@@ -87,7 +87,7 @@ def chain_from(level, length):
 
 
 def test_the_public_names_are_the_two_kinds_what_they_share_what_makes_them_and_what_follows_them():
-    assert signals.__all__ == ["Computed", "Readable", "Signal", "Watcher", "computed", "each", "signal", "when"]
+    assert signals.__all__ == ["Computed", "Readable", "Signal", "Watcher", "computed", "each", "signal", "untrack", "when"]
     assert isinstance(signal(1), signals.Signal)
     assert isinstance(computed(lambda: 1), signals.Computed)
 
@@ -1388,3 +1388,97 @@ def test_a_class_that_extends_a_signal_a_computed_or_what_they_share_is_refused_
     with pytest.raises(TypeError, match="Dial extends (Signal|Computed|Readable),.*holds a signal"):
         class Dial(extended):
             pass
+
+
+# What is read without being followed
+
+
+def test_what_is_read_inside_untrack_is_not_followed_however_deep():
+    x, y, z = signal(1), signal(10), signal(100)
+    inner = computed(lambda: y() * 2)
+
+    def helper():
+        return x() + untrack(lambda: inner()) + inner()
+
+    function = Counted(lambda: z() + untrack(helper))
+    total = computed(function)
+    assert total() == 141
+    x.set(2)
+    y.set(20)
+    assert (total(), function.runs) == (141, 1)
+    z.set(200)
+    # What it is worked out from then is what there is now.
+    assert (total(), function.runs) == (282, 2)
+    assert inner() == 40
+
+
+def test_what_a_function_reads_after_untrack_is_followed_again_also_where_that_raised():
+    x, y = signal(1), signal(2)
+
+    @computed
+    def total():
+        with pytest.raises(LookupError):
+            untrack(lambda: x() and fail(LookupError()))
+        return y()
+
+    assert total() == 2
+    y.set(3)
+    assert total() == 3
+
+
+def test_a_signal_is_written_inside_untrack_where_it_may_be_round_it_and_not_in_a_computed():
+    count, function = signal(1), signal(None)
+    assert untrack(lambda: untrack(lambda: count.set(count() + 1)) or count()) == 2
+    with pytest.raises(RuntimeError, match="a computed only reads"):
+        computed(lambda: untrack(lambda: count.set(5)))()
+    assert count() == 2 and function() is None
+
+
+def test_a_computed_that_reads_itself_through_untrack_is_refused_and_recovers():
+    around = signal(True)
+    one = computed(lambda: untrack(two) if around() else 1)
+    two = computed(lambda: one())
+    with pytest.raises(RuntimeError, match="reads itself"):
+        one()
+    around.set(False)
+    assert (one(), two()) == (1, 1)
+
+
+def test_untrack_takes_a_function_and_nothing_is_read_in_it_while_watchers_are_told():
+    with pytest.raises(TypeError, match=r"not 3: give it without calling it"):
+        untrack(signal(3)())
+    count = signal(3)
+    assert untrack(count) == 3
+    watcher = Watcher(count, lambda: untrack(count))
+    watcher.read()
+    with pytest.raises(RuntimeError, match="while watchers are being told"):
+        count.set(4)
+
+
+# A function where a value goes
+
+
+@pytest.mark.parametrize("held, kind", [(0, "number"), (1.5, "number"), (True, "number"), ("a", "text")])
+@pytest.mark.parametrize("function", [lambda n: n + 1, len, [].count])
+def test_a_function_given_to_set_in_the_place_of_a_number_or_a_text_is_refused_at_its_line(held, kind, function):
+    count = signal(held)
+    with pytest.raises(TypeError, match=rf"holds a {kind} and is set to a function.*count\.set\(count\(\) \+ 1\)") as raised:
+        count.set(function)
+    assert raised.traceback[0].frame.code.path.name == "test_signals.py"
+    assert count() == held
+
+
+def test_a_signal_given_to_set_in_the_place_of_its_value_is_refused():
+    count, other = signal(1), signal(2)
+    for given in (other, computed(other)):
+        with pytest.raises(TypeError, match=r"itself: hand set\(\) the value that holds now, as in count\.set\(other\(\)\)"):
+            count.set(given)
+
+
+def test_a_signal_that_holds_a_function_or_nothing_takes_another():
+    ease = signal(len)
+    ease.set(max)
+    assert ease() is max
+    chosen = signal(None)
+    chosen.set(len)
+    assert chosen() is len

@@ -2,7 +2,7 @@
 
 :func:`signal` holds a value that is written, and :func:`computed` is a
 value worked out from others by a function. Both are read by calling them,
-and are followed by whatever reads them. :mod:`sigil.signals.values` has
+and are followed by whatever reads them, but inside :func:`untrack`. :mod:`sigil.signals.values` has
 them, what both are, :class:`Readable`, and how anything that is no signal
 follows one, a :class:`Watcher`. :mod:`sigil.signals.components` has
 :func:`each` and :func:`when`, which answer a computed of what a component
@@ -15,6 +15,6 @@ function read.
 """
 
 from .components import each, when
-from .values import Computed, Readable, Signal, Watcher, computed, signal
+from .values import Computed, Readable, Signal, Watcher, computed, signal, untrack
 
-__all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "each", "signal", "when"]
+__all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "each", "signal", "untrack", "when"]

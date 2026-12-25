@@ -10,7 +10,7 @@ from sigil import Session, loader, on_cleanup, sketch, use_time
 from sigil.compositor import shader
 from sigil.elements import Element, Kind, box, canvas, grid, image, row, text
 from sigil.glyphs import Move
-from sigil.signals import computed, each, signal, when
+from sigil.signals import computed, each, signal, untrack, when
 from sigil.testing import mount
 
 
@@ -437,6 +437,21 @@ def test_one_reading_that_is_meant_or_that_something_follows_is_not_warned_of():
         assert mounted.warnings == []
 
 
+def test_what_a_body_reads_inside_untrack_is_read_once_and_not_warned_of():
+    count = signal(3)
+
+    def page():
+        def pressed():
+            return f"{count()} pressed"
+
+        return box(text(untrack(pressed)), untrack(lambda: box(width=count())))
+
+    with mount(page) as mounted:
+        assert mounted.warnings == [] and mounted.words() == "3 pressed"
+        count.set(4)
+        assert mounted.advance() == 0 and mounted.words() == "3 pressed"
+
+
 # -- how it ends ------------------------------------------------------------------------------
 
 
@@ -534,3 +549,4 @@ def test_a_sketch_run_beside_another_is_told_its_own_time():
             slow.advance(seconds=1)
             fast.advance(seconds=1)
         assert [page.children()[0].place.width for page in (slow, fast)] == [30, 80]
+

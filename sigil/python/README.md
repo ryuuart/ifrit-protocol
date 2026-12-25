@@ -448,7 +448,8 @@ which turns by itself.
 there shows what `count` was when the body ran, and never another, so it is
 warned of with its line. Give the signal, `text(count, " pressed")`, or a
 computed, `text(computed(lambda: f"{count()} pressed"))`; and where one reading
-is meant, `count.peek()` says so. A reading in order to write,
+is meant, `count.peek()` says so, and `untrack(function)` for all that a function
+reads. A reading in order to write,
 `names.set([*names(), "Hat"])`, is not warned of: that is any that comes before
 the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.
@@ -1532,8 +1533,16 @@ assert label() == "level 6"           # runs it once more, and not again until l
   it, altered too, and equals it, so write a list with another in its place.
   Writing the same one again unaltered is no change.
 - **What a computed depends on is what it read the last time it ran**, so a
-  branch not taken is not depended on. `level.peek()` reads without
-  depending.
+  branch not taken is not depended on. `level.peek()` reads one without
+  depending on it, and `untrack(function)` runs a function at once and answers
+  what it does, with nothing that is read in it depended on, however deep:
+  `computed(lambda: count() * untrack(price))` runs again for `count` alone, with
+  what `price()` comes to then. A signal may be written in it where it may be
+  round it.
+- **`set` takes the value, and never a function that works it out.** A read is of
+  the value there is now, also straight after a write, so `count.set(count() + 1)`
+  is all there is to say. Where the signal holds a number or a text a function is
+  refused; one that holds a function takes another.
 - **A computed only reads.** In a sketch that is a function an element made
   inside it is refused too. Writing a signal inside its function is
   refused, and so is one that reads itself. What its function raises, each

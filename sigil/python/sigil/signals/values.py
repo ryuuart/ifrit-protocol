@@ -51,14 +51,15 @@ from __future__ import annotations
 import sys
 from collections import deque
 from functools import partial
+from numbers import Number
 from reprlib import Repr
-from types import BuiltinMethodType, MemberDescriptorType
+from types import BuiltinMethodType, FunctionType, MemberDescriptorType, MethodType
 from typing import TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
 from weakref import ref
 
 from . import owner as owners
 
-__all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "signal"]
+__all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "signal", "untrack"]
 
 Value = TypeVar("Value")
 #: What is read by calling, which is only ever given out: a computed of
@@ -108,6 +109,26 @@ class _Refusal(dict[_Source, int]):
 
 
 _REFUSAL = _Refusal()
+
+
+class _Unfollowed(dict[_Source, int]):
+    """Stands where reads are noted while what is read is not to be followed, for whoever is at ``outer``.
+
+    ``writes`` says that a signal may be written meanwhile, which it may
+    wherever it might have been without this.
+    """
+
+    __slots__ = ("outer", "writes")
+
+    def __init__(self, outer: dict[_Source, int] | None) -> None:
+        self.outer = outer
+        self.writes: bool = outer is None or isinstance(outer, _Unfollowed) and outer.writes
+
+    def __setitem__(self, source: _Source, version: int) -> None:
+        # What got no value is noted all the same, as it is for a peek.
+        if version == _NO_VERSION and self.outer is not None:
+            self.outer[source] = version
+
 
 # What the function that is running has read so far, each with the version
 # it had: None when no function runs, and the refusal while watchers are
@@ -371,6 +392,9 @@ class Signal(Readable[Value]):
         of one, set, deque or bytearray held here and has another length than
         when it was written, and :class:`RuntimeError` inside the function of a computed
         and, in a sketch that is a function, inside a drawing, which only read.
+        Raises :class:`TypeError` where the signal holds a number or a text and is given a function,
+        which is not called: the next value is worked out from the one before by
+        ``count.set(count() + 1)``.
         """
         if _reads is _REFUSAL:
             _refuse()
@@ -380,13 +404,15 @@ class Signal(Readable[Value]):
                 f"Signal({_brief.repr(self._value)}) is written inside a drawing, which only reads: write the "
                 "signal where what happened is known, and have the drawing read it"
             )
-        if _reads is not None:
+        if _reads is not None and not (isinstance(_reads, _Unfollowed) and _reads.writes):
             raise RuntimeError(
                 f"Signal({_brief.repr(self._value)}) is written while a computed works out "
                 "its value; a computed only reads, so write the signal outside it"
             )
         if owners._place is owners.BODY:
             owners.written_in_body(self)
+        if value.__class__ in _CALLED and isinstance(self._value, (str, Number)):
+            _refuse_called(self, value)
         # Held to the end, since letting a value go may run code of its own.
         before = self._value
         if self._length is not None and _length(before) != self._length:
@@ -679,6 +705,21 @@ class Computed(Readable[Answer]):
         return f"Computed({name}: {stands})"
 
 
+# What is handed to a signal in the place of its value by mistake: a function that was to work it out, and another that
+# was to be read.
+_CALLED = frozenset({FunctionType, BuiltinMethodType, MethodType, partial, Signal, Computed})
+
+
+def _refuse_called(written: Signal[Any], value: Any) -> NoReturn:
+    """Refuses a function where a number or a text is held, which nothing would ever call."""
+    holds = "text" if isinstance(written._value, str) else "number"
+    if isinstance(value, Readable):
+        raise TypeError(f"{_brief.repr(written)} holds a {holds} and is set to {_brief.repr(value)} itself: hand set() the "
+                        "value that holds now, as in count.set(other()) for one named other")
+    raise TypeError(f"{_brief.repr(written)} holds a {holds} and is set to a function, which set() does not call: hand it "
+                    "the new value, as in count.set(count() + 1) for one named count")
+
+
 # Stands among what a computed read where its function is to run again. No version of it is ever read.
 _OTHER: Signal[None] = Signal(None)
 
@@ -825,6 +866,33 @@ class Watcher(Generic[Answer]):
 def signal(value: Value) -> Signal[Value]:
     """A signal holding ``value``."""
     return Signal(value)
+
+
+def untrack(function: Callable[[], Answer]) -> Answer:
+    """What ``function()`` answers, with nothing that is read meanwhile followed, however deep.
+
+    :meth:`Signal.peek` reads one signal so. This is for a function that
+    reads for itself, as one of a library's does::
+
+        total = computed(lambda: count() * untrack(price))
+
+    The computed here runs again for ``count`` alone, and what ``price()``
+    comes to then is what its signals hold at that moment. In the body of a
+    component it says that what is read is meant to be read once, and
+    nothing is warned of. The function runs at once and once.
+    """
+    global _reads
+    if not callable(function):
+        raise TypeError(f"untrack takes a function of no arguments, not {_brief.repr(function)}: give it without calling "
+                        "it, as in untrack(price)")
+    outer = _reads
+    if outer is _REFUSAL:
+        _refuse()
+    try:
+        _reads = _Unfollowed(outer)
+        return function()
+    finally:
+        _reads = outer
 
 
 def computed(function: Callable[[], Answer]) -> Computed[Answer]:
