@@ -44,7 +44,7 @@ from typing import Any, Unpack
 
 from sigil.elements import Element, box, canvas, row, text
 from sigil.elements.keywords import PieceKeywords, Words
-from sigil.signals import Readable, computed
+from sigil.signals import Readable, access, computed
 from .look import title_classes
 
 __all__ = ["classed", "columns", "comparison", "figure", "followed", "line", "panel", "piece", "present", "section", "stage", "title_card", "well"]
@@ -221,7 +221,7 @@ def followed(answer: Callable[..., Any], *values: Any) -> Any:
     """What ``answer`` comes to for some values, or a computed of it where one of them is a signal or a computed."""
     if not any(isinstance(value, Readable) for value in values):
         return answer(*values)
-    return computed(lambda: answer(*(value() if isinstance(value, Readable) else value for value in values)))
+    return computed(lambda: answer(*map(access, values)))
 
 
 def present(words: Any) -> bool:
