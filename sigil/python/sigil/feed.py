@@ -220,6 +220,7 @@ class _Awaited:
     def __init__(self, feed: Feed, line: _Line | _Source, beside: bool = False) -> None:
         self.feed, self.line, self.beside = feed, line, beside
         self.arrived: deque[tuple[Any, float, str]] = deque()
+        self.let_go_of = 0
         self._closing = False
 
     @property
@@ -283,6 +284,10 @@ _HEARING = owners.Place("inside a function that hears a message, which is called
 _OPENING = (None, owners.BODY, owners.EFFECT)
 
 
+class _LetGo(UserWarning):
+    """Has a line be warned of messages that were let go, where it is warned already of one that could not be read."""
+
+
 class _Listener:
     """A function that hears every message of a feed, for as long as the component that gave it goes on.
 
@@ -342,7 +347,8 @@ class _Heard:
     live values. They are written once in a frame, however much arrived.
     """
 
-    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error", "_latest", "_is_warned")
+    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error", "_latest", "_is_warned",
+                 "_is_warned_of_loss")
 
     def __init__(self, feed: Feed, address: str | Source, owner: owners.Owner) -> None:
         self.feed, self.address, self.owner, self.site = feed, address, owner, owners.nearest()
@@ -350,7 +356,7 @@ class _Heard:
         self.calls: Site = owners.here()
         #: Those that hear, in the order they were given.
         self.listeners: dict[_Listener, None] = {}
-        self._is_warned = False
+        self._is_warned = self._is_warned_of_loss = False
         self._open: Signal[bool] = Signal(False)
         self._error: Signal[str | None] = Signal(None)
         self._latest: Signal[Message | None] = Signal(None)
@@ -392,6 +398,8 @@ class _Heard:
             return problems
         if self.feed._waits_beside():
             self._warn_of_another(problems)
+        if self.feed._line.let_go_of:
+            self._warn_of_what_was_let_go(self.feed._line.was_let_go(), problems)
         with owners.At(_HEARING, self.owner):
             arrived = self.feed._take(lambda said, problem: self._warn(said, problem, problems))
             self._tell()
@@ -420,6 +428,17 @@ class _Heard:
             f"{self.feed.url} is where another feed of this sketch listens, which hears what is sent there alone for as long "
             "as its component goes on: open one feed in the body round both, give it to them, and have each hear by "
             "feed.listen(function)"), self.site, "opened here")
+
+    def _warn_of_what_was_let_go(self, count: int, problems: list[Exception]) -> None:
+        """Warns, once, that ``count`` messages came which no function will hear, where one was to, since more did than are kept."""
+        capacity = self.feed._capacity
+        if self.listeners and not self._is_warned_of_loss:
+            self._is_warned_of_loss = True
+            with self._warning(problems):
+                owners.warn_once(self.owner.work, lambda: (
+                    f"{count} message{'s' if count > 1 else ''} to {self.feed._named} will be heard by nobody: {capacity + count} came "
+                    f"since any was last heard, and the newest {capacity} are kept. Have it keep as many as may come between two "
+                    f"frames, as in Feed(..., capacity={2 * (capacity + count)})"), self.site, "opened here", _LetGo)
 
     @contextmanager
     def _warning(self, problems: list[Exception]) -> Iterator[None]:
@@ -473,8 +492,8 @@ class Feed:
 
     One that is opened in the body of a component belongs to that, and is
     closed as the component ends. There ``on_message`` is a function that
-    hears every message once, in the order they came: it is called on the
-    sketch's thread, at the start of a frame and before the functions under
+    hears every message once, in the order they came, and up to ``capacity``
+    of them in a frame: it is called on the sketch's thread, at the start of a frame and before the functions under
     :func:`~sigil.use_frame`, with the :class:`Message`, or with nothing where
     it takes nothing. What it writes is in the picture of that frame::
 
@@ -528,7 +547,8 @@ class Feed:
     ``delimiter`` is what ends a message of ``tcp:`` and ``file:``;
     ``None`` takes the bytes as they come, for a ``decode`` that finds the
     messages in them itself. ``capacity`` is how many messages are kept
-    for a sketch that has not read them: past it the oldest are let go.
+    for a sketch that has not heard or read them: past it the oldest are let
+    go, and where a function was to hear them the first time is warned of.
 
     A feed is closed by :meth:`close`, as the component whose body opened it
     ends, and by nothing holding it any more. What is called again and again,

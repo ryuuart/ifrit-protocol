@@ -5896,7 +5896,9 @@ def meter():
   `@use_frame`, as *A sketch that is a function* lists. What the function writes is in the
   picture of that frame, and a message that comes in the middle of a frame is heard in the next.
   The function is given the message, or nothing where it takes nothing. It makes no things, as
-  a handler makes none: it writes a signal.
+  a handler makes none: it writes a signal. A frame hears up to `capacity` of them, 1024 unless `Feed(..., capacity=)`
+  says more: past it the oldest are let go, and the first time is warned of, at the line of the
+  feed, with how many were.
 - **The feed belongs to the component that opened it,** and is closed as that ends: with
   the sketch, with the row of an `each` or a `when`, with the part of an `error_boundary` that
   failed. Nothing is heard after that. It needs no name and no `close()`, which closes it earlier.
@@ -5944,7 +5946,7 @@ def meter():
   whose address was edited, and one the new version opens no more, is closed once that has drawn. A
   restart closes every feed and opens them anew.
 - While a host is paused no frame is, so nothing is heard: the messages wait, as many as `capacity`
-  says.
+  says, and a warning says as it goes on that others were let go.
 
 A feed that is opened anywhere else, in a sketch that is a class, a program or a function given to
 `effect`, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
@@ -6091,7 +6093,7 @@ ends a message; `delimiter=None` hands `decode` the bytes as they come.
 The last line of a file is a message with nothing to end it, once the file
 has stood still for half a second.
 Up to `capacity` messages, 1024 unless it is said, wait to be heard or read, and past it the
-oldest are let go.
+oldest are let go: warned of once where a function was to hear them, and in silence where they were only to be read.
 
 Saving keeps a feed open: a sketch that is a class goes on with the one it has, and a function as
 told above. In a class a feed is closed by `feed.close()`, which belongs in `finish`, and otherwise once nothing holds it: a sketch

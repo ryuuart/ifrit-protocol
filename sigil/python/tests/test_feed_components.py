@@ -477,6 +477,28 @@ def test_a_message_that_cannot_be_read_costs_only_itself_and_is_warned_of_once_a
         assert "could not be read: JSONDecodeError" in str(warned.message) and warned.filename == __file__
 
 
+def test_messages_past_the_capacity_are_warned_of_once_with_how_many_where_a_function_was_to_hear_them():
+    sender, watched, log = Sender(), Sender(), []
+
+    def body():
+        Feed(sender, on_message=lambda message: log.append(message.data), capacity=5)
+        # What only follows the newest misses none that it was to have.
+        return text(computed(lambda newest=Feed(watched, capacity=5).latest: newest() and newest().data))
+
+    with showing(body) as page:
+        sender.send(*range(5))
+        page.advance()
+        assert log == [*range(5)] and page.warnings == []
+        for _ in range(2):
+            sender.send(*range(20))
+            watched.send(*range(20))
+            page.advance(2)
+        assert log[5:] == [*range(15, 20)] * 2
+        warned, = page.warnings
+        assert str(warned.message).startswith("15 messages to Feed(") and "capacity=40" in str(warned.message)
+        assert warned.filename == __file__
+
+
 def test_a_port_that_is_held_is_warned_of_at_the_line_that_opens_the_feed():
     with Feed(LOOPBACK) as holder:
         def body():

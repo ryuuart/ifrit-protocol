@@ -56,16 +56,27 @@ class _Arrivals:
     def __init__(self, capacity: int):
         #: What each message was sent as, when it arrived and where from.
         self.arrived: deque[tuple[Any, float, str]] = deque(maxlen=capacity)
+        #: How many were let go to make room for newer ones, since that was last asked.
+        self.let_go_of = 0
         self._adding = threading.Lock()
 
     def add(self, sent: Any, origin: str) -> None:
         with self._adding:
+            if len(self.arrived) == self.arrived.maxlen:
+                self.let_go_of += 1
             self.arrived.append((sent, time.time(), origin))
 
     def keep(self, capacity: int) -> None:
         """Keeps so many from now on, with nothing that is added meanwhile lost."""
         with self._adding:
+            self.let_go_of += max(0, len(self.arrived) - capacity)
             self.arrived = deque(self.arrived, capacity)
+
+    def was_let_go(self) -> int:
+        """How many were let go since this was last asked."""
+        with self._adding:
+            count, self.let_go_of = self.let_go_of, 0
+        return count
 
 
 class _Line(_Arrivals):
