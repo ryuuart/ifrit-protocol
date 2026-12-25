@@ -2,9 +2,12 @@
 
 One message is a whole cue: the name of the show, a level for each channel,
 the colour all of it is lit in, the markers on the bar and the beat the show
-stands on. A cue may come through any of three doors, as JSON text, as OSC
-messages of one value each, or as a FlatBuffer, and the desk shows the newest
-one and tells which door it came through.
+stands on. What the cue lights stands in one dark field, with the cues shown
+before it as thin lines beside each meter, and the beat, the parts of the bar
+and the colour are read beside that. A cue may come through any of three
+doors, as JSON text, as OSC messages of one value each, or as a FlatBuffer,
+and the desk shows the newest one. Under the field stands how the cue shown is
+written for each door, and what has come through it.
 
 Until something arrives the desk plays a recording of six seconds, once, by
 its own clock, and that is what a still shows. A still listens at the doors
@@ -14,7 +17,7 @@ too, so whatever is sent meanwhile takes the place of the recording.
 EDIT THESE FIRST
   DOORS — where each kind of message arrives.
   SPEED — how many units a second the show's name slides.
-  METER — how wide and how tall a meter is.
+  BEFORE — how many of the cues shown before stand beside a meter.
   BAR — how many beats the bar spans.
   cue_deck/cues.jsonl — the recording: a time and a cue on each line.
 """
@@ -24,39 +27,41 @@ import struct
 from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass, field
+from functools import cached_property
 from math import isfinite
 from pathlib import Path
 
 from sigil import color, kit, sketch
-from sigil.elements import box, row, rule, text
+from sigil.elements import box, canvas, row, rule, text
 from sigil.feed import Feed, osc
 from sigil.motion import clamp
 
-DOORS = {"JSON": "udp://:27025", "OSC": "udp://:27026", "FLATBUFFER": "udp://:27027"}
+DOORS = {"JSON": "udp://:27025", "OSC": "udp://:27026", "FlatBuffer": "udp://:27027"}
 RECORDING = Path(__file__).with_suffix("") / "cues.jsonl"
 
 SPEED = 90
-METER = 64, 250
+BEFORE = 29
 BAR = 16
-WIDTH, SIDE, PADDING = 1184, 300, 24
-BEAT = (WIDTH - 2 * PADDING) / BAR  # how wide one beat of the bar is
-
-AMBER, GREEN, RED = "#e2bb74", "#87cfb5", "#d09476"  # waiting, all well, in trouble
+SCALE = (0, 25, 50, 75, 100)  # where the meters are ruled, in percent
 NAMELESS = "A SHOW WITH NO NAME"
+RED, DARK = kit.PALETTE.warm, kit.DARK
 
 STYLESHEET = [
-    kit.PLAIN_STYLESHEET,
-    rule(":root", font_family=f"SF Pro Text, {kit.SANS}", font_size=11, line_height=1.18),
-    rule(".header.ruled", gap=8, padding=(1, 0, 12), margin_bottom=12),
-    rule(".title", letter_spacing=-0.4),
-    rule(".subtitle", line_height=1.2),
-    rule(".footer.ruled", padding_top=12),
-    rule(".well", border_radius=6, padding=PADDING),
-    rule(".output", font_family=f"SF Pro Text, {kit.SANS}", letter_spacing=0.5),
-    rule(".code", font_family="Menlo, monospace", line_height=1, translate_y=-0.5),
-    rule(".show", font_size=54, letter_spacing=4, padding_top=3),
-    rule(".flag", letter_spacing=1.5),
+    kit.STYLESHEET,
+    rule(".show", font_size=56, font_weight=700, letter_spacing="-0.03em", line_height=1),
+    rule(".strip", border_top=(1, "solid", DARK.rule), padding=(16, 20)),
+    rule(".now", top=-26, height=34),  # through the parts over the ruler
+    rule(".said", color=kit.PALETTE.foreground),
 ]
+
+# A column for what is said and one for each door, and in each door's what it is told and has let in, under its name.
+DOOR_COLUMNS = {
+    "column_gap": 20, "grid_template_columns": "repeat(4, minmax(0px, 1fr))",
+    "stylesheet": [
+        rule(".cell", overflow="hidden", white_space="nowrap"),  # a long name is cut, and the page keeps its height
+        rule(".cell.measured", padding_left=0, text_align="start"), rule(".cell.heads.measured", padding_left=0),
+    ],
+}
 
 
 # What a cue is, and how each door reads one.
@@ -69,6 +74,19 @@ class Cue:
     color: tuple[float, ...] = (1, 1, 1)
     markers: dict[str, float] = field(default_factory=dict)
     beat: float = 0
+
+    @cached_property
+    def lit(self):
+        """The colour as CSS text."""
+        return color.css([clamp(channel) for channel in self.color])[:7]  # with no word of how opaque it is
+
+    @cached_property
+    def parts(self):
+        """The parts of the bar in order: the name of each, the beats it begins and ends at, and how much of it is played."""
+        begun = sorted((at % BAR, name) for name, at in self.markers.items())
+        ends = [*(start for start, _ in begun[1:]), BAR]
+        return [(name, start, end, clamp((self.beat % BAR - start) / max(end - start, 1e-6)))
+                for (start, name), end in zip(begun, ends)]
 
 
 def number(written):
@@ -176,7 +194,7 @@ class Door:
 
     def __init__(self, url, read):
         self.read = read
-        self.revision = self.undecodable = 0
+        self.revision = self.shown = self.undecodable = 0
         self.feed = Feed(url, decode=self.decode)
 
     def decode(self, raw):
@@ -188,55 +206,84 @@ class Door:
             self.revision += 1
             yield cue
 
-    @property
-    def ink(self):
-        return RED if self.feed.error else GREEN if self.revision else AMBER
 
 
-# What is shown.
+# What the cue lights.
 
 
-def show_name(show, lit, time):
+def show_name(cue, time):
     """The show's name and a dot, sliding to the left without end."""
-    return kit.well(
-        kit.ticker(text(show, classes="show"), box(width=10, height=10, border_radius=5, background=lit),
-                   scrolled=SPEED * time, gap=48, flex_grow=1),
-        height=92, padding=0, color=lit,
-    )
+    return kit.ticker(text(cue.show, classes="show"), box(width=14, height=14, border_radius=7, background=cue.lit),
+                      scrolled=SPEED * time, gap=48, height=92, color=cue.lit)
 
 
-def meter(name, level, lit):
-    width, height = METER
-    level = clamp(level)
+def meter(name, shown):
+    """The level of a channel as a bar, after a thin line for each cue shown before, in the colour of that cue."""
+    *before, (level, lit) = [(clamp(cue.levels[name]), cue.lit) for cue in shown if name in cue.levels]
+
+    def draw(pen):
+        broad = 0.4 * pen.width
+        step = (pen.width - broad - 4) / BEFORE
+        pen.no_stroke()
+        pen.fill(DARK.rule)
+        pen.rect(pen.width - broad, 0, broad, pen.height)
+        for percent in SCALE:
+            pen.rect(0, (pen.height - 1) * (1 - percent / 100), pen.width, 1)
+        for place, (level_then, lit_then) in enumerate(reversed(before), 1):
+            pen.fill(lit_then)
+            pen.rect(pen.width - broad - 4 - place * step, pen.height, 0.55 * step, -pen.height * level_then)
+        pen.fill(lit)
+        pen.rect(pen.width - broad, pen.height, broad, -pen.height * level)
+
+    met = [level, *(level_then for level_then, _ in before)]
     return box(
-        text(f"{level:.0%}", classes="output", font_size=24),
-        box(box(height=height * level, background=lit), width=width, height=height, border_radius=8, overflow="hidden",
-            background=kit.PALETTE.rule, justify_content="flex-end"),
-        text(name, classes="label"),
-        flex_grow=1, flex_basis=0, gap=12, align_items="center",
+        # Many channels leave each of them little room.
+        kit.numeral(f"{level:.0%}", minor=True, font_size=min(34, 240 / len(shown[-1].levels)),
+                    height=34, justify_content="flex-end"),
+        canvas(draw, height=250),
+        row(text(name, classes="label"), text(f"{100 * min(met):.0f}–{100 * max(met):.0f}", classes="caption"),
+            justify_content="space-between", align_items="baseline"),
+        flex_grow=1, flex_basis=0, min_width=0, gap=10,
     )
 
 
-def beats(markers, beat, lit):
-    """A tick for every beat, longer where a bar of four begins, a flag at every marker and the beat the show is at."""
+def beats(cue):
+    """A flag where each part begins over how much of it is played, and a ruler of beats with the one the show is at."""
     return box(
-        (box(position="absolute", left=index * BEAT, top=30 if index % 4 else 22, width=1,
-             height=18 if index % 4 else 26, background=kit.PALETTE.rule) for index in range(BAR + 1)),
-        (box(text(name, classes="flag"), box(width=2, height=44, background="currentcolor"),
-             position="absolute", left=at % BAR * BEAT, gap=4, color=lit) for name, at in markers.items()),
-        box(position="absolute", left=beat % BAR * BEAT - 1, top=14, width=3, height=50, border_radius=1.5,
-            background=kit.PALETTE.figure),
-        height=64, position="relative",
+        box((box(text(name, classes="label", padding_left=7),
+                 box(box(width=f"{played:.2%}", height="100%", background=cue.lit), height=10, background=DARK.rule),
+                 border_left=(2, "solid", cue.lit), position="absolute", left=f"{start / BAR:.2%}",
+                 width=f"{(end - start) / BAR:.2%}", padding_right=2, gap=6, color=cue.lit)
+             for name, start, end, played in cue.parts), position="relative", height=36),
+        kit.timeline([(index / BAR, f"{index}") for index in range(BAR + 1)], at=cue.beat % BAR / BAR),
+        gap=10,
     )
 
 
-def readings(ink=None, **values):
-    """Names and values in a list, all in one ink where there is one."""
-    lit = [rule(".reading, .output", color=ink)] if ink else None
-    return kit.output(values, gap=8, stylesheet=lit)
+# The page.
 
 
-@sketch(size=(1280, 800), capture_at=3)
+def spelled(cue):
+    """What a cue holds, line by line: what it is, and how each of the doors is told it."""
+    def written(**values):
+        return json.dumps(values, ensure_ascii=False)
+
+    level, marker = ('"channels": []', "–"), ('"markers": []', "–")
+    for name, value in [*cue.levels.items()][:1]:
+        level = written(name=name, level=round(value, 3)), f"/cue/level/{name} {round(value, 3)}"
+    for name, at in [*cue.markers.items()][:1]:
+        marker = written(name=name, beat=round(at, 3)), f'/cue/marker "{name}" {round(at, 3)}'
+    red, green, blue = (round(channel, 3) for channel in cue.color)
+    return [
+        ("The name of the show", written(show=cue.show)[1:-1], f'/cue/show "{cue.show}"', "show: string"),
+        (f"A level for each of {len(cue.levels)} channels", *level, "channels: [Channel]"),
+        ("The colour it is lit in", f'"color": {written(r=red, g=green, b=blue)}', f"/cue/color/r {red}", "color: Color"),
+        (f"Where each of {len(cue.markers)} parts begins", *marker, "markers: [Marker]"),
+        ("The beat", written(beat=round(cue.beat, 3))[1:-1], f"/cue/beat {round(cue.beat, 3)}", "beat: float"),
+    ]
+
+
+@sketch(size=(1280, 1220), capture_at=3)
 class CueDeck:
     def setup(self):
         reads = [lambda raw: from_values(json.loads(raw)), Gathered(), from_buffer]
@@ -244,8 +291,8 @@ class CueDeck:
         self.recording = deque(json.loads(line) for line in RECORDING.read_text().splitlines())
         self.replayed = 0  # how many cues of the recording were shown
         self.replaying = True  # until something arrives
-        self.cue = None
-        self.newest = "JSON"  # the door the cue came through
+        self.shown = deque(maxlen=BEFORE + 1)  # the cues shown last, the newest at the end
+        self.newest = None  # the door the newest cue came through
         self.origin = ""
 
     def update(self):
@@ -253,81 +300,117 @@ class CueDeck:
         if arrived:
             self.replaying = False
             message, self.newest = sorted(arrived, key=lambda each: each[0].time_stamp)[-1]
-            self.cue, self.origin = message.data, message.origin
+            self.doors[self.newest].shown += 1
+            self.shown.append(message.data)
+            self.origin = message.origin
         while self.replaying and self.recording and self.recording[0]["time"] <= self.context.clock.time:
-            self.cue = from_values(self.recording.popleft()["cue"])
+            self.shown.append(from_values(self.recording.popleft()["cue"]))
             self.replayed += 1
 
     def draw(self):
-        cue = self.cue or Cue("WAITING FOR A CUE")
-        lit = color.css([clamp(channel) for channel in cue.color])[:7]  # with no word of how opaque it is
+        cue = self.shown[-1] if self.shown else Cue("WAITING FOR A CUE")
         return kit.stage(
-            box(
-                show_name(cue.show, lit, self.context.clock.time),
-                row(
-                    kit.well(
-                        *(meter(name, level, lit) for name, level in cue.levels.items()),
-                        None if cue.levels else text("The meters stand here once a cue arrives.", classes="caption"),
-                        flex_direction="row", align_items="flex-end", flex_grow=1,
-                    ),
-                    self.door_panel(lit),
-                    gap=18, min_height=0,
-                ),
-                kit.well(
-                    row(text("THE BAR", classes="label"), text(f"BEAT {cue.beat:04.1f} / {BAR}", classes="code"),
-                        justify_content="space-between", align_items="center"),
-                    beats(cue.markers, cue.beat, lit),
-                ),
-                width=WIDTH, gap=18, min_height=0,  # what is too tall for the page is pressed together
-            ),
-            title="The cue deck.",
-            subtitle="A show's cues from a TouchDesigner patch, as JSON, OSC or a FlatBuffer over UDP",
-            footer="JSON udp 27025 · OSC 27026 · FlatBuffer udp 27027 · sender.py · touchdesigner/scripts/cue_deck.py",
-            ruled=True, stylesheet=STYLESHEET,
+            kit.columns(
+                kit.section("The desk", kit.figure(
+                    self.field(cue),
+                    caption="A thin line is a cue shown before, as high as it was and in its own colour. "
+                            "Under each meter is how low and how high it went in them."),
+                    note=self.status(), code="kit.ticker(…, scrolled=SPEED * time)"),
+                box(self.beat(cue), self.colour(cue), gap=20),
+                spans=(8, 4)),
+            kit.section("One cue, and three doors it may come through", self.door_table(cue),
+                        note="Each line is how the cue shown is written there, and for a FlatBuffer the field of cue.fbs "
+                             "it stands in.", code="door.feed.read()"),
+            title="The cue deck",
+            subtitle="One message is a whole cue: the name of the show, the levels, a colour, the parts of the bar and "
+                     "the beat.",
+            footer="cue_deck/sender.py sends cues to any of the doors, and touchdesigner/scripts/cue_deck.py sends them "
+                   "from a patch",
+            stylesheet=STYLESHEET,
         )
 
-    def door_panel(self, lit):
-        """What the door of the newest cue answers, then the other doors, and the colour the cue is lit in."""
-        door = self.doors[self.newest]
-        status, ink, remark = self.status()
-        trouble = {"error": door.feed.error} if door.feed.error else {"sender": self.origin or "-"}
+    def field(self, cue):
+        """All that is lit in the colour of the cue."""
+        def scale(pen):
+            pen.text_align("right", "middle")
+            pen.text_style(font_size=10.5)
+            pen.no_stroke()
+            pen.fill(DARK.ash)
+            for percent in SCALE:
+                pen.text(f"{percent}", 20, (pen.height - 1) * (1 - percent / 100))
+
         return kit.well(
-            text("THE DOORS", classes="label"),
-            box(
-                readings(
-                    door=self.newest if self.replaying else door.feed.url,
-                    state="open" if door.feed.open else "closed",
-                    revision=self.replayed if self.replaying else door.revision,
-                    dropped=0 if self.replaying else "-",  # a feed does not tell what it let go
-                    undecodable=door.undecodable,
-                    **trouble,
-                ),
-                (readings(other.ink, **{name.lower(): other.revision})
-                 for name, other in self.doors.items() if other is not door),
-                readings(ink, status=status),
-                gap=8,
-            ),
-            row(box(width=18, height=18, border_radius=4, background=lit), text(lit.upper(), classes="code"),
-                gap=10, align_items="center"),
-            text(remark, classes="caption"),
-            width=SIDE, gap=14,
+            show_name(cue, self.context.clock.time),
+            row(canvas(scale, width=20, height=250, margin_top=44),
+                [meter(name, self.shown) for name in cue.levels]
+                or text("The meters stand here once a cue arrives.", classes="caption"), classes="strip", gap=16),
+            box(beats(cue), classes="strip"),
+            dark=True, place="start stretch", gap=0,
         )
+
+    def beat(self, cue):
+        """The beat the show is at, and the parts of the bar with the one it is in marked."""
+        beat, said = cue.beat % BAR, f"of the {BAR} the bar spans"
+        now = next((place for place, (_, start, end, _) in enumerate(cue.parts) if start <= beat < end), None)
+        if now is not None:
+            following = cue.parts[now + 1][0] if now + 1 < len(cue.parts) else "it begins again"
+            said += f", and {cue.parts[now][2] - beat:.1f} before {following}"
+        return kit.section(
+            "The beat",
+            kit.numeral(f"{beat:04.1f}", caption=said),
+            kit.table([(name, f"{start:g}", f"{end:g}", f"{played:.0%}") for name, start, end, played in cue.parts],
+                      heads=("Part", "from", "to", "played"), marked=now),
+            code="cue.beat % BAR", gap=14)
+
+    def colour(self, cue):
+        """The colour all of it is lit in, after those of the cues before."""
+        return kit.section(
+            "The colour",
+            row([box(background=each.lit, flex_grow=1) for each in list(self.shown)[:-1]],
+                box(background=cue.lit, width="40%"), height=80, gap=4),
+            text("The colours of the cues before run up to it.", classes="caption"),
+            row(*(kit.numeral(f"{channel:.2f}", minor=True, caption=name, flex_grow=1)
+                  for name, channel in zip(("red", "green", "blue"), cue.color))),
+            note=cue.lit.upper(), code="cue.color")
+
+    def door_table(self, cue):
+        """What the cue shown is for each door, and what each has let in."""
+        def answers(what, answer):
+            return what, *(answer(name, door) for name, door in self.doors.items())
+
+        def sender(name, door):
+            return text(door.feed.error, color=RED) if door.feed.error else self.origin if name == self.newest else "–"
+
+        heads = ["What a cue holds", *(
+            box(text(f"{place}", classes="index", background=RED if name == self.newest else None),
+                text(name, classes="label said"), text(url, classes="code far"), classes="head")
+            for place, (name, url) in enumerate(DOORS.items(), 1))]
+        recorded = self.replayed + len(self.recording)
+        return [
+            kit.table([(what, *(text(words, classes="code said") for words in told)) for what, *told in spelled(cue)],
+                      heads=heads, **DOOR_COLUMNS),
+            kit.section("Where the cues came from", kit.comparison(
+                kit.numeral(self.replayed, minor=True, color=RED if self.replaying else None,
+                            caption=f"shown of the {recorded} recorded in cues.jsonl"),
+                (kit.numeral(door.revision, minor=True, color=RED if name == self.newest else None,
+                             caption=f"read as {name}, {door.shown} of them shown") for name, door in self.doors.items()),
+            ), kit.table([
+                ("Messages to a cue", 1, 1 + len(cue.levels) + 3 + len(cue.markers) + 1, 1),
+                answers("The door", lambda name, door: "open" if door.feed.open else "closed"),
+                answers("Arrivals that were no cue", lambda name, door: door.undecodable),
+                answers("Sent from", sender),
+            ], **DOOR_COLUMNS), minor=True),
+        ]
 
     def status(self):
-        """How the doors stand in a word, the ink it is written in and a line about it."""
+        """How the doors stand, in a word, and what is shown."""
         if errors := [door.feed.error for door in self.doors.values() if door.feed.error]:
-            return "UNAVAILABLE", RED, errors[0]
-        if self.cue is None:
-            remark = "Waiting on all three doors: nothing has arrived."
-        else:
-            remark = f"The newest cue came through the {self.newest} door, {DOORS[self.newest]}."
+            return f"Unavailable: {errors[0]}"
         if self.replaying:
-            if undecodable := sum(door.undecodable for door in self.doors.values()):
-                remark = f"{undecodable} arrivals were no cue."
-            return "REPLAY", GREEN if self.cue else AMBER, remark
-        if not any(door.feed.open for door in self.doors.values()):
-            return "CLOSED", RED, remark
-        return "LISTENING", GREEN, remark
+            return (f"Replay: cue {self.replayed} of the {self.replayed + len(self.recording)} recorded, until one arrives."
+                    if self.shown else "Waiting on all three doors: nothing has arrived.")
+        listening = any(door.feed.open for door in self.doors.values())
+        return f"{'Listening' if listening else 'Closed'}: the newest cue came as {self.newest}."
 
     def finish(self):
         for door in self.doors.values():
