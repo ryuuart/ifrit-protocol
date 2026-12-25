@@ -4,11 +4,11 @@ The same card takes a flat colour, a gradient and a colour that moves
 with the clock. The last two hold a pill of blue gel, one always small,
 and one small for two seconds and large for the next two. Five cards stand
 in three equal columns, and in the sixth place stands the card itself, as
-it is written. Beside them the height of the second pill and the colour of
-the live ground are read as they go.
+it is written. Beside them are the height of the second pill and the colour of
+the live ground, each worked out from the clock, now and for the seconds before.
 
 Under the cards the gel is taken apart. It is seen large with its lengths
-drawn on it, nearly all of them shares of its height; then a step at a time,
+marked by letters, nearly all of them shares of its height; then a step at a time,
 each alone and over those before it; then at six heights in a row.
 
 EDIT THESE FIRST
@@ -23,14 +23,17 @@ from inspect import getsource
 from math import sin
 
 from sigil import Graphics, Path, kit, sketch
-from sigil.color import mix, rgba, with_alpha
+from sigil.color import css, mix, rgba, with_alpha
 from sigil.elements import Shadow, Tree, box, canvas, grid, linear_gradient, paint, radial_gradient, rule, text
 
-INK, GREY, RED, DEEP = kit.PALETTE.figure, kit.PALETTE.cool, kit.PALETTE.warm, kit.DARK.rose
-FADE = linear_gradient("to bottom right", INK, GREY)
+INK, GREY, RED = kit.PALETTE.figure, kit.PALETTE.cool, kit.PALETTE.warm
+NIGHT, MIST = kit.DARK.background, kit.DARK.ash
+FADE = linear_gradient("to bottom right", NIGHT, MIST)
+DEEP = mix(NIGHT, RED, 0.35, space="srgb")
 SMALL, LARGE, WIDE = 36, 80, 112
 HEIGHTS = (20, SMALL, 56, LARGE, 112, 140)
 SECONDS = 8
+FIELD = 900  # the width of the eight columns the large gel stands on
 
 TINT = (0.10, 0.64, 0.96)
 PALE = (0.78, 0.96, 1)
@@ -47,6 +50,7 @@ SHARES = {
     "recess, down": 0.06,
     "recess, blur": 0.12,
 }
+LETTERS = dict(zip(SHARES, "abcdefghi"))
 STEPS = [
     ("Halo", "paint.shadow(Shadow(…))", "Light from under it, on what is behind."),
     ("Body", "paint.fill(body)", "Six stops, all mixed from one blue."),
@@ -94,7 +98,8 @@ def channels(color):
 
 
 def named(color):
-    return "#" + "".join(f"{channel:02x}" for channel in channels(color))
+    """A colour as six digits: none here is seen through."""
+    return css(color)[:7]
 
 
 tint = partial(mix, TINT, space="srgb")
@@ -107,7 +112,9 @@ def gel(height, steps=slice(None)):
     glow = linear_gradient(("#ffffff00", 0.55), (with_alpha(tint("white", 0.86), 0.64), 0.865),
                            (with_alpha(tint("white", 0.25), 0.154), 1))
     vignette = radial_gradient("transparent", ("transparent", 0.37), ((0.015, 0.035, 0.08, 0.34), 0.67))
-    highlight = linear_gradient(((1, 1, 1, 0.9), 0.045), ("#ffffff00", 0.445))
+    # White at the top of the highlight, and gone a little before its foot.
+    lit, tall = SHARES["highlight, down"], SHARES["highlight, height"]
+    highlight = linear_gradient(((1, 1, 1, 0.9), lit), ("#ffffff00", lit + 0.92 * tall))
 
     def lens(across, _):
         return Path.rounded_rect(0.028 * across, down, 0.944 * across, deep, corner)
@@ -129,11 +136,11 @@ def gel(height, steps=slice(None)):
 def cards(time):
     """The five cards, each over the call that made it, and the function they all are."""
     worn = [
-        ("INK", lambda: card("Solid", INK, told("The ground is one flat colour.", INK))),
-        ("FADE", lambda: card("Gradient", FADE, told("The same setting takes a gradient.", f"{INK} to {GREY}"))),
+        ("NIGHT", lambda: card("Solid", NIGHT, told("The ground is one flat colour.", NIGHT))),
+        ("FADE", lambda: card("Gradient", FADE, told("The same setting takes a gradient.", f"{NIGHT} to {MIST}"))),
         ("live", lambda: card("Live ground", live(time), told("The colour is worked out every frame.", named(live(time))))),
-        ("gel", lambda: card("Gel, fixed size", INK, centred(gel(SMALL)))),
-        ("gel", lambda: card("Gel, resizing", INK, centred(gel(height(time))))),
+        ("SMALL", lambda: card("Gel, fixed size", NIGHT, centred(gel(SMALL)))),
+        ("height(time)", lambda: card("Gel, resizing", NIGHT, centred(gel(height(time))))),
     ]
     return grid(
         (kit.figure(call(), kit.listing(kit.source(call), marked=word, classes="call")) for word, call in worn),
@@ -177,7 +184,7 @@ def readings(time):
     return [
         kit.section("The gel that is resized", kit.numeral(f"{now}", "units", caption=f"high for two seconds, then {other} for the next two"),
                     trace(time), code="height(time)"),
-        kit.section("The live ground", box(kit.strip([(live(at), wave(at)) for at in past], height=56),
+        kit.section("The live ground", box(kit.strip([(live(at), wave(at)) for at in past], height=84),
                                            kit.timeline([(second / SECONDS, f"\N{MINUS SIGN}{SECONDS - second} s" if second < SECONDS else "now")
                                                          for second in range(0, SECONDS + 1, 2)]), margin_right=30),
                     kit.table([(name, least, most, text(now, color=RED, font_weight=700)) for name, least, most, now in
@@ -188,48 +195,48 @@ def readings(time):
 
 
 def large():
-    """The large gel four times as large, with its lengths drawn beside it and numbered as the table numbers them."""
+    """The large gel four and a half times as large, with its lengths marked beside it by the letters of the table.
+
+    A fine line goes from either end of a length to the part of the gel it is measured on.
+    """
     left, top, scale = 196, 44, 4.5
     across, high = scale * WIDE, scale * LARGE
+    share = SHARES
+    ends = share["ends, radius"] * high
+    corner = share["highlight, radius"] * high
+
+    # Those that go down, one after another: where the first starts, and which side of the gel they stand on.
+    runs = [(0, -1, ["highlight, down", "highlight, height"]), (1, -1, ["halo, down", "halo, blur"]),
+            (0, 1, ["recess, spread", "recess, down", "recess, blur"])]
+    marks, levels = [], []
+    for at, side, names in runs:
+        levels.append((at, side))
+        for name in names:
+            beside = dict(left=left + across + 20) if side > 0 else dict(right=FIELD - left + 20, flex_direction="row-reverse")
+            marks.append(kit.dimension(f"{LETTERS[name]}   {share[name]:g}", orientation="vertical", position="absolute",
+                                       top=top + at * high, height=share[name] * high, **beside))
+            at += share[name]
+            levels.append((at, side))
 
     def draw(pen: Graphics):
         look = kit.DARK
         pen.text_style(kit.SANS, 11, font_variant_numeric="tabular-nums")
-
-        def span(x, start, share, number, side=-1):
-            """A length down from a share of the height, with its number and its share beside it."""
-            above, under = top + start * high, top + (start + share) * high
-            pen.stroke(look.cool)
-            pen.line(x, above, x, under)
-            for y in (above, under):
-                pen.line(x - 4, y, x + 4, y)
-            said(x + side * 12, (above + under) / 2, share, number, side)
-
-        def said(x, y, share, number, side):
-            pen.no_stroke()
-            pen.text_align("right" if side < 0 else "left", "middle")
-            pen.fill(look.figure)
-            pen.text(f"{number}   {share:g}", x, y)
-
-        ends, halo_down, halo_blur, down, deep, corner, spread, fallen, blur = SHARES.values()
-        span(left - 24, 0, down, 4)
-        span(left - 24, down, deep, 5)
-        span(left - 24, 1, halo_down, 2)
-        span(left - 24, 1 + halo_down, halo_blur, 3)
-        span(left + across + 24, 0, spread, 7, 1)
-        span(left + across + 24, spread, fallen, 8, 1)
-        span(left + across + 24, spread + fallen, blur, 9, 1)
+        # From each length to the flat of the gel's top or of its foot, where all of them are measured.
+        pen.stroke((1, 1, 1, 0.35))
+        for at, side in levels:
+            start, end = (left - 20, left + ends) if side < 0 else (left + across - ends, left + across + 20)
+            pen.line(start, top + at * high, end, top + at * high)
         # The radius of an end and of the highlight, each from its middle outward.
-        for x, y, share, number, way in (
-                (left + ends * high, top + high / 2, ends, 1, -1),
-                (left + 0.972 * across - corner * high, top + (down + corner) * high, corner, 6, 1)):
+        for x, y, name, way in ((left + across - ends, top + high / 2, "ends, radius", 1),
+                                (left + 0.028 * across + corner, top + share["highlight, down"] * high + corner,
+                                 "highlight, radius", -1)):
             pen.stroke("white")
-            pen.line(x, y, x + way * share * high, y)
+            pen.line(x, y, x + way * share[name] * high, y)
             pen.no_stroke()
             pen.fill("white")
             pen.circle(x, y, 2.5)
-            pen.text_align("left" if way < 0 else "right", "middle")
-            pen.text(f"{number}   {share:g}", x - way * 9, y)
+            pen.text_align("right" if way > 0 else "left", "middle")
+            pen.text(f"{LETTERS[name]}   {share[name]:g}", x - way * 9, y)
         # The stops of the body, on a scale of its height.
         x = left + across + 104
         pen.stroke(look.cool)
@@ -247,7 +254,7 @@ def large():
 
     return kit.well(
         box(gel(LARGE), position="absolute", left=left, top=top, scale=scale, transform_origin="0 0"),
-        canvas(draw, position="absolute", inset=0), dark=True, height=556, position="relative")
+        canvas(draw, position="absolute", inset=0), marks, dark=True, height=556, position="relative")
 
 
 def shares(now):
@@ -258,8 +265,8 @@ def shares(now):
 
     small, big = column(SMALL), column(LARGE)
     return kit.table(
-        [(f"{number}   {name}", f"{share:.4f}".rstrip("0"), small(f"{share * SMALL:.1f}"), big(f"{share * LARGE:.1f}"))
-         for number, (name, share) in enumerate(SHARES.items(), 1)],
+        [(kit.tag(LETTERS[name], name), f"{share:.4f}".rstrip("0"), small(f"{share * SMALL:.1f}"), big(f"{share * LARGE:.1f}"))
+         for name, share in SHARES.items()],
         heads=("", "share", small(f"at {SMALL}"), big(f"at {LARGE}")))
 
 
@@ -273,7 +280,7 @@ def stops():
 def apart():
     """Each step of the paint alone, and over those before it."""
     return kit.comparison(
-        kit.figure(box(kit.well(gel(60, slice(place, place + 1)), background=GREY, height=112),
+        kit.figure(box(kit.well(gel(60, slice(place, place + 1)), background=kit.PALETTE.sky, height=112),
                        kit.well(gel(60, slice(place + 1)), dark=True, height=112)),
                    kit.listing(code, font_size=11, line_height=1.25, white_space="pre-wrap", min_height=28), text(said, classes="caption"),
                    index=place + 1, label=name)
@@ -283,8 +290,8 @@ def apart():
 def heights(now):
     return kit.comparison(
         kit.figure(kit.well(gel(high), dark=True, height=196),
-                   kit.numeral(f"{high}", minor=True, color=RED if high == now else INK))
-        for high in HEIGHTS)
+                   kit.numeral(f"{high}", None if place else "units high", minor=True, color=RED if high == now else INK))
+        for place, high in enumerate(HEIGHTS))
 
 
 @sketch(size=(1440, 2030), capture_at=2.5)
@@ -302,7 +309,8 @@ class SurfaceComponents:
         now = height(time)
         self.tree.render(kit.stage(
             kit.columns(
-                kit.section("Five cards", cards(time), note="In red, what sets one apart.", code="card(title, ground, content)"),
+                kit.section("Five cards", cards(time), note="In red, what each is given that the others are not.",
+                            code="card(title, ground, content)"),
                 readings(time), spans=(8, 4)),
             kit.columns(
                 kit.section("The gel, four and a half times as large", large(),
@@ -316,6 +324,7 @@ class SurfaceComponents:
             kit.section("At any height", heights(now),
                         note="Each end is a half circle. Once the gel is higher than it is wide, it stands on them.", code="gel(height)"),
             title="One card, worn five ways",
-            subtitle="What it stands on is a setting, and what it shows is a child. Two of them hold a pill of gel, which is painted, not a picture.",
+            subtitle="What it stands on is a setting, and what it shows is a child. "
+                     "Two of them hold a pill of gel, which is painted, not a picture.",
         ))
         return self.tree
