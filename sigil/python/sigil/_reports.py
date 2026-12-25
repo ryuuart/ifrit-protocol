@@ -112,8 +112,10 @@ def begins(function: object) -> Site:
 
 
 def _line_of_def(code: CodeType) -> int:
-    """The line that says ``def``, below the decorators a function begins with."""
+    """The line that says ``def``, below the decorators a function begins with, or that of a ``lambda``."""
     first = code.co_firstlineno
+    if code.co_name == "<lambda>":
+        return first
     for line, text in enumerate(written(code)[first - 1:first - 1 + _DECORATED], first):
         if text.lstrip().startswith(("def ", "async def ")):
             return line

@@ -337,6 +337,29 @@ def test_computeds_that_raise_in_one_frame_each_name_their_own_line(tmp_path):
     assert told.names((1, "<lambda>"), (3, "page"), (2, "<lambda>"), (4, "page")), told.text
 
 
+@pytest.mark.parametrize("component, begins", [("star", (1, "star")), ("lambda name: {}", (2, "<lambda>"))])
+def test_a_row_that_answers_no_child_names_the_line_its_component_begins_on_that_of_a_lambda_too(tmp_path, component, begins):
+    told = Told(tmp_path, f"""
+        def star(name):  #1
+            return {{}}
+
+        @sketch
+        def page():
+            names = signal([])
+
+            @use_frame
+            def change(frame):
+                names.set(["bad"])
+
+            return box(each(names, {component}))  #2
+
+        def another():
+            pass
+    """)
+    assert "it is written here:" in told.text and "answered by the component of row 'bad' of each(" in told.text
+    assert told.names(begins, (2, "page")), told.text
+
+
 def test_two_lists_that_are_wrong_in_one_frame_each_name_their_line(tmp_path):
     told = Told(tmp_path, """
         @sketch
