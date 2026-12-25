@@ -228,7 +228,10 @@ def test_a_cuboid_with_a_radius_is_rounded_and_without_one_is_sharp(needs_device
     assert cuboid(1, 2, 3).mesh._lower() == cuboid(1, 2, 3, radius=0).mesh._lower() == ("box", 1.0, 2.0, 3.0)
     assert cuboid(1, 2, 3, radius=0.25).mesh.describe() == "box 1 by 2 by 3 rounded 0.25"
     for refused in (-0.1, math.inf, math.nan):
-        with pytest.raises(ValueError, match="radius of a cuboid's edges is 0 or more"):
+        with pytest.raises(ValueError, match="^'radius' takes "):
+            cuboid(1, 1, 1, radius=refused)
+    for refused in ("5px", None, True, [1]):
+        with pytest.raises(TypeError, match="^'radius' takes how round the edges of a cuboid are, 0 or more, .*, not "):
             cuboid(1, 1, 1, radius=refused)
     shown = World(64, 64)
 

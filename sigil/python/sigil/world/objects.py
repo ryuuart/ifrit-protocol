@@ -426,9 +426,8 @@ def cuboid(width: Amount, height: Amount, depth: Amount, *, radius: Amount = 0.0
     is as large with it as without, and a texture lies on each face as on a
     sharp one's, from edge to edge.
     """
-    if not 0 <= radius < math.inf:
-        raise ValueError(f"the radius of a cuboid's edges is 0 or more, 0 for sharp ones, not {radius!r}")
-    rounded = (float(radius),) if radius else ()
+    radius = number("radius", radius, "how round the edges of a cuboid are, 0 or more, 0 for sharp ones", least=0.0)
+    rounded = (radius,) if radius else ()
     return _object(Mesh("box", (float(width), float(height), float(depth), *rounded)),
                    position=position, rotation=rotation, scale=scale, key=key, material=material)
 
