@@ -365,7 +365,7 @@ def test_a_row_that_comes_back_once_its_element_has_gone_starts_over_at_once(aro
         tree.paint()
         assert ran == ["b"]
         # Nor does an error that is held, with all it came through, have the row be there still.
-        names.set(["a", "b", "b"])
+        names.set(["a", "b", ["b"]])
         with pytest.raises(RuntimeError) as held:
             tree.paint()
         names.set(["a"])
@@ -377,17 +377,52 @@ def test_a_row_that_comes_back_once_its_element_has_gone_starts_over_at_once(aro
         gc.enable()
 
 
+# -- equal items ---------------------------------------------------------------------------
+
+
+def test_equal_items_are_rows_of_their_own_and_the_element_found_by_one_is_the_first():
+    names, (component, ran) = signal([*"hello"]), counted(lambda name: bar(**MOVING))
+    tree = shown(box(each(names, component), key="page"))
+    tree.update(0)
+    tree.update(2)
+    had = list(tree.find("page").children)
+    assert keys(tree, "page") == [*"hello"] and ran == [*"hello"] and tree.find("l") is had[2]
+    names.set([*"helo"])
+    tree.update(2)
+    assert tree.find("page").children == had and [placed.leaving for placed in had] == [False, False, False, True, False]
+    names.set([*"hello"])
+    tree.update(2.5)
+    assert tree.find("page").children == had and not had[3].leaving and ran == [*"hello"]
+
+
+def test_a_list_described_anew_keeps_the_element_of_each_equal_item_and_takes_one_that_leaves_last():
+    names = signal([*"aba"])
+    tree = shown(box(computed(lambda: each(names(), lambda name: bar(**MOVING))), key="page"))
+    tree.update(0)
+    tree.update(2)
+    first, middle, last = tree.find("page").children
+    names.set([*"ab"])
+    tree.update(2)
+    assert last.leaving and not first.leaving
+    names.set([*"ba"])
+    tree.update(2.25)
+    assert not first.leaving and last.leaving and [each for each in tree.find("page").children if not each.leaving] == [middle, first]
+    names.set([*"baa"])
+    tree.update(2.5)
+    assert {*tree.find("page").children} == {first, middle, last} and not last.leaving
+
+
 # -- refused ----------------------------------------------------------------------------
 
 
-def test_two_rows_of_one_key_are_refused_by_name_and_the_list_and_its_rows_stay_as_they_were():
+def test_a_list_with_an_item_no_row_is_known_by_is_refused_by_name_and_its_rows_stay_as_they_were():
     names, (component, ran) = signal(["a", "b"]), counted(lambda name: bar(**MOVING))
     tree = shown(box(each(names, component), key="page"))
     tree.update(0)
     tree.update(2)
     before, held = pixels(tree), list(tree.find("page").children)
-    names.set(["b", "a", "b"])
-    with pytest.raises(RuntimeError, match=r"in <box key='page'.*each\(Signal.*two items are equal, 'b'"):
+    names.set(["b", "a", ["b"]])
+    with pytest.raises(RuntimeError, match=r"in <box key='page'.*each\(Signal.*\['b'\] cannot be hashed"):
         tree.paint()
     assert tree.find("page").children == held and pixels(tree) == before
     ran.clear()
@@ -441,6 +476,26 @@ def live(cards):
     return drawn(cards, each(cards.parts, lambda part: bar(height=1, background=part, **ENDING)))
 
 
+def test_a_list_of_equal_items_paints_as_one_made_afresh_after_any_run_of_changes():
+    fills = {"a": "#ff0000", "b": "#00ff00", "c": "#0000ff"}
+    for seed in range(20):
+        pick, now, names = random.Random(seed), 0.0, signal([])
+
+        def described():
+            rows = lambda: each(names, lambda name: bar(height=2, background=fills[name], **(ENDING if name != "c" else {})),
+                                fallback=lambda: bar(height=5, **ENDING))
+            return box(rows() if seed % 2 else computed(lambda: names() is None or rows()), key="page", width=50)
+        tree = shown(described())
+        for _ in range(12):
+            listed = [name for name in names() if pick.random() < 0.8]
+            listed[pick.randrange(len(listed) + 1):0] = pick.choices("abc", k=pick.randrange(4))
+            names.set(pick.choice([listed, sorted(listed), []]))
+            now += pick.choice([0.25, 2])
+            tree.update(now)
+        tree.update(now + 5)
+        assert pixels(tree) == pixels(shown(described())), seed
+
+
 def test_a_tree_of_lists_paints_as_one_made_afresh_after_any_run_of_changes_and_refusals():
     fills = ["#ff0000", "#00ff00", "#0000ff", "#ffffff"]
     refused = turned = 0
@@ -476,7 +531,7 @@ def test_a_tree_of_lists_paints_as_one_made_afresh_after_any_run_of_changes_and_
                         pick.sample(fills, pick.randrange(4))))
             if cards and listed and pick.random() < 0.25:
                 before = tree.paint()
-                bad = pick.choice([Card("bad", 5, "nonsense"), listed[0], listed[-1]._replace(name="z", parts=("nonsense",))])
+                bad = pick.choice([Card("bad", 5, "nonsense"), listed[-1]._replace(name="z", parts=("nonsense",))])
                 for card in (*listed, bad):
                     if card.name not in names():
                         hold(card)

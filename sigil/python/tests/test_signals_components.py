@@ -82,12 +82,27 @@ def test_a_refused_list_leaves_the_rows_as_they_were():
     values(rows)
     before = rows()
     ran.clear()
-    for wrong in (["b", "x", "b"], ["x", ["unhashable"]], iter("ab"), {"a", "b"}, 7):
+    for wrong in (["b", "x", ["b"]], [["unhashable"]], iter("ab"), {"a", "b"}, 7):
         items.set(wrong)
         with pytest.raises((TypeError, ValueError)):
             rows()
     items.set(["b", "a"])
     assert rows() == before[::-1] and values(rows) and ran == []
+
+
+def test_two_equal_items_are_two_rows_each_of_which_stays_the_one_it_was():
+    items = signal([*"hello"])
+    rows, ran = listing(items)
+    assert values(rows) == [f"<{letter}>" for letter in "hello"] and len({*rows()}) == 5 == len(ran)
+    before = rows()
+    items.set([*"helo"])
+    assert rows() == [before[0], before[1], before[2], before[4]]
+    items.set([*"lleh"])
+    after = rows()
+    # The row of the letter that went is another again, since nothing shows it.
+    assert after[0] is before[2] and after[2:] == [before[1], before[0]] and after[1] not in before
+    items.set([1, True, 1.0])
+    assert values(rows) == ["<1>", "<True>", "<1.0>"]
 
 
 def row(name):
@@ -119,7 +134,6 @@ class Drawn:
     (each(signal({"a"}), row), "a set has no order"),
     (each(signal(lambda: ["a"]), row), r"wrap it, computed\(\.\.\.\)"),
     (each([["a"]], row), r"\['a'\] cannot be hashed.*the keys of a dictionary.*computed\(lambda: cards\(\)\[name\]"),
-    (each(signal(["a", "b", "a"]), row), r"two items are equal, 'a'.*by position, each\(range\(count\), component\)"),
 ])
 def test_what_is_no_list_no_condition_or_no_component_is_refused_with_what_to_write(wrong, says):
     with pytest.raises((TypeError, ValueError), match=says):

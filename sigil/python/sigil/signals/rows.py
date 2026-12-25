@@ -5,7 +5,9 @@ In the body of a component :func:`~sigil.signals.each` and
 as keys, and has one :class:`Row` for each: what the component answered, and
 the owner of all its body made. A row whose key is no longer listed is on its
 way out and rests. It ends once nothing that shows it does so any more, and
-is the row it was where its key is listed again before then.
+is the row it was where its key is listed again before then. Equal keys are
+rows of their own: :mod:`sigil.signals.pairing` says which is which as the
+list changes.
 
 A change of the list only marks it. Components run in :func:`bring_up`, which
 is called at one moment of a frame, outside every computed and while no tree
@@ -22,6 +24,7 @@ from itertools import count
 from typing import Any, NamedTuple, TypeAlias
 
 from . import owner as owners
+from .pairing import paired
 from .values import Computed, Readable, Signal, Watcher, _again, _brief
 
 __all__ = ["Made", "Row", "Rows", "bring_up", "let_go"]
@@ -96,7 +99,7 @@ class Row:
 
     def is_leaving(self) -> bool:
         """Whether it is on its way out, or will be once a change of the list is taken."""
-        return self.leaving or self.rows._lacks(self.key)
+        return self.leaving or self.rows._lacks(self)
 
     def has_left(self) -> bool:
         """Whether it is on its way out and nothing of it is shown any more, so that it ends with this frame."""
@@ -107,14 +110,14 @@ class Rows:
     """The rows of one ``each`` or ``when`` in the body of ``owner``'s component.
 
     ``known`` answers, for what ``made`` was given, the keys listed now, in
-    order and no two equal, and
-    what is wrong with the list, or ``None``; where the keys cannot be told it
-    raises. It is run as the function of a computed is. ``row`` answers, for a key, what its row says of itself
-    and the component to run for it. ``components`` are those there are, as
-    the author gave them, and ``site`` the calls that led to the list.
+    order, and what is wrong with the list, or ``None``; where the keys
+    cannot be told it raises. It is run as the function of a computed is.
+    ``row`` answers, for a key, what its row says of itself and the component
+    to run for it. ``components`` are those there are, as the author gave
+    them, and ``site`` the calls that led to the list.
     """
 
-    __slots__ = ("made", "owner", "components", "site", "_known", "_row", "_watcher", "_rows", "_children", "_seen", "__weakref__")
+    __slots__ = ("made", "owner", "components", "site", "_known", "_row", "_watcher", "_listed", "_left", "_children", "_stays", "__weakref__")
 
     def __init__(self, made: Made, known: Callable[[Any], Known],
                  row: Callable[[Any], tuple[Made, Callable[[], object]]],
@@ -125,11 +128,12 @@ class Rows:
         self._known: Computed[Known] = Computed(lambda: known(self.made.given))
         self._row = row
         self._watcher: Watcher[Known] = Watcher(self._known, self._hear)
-        # Each row by its key, those on their way out among them.
-        self._rows: dict[Hashable, Row] = {}
+        # The rows there are in the order of the list, and those on their way out in the order they left.
+        self._listed: list[Row] = []
+        self._left: list[Row] = []
         self._children: Signal[tuple[Computed[Any], ...]] = Signal(())
-        # The keys last looked through for one that is missing, and the same as a set.
-        self._seen: tuple[object, frozenset[Hashable]] = (None, frozenset())
+        # Which rows a change that is still to be taken leaves as they are, and what was listed when that was worked out.
+        self._stays: tuple[object, frozenset[Row]] = (None, frozenset())
         owner.lists.append(self)
         self._hear()
 
@@ -140,11 +144,11 @@ class Rows:
 
     def listed(self) -> list[Row]:
         """The rows there are but for those on their way out."""
-        return [row for row in self._rows.values() if not row.leaving]
+        return [*self._listed]
 
     def owners(self) -> list[owners.Owner]:
         """The owner of each row there is, those on their way out among them."""
-        return [row.owner for row in self._rows.values()]
+        return [row.owner for row in (*self._listed, *self._left)]
 
     @property
     def children(self) -> Readable[tuple[Computed[Any], ...]]:
@@ -155,7 +159,10 @@ class Rows:
         self.owner.work.told[self] = None
 
     def bring_up(self) -> None:
-        """Makes a row for each key that has none and has those rest whose key is gone.
+        """Has those rows rest whose key is gone, and makes one for each key that has none.
+
+        A key that has none takes the row of an equal one that is on its way
+        out, the first that left, where there is one.
 
         Where something is wrong with the list, or a component raises, that is
         raised, and those whose key is gone rest and leave all the same,
@@ -163,42 +170,45 @@ class Rows:
         """
         self.owner.work.told.pop(self, None)
         keys, wrong = self._watcher.read()
-        listed: dict[Hashable, Row] = {}
+        returning: dict[Hashable, list[Row]] = {}
+        for row in reversed(self._left):
+            returning.setdefault(row.key, []).append(row)
+        rows = [self._listed[place] if place is not None else returning[key].pop() if returning.get(key) else None
+                for key, place in zip(keys, paired([row.key for row in self._listed], keys))]
+        staying = set(rows)
+        leaving = self.owner.work.leaving
+        for row in self._listed:
+            if row not in staying:
+                row.leaving = True
+                leaving[row] = None
+                self._left.append(row)
+        self._show([row for row in self._listed if not row.leaving])
         made: list[Row] = []
         try:
             if wrong is not None:
                 raise _again(wrong)
-            for key in keys:
-                row = self._rows.get(key)
-                if row is None:
-                    row = Row(self, key, *self._row(key))
+            for place, key in enumerate(keys):
+                if rows[place] is None:
+                    rows[place] = row = Row(self, key, *self._row(key))
                     made.append(row)
-                listed[key] = row
         except BaseException as error:
             for row in reversed(made):
                 for problem in row.owner.ended():
                     error.add_note(f"ending {row.child!r}, {type(problem).__name__}: {problem}")
-            self._leave_out(frozenset(keys))
             raise
-        leaving = self.owner.work.leaving
-        for key, row in self._rows.items():
-            row.leaving = key not in listed
+        listed = [row for row in rows if row is not None]
+        for row in listed:
             if row.leaving:
-                leaving[row] = None
-            else:
-                leaving.pop(row, None)
-        self._rows.update(listed)
-        self._children.set(tuple(row.child for row in listed.values()))
+                row.leaving = False
+                del leaving[row]
+                self._left.remove(row)
+        self._show(listed)
 
-    def _leave_out(self, keys: frozenset[Hashable]) -> None:
-        """Has the rows of all other keys rest and leave, and no other row come or go."""
-        gone = set()
-        for key, row in self._rows.items():
-            if key not in keys and not row.leaving:
-                row.leaving = True
-                self.owner.work.leaving[row] = None
-                gone.add(row.child)
-        self._children.set(tuple(child for child in self._children.peek() if child not in gone))
+    def _show(self, listed: list[Row]) -> None:
+        """Has these rows be those there are, in this order."""
+        self._listed = listed
+        self._stays = None, frozenset()
+        self._children.set(tuple(row.child for row in listed))
 
     def pass_over(self) -> None:
         """Leaves the rows as they are until the list is another once more."""
@@ -209,21 +219,22 @@ class Rows:
             # It is raised to whoever asks once the list has changed.
             pass
 
-    def _lacks(self, key: Hashable) -> bool:
-        """Whether a change of the list that is still to be taken leaves out a key; not where its keys cannot be told."""
+    def _lacks(self, row: Row) -> bool:
+        """Whether a change of the list that is still to be taken leaves out a row; not where its keys cannot be told."""
         if self not in self.owner.work.told:
             return False
         try:
             known = self._known.peek()
         except Exception:
             return False
-        if self._seen[0] is not known:
-            self._seen = known, frozenset(known[0])
-        return key not in self._seen[1]
+        if self._stays[0] is not known:
+            self._stays = known, frozenset(self._listed[place] for place in paired([row.key for row in self._listed], known[0])
+                                           if place is not None)
+        return row not in self._stays[1]
 
     def drop(self, row: Row) -> list[Exception]:
         """Ends a row of which nothing is shown any more, and answers what its cleanups raised."""
-        del self._rows[row.key]
+        self._left.remove(row)
         return row.owner.ended()
 
     def ended(self) -> list[Exception]:
@@ -231,8 +242,8 @@ class Rows:
         self._watcher.close()
         work, errors = self.owner.work, []
         work.told.pop(self, None)
-        while self._rows:
-            _, row = self._rows.popitem()
+        while self._left or self._listed:
+            row = (self._listed or self._left).pop()
             work.leaving.pop(row, None)
             errors += row.owner.ended()
         return errors

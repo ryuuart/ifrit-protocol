@@ -956,6 +956,24 @@ def lamps(told, around=()):
     return [point_light(place, color=told.color, intensity=40_000)]
 
 
+def test_equal_items_are_bodies_of_their_own_in_a_scene(needs_device):
+    colors, made = signal(["#c33", "#36c", "#c33"]), []
+
+    def ball(color):
+        made.append(color)
+        return shape("ball", material=material(color, roughness=0.5), position=(2 * len(made) - 4, 0, 0))
+
+    around = lambda: (directional_light((-1, -2, -1.5)), camera((0, 0, 8)))
+    session = standing(lambda: scene(each(colors, ball), *around(), background="#556"))
+    session.frame()
+    for listed, places in ((["#36c", "#c33"], (0, 2)), (["#c33", "#36c"], (2, 0))):
+        colors.set(listed)
+        session.frame()
+        expected = afresh(*(shape("ball", material=material(color, roughness=0.5), position=(place, 0, 0))
+                            for color, place in zip(listed, places)), *around(), background="#556")
+        assert alike(drawn(session), expected, 3) and len(made) == 3
+
+
 @pytest.mark.filterwarnings("ignore:.*followed a signal")
 @pytest.mark.parametrize("seed", range(6))
 def test_after_any_history_the_picture_is_that_of_the_scene_described_afresh(needs_device, seed):

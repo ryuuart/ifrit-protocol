@@ -540,6 +540,36 @@ def test_rows_that_were_added_are_there_after_a_save_and_one_more_has_no_name_tw
     assert [each for each in page.log if isinstance(each, str)] == ["made Track 3"] and page.reports == []
 
 
+def test_rows_of_equal_items_each_go_on_with_what_the_one_in_their_place_had(tmp_path):
+    page = Saved(tmp_path, """
+        INK = "#ff0000"
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            names, made = signal(["a", "b", "a", "a"]), [0]
+
+            def row(name):
+                made[0] += 1
+                number = made[0]
+
+                @use_frame
+                def turn(frame):
+                    note((name, number))
+                return box(width=5, height=2, background=INK)
+
+            @use_frame
+            def lose(frame):
+                if frame.time > 0.15: names.set(["b", "a", "a"])
+            return box(each(names, row), background=INK)
+    """).step()
+    assert page.log == [("a", 1), ("b", 2), ("a", 3), ("a", 4)] * 2
+    page.step()
+    assert page.log == [("b", 2), ("a", 3), ("a", 4)]
+    page.save(('INK = "#ff0000"', 'INK = "#00ff00"'))
+    page.step()
+    assert page.log == [("b", 2), ("a", 3), ("a", 4)] and page.reports == []
+
+
 def test_what_begins_anew_in_one_component_leaves_the_others_as_they_were(tmp_path):
     page = Saved(tmp_path, TRACKS).step(3)
     page.log

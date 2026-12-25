@@ -631,7 +631,10 @@ def watches():
 - **A row may bring others about,** by writing the list itself or by holding one.
   They are made in the same frame, and where that has not come to an end after a
   hundred rounds it is an error that names the component.
-- **A list that is refused,** as one with two equal items is, or a component
+- **Two equal items are two rows.** `each([*"hello"], letter)` shows five, and a
+  list that loses one `l` ends one row. Which row an item has as the list changes is
+  told under *A list and a condition*.
+- **A list that is refused,** as one that holds a dictionary is, or a component
   that raises, leaves the rows there were of the items that are in the list
   still, and makes none. Those of items that are gone rest and leave as ever. The
   list is read again once it has changed.
@@ -3646,8 +3649,19 @@ known. The component is handed the item as it is. While there is no item, the
 it can be read only once, and so is a set, which has no order, and a text, which is
 one item: `[*word]` is a list of its letters.
 
-**An item is what its row is known by,** so two equal ones are refused, and so is
-one that cannot be hashed, as a dictionary cannot.
+**An item is what its row is known by,** so one that cannot be hashed is refused, as a
+dictionary cannot. Two equal ones are two rows, and which is which is told so:
+
+- What the list begins with and ends with as it did before keeps its rows, each by its
+  place. Of what is between, a list that has only lost some has the rest in the order
+  they were: where the first of two equal items is taken out, the first of their rows
+  goes. In any other list equal items are paired in the order they occur, the first
+  with the first. Solid 2 has the same rule.
+- An item that finds none that way takes the row of an equal one that is on its way
+  out, the first that left. Solid has nothing that leaves in time, and makes a new one.
+- `tree.find("l")` is the first of them.
+
+What becomes of the rows:
 
 - An item that is new runs the component once. Another order moves the elements
   and runs nothing, and neither does an item equal to the one before. The row of an
@@ -3690,8 +3704,9 @@ item may be an object that holds signals, which the component gives to what show
 them. An object altered in place, without one, is the very item its row was made
 for, and the row goes on showing what it did.
 
-**Values with no name** are listed by position, each read in a computed, so that
-two equal ones are two rows and none leaves as they move:
+**Values that change where they stand** are listed by position, each read in a
+computed, so that none leaves as they move. Listed themselves, a level that goes from
+0.2 to 0.5 would be one item gone and another come:
 
 ```python
 from sigil.elements import Tree, box, row
@@ -3723,7 +3738,7 @@ still leaving too, where in a body the panel that turns back is the one it was.
 of many, list the one: `each(computed(lambda: [page()]), show)` runs `show` with the
 page there is, and once more as another comes.
 
-**What is refused**, two equal items or a component that raises or answers
+**What is refused**, an item that cannot be hashed or a component that raises or answers
 what is no child, changes nothing of the list, and the error names the list and
 the item. Given to either, a function that is not a computed is refused,
 `each(lambda: ..., card)`, and so is an element where the component goes, which

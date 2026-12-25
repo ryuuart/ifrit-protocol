@@ -509,6 +509,97 @@ def test_what_a_row_made_is_let_go_once_the_row_has_ended():
         assert made["a"]() is None and made["b"]() is not None
 
 
+# -- equal items ---------------------------------------------------------------------------
+
+
+def numbered(ran):
+    """A component whose rows are told apart: each is a thing of its own number, which it notes with its item and as it ends."""
+    def component(name):
+        number = len(ran)
+        ran.append((name, "is there"))
+        on_cleanup(lambda: ran.__setitem__(number, (name, "ended")))
+        return text(name, key=str(number))
+    return component
+
+
+def numbers(mounted):
+    page, = mounted.children()
+    return [int(row.key) for row in mounted.children(page)]
+
+
+def test_each_of_several_equal_items_is_a_row_of_its_own_and_one_that_goes_ends_one_row():
+    letters, ran = signal([*"hello"]), []
+    with listed(letters, numbered(ran)) as mounted:
+        assert numbers(mounted) == [0, 1, 2, 3, 4] and [name for name, _ in ran] == [*"hello"]
+        letters.set([*"helo"])
+        mounted.advance()
+        assert numbers(mounted) == [0, 1, 2, 4] and [name for name, how in ran if how == "ended"] == ["l"]
+        letters.set([*"olleh"])
+        mounted.advance()
+        assert numbers(mounted) == [4, 2, 5, 1, 0] and len(ran) == 6
+
+
+@pytest.mark.parametrize("before, after, kept", [
+    # What the list begins and ends with stays by its place.
+    ("aba", "abba", [0, 1, None, 2]), ("aa", "aaa", [0, 1, None]), ("ab", "bab", [None, 0, 1]),
+    # A list that has only lost some keeps the rest in their order, so the first of two equal ones that goes is the one that ends.
+    ("aba", "ba", [1, 2]), ("aba", "ab", [0, 1]), ("abcabc", "bcab", [1, 2, 3, 4]), ("abab", "bb", [1, 3]),
+    # Any other pairs equal ones in the order they occur.
+    ("aab", "baa", [2, 0, 1]), ("abba", "baab", [1, 0, 3, 2]), ("aabc", "caa", [3, 0, 1]), ("aab", "ccc", [None] * 3),
+])
+def test_which_of_several_equal_rows_an_item_keeps_is_as_solid_has_it(before, after, kept):
+    letters, ran = signal([*before]), []
+    with listed(letters, numbered(ran)) as mounted:
+        letters.set([*after])
+        mounted.advance()
+        assert [number if number < len(before) else None for number in numbers(mounted)] == kept
+        assert [number for number, (_, how) in enumerate(ran) if how == "ended"] == [
+            number for number in range(len(before)) if number not in kept]
+
+
+def test_an_equal_item_that_is_new_takes_the_first_row_of_it_that_is_on_its_way_out_and_never_one_that_stays():
+    names, told = signal([*"aab"]), []
+
+    def square(name):
+        told.append(name)
+        return box(key=f"{name}{len(told)}", width=10, height=10, **LEAVING)
+
+    with listed(names, square) as mounted:
+        first, second = mounted.find(key="a1"), mounted.find(key="a2")
+        names.set(["b"])
+        mounted.advance(2)
+        assert mounted.leaving() == [first, second]
+        names.set([*"ba"])
+        mounted.advance(2)
+        assert mounted.leaving() == [second] and first in mounted.children(mounted.children()[0])
+        # The one that stays is not taken from its place by another that comes.
+        names.set([*"baa"])
+        mounted.advance()
+        names.set([*"baaa"])
+        mounted.advance(12)
+        assert [thing.key for thing in mounted.children(mounted.children()[0])] == ["b3", "a1", "a2", "a4"]
+
+
+def test_a_live_value_of_one_of_two_equal_rows_rests_from_the_change_that_leaves_that_one_out():
+    letters, asked = signal([*"aba"]), []
+
+    def letter(name):
+        number = len(asked)
+        asked.append(0)
+
+        def look():
+            letters()
+            asked[number] += 1
+            return name
+        return text(computed(look), key=str(number), **LEAVING)
+
+    with listed(letters, letter) as mounted:
+        asked[:] = [0, 0, 0]
+        letters.set([*"ba"])
+        mounted.advance()
+        assert asked == [0, 1, 1] and [thing.key for thing in mounted.leaving()] == ["0"]
+
+
 # -- the list that is empty -------------------------------------------------------------------
 
 
@@ -618,7 +709,7 @@ def test_a_condition_that_turns_back_while_its_panel_leaves_shows_the_panel_it_h
 
 
 @pytest.mark.parametrize("wrong, says, kept", [
-    (["a", "b", "a"], "two items are equal, 'a'", "ab"), (["b", "b"], "two items are equal, 'b'", "b"),
+    ([["b"], "a", "b", "a"], r"\['b'\] cannot be hashed", "ab"), (["b", ["b"], "b"], r"\['b'\] cannot be hashed", "b"),
     (["a", ["b"]], r"\['b'\] cannot be hashed", "a"), ("ab", "it is one text", "ab"),
     (["bad", "b"], "no such row", "b"), (["c", "bad"], "no such row", ""),
 ])
@@ -652,7 +743,7 @@ def test_a_list_that_is_refused_keeps_the_rows_it_still_lists_and_is_read_again_
 
 
 @pytest.mark.parametrize("after, says", [({"b": 2}, "the mistake in b"), ({"b": 2, "c": 2}, "the mistake in b"),
-                                         ({}, "two items are equal")])
+                                         ({}, "cannot be hashed")])
 def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_component_raises(after, says):
     data, more, asked = signal({"a": 1}), signal([]), []
 
@@ -670,8 +761,8 @@ def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_co
     with listed(computed(lambda: [*data(), *more()]), component) as mounted:
         asked.clear()
         data.set(after)
-        more.set([] if after else ["c", "c"])
-        with pytest.raises(ValueError, match=says):
+        more.set([] if after else ["c", ["c"]])
+        with pytest.raises((ValueError, TypeError), match=says):
             mounted.advance()
         # Nothing more is raised, and the row that was there leaves as any does.
         mounted.advance()
@@ -822,6 +913,47 @@ def test_a_list_after_any_history_shows_what_a_new_page_of_that_list_does_and_ha
                 kept.advance(7)
                 assert bytes(kept.image().rgba8()) == bytes(fresh.image().rgba8()) and sorted(alive) == sorted(names())
     assert returned > 20
+
+
+def test_a_list_of_many_equal_items_after_any_history_shows_what_a_new_page_of_it_does():
+    """Items come, go, change places and are all gone; some leave with a transition and are met by an equal one that is new."""
+    def shown(names, alive):
+        def bar(name):
+            me = object()
+            alive[me] = name
+            on_cleanup(lambda: alive.pop(me))
+            return box(width=8 * "abc".index(name) + 8, height=3, background="#ff0000", transition="opacity 0.3s linear",
+                       starting_style={"opacity": 0}, ending_style={"opacity": 0} if name != "c" else None)
+        return mount(lambda: column(each(names, bar, fallback=lambda: box(width=100, height=2, background="#00ff00", **LEAVING)),
+                                    background="#000000"), **SMALL)
+
+    equal = 0
+    for seed in range(20):
+        pick, names, alive = random.Random(seed), signal([]), {}
+        with shown(names, alive) as kept:
+            for _ in range(20):
+                listing = list(names() or [])
+                for _ in range(pick.randrange(4)):
+                    chance = pick.random()
+                    if chance < 0.5:
+                        listing.insert(pick.randrange(len(listing) + 1), pick.choice("abc"))
+                    elif listing and chance < 0.8:
+                        del listing[pick.randrange(len(listing))]
+                    elif chance < 0.95:
+                        pick.shuffle(listing)
+                    else:
+                        listing = []
+                equal += len(listing) - len({*listing})
+                names.set(listing or pick.choice([[], None]))
+                kept.advance()
+                page, = kept.children()
+                assert [bar.width for bar in kept.children(page)] == ([8 * "abc".index(name) + 8 for name in listing] or [100])
+            with shown(signal(names()), {}) as fresh:
+                fresh.advance(12)
+                kept.advance(12)
+                assert bytes(kept.image().rgba8()) == bytes(fresh.image().rgba8())
+                assert sorted(alive.values()) == sorted(names() or [])
+    assert equal > 300
 
 
 def test_a_list_that_stands_asks_for_no_picture_and_one_that_changed_does():

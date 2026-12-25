@@ -200,7 +200,7 @@ def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Cal
     with the row of the same key, and any other with any other. A stretch
     that is leaving is only ever its own source's again, but for a row,
     which is known by its key, and all that a row holds which was leaving
-    and is ``returning``.
+    and is ``returning``. Of equal rows one that is not leaving is taken first.
     """
     mounted = [each for each in old if each.__class__ is Stretch]
     described = [place for place, each in enumerate(new) if each.__class__ in FOLLOWED]
@@ -216,7 +216,7 @@ def paired(old: Sequence, new: Sequence, mounted_as: Callable, described_as: Cal
     if any(was[place] is None for place in described):
         claimed = {each for each in was if each is not None}
         others: dict = {}
-        for stretch in reversed(mounted):
+        for stretch in sorted(reversed(mounted), key=lambda stretch: not stretch._leaving):
             if stretch not in claimed and (returning or not stretch._leaving or is_row(stretch.source)):
                 others.setdefault(_alike(stretch.source), []).append(stretch)
         for place in described:

@@ -32,6 +32,7 @@ from typing import Any, TypeVar
 from weakref import WeakKeyDictionary
 
 from . import owner as owners
+from .pairing import paired
 from .rows import Made, Rows
 from .values import Computed, Readable, _brief
 
@@ -73,8 +74,11 @@ def each(
     It runs each time the list comes to be empty, and at the start where it
     is, and goes as the first row comes, as a row does whose item is gone.
 
-    An item is known by itself, so no two may be equal, and what cannot be
-    hashed is refused. Where what a row shows is replaced while the row is to
+    An item is known by itself, and what cannot be hashed is refused. Two
+    that are equal are two rows, ``each([*"hello"], letter)`` five of them:
+    as the list changes, the items it goes on beginning and ending with keep
+    their rows, and equal ones between those are paired in the order they
+    occur. Where what a row shows is replaced while the row is to
     stay, the items are what names each, and the row looks up the rest::
 
         def flight(number):
@@ -96,7 +100,7 @@ def each(
     in every frame, ``[component(item) for item in items]`` does the same
     with less.
 
-    Values that change and may be equal are listed by position, each read
+    Values that change where they stand are listed by position, each read
     in a computed: ``each(range(8), lambda index: bar(computed(lambda:
     levels()[index])))``.
     """
@@ -123,8 +127,8 @@ def each(
     if place is owners.BODY:
         rows = Rows(made, known, row, (component,) if fallback is None else (component, fallback))
         return _computed(lambda: [*rows.children()], made)
-    # The rows of the last run by their items. Taken in one step, once all of the next is known.
-    present: dict[Any, Computed[Any]] = {}
+    # The items of the last run and their rows. Taken in one step, once all of the next is known.
+    present: tuple[tuple[Any, ...], list[Computed[Any]]] = (), []
     # The rows of runs before that are still shown: a list without them was refused, or they are on their way out. What
     # is shown says when it no longer is; that a row is still there says nothing, since an error holds the frames it
     # came through, and those the rows.
@@ -132,30 +136,34 @@ def each(
 
     def listed() -> list[Computed[Any]]:
         nonlocal present
-        returning: dict[Any, Computed[Any]] = {}
-        for shows in list(before):
-            if shows._made.shown:
-                returning.setdefault(_EMPTY if shows._made.fallback else shows._made.row[0], shows)
-            else:
+        # An interruption in between leaves a row among both, and there it is one of the last run.
+        had = {*present[1]} if before else ()
+        returning: dict[Any, list[Computed[Any]]] = {}
+        for shows in reversed([*before]):
+            if not shows._made.shown:
                 del before[shows]
+            elif shows not in had:
+                returning.setdefault(_EMPTY if shows._made.fallback else shows._made.row[0], []).append(shows)
         keys, wrong = known(items)
         if wrong is not None:
             raise wrong
-        found: dict[Any, Computed[Any]] = {}
-        for item in keys:
-            shows = present.get(item, returning.get(item))
-            if shows is None:
+        found: list[Computed[Any]] = []
+        for item, place in zip(keys, paired(present[0], keys)):
+            if place is not None:
+                found.append(present[1][place])
+            elif returning.get(item):
+                found.append(returning[item].pop())
+            else:
                 said, function = row(item)
-                shows = _computed(function, said._replace(shown=set()))
-            found[item] = shows
-        # An interruption in between leaves a row among both, and those of the last run are asked first.
-        for item, shows in present.items():
-            if found.get(item) is not shows and shows._made.shown:
+                found.append(_computed(function, said._replace(shown=set())))
+        staying = set(found)
+        for shows in present[1]:
+            if shows not in staying and shows._made.shown:
                 before[shows] = None
-        present = found
-        for shows in found.values() if before else ():
+        present = keys, found
+        for shows in found if before else ():
             before.pop(shows, None)
-        return [*found.values()]
+        return [*found]
 
     return _computed(listed, made)
 
@@ -223,25 +231,20 @@ def _known(items: object) -> tuple[tuple[Any, ...], Exception | None]:
         _check_items(items)
     if items is None:
         return (), None
-    present: dict[Any, None] = {}
+    known: list[Any] = []
     wrong: Exception | None = None
     for item in items:  # type: ignore[attr-defined]
         try:
-            twice = item in present
+            hash(item)
         except TypeError:
             wrong = wrong or TypeError(
                 f"{_brief.repr(item)} cannot be hashed, so no row is known by it: list what names each, such as the keys "
                 "of a dictionary, and have the component look up the rest, as in "
                 "text(computed(lambda: cards()[name][\"title\"]))"
             )
-            continue
-        if twice:
-            wrong = wrong or ValueError(
-                f"two items are equal, {_brief.repr(item)}, and an item is what its row is known by: list what tells them "
-                "apart, or list values that change by position, each(range(count), component)"
-            )
-        present[item] = None
-    return tuple(present), wrong
+        else:
+            known.append(item)
+    return tuple(known), wrong
 
 
 def _check_items(items: object) -> None:
