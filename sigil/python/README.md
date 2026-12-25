@@ -3947,16 +3947,8 @@ either end is read as that end:
   below.
 - `sigil.kit.tag(index, name)` is the number a figure or a section has as its
   `index`, the same light on ink, before a name in the row of a table that
-  speaks of it, or by itself over a part of a picture.
-- `sigil.kit.dimension(length)` is a line with a tick at each end and its length
-  over it, as wide as the box it is given and laid over a picture by that box's
-  place (`position="absolute", left=40, bottom=20, width=255`).
-  `orientation="vertical"` stands it up with its length at the right, or at the
-  left with `flex_direction="row-reverse"`. `start` and `end` lay it from one point
-  to another instead, in units of the box the picture stands in: level, upright or
-  at a slant, with its length along it, over it or with
-  `flex_direction="column-reverse"` under it. It is in the colour of the words round
-  it, so on a dark field it is light.
+  speaks of it, or by itself over a part of a picture. A length in a picture is
+  marked by `dimension` of `sigil.plot`, in a plot laid over it.
 - `sigil.kit.output(readings)` lists measured values from a dict, each
   name at the left and its value at the right. A value is shown as it is
   given, so Python's own format says how many digits:
@@ -3997,8 +3989,6 @@ level = 0.5 + 0.4 * math.sin(time)
 kit.table([("01", 0.42, "12.5 px"), ("02", 1.08, "8.0 px")], heads=("ball", "speed", "radius"), marked=1)
 kit.table([(kit.tag(1, "Halo"), "under it", 0.14), (kit.tag(2, "Rim"), "within", 0.09)], heads=("", "where", "share"), left=[1])
 kit.numeral(3, aside=kit.table([("Ring, Bar", 552), ("Bar, Pill", 543), ("Pill, Ring", 81)], heads=("in common", "square units")))
-kit.dimension("170.00", width=255)
-kit.dimension("14.0", start=(120, 200), end=(180, 140))
 kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
 kit.meter((0.52, 0.21), "Text", "112.3 KiB", bar=(kit.PALETTE.figure, kit.PALETTE.ash))
 kit.gauge(level, f"{level:.2f}", start="-180deg", end="0deg", inner_radius=0.6)
@@ -4116,11 +4106,11 @@ and `.head`, the line over a section or a numbered figure; `.titles`, the
 lines of a panel or a title card, `.titled`, a panel's title with its note,
 and `.notes`; a numeral's `.number` and `.aside`; a table's `.cell`, with `.measured` after
 the first column, `.left` beside it in a column of words, `.heads` and `.marked`;
-a dimension's `.span`; the `.track` and `.bar` of a meter and a
+the `.track` and `.bar` of a meter and a
 gauge, each an `.arc` in a gauge; the `.parts` of a meter of several shares, each a `.bar` and a `.part`, `.second`, `.third`, and the `.rest` of the whole; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
 `.entry` and `.swatch`; a ticker's `.run`. `.first`, `.last`, `.minor`, `.long`, `.longer`, `.far`,
-`.under`, `.dark`, `.ruled`, `.between`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A
+`.under`, `.dark`, `.ruled`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A
 `.chart` is drawn in its `color` and in variables its rule states: `chart-marked` for the accent,
 `chart-second` and `chart-third` for further series, `chart-words` for its numbers and `chart-axis`
 for its axis; `variables={"chart-marked": ...}` on a call is another for that one. A rule after

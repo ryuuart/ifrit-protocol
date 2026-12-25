@@ -135,13 +135,6 @@ def stylesheet(palette: Palette = PALETTE, *, spacious: bool = True, plain: bool
         rule(".round", position="absolute", inset=0),
         rule(".hand", position="absolute", left="50%", top="50%", width="50%", height=3, margin_top=-1.5,
              transform_origin="0 50%", background=accent),
-        rule(".dimension", align_items="center", gap=3, font_size=11, line_height=1.2, **figures, **face),
-        rule(".dimension.vertical", flex_direction="row", gap=7),
-        # Its line fills the box it is laid between two points by, and its length stands out of that box on either side.
-        rule(".dimension.between", position="absolute", justify_content="flex-end", white_space="nowrap"),
-        rule(".dimension.between.vertical", justify_content="flex-start"),
-        rule(".span", height=9, align_self="stretch", flex_shrink=0),
-        rule(".span.vertical", width=9, height="auto"),
         rule(".scrollbar", width=5, flex_shrink=0, background=hair),
         rule(".scrollbar.horizontal", width="auto", height=5),
         rule(".thumb", flex_shrink=0, min_height=16, background=ink),

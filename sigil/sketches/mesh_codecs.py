@@ -34,6 +34,7 @@ import numpy as np
 from sigil import Graphics, kit, sketch, solids
 from sigil.color import rgba
 from sigil.elements import box, canvas, image, row, rule, span, text
+from sigil.plot import dimension, plot
 from sigil.world import Mesh, World, camera, instances, material, model, sphere
 
 INK, RED, GREY, PAPER = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.sky, kit.PALETTE.background
@@ -213,8 +214,8 @@ def dots(cloud, radius):
 
 def measured(length, *, middle=0.0, up, unit, wide):
     """A length marked in a picture so wide, so far from its middle in units and so far up from its foot."""
-    return kit.dimension(f"{length:.2f}", font_size=12, font_weight=500, position="absolute", bottom=up,
-                         left=wide / 2 + (middle - length / 2) * unit, width=length * unit)
+    return plot(dimension(f"{length:.2f}", (middle - length / 2, 0), (middle + length / 2, 0), font_weight=500), font_size=12,
+                view_box=(-wide / 2 / unit, -4.5 / unit, wide / unit, 9 / unit), position="absolute", bottom=up, left=0, width=wide)
 
 
 def longest(mesh):

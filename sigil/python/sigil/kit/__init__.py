@@ -14,7 +14,7 @@ every piece is a function that answers an element of :mod:`sigil.elements`:
   :func:`comparison`, :func:`figure`, :func:`well`, :func:`panel`,
   :func:`title_card`, :func:`instrument` and :func:`thumbnail`;
 - what shows values: :func:`numeral`, :func:`table`, :func:`chart`,
-  :func:`output`, :func:`meter`, :func:`gauge`, :func:`dial`, :func:`dimension`,
+  :func:`output`, :func:`meter`, :func:`gauge`, :func:`dial`,
   :func:`scrollbar`, :func:`timeline`, :func:`strip`, :func:`legend` and
   :func:`console`, with :func:`tag` for the number a thing is spoken of by;
 - what shows code: :func:`listing`, and :func:`source`, which reads the
@@ -32,7 +32,6 @@ camera that goes round its subject.
 
 from .chart import chart
 from .dial import dial
-from .dimension import dimension
 from .document import PAGE_STYLESHEET, page, page_stylesheet
 from .instrument import instrument, thumbnail
 from .light import orbit_camera, studio, three_point
@@ -47,7 +46,7 @@ from .ticker import ticker
 
 __all__ = [
     "DARK", "MONO", "PAGE_STYLESHEET", "PALETTE", "PLAIN_STYLESHEET", "Palette", "SANS", "STYLESHEET", "chart",
-    "columns", "comparison", "console", "dial", "dimension", "figure", "gauge", "instrument", "legend", "listing", "meter", "numeral",
+    "columns", "comparison", "console", "dial", "figure", "gauge", "instrument", "legend", "listing", "meter", "numeral",
     "orbit_camera", "output", "page", "page_stylesheet", "panel", "scrollbar", "section", "source", "stage", "strip",
     "studio", "stylesheet", "table", "tag", "three_point", "thumbnail", "ticker", "timeline", "title_card", "well",
 ]

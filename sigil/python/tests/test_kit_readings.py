@@ -573,54 +573,6 @@ def test_the_names_after_tags_start_within_a_unit_of_one_another_however_narrow_
     assert max(begins) - min(begins) <= 1
 
 
-def test_a_dimension_is_as_long_as_its_box_with_a_tick_at_each_end_in_the_colour_of_the_words_round_it():
-    piece = box(kit.dimension(width=40), color="#ff0000", align_items="flex-start")
-    rows = picture(mounted(piece, width=60, height=9), 60, 9)
-    red = [(x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row) if pixel[:3] == (255, 0, 0)]
-    assert {x for x, y in red if y == 0} == {0, 39} == {x for x, y in red if y == 8}
-    assert {x for x, y in red if y == 4} == set(range(40))
-    with pytest.raises(ValueError, match="'orientation'"):
-        kit.dimension(orientation="down")
-
-
-def test_an_upright_dimension_has_its_length_at_its_right_or_with_its_row_turned_round_at_its_left():
-    for turned, sign in ((None, 1), ("row-reverse", -1)):
-        tree = mounted(kit.dimension("0.14", orientation="vertical", height=50, flex_direction=turned), width=80)
-        (line,), (piece,) = every(tree.root, "span"), every(tree.root, "dimension")
-        assert line.bounds[2:] == (9, 50)
-        assert (piece.children[1].bounds[0] - line.bounds[0]) * sign > 0
-
-
-def test_a_dimension_between_two_points_lies_on_them_whichever_way_it_runs_and_whichever_comes_first():
-    for one, other in (((10, 40), (50, 40)), ((30, 10), (30, 50)), ((10, 50), (50, 10)), ((10, 20), (40, 60))):
-        for start, end in ((one, other), (other, one)):
-            piece = box(kit.dimension(start=start, end=end), color="#ff0000", position="relative", width=70, height=70)
-            rows = picture(mounted(piece, width=70, height=70), 70, 70)
-            red = {(x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row) if pixel[1] < pixel[0] - 40}
-            for share in (0, 0.25, 0.5, 0.75, 1):
-                x, y = (a + share * (b - a) for a, b in zip(start, end))
-                assert any(math.dist((x, y), (across + 0.5, down + 0.5)) < 1.5 for across, down in red), (start, end, share)
-            middle, way = [(a + b) / 2 for a, b in zip(start, end)], math.dist(start, end)
-            assert all(math.dist(middle, place) < way / 2 + 6 for place in red)
-    for refused, said in (({"start": (0, 0)}, "both a 'start' and an 'end'"),
-                          ({"start": (0, 0), "end": (9, 0), "orientation": "horizontal"}, "not both")):
-        with pytest.raises(ValueError, match=said):
-            kit.dimension(1, **refused)
-
-
-def test_the_length_of_a_dimension_between_two_points_stands_out_of_its_box_on_the_side_its_direction_says():
-    def side(end, axis, turned=None):
-        tree = mounted(box(kit.dimension("a length", start=(60, 60), end=end, flex_direction=turned), position="relative", height=99))
-        piece, = every(tree.root, "dimension")
-        line, = every(tree.root, "span")
-        said, = (each for each in piece.children if each is not line)
-        assert line.bounds == piece.bounds and len(said.text.lines) == 1
-        return math.copysign(1, said.bounds[axis] - line.bounds[axis])
-
-    assert [side((64, 60), 1), side((64, 60), 1, "column-reverse")] == [-1, 1]
-    assert [side((60, 90), 0), side((60, 90), 0, "row-reverse")] == [1, -1]
-
-
 def test_the_rows_of_a_list_that_comes_and_goes_are_followed_by_the_pieces_that_show_one():
     """A body runs once, so a log that grows is a signal of rows."""
     given, place = signal([("one", 1), ("two", 2)]), signal(1)
@@ -747,7 +699,7 @@ def test_pieces_given_equal_values_are_equal_so_a_tree_states_nothing_again():
         return box(kit.meter(0.5, "Load"), kit.gauge(0.5, "50%"), kit.scrollbar(view=1, content=3, at=0.5),
                    kit.timeline([(0, "start"), 0.5]), kit.legend([("red", "hot")]),
                    kit.console([("one", "own")], levels={"own": "red"}), kit.ticker("one", scrolled=4),
-                   kit.dial(1), kit.dimension(4), kit.numeral(4, "px"), kit.table([("one", 1)], marked=0), kit.listing("one", marked="one"),
+                   kit.dial(1), kit.numeral(4, "px"), kit.table([("one", 1)], marked=0), kit.listing("one", marked="one"),
                    kit.chart({"one": [1, 2], "two": [2, 1]}, marked="two", at=1), kit.chart({"a": 1}, kind="bar", marked="a"),
                    kit.instrument(kit.thumbnail("body", size=(40, 20), width=20), "one"))
 

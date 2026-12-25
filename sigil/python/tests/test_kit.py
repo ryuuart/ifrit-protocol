@@ -59,8 +59,6 @@ def test_each_piece_says_what_it_was_given_in_order_and_nothing_for_what_it_was_
         (kit.listing("one(1)", "two(2)"), ["one(1)\ntwo(2)"]),
         (kit.tag(2, "Name"), ["2", "Name"]),
         (kit.tag("a"), ["a"]),
-        (kit.dimension(-12, width=40), ["\u221212"]),
-        (kit.dimension(orientation="vertical", height=40), []),
         (kit.dial(0), []),
         (kit.output({"Amplitude": "60 px", "Count": 3}), ["Amplitude", "60 px", "Count", "3"]),
         (kit.meter(0.5, "Load", "50%"), ["Load", "50%"]),
@@ -91,8 +89,7 @@ def test_every_class_a_piece_carries_is_styled_by_the_stylesheet_and_every_rule_
         kit.console([("one", "warn"), ("two", "fail")]), kit.ticker("one"), kit.strip(["red"]), kit.timeline([], at=0.5), kit.dial(0),
         kit.numeral(1, "px"), kit.numeral("12,345"), kit.numeral(1, "px", minor=True), kit.listing("one"),
         kit.table([("one", 1), ("two", 2)], heads=("name", "count"), marked=0, left=(1,)),
-        kit.tag(1, "one"), kit.dimension(1), kit.dimension(1, orientation="vertical"),
-        kit.dimension(1, start=(0, 0), end=(0, 9)), kit.numeral(1, aside="beside"),
+        kit.tag(1, "one"), kit.numeral(1, aside="beside"),
         title="A title that has a good deal more to say of itself", subtitle="Subtitle", footer="Footer"))
 
     def carried(element: Element) -> list[frozenset[str]]:
