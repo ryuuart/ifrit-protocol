@@ -4305,26 +4305,31 @@ The scene itself is asked where on the page a point of it is seen, so that a lab
 a line or a dial of the page sits on what stands in it:
 
 ```python
+from math import cos, sin
+
 from sigil import Frame, sketch, use_frame
 from sigil.elements import box, text
 from sigil.world import cuboid, directional_light, scene, sphere
 
 @sketch(size=(640, 360), capture_at=1.0)
 def labelled():
-    moon = sphere(0.25, position=(1.6, 0, 0))
+    moon = sphere(0.25)
     space = scene(cuboid(1, 1, 1), moon, directional_light((-1, -1, -2), intensity=9000))
     label = text("Moon", position="absolute", left=0, top=0, font_size=13)
 
     @use_frame
     def turn(frame: Frame):
         angle = 0.8 * frame.time
-        moon.position = (1.6, 0.5 * angle, -angle)
+        moon.position = (6 * sin(angle), 0.3, -6 * cos(angle))
         x, y, in_front = space.project(moon.to_global())
         label.translate_x, label.translate_y = x + 24, y - 8
         label.opacity = 1 if in_front else 0
 
     return box(space, label, background="#f5f5f2")
 ```
+
+The moon goes round behind the camera, which stands five units off, and its label
+hides for as long as it is there.
 
 - **`scene.project(point)`** is the point of the page where a point of the scene is
   seen: `x` and `y`, through the camera and then through the place and every transform

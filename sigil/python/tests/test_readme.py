@@ -104,6 +104,23 @@ def test_every_program_a_readme_shows_runs_as_written(tmp_path, monkeypatch, nee
     assert failures == {}
 
 
+def test_the_label_of_the_moon_hides_while_that_is_behind_the_camera_and_comes_back():
+    from sigil.testing import mount
+
+    (where, source), = [(where, source) for where, source in programs() if "def labelled()" in source]
+    with mount(run(where, source)["labelled"]) as page:
+        label, moon = page.find("Moon"), page.find(selector="sphere")
+        shown, hidden_in_the_frame = [], False
+        for _ in range(32):
+            page.advance(seconds=0.25)
+            assert label.opacity == (1 if moon.position.z < 4.9 else 0)
+            if label.opacity != (shown or [None])[-1]:
+                shown.append(label.opacity)
+            hidden_in_the_frame |= not label.opacity and 0 < label.translate_x < 640 and 0 < label.translate_y < 360
+        # It would be seen there without the question whether it is in front.
+        assert shown == [1, 0, 1] and hidden_in_the_frame
+
+
 def test_the_ring_a_layout_of_its_own_places_every_element_it_holds():
     (where, source), = [(where, source) for where, source in programs() if "class Ring(Layout)" in source]
     tree = run(where, source)["tree"]
