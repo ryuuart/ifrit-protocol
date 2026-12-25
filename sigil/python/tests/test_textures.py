@@ -7,7 +7,7 @@ from sigil import Path, sketch
 from sigil.compositor import layer, shader, stack
 from sigil.elements import Shadow, Tree, box, image, linear_gradient, row, rule, text
 from sigil.painter import Names, Painter
-from sigil.session import Frame, Session
+from sigil.session import ComposedFrame, Session
 
 WIDTH, HEIGHT = 240, 160
 
@@ -157,7 +157,7 @@ def fresh(family, described, number, scale, fill="#101820"):
     shown = tree(family, fill)
     shown.render(described(number))
     painter = Painter(pixel_ratio=scale)
-    return Frame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, painter.composition(shown), scale).render("device", scale)
+    return ComposedFrame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, painter.composition(shown), scale).render("device", scale)
 
 
 def test_every_frame_shown_live_is_within_four_levels_of_one_drawn_by_a_tree_that_kept_nothing(needs_device,

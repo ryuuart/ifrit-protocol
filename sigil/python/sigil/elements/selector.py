@@ -23,6 +23,7 @@ does not grow what it keeps.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator, Mapping
 from typing import NamedTuple
 
 from .kept import Kept
@@ -115,8 +116,10 @@ def _form(alternative: str) -> str:
 def classes(given) -> frozenset[str]:
     """The class names an element carries: one text of names separated by spaces, or an iterable of names.
 
-    ``None`` is no class. Each name is a CSS identifier, as a selector
-    spells it after a dot; anything else is refused.
+    A dictionary, given alone or among the names, has a condition for each
+    name, which is carried where that is true. ``None`` is no class. Each
+    name is a CSS identifier, as a selector spells it after a dot; anything
+    else is refused.
     """
     if given is None:
         return _NONE
@@ -130,16 +133,40 @@ def classes(given) -> frozenset[str]:
             found, kept = None, False
         if found is not None:
             return found
-    names = given.split() if isinstance(given, str) else given
+    names = given.split() if isinstance(given, str) else (given,) if isinstance(given, Mapping) else given
     try:
-        names = frozenset(names)
+        names = tuple(names)
     except TypeError:
-        raise TypeError(f"'classes' takes names in one text separated by spaces, or a list of names, "
-                        f"not {given!r}") from None
+        raise TypeError(f"'classes' takes names in one text separated by spaces, a list of names, or a dictionary with "
+                        f"a condition for each name, not {given!r}{_none_for(given)}") from None
+    if any(name.__class__ is not str and isinstance(name, Mapping) for name in names):
+        names = tuple(name for each in names for name in (_carried(each) if isinstance(each, Mapping) else (each,)))
     for name in names:
-        if not isinstance(name, str) or _NAMED.fullmatch(name) is None:
-            raise ValueError(f"{name!r} is not a class name: a class is a name such as 'title' or 'card-header', "
-                             f"which a selector spells as '.title'")
+        _check(name)
+    carried = frozenset(names)
     if kept:
-        _CLASSES.put(given, names)
-    return names
+        _CLASSES.put(given, carried)
+    return carried
+
+
+def _carried(conditions: Mapping) -> Iterator:
+    """The names whose condition is true, every one of them checked."""
+    for name, condition in conditions.items():
+        _check(name)
+        if callable(condition):
+            raise TypeError(f"the class {name!r} is carried while its condition is true, which {condition!r} always is: "
+                             f"to have what a function answers followed wrap it, computed(...)")
+        if condition:
+            yield name
+
+
+def _check(name) -> None:
+    if not isinstance(name, str) or _NAMED.fullmatch(name) is None:
+        apart = "; this one holds a space: give each name an entry of its own" if isinstance(name, str) and " " in name else ""
+        raise ValueError(f"{name!r} is not a class name: a class is a name such as 'title' or 'card-header', "
+                         f"which a selector spells as '.title'{apart}{_none_for(name)}")
+
+
+def _none_for(given) -> str:
+    """What a refusal of a class ends in where a condition was written as for a child, ``lit() and "lit"``."""
+    return ": None stands for no class" if given is False else ""

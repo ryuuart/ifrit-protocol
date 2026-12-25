@@ -6,13 +6,14 @@ from dataclasses import dataclass
 import numpy
 import pytest
 
-from sigil import Graphics, Path, Session, render_cpu, sketch
+from sigil import Graphics, Path, Session, io, render_cpu, sketch
 from sigil.compositor import stack
 from sigil.elements import PAINT, Element, Kind, Tree, box, image, rule, text, var
 from sigil.elements.kind import IMAGE
 from sigil.page import Page, div
 from sigil.page import image as page_image
 from sigil.shapes import contain, inscribed
+from sigil.signals import signal
 
 RED, BLUE, WHITE = (255, 0, 0, 255), (0, 0, 255, 255), (255, 255, 255, 255)
 
@@ -201,9 +202,8 @@ PICTURE = spilling_graphics().finish()
 
 
 @pytest.mark.parametrize("source, told", [
-    ("portrait.png", "'portrait.png': a file or an array is read with sigil.io.image"),
-    (None, "None: a file"), (numpy.zeros((4, 4)), "a file or an array is read"),
-    (PICTURE, "image() is not given a Picture, which has no size of its own")], ids=["path", "none", "array", "picture"])
+    (None, "None: name a file"), (numpy.zeros((4, 4)), "as an array is, with sigil.io.image"),
+    (PICTURE, "image() is not given a Picture, which has no size of its own")], ids=["none", "array", "picture"])
 def test_an_image_element_refuses_what_it_cannot_show_where_it_is_written(source, told):
     with pytest.raises(TypeError, match=re.escape(told)):
         image(source)
@@ -219,6 +219,22 @@ def test_an_image_element_refuses_what_it_cannot_show_where_it_is_written(source
             Tree(40, 40).render(Element(IMAGE, content=source))
     tree.find("shown").set(content=spilling_graphics())
     assert render_cpu(tree.paint(), 40, 40).pixel(10, 10) == RED
+
+
+def test_an_image_element_shows_the_file_it_is_named(tmp_path, monkeypatch):
+    file = tmp_path / "red.png"
+    io.save(io.image(numpy.full((4, 6, 3), (255, 0, 0), numpy.uint8)), file)
+    monkeypatch.chdir(tmp_path)
+    tree = Tree(40, 40)
+    tree.render([image("red.png", key="named", align_self="flex-start"), image(file, width=20, key="path")])
+    assert tree.bounds("named")[2:] == (6, 4) and render_cpu(tree.paint(), 40, 40).pixel(10, 10) == RED
+    # Both show the one picture that was read.
+    assert tree.find("named").element.content is tree.find("path").element.content
+    with pytest.raises(FileNotFoundError, match="blue.png"):
+        image("blue.png")
+    # What a signal holds is a picture and no file's name.
+    with pytest.raises(TypeError, match=re.escape("not 'red.png': name a file where image(...) is called")):
+        Tree(40, 40).render(image(signal("red.png")))
 
 
 def test_a_composition_is_shown_in_the_room_the_element_declares():

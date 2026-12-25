@@ -1,11 +1,12 @@
 """A sketch being run.
 
-A :class:`Session` owns one sketch's instance, its context and its clock,
-and turns a moment of it into a :class:`Frame`: what ``draw`` returned,
-painted into named surfaces and the composition that joins them. A frame
-is still a description; :meth:`Frame.draw` draws one, which on the
-graphics device leaves it a texture there, and :meth:`Frame.render`
-gives its pixels.
+A :class:`Session` owns one sketch's instance, its context and its clock.
+Of a sketch that is a class the instance is one of it, and of a function a
+:class:`~sigil.component.Component`. The session turns a moment of it into a
+:class:`ComposedFrame`: what ``draw`` returned, painted into named surfaces
+and the composition that joins them. A frame is still a description;
+:meth:`ComposedFrame.draw` draws one, which on the graphics device leaves it
+a texture there, and :meth:`ComposedFrame.render` gives its pixels.
 
 The clock is the caller's. Nothing here reads the time of day, so the
 same calls give the same frames on any machine. The session owns the
@@ -27,10 +28,13 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from . import _native
+from sigil.signals import owner as owners
+from . import _files, _native
 from . import compositor as composition
 from ._device import device, forget, has_device
+from ._handing import Handing
 from .clock import Clock
+from .component import Component
 from .compositor import is_maker
 from .context import Context
 from .draw import Graphics
@@ -44,7 +48,7 @@ from .sketch import Sketch, as_sketch
 if TYPE_CHECKING:
     from ._native import _Source
 
-__all__ = ["Drawn", "Frame", "Session", "device", "has_device"]
+__all__ = ["ComposedFrame", "Drawn", "Session", "device", "has_device"]
 
 _streams = itertools.count(1)
 
@@ -137,7 +141,7 @@ class Drawn:
 
 
 @dataclass
-class Frame:
+class ComposedFrame:
     """One moment of a sketch: what its makers made, and how it is composed."""
 
     width: float
@@ -320,12 +324,14 @@ class Session:
         self.sketch: Sketch = as_sketch(sketch)
         self.settings = self.sketch.settings
         self.context = self._context()
-        #: The instance of the sketch's class, once :meth:`start` made it.
+        #: The instance of the sketch's class, once :meth:`start` made it; of a function, the one run of it.
         self.instance = None
         # The description ``setup`` returned, for a sketch with no ``draw`` to be shown again
         # where a description that was refused has left its tree with none; until the first
         # frame that finds another in the tree.
         self._set_up: Element | None = None
+        # What hands on the values of a version before to a function, until it is started.
+        self._handing: Handing | None = None
         self._stream = next(_streams)
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
@@ -360,16 +366,39 @@ class Session:
         """Makes the sketch's instance, gives it the context and runs ``setup``; done on the first frame if not before.
 
         A description ``setup`` returns is rendered into the context's tree.
+        Of a sketch that is a function this runs its body, and renders the
+        element that returns. One that raises has ended all it had made, and
+        its body runs again when it is next started.
         """
         if self.instance is not None:
             return
-        instance = self.sketch.make()
+        make = self.sketch.make
+        instance = Component(make) if self.sketch._is_function else make()
         instance.context = self.context
+        if self.sketch._is_function:
+            instance.handing, self._handing = self._handing, None
         self.instance = instance
         if self._fewer_collections:
             _fewer_collections.hold()
             self._release = weakref.finalize(self, _fewer_collections.release)
-        returned = self._call("setup")
+        try:
+            with self._at_work(), _files.Within(self.sketch.path):
+                self._set_out()
+        except BaseException as error:
+            if self.sketch._is_function:
+                try:
+                    self.finish()
+                except Exception as problem:
+                    error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
+            raise
+
+    def _at_work(self) -> owners.At:
+        """What is open while the sketch's code may run, beside its folder: it says whose it is, a function's or that of none."""
+        return self.instance.at_work() if self.sketch._is_function else owners.At(None, None)
+
+    def _set_out(self) -> None:
+        """Runs ``setup``, and renders what it describes."""
+        instance, returned = self.instance, self._call("setup")
         self._set_up = returned if isinstance(returned, Element) else None
         if self._set_up is not None:
             self.context.tree.render(self._set_up)
@@ -382,7 +411,8 @@ class Session:
         """Runs ``finish`` and lets the instance go."""
         if self.instance is not None:
             try:
-                self._call("finish")
+                with self._at_work(), _files.Within(self.sketch.path):
+                    self._call("finish")
             finally:
                 self.instance = self._set_up = None
                 if self._release is not None:
@@ -428,12 +458,15 @@ class Session:
 
     # -- frames -----------------------------------------------------------
 
-    def frame(self, time: float | None = None, pixel_ratio: float | None = None) -> Frame:
+    def frame(self, time: float | None = None, pixel_ratio: float | None = None) -> ComposedFrame:
         """The frame at a time on the sketch's clock, or at the present time.
 
-        A description ``draw`` returns is rendered into the context's tree
-        and the tree is shown. A sketch with no ``draw`` shows that tree
-        while a description stands in it, and the canvas otherwise.
+        A sketch that is a function is told the time, has the functions
+        under :func:`~sigil.use_frame` called, and shows what its body made
+        as it is then. Of a class, a description ``draw`` returns
+        is rendered into the context's tree and the tree is shown. A sketch
+        with no ``draw`` shows that tree while a description stands in it,
+        and the canvas otherwise.
 
         Moving the clock runs ``update`` once for every whole step passed,
         each with input edges that arrived since the step before; then
@@ -443,15 +476,51 @@ class Session:
         sketch's own when left out: it draws at any, and what in it is
         made of pixels lands on whole ones at that.
         """
-        return self._frame(time, self._live, pixel_ratio, waits=self._live is None and not self._running)
+        return self._frame(time, self._live, pixel_ratio, waits=self._waits())
 
     def _frame(self, time: float | None, live: float | None, pixel_ratio: float | None = None, *,
-               waits: bool = True) -> Frame:
+               waits: bool = True) -> ComposedFrame:
         """The frame at a time, painted live at ``live`` pixels a unit, or as vectors throughout when it is ``None``.
 
         One that ``waits`` shows exactly what is of its time, however long that takes to come.
         """
         self.start()
+        with self._at_work(), _files.Within(self.sketch.path):
+            return self._composed(time, live, pixel_ratio, waits)
+
+    def _next(self, time: float, pixel_ratio: float | None, owed: bool) -> ComposedFrame | None:
+        """The frame at a time as :meth:`frame` answers it, or ``None`` where its picture would be the last one again.
+
+        That is known of a sketch that is a function. One that is a class
+        may draw anything, so it has a picture in every frame. With ``owed``
+        there is one whatever it shows.
+        """
+        self.start()
+        with self._at_work(), _files.Within(self.sketch.path):
+            self._turn(time)
+            composed = None
+            if owed or not self.sketch._is_function or self.instance.wants():
+                composed = self._compose(self._live, pixel_ratio, self._waits())
+            self._settle()
+            return composed
+
+    def _waits(self) -> bool:
+        """Whether the next frame waits for what is still on its way: none does of a sketch whose frames are shown as they come."""
+        return self._live is None and not self._running
+
+    def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None, waits: bool) -> ComposedFrame:
+        self._turn(time)
+        composed = self._compose(live, pixel_ratio, waits)
+        self._settle()
+        return composed
+
+    def _settle(self) -> None:
+        """Ends what has left the picture, now that this is as it is."""
+        if self.sketch._is_function:
+            self.instance.let_go()
+
+    def _turn(self, time: float | None) -> None:
+        """Moves the clock to a time, with all that the sketch does on the way there."""
         context = self.context
         clock = context.clock
         for _ in clock.steps_to(clock.time if time is None else time):
@@ -462,6 +531,13 @@ class Session:
             finally:
                 context.pointer.settle()
                 context.keys.settle()
+        if self.sketch._is_function:
+            self.instance.turn()
+
+    def _compose(self, live: float | None, pixel_ratio: float | None, waits: bool) -> ComposedFrame:
+        """What the sketch shows at the time its clock stands at, painted."""
+        context = self.context
+        clock = context.clock
         canvas = context.canvas
         canvas._wipe()
         product = self._call("draw")
@@ -493,7 +569,7 @@ class Session:
                           names=self._names, live=live is not None, waits=waits)
         composed = painter.composition(product)
         width, height = self.settings.size
-        frame = Frame(width, height, clock.time, clock.frame_count, painter.surfaces, composed,
+        frame = ComposedFrame(width, height, clock.time, clock.frame_count, painter.surfaces, composed,
                       self.settings.pixel_ratio, self._stream)
         frame._session = self
         if painter.parts:
@@ -514,7 +590,7 @@ class Session:
                           f"which it left empty; it holds {', '.join(held)}: return what should be shown",
                           stacklevel=3)
 
-    def run_to(self, time: float, pixel_ratio: float | None = None) -> Frame:
+    def run_to(self, time: float, pixel_ratio: float | None = None) -> ComposedFrame:
         """Moves the clock frame by frame at the sketch's ``fps`` up to ``time`` and returns that frame.
 
         ``pixel_ratio`` is the pixels a unit it is to be drawn at, as for :meth:`frame`.
@@ -548,7 +624,7 @@ class Session:
             frame = self._frame(moment, None, pixel_ratio)
         return frame
 
-    def frames(self, count: int, time: float | None = None, pixel_ratio: float | None = None) -> Iterator[Frame]:
+    def frames(self, count: int, time: float | None = None, pixel_ratio: float | None = None) -> Iterator[ComposedFrame]:
         """``count`` frames one after another at the sketch's ``fps``, the first at ``time`` or at the present time.
 
         The first is reached as :meth:`run_to` reaches it, and each is

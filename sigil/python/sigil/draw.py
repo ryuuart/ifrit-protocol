@@ -185,6 +185,8 @@ class Graphics:
         #: How many times a composition was shown or painted with, whether
         #: or not the picture already showed it.
         self._shown = 0
+        # Whether nobody draws on it once it is shown but who made it, and says so elsewhere.
+        self._lasting = False
         self._state = _State()
         self._saved: list[_State] = []
         self._layers = 0
@@ -940,6 +942,10 @@ class Graphics:
                 picture = self.picture = picture.copy()
             picture.rename_surfaces(renamed)
         return picture
+
+    def _wants(self, time: float) -> bool:
+        # Whoever has it may have drawn on it since, which nothing tells of.
+        return not self._lasting
 
     def finish(self) -> Picture:
         """The picture, once every layer and shape opened on the graphics is closed."""

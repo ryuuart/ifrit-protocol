@@ -19,7 +19,15 @@ not belong together.
 A value equal to the one before is no change. Equal is the same object, or
 an ``==`` that answers ``True`` itself: where it raises, or answers
 something else as an array does, the value counts as changed. An object
-altered in place and written again is the same object, and so no change.
+altered in place and written again is the same object, and so no change:
+what is held is replaced and never altered. A list, a dictionary or a view of
+its keys, values or items, a set, a deque or a bytearray written again with
+another length than it had is refused, since it was altered; where its length
+is as it was nothing tells that it was.
+
+Both are a :class:`Readable`, which is what an annotation says of whatever
+takes either: ``level: Readable[float]``. Neither is true or false itself,
+so ``if level:`` is refused, and ``if level():`` asks its value.
 
 A computed holds what it read; nothing holds those that read it. One that
 its author lets go is let go here too.
@@ -39,16 +47,20 @@ short is as if it had not begun.
 from __future__ import annotations
 
 import sys
+from collections import deque
+from functools import partial
 from reprlib import Repr
 from types import BuiltinMethodType, MemberDescriptorType
 from typing import Any, Callable, ClassVar, Generic, Iterator, NoReturn, TypeAlias, TypeVar, final
 from weakref import ref
 
-__all__ = ["Computed", "Signal", "Watcher", "computed", "signal"]
+from . import owner as owners
+
+__all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "signal"]
 
 Value = TypeVar("Value")
-#: What a computed answers, which it only ever gives out: a computed of
-#: whole numbers serves where one of numbers is asked for.
+#: What is read by calling, which is only ever given out: a computed of
+#: whole numbers serves where a readable of numbers is asked for.
 Answer = TypeVar("Answer", covariant=True)
 
 _Source: TypeAlias = "Signal[Any] | Computed[Any]"
@@ -67,6 +79,13 @@ _OVERTAKEN = 3
 # Noted for a read that got no value, in place of the version read. No
 # source ever has it, so the reader's function runs again when next asked.
 _NO_VERSION = -1
+
+# What can be altered in place and has a length, and how another is written with one more in it. A view of a
+# dictionary is altered as that is, and equals every other of the same one.
+_ALTERABLE = {list: "[*items(), item]", dict: "{**items(), name: item}", set: "{*items(), item}",
+              bytearray: "items() + more", deque: "deque([*items(), item])",
+              **dict.fromkeys(map(type, ({}.keys(), {}.values(), {}.items())), "[*items()]")}
+_ALTERED = tuple(_ALTERABLE)
 
 _brief = Repr()
 _brief.maxother = 80
@@ -107,6 +126,11 @@ def _same(before: object, after: object) -> bool:
         return getattr(answer, "shape", None) == () and answer.item() is True
     except Exception:
         return False
+
+
+def _length(value: object) -> int | None:
+    """How many there are in a value that can be altered in place, ``None`` for any other."""
+    return len(value) if isinstance(value, _ALTERED) else None
 
 
 def _mark(changed: _Source, every: bool = False) -> list[ref[_Reader]]:
@@ -232,15 +256,52 @@ def _again(error: Exception) -> Exception:
         return error
 
 
-def _extended(made: type, base: str) -> NoReturn:
-    raise TypeError(
-        f"{made.__name__} extends {base}, which is not to be extended: a class with more to it holds a "
-        "signal or a computed, and gives that one where the value goes"
-    )
+class Readable(Generic[Answer]):
+    """What is read by calling it: a :class:`Signal` or a :class:`Computed`.
+
+    It is for annotations, and for ``isinstance``::
+
+        def meter(name: str, level: Readable[float]) -> Element: ...
+
+    What is annotated so takes either, and only reads it. A signal or a
+    computed of a narrower type serves too, such as one of whole numbers
+    there. A plain function is not one, although it is called alike:
+    nothing knows when what it answers has changed.
+
+    None is made of this class itself, and no other class extends it.
+    """
+
+    __slots__ = ()
+
+    def __init_subclass__(cls, **options: Any) -> None:
+        if cls.__module__ == __name__:
+            return
+        base = next(kind.__name__ for kind in cls.__mro__[1:] if issubclass(kind, Readable))
+        raise TypeError(
+            f"{cls.__name__} extends {base}, which is not to be extended: a class with more to it holds a "
+            "signal or a computed, and gives that one where the value goes"
+        )
+
+    def __init__(self) -> None:
+        raise TypeError(
+            "a Readable is not made itself, and only says in an annotation that a signal or a computed is "
+            "taken: write signal(value) or computed(function)"
+        )
+
+    def __call__(self) -> Answer:
+        """The value, noted as read by the computed whose function is running."""
+        raise NotImplementedError
+
+    def __bool__(self) -> NoReturn:
+        # Annotated as never answering, which has a type checker report the test too.
+        raise TypeError(
+            f"a {type(self).__name__.lower()} is neither true nor false itself: call it to ask its value, "
+            "as in level() for one named level"
+        )
 
 
 @final
-class Signal(Generic[Value]):
+class Signal(Readable[Value]):
     """A value that is written, and that knows who read it.
 
     Calling it answers the value and, inside the function of a computed,
@@ -252,16 +313,16 @@ class Signal(Generic[Value]):
     method. A class with more to it holds a signal.
     """
 
-    __slots__ = ("_value", "_version", "_readers", "__weakref__")
+    __slots__ = ("_value", "_length", "_version", "_readers", "__weakref__")
 
-    # Stands beside a computed's own, so that either is asked alike.
+    # These stand beside a computed's own, so that either is asked alike.
     _state: ClassVar[int] = _CURRENT
-
-    def __init_subclass__(cls, **options: Any) -> None:
-        _extended(cls, "Signal")
+    _made: ClassVar[None] = None
 
     def __init__(self, value: Value) -> None:
         self._value = value
+        # The length it had as it was written, which another one later says it was altered by.
+        self._length = _length(value)
         # Counts the changes, so that a reader can tell whether what it
         # read is still what is here.
         self._version = 1
@@ -273,6 +334,8 @@ class Signal(Generic[Value]):
         """The value, noted as read by the computed whose function is running."""
         if _reads is not None:
             _reads[self] = self._version
+        elif owners._place is owners.BODY:
+            owners.read_in_body(self)
         return self._value
 
     def peek(self) -> Value:
@@ -284,32 +347,59 @@ class Signal(Generic[Value]):
     def set(self, value: Value) -> None:
         """Writes the value. One equal to the present value is no change, and is not taken.
 
-        Raises :class:`RuntimeError` inside the function of a computed,
-        which only reads.
+        Raises :class:`ValueError` where it is the very list, dictionary, view
+        of one, set, deque or bytearray held here and has another length than
+        when it was written, and :class:`RuntimeError` inside the function of a computed
+        and, in a sketch that is a function, inside a drawing, which only read.
         """
+        if _reads is _REFUSAL:
+            _refuse()
+        # What a drawing reads is not always noted, as in a step of paint, and it only reads all the same.
+        if owners._place is owners.DRAWING:
+            raise RuntimeError(
+                f"Signal({_brief.repr(self._value)}) is written inside a drawing, which only reads: write the "
+                "signal where what happened is known, and have the drawing read it"
+            )
         if _reads is not None:
-            if _reads is _REFUSAL:
-                _refuse()
             raise RuntimeError(
                 f"Signal({_brief.repr(self._value)}) is written while a computed works out "
                 "its value; a computed only reads, so write the signal outside it"
             )
+        if owners._place is owners.BODY:
+            owners.written_in_body(self)
         # Held to the end, since letting a value go may run code of its own.
         before = self._value
-        if _same(before, value):
+        if self._length is not None and _length(before) != self._length:
+            # Whoever read it was told nothing, so what else is written now is a change, one equal to it too.
+            if value is before:
+                kind, another = next((kind, another) for kind, another in _ALTERABLE.items() if isinstance(value, kind))
+                raise ValueError(
+                    f"Signal({_brief.repr(value)}) is handed back the {kind.__name__} it holds, which was altered in "
+                    f"place since it was written, and nothing that reads the signal can tell: hand set() another, "
+                    f"such as {another} where the signal is named items"
+                )
+        elif _same(before, value):
             return
+        length = _length(value)
         try:
             self._version += 1
-            self._value = value
+            self._value, self._length = value, length
             if self._readers:
                 _tell(_mark(self))
         except BaseException:
             # Interrupted, or raised by a watcher. What is left is done, and
             # nothing is where all were told.
             self._version += 1
-            self._value = value
+            self._value, self._length = value, length
             _tell(_mark(self, every=True))
             raise
+
+    def _hold(self, value: Value) -> None:
+        """Holds the very value given, one equal to what it held too or that very one altered since, and tells whoever read it."""
+        self._version += 1
+        self._value, self._length = value, _length(value)
+        if self._readers:
+            _tell(_mark(self))
 
     def __copy__(self) -> Signal[Value]:
         return self
@@ -322,7 +412,7 @@ class Signal(Generic[Value]):
 
 
 @final
-class Computed(Generic[Answer]):
+class Computed(Readable[Answer]):
     """A value worked out from others by a function, and kept.
 
     The function takes no arguments. It runs at the first read, and again
@@ -350,11 +440,8 @@ class Computed(Generic[Answer]):
 
     __slots__ = (
         "_function", "_value", "_error", "_raising", "_state", "_version",
-        "_sources", "_readers", "_reference", "__weakref__",
+        "_sources", "_readers", "_reference", "_made", "__weakref__",
     )
-
-    def __init_subclass__(cls, **options: Any) -> None:
-        _extended(cls, "Computed")
 
     def __init__(self, function: Callable[[], Answer]) -> None:
         if not callable(function):
@@ -362,6 +449,8 @@ class Computed(Generic[Answer]):
                 f"a computed takes a function of no arguments, not {_brief.repr(function)}"
             )
         self._function = function
+        # What says which of ``each`` and ``when`` made it and for which row, where one of them did.
+        self._made: Any = None
         self._value: Any = None
         self._error: Exception | None = None
         # What ran the function when it raised, kept waiting with the error.
@@ -382,6 +471,8 @@ class Computed(Generic[Answer]):
             self._refresh()
         if _reads is not None:
             _reads[self] = self._version
+        elif owners._place is owners.BODY:
+            owners.read_in_body(self)
         if self._error is not None:
             raise _again(self._error)
         return self._value
@@ -431,7 +522,8 @@ class Computed(Generic[Answer]):
                 if source is None:
                     reads: dict[_Source, int] = {}
                     _reads = reads
-                    raising = _apart(step._function)
+                    raising = _apart(step._function if owners._owner is None
+                                     else partial(owners.run, owners.COMPUTED, step._function))
                     value, error = next(raising)
                     changed = (
                         error is not None
@@ -477,6 +569,13 @@ class Computed(Generic[Answer]):
                 if step._state == _STALE and step._readers:
                     _tell(_mark(step))
             raise
+
+    def _run_again(self) -> None:
+        """Has the function run at the next read, whatever it read, since it is another than it was."""
+        self._sources[_OTHER] = _NO_VERSION
+        if self._state == _CURRENT:
+            self._state = _STALE
+            _tell(_mark(self))
 
     def _changes(self) -> Iterator[Computed[Any] | None]:
         """Yields what must be brought up to date to know whether the function must run.
@@ -546,6 +645,8 @@ class Computed(Generic[Answer]):
         return self
 
     def __repr__(self) -> str:
+        if self._made is not None:
+            return repr(self._made)
         name = getattr(self._function, "__name__", None) or _brief.repr(self._function)
         if self._state >= _RUNNING:
             stands = "being worked out"
@@ -556,6 +657,10 @@ class Computed(Generic[Answer]):
         else:
             stands = repr(self._value)
         return f"Computed({name}: {stands})"
+
+
+# Stands among what a computed read where its function is to run again. No version of it is ever read.
+_OTHER: Signal[None] = Signal(None)
 
 
 class Watcher(Generic[Answer]):
@@ -612,9 +717,7 @@ class Watcher(Generic[Answer]):
 
     __slots__ = ("_source", "_notify", "_listening", "_reference", "__weakref__")
 
-    def __init__(
-        self, source: Signal[Answer] | Computed[Answer], notify: Callable[[], object]
-    ) -> None:
+    def __init__(self, source: Readable[Answer], notify: Callable[[], object]) -> None:
         if not isinstance(source, (Signal, Computed)):
             raise TypeError(f"a watcher takes a signal or a computed, not {_brief.repr(source)}")
         if not callable(notify):
@@ -706,4 +809,6 @@ def signal(value: Value) -> Signal[Value]:
 
 def computed(function: Callable[[], Answer]) -> Computed[Answer]:
     """A computed of ``function``, which takes no arguments. Serves as a decorator."""
+    if owners._place is owners.BODY:
+        owners.give(function)
     return Computed(function)

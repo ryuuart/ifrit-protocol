@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Unpack
 
 from sigil.draw import Graphics
 from sigil.elements import Element, paint, row
+from sigil.elements.keywords import PieceKeywords
 from .pieces import piece
 
 __all__ = ["ticker"]
 
 
-def ticker(*content: Any, scrolled: float = 0.0, gap: float | str | None = None, **declared: Any) -> Element:
+# The gap is a box's keyword too, and is this function's own here.
+def ticker(*content: Any, scrolled: float = 0.0, gap: float | str | None = None,
+           **declared: Unpack[PieceKeywords]) -> Element:  # pyright: ignore[reportGeneralTypeIssues]
     """Content in a row that runs past a window as wide as its box, over and over with no seam.
 
     ``scrolled`` is how far the row has run to the left, in units, and

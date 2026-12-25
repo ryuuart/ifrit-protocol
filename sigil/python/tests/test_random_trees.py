@@ -9,7 +9,7 @@ from sigil import _native, glyphs, sketch
 from sigil.elements import (BoxLayout, Layout, Place, Shadow, Tree, box, canvas, image, linear_gradient,
                             radial_gradient, row, rule, span, text, var)
 from sigil.painter import Painter
-from sigil.session import Frame, Session
+from sigil.session import ComposedFrame, Session
 
 WIDTH, HEIGHT = 320, 240
 
@@ -288,7 +288,7 @@ def live_frames(seed, layout, scale, frames, family):
             continue  # Painted from its recordings alone, as a still is.
         painter = Painter(pixel_ratio=scale)
         composed = painter.composition(described.tree(family))
-        afresh = Frame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, composed, scale).render("device", scale)
+        afresh = ComposedFrame(WIDTH, HEIGHT, 0.0, 0, painter.surfaces, composed, scale).render("device", scale)
         worst = max(worst, (float(numpy.abs(premultiplied(live.image()) - premultiplied(afresh)).max()), number))
     return textured, worst
 

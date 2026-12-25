@@ -204,8 +204,6 @@ def test_a_layout_setting_given_beside_a_layout_object_is_followed():
     (lambda live: text("a", move=live), "'move' is given to text"),
     (lambda live: box(paint=live), "'paint' takes the steps"),
     (lambda live: box(paint=[live]), "'paint' takes the steps"),
-    (lambda live: box(live), "a child is an element.*text"),
-    (lambda live: box(["a", live]), "a child is an element.*text"),
     (lambda live: Stroke(live), "'stroke' takes .* follows a signal"),
 ])
 def test_a_signal_is_refused_where_it_is_written_when_nothing_would_follow_it_there(described, named):
@@ -630,6 +628,23 @@ def test_a_computed_that_asks_the_tree_that_follows_it_to_render_is_refused():
     assert tree.root is not None
 
 
+@pytest.mark.parametrize("described, written", [
+    (lambda live: box(background="#ff0000", height=live), int),
+    (lambda live: box(live), lambda height: box(background="#ff0000", height=height)),
+])
+def test_a_watcher_that_asks_the_tree_inside_a_write_is_refused_and_the_tree_goes_on_following(described, written):
+    live = signal(written(5))
+    tree = shown(described(live), 40, 40)
+    asking = Watcher(live, lambda: tree.lay_out())
+    asking.read()
+    with pytest.raises(RuntimeError, match="while watchers are being told"):
+        live.set(written(20))
+    asking.close()
+    assert pixels(tree) == pixels(shown(described(written(20)), 40, 40))
+    live.set(written(30))
+    assert pixels(tree) == pixels(shown(described(written(30)), 40, 40))
+
+
 # -- wherever a tree is shown -----------------------------------------------------
 
 
@@ -860,8 +875,11 @@ class Given(Mapping):
 
     def __getitem__(self, name):
         value = self.live.given(self.stated[name])
-        # A live class among several names any number of them, and one that is written names one.
-        return " ".join(filter(None, value)) if name == "classes" and self.live.present and value.__class__ is list else value
+        if name == "classes" and self.live.present and value.__class__ is list:
+            # A live class among several names any number of them, and one that is written names one.
+            names, conditions = value[:-1], value[-1]
+            return " ".join(filter(None, (*names, *(each for each, holds in conditions.items() if holds))))
+        return value
 
     def __iter__(self):
         return iter(self.stated)
@@ -891,15 +909,19 @@ class Live(Description):
                 self.signals[accent] = ["#ff8000", "#0080ff", None, var("word", "#ffffff")]
                 found.append({"accent": accent, "gutter": 3})
             if name == "classes":
-                found.append(["dim", followed])
+                holds = signal(True)
+                self.signals[holds] = [True, False, 0, 2]
+                found += [["dim", followed, {}], ["dim", {"lit": holds}]]
+            if name == "stylesheet":
+                found += [[values[0], followed], [computed(lambda: followed() if followed() is not values[1] else None),
+                                                  values[2]]]
             return [*values, *found]
 
         self.SETTINGS = {layout: {name: with_live(name, values) for name, values in self.SETTINGS[layout].items()}}
-        self.PAINT = {name: values if name == "stylesheet" else with_live(name, values) for name,
-                      values in self.PAINT.items()}
+        self.PAINT = {name: with_live(name, values) for name, values in self.PAINT.items()}
         self.word = signal("steady")
         self.signals[self.word] = ["steady", "a longer word", 7, None, span("spanned", color="#00ff00")]
-        super().__init__(seed, layout)
+        super().__init__(seed, layout, frozenset({"stylesheet"}))
 
     def node(self, depth):
         found = super().node(depth)

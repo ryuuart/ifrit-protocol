@@ -55,7 +55,7 @@ class _Element(Protocol):
     @property
     def kind(self) -> Any: ...
     @property
-    def children(self) -> tuple[_Element, ...]: ...
+    def children(self) -> tuple[Any, ...]: ...
     @property
     def key(self) -> Any: ...
     @property
@@ -90,7 +90,7 @@ class Placed:
     __slots__ = ("element", "_given", "parent", "children", "inherited", "own", "shows", "rules", "depends", "state",
                  "handle", "settings", "place", "_tree", "_origin", "_offset", "_sizes", "_scope", "_matched",
                  "_styled", "_context", "_altered", "_node", "_draws", "_drawn_in", "_part", "_past", "_located",
-                 "_released", "_changing", "_leaving", "_pinned", "_following", "__weakref__")
+                 "_released", "_changing", "_leaving", "_pinned", "_following", "_held", "_row_key", "_thing", "__weakref__")
 
     #: The description this was last given, or an earlier one that equals
     #: it in all it holds. One given a signal or a computed stands here with
@@ -200,10 +200,21 @@ class Placed:
         # described with any: ``element`` is then the element with their
         # present values.
         self._following: Following | None = None
+        # Where one of its children is live, what it holds in order: the
+        # elements and the stretches of :mod:`~sigil.elements.slots`, whose
+        # elements ``children`` are. Else ``None``.
+        self._held: list | None = None
+        # The key of the row of an ``each`` that is this one element.
+        self._row_key: Any = None
+        # The thing that stands here, where what is mounted is one: what is
+        # assigned to that is stated here.
+        self._thing: Any = None
 
     @property
     def key(self) -> Any:
-        return self.element.key
+        """The key the element states, or with none that of the row of an ``each`` that it alone is; else ``None``."""
+        stated = self.element.key
+        return self._row_key if stated is None else stated
 
     @property
     def leaving(self) -> bool:
@@ -332,8 +343,12 @@ class Placed:
         if self._released:
             _refuse_released("set")
         self._tree._refuse_while_busy("placed.set")
-        described = self.element if self._following is None else self._following.described
-        self._tree._restate(self, described.replace(content=content, **declared))
+        self._tree._restate(self, self._described.replace(content=content, **declared))
+
+    @property
+    def _described(self) -> _Element:
+        """The element as it was described, with the signals it follows in their places."""
+        return self.element if self._following is None else self._following.described
 
     def paint_own(self, graphics: Graphics) -> None:
         """Paints the element's box and what it shows, with the box's top left corner at the origin.

@@ -17,7 +17,9 @@ __all__ = ["Counts"]
 class Counts:
     """How much of each kind of work a tree did.
 
-    ``stated`` is how many times an element's declarations were stated:
+    ``paired`` is how many children were matched with those mounted before:
+    of each list gone through that stood before, as many as the longer of
+    the two has. ``stated`` is how many times an element's declarations were stated:
     styled by the rules that match it, brought to units and told to the
     layout. ``arranged`` is how many times the layout was asked to
     arrange. ``recorded`` is how many elements had anything of their own
@@ -30,6 +32,7 @@ class Counts:
     of a whole picture answered again among them.
     """
 
+    paired: int = 0
     stated: int = 0
     arranged: int = 0
     recorded: int = 0

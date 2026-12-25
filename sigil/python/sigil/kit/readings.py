@@ -14,22 +14,24 @@ of a ``.console`` carries the name of its level.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Unpack
 
 from sigil import shapes
 from sigil.elements import Element, box, row, rule, text
+from sigil.elements.keywords import PieceKeywords
 from sigil._angle import read as read_angle
 from .pieces import piece
 
 __all__ = ["console", "gauge", "legend", "meter", "output", "scrollbar", "timeline"]
 
 
-def output(readings: Mapping[str, Any], **declared: Any) -> Element:
+def output(readings: Mapping[str, Any], **declared: Unpack[PieceKeywords]) -> Element:
     """Measured values in a list, each name at the left edge and its value at the right."""
     return piece("readings", tuple(_reading(name, value) for name, value in readings.items()), declared)
 
 
-def meter(share: float, label: str | None = None, reading: Any = None, *, bar: Any = None, **declared: Any) -> Element:
+def meter(share: float, label: str | None = None, reading: Any = None, *, bar: Any = None,
+          **declared: Unpack[PieceKeywords]) -> Element:
     """A bar as long as a share of its track, with a name over its left end and a reading over its right.
 
     ``bar`` is what the bar is filled with, where it is not the stylesheet's.
@@ -43,7 +45,7 @@ def meter(share: float, label: str | None = None, reading: Any = None, *, bar: A
 
 
 def gauge(share: float, reading: Any = None, *, start: float | str = "-225deg", end: float | str = "45deg",
-          inner_radius: float = 5 / 6, bar: Any = None, **declared: Any) -> Element:
+          inner_radius: float = 5 / 6, bar: Any = None, **declared: Unpack[PieceKeywords]) -> Element:
     """A dial: an arc as far round its track as a share of it, with a reading in the middle.
 
     The track runs from the angle ``start`` to ``end``, clockwise from the
@@ -62,7 +64,7 @@ def gauge(share: float, reading: Any = None, *, start: float | str = "-225deg", 
 
 
 def scrollbar(*, view: float, content: float, at: float = 0.0, orientation: str = "vertical",
-              **declared: Any) -> Element:
+              **declared: Unpack[PieceKeywords]) -> Element:
     """A thumb as long as the share of the ``content`` that the ``view`` shows, ``at`` a share of its way along.
 
     ``view`` and ``content`` are one measure, whatever it is: units, lines
@@ -82,7 +84,7 @@ def scrollbar(*, view: float, content: float, at: float = 0.0, orientation: str 
     ), {**({"flex_direction": "row"} if along else {}), **declared})
 
 
-def timeline(marks: Iterable[float | tuple[float, str]], **declared: Any) -> Element:
+def timeline(marks: Iterable[float | tuple[float, str]], **declared: Unpack[PieceKeywords]) -> Element:
     """A rail with ticks under it, each at a share of the rail's length and centred over its name.
 
     A mark is ``(at, name)``, or ``at`` alone for a lesser tick with no name.
@@ -90,7 +92,7 @@ def timeline(marks: Iterable[float | tuple[float, str]], **declared: Any) -> Ele
     return piece("timeline", (box(classes="rail"), box((_mark(mark) for mark in marks), classes="marks")), declared)
 
 
-def legend(entries: Iterable[tuple], **declared: Any) -> Element:
+def legend(entries: Iterable[tuple], **declared: Unpack[PieceKeywords]) -> Element:
     """What each colour stands for: a list of ``(colour, name)`` or ``(colour, name, note)``.
 
     In the place of a colour an entry may give whatever a box is filled
@@ -105,7 +107,7 @@ def legend(entries: Iterable[tuple], **declared: Any) -> Element:
 
 
 def console(rows: Iterable[str | tuple[str, str]], *, visible: int | None = None,
-            levels: Mapping[str, Any] | None = None, **declared: Any) -> Element:
+            levels: Mapping[str, Any] | None = None, **declared: Unpack[PieceKeywords]) -> Element:
     """Lines in one voice, the last ``visible`` of those given, each in the colour of its level.
 
     A row is its text, or ``(text, level)`` with the level a name. The

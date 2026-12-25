@@ -1,14 +1,20 @@
+import inspect
 import os
 import textwrap
 import time
 
 import pytest
 
-from sigil import loader
+from sigil import Image, loader, sketch, use_frame, use_time
+from sigil.compositor import previous, shader, solid, stack
+from sigil.elements import Shadow, Tree, box, canvas, image, linear_gradient, text
 from sigil.host.file import File
 from sigil.live import CATCH_UP, Live, run
+from sigil.masks import mask
 from sigil.prompt import Prompt
 from sigil.session import Session
+from sigil.signals import signal
+from sigil.sketch import as_sketch
 
 DOT = """
     from sigil import sketch
@@ -53,6 +59,55 @@ def test_a_sketch_reads_its_neighbours_afresh(tmp_path):
     assert str(tmp_path / "palette_of_mine.py") in loader.files(first)
     write(tmp_path / "palette_of_mine.py", "INK = '#0000ff'", later=2)
     assert Session(loader.load(path)).render().pixel(5, 5) == (0, 0, 255, 255)
+
+
+USES_A_FILE = """
+    from sigil import sketch, use_frame
+    from sigil.elements import box
+    SEEN = []
+    from beside_of_mine import WAY
+"""
+
+
+@pytest.mark.parametrize("declared", ["""
+    @sketch(size=(10, 10))
+    class Page:
+        def draw(self): SEEN.append(WAY)
+""", """
+    @sketch(size=(10, 10))
+    def page():
+        use_frame(lambda frame: SEEN.append(WAY))
+        return box()
+"""], ids=["class", "function"])
+@pytest.mark.parametrize("broken", ["WAY = 1 / 0", "WAY = = 3", "import other_of_mine", "import missing_of_mine"])
+def test_a_file_beside_the_sketch_is_read_once_it_is_mended(tmp_path, declared, broken):
+    beside, other = tmp_path / "beside_of_mine.py", write(tmp_path / "other_of_mine.py", "WAY = nowhere")
+    write(beside, "WAY = 1")
+    path = write(tmp_path / "page.py", textwrap.dedent(USES_A_FILE) + textwrap.dedent(declared))
+    live = Live(path, target="cpu", report=lambda message: None)
+    live.step(0.0)
+    write(beside, broken, later=2)
+    assert live.poll() and live.error is not None
+    if "other" in broken:
+        # What the file imports in turn is mended first, and is read by the sketch's own next read.
+        write(other, "WAY = 2", later=4)
+        assert live.poll() and "WAY" in live.error
+    write(beside, "WAY = 3", later=6)
+    assert live.poll() and live.error is None
+    live.step(0.1)
+    assert live.namespace["SEEN"][-1] == 3
+    # So is it where what failed is the sketch's own file, after what it had imported or before.
+    source = path.read_text()
+    for index, wrong in enumerate((source.replace("SEEN = []", "nowhere"), source + "\nnowhere\n")):
+        write(path, wrong, later=8 + 4 * index)
+        assert live.poll() and "nowhere" in live.error
+        write(path, source, later=10 + 4 * index)
+        assert live.poll() and live.error is None
+        assert str(beside) in loader.files(live.session.sketch)
+        write(beside, f"WAY = {4 + index}", later=10 + 4 * index)
+        assert live.poll()
+        live.step(0.1)
+        assert live.namespace["SEEN"][-1] == 4 + index
 
 
 COUNTER = """
@@ -111,6 +166,34 @@ def test_saving_keeps_the_running_data_and_gives_it_the_new_code(tmp_path):
     assert live.session.instance.tally.count == 0 and live.playback.time == 0.0
 
 
+def test_an_enumeration_that_names_the_same_members_is_the_one_the_running_data_holds(tmp_path):
+    source = """
+        from enum import Enum
+        from sigil import sketch
+
+        class Phase(Enum):
+            {phases}
+
+        @sketch(size=(10, 10))
+        class Phases:
+            def setup(self):
+                self.phase = Phase.DAY
+
+            def draw(self):
+                self.context.canvas.clear("{ink}" if self.phase is Phase.DAY else "#000000")
+    """
+    path = write(tmp_path / "phases.py", source.format(phases="DAY = 1", ink="#ff0000"))
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.1)
+    write(path, source.format(phases="DAY = 1", ink="#00ff00"), later=2)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
+    write(path, source.format(phases="DAY, NIGHT = 1, 2", ink="#00ff00"), later=4)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 0, 0, 255) and reports == []
+
+
 def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     path = write(tmp_path / "live.py", COUNTER.format(step=1, ink="#ff0000"))
     reports = []
@@ -143,6 +226,128 @@ def test_a_bad_edit_never_replaces_a_version_that_worked(tmp_path):
     assert live.playback.time == pytest.approx(CATCH_UP * 4 + 0.1)
 
 
+# -- a picture only where one shows something new ------------------------------------------
+
+STILL_SHADE = "// frame.time is not read\nfn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(params.time); }"
+TIMED_SHADE = "fn shade(uv: vec2<f32>) -> vec4<f32> { let now = frame; return vec4<f32>(fract(now.time)); }"
+
+
+def made(body, frames=5, target="live"):
+    """Whether each of so many frames of a sketch whose function is ``body`` has a picture, played live."""
+    live = Live(sketch=as_sketch(sketch(size=(60, 40), fps=10)(body)), target=target)
+    pictures = [live.step(0.1) is not None for _ in range(frames)]
+    assert live.error is None, live.error
+    return pictures
+
+
+def _square(**declared):
+    return box(width=10, height=10, background="#ff0000", **declared)
+
+
+def _nested():
+    inside = Tree(20, 20)
+    inside.render(text("a"))
+    return box(image(inside))
+
+
+def _masked():
+    red = Image.from_rgba8(2, 2, b"\xff\x00\x00\xff" * 4)
+    fade = linear_gradient("to right", "black", "transparent")
+    return box(image(mask(red, fade)), _square(mask_image=fade, mask_mode="luminance"), width=50)
+
+
+@pytest.mark.parametrize("body", [
+    lambda: box(text("a"), _square(box_shadow=Shadow(1, 1, 2, 0, "#000000")), canvas(lambda pen: pen.circle(5, 5, 3), height=9)),
+    lambda: box(image(shader(STILL_SHADE, time=0.5), height=20)),
+    lambda: box(_square(backdrop_filter="blur(2px)"), _square(filter="invert(1)"), background="#00ff00"),
+    _nested, _masked,
+    lambda: text("abc", color=solid("#ff0000")),
+    lambda: box(text("abc", text_stroke=(1, shader(STILL_SHADE, time=0.5)))),
+], ids=["what stands", "a shader that reads no time", "filters", "a tree in a tree", "masks", "a text coloured by a composition",
+        "a text stroked with a shader"])
+def test_nothing_is_painted_while_nothing_changes(body):
+    assert made(body) == [True, False, False, False, False]
+
+
+@pytest.mark.parametrize("body", [
+    lambda: box(image(shader(TIMED_SHADE), height=20)),
+    lambda: box(image(stack(solid("#ff0000"), previous().faded(0.1)), height=20)),
+    lambda: box(canvas(lambda pen: pen.image(shader(TIMED_SHADE), 0, 0, 9, 9), height=20)),
+    lambda: text("abc", color=shader(TIMED_SHADE)),
+    lambda: _square(rotate=use_time()),
+    lambda: box(paint=[lambda pen, placed: pen.circle(5, 5, 3)], height=9),
+], ids=["a shader that reads the time", "the picture before", "such a shader in a drawing",
+        "a text such a shader colours", "the time", "a step of its own"])
+def test_what_goes_on_by_itself_is_painted_with_nothing_written(body):
+    assert made(body) == [True] * 5
+
+
+def test_a_text_coloured_by_a_composition_is_painted_as_its_words_or_its_colour_change():
+    def page():
+        words = text("abc", color=solid("#ff0000"))
+
+        @use_frame
+        def change(frame):
+            if frame.time > 0.15:
+                words.content = "abcd"
+            if frame.time > 0.35:
+                words.color = solid("#00ff00")
+        return box(words)
+
+    assert made(page, frames=6) == [True, True, False, True, False, False]
+
+
+def test_a_transition_is_painted_until_it_is_over():
+    def page():
+        square = _square(transition="translate_x 250ms linear")
+
+        @use_frame
+        def move(frame):
+            if frame.time > 0.15:
+                square.translate_x = 30
+        return box(square)
+
+    # It sets out in the second frame, and is over by the fifth.
+    assert made(page, frames=8) == [True] * 5 + [False] * 3
+
+
+def test_a_frame_function_is_called_in_every_frame_and_a_picture_made_where_it_wrote_something_else():
+    called = []
+
+    def page():
+        square, count = _square(), signal(0)
+
+        @use_frame
+        def move(frame):
+            called.append(frame.time)
+            square.translate_x = len(called) // 3
+            count.set(len(called) // 3)
+            square.border = "1px solid blue"
+        return box(square, text(count))
+
+    assert made(page, frames=7) == [True, False, True, False, False, True, False]
+    assert len(called) == 7
+
+
+def test_a_picture_is_made_where_one_is_asked_for_and_none_for_a_pointer_that_nothing_follows():
+    live = Live(sketch=as_sketch(sketch(size=(60, 40), fps=10)(lambda: _square())), target="live")
+    assert live.step(0.0) is not None and live.step(0.1) is None
+    live.touch()
+    assert live.step(0.1) is not None
+    live.session.pointer(5, 5, True)
+    live._dirty = True
+    assert live.step(0.0) is None and live.step(0.1) is None
+
+
+def test_a_sketch_that_is_a_class_is_painted_in_every_frame():
+    class Page:
+        def setup(self):
+            return _square()
+
+    live = Live(sketch=as_sketch(sketch(size=(60, 40), fps=10)(Page)), target="live")
+    assert [live.step(0.1) is not None for _ in range(3)] == [True] * 3
+
+
 DESCRIBED = """
     from sigil import sketch
     from sigil.elements import box
@@ -153,6 +358,22 @@ DESCRIBED = """
             return box(box(key="card", width={width}, flex_grow=1,
                        background="{ink}"), background="#000000")
 """
+
+
+def test_the_line_that_types_the_context_may_be_added_and_taken_out_while_a_sketch_runs(tmp_path):
+    typed = DOT.replace("import sketch", "import Context, sketch").replace("class Dot:", "class Dot:\n        context: Context\n")
+    assert typed.count("Context") == 2
+    path = write(tmp_path / "dot.py", DOT)
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.0)
+    instance = live.session.instance
+    for later, (source, annotated) in enumerate([(typed, True), (DOT, False), (typed, True)], start=1):
+        write(path, source.replace("#ff0000", f"#0000f{later}"), later=2 * later)
+        assert live.poll(), reports
+        assert live.step(0.1).image().pixel(5, 5) == (0, 0, 0xf0 + later, 255)
+        assert live.session.instance is instance and instance.context is live.session.context
+        assert ("context" in inspect.get_annotations(type(instance))) is annotated
 
 
 def test_a_description_is_shown_live_and_follows_the_code_that_gives_it(tmp_path):
@@ -242,14 +463,14 @@ def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():
 def test_a_frame_drawn_on_the_device_is_a_texture_until_its_pixels_are_asked_for(needs_device):
     from sigil import Graphics
     from sigil.painter import Painter
-    from sigil.session import Frame
+    from sigil.session import ComposedFrame
 
     def framed(color):
         canvas = Graphics(8, 8)
         canvas.clear(color)
         painter = Painter()
         composed = painter.composition(canvas)
-        return Frame(8, 8, 0.0, 0, painter.surfaces, composed)
+        return ComposedFrame(8, 8, 0.0, 0, painter.surfaces, composed)
 
     red = framed("#ff0000").draw("device", 2.0)
     assert red.texture is not None and (red.width, red.height) == (16, 16)
@@ -581,3 +802,137 @@ def test_the_loop_keeps_its_pace_through_frames_that_end_late(tmp_path, monkeypa
     host.show = show
     run(live, host, fps=60, until=lambda: clock.now >= 1.5)
     assert 59 <= host.shown <= 62
+
+
+PAGE = """
+    from sigil import on_cleanup, sketch, use_time
+    from sigil.elements import box, canvas
+    HISTORY = []
+    @sketch(size=(20, 20))
+    def page():
+        time = use_time()
+        name = "{name}"
+        HISTORY.append(time.peek())
+        on_cleanup(lambda: open({log!r}, "a").write("{name} ended\\n"))
+        def draw(pen):
+            open({log!r}, "a").write("{name} drew\\n")
+            pen.no_stroke(); pen.fill("{ink}"); pen.rect(0, 0, 20, {height})
+        return box(canvas(draw, height=20), background="#000000")
+"""
+
+
+def test_saving_a_function_runs_its_body_again_with_the_clock_going_on(tmp_path):
+    log = tmp_path / "log"
+
+    def page(name, ink, height="20"):
+        return PAGE.format(name=name, ink=ink, height=height, log=str(log))
+
+    path = write(tmp_path / "page.py", page("first", "#ff0000"))
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    assert live.step(0.0).image().pixel(5, 5) == (255, 0, 0, 255)
+    live.step(0.2)
+    write(path, page("second", "#00ff00"), later=2)
+    assert live.poll() and live.generation == 2
+    # The version before goes on until the new one has drawn, and ends then.
+    assert log.read_text().splitlines() == ["first drew"]
+    assert live.step(0.2).image().pixel(5, 5) == (0, 255, 0, 255)
+    assert log.read_text().splitlines() == ["first drew", "second drew", "first ended"]
+    # What stood at the top of the file is what it was, and not what the body wrote as it ran again.
+    assert live.namespace["HISTORY"] == [0.0] and live.playback.time == pytest.approx(0.4)
+
+    # A version that is replaced before it drew ends then, and the one that last drew once the next has.
+    write(path, page("third", "#0000ff"), later=4)
+    live.poll()
+    write(path, page("fourth", "#ffffff"), later=6)
+    live.poll()
+    assert log.read_text().splitlines()[3:] == ["third ended"]
+    live.step(0.1)
+    assert log.read_text().splitlines()[4:] == ["fourth drew", "second ended"]
+    live.restart()
+    assert log.read_text().splitlines()[6:] == ["fourth ended"]
+    assert live.playback.time == 0.0 and live.namespace["HISTORY"] == [0.0]
+    assert reports == []
+
+
+@pytest.mark.parametrize("failing, said", [
+    (lambda source: source.replace("def page():", "def page(:"), "SyntaxError"),
+    (lambda source: source.replace("return box", "1 / 0; return box"), "ZeroDivisionError"),
+    (lambda source: source.replace("return box", "return [box").replace('"#000000")', '"#000000")]'), "put it in one"),
+    (lambda source: source.replace("HISTORY = []", "HISTORY = []; BAR = box()"), "at the top of the file"),
+    (lambda source: source.replace("pen.no_stroke()", "1 / 0"), "ZeroDivisionError"),
+], ids=["reading", "body", "return", "top", "drawing"])
+def test_a_function_that_fails_leaves_the_version_before_it_running(tmp_path, failing, said):
+    log = tmp_path / "log"
+    source = PAGE.format(name="first", ink="#ff0000", height="20 if time() < 0.5 else 0", log=str(log))
+    path = write(tmp_path / "page.py", source)
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.0)
+    running = live.session
+    write(path, failing(source.replace("first", "second")), later=2)
+    live.poll()
+    live.step(0.1)
+    # What the new version asked to have closed is, and what draws goes on, on the same clock.
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255) and live.session is running
+    assert "first ended" not in log.read_text()
+    assert said in live.error and said in reports[0] and len(reports) == 1
+    # Of the lines the failure went through, the author's own are told.
+    assert os.sep + os.path.join("sigil", "live.py") not in reports[0] and "signals" not in reports[0]
+    assert ("second ended" in log.read_text()) == (said in ("ZeroDivisionError", "put it in one"))
+    live.step(0.2)
+    live.step(0.2)
+    assert live.image.pixel(5, 5) == (0, 0, 0, 255)
+
+    write(path, source.replace("#ff0000", "#00ff00").replace(" if time() < 0.5 else 0", "").replace("#000000", "#000001"), later=4)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
+    assert live.error is None and log.read_text().splitlines()[-1] == "first ended"
+
+
+def test_a_class_saved_as_a_function_and_a_function_as_a_class_take_each_others_place(tmp_path):
+    path = write(tmp_path / "page.py", COUNTER.format(step=1, ink="#ff0000"))
+    live = Live(path, target="cpu")
+    live.step(0.1)
+    finished = live.namespace["FINISHED"]
+    write(path, PAGE.format(name="page", ink="#00ff00", height=20, log=str(tmp_path / "log")), later=2)
+    live.poll()
+    assert finished == []
+    assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255) and finished == [1]
+    write(path, COUNTER.format(step=1, ink="#0000ff"), later=4)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 0, 255, 255)
+    assert (tmp_path / "log").read_text().endswith("page ended\n")
+
+
+def test_a_cleanup_that_raises_at_a_save_is_reported_and_the_new_version_runs(tmp_path):
+    source = PAGE.format(name="page", ink="#ff0000", height=20, log=str(tmp_path / "log"))
+    path = write(tmp_path / "page.py", source.replace("lambda: open", "lambda: 1 / 0 and open"))
+    reports = []
+    live = Live(path, target="cpu", report=reports.append)
+    live.step(0.0)
+    write(path, source.replace("#ff0000", "#00ff00").replace("#000000", "#111111"), later=2)
+    live.poll()
+    assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
+    assert len(reports) == 1 and "ending the version before failed" in reports[0] and "ZeroDivisionError" in reports[0]
+    assert live.step(0.1) is None and live.error is None
+
+
+def test_a_function_declared_at_the_prompt_takes_over_and_one_that_fails_does_not():
+    reports = []
+    live = Live(target="cpu", report=reports.append)
+    declared = """
+        from sigil import sketch
+        from sigil.elements import box
+        @sketch(size=(10, 10))
+        def page():
+            return {}
+    """
+    exec(textwrap.dedent(declared.format("box(width=10, height=10, background='#ff0000')")), live.namespace)
+    assert live.adopt()
+    assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255)
+    exec(textwrap.dedent(declared.format("1 / 0")), live.namespace)
+    assert not live.adopt()
+    live.step(0.1)
+    assert live.image.pixel(5, 5) == (255, 0, 0, 255)
+    assert "starting page failed" in live.error and len(reports) == 1

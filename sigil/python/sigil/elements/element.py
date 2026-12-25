@@ -11,27 +11,35 @@ from __future__ import annotations
 
 import dataclasses
 from types import MappingProxyType, MethodType
-from typing import Any, Callable, Iterable, Literal, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping
 
-from sigil.glyphs import Move, Piece
+from sigil.signals import Computed, Signal
+from sigil.signals import owner as owners
 from . import border, covering, following, shorthand, style, variable
 from . import span as spans
+from . import stylesheet as stylesheets
+from ._declared import Attribute, Attributes
 from .asked import live, told
 from .held import held, typed, without
 from .kept import Kept
-from .kind import BOX, CANVAS, GRID, IMAGE, ROW, TEXT, Kind, _text_options
+from .keywords import Classes, Steps, Styles
+from .kind import BOX, TEXT, Kind
 from .paint import Step
 from .selector import _CLASSES, _NONE as _NO_CLASSES, classes as class_names
-from .stylesheet import Stylesheet
 from .span import _UNORDERED, Span, _unordered, flat
 
-__all__ = ["Element", "box", "canvas", "column", "each", "grid", "image", "row", "text"]
+__all__ = ["Element"]
 
 # The options of an element whose kind is given none, shared by all of them.
 _NO_OPTIONS = MappingProxyType({})
 
 
-class Element:
+# The slots that are assigned one type and read as another. They are named apart because a checker takes a name written
+# among the slots of a class for one that is read as what was assigned.
+_ASSIGNED = ("classes", "stylesheet", "content")
+
+
+class Element(Attributes):
     """One node of a description: a kind, its children and its declarations.
 
     ``children`` are elements, text (a string, a number or a
@@ -39,7 +47,10 @@ class Element:
     lists and generators, which are opened; ``None``, ``True`` and ``False``
     are nothing, so ``condition and child`` is a child or nothing. A dict,
     a set and bytes are refused: the first two are not children in an
-    order, and bytes are not text.
+    order, and bytes are not text. A signal or a computed is a child too,
+    held as it is, and stands for whatever its value is of all these: a
+    tree has the present ones there, and brings those alone up to date when
+    the value changes.
 
     ``key`` names the element among its siblings: across descriptions the
     element with a key is the same one wherever it moves, and a tree
@@ -56,17 +67,21 @@ class Element:
     that are not declarations, such as how a text wraps.
 
     ``classes`` are the names a rule's selector matches the element by:
-    names in one text separated by spaces, or an iterable of names.
-    ``stylesheet`` is a :class:`~sigil.elements.Stylesheet`, or rules and
-    stylesheets in order, that applies to this element and everything in it.
+    names in one text separated by spaces, or an iterable of names. A
+    dictionary, alone or among the names, has a condition for each name,
+    which the element carries while that is true. ``stylesheet`` is a
+    :class:`~sigil.elements.Stylesheet`, or rules and stylesheets in order,
+    ``None`` among them being none, that applies to this element and
+    everything in it.
     A rule that matches states its declarations beneath the element's own.
 
     ``None`` for a declaration says nothing, as if it had not been
     written, so what a rule or the element it is in states shows.
 
     A signal or a computed of :mod:`sigil.signals` may be given for a
-    declaration or a part of one, for ``classes`` or a name among them, and
-    for ``content`` or a part of a list or a dictionary that is: a tree has
+    declaration or a part of one, for ``classes``, a name among them or the
+    condition of one, for ``stylesheet`` or a part of a list that is, and for
+    ``content`` or a part of a list or a dictionary that is: a tree has
     its present value there, and states the element again when that changes.
     The element itself holds the signal.
 
@@ -83,23 +98,53 @@ class Element:
     list or a dictionary given to it is copied, so editing it afterwards
     changes nothing here; ``content`` is held as it is given, but for a
     list or a dictionary with a signal in it, which is copied too.
+
+    All of this is of an element as a value. One that is made in the body of
+    a component is a :class:`~sigil.elements.thing.Thing`, which exists and
+    is changed by assigning to it.
     """
 
-    __slots__ = ("kind", "children", "key", "classes", "stylesheet", "content", "options", "painters",
-                 "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole")
+    __slots__ = (*_ASSIGNED, "kind", "children", "key", "options", "painters",
+                 "_settings", "_own", "_inherited", "_declared", "_typed", "_unresolved", "_varies", "_asked", "_whole",
+                 "_opens")
 
-    kind: Kind
-    children: tuple[Element, ...]
-    key: Any
-    classes: frozenset[str]
-    stylesheet: Stylesheet | None
-    content: Any
-    options: Mapping[str, Any]
-    painters: tuple[Step, ...] | None
+    if TYPE_CHECKING:
+        # Given where an element is made, and only read of it afterwards.
+        @property
+        def kind(self) -> Kind: ...
+        @property
+        def children(self) -> tuple[Element | Signal | Computed, ...]: ...
+        @property
+        def key(self) -> Any: ...
+        @property
+        def options(self) -> Mapping[str, Any]: ...
+        @property
+        def painters(self) -> tuple[Step, ...] | None: ...
+
+        # One made in the body of a component is changed by assigning to these and to each of its declarations.
+        classes: Attribute[Any, Classes]
+        stylesheet: Attribute[Any, Styles]
+        content: Attribute[Any, Any]
+        @property
+        def bounds(self) -> tuple[float, float, float, float]: ...
+        def repaint(self) -> None: ...
+    else:
+        # The same, for what asks the class what its slots hold.
+        kind: Kind
+        children: tuple[Element | Signal | Computed, ...]
+        key: Any
+        options: Mapping[str, Any]
+        painters: tuple[Step, ...] | None
+
+    def __new__(cls, *given, **declared):
+        place = owners._place
+        return _new(cls if place is None or not place.makes or cls is not Element else _THING)
 
     def __init__(self, kind: Kind, children: Iterable = (), *, key=None,
-                 paint: Step | Sequence[Step] | None = None,
-                 content=None, options: dict | None = None, layout=None, classes=None, stylesheet=None, **declared):
+                 paint: Steps | object = None, content=None, options: dict | None = None, layout=None,
+                 classes: Classes | object = None, stylesheet=None, **declared):
+        if owners._place is not None:
+            owners._place.making(type(self).__name__)
         follows = content is not None and _is_live(content)
         if follows:
             content = held(content)
@@ -196,6 +241,7 @@ class Element:
         stated.content, stated.options = self.content, self.options
         stated._settings, stated._own, stated._inherited = settings, own, inherited
         stated._declared, stated._typed, stated._whole = self._declared, self._typed, self._whole
+        stated._opens = self._opens
         stated._unresolved = self._unresolved or relative
         stated._varies = varies
         stated._asked = [*(self._asked or ()), *asked] if asked else self._asked
@@ -313,6 +359,7 @@ class _Following(_Made):
         given = [(value.name if value.__class__ is following.Part else name, following.sources(value))
                  for name, value in self._declared.items()]
         given.append(("classes", following.sources(self.classes)))
+        given.append(("stylesheet", following.sources(self.stylesheet)))
         given.append(("content", spans.sources(self.content) if isinstance(self.content, Span)
                       else following.sources(self.content)))
         found: dict = {}
@@ -335,7 +382,9 @@ class _Following(_Made):
             self.kind.check_content(content)
         present = _described(_new(Element), self.kind, self.children, content, self.options,
                              {name: following.bound(value, values) for name, value in self._declared.items()},
-                             self.painters, self.key, self._typed, _named(self.classes, values), self.stylesheet)
+                             self.painters, self.key, self._typed, _named(self.classes, values),
+                             stylesheets.present(self.stylesheet, values) if self.stylesheet.__class__ is tuple
+                             else self.stylesheet)
         object.__setattr__(present, "_whole", self._whole)
         object.__setattr__(present, "_asked", [*(present._asked or ()), self._asked])
         return present
@@ -344,7 +393,8 @@ class _Following(_Made):
         if isinstance(self.classes, frozenset):
             return super().__repr__()
         key = "" if self.key is None else f" key={self.key!r}"
-        return f"<{self.kind.name} classes={self.classes!r}{key} with {len(self.children)} children>"
+        classes = [dict(each) if each.__class__ is MappingProxyType else each for each in self.classes]
+        return f"<{self.kind.name} classes={classes!r}{key} with {len(self.children)} children>"
 
 
 def _following(element: Element) -> Element:
@@ -359,17 +409,44 @@ def _is_live(content) -> bool:
 
 
 def _named(classes, values: Mapping):
-    """An element's classes with those that are live as they are now: each names any number of them, or with ``None`` none."""
+    """An element's classes with what is live as it is now: a signal names any number of them, or with ``None`` none."""
     if isinstance(classes, frozenset):
         return classes
-    if classes.__class__ in following.LIVE:
-        return values[classes]
-    return frozenset().union(*(class_names(values[each] if each.__class__ in following.LIVE else (each,))
-                               for each in classes))
+    present = [each if each.__class__ is str else following.bound(each, values) for each in classes]
+    for each in present:
+        if isinstance(each, Iterator):
+            raise TypeError(f"a signal or a computed that names classes holds names that can be read again, not "
+                            f"{each!r}: answer a list, such as [*names]")
+    return frozenset().union(*map(class_names, present))
+
+
+def _followed_classes(classes) -> tuple:
+    """Classes with something to follow among them: names, signals, and dictionaries of the conditions that are live.
+
+    What is not live is read, and refused, here: a name whose condition is
+    plain is among the names where that is true.
+    """
+    found: list = []
+    for each in (classes,) if classes.__class__ in following.LIVE or isinstance(classes, Mapping) else classes:
+        if each.__class__ in following.LIVE:
+            found.append(each)
+        elif isinstance(each, Mapping):
+            conditions = {name: condition for name, condition in each.items() if condition.__class__ in following.LIVE}
+            class_names(tuple(conditions))
+            found += sorted(class_names({name: condition for name, condition in each.items() if name not in conditions}))
+            if conditions:
+                found.append(MappingProxyType(conditions))
+        else:
+            class_names((each,))
+            found.append(each)
+    return tuple(found)
 
 
 # An element is made empty by this, so that a maker's keywords are gathered in one dict and not in a second.
 _new = object.__new__
+# What an element is made as where the body of a component makes it: the class of things, which the module that has it
+# puts here, since that module stands on this one.
+_THING: type[Element] = Element
 
 # The classes of content that a whole compares as values: what each shows is
 # in the value. What any other shows, such as a maker or a function, is
@@ -481,14 +558,18 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                        classes=classes, stylesheet=stylesheet, **given, **declared)
     element.kind = kind
     # Children that are all elements are held in the tuple they were given in.
+    opens = False
     if children:
         for child in children:
             if child.__class__ is not _Made and child.__class__ is not _Following:
                 gathered: list = []
                 _gather(children, gathered)
                 children = tuple(gathered)
+                opens = not following.FOLLOWED.isdisjoint(map(type, gathered))
                 break
     element.children = children or ()
+    # Whether one of them is a signal or a computed, which a tree opens.
+    element._opens = opens
     if key is not None:
         try:
             hash(key)
@@ -507,17 +588,16 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
                 classes = tuple(classes)
             if not following.holds(classes):
                 raise
-            # Those that are not live are read, and refused, here.
-            if classes.__class__ not in following.LIVE:
-                class_names([each for each in classes if each.__class__ not in following.LIVE])
-                classes = tuple(classes)
-            element.classes, made = classes, _Following
+            element.classes, made = _followed_classes(classes), _Following
     # What tells apart the makers and functions the element is given.
     asked = None
     # The stylesheet given to the element, or ``None``.
     if stylesheet is not None:
-        stylesheet = Stylesheet.of(stylesheet)
-        if stylesheet._changeable:
+        stylesheet = stylesheets.given(stylesheet)
+        if stylesheet.__class__ is tuple:
+            made = _Following
+            asked = [each for part in stylesheet if part.__class__ is stylesheets.Stylesheet for each in part._live()] or None
+        elif stylesheet._changeable:
             asked = stylesheet._live()
     element.stylesheet = stylesheet
     # The steps that paint the element, or ``None`` for the usual ones.
@@ -600,11 +680,12 @@ def _described(element: Element, kind: Kind, children: tuple | None, content, op
     # wholes are compared by the interpreter alone, each part by identity
     # before equality, so a child that is the same element is not looked
     # into. What is told apart by ``id`` is held by the element for as long
-    # as the whole is.
+    # as the whole is. A child that is live is told by which it is.
     element._whole = (kind, key, content if content.__class__ in _COMPARED else id(content), element.classes,
                       element.stylesheet, element.options, element._declared, asked, layout,
                       element.painters and [told(step) for step in element.painters],
-                      [child._whole for child in children] if children else None)
+                      None if not children else [child._whole for child in children] if not opens else
+                      [child if child.__class__ in following.FOLLOWED else child._whole for child in children])
     # Made: from here on it refuses to change.
     element.__class__ = made
     return element
@@ -622,7 +703,7 @@ def _undeclared(kind: Kind, children: tuple, content: str | None, options, key, 
     element.classes = named = _NO_CLASSES if classes is None else _CLASSES[classes] or class_names(classes)
     element.stylesheet = element.painters = element._typed = element._asked = None
     element._declared = element._settings = element._own = element._inherited = style.NOTHING
-    element._unresolved, element._varies = False, 0
+    element._unresolved, element._varies, element._opens = False, 0, False
     element._whole = (kind, key, content, named, None, options, style.NOTHING, None, None, None,
                       [child._whole for child in children] if children else None)
     element.__class__ = _Made
@@ -634,7 +715,7 @@ def _refuse_live(given: Mapping, why: str) -> None:
     for name, value in given.items():
         if following.holds(value):
             raise TypeError(f"'{name}' {why}, not {value!r}: a signal is given for a declaration by its own name, for "
-                            f"'classes' or for what the element shows")
+                            f"'classes', for 'stylesheet' or for what the element shows")
 
 
 def _steps(paint) -> tuple[Step, ...] | None:
@@ -651,116 +732,51 @@ def _steps(paint) -> tuple[Step, ...] | None:
     return steps
 
 
-def _gather(children, gathered: list) -> None:
+def opened(value) -> tuple:
+    """The children that the value of a live child is, as an element holds them: a further live child as it is."""
+    gathered: list = []
+    _gather((value,), gathered, True)
+    return tuple(gathered)
+
+
+def _gather(children, gathered: list, read: bool = False) -> None:
     """Adds children as given to ``gathered``: lists and generators opened, ``None``, ``True`` and ``False`` dropped,
-    text made a text."""
+    text made a text. With ``read`` they are the value of a live child, where a generator would run too late."""
     for child in children:
-        if child.__class__ is _Made:
+        if child.__class__ is _Made or child.__class__ in following.FOLLOWED or child.__class__ is _Following:
             gathered.append(child)
         elif child is None or child is True or child is False:
             continue
+        elif isinstance(child, Element):
+            gathered.append(child)
         elif isinstance(child, (str, int, float, Span)):
-            gathered.append(text(child))
+            gathered.append(_undeclared(TEXT, (), child, _TEXT_AS_UNASKED, None, None) if child.__class__ is str
+                            else _spanned(Span(child), _TEXT_AS_UNASKED, {}))
         elif isinstance(child, _UNORDERED):
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}: {_unordered(child)}")
         elif isinstance(child, Iterable):
-            _gather(child, gathered)
-        elif child.__class__ is _Following:
-            gathered.append(child)
-        elif child.__class__ in following.LIVE:
-            raise TypeError(f"a child is an element, text or a list of them, not {child!r}: text(...) shows the value of "
-                            f"a signal, and children that change are described again")
+            if read and isinstance(child, Iterator):
+                raise TypeError(f"a signal or a computed that is a child answers an element, text or a list of them, "
+                                f"not {child!r}, which runs after the function has finished, so that nothing it reads "
+                                f"is followed: answer a list, such as [text(name) for name in names]")
+            _gather(child, gathered, read)
+        elif callable(child):
+            raise TypeError(f"a child is an element, text or a list of them, not {child!r}: call it, or to have what it "
+                            f"answers followed wrap it, computed(...)")
         else:
             raise TypeError(f"a child is an element, text or a list of them, not {child!r}")
 
 
-def box(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
-    """A box whose children stack downward."""
-    if (not declared and paint is None and (classes is None or classes.__class__ is str)
-            and (key is None or key.__class__ is str or key.__class__ is int)):
-        for child in children:
-            if child.__class__ is not _Made:
-                break
-        else:
-            return _undeclared(BOX, children, None, _NO_OPTIONS, key, classes)
-    return _described(_new(Element), BOX, children, None, None, declared, paint, key, None, classes)
+def _box(*children, **declared) -> Element:
+    """A box a tree makes for itself, as its surface is: it is no component's, so it is made wherever the tree is asked."""
+    return _described(_new(Element), BOX, children, None, None, declared)
 
 
-#: A box whose children stack downward, named for what it does.
-column = box
-
-
-def row(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
-    """A box whose children run across."""
-    return _described(_new(Element), ROW, children, None, None, declared, paint, key, None, classes)
-
-
-def grid(*children, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
-    """A box whose children fill the tracks ``grid_template_columns`` and ``grid_template_rows`` state."""
-    return _described(_new(Element), GRID, children, None, None, declared, paint, key, None, classes)
-
-
-def text(*parts, key=None, classes=None, text_wrap: str = "wrap", max_lines: int | None = None,
-         text_overflow: str = "clip", writing_mode: str = "horizontal-tb",
-         paragraph_spacing: float | str = 0.0, move: Callable[[Piece], Move | Mapping[str, object] | None] | None = None,
-         by: Literal["characters", "words", "lines"] = "characters", **declared) -> Element:
-    """Text, set in the type and colour of the element it is in unless it states its own.
-
-    ``parts`` are strings, numbers and what :func:`~sigil.elements.span` and
-    :func:`~sigil.elements.ruby` make, read one after the other as one
-    paragraph: a span sets its stretch in the type and colour it states, and
-    a ruby has a short text set small beside its own. The text breaks into lines at
-    the width layout gives it. ``text_wrap``, ``max_lines``,
-    ``text_overflow``, ``writing_mode`` and ``paragraph_spacing`` are those of :func:`sigil.text.layout`, and are
-    refused here when that would refuse them. ``text_align``,
-    ``text_align_last``, ``text_justify`` and ``text_box_edge`` are its too,
-    stated by the text or by any element it is in, and ``text_box_trim`` by
-    the text, whose box is then as tall as its letters.
-
-    Set in a vertical ``writing_mode`` the text stands in columns that
-    break at the height layout gives it, and is as wide as its columns
-    come to: an element that states a ``height`` is how such text is told
-    where to break. Its columns run round what stands in their way as lines do.
-
-    ``move`` paints the text piece by piece. It is a function given each
-    :class:`sigil.glyphs.Piece` of it, and answers the
-    :class:`sigil.glyphs.Move` that one makes from where it is set, a
-    dictionary of what a piece's ``draw`` takes (``move``, ``fill``,
-    ``tint``, ``stroke``, ``paint_order``, ``transform_origin``), or
-    ``None`` for one that is left as it is set::
-
-        text("arriving", move=lambda piece: glyphs.enter(piece.index, time))
-
-    ``by`` says what a piece is: one of the ``"characters"``, of the
-    ``"words"`` or of the ``"lines"``, as :func:`sigil.glyphs.split` parts
-    a text. The text is set, measured and laid out as it stands still, and
-    only its painting asks the function; the lines of a ``text_decoration``
-    and the marks of a ``text_emphasis`` belong to no piece, and are not
-    painted, and a text with a ruby in it is not painted so. A function is told from
-    another by which it is, as a shape's is, so a text that moves is given
-    a new one for each frame, such as a ``lambda`` written where the text
-    is described: the same function, or the same method, is taken to
-    answer what it did, and is not asked again.
-    """
-    # Made here, so held as they are, read only; text set as it is unasked shares one set of them.
-    options = (_TEXT_AS_UNASKED if (text_wrap == "wrap" and max_lines is None and text_overflow == "clip"
-                                    and writing_mode == "horizontal-tb"
-                                    and paragraph_spacing == 0.0 and paragraph_spacing is not False
-                                    and move is None and by == "characters")
-               else MappingProxyType(_text_options(text_wrap, max_lines, text_overflow, writing_mode, paragraph_spacing,
-                                                  move, by)))
-    if len(parts) == 1 and parts[0].__class__ is str:
-        if (not declared and options is _TEXT_AS_UNASKED and (classes is None or classes.__class__ is str)
-                and (key is None or key.__class__ is str or key.__class__ is int)):
-            return _undeclared(TEXT, (), parts[0], options, key, classes)
-        return _described(_new(Element), TEXT, None, parts[0], options, declared, None, key, None, classes)
-    content = Span(*parts)
-    if move is not None and spans.holds_ruby(content):
-        raise TypeError("'move' paints a text piece by piece, and the annotation of a ruby belongs to no piece: "
-                        "set the text with no ruby in it, or paint it with no 'move'")
+def _spanned(content: Span, options, declared: dict, key=None, classes=None, paint=None) -> Element:
+    """A text of what a span gathers."""
     if content._follows:
-        return _following(_described(_new(Element), TEXT, None, content, options, declared, None, key, None, classes))
-    return _described(_new(Element), TEXT, None, _worded(content), options, declared, None, key, None, classes)
+        return _following(_described(_new(Element), TEXT, None, content, options, declared, paint, key, None, classes))
+    return _described(_new(Element), TEXT, None, _worded(content), options, declared, paint, key, None, classes)
 
 
 def _worded(spanned: Span) -> str | Span:
@@ -772,41 +788,3 @@ def _worded(spanned: Span) -> str | Span:
 # What a text is set by when its call states nothing of how.
 _TEXT_AS_UNASKED = MappingProxyType({"text_wrap": "wrap", "max_lines": None, "text_overflow": "clip",
                                      "writing_mode": "horizontal-tb", "paragraph_spacing": 0.0, "move": None, "by": "characters"})
-
-
-def canvas(draw: Callable, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None,
-           **declared) -> Element:
-    """An element drawn by ``draw(graphics)``, on a graphics the size layout gave its content.
-
-    The graphics starts in the type and colour of the element: its fill is
-    that colour, and it sets text in the family, the size and the rest that a
-    text there would have. Everything else is as a new graphics has it.
-    """
-    if draw.__class__ in following.LIVE:
-        return _following(_described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes))
-    CANVAS.check_content(draw)
-    return _described(_new(Element), CANVAS, None, draw, None, declared, paint, key, None, classes)
-
-
-def image(source, *, key=None, classes=None, paint: Step | Sequence[Step] | None = None, **declared) -> Element:
-    """An image, or what a maker makes, stretched over the element's content.
-
-    With no size declared the element is as large as the source: an
-    image's pixels, or the ``width`` and ``height`` a maker has; but
-    where the box it is in stretches what it holds, as a box does across
-    itself unless it says otherwise, the element is stretched to it, and
-    keeps the source's shape. ``align_self="flex-start"`` on it, or
-    ``align_items="flex-start"`` on the box, leaves it at the source's
-    size. A composition has no size, and is made at that of the room the
-    element declares. A file or an array is read with
-    :func:`sigil.io.image`, and anything else is refused here.
-    """
-    if source.__class__ in following.LIVE:
-        return _following(_described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes))
-    IMAGE.check_content(source)
-    return _described(_new(Element), IMAGE, None, source, None, declared, paint, key, None, classes)
-
-
-def each(items: Iterable, component: Callable) -> list[Element]:
-    """``component(item)`` for every item: a list of children from a list of data."""
-    return [component(item) for item in items]

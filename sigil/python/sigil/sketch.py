@@ -1,8 +1,15 @@
 """What a sketch is.
 
-A sketch is a class under :func:`sketch`. The decorator's keywords are its
-settings; its methods, every one optional and none taking an argument, are
-its lifecycle:
+A sketch is a function or a class under :func:`sketch`, whose keywords are
+its settings.
+
+The function takes no argument. It is a component: its body runs once, makes
+everything the sketch shows, and returns the one element that fills the
+frame. What it gave to be called later (the function of a drawing, of a
+computed) is all that runs from then on.
+
+The class is asked again for every frame. Its methods, every one optional
+and none taking an argument, are its lifecycle:
 
 ``setup(self)``
     Makes the sketch's data and the makers it draws with. Runs once, after
@@ -20,13 +27,24 @@ its lifecycle:
 ``finish(self)``
     Closes what ``setup`` opened. Runs when the sketch is restarted or
     closed.
+
+``context: Context`` in the body of the class, with
+:class:`sigil.context.Context`, tells an editor and a type checker what
+``self.context`` is. A sketch without the line runs just the same.
 """
 
 from __future__ import annotations
 
 import inspect
 import os
+import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field, fields, replace
+from types import CodeType, ModuleType
+from typing import TYPE_CHECKING, Any, TypeVar, overload
+
+if TYPE_CHECKING:
+    from .elements.element import Element
 
 __all__ = ["Settings", "Sketch", "as_sketch", "declared", "sketch", "LIFECYCLE"]
 
@@ -93,17 +111,34 @@ def _settings(given: dict) -> Settings:
     return Settings(**given)
 
 
+@dataclass(frozen=True)
+class _Read:
+    """What a sketch was read from: the text of its file and of those it imported from beside itself, by their paths."""
+
+    texts: dict[str, str]
+    #: What its own file was compiled to.
+    code: CodeType
+    #: The modules those beside it are, by the names they are imported under.
+    modules: dict[str, ModuleType]
+
+    def bring_back(self) -> None:
+        """Has the modules answer an import again, where a later reading of the file put others in their place."""
+        sys.modules.update(self.modules)
+
+
 @dataclass
 class Sketch:
-    """A sketch as declared: its settings and its class."""
+    """A sketch as declared: its settings, and its function or its class."""
 
     settings: Settings
-    #: The class under ``@sketch``.
-    make: type
+    #: The function or the class under ``@sketch``.
+    make: Callable[[], Any]
     #: The file the sketch was read from, when it was read from one.
     path: str | None = None
     #: The module namespace the sketch lives in, when it has one.
     namespace: dict | None = field(default=None, repr=False)
+    # What it was read from, for a save to be told from what ran before.
+    _read: _Read | None = field(default=None, repr=False)
 
     @property
     def name(self) -> str:
@@ -113,14 +148,39 @@ class Sketch:
             return os.path.splitext(os.path.basename(self.path))[0]
         return "sketch"
 
+    @property
+    def _is_function(self) -> bool:
+        return not inspect.isclass(self.make)
+
     def replace(self, **changes) -> "Sketch":
         return replace(self, settings=replace(self.settings, **changes))
 
 
-# The attribute a declaration leaves on the class it was put over: its
-# settings. The class itself is left as it was, so it can still be
-# subclassed and made.
+# The attribute a declaration leaves on what it was put over: its
+# settings. That itself is left as it was, so a class can still be
+# subclassed and made, and a function called.
 _MARK = "__sigil__"
+
+
+def _parameters(target: Callable) -> list[inspect.Parameter]:
+    return list(inspect.signature(target).parameters.values())
+
+
+def _asks(parameters: list[inspect.Parameter]) -> bool:
+    """Whether a call that gives none of some parameters is refused."""
+    return any(parameter.default is parameter.empty and parameter.kind in (parameter.POSITIONAL_ONLY,
+               parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY) for parameter in parameters)
+
+
+def _check_function(target: Callable, settings: Settings) -> None:
+    """Refuses a function that is no sketch, or a setting that says nothing of one."""
+    if _asks(_parameters(target)):
+        raise TypeError(f"{target.__name__}() takes no argument, as the function of a sketch: what it needs it asks "
+                        "for in its body, as in time = use_time()")
+    if settings.time_step is not None:
+        raise TypeError(f"time_step is how often update() runs, and {target.__name__}() has none, as the "
+                        "function of a sketch: leave it out, and give the step to what is stepped, "
+                        "@use_frame(time_step=1 / 240)")
 
 
 def _check(target: type) -> None:
@@ -133,42 +193,69 @@ def _check(target: type) -> None:
             continue
         if not callable(method):
             raise TypeError(f"{target.__name__}.{name} is a method of the sketch, not {method!r}")
-        parameters = list(inspect.signature(method).parameters.values())[1:]
-        if any(parameter.default is parameter.empty and parameter.kind in (parameter.POSITIONAL_ONLY,
-               parameter.POSITIONAL_OR_KEYWORD, parameter.KEYWORD_ONLY) for parameter in parameters):
+        if _asks(_parameters(method)[1:]):
             raise TypeError(f"{target.__name__}.{name}() takes no argument but self: "
                             "the clock, the input, the size, the canvas and the tree are in self.context")
 
 
-def sketch(target=None, /, **settings):
-    """Declares a sketch: the class under it, with its settings as keywords.
+_Declared = TypeVar("_Declared", bound="type | Callable[[], Element]")
+
+
+@overload
+def sketch(target: _Declared, /) -> _Declared: ...
+
+
+@overload
+def sketch(
+    *,
+    size: tuple[float, float] = ...,
+    capture_at: float = ...,
+    duration: float | None = ...,
+    fps: float = ...,
+    pixel_ratio: float = ...,
+    time_step: float | None = ...,
+    name: str | None = ...,
+    tags: tuple[str, ...] = ...,
+) -> Callable[[_Declared], _Declared]: ...
+
+
+def sketch(target: Any = None, /, **settings: Any) -> Any:
+    """Declares a sketch: the function or the class under it, with its settings as keywords.
 
     The settings are ``size``, ``capture_at``, ``duration``, ``fps``,
-    ``pixel_ratio``, ``time_step``, ``name`` and ``tags``; any other is refused.
+    ``pixel_ratio``, ``time_step``, ``name`` and ``tags``, each a field of
+    :class:`Settings`; any other is refused. What it goes over is handed back
+    as it is, declared.
     """
+    # Taken as they come, so that one that is no setting is refused with those there are.
     read = _settings(settings)
 
-    def declare(declared_class):
-        if not inspect.isclass(declared_class):
-            raise TypeError("sketch() goes over a class whose methods are setup, update, draw and finish")
-        _check(declared_class)
-        setattr(declared_class, _MARK, replace(read, name=read.name or declared_class.__name__))
-        return declared_class
+    def declare(target: Any) -> Any:
+        if inspect.isclass(target):
+            _check(target)
+        elif inspect.isfunction(target):
+            _check_function(target, read)
+        else:
+            raise TypeError(f"sketch() goes over a function that returns what is shown, or over a class whose methods "
+                            f"are setup, update, draw and finish, not {target!r}")
+        setattr(target, _MARK, replace(read, name=read.name or target.__name__))
+        return target
 
     return declare if target is None else declare(target)
 
 
 def declared(target) -> bool:
     """Whether something was declared a sketch."""
-    return isinstance(target, Sketch) or (inspect.isclass(target) and _MARK in vars(target))
+    return isinstance(target, Sketch) or ((inspect.isclass(target) or inspect.isfunction(target))
+                                          and _MARK in vars(target))
 
 
 def as_sketch(target) -> Sketch:
-    """The sketch a declared class stands for."""
+    """The sketch a declared function or class stands for."""
     if isinstance(target, Sketch):
         return target
     if not declared(target):
-        raise TypeError(f"{target!r} is not a sketch: put @sketch over a class")
+        raise TypeError(f"{target!r} is not a sketch: put @sketch over a function")
     return Sketch(vars(target)[_MARK], target)
 
 
@@ -184,5 +271,5 @@ def _from_namespace(namespace: dict, path: str | None = None) -> Sketch:
     if declared(namespace.get("SKETCH")):
         found = [namespace["SKETCH"]]
     if not found:
-        raise LookupError(f"{path or 'the namespace'} declares no sketch: put @sketch(size=...) over a class")
+        raise LookupError(f"{path or 'the namespace'} declares no sketch: put @sketch(size=...) over a function")
     return replace(as_sketch(found[-1]), path=path, namespace=namespace)

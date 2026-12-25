@@ -7,7 +7,7 @@ import sigil
 from sigil import Graphics, Transform
 from sigil.compositor import Composed, _flatten, layer, previous, shader, solid, stack
 from sigil.painter import Painter
-from sigil.session import Frame
+from sigil.session import ComposedFrame
 
 
 def square(color, x=0.0, size=20.0, width=40.0, height=20.0):
@@ -186,7 +186,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 def framed(maker, width=40.0, height=20.0, scale=1.0):
     painter = Painter(pixel_ratio=scale)
     composed = painter.composition(maker)
-    return Frame(width, height, 0.0, 0, painter.surfaces, composed, scale)
+    return ComposedFrame(width, height, 0.0, 0, painter.surfaces, composed, scale)
 
 
 def test_a_composition_shown_in_a_drawing_is_made_at_the_size_it_is_shown_at(needs_device):

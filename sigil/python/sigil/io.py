@@ -4,7 +4,8 @@ Nothing below the Python layer opens a file, decodes a format or fetches a
 URL. Loading is done with whatever Python already has for the job
 (``open``, ``json``, ``csv``, Pillow, NumPy, pandas, ``urllib``), and the
 functions here carry the result across: bytes, arrays and Pillow images
-become :class:`~sigil.Image`, and back.
+become :class:`~sigil.Image`, and back. A picture file is read once for all
+that ask for it, and again when it has changed.
 
 Pillow and NumPy are used only if they are installed and only by the
 functions that name them.
@@ -17,6 +18,7 @@ import os
 from collections.abc import Sequence
 from typing import NamedTuple
 
+from . import _files
 from . import _stops as stops
 from ._checked import count
 from ._length import number
@@ -30,6 +32,9 @@ _PNG = b"\x89PNG\r\n\x1a\n"
 #: What a format may be called beside its own name: the end of a file's name, and the media types a canvas encodes to.
 _FORMATS = {"jpg": "jpeg", "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp"}
 
+# The pictures read from files, as many as hold this many bytes of pixels.
+_pictures: _files.Kept[Image] = _files.Kept(256 << 20, lambda picture: 4 * picture.width * picture.height)
+
 
 def image(source, *, colors: Sequence[Color | tuple[Color, float | str]] | None = None) -> Image:
     """An image from a path, encoded bytes, a Pillow image or an array.
@@ -38,6 +43,10 @@ def image(source, *, colors: Sequence[Color | tuple[Color, float | str]] | None 
     ``x 4`` of colour with straight alpha; whole numbers are read as 0 to
     255 and fractions as 0 to 1. PNG is decoded here; any other format is
     decoded by Pillow.
+
+    A relative path is looked for beside the sketch's own file first, and
+    then from the working folder. The file is read once, however often it is
+    asked for, and again when it has changed on disk.
 
     ``colors`` shows an array of ``height x width`` in them instead of in
     grey: two colours or more, the first for 0 and the last for 1, mixed
@@ -50,18 +59,24 @@ def image(source, *, colors: Sequence[Color | tuple[Color, float | str]] | None 
     if isinstance(source, Image):
         return source
     if isinstance(source, (str, os.PathLike)):
-        with open(source, "rb") as file:
-            source = file.read()
+        path = _files.find(source)
+        return _pictures.get(path, lambda: _decoded(_bytes(path)))
     if isinstance(source, (bytes, bytearray, memoryview)):
-        data = bytes(source)
-        if data.startswith(_PNG):
-            return Image.from_png(data)
-        return _from_pil(_pillow().open(io.BytesIO(data)))
+        return _decoded(bytes(source))
     if hasattr(source, "__array_interface__") or hasattr(source, "__array__"):
         return _from_array(source)
     if hasattr(source, "convert") and hasattr(source, "tobytes"):
         return _from_pil(source)
     raise TypeError(f"an image is read from a path, bytes, a Pillow image or an array, not {type(source).__name__}")
+
+
+def _bytes(path: str) -> bytes:
+    with open(path, "rb") as file:
+        return file.read()
+
+
+def _decoded(data: bytes) -> Image:
+    return Image.from_png(data) if data.startswith(_PNG) else _from_pil(_pillow().open(io.BytesIO(data)))
 
 
 def _pillow():

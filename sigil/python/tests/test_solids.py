@@ -382,6 +382,19 @@ def test_a_gltf_stands_where_its_nodes_put_it(tmp_path):
     assert bounds(solids.read(file, size=3)) == pytest.approx([-1, -1.5, -1, 1, 1.5, 1])
 
 
+def test_a_mesh_is_read_once_for_all_that_ask_for_it_alike_and_again_when_its_file_has_changed(tmp_path):
+    triangle = "v 0 0 0\nv {} 0 0\nv 0 1 0\nf 1 2 3\n"
+    file = written(tmp_path, "corner.obj", triangle.format(1).encode())
+    mesh = solids.read(file)
+    assert solids.read(str(file)) is mesh and solids.read(file, size=3) is not mesh
+    assert solids.read(file, size=3) is solids.read(file, size=3.0)
+    written(tmp_path, "corner.obj", triangle.format(125).encode())
+    assert bounds(solids.read(file))[3] == 125
+    # One that may name other files is read at every call, since those may have changed.
+    named = written(tmp_path, "corner.gltf", gltf(nodes=[{"mesh": 0}]))
+    assert solids.read(named) is not solids.read(named)
+
+
 def test_what_a_file_holds_that_is_not_read_is_named(tmp_path):
     def changed(change) -> dict:
         document = gltf()

@@ -1,0 +1,62 @@
+"""What a declaration is where nobody has written it: CSS's initial value, as an author writes it.
+
+This is what reading a thing answers for a name it was never given. It is
+not what the element comes to: what a rule states, what is handed down and
+what a transition is on its way through are read nowhere, and where the
+layout put the element is its ``bounds``.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from . import border, covering
+from .kind import Kind
+
+__all__ = ["initial"]
+
+_ZERO = ("blur", "border_radius", "translate_x", "translate_y", "rotate", "skew_x", "skew_y", "offset_distance",
+         "outline_offset", "stroke_dashoffset", "stroke_start", "letter_spacing", "word_spacing", "z_index",
+         "flex_grow", "padding", "margin", "gap", "border_width", "shape_margin",
+         *(side for name in ("padding", "margin", "gap", "border_width") for side in covering.SIDES[name]))
+_ONE = ("opacity", "scale", "scale_x", "scale_y", "font_stretch", "stroke_width", "stroke_end", "flex_shrink")
+_NONE = ("filter", "backdrop_filter", "mask_image",
+         "offset_path", "stroke", "text_decoration", "text_stroke", "border_style", "outline_style",
+         "stroke_dasharray", "grid_template_columns", "grid_template_rows", "float", "clear", "flow_into", "flow_from",
+         "shape_outside", *border._STYLED)
+_NORMAL = ("background_blend_mode", "mix_blend_mode", "line_height", "font_style", "font_feature_settings",
+           "font_variation_settings", "align_items", "align_content", "justify_items", "justify_content")
+_AUTO = ("font_kerning", "font_optical_sizing", "align_self", "justify_self", "text_align_last", "text_justify",
+         "grid_auto_columns", "grid_auto_rows", "grid_row", "grid_column", "image_rendering", "line_break",
+         *covering.SIDES["grid_row"], *covering.SIDES["grid_column"])
+
+_INITIAL: dict[str, Any] = {
+    **dict.fromkeys(_ZERO, 0.0), **dict.fromkeys(_ONE, 1.0), **dict.fromkeys(_NONE, "none"),
+    **dict.fromkeys(_NORMAL, "normal"), **dict.fromkeys(_AUTO, "auto"),
+    **dict.fromkeys(("border_color", "outline_color", *border._COLORS), "currentcolor"),
+    **dict.fromkeys(("overflow", "overflow_x", "overflow_y"), "visible"),
+    "background": "transparent", "box_shadow": (), "text_shadow": (), "border_shape": None, "stroke_corners": None,
+    "color": "#000000", "font_size": 16.0, "font_weight": 400.0, "text_align": "start",
+    "transform_origin": "center", "object_fit": "fill", "object_position": "center", "stroke_linecap": "butt",
+    "stroke_linejoin": "miter", "stroke_miterlimit": 4.0, "stroke_align": "center", "outline_width": 0.0,
+    "display": "block", "position": "static", "box_sizing": "border-box", "flex_direction": "row",
+    "flex_wrap": "nowrap", "grid_auto_flow": "row",
+    "transition_property": "all", "transition_duration": 0.0, "transition_timing_function": "ease",
+    "transition_delay": 0.0, "transition_behavior": "normal",
+}
+
+# The settings that ask for a size or a place, which are no number until the layout has worked one out.
+_WORKED_OUT = frozenset({"width", "height", "min_width", "min_height", "max_width", "max_height", "flex_basis",
+                         "aspect_ratio", "inset", *covering.SIDES["inset"]})
+
+
+def initial(kind: Kind, name: str) -> Any:
+    """What ``name`` is on an element of ``kind`` that does not state it, or a refusal where that is no value to use."""
+    if name in kind.layout:
+        return kind.layout[name]
+    if name in _INITIAL:
+        return _INITIAL[name]
+    if name in _WORKED_OUT:
+        raise AttributeError(f"'{name}' of a {kind.name} was never written, and what it comes to is worked out by the "
+                             "layout: read bounds, which is (x, y, width, height) on the frame")
+    raise AttributeError(f"'{name}' of a {kind.name} was never written, so there is nothing to read: write it first")

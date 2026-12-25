@@ -585,6 +585,9 @@ class Outline:
     def _paint(self, painter) -> Image:
         return self._image
 
+    def _wants(self, time: float) -> bool:
+        return False
+
 
 @lru_cache(maxsize=64)
 def _outline(written: str) -> Shown:

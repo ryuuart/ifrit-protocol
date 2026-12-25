@@ -115,6 +115,8 @@ class Guest:
         self.application = application
         # The reader, once one was needed; False where this machine cannot receive.
         self._reader = None
+        # What a frame last showed of it.
+        self._shown = None
 
     def _look(self):
         """The newest frame, a texture on the graphics device, or the clear pixel while nothing arrives."""
@@ -155,7 +157,11 @@ class Guest:
 
     def _paint(self, painter):
         """What a frame shows of the guest: the texture its newest frame is, or the clear pixel."""
-        return self._look()
+        self._shown = self._look()
+        return self._shown
+
+    def _wants(self, time: float) -> bool:
+        return self._look() is not self._shown
 
     def __repr__(self) -> str:
         asked = ", ".join(repr(part) for part in (self.name, self.application) if part)

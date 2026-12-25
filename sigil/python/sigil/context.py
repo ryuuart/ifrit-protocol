@@ -53,6 +53,11 @@ class Context:
         """The tree where a description stands in it, making none to find out."""
         return None if self._tree is None or self._tree.root is None else self._tree
 
+    def _renew(self) -> None:
+        """Has all that the tree shows placed and drawn anew, where a description stands in it."""
+        if self._described() is not None:
+            self.tree._renew()
+
     def _resize(self, size: Size) -> None:
         """Makes the frame another size: the canvas a new one, the tree the same one with what it holds laid out again."""
         self.size = size

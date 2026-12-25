@@ -7,6 +7,7 @@ import pytest
 
 from sigil import kit
 from sigil.elements import Element, Tree, box, rule
+from sigil.signals import signal
 
 
 def mounted(piece: Element, *rules, width: float = 660, height: float = 400) -> Tree:
@@ -212,8 +213,12 @@ def test_the_source_of_a_lambda_is_its_expression_as_it_is_written_on_one_line()
 
 
 def test_a_piece_keeps_its_own_class_beside_the_classes_it_is_given():
-    for given in ("a b", ["a", "b"], ("a", "b")):
+    for given in ("a b", ["a", "b"], ("a", "b"), {"a": True, "b": 1, "c": False}):
         assert kit.well(classes=given).classes == {"well", "a", "b"}
+    for given in (signal("a b"), {"a": signal(True), "b": signal(1), "c": signal(False)}):
+        tree = Tree(20, 20)
+        tree.render(kit.well(key="well", classes=given))
+        assert tree.find("well").element.classes == {"well", "a", "b"}
 
 
 def test_a_specimen_shows_its_calls_by_making_them():

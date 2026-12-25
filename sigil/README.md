@@ -81,7 +81,7 @@ To work on the tree, `./setup.sh` does the steps below in one run and
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install maturin pytest numpy pillow
+.venv/bin/pip install maturin pytest pyright numpy pillow
 .venv/bin/maturin develop            # builds crates/sigil-python into the venv, for everyday work
 .venv/bin/maturin develop --release  # the same, optimised: build this before measuring speed
 (cd engines/blitz && cargo build --release)   # the page engine, built apart
@@ -97,6 +97,12 @@ cargo test --workspace               # the primitives' tests
 needs no rebuild; editing a crate does. Tests that need a graphics device
 skip themselves on a machine without one (Python) or when `SIGIL_NO_GPU`
 is set (Rust). A software Vulkan such as llvmpipe is a device.
+
+Two tests read the package as an editor does and need pyright; they skip
+themselves where it is not installed. `python/tests/test_typing.py` has it
+check the lines of `python/tests/typed.py` and programs of the guide, and
+`python/tests/test_editor.py` asks its language server what it completes and
+marks while a line is written.
 
 Tests that make a page need the engine library. Without it they skip
 themselves (Python) or fail saying how to build it, unless
@@ -455,13 +461,15 @@ run by its path:
 hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window
 ```
 
-Every sketch is a class under `@sketch`. One that draws only with verbs
-draws on the canvas the session lends and returns nothing; one that shows
-a page or a world holds it and returns it.
+A sketch is a class under `@sketch`, whose `draw` is asked for every frame, or
+a function, whose body runs once. A class that draws only with verbs draws on
+the canvas the session lends and returns nothing; one that shows a page or a
+world holds it and returns it.
 
 | Sketch | What it shows |
 | --- | --- |
 | `hello.py` | the lent canvas: a circle and a greeting, the smallest sketch |
+| `hello_function.py` | the same circle and greeting as a function: elements made once, and a canvas drawn in every frame because it reads the time |
 | `hello_cards.py` | three cards, a wave the pen draws every frame and a number that counts, on one page |
 | `bounce.py` | data made in `setup`, moved a fixed step at a time in `update`, a click read as `just_pressed` |
 | `alpha_ground.py` | a turning ring over a transparent frame, for another program to composite |
@@ -474,6 +482,9 @@ a page or a world holds it and returns it.
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
 | `live_values.py` | elements described once that follow signals: a dial of the sketch's own, its figure, a class that turns it warm, a line that names the loudest |
 | `collisions.py` | elements that react to each other, described once: discs that bounce off one another, each counting its collisions, warming as the count rises, flashing when struck, ringed while another is close and while none has been struck as often |
+| `collisions_function.py` | the same discs as a function: plain data stepped apart from the pictures, and each disc's element moved by assigning to it |
+| `rows_function.py` | a list whose rows come, go and change places by the clock, each a component that runs once, turns its own mark and rests on its way out |
+| `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
 | `shapes.py` | an element's shape and the steps that paint it: a path stretched over the box, a function of its size, one step handed another shape, a step of the sketch's own |
 | `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |

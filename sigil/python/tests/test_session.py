@@ -44,13 +44,13 @@ def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
     assert calls[-2:] == [("finish",), ("setup", (100.0, 50.0), 0.0)]
 
 
-def test_a_sketch_is_a_class_whose_settings_are_checked():
+def test_the_settings_of_a_sketch_and_what_the_decorator_goes_over_are_checked():
     with pytest.raises(TypeError, match="sise is not a sketch setting"):
         sketch(sise=(1, 1))
     with pytest.raises(TypeError, match="background is not a sketch setting"):
         sketch(background="#000")
-    with pytest.raises(TypeError, match="sketch\\(\\) goes over a class"):
-        sketch(size=(10, 10))(lambda: None)
+    with pytest.raises(TypeError, match="sketch\\(\\) goes over a function"):
+        sketch(size=(10, 10))("a page")
     with pytest.raises(TypeError, match=r"draw\(\) takes no argument but self"):
         @sketch(size=(10, 10))
         class Argued:
@@ -632,7 +632,7 @@ def test_only_what_runs_a_sketch_imports_the_session_and_no_module_imports_itsel
         imports[name] = {found_name for found_name in found & modules.keys()
                          if found_name != name and not name.startswith(found_name + ".")}
 
-    runners = {"sigil", "sigil.cli", "sigil.live", "sigil.plates", "sigil.sketchbook", "sigil.prompt"}
+    runners = {"sigil", "sigil._saving", "sigil.cli", "sigil.live", "sigil.plates", "sigil.sketchbook", "sigil.prompt"}
     importers = {name for name, found in imports.items() if "sigil.session" in found}
     assert {name for name in importers if not name.startswith("sigil.host.")} <= runners
 

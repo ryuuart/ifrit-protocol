@@ -85,6 +85,7 @@ def paint(graphics: Graphics, placed, painted: Graphics, beneath, corner: tuple[
     masked, mask = Graphics(across, down), Graphics(across, down)
     for each in (masked, mask):
         each._enlarged = each._read = read
+        each._lasting = True
     _filtered(masked, placed, painted, steps, None, time)
     # Over the whole of the last pixels, so that an edge within one is as covered as the element covers it.
     _lay_mask(mask, placed, by, width, height, (across, down))
@@ -153,6 +154,7 @@ def _through(steps: tuple[Step, ...], drawing) -> composition.Node:
 
 
 def _stand_in(placed, use: str, time: int | None) -> Graphics:
+    # What is drawn on it is known by what it is drawn from, which is asked itself whether it goes on.
     if time is None:
         return Graphics(1.0, 1.0)
     kept = _stand_ins.get(placed)
@@ -160,6 +162,7 @@ def _stand_in(placed, use: str, time: int | None) -> Graphics:
         kept = _stand_ins[placed] = {}
     if (use, time) not in kept:
         kept[use, time] = Graphics(1.0, 1.0)
+        kept[use, time]._lasting = True
     return kept[use, time]
 
 

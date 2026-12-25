@@ -29,7 +29,7 @@ import os
 from collections.abc import Mapping, Set
 from typing import Callable, Iterable, Iterator
 
-from . import _native
+from . import _files, _native
 from ._bound import bind
 from .color import css as color_text
 from .compositor import is_maker
@@ -370,26 +370,35 @@ class Page:
         self._time = 0.0
         # Whether style and layout are as of the last description handed over.
         self._laid_out = False
+        # Whether something was said of the page since it was last painted.
+        self._altered = True
         if stylesheet:
             self.stylesheet(stylesheet)
 
     @classmethod
     def from_html(cls, markup: str | os.PathLike, width: float, height: float) -> "Page":
-        """A page from HTML markup, or from the HTML file at a path."""
-        if not isinstance(markup, str) or (not markup.lstrip().startswith("<") and os.path.exists(markup)):
-            with open(markup, encoding="utf-8") as file:
-                markup = file.read()
+        """A page from HTML markup, or from the HTML file at a path, a relative one looked for beside the sketch's file first."""
+        if not isinstance(markup, str) or not markup.lstrip().startswith("<"):
+            try:
+                path = _files.find(markup)
+            except FileNotFoundError:
+                path = markup
+            if not isinstance(markup, str) or os.path.exists(path):
+                with open(path, encoding="utf-8") as file:
+                    markup = file.read()
         return cls(width, height, markup=markup)
 
     def stylesheet(self, css: str) -> None:
         """Adds a stylesheet; adding the same text again changes nothing."""
         if css not in self._sheets:
             self._sheets[css] = self._native.add_stylesheet(css)
+            self._altered = True
 
     def resize(self, width: float, height: float) -> None:
         """Lays the page out at another size, of whole units: a fraction of one is left out."""
         self._native.resize(_extent("width", width), _extent("height", height))
         self.width, self.height = self._native.size
+        self._altered = True
 
     # -- description to document ----------------------------------------
 
@@ -397,7 +406,7 @@ class Page:
         """Makes the page's body match a description, changing only what differs."""
         described = list(_flatten([tree]))
         self._mounted = self._reconcile(self._native.root(), self._mounted, described)
-        self._laid_out = False
+        self._laid_out, self._altered = False, True
 
     def _reconcile(self, parent: int, old: list[_Mounted], new: list) -> list[_Mounted]:
         was, left = pair(old, new, lambda mounted: _identity(mounted.source), _identity)
@@ -529,7 +538,13 @@ class Page:
 
     def _paint(self, painter) -> _native.Picture:
         self.update(painter.time if painter.told else self._time)
+        self._altered = False
         return self.paint()
+
+    def _wants(self, time: float) -> bool:
+        # What a canvas of the page draws is not known before it has.
+        return (self._altered or self.animating or time < self._time
+                or next(self._canvases(self._mounted), None) is not None)
 
     def _canvases(self, mounted: list[_Mounted]) -> Iterator[_Mounted]:
         for item in mounted:

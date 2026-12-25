@@ -54,8 +54,8 @@ The pieces, each a module that stands on its own:
     Adapters from files, bytes, arrays and Pillow images.
 ``sigil.kit``
     The house look: a palette, the pieces of a sheet of specimens, a page's frame, a light rig.
-``sigil.sketch``, ``sigil.session``
-    What a sketch is, and one being run.
+``sigil.sketch``, ``sigil.component``, ``sigil.frame``, ``sigil.session``
+    What a sketch is, the one run of a function that is one, what that does in every frame, and either being run.
 ``sigil.live``, ``sigil.prompt``
     A sketch kept running while its file is edited, and a prompt inside it.
 ``sigil.plates``
@@ -88,19 +88,23 @@ from . import (
 from ._native import (
     Gradient, Image, Path, Pattern, Picture, compare_images, has_page_engine, render_cpu, set_reporter,
 )
+from .component import use_time
+from .context import Context
 from .draw import Graphics
+from .frame import Frame, use_frame
 from .geometry import Transform
-from .session import Frame, Session, device, has_device
+from .session import Session, device, has_device
+from .signals.owner import on_cleanup
 from .sketch import Settings, Sketch, as_sketch, declared, sketch
 
 __version__ = "0.1.0"
 
 __all__ = [
-    "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
+    "Context", "Frame", "Gradient", "Graphics", "Image", "Path", "Pattern", "Picture", "Session", "Settings",
     "Sketch", "Transform", "arrange", "color", "compare_images", "compositor", "curves", "device", "elements", "feed",
     "fills", "filters", "geometry", "glyphs", "guest", "has_device", "has_page_engine", "io", "kit", "load", "masks",
-    "motion", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
-    "solids", "surface", "text", "video", "world",
+    "motion", "on_cleanup", "page", "physics", "render", "render_cpu", "render_video", "route", "scales", "set_reporter", "shapes", "sketch", "sketchbook",
+    "solids", "surface", "text", "use_frame", "use_time", "video", "world",
 ]
 
 
@@ -111,11 +115,11 @@ def load(path):
 
 
 def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: float | None = None) -> Image:
-    """A still of a sketch, given as a declared class or as the path of its file.
+    """A still of a sketch, given as it was declared or as the path of its file.
 
     ``time`` is in seconds on the sketch's clock, the sketch's own
     ``capture_at`` when left out; ``to`` is the render target, as
-    :meth:`Frame.render` takes it.
+    :meth:`~sigil.session.ComposedFrame.render` takes it.
     """
     if not declared(target):
         target = load(target)
@@ -136,7 +140,7 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
     leaves bare is black. What cannot be written is refused before the
     sketch runs.
 
-    ``to`` is the render target, as :meth:`Frame.draw` takes it, but that
+    ``to`` is the render target, as :meth:`~sigil.session.ComposedFrame.draw` takes it, but that
     ``auto`` is the graphics device for every frame where the machine has
     one, and the frames then stay on it as far as the kind of file lets
     them. ``progress_callback`` is called after each frame with how many

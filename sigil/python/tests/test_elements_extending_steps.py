@@ -8,10 +8,11 @@ from dataclasses import dataclass, make_dataclass
 import pytest
 
 from conftest import pixels
-from sigil import Frame, Session, sketch
+from sigil import Session, sketch
 from sigil.compositor import layer, shader, solid, stack
 from sigil.elements import BoxLayout, BoxSettings, Tree, box, linear_gradient, paint, rule, text
 from sigil.geometry import Transform
+from sigil.session import ComposedFrame
 
 PASSED_ON = "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv); }"
 
@@ -97,7 +98,7 @@ def test_a_frame_drawn_on_the_device_is_let_go_once_nothing_holds_it(needs_devic
     gc.collect()
     gc.disable()  # so that a frame held by something that refers to itself stays
     try:
-        frame = Frame(20, 10, 0.0, 0, {}, drawing)
+        frame = ComposedFrame(20, 10, 0.0, 0, {}, drawing)
         gone = weakref.ref(frame)
         frame.render("device")
         del frame

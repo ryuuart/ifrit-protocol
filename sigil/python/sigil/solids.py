@@ -32,6 +32,7 @@ from pathlib import Path as File
 from typing import Any, Literal, TypeAlias
 from urllib.parse import unquote
 
+from . import _files
 from ._checked import MOST, count, number
 from ._mesh import Mesh
 from ._native import Path
@@ -148,12 +149,30 @@ def read(file: str | os.PathLike[str], *, size: float | None = None, crease_angl
     A mesh whose file gives no normals is lit as one curve where its
     faces meet at no more than ``crease_angle``. What cannot be read,
     such as compressed data, is refused by name.
+
+    A relative path is looked for beside the sketch's own file first, and
+    then from the working folder. The file is read once, however often it is
+    asked for in the same way, and again when it has changed on disk; a
+    ``.gltf``, which may name other files that hold its points, is read at
+    every call.
     """
     file = File(file)
-    reader = READERS.get(file.suffix.lower())
-    if reader is None:
+    if file.suffix.lower() not in READERS:
         raise ValueError(f"'{file.name}' is not a mesh this reads: it reads {', '.join(READERS)}")
-    data = file.read_bytes()
+    size = None if size is None else _from_zero("size", size)
+    crease = angle("crease_angle", crease_angle)
+    path = _files.find(file)
+    if file.suffix.lower() == ".gltf":
+        return _read(File(path), size, crease)
+    return _meshes.get(path, lambda: _read(File(path), size, crease), (size, crease))
+
+
+# The meshes read from files, as many as have this many points.
+_meshes: _files.Kept[Mesh] = _files.Kept(500_000, lambda mesh: len(mesh.measures[0]))
+
+
+def _read(file: File, size: float | None, crease: float) -> Mesh:
+    reader, data = READERS[file.suffix.lower()], file.read_bytes()
     try:
         surfaces = [surface for surface in reader(data, file.parent) if len(surface.triangles)]
         for surface in surfaces:
@@ -162,8 +181,6 @@ def read(file: str | os.PathLike[str], *, size: float | None = None, crease_angl
         raise ValueError(f"'{file.name}' {problem}") from None
     except (ValueError, LookupError, TypeError, AttributeError, struct.error) as problem:
         raise ValueError(f"'{file.name}' is not a whole {file.suffix.lower()} file: {problem}") from problem
-    size = None if size is None else _from_zero("size", size)
-    crease = angle("crease_angle", crease_angle)
     try:
         return _joined(surfaces, size, crease)
     except _Refused as problem:

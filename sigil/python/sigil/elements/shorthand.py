@@ -15,7 +15,7 @@ from . import border, following, transition
 from .held import held
 from .variable import Part, Var
 
-__all__ = ["JOINED", "NAMES", "expanded", "spread"]
+__all__ = ["JOINED", "NAMES", "expanded", "several", "spread"]
 
 #: The declarations that state several others in one value.
 NAMES = border._WHOLE.keys() | {"transition"} | typesetting._SHORTHANDS.keys()
@@ -45,7 +45,7 @@ def _of_text(declared: dict, taking: bool) -> dict:
     stated: dict = {}
     for name, value in declared.items():
         if name in typesetting._SHORTHANDS and value.__class__ is Var:
-            parts = {each: Part(_several, name, value, index) for index, each in enumerate(typesetting._SHORTHANDS[name][0])}
+            parts = {each: Part(several, name, value, index) for index, each in enumerate(typesetting._SHORTHANDS[name][0])}
         else:
             parts = typesetting._expanded({name: value}, taking)
         for each, part in parts.items():
@@ -54,7 +54,7 @@ def _of_text(declared: dict, taking: bool) -> dict:
     return stated
 
 
-def _several(name: str, value) -> dict:
+def several(name: str, value) -> dict:
     """What one declaration that states several states each of them as; each ``None`` where it is ``None``."""
     return expanded({name: value})
 
@@ -76,9 +76,9 @@ def spread(declared: dict, taking: bool = False) -> dict:
             each = {name: value}
         elif following.holds(value):
             value = held(value)
-            each = {one: following.Part(_several, name, value, index) for index, one in enumerate(_several(name, None))}
+            each = {one: following.Part(several, name, value, index) for index, one in enumerate(several(name, None))}
         else:
-            each = _several(name, value)
+            each = several(name, value)
         for one, part in each.items():
             # Taken out first, since the last to state it says where it stands.
             stated.pop(one, None)

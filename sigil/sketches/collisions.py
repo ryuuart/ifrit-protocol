@@ -60,10 +60,7 @@ def disc(one, leader):
         text(computed(lambda: str(one.hits()))),
         width=2 * one.radius, height=2 * one.radius, border_radius=one.radius,
         translate_x=one.left, translate_y=one.top,
-        classes=["disc", heat,
-                 computed(lambda: "near" if one.near() else None),
-                 computed(lambda: "leader" if leader() is one else None),
-                 computed(lambda: "struck" if one.struck() else None)])
+        classes=["disc", heat, {"near": one.near, "leader": computed(lambda: leader() is one), "struck": one.struck}])
 
 
 def bounce(first, second, across, down, distance):

@@ -190,6 +190,9 @@ produced is not the reference it is checked against.
 
 The fonts in `assets/fonts/*.ttf` are generated and committed: edit
 `assets/fonts/make_instruments.py`, run it (it needs fonttools) and
-commit what it writes. `target/`, `.venv/` and the extension in
-`python/sigil/` (`_native.*`) are built, ignored by git, and never
-edited.
+commit what it writes. `python/sigil/elements/_declared.py`, the
+declarations as keywords and as attributes, is generated and committed:
+edit `python/sigil/elements/declarations.py`, run
+`python python/make_declared.py` and commit both. `target/`, `.venv/` and
+the extension in `python/sigil/` (`_native.*`) are built, ignored by git,
+and never edited.

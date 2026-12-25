@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Protocol
 
-from . import _native
+from . import _files, _native
 from ._bound import bind
 from ._checked import number
 from ._device import device
@@ -63,7 +63,8 @@ class Video:
     takes hold in the next frame that shows the video, and it goes on from
     where it stands there.
 
-    The file is opened here, once, and refused here where there is none
+    A relative path is looked for beside the sketch's own file first, and
+    then from the working folder. The file is opened here, once, and refused here where there is none
     (``FileNotFoundError``) or it is no video that can be read
     (``ValueError``), and it is closed when nothing holds the video. A
     machine with no graphics device raises ``RuntimeError``.
@@ -72,7 +73,7 @@ class Video:
     def __init__(self, path: str | os.PathLike[str], *, loop: bool = False, playback_rate: float = 1.0,
                  current_time: float = 0.0, paused: bool = False):
         #: The file.
-        self.path = os.fspath(path)
+        self.path = _files.find(path)
         self._native = _native.Video(device(), self.path)
         bind(self, self._native)
         self._playback = _native.Playback(self._native.duration)
@@ -83,6 +84,10 @@ class Video:
         # The painter that last asked for a frame, and how many have.
         self._painter: weakref.ref | None = None
         self._turn = 0
+        # What the frames of the last painter found, by the time asked for, each with whether it stood in for one still
+        # on its way, and the time last looked at apart from one.
+        self._found: dict[float | None, tuple[object, bool]] = {}
+        self._looked: float | None = None
         self._paused = False
         self.loop = loop
         self.playback_rate = playback_rate
@@ -205,16 +210,31 @@ class Video:
     def _seen(self, painter, time: float | None = None) -> Deferred:
         """The frame at the painter's time, or at ``time`` in the video, asked for once what is painted is drawn."""
         if self._painter is None or self._painter() is not painter:
-            self._painter, self._turn = weakref.ref(painter), self._turn + 1
+            self._painter, self._turn, self._found = weakref.ref(painter), self._turn + 1, {}
         self._stand(painter.time if painter.told else self._shown)
         at = self._playback.current_time(self._shown) if time is None else self._playback.within(time)
-        turn, wait = self._turn, painter.waits
+        turn, wait, given = self._turn, painter.waits, self._found
 
         def texture() -> tuple[_native.Texture | _native.Image, bool]:
-            found, behind = self._native.frame(turn, at, wait)
+            given[time] = found, behind = self._native.frame(turn, at, wait)
             return _NOTHING if found is None else found, behind
 
         return Deferred(self.width, self.height, texture)
+
+    def _differs(self, clock: float, time: float | None = None) -> bool:
+        """Whether the frame there is at a time of the sketch, or at ``time`` in the video, is not the one last shown."""
+        if self._said or time not in self._found:
+            return True
+        if self._looked != clock:
+            # All that is looked at for one moment is shown together.
+            self._looked, self._turn = clock, self._turn + 1
+        at = self._playback.current_time(clock) if time is None else self._playback.within(time)
+        found, behind = self._native.frame(self._turn, at, False)
+        shown, stood_in = self._found[time]
+        return found is not shown or stood_in and not behind
+
+    def _wants(self, time: float) -> bool:
+        return self._differs(time)
 
     def _paint(self, painter) -> Deferred:
         """What a frame shows of the video: the texture its frame at the time shown is."""
@@ -244,6 +264,9 @@ class VideoFrame:
     def height(self) -> int:
         """How many pixels down the picture is."""
         return self.video.height
+
+    def _wants(self, time: float) -> bool:
+        return self.video._differs(time, self.time)
 
     def _paint(self, painter) -> Deferred:
         return self.video._seen(painter, self.time)
@@ -297,7 +320,7 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
             # A frame of a sketch drawn without a device has no texture.
             held = frame.image()
         if not isinstance(held, (_native.Image, _native.Texture)):
-            raise TypeError(f"a video is saved from images, or from frames as Frame.draw draws them, not {frame!r}")
+            raise TypeError(f"a video is saved from images, or from frames as frame.draw() draws them, not {frame!r}")
         if writer is None:
             writer = begun(held.width, held.height)
         if isinstance(held, _native.Image):

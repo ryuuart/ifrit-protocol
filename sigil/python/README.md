@@ -11,16 +11,20 @@ the package by `tests/test_readme.py`.
 
 ## A sketch
 
-A sketch is a class under `@sketch` whose `draw` returns what is shown:
+A sketch is a class or a function under `@sketch`. A class is asked for
+the whole of what is shown in every frame, by its `draw`; a function runs
+once, as *A sketch that is a function* below tells. A class:
 
 ```python
 from math import sin
 
-from sigil import sketch
+from sigil import Context, sketch
 from sigil.elements import box, text
 
 @sketch(size=(640, 360))
 class Hello:
+    context: Context
+
     def draw(self):
         time = self.context.clock.time
         return box(
@@ -34,8 +38,15 @@ class Hello:
 What it returns here is a description: one element of `sigil.elements`,
 holding others, laid out in boxes and set in type. Every frame describes
 the whole of what is shown, and only what differs from the frame before is
-worked out and painted again. A sketch may draw with verbs instead, on the
-canvas it is lent, and return nothing:
+worked out and painted again.
+
+`context: Context` is for the editor: it says what `self.context` is, so
+that `self.context.clock.time` is completed and known to be a number. It
+does nothing when the sketch runs, and a sketch without the line runs just
+the same, though a type checker then knows no `self.context` there.
+
+A sketch may draw with verbs instead, on the canvas it is lent, and return
+nothing:
 
 ```python
 from math import sin
@@ -70,9 +81,289 @@ takes an argument:
 A class that defines `describe`, `world`, `compose`, `pointer` or `key`
 is refused where it is declared, with what to write instead.
 
+### A sketch that is a function
+
+A function under `@sketch` takes no argument and returns the one element that
+fills the frame. Its body runs once. It makes the elements and the functions
+that belong to them, and from then on only what follows something that changed
+runs again:
+
+```python
+from math import sin
+
+from sigil import Graphics, sketch, use_time
+from sigil.elements import box, canvas, text
+
+@sketch(size=(640, 360))
+def hello():
+    time = use_time()
+
+    def swing(pen: Graphics):
+        pen.no_stroke()
+        pen.fill("#efb87e")
+        pen.circle(pen.width / 2 + 140 * sin(time()), 60, 30)
+
+    return box(
+        text("Hello", font_size=32),
+        canvas(swing, height=120),
+        background="#101820", color="#e6edf3", padding=40, gap=16,
+    )
+```
+
+A function that makes elements is a *component*. One that is called in the body
+is part of the body, and may use whatever the body may.
+
+`sigil.use_time()` is asked once, in the body, and answers the time on the
+sketch's clock as a live value: `time()` is another in every frame. It goes
+wherever a signal goes, `box(rotate=time)`, and is read in the function of a
+canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
+*Values that change* tells of.
+
+| What | Runs |
+| --- | --- |
+| the top of the file | once, when it is opened, and once at each save |
+| the body | once, before the first frame, and once more at a save that edited what it ran |
+| the component given to `each` | once for each item, when that first appears in the list, and once more when the body it is in runs again; not where the list is put in another order |
+| the component given to `when`, and its `fallback=` | once each time the condition turns true, and the fallback once each time it turns false |
+| a function under `@use_frame` | before the first picture its component is in, and once in every frame |
+| a function under `@use_frame(time_step=)` | once for every whole step the clock has passed |
+| the function of a computed | when its value is asked for, if something it read has changed |
+| the function of a `canvas`, and a text's `move` | before the first picture, then when something it read has changed, or its size has, or the colour or type it starts in; if it shows a maker or a composition, in every picture |
+| a step of `paint=` | in every picture, as in a class |
+| a function given to `on_cleanup` | once, when its component ends: the body when the sketch does, a row when it is gone |
+
+So a drawing that reads nothing is run once and costs nothing while it
+stands, and one that reads `time()` is run in every frame. A drawing follows
+signals, computeds and the time, by calling them, and nothing else: a plain
+list or a name of the file that is altered is not seen, until the canvas's
+`repaint()` says so. A drawing always
+starts on a clean sheet, and only reads: a signal written in one is refused,
+and so is an assignment to a thing. That holds for a step of `paint=` and for a
+function given for a background too.
+
+**A call answers the thing itself.** In a body `box(...)` makes something that
+exists from then on, and what is assigned to it is what it shows. What moves is
+written in a function under `@use_frame`, which is called in every frame:
+
+```python
+from math import cos, sin
+
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, text
+
+@sketch(size=(640, 360))
+def orbit():
+    dot = box(position="absolute", left=300, top=160, width=40, height=40, border_radius=20, background="#efb87e")
+    reading = text("0 seconds")
+
+    @use_frame
+    def turn(frame: Frame):
+        dot.translate_x, dot.translate_y = 200 * cos(frame.time), 100 * sin(frame.time)
+        reading.content = f"{int(frame.time)} seconds"
+
+    return box(reading, dot, background="#101820", color="#e6edf3", padding=40)
+```
+
+- **Every declaration is an attribute**, and so are `content`, `classes` and
+  `stylesheet`. A name the thing does not declare, and a value it cannot take,
+  are refused at the line that wrote them. `None` takes a declaration back. Two
+  things are known only once the thing is mounted, and refused then: what a
+  variable comes to, and what the layout reads, such as `display` and `float`,
+  of a thing that stands nowhere yet. What is refused so late is let go of alone;
+  what else was assigned shows.
+- **Reading one gives what was written**, or CSS's initial value where nothing
+  was: `dot.opacity` is 1. It is never what a rule states, what is handed
+  down or what a transition is on its way through. Where the layout put the
+  thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
+  all that was assigned before; a thing that stands nowhere has none, and in
+  the body none stands yet. A few are read as what their text says and not as
+  the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
+  `border`, `outline` and one side's border as `(width, style, colour)`, and
+  `transition` with every part spelled out. So ask `"wide" in card.classes`, not
+  `card.classes == "wide"`. Written back, each is no change.
+- **An assignment is noted, and shown in the next picture** with every other.
+  One made in a function under `@use_frame` is in that very picture. A value
+  equal to the one there is no change. A number array may have been altered
+  where it is, so assigning one always is.
+- **A signal or a computed assigned is followed** from then on. A plain value
+  assigned over one ends that, with one warning.
+- **A thing stands in one place.** Giving it to a second element is refused:
+  call its component again for another. One that a signal or a row gives a second
+  place is refused there, and goes on in its first; it stands in the other once
+  it has left that. Measuring it, `tree.measure(dot)`, gives it none. A thing a condition or a list has taken
+  away may still be assigned to; that shows nothing, and is no error.
+- **`dot.repaint()`** has it drawn again in the next picture. It is for plain
+  data, which cannot be followed: a list that a drawing reads and the sketch
+  alters.
+
+**An editor knows the words.** After `dot.` it offers every declaration and
+what a thing can do, after `box(` every keyword, and between the quotes of
+`align_items=""` or `dot.display = ""` the words that go there. It marks
+`box(colour="red")` and `dot.widht = 3`, which are the names of nothing, an
+assignment to what is only given where an element is made, `dot.key = "one"`, and an
+attribute given a value of a kind it does not take, `dot.opacity = "half"`. A text it
+marks only where a closed list of words is all there is, `dot.position = "absolut"`.
+Where a text may say more than one of those words, as a length, a colour or
+`"safe center"` does, a wrong one, `dot.width = "wide"` or
+`dot.align_items = "centre"`, is not marked, and neither is `del dot.width`, a name in
+a dictionary such as `starting_style`, or a keyword given what it does not take,
+`box(opacity="half")`. Each of these is refused when the line runs, or as the element is
+mounted where it is the layout that reads it. In a
+class, whose elements are not changed, the keywords are completed and marked
+alike. A function of your own that hands its keywords on says so, and is
+completed as `box` is:
+
+```python
+from typing import Unpack
+
+from sigil.elements import Element, box, text
+from sigil.elements.keywords import PieceKeywords
+
+def card(title: str, **declared: Unpack[PieceKeywords]) -> Element:
+    return box(text(title, font_weight=600), **{"padding": 16, "border_radius": 8, **declared})
+```
+
+An editor does not know what only your own code declares: a setting of a layout
+of your own, a declaration of a kind of your own. It marks those, though the
+sketch runs. Write such a layout's settings as one object,
+`layout=Ring.Settings(span=60)`, which is completed, and let the function that
+makes an element of such a kind answer `Any` where its declarations are
+assigned.
+
+**What runs in every frame** is given the frame, a `sigil.Frame`: `frame.time`,
+the seconds on the sketch's clock; `frame.delta`, those since the frame before, 0
+in the first a function is called in; `frame.size`; `frame.pointer`, with `x`, `y`, `inside` and
+`pressed`; and `frame.keys`, with `held` and `pressed(name)`. It changes what the
+body made and makes nothing: a `box(...)` in it is refused with where to write
+it.
+
+A simulation is stepped apart from the pictures, so that it comes to the same at
+any frame rate. `@use_frame(time_step=1 / 240)` calls its function once for
+every whole step the clock has passed since the body ran, with that for
+`frame.delta` and the step's own time for `frame.time`. A frame goes so:
+
+1. The steps that are due, of whatever lengths, in the order of their times;
+   two at one time in the order they were written. None is due at the start. One
+   is due up to 1/240 of a second before its time, and by no more than a quarter
+   of the shortest length in use, so that at a step of a display's own pace each
+   frame has one, though its frames come a little unevenly.
+2. The other functions under `@use_frame`, in the order they were written.
+3. Lists and conditions: rows are made and let go, and the functions under
+   `@use_frame` of the new ones are called, again until no more appear.
+4. What else was assigned and written since the last picture is brought up:
+   live values, transitions, the layout.
+5. The drawings that read something which is another now.
+6. The picture, where anything it shows is another.
+
+**Where nothing changed no picture is made**, though the functions ran: a live
+host goes on showing the last. One is made all the same while something in it goes
+on by itself: a transition or an animation, a video that plays, a shader that
+reads `frame.time` or the picture before, a guest that sends one.
+
+`sketches/collisions_function.py` is discs that bounce off one another, stepped
+so and moved by hand.
+
+**A thing is made in the body.** One made at the top of the file, in a
+computed, in a drawing, or in a cleanup would belong to nothing or be made
+again and again, and is refused with where to write it. What is there only
+while a condition holds is given by `when(condition, component)`, and what is
+there for every item of a list by `each(items, component)`.
+
+**A row is a component of its own.** What is given to `each` or `when` has a body
+that runs once, as the sketch's has, and may do whatever that may: make things,
+ask for the time, write signals, call `use_frame` and `on_cleanup`, and hold
+further lists. `each` hands it the item:
+
+```python
+from sigil import Frame, sketch, use_frame
+from sigil.elements import box, row, rule, text
+from sigil.signals import computed, each, signal, when
+
+FADES = rule(".fades", transition="opacity 400ms", starting_style=dict(opacity=0), ending_style=dict(opacity=0))
+
+@sketch(size=(640, 360))
+def watches():
+    names = signal(["Vega", "Altair"])
+
+    @use_frame
+    def relieve(frame: Frame):
+        names.set([["Vega", "Altair"], ["Altair", "Mira", "Vega"], []][int(frame.time) % 3])
+
+    def star(name: str):
+        mark = box(width=18, height=18, background="#efb87e")
+
+        @use_frame
+        def turn(frame: Frame):
+            mark.rotate += 180 * frame.delta
+
+        return row(mark, text(name), gap=16, classes="fades")
+
+    return box(each(names, star), when(computed(lambda: not names()), lambda: text("Nobody", classes="fades")),
+               stylesheet=[FADES], background="#101820", color="#e6edf3", padding=40, gap=12)
+```
+
+- **It is there from the picture its item is listed in.** Its functions under
+  `@use_frame` have been called by then, with a `frame.delta` of 0, so it shows
+  where they put it. What they state before that picture takes no
+  `transition`; what is to be seen arriving says from where in its
+  `starting_style`.
+- **Another order runs nothing.** The row is the same, and what moves in it goes on.
+- **A row that is gone rests, and then ends.** As soon as its item is not in the
+  list its functions under `@use_frame` are called no more, its live values and
+  its drawings stand as they were, and only what `ending_style` states goes
+  on. An item that is back before that is over has the row it had, and nothing is
+  run: its functions and its live values go on, and steps that passed meanwhile
+  are not made up for. Once all of it has gone, what it gave to `on_cleanup` is
+  called, that of the lists within it first.
+- **What a row reads is there.** `flights()[number]` in a row of `each(flights,
+  flight)` is never worked out for a number that is not in `flights` any more, and
+  so it is with a list inside a row, one that comes back while it leaves too.
+- **A row may bring others about,** by writing the list itself or by holding one.
+  They are made in the same frame, and where that has not come to an end after a
+  hundred rounds it is an error that names the component.
+- **A list that is refused,** as one with two equal items is, or a component
+  that raises, leaves the rows there were of the items that are in the list
+  still, and makes none. Those of items that are gone rest and leave as ever. The
+  list is read again once it has changed.
+
+`sketches/rows_function.py` is a list that gains, loses and moves rows, each of
+which turns by itself.
+
+**A signal read in a body is read once,** in that of a row too. `text(f"{count()} pressed")`
+there shows what `count` was when the body ran, and never another, so it is
+warned of with its line. Give the signal, `text(count, " pressed")`, or a
+computed, `text(computed(lambda: f"{count()} pressed"))`; and where one reading
+is meant, `count.peek()` says so. A reading in order to write,
+`names.set([*names(), "Hat"])`, is not warned of: that is any that comes before
+the same function writes the signal, so one that is shown and then written over
+goes unsaid. What is read after the last writing is warned of.
+
+**What the body opened, it closes.** `sigil.on_cleanup(function)` has a function
+of no arguments called once when its component ends. The body of the sketch ends
+when that is closed or started again, when a save has had it run again and that
+new run has drawn, and also when it raises after that line. A row ends when it is
+gone, and before the body it is in does. The last one given is called first, and
+one that raises stops none of the others.
+
+```python
+from sigil import on_cleanup, sketch
+from sigil.elements import box, text
+
+@sketch
+def notes():
+    file = open("notes.txt", "a+")
+    on_cleanup(file.close)
+    file.seek(0)
+    return box(text(file.read() or "Nothing written"), padding=40)
+```
+
+The decorator takes the same settings as over a class but `time_step`, since a
+function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is the sketch above to
+start from.
+
 ### What a sketch is given
 
-Before `setup` runs, the instance finds `self.context`, a
+Before `setup` runs, the instance of a class finds `self.context`, a
 `sigil.context.Context`. The context only holds its parts, and each part
 is a class that works with no sketch at all:
 
@@ -150,17 +441,18 @@ class Counting:
 
 **A sketch described once.** Where a description is given signals
 (`sigil.signals`), `update` has only to write them, and finds no element:
-the tree states again those that show what changed. A piece of the sketch is
+the tree states again those that show what changed. A signal or a computed
+among the children brings elements and takes them away in the same way. A piece of the sketch is
 then a plain function that runs once. It holds what it works out as
 computeds of its own, and answers a description:
 
 ```python
-from sigil import motion, sketch
+from sigil import Context, motion, sketch
 from sigil.elements import box, row, text
-from sigil.signals import computed, signal
+from sigil.signals import Readable, computed, signal
 
-def meter(name, level):
-    """A name over a bar as long as a level, a signal or a computed from 0 to 1."""
+def meter(name: str, level: Readable[float]):
+    """A name over a bar as long as a level from 0 to 1, a signal or a computed."""
     reading = computed(lambda: f"{level():.0%}")
     return box(
         row(text(name), text(reading), justify_content="space-between"),
@@ -170,6 +462,8 @@ def meter(name, level):
 
 @sketch(size=(640, 360))
 class Levels:
+    context: Context
+
     def setup(self):
         self.left, self.right = signal(0.0), signal(0.0)
         louder = computed(lambda: max(self.left(), self.right()))
@@ -182,8 +476,10 @@ class Levels:
         self.right.set(motion.sine(time, 0, 1, period="2s"))
 ```
 
-What is there or not is no value, so a sketch whose elements come and go
-describes them again, from `draw` or with `self.context.tree.render`.
+A list whose rows come and go is written with `each`, and what is there only
+while a condition holds with `when`, as *A list and a condition* below tells. A
+sketch may as well describe everything again, from `draw` or with
+`self.context.tree.render`.
 
 A sketch with no `draw` shows `self.context.tree` whenever a description
 stands in it, by whichever way it came there, and the canvas otherwise.
@@ -1110,22 +1406,45 @@ assert label() == "level 6"           # runs it once more, and not again until l
   so of several writes in a row the last is what it sees.
 - **A value equal to the one before is no change**, and nothing that
   depends on it runs. Nor does anything where a computed comes to what it
-  was. A list altered in place and written again is the same list: write
-  another.
+  was.
+- **A list is replaced, never altered.** One altered in place is the same list,
+  so nothing that read it is told: write another,
+  `names.set([*names(), "Hat"])`. `set` refuses the very list, dictionary, set,
+  deque or bytearray it holds when that has another length than as it was written,
+  since it was altered then; an alteration that keeps the length is not found.
+  Nor is one of something the list holds: a copy of the list has the same thing in
+  it, altered too, and equals it, so write a list with another in its place.
+  Writing the same one again unaltered is no change.
 - **What a computed depends on is what it read the last time it ran**, so a
   branch not taken is not depended on. `level.peek()` reads without
   depending.
-- **A computed only reads.** Writing a signal inside its function is
+- **A computed only reads.** In a sketch that is a function an element made
+  inside it is refused too. Writing a signal inside its function is
   refused, and so is one that reads itself. What its function raises, each
   read raises, until something it read changes.
 - **Nothing holds those that read it.** A computed is let go when its
   author lets go of it.
 
-Neither class is to be extended, and a class that does is refused where it
-is written. A class with more to it holds a signal or a computed, and gives
-that one: `box(width=dial.level)`.
+`Readable[float]` is a signal or a computed that answers a number: the class
+both extend, for the annotation of a function that takes either, and for
+`isinstance`. One of whole numbers serves there too. A plain function does
+not, though it is called alike, since nothing tells when its answer changes.
+
+A signal and a computed are neither true nor false themselves. `if level:`
+and `level and box(...)` raise `TypeError`, and an editor marks the `if` as it
+is typed: write `level()`. `==` asks whether two are the same one, so they
+serve as keys of a dictionary.
+
+None of the three is to be extended, and a class that does is refused where
+it is written. A class with more to it holds a signal or a computed, and
+gives that one: `box(width=dial.level)`.
 
 Signals belong to the thread that runs the sketch.
+
+`each(items, component)` and `when(condition, component)` of the same module
+answer computeds too: of what a component makes for every item of a list, and
+of what one makes while a condition holds. *A list and a condition* below
+tells of them.
 
 Elements take both where a value goes, as *An element that follows a signal*
 tells. Whatever else keeps something worked out from a value (a meter that
@@ -1163,7 +1482,8 @@ printed.watcher.close()
 write that may have changed the value it calls `notify()`, once, and not again
 until it has been read again. `notify` is called inside the write, so it only
 marks something of its own and runs nothing an author wrote; a read or a
-write of a signal in it is refused. `close()` ends it, and one that is let go
+write of a signal in it is refused, and so is asking a tree that follows it
+where something is. `close()` ends it, and one that is let go
 of is closed. A layout and a kind of elements follow a value so as well, and
 have the tree marked by what `notify` is given: `layout.rearrange`,
 `placed.repaint` or `placed.remeasure`, which *Components* tells of.
@@ -1174,12 +1494,16 @@ Sigil's own components are a tree of elements laid out in boxes and
 painted by the drawing verbs. An element is a function call and a plain
 value, not changed after it is made: setting anything on one is refused,
 and another is described instead, or a mounted one restated with
-`placed.set`. `box(...)` stacks its children
+`placed.set`. Only in the body of a sketch that is a function is it a thing that
+is changed by assigning to it, as *A sketch that is a function* tells, and equal
+to nothing but itself. `box(...)` stacks its children
 downward, `row(...)` runs them across, `grid(...)` fills tracks,
 `text(...)` is text. Children are
 positional, lists and generators among them are opened in order, a
 string or a number is text, and `None`, `True` and `False` are nothing,
 so `condition and child` is a child or nothing; `0` and `""` are text. A
+signal or a computed is whatever its value is, as *A child that is a
+signal or a computed* below says. A
 dict, a set and bytes are refused: the first two hold no children in an
 order, and bytes are not text. Two elements are equal when they hold
 equal children and state the same, each declaration as it is read:
@@ -1362,15 +1686,17 @@ in text and numbers, whatever else the element states beside them.
 
 Declarations shared by many elements are written once, in rules. Every
 element takes `classes=`: names in one text separated by spaces, or a
-list of names, each a name a selector spells after a dot. They are part
+list of names, each a name a selector spells after a dot. A dictionary, by
+itself or in the list, has a condition for each name, which the element
+carries where that is true: `classes=["card", {"lit": level > 0.5}]`. They are part
 of the element, so two that differ only in classes are not equal.
 `sigil.elements.rule(selector, **declared)` makes a
 `sigil.elements.Rule`, CSS selector text and the same declarations an
 element takes, as the same keywords; a rule is a value and does not
 change. A `sigil.elements.Stylesheet` is rules in order.
 `Tree(..., stylesheet=...)` and any element's `stylesheet=` take a
-stylesheet, or rules and stylesheets in a list, flattened in order, and a
-stylesheet applies to the element it is given to and everything in it:
+stylesheet, or rules and stylesheets in a list, flattened in order with
+`None` passed over, and a stylesheet applies to the element it is given to and everything in it:
 
 ```python
 from sigil.elements import Tree, box, row, rule, text
@@ -2065,7 +2391,9 @@ live. Every frame of a still is painted as vectors, and so is every
 frame after one drawn other than live.
 
 `tree.counts` is the work the tree did since it was made, as a
-`sigil.elements.Counts`: how many times an element was `stated` (styled
+`sigil.elements.Counts`: how many children were `paired` with those mounted
+before (of each list gone through, as many as the longer of the two has),
+how many times an element was `stated` (styled
 by the rules that match it, brought to units and told to the layout),
 the layout `arranged`, an element that had anything of its own drawn was
 `recorded` (once in a painting, however many of its parts were), and one
@@ -2282,9 +2610,9 @@ class Lanes(Layout):
 gap = signal(30)
 tree = Tree(480, 180, layout=Lanes(gap))
 tree.render([box(background="#58a6ff"), box(key="second", background="#58a6ff")])
-assert tree.bounds("second")[0] == 30
+assert tree.bounds("second") == (30, 0, 20, 20)
 gap.set(50)
-assert tree.bounds("second")[0] == 50
+assert tree.bounds("second") == (50, 0, 20, 20)
 ```
 
 A layout that places by another rule (a ring, a packing, a solver of
@@ -2581,9 +2909,11 @@ CSS has it, so an image of 40 by 20 alone in a `box` 120 wide is 120 by 60,
 and in a `row` 100 tall is 200 by 100. `align_self="flex-start"` on the
 image, or `align_items="flex-start"` on the box, leaves it 40 by 20. It
 shows a composition too, which has no size and so takes the room the
-element declares, and is made at that room's size. Anything else is refused
-where it is written: a file or an array is read with `sigil.io.image`, and a
-`Picture`, which has no size of its own, is shown by giving the graphics,
+element declares, and is made at that room's size. A picture file is given by
+its path, `image("harbour.jpeg")`, which starts from the sketch's own file; see
+*Data in and out*. Anything else is refused
+where it is written: an array is read with `sigil.io.image`, as is a file that a
+signal is to hold, and a `Picture`, which has no size of its own, is shown by giving the graphics,
 the tree or the page that drew it, or drawn in a `canvas`.
 Where the room an image has is not its source's shape, `object_fit` says what
 becomes of it, by CSS's names: `"fill"` stretches it
@@ -2684,7 +3014,8 @@ no longer stated changes to what the declaration for every side gives it.
   `position="absolute"` in it, the element stands where it stood, out of the
   flow, and the others take its place at once. That is so under the box
   layout; a layout of a sketch's own that has a `position` is told it, and
-  places what leaves as it sees fit. What it holds stays as it was. A
+  places what leaves as it sees fit. What it holds stays as it was described,
+  and follows a `color` or whatever else is inherited from it. A
   `transition`, or a `transition_delay` alone, in it is how the element
   changes as it leaves, in place of the one it states, so the last of a list
   may be the first to go. `placed.leaving` says that one is; `tree.find`,
@@ -2725,8 +3056,9 @@ tree.render([
         background=computed(lambda: "#ff7b72" if level() > 0.8 else "#58a6ff")),
 ])
 level.set(0.9)
-assert tree.bounds("bar")[2] == 360
-assert tree.find("reading").shows == "Level 90%"
+bar, reading = tree.find("bar"), tree.find("reading")
+assert bar and bar.bounds[2] == 360
+assert reading and reading.shows == "Level 90%"
 ```
 
 **Where one may go:**
@@ -2737,7 +3069,8 @@ assert tree.find("reading").shows == "Level 90%"
 - inside a list, a tuple or a dictionary of one: `border=(1, "solid",
   colour)`, `padding=(gap, 0)`, `variables={"accent": colour}`;
 - for `classes`, or among the names in a list of them, where one that is
-  `None` is no class;
+  `None` is no class, or as the condition of a name in a dictionary;
+- for `stylesheet`, or among the rules and stylesheets in a list of them;
 - for what an element shows: `text(label)`, a part of a text or of a `span`,
   what a span states, the picture of an `image`, the function of a `canvas`,
   and the `content` of a kind of the sketch's own, or a part of a list, a tuple
@@ -2772,9 +3105,19 @@ leaves follows nothing from then on, and shows what it showed while its
 **A value it cannot take** is refused when the element is stated, with the
 element, the declaration and the signal named, and so is a computed whose
 function raises. The error comes out of what asked: the paint, `tree.bounds`,
-`tree.update`. The element keeps the value it had, and the next change is
-read as any other. What a kind of the sketch's own cannot show it refuses in
+`tree.update`. The element keeps the value it had, and everything else that
+changed shows. What a kind of the sketch's own cannot show it refuses in
 `check_content`; without that a wrong value is met where the kind paints it.
+
+What was refused is tried again with whatever changes next in the tree, and
+shows once nothing is in its way, so it does not matter what mends it: that
+signal, another beside it, `placed.set` or a new description. While it is
+refused for the same reason nothing more is raised, unless the signal is
+written again or the tree is described again: a kept tree never takes what it
+had for what the signal holds, so `tree.render` raises as a new tree would, or
+the next paint where that part was described as it had been and passed over.
+Several refused at once are raised as one error, which has the others in its
+notes.
 
 **What is not live:**
 
@@ -2782,18 +3125,295 @@ read as any other. What a kind of the sketch's own cannot show it refuses in
   a paint worked out from the box's size, as a `border_shape` may be, and a
   text's `move` is asked how each piece is drawn. None is run again because
   something it read has changed. Wrap what is to be followed:
-  `background=computed(lambda: ...)`. A step of `paint=` is not given for a
-  value: it is run at every painting of the tree, so one that calls a signal
-  itself shows what it holds then.
-- *Children.* A signal is not a child, and `box(items)` for a signal of a
-  list is refused. A list that grows is described again, with each child
-  keyed, and its children may follow signals.
-- *What is said once*: a `key`, a `stylesheet`, a rule's own declarations,
+  `background=computed(lambda: ...)`. Two are not given for a value: a step of
+  `paint=` and the function of a `canvas` are run at every painting of the
+  tree, so one that calls a signal itself shows what it holds then. In a sketch
+  that is a function, a `canvas` and a `move` are run again only once what they
+  read is another.
+- *What is said once*: a `key`, a rule's own declarations, a `Stylesheet`,
   which steps `paint=` lists, the options of a text (`text_wrap`, `move`), the
   fields of a `layout=` object, the stops of a gradient and the parts of a
   `Stroke` or a `Shadow`, and what a `Tree` is made with. A computed that
   answers the whole gradient or shadow is followed:
   `background=computed(lambda: linear_gradient(low(), "#000000"))`.
+
+### A condition, and styles that come and go
+
+**A condition is a class.** A dictionary among the classes has a condition for
+each name, a signal, a computed or a plain value, and the element carries the
+name while that is true. A rule says what it looks like:
+
+```python
+from sigil.elements import Tree, box, rule, text
+from sigil.signals import computed, signal
+
+level, muted = signal(0.4), signal(False)
+
+tree = Tree(480, 180, stylesheet=[
+    rule(".meter", height=40, background="#203040", transition="background 200ms"),
+    rule(".loud", background="#7a4a1e"),
+    rule(".muted", opacity=0.4),
+])
+tree.render(box(text("Drums"), key="drums",
+                classes=["meter", {"loud": computed(lambda: level() > 0.8), "muted": muted}]))
+level.set(0.9)
+tree.lay_out()
+drums = tree.find("drums")
+assert drums and drums.element.classes == {"meter", "loud"}
+```
+
+Only whether the condition holds is asked, so a count that goes from 4 to 5
+states nothing. A function that is not a computed is refused, since it would
+always be true. Where one name of several is carried, a computed answers it:
+`classes=["disc", computed(lambda: "hot" if hits() > 8 else "cold")]`.
+
+A condition of the whole page is a class of its outermost element,
+`classes={"night": is_night}` beside `rule(":root.night", ...)`.
+
+**A stylesheet that follows a signal** is for a whole set of rules, one that
+comes from elsewhere or is chosen among several. `stylesheet=` takes a signal or a
+computed that answers what a stylesheet is given: rules, a stylesheet, a list of
+these, or `None` for none. In a list it stands where it is written, so its rules
+win over equal ones before it and lose to those after it:
+
+```python
+from sigil.elements import Tree, box, rule, text
+from sigil.signals import computed, signal
+
+DAY = [rule(":root", background="#f3e7d3", color="#2b2a33", transition="background 900ms"),
+       rule(".card", padding=20, background="#fffaf0")]
+NIGHT = [rule(":root", background="#0d1424", color="#dfe6f5"), rule(".card", background="#18233b")]
+
+is_night = signal(False)
+tree = Tree(480, 180)
+tree.render(box(box(text("Last ferry"), classes="card"), key="page", height="100%",
+                stylesheet=[DAY, computed(lambda: NIGHT if is_night() else None)]))
+is_night.set(True)
+tree.lay_out()
+page = tree.find("page")
+assert page and page.color == "#dfe6f5"
+```
+
+When it changes, the element it is given to and everything in it are stated again
+once, before the tree next lays out or paints, and nothing of a rule that went
+remains. Each plays the `transition` it states, with the rules now in force. Rules
+equal to those in force are no change. `sketches/day_and_night.py` turns a page so.
+
+What it costs is what it reaches, so given to a card it is cheap, and given to
+the outermost element it states every element, once. How long its changes take
+counts too: an inherited declaration that changes over time, such as `color`,
+states everything in the element in every frame of the change. So the background
+above changes over time, and the colour at once.
+
+A rule that is refused, by the layout or by an element deep inside, leaves the
+stylesheet before it in force and everything as it was, a transition half way
+among it. The error names the element, the signal and the rule. A `Stylesheet` is a
+value and a rule's declarations are plain, so neither holds a signal: a rule takes
+one through `var()`, as above. A tree's own `stylesheet=` stays as it was made.
+
+### A child that is a signal or a computed
+
+A signal or a computed stands among the children of an element too, or is
+the whole of what `tree.render` is given. Its value is whatever a child may
+be: an element, text, a number, `None` for nothing, or a list of these. When
+it changes, the tree brings the children it stands for up to it, and looks
+at nothing beside them:
+
+```python
+from sigil.elements import Tree, box, text
+from sigil.signals import computed, signal
+
+names = signal(["Kick", "Snare"])
+clipping = signal(False)
+
+tree = Tree(480, 180, padding=24, gap=12, background="#101820", color="#e6edf3")
+tree.render(box(
+    text("Channels"),
+    computed(lambda: [text(name, key=name) for name in names()]),
+    computed(lambda: box(text("Too loud"), key="alarm", background="#5a1420",
+                         transition="opacity 300ms", starting_style={"opacity": 0}, ending_style={"opacity": 0})
+             if clipping() else None),
+    text("Master"),
+    key="page",
+))
+page, kick = tree.find("page"), tree.find("Kick")
+names.set(["Hat", "Kick", "Snare"])
+clipping.set(True)
+assert tree.find("alarm") and tree.find("Kick") is kick
+assert page and [child.key for child in page.children] == [None, "Hat", "Kick", "Snare", "alarm", None]
+```
+
+**What happens when it changes.** The write only marks the child, and runs
+no function of the sketch's. Before the tree next lays out or paints, is
+told the time or is asked where something is or for a key, each marked child
+is read once, those nearest the root first, and one in an element that goes
+with that is not read. What it answers is described as `tree.render`
+describes the whole, under what the elements it is in pass down at that moment: an element that is another is stated, what has come is
+mounted and plays its `starting_style`, and what has gone plays its
+`ending_style` first. A value that is the very same object is not looked into, nor is an item of a
+list that is the very one it held in the same place, counted from its start or
+its end, nor a signal or a computed in it that only moved. An empty one keeps its place, so what comes stands between the same
+siblings.
+
+An element and what it holds are brought up together where they need it: a
+signal may turn a variable of the page from a number into a colour, or a rule,
+along with the child that takes it. What is on its way out and cannot take
+that goes at once.
+
+**Which element is which.** Within one live child, elements are matched as in
+any list: by `key`, or in order by kind. One with a `key` that comes back while
+it is leaving is the same element and turns back, and one without is another. No element is ever matched
+with one of another live child, whatever its key, so to move an element between
+two lists have one computed answer both. A live child is itself the same one
+wherever the very same signal or computed is given again; those written inline,
+which are new in every description, are matched in order. So a sketch that
+describes its whole tree in every frame may use live children in it, and what
+they hold stays.
+
+**What was set** on an element with `placed.set` outlasts a change of a live
+child beside it. It lasts, for an element that a live child holds, until that
+one is read again.
+
+**A stylesheet** stated on what comes is in force there and in what it holds,
+and is gone with it.
+
+**Several may be nested.** The list a computed answers may hold further signals
+and computeds, each of which is read alone when it changes. `each` below makes
+one for every row of a list.
+
+**A value it cannot take**, a function that raises, and anything in what comes
+that is refused, however deep, change nothing: the tree goes on showing the
+children it had, each still the same mounted element. It is tried again as a
+refused value of an element is, and a signal that only what was refused
+follows brings that about too. The error comes out of what asked and names the element and
+the signal. A generator is refused, since it would run after the computed has
+finished and what it reads would not be followed: answer a list. A function
+that is not a computed is refused too: `box(lambda: ...)` is
+`box(computed(lambda: ...))`.
+
+### A list and a condition
+
+`each(items, component)` is a row for every item of a list, and
+`when(condition, component)` is there while a condition holds. A *component* is a
+function from data to whatever a child may be. Both answer a computed, so they
+stand wherever a child does. In the body of a sketch that is a function each row
+is a component whose body runs once, as *A sketch that is a function* above
+tells. What is said here is so there too, where it does not say otherwise:
+
+```python
+from sigil.elements import Tree, box, row, rule, text
+from sigil.signals import computed, each, signal, when
+
+AWAY = dict(opacity=0, height=0)
+STYLESHEET = [rule(".track", height=40, transition="300ms ease-out", starting_style=AWAY, ending_style=AWAY)]
+
+tracks = signal(["Drums", "Bass"])
+tree = Tree(480, 180, color="#e6edf3")
+tree.render(box(
+    each(tracks, lambda name: text(name, classes="track")),
+    when(computed(lambda: not tracks()), lambda: text("No tracks")),
+    stylesheet=STYLESHEET,
+))
+drums = tree.find("Drums")
+tracks.set(["Bass", "Keys", "Drums"])
+assert tree.find("Drums") is drums and tree.find("Keys")
+```
+
+**The items.** `items` is a signal or a computed that holds a list, a tuple or a
+range, whose changes are followed, or such a collection itself. A dictionary gives
+its keys, and the signal that holds one is written another,
+`state.set({**state(), "Hat": 0.4})`. A signal that holds a view of one shows
+its dictionary as that is now, so of an alteration that keeps the length nothing is
+known. The component is handed the item as it is. An iterator is refused, since it
+can be read only once, and so is a set, which has no order, and a text, which is
+one item: `[*word]` is a list of its letters.
+
+**An item is what its row is known by,** so two equal ones are refused, and so is
+one that cannot be hashed, as a dictionary cannot.
+
+- An item that is new runs the component once. Another order moves the elements
+  and runs nothing, and neither does an item equal to the one before. The row of an
+  item that is gone goes.
+- A row that comes back while it is leaving turns back, and is the row it was: its
+  component is not run, so a signal that made is as it stands. So is one that was
+  on screen all along while a list without it was refused. Once a row has gone, its
+  item brings another.
+- An element that is alone in its row and states no `key` is known by the item:
+  `tree.find("Drums")` above, and its `placed.key`. Where a component answers
+  several, each has only the key it states.
+- In a sketch that is a class, and in a tree of your own, a change of a signal that
+  the component itself read runs it again. The row is the same one: its
+  element stays mounted and its `transition` plays.
+
+**What a row shows may be replaced while the row stays.** List what names each, and
+have the row look up the rest in a computed:
+
+```python
+from sigil.elements import Tree, box, text
+from sigil.signals import computed, each, signal
+
+flights = signal({"BA 12": "Rome", "LH 7": "Oslo"})
+
+def flight(number):
+    return text(number, " to ", computed(lambda: flights()[number]))
+
+tree = Tree(480, 240)
+tree.render(box(each(flights, flight)))
+oslo = tree.find("LH 7")
+flights.set({"LH 7": "Bergen", "BA 12": "Rome"})
+tree.paint()
+assert oslo and tree.find("LH 7") is oslo and oslo.shows == "LH 7 to Bergen"
+```
+
+A write of the list has all its items gone through once, to compare each with the one
+before; described are only the rows that are others, wherever in the list they are. A
+value that changes often is best a signal of its own, which looks at no list: an
+item may be an object that holds signals, which the component gives to what shows
+them. An object altered in place, without one, is the very item its row was made
+for, and the row goes on showing what it did.
+
+**Values with no name** are listed by position, each read in a computed, so that
+two equal ones are two rows and none leaves as they move:
+
+```python
+from sigil.elements import Tree, box, row
+from sigil.signals import computed, each, signal
+
+levels = signal([0.2, 0.9, 0.9])
+
+def bar(index):
+    return box(width=20, height=computed(lambda: 200 * levels()[index]), background="#58a6ff")
+
+tree = Tree(480, 240)
+tree.render(row(each(range(3), bar), gap=4, align_items="flex-end"))
+levels.set([0.5, 0.5, 0.1])
+second = tree.find(1)
+assert second and second.bounds[3] == 100
+```
+
+Things that move are objects that hold signals, and are the items themselves:
+`each(discs, lambda disc: box(translate_x=disc.x))`.
+
+**A condition** is a signal or a computed, of which only the truth is asked. A
+level that goes from 4 to 5 runs nothing. What the component answers comes and goes
+with its stylesheet, and turns back when it comes back while it is leaving. The
+component runs each time the condition comes to hold; what it is to remember from
+one time to the next is a signal made outside it. In a class that is so while it is
+still leaving too, where in a body the panel that turns back is the one it was.
+
+`when(is_day, day, fallback=night)` shows `night()` while it does not hold. For one
+of many, list the one: `each(computed(lambda: [page()]), show)` runs `show` with the
+page there is, and once more as another comes.
+
+**What is refused**, two equal items or a component that raises or answers
+what is no child, changes nothing of the list, and the error names the list and
+the item. Given to either, a function that is not a computed is refused,
+`each(lambda: ..., card)`, and so is an element where the component goes, which
+is given without calling it.
+
+**In a `draw`,** which describes everything in every frame, write
+`[card(item) for item in items]`. An `each` called there is a new one in each
+frame and makes every row anew, which shows the same and costs more.
 
 ### The house's pieces: `sigil.kit`
 
@@ -3341,7 +3961,9 @@ world.render(scene(star, vase, directional_light(), fit_camera(3)))
   `.gltf`), `.obj`, `.stl` or `.ply` as one, a glTF's where its scene
   places them, and none of their materials or movement. `size=3` centres
   it and makes it three units long. Compressed and sparse data are
-  refused by name
+  refused by name. The path starts from the sketch's own file, and the file
+  is read once for all that ask for it alike, as a picture's is; a `.gltf`,
+  which may name others, is read at every call
 
 A path's y runs down and a scene's up, so a solid stands the way its path
 looks, about the same origin: draw it round (0, 0) and it turns about its
@@ -4777,12 +5399,12 @@ sigil.io.save(image, "plaque.png")
 sigil.render_video("sketches/shadow_play.py", "shadows.mp4", frames=60)   # its first second, as a video
 
 session = sigil.Session(sigil.load("sketches/bounce.py"))
-frame = session.run_to(1.5)                               # a Frame: what the makers made, composed
+frame = session.run_to(1.5)                               # a ComposedFrame: what the makers made
 print(frame.transcript())                                 # the frame as text
 frame.render("cpu")                                       # pixels
 ```
 
-A `Frame` is still a description. `frame.draw(target)` draws it and
+A `sigil.session.ComposedFrame` is still a description. `frame.draw(target)` draws it and
 gives a `Drawn`, the frame as it was drawn: on the graphics device a
 texture there, `drawn.texture`, whose pixels `drawn.image()` reads back
 the first time they are asked for; off it, its pixels and no texture.
@@ -4829,7 +5451,7 @@ process, and it is put back when the last session finishes, unless
 something else has set it since. The collector still runs.
 `sigil.Session(sketch, fewer_collections=False)` leaves it alone. A program
 that makes sessions of its own calls `session.finish()` on each, or lets go
-of it and of its frames, since a `Frame` holds the session it came from.
+of it and of its frames, since a `ComposedFrame` holds the session it came from.
 
 ## Live: `sigil.live`, `sigil.prompt`
 
@@ -4842,17 +5464,82 @@ of the file's helper classes take their new methods too and stay
 instances of the class the file names. Only a restart (the preview's
 button, `restart()` at the prompt) runs `finish`, makes a new instance
 and runs `setup`. A file that fails to load, or a new version that raises
-in `update` or `draw` (a panic in native code among what it raises),
-leaves the last code that worked running, with the error under the frame
-until a version that draws is saved; time carries on across reloads. Only
+in `update` or `draw`, or in a function's body or a drawing (a panic in
+native code among what it raises), leaves the last code that worked running,
+with the error under the frame until a version that draws is saved; time carries on across reloads. The files beside
+the sketch are watched meanwhile, one that itself could not be read too, so mending that file is enough. Only
 an interrupt or an exit stops the loop. Frames are due a period of `fps`
 apart, so a frame that ends late shortens the wait for the next rather
 than putting every later one back.
 
+**In a sketch that is a function a save changes what was edited, and nothing
+else; a restart begins everything over.** What becomes of a save goes by what was
+edited:
+
+- *Code that runs later*, a function under `@use_frame` or `on_cleanup`, a
+  drawing, a function given for a declaration such as `background`, the function
+  of a computed, or something at the top of the file that only those use, is put in the place of the code that runs. The body is not run
+  again: every variable, signal and thing goes on as it is, what is drawn is
+  drawn anew, a computed is worked out again, and what `functools.cache` kept of a
+  function that answers otherwise now is let go of. A function that no longer reads
+  a variable of the body is one of these edits. One that now reads a variable of
+  the body that it did not is not: the run there was kept nothing for it to read,
+  so the body runs again.
+- *What the body ran*, a line of its own or of a component, a function it
+  called, or a name at the top of the file that it read, such as the stylesheet
+  it gave or a table that `@kind` puts functions in, has the body run again, with the clock going on, so that the edit
+  shows. Things are made anew then, and what was assigned to them is not, so they
+  start as the body has them and come in as they did at first. A signal
+  takes up the value it had, and so does a plain variable that a later function
+  holds, by its name, as a default argument or bound with `partial`, and a name at
+  the top of the file. The rows of a list are run for the list as it had become,
+  and each goes on with what it had. The steps of a `time_step` are counted on.
+
+What was one object before a save is one after it, in the list a frame function goes
+through, in a signal, in the rows that show it and wherever else it is held; and a row whose item
+is an object goes on as one whose item is a name does. What a component built up
+belongs to the call of it: another put before that, or one taken out, changes nothing
+for the others. Those that one call in a loop makes are known by their order, and one
+whose call was moved into another function begins anew.
+
+`python -m sigil watch sketches/tracks_function.py` is a list to try both on.
+
+**A variable begins anew where the statement that begins it was edited.** With
+`count = signal(0)` saved as `count = signal(10)` it is 10, and everything else is
+as it was. Statements in the body that fill or change it count too, with the loop
+they stand in: `dots.append(...)`, `dots[0].x = 5`, `dot.x = 5` in a loop over the
+dots, and `scatter(dots, 9)`, a line that is a call of a function which does so, with
+what that function says; a line that only reads it does not. A decorator that puts a
+function in a table counts as such a call, and what the function says with it. So does
+whatever those statements read: with `names = signal(START)` an edited `START` begins
+the names anew. So does an edited `__init__` or field what the class made. A parameter begins with what its call gives
+for it, and with its default where that gives nothing. A variable that holds a thing the
+body made, a maker such as a `Graphics`, or what is open until it is closed, such
+as a file, always has what the new run gave it.
+
+The version before goes on until the new one has drawn a frame, and its cleanups
+run then, once, after the new body has. A new version that raises, in a row or in
+its first frame, with values it was given begins anew without them, which is
+reported. Only one that fails then too, or is not read, or fails in its body,
+is given up: its cleanups run, and the one before it never stopped. Code that was put in
+place and fails in its first frame is put back. Either way what the failed version did to
+the variables, signals, things and lists that the one before it holds is put back
+with it, so that goes on as if nothing had been saved. A function under another name is
+another sketch and begins from its start, and so does one declared at a prompt.
+
+A restart ends the running one, runs the file again from its top as it was last
+taken, and starts the clock at zero.
+
+Such a sketch has its functions under `@use_frame` called in every frame, and a
+frame in which nothing it shows is another is not drawn: `Live.step` answers
+`None`, and the last picture stands. `Live.touch()` has the next one drawn
+whatever it shows. A sketch that is a class may draw anything, so each of its
+frames is drawn.
+
 `python -m sigil repl [SKETCH]` does the same with a prompt in the
 terminal. Statements run between frames, inside the sketch's own
 namespace, so changing a name the sketch reads, or the running instance,
-shows in the next frame, and declaring a new sketch class runs it in its
+shows in the next frame, and declaring a new sketch runs it in its
 place. The prompt also knows `self` (the running instance, as its own
 methods name it), `session`,
 `seek(t)`, `pause()`, `play()`, `restart()` and `save(path)`, which
@@ -4956,6 +5643,16 @@ format may also be named as a web page's canvas names it, `"image/png"`,
 WebP at 1 keeps every pixel, the colour under a transparent one too, and
 JPEG holds no alpha, so what shows through is black.
 
+**A relative path starts from the sketch's own file.** `sigil.io.image("photo/harbour.jpeg")`
+is looked for in the folder the sketch's file is in, wherever the sketch was
+started from, and where there is none, from the working folder. The same holds
+for `sigil.elements.image`, `sigil.solids.read`, `sigil.video.Video` and
+`sigil.page.Page.from_html`, at the top of the file and in all that the sketch
+runs. Python's own `open` knows nothing of it. A file is read in the call that
+asks for it, once however many do, a save of the sketch in between included, and
+again by a call made after it has changed on disk. The pictures and the meshes
+asked for last are kept so, up to 256 MB of pixels and half a million points.
+
 A drawing is turned into an image by
 `sigil.render_cpu(graphics.finish(), width, height, pixel_ratio)`, whose
 `pattern()` then repeats it as a paint.
@@ -4995,6 +5692,15 @@ with what is published on the machine now.
 
 ## Known limits
 
+- A sketch that is a function is painted in every frame, though nothing in it
+  changed, while it shows something that does not say whether it goes on: a
+  step of `paint=`, a kind of a sketch's own that is `volatile`, a world, a page
+  with a canvas in it, or a `Graphics` the sketch draws on by itself. What such
+  a picture shows is right, and it is work for nothing where all stands still.
+  Each was meant to be asked as a shader and a video are. A test should assert
+  that `Live.step` answers `None` for the second frame of a body that returns
+  `box(image(world))` of a still scene. Until then draw in a `canvas`, which
+  knows what it read.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has
@@ -5023,6 +5729,13 @@ with what is published on the machine now.
   line under `box(text("a", color="red"), color=gradient,
   text_decoration="underline")` is drawn with the gradient. Until then give the
   line a `text_decoration_color`.
+- `placed.set` states an element under what the elements around it last passed
+  down, though a signal one of them follows was written since. With
+  `variables={"size": size}` on a page where `size` held `"red"`, `size.set(20)`
+  and then `card.set(height=var("size"))` in one frame is refused, since "red"
+  is no height. It was meant to be taken, as both writes are right together. A
+  test should assert that after the two `tree.bounds("card")[3]` is 20. Until
+  then ask `tree.lay_out()` between the two.
 - The fills of `sigil.fills` are drawn for no element, so they have no
   `color` to take and refuse `"currentcolor"`.
 - What Python counts equal is one value to a tree, so `True` given where
@@ -5081,10 +5794,6 @@ with what is published on the machine now.
   should assert that `rule("text", max_lines=3)` is taken by such a kind and
   refused where it matches a text of `text(...)`. Until then give the kind
   another name, or name one of its classes in the selector.
-- `text(...)` takes `paint=` steps as `box` does, but its signature does not
-  name them, so an editor neither completes nor checks them there. It was
-  meant to say what the other makers say. A test should assert that
-  `typing.get_type_hints` gives `text` the `paint` it gives `box`.
 - A layer that is shrunk, or turned or moved by part of a pixel without being
   enlarged, has softer edges on the device than in a still drawn without one,
   which shows most in small letters. The two were meant to draw the same. A
@@ -5198,7 +5907,41 @@ with what is published on the machine now.
 - Saving changes the classes of the sketch's own file in place. A module
   beside it is read afresh instead, so an instance of one of its classes
   keeps its old code until a restart; and a file that now declares a
-  sketch class under another name starts that class from `setup`.
+  sketch class under another name starts that class from `setup`. An
+  enumeration in the file that names the same members with the same values
+  stays the one it was, its methods too; of one that names others, a member
+  held from before the save is none.
+- In a sketch that is a function the classes of a module beside it are changed
+  in place too, but any edit of such a module has the body run again, though
+  only code that runs later was edited. A class written inside a function or
+  inside another class is another at each run of the body, so a variable that
+  holds one of its objects begins anew.
+- What a body ran is told from its text. A function that it handed to
+  `computed`, `canvas` or `use_frame` and also called itself is taken for one
+  that runs later, and one it asked for by a text, `getattr(self, name)`, is not
+  seen. What the body made of either then stands until a restart. So does what the
+  body put in a variable by a function that a name only stands for, as with
+  `fill = partial(scatter, dots)` and then `fill(9)`: an edit of that line has the
+  body run again, and the dots go on as they were. It was meant to begin them anew,
+  and a test should assert that there are 9. Until then call `scatter(dots, 9)`.
+  A class that its base puts in a table, by `__init_subclass__` or a metaclass, is
+  not seen to be in it either, so an edit of one that only the table names is put in
+  place and what the body made of it stands; it was meant to have the body run again,
+  as one that a decorator registers has.
+- What a version that failed did to an object of another package that is none of
+  Python's own containers, an array or a `random.Random`, stays, as does what it drew
+  on a `Graphics` or took from a generator. It was meant to be as it was before the
+  save, and a test should assert that a generator the failed version took one item
+  from gives that item next.
+- An edited function that only later code calls has the body run again where a
+  decorator over it made something else of it than `functools.cache` does or a
+  function that calls it and holds nothing more, such as one that keeps what it
+  answered in a dictionary, or an object of another package: that may have been made
+  of what the function did before.
+- Where the body runs again, an object that is none of the sketch's own classes
+  and whose method was itself given to be called later, `canvas(chart.draw)`, begins
+  anew, since that method is of the new one; one that a function reads by the name
+  of its variable, has as a default argument or is bound to with `partial` goes on.
 - The live preview sends each frame to a browser or a window through
   the CPU: it shows a sketch as it is edited, not at the pace of a
   window that shares the sketch's device.

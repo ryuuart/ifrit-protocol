@@ -12,7 +12,7 @@ import pytest
 
 from sigil import Gradient, Graphics, Path, _native, io
 from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOUT, Layout, Place, Placed, Rule, Shadow,
-                            Stylesheet, Stroke, box, canvas, conic_gradient, each, grid, image, linear_gradient, paint,
+                            Stylesheet, Stroke, box, canvas, conic_gradient, grid, image, linear_gradient, paint,
                             radial_gradient, row, rule, span, text, var)
 from sigil.elements.fill import LinearGradient
 from sigil.filters import drop_shadow, glow
@@ -106,7 +106,7 @@ def test_elements_are_values_and_children_are_flattened():
     def channel(name):
         return row(text(name), key=name, gap=4)
 
-    described = box("heading", [channel("a"), None], each(["b"], channel), padding=8)
+    described = box("heading", [channel("a"), None], [channel(name) for name in ["b"]], padding=8)
     assert [child.kind.name for child in described.children] == ["text", "row", "row"]
     assert described.children[0].content == "heading"
     assert described == box("heading", channel("a"), channel("b"), padding=8)
@@ -789,14 +789,14 @@ def test_an_image_element_takes_its_source_size_and_shows_a_maker():
     shown = tree.picture().transcript()
     assert shown.count("#336699") == 2
 
-    with pytest.raises(TypeError, match="shows an Image, a maker or a composition"):
+    with pytest.raises(TypeError, match="shows a picture file, an Image, a maker or a composition"):
         image(object(), width=10, height=10)
 
 
 def test_an_element_shows_a_composition_made_at_the_size_of_its_room(needs_device):
     from sigil.compositor import shader
     from sigil.painter import Painter
-    from sigil.session import Frame
+    from sigil.session import ComposedFrame
 
     # Red on the left half of whatever it fills, blue on the right, and as
     # green as it was made wide.
@@ -814,7 +814,7 @@ def test_an_element_shows_a_composition_made_at_the_size_of_its_room(needs_devic
     tree.render(row(image(halves, key="element", width=40, height=20, padding=5, border_radius=4),
                     box(key="painted", width=60, height=40, paint=over)))
     painter = Painter()
-    frame = Frame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
+    frame = ComposedFrame(100, 40, 0.0, 0, painter.surfaces, painter.composition(tree))
     # One composition, shown at two sizes: the element's content and the painted box.
     assert {(made.width, made.height) for made in frame.composed().values()} == {(30.0, 10.0), (60.0, 40.0)}
     drawn = frame.render("auto")
@@ -1774,7 +1774,7 @@ def test_set_and_a_rule_refuse_what_an_element_is_given_beside_its_declarations_
                                             f"declaration a rule states: .*{sentence}"):
             rule(".x", **{name: 1})
     # Every option text(...) takes beside its declarations and what any element is given.
-    for name in text.__kwdefaults__.keys() - {"key", "classes"}:
+    for name in text.__kwdefaults__.keys() - {"key", "classes", "paint"}:
         with pytest.raises(TypeError, match=rf"^'{name}' is given to text\(\.\.\.\) where it is described, not set"):
             tree.find("text").set(**{name: 1})
         with pytest.raises(TypeError, match=rf"^in the rule 'text.x': '{name}' is given to text\(\.\.\.\) itself, "

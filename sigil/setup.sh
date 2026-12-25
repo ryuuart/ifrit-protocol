@@ -72,7 +72,7 @@ echo "python $python_version, rustc ${RUSTUP_TOOLCHAIN:-$rust_have}"
 step "Making .venv"
 [ -x .venv/bin/python ] || "$python" -m venv .venv
 .venv/bin/python -m pip install --quiet --upgrade pip
-.venv/bin/python -m pip install --quiet 'maturin>=1.9,<2' pytest numpy pillow
+.venv/bin/python -m pip install --quiet 'maturin>=1.9,<2' pytest pyright numpy pillow
 
 step "Building the extension into .venv"
 VIRTUAL_ENV="$PWD/.venv" .venv/bin/maturin develop
