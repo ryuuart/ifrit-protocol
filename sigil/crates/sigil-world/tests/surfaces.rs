@@ -548,6 +548,43 @@ fn what_stands_before_glass_is_not_seen_in_it() {
 }
 
 #[test]
+fn the_edge_of_what_stands_before_glass_is_the_edge_it_is_without_the_glass_and_leaves_no_hole_in_the_frame() {
+    let Some(opened) = Opened::new() else { return };
+    let mut world = opened.world(SIZE, SIZE).unwrap();
+    // A red sheet whose edges lean, before a white ground: it hides the middle
+    // of the frame, and what is seen beside it is white however it is bent.
+    let turn = 0.35_f32;
+    let red = Object {
+        translation: [0.0, 0.0, 1.0],
+        rotation: [0.0, 0.0, turn.sin(), turn.cos()],
+        ..object("sheet", Mesh::Rectangle { width: 0.7, height: 0.9 }, unlit(Color::rgb(1.0, 0.0, 0.0)))
+    };
+    for (roughness, thickness, samples) in [
+        (0.0, 0.0, Samples::One),
+        (0.0, 0.0, Samples::Four),
+        (0.0, 0.0, Samples::Sixteen),
+        (0.0, 3.0, Samples::Four),
+        (0.0, 3.0, Samples::Sixteen),
+        (0.4, 0.0, Samples::Four),
+        (0.4, 3.0, Samples::Sixteen),
+    ] {
+        world.sample(samples);
+        let mut scene = Scene { background: Color::WHITE, ..under(sun(0.0), vec![red.clone()]) };
+        let bare = world.render(&scene).unwrap();
+        assert!(pixel(&bare, 32, 32) == [255, 0, 0, 255] && pixel(&bare, 2, 32) == [255; 4]);
+        let transmission = Some(Transmission { thickness, ..Transmission::default() });
+        scene.objects.push(pane(Material { transmission, ior: 1.5, specular: 0.0, roughness, ..clear() }));
+        let through = world.render(&scene).unwrap();
+        let shown = format!("at {roughness} {thickness} {samples:?}");
+        let covered = through.as_chunks::<4>().0.iter().map(|[.., alpha]| *alpha).min();
+        assert_eq!(covered, Some(255), "{shown}");
+        // A blur takes up a little of the sheet at its edge.
+        let apart = most_apart(&bare, &through);
+        assert!(apart <= if roughness > 0.0 { 64 } else { 2 }, "{apart} apart {shown}");
+    }
+}
+
+#[test]
 fn rough_glass_blurs_what_is_behind_it_alike_in_any_unit() {
     let Some(opened) = Opened::new() else { return };
     let mut world = opened.world(SIZE, SIZE).unwrap();

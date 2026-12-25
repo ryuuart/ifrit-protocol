@@ -23,6 +23,9 @@ import bevy_pbr::{
 @if(DEPTH_PREPASS)
 import bevy_pbr::prepass::utils::prepass_depth;
 
+@if(DEPTH_PREPASS)
+import bevy_render::maths::PI;
+
 @if(ENCODED)
 import bevy_render::color_operations::{linear_rgb_to_srgb, srgb_to_linear_rgb};
 
@@ -81,6 +84,26 @@ fn hidden(place: vec2<f32>, depth: f32) -> bool {
     return nearest > depth;
 }
 
+/// Where in the frame the surface itself is, or as near to it as nothing stands
+/// before the surface. A pixel that what stands there covers in part is of both,
+/// and seen through the surface it would be drawn a second time.
+@if(DEPTH_PREPASS)
+fn uncovered(surface: PbrInput) -> vec2<f32> {
+    let place = straight(surface);
+    let depth = surface.frag_coord.z;
+    if hidden(place, depth) {
+        // An edge goes through the pixel, so one of eight ways leads off it.
+        for (var which = 0u; which < 8u; which++) {
+            let turn = f32(which) * PI / 4.0;
+            let near = place + 2.0 * round(vec2(cos(turn), sin(turn))) / size();
+            if all(near == saturate(near)) && !hidden(near, depth) {
+                return near;
+            }
+        }
+    }
+    return place;
+}
+
 /// How much of the light behind the surface comes through it.
 fn share(surface: PbrInput) -> vec3<f32> {
     let material = surface.material;
@@ -99,17 +122,24 @@ fn share(surface: PbrInput) -> vec3<f32> {
 ///
 /// What stands before the surface is in the frame too. Light bent to a place
 /// where something does comes from what that hides, which the frame does not
-/// have, and what is straight behind the surface, which nothing hides, is seen
-/// there instead.
+/// have, and what is straight behind the surface, or beside what hides that at
+/// its edge, is seen there instead.
 fn seen(surface: PbrInput, under: f32) -> Through {
     let roughness = ior_corrected_roughness(surface.material.perceptual_roughness, surface.material.ior);
     let at = surface.frag_coord.xyz;
     var place = entered(surface);
     var behind: vec4<f32>;
     if roughness == 0.0 {
-        @if(DEPTH_PREPASS)
-        place = select(place, straight(surface), hidden(place, at.z));
+@if(DEPTH_PREPASS) {
+        if hidden(place, at.z) {
+            place = uncovered(surface);
+        }
+}
         behind = fetch_transmissive_background_non_rough(place, at);
+        // The renderer takes the coverage from what it finds hidden by its own
+        // look, and the frame is covered whole wherever it says how deep it is.
+        @if(DEPTH_PREPASS)
+        behind.a = 1.0;
         // Each point of the frame holds encoded colour multiplied by its
         // coverage, and is read decoded; what is wanted is light multiplied
         // by it. What rough glass sees is of many points, nearly all of them
@@ -122,17 +152,21 @@ fn seen(surface: PbrInput, under: f32) -> Through {
     } else {
         // The renderer finds nothing nearer past an edge of the frame, where it
         // reads the last points of it all the same.
-        @if(DEPTH_PREPASS)
-        place = select(place, straight(surface), any(place != saturate(place)) && hidden(place, at.z));
+@if(DEPTH_PREPASS) {
+        if any(place != saturate(place)) && hidden(place, at.z) {
+            place = uncovered(surface);
+        }
+}
         behind = fetch_transmissive_background(place, at, DEPTH, roughness);
         // The renderer passes over the points where something stands before the
         // surface, and they are missing from the coverage of what it gives: the
         // frame itself is covered whole wherever it says how deep it is.
 @if(DEPTH_PREPASS) {
         if behind.a < 1.0 {
-            var past = fetch_transmissive_background(straight(surface), at, DEPTH, roughness);
+            let beside = uncovered(surface);
+            var past = fetch_transmissive_background(beside, at, DEPTH, roughness);
             if past.a == 0.0 {
-                past = fetch_transmissive_background_non_rough(straight(surface), at);
+                past = vec4(fetch_transmissive_background_non_rough(beside, at).rgb, 1.0);
             }
             behind += (1.0 - behind.a) * vec4(past.rgb / max(past.a, 1.0e-4), 1.0);
         }

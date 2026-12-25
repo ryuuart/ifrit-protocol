@@ -424,7 +424,8 @@ renders, so of several worlds on a device the one at fault is refused.
   how deep the frame is, by a `DepthPrepass`, which draws each opaque body twice.
   The camera has one only while glass is seen before a background that covers,
   and Bevy's answer there, that nothing is, becomes what is straight behind the
-  glass. The copy is a texture in the format that is decoded as it is read
+  glass, or two pixels beside that where the edge of what stands there goes
+  through the pixel. The copy is a texture in the format that is decoded as it is read
   (`world/through.rs`), where Bevy would make one of plain numbers, as the
   frame is, and have rough glass blur the encoded numbers.
 - Bodies that show what is behind them, by a transmission `factor` or by
@@ -652,7 +653,8 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 - Only what is in the frame is seen through glass: what is outside it, or
   hidden behind something else, cannot be bent into view. Where a bent view
   comes to what stands before the glass, what is straight behind the glass is
-  shown. A test should assert that a ball just outside the frame is seen in a
+  shown, unbent, so that a thick ball is a clear bubble on one side of a post
+  before it and a lens on the other. A test should assert that a ball just outside the frame is seen in a
   thick body of glass that bends the view toward it.
 - Rough glass shows a trace of the edge of what stands before it: Bevy looks at
   how deep the frame is in one sample of one point where it reads a mean of four,
