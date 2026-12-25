@@ -634,7 +634,10 @@ and drops their machinery:
   preview and the file show pixels, so a frame they show is read back
   from the device; the window is sent pixels too wherever it cannot read
   the publication.
-- Pointer and key input reach a sketch through `self.context`; nothing
-  hit-tests a page or a surface in a world.
+- Pointer and key input reach a sketch as the state of a frame, `frame.pointer` or
+  `self.context.pointer`, and call no function of what they are over. A sketch asks
+  what is at a point of its elements and, where it is a function, of its scenes;
+  nothing answers that of a page the browser engine lays out, or of a scene a class
+  renders in a world.
 - Audio and capture devices are not adapted yet, and a video written of a
   sketch has no sound.

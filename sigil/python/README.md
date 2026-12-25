@@ -6571,8 +6571,12 @@ with what is published on the machine now.
 - In a page, CSS `backdrop-filter`, masks and filters other than blur and
   drop shadow are not drawn; see `crates/sigil-page`. An element of
   `sigil.elements` takes all three.
-- Input is the pointer and keys as a host reports them. Nothing
-  hit-tests an element of a page or a surface in a world.
+- Input is the pointer and keys as a host reports them, and no function is called
+  for a thing the pointer is over: one under `@use_frame` asks what is there, by
+  `page.elements_from_point(x, y)` of the elements and `scene.raycast(x, y)` of the
+  bodies of a scene. Nothing answers it of a `sigil.page.Page` or of a scene that a
+  `World` renders, and what is met on a body is a point of space, not one of the
+  drawing the body wears.
 - A press that is let go before the next frame is seen by no function under
   `@use_frame`: `frame.pointer.pressed` is how the pointer is as the frame begins.
   It was meant to be seen in one frame, as `pointer.just_pressed` has it in a
