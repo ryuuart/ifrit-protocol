@@ -419,6 +419,28 @@ def test_a_fallback_leaves_and_comes_as_what_a_condition_shows_does_and_the_part
         assert len(page.leaving()) == 1 and page.find(key="part")
 
 
+@pytest.mark.parametrize("part", COVERED[:-2])
+def test_a_part_that_fails_while_it_is_on_its_way_out_keeps_nothing_from_going_on_and_comes_back_as_its_fallback(part):
+    level, is_open, log = signal(0), signal(True), []
+
+    def failing():
+        on_cleanup(lambda: log.append("ends"))
+        return part(level)
+
+    def panel():
+        return box(error_boundary(failing, lambda: text("fallback")), transition="opacity 1s linear", ending_style={"opacity": 0})
+
+    with mount(lambda: box(when(is_open, panel), text(use_time())), **SMALL) as page:
+        is_open.set(False)
+        page.advance(2)
+        level.set(1)
+        page.advance(3)
+        assert len(page.leaving()) == 1 and page.find("0.5")
+        is_open.set(True)
+        page.advance()
+        assert page.leaving() == [] and page.find("fallback") and log == ["ends"]
+
+
 # -- with rows, scenes and what follows -------------------------------------------------------
 
 
@@ -604,29 +626,39 @@ def test_a_save_that_mends_a_part_has_it_tried_again_and_what_else_there_is_goes
     assert [each.element.kind.name for each in page.children] == ["canvas"]
 
 
-def test_pages_whose_parts_fail_and_are_tried_again_at_random_are_as_ones_made_afresh():
-    dice = random.Random(5)
-    kinds = [in_content, in_declaration, in_drawing, in_step, in_frame, in_effect, in_list]
+def test_pages_whose_parts_come_go_fail_and_are_tried_again_at_random_are_as_ones_made_afresh():
+    kinds = COVERED[:-2]
+    numbers = range(len(kinds))
 
-    def page_of(levels, again):
+    def page_of(listed, levels, again):
         def meter(number):
             def broken(error, try_again):
                 again[number] = try_again
                 on_cleanup(lambda: again.get(number) is try_again and again.pop(number))
                 return text(f"no {number}", font_size=8)
-            return error_boundary(lambda: box(kinds[number](levels[number]), height=12), broken)
-        return lambda: column(each(range(len(kinds)), meter), background="#000000", color="white")
 
-    for _ in range(4):
-        levels, again = [signal(0) for _ in kinds], {}
-        with mount(page_of(levels, again), **SMALL) as page:
-            for _ in range(12):
-                for number in dice.sample(range(len(kinds)), 3):
+            return box(error_boundary(lambda: box(kinds[number](levels[number]), height=9), broken),
+                       transition="opacity 0.3s linear", ending_style={"opacity": 0})
+
+        return lambda: column(each(listed, meter), background="#000000", color="white")
+
+    for seed in range(8):
+        dice = random.Random(seed)
+        listed, levels, again = signal([0, 1, 2]), [signal(0) for _ in kinds], {}
+        with mount(page_of(listed, levels, again), **SMALL) as page:
+            for _ in range(10):
+                if dice.random() < 0.6:
+                    listed.set(dice.sample(numbers, dice.randrange(6)))
+                for number in dice.sample(numbers, 4):
                     levels[number].set(dice.randrange(2))
                 for number, try_again in dice.sample(sorted(again.items()), min(2, len(again))):
                     try_again()
                 page.advance()
-                afresh = [signal(1 if number in again else 0) for number in range(len(kinds))]
-                with mount(page_of(afresh, {}), **SMALL) as fresh:
-                    fresh.advance()
-                    assert page.image() == fresh.image()
+                if dice.random() < 0.4:
+                    # Once whatever was on its way has gone or come.
+                    page.advance(5)
+                    failed = {number for number in listed() if page.find_all(f"no {number}")}
+                    afresh = [signal(1 if number in failed else 0) for number in numbers]
+                    with mount(page_of(signal(listed()), afresh, {}), **SMALL) as fresh:
+                        fresh.advance()
+                        assert page.image() == fresh.image(), (seed, listed(), failed)

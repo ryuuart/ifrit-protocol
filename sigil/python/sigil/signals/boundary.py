@@ -84,6 +84,10 @@ class Boundary(Rows):
         """The row of the part, while that goes on."""
         return [row for row in self._listed if row.key is _PART]
 
+    def rests(self) -> bool:
+        # On its way out too a part that failed gives way, since it is drawn until it has gone.
+        return super().rests() and not (self._part and self._state.peek() is not None)
+
     def guards(self, key: Hashable) -> bool:
         return key is _PART
 

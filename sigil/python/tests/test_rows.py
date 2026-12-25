@@ -1366,6 +1366,26 @@ def test_a_row_that_is_left_out_rests_with_all_it_gave_until_it_is_shown():
         assert told[-1] == ("ended", "b")
 
 
+def test_a_row_in_one_that_turns_back_is_left_out_by_itself_where_it_cannot_be_shown_any_more():
+    is_open, cities = signal(True), signal({"a": "Rome", "b": "Oslo"})
+
+    def panel():
+        return column(each(["a", "b"], lambda name: text(computed(lambda: cities()[name]))), key="panel",
+                      transition="opacity 1s linear", ending_style={"opacity": 0})
+
+    with mount(lambda: box(when(is_open, panel)), **SMALL) as page:
+        is_open.set(False)
+        page.advance(2)
+        cities.set({"b": "Oslo"})
+        is_open.set(True)
+        with pytest.raises(RuntimeError, match="KeyError: 'a'"):
+            page.advance()
+        assert page.leaving() == [] and len(page.children(page.find(key="panel"))) == 1 and page.find("Oslo")
+        cities.set({"a": "Bergen", "b": "Oslo"})
+        page.advance()
+        assert page.children(page.find(key="panel")) == [page.find("Bergen"), page.find("Oslo")]
+
+
 def test_a_sketch_does_not_start_with_a_row_that_cannot_be_shown():
     with pytest.raises(RuntimeError, match="KeyError: 'b'") as raised:
         with listed(signal(["a", "b"]), lambda name: text(computed(lambda: {"a": "Rome"}[name]))):

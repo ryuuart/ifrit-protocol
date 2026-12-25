@@ -310,6 +310,10 @@ class Owner:
         # The outermost is asked first, since what an inner list reads may be gone with the row that is round it.
         return self.outer is not None and (self.outer.rests() or self.row.out or self.row.is_leaving())
 
+    def ended_on_its_way_out(self) -> bool:
+        """Whether it has ended by itself, as a part that failed does, while a row that it is in is on its way out."""
+        return self.has_ended and self.outer is not None and self.outer.rests()
+
     def has_left(self) -> bool:
         """Whether the row it is of, or one round it, is shown nowhere any more and ends with this frame."""
         return self.outer is not None and (self.outer.has_left() or self.row.has_left())

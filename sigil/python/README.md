@@ -980,7 +980,9 @@ def meters() -> Element:
   so the picture of that frame has the fallback and never half a part. Its cleanups are called and its
   things are gone at once, with no `ending_style`, and what it raises as it ends is
   told with the error. What failed as it was drawn has the page laid out and drawn
-  again for that very picture. A drawing in which nothing is another is not run again.
+  again for that very picture. A drawing in which nothing is another is not run again. A part
+  in a row that is on its way out ends as well, and the row goes on leaving without it; if that is
+  back, the fallback is there.
 - **Trying again runs the component once more,** from its beginning, in the frame in which
   it is asked for, so a click that asks has the part back in the very picture that follows it. Signals made in it
   begin anew; what is to last is made outside. Where it fails again its fallback is

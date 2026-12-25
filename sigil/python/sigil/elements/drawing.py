@@ -491,6 +491,9 @@ class Drawing:
             component = self._tree._component_of(placed)
             if component is not None:
                 component.break_off(named)
+                if component.ended_on_its_way_out():
+                    # Nothing takes its place there any more.
+                    return _native.Picture(), False
             raise named
 
     def _draw(self, placed, part: int, state, given) -> tuple[_native.Picture, bool]:

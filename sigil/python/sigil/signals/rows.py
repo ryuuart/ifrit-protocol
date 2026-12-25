@@ -256,6 +256,10 @@ class Rows:
         """The owner of each row there is, those on their way out among them."""
         return [row.owner for row in (*self._listed, *self._left)]
 
+    def rests(self) -> bool:
+        """Whether it is brought up only once the component whose body made it is back."""
+        return self.owner.rests()
+
     def guards(self, key: Hashable) -> bool:
         """Whether what is raised in the row of a key is handed to this, by :meth:`take`."""
         return False
@@ -455,7 +459,7 @@ def bring_up(work: owners.Work, made: Callable[[], object] | None = None) -> Non
             break
         for rows in _outermost_first(work.told):
             # One before it may have ended it, have it rest or have it back.
-            if rows in work.told and not rows.owner.rests():
+            if rows in work.told and not rows.rests():
                 rows.bring_up()
         if made is not None:
             try:
@@ -515,7 +519,7 @@ def _told(work: owners.Work) -> list[Rows]:
             rows.ask_again()
     if not work.told:
         return []
-    return _outermost_first(rows for rows in work.told if not rows.owner.rests())
+    return _outermost_first(rows for rows in work.told if not rows.rests())
 
 
 def _outermost_first(some: Iterable[Rows]) -> list[Rows]:

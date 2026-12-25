@@ -90,7 +90,7 @@ class Change:
     """What is still to be done of one change, and with ``returning`` what puts back the elements it touched."""
 
     __slots__ = ("mounted", "gone", "levels", "openings", "watching", "followed", "heard", "named", "awaited", "unfit",
-                 "standing", "without", "left_out", "_noted")
+                 "standing", "without", "left_out", "turning", "_noted")
 
     def __init__(self, returning: bool, without: Mapping[Computed, LeftOut] = MappingProxyType({})):
         #: The elements mounted, each after the one it is in.
@@ -117,6 +117,8 @@ class Change:
         #: The rows that are shown without anything in them, and those that are to be, since something in them was refused.
         self.without = without
         self.left_out: dict[Computed, LeftOut] = {}
+        #: Whether what is being opened is in a row that turns back.
+        self.turning = False
         self._noted: dict[Placed, tuple] | None = {} if returning else None
 
     @property

@@ -486,9 +486,9 @@ class Tree:
         was on its way out turns back with all it held then, and with
         ``returning`` so does any live child that was, which is in such a row.
 
-        A row that holds nothing yet, or no more, and that something in is
-        refused for, is noted as left out, for the change to be taken up again
-        without it. The rows after it are gone into all the same, so that all
+        A row that holds nothing yet, or no more, or that comes back with one
+        it is in, and that something in is refused for, is noted as left out,
+        for the change to be taken up again without it. The rows after it are gone into all the same, so that all
         such are known by then.
         """
         change = self._change
@@ -497,7 +497,9 @@ class Tree:
             stretch = Stretch(owner)
         returning = stretch._leaving and (returning or slots.is_row(source))
         watcher, value, heard = stretch.watcher, stretch.value, self._heard.pop(stretch, None)
-        may_be_left_out = not trimming and slots.is_kept_row(source) and (returning or value is stretch)
+        around = change.turning
+        change.turning = around or returning
+        may_be_left_out = not trimming and slots.is_kept_row(source) and (change.turning or value is stretch)
         begun = len(change.awaited)
         if heard is not None:
             change.heard.append((stretch, heard))
@@ -547,6 +549,8 @@ class Tree:
             if named is problem:
                 raise
             raise named from problem
+        finally:
+            change.turning = around
         if result != held:
             change.levels.append((stretch, held, result))
         change.openings.append(Opening(stretch, source, watcher, value, items))
