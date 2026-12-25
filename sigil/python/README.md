@@ -225,7 +225,10 @@ every whole step the clock has passed since the body ran, with that for
 `frame.delta` and the step's own time for `frame.time`. A frame goes so:
 
 1. The steps that are due, of whatever lengths, in the order of their times;
-   two at one time in the order they were written. None is due at the start.
+   two at one time in the order they were written. None is due at the start. One
+   is due up to 1/240 of a second before its time, and by no more than a quarter
+   of the shortest length in use, so that at a step of a display's own pace each
+   frame has one, though its frames come a little unevenly.
 2. The other functions under `@use_frame`, in the order they were written.
 3. Lists and conditions: rows are made and let go, and the functions under
    `@use_frame` of the new ones are called, again until no more appear.

@@ -15,7 +15,7 @@ however many pictures there were on the way.
 from __future__ import annotations
 
 import inspect
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any, NamedTuple, TypeVar, overload
 
@@ -64,6 +64,16 @@ class Frame:
 
 Function = TypeVar("Function", bound=Callable[[Frame], object])
 
+# How long before its time a step may be taken at most, in seconds: a quarter of a frame of a display that shows 60 a
+# second. A display tells its frames a little early and a little late, and a step of a frame's length is still to be
+# taken once in each.
+_EARLY = 1 / 240
+
+
+def _early(time_step: float) -> float:
+    """How long before its time a step of a length may be taken, in seconds."""
+    return min(TOLERANCE * time_step, _EARLY)
+
 
 class _Called:
     """A function that a body gave to be called in every frame, or in every step of its own, as it was given."""
@@ -81,24 +91,23 @@ class _Called:
         with owners.At(owners.FRAME, self.owner):
             self.function(frame)
 
-    def due(self, time: float) -> Iterator[tuple[float, int]]:
-        """The time of each whole step passed by ``time`` that was not taken yet, and its number.
+    def due(self, time: float, until: float) -> range:
+        """The number of each whole step up to ``until`` that was not taken yet, in a frame at ``time``.
 
-        A time before the last step sets the count back there, and has none.
+        A frame at a time before the last step sets the count back there, and
+        has none.
         """
-        step = self.time_step
-        assert step is not None
-        passed = self._passed(time)
-        if passed > MOST:
-            raise ValueError(f"time_step={step} of {self.function.__name__}() comes to more than {MOST} steps in one "
-                             "frame: it is in seconds, as in time_step=1 / 240")
-        for taken in range(self._taken + 1, self._taken + 1 + int(passed + TOLERANCE)):
-            yield self._origin + taken * step, taken
+        last = self._come_to(time, until)
+        return range(self._taken + 1, last + 1)
 
-    def rest(self, time: float) -> None:
+    def at(self, taken: int) -> float:
+        """The time of a step by its number."""
+        assert self.time_step is not None
+        return self._origin + taken * self.time_step
+
+    def rest(self, time: float, until: float) -> None:
         """Lets the steps go by that are due, which none is then called for."""
-        if self.time_step is not None:
-            self._taken += int(self._passed(time) + TOLERANCE)
+        self._taken = self._come_to(time, until)
 
     def go_on(self, before: _Called) -> None:
         """Goes on from where ``before`` has come to, whose place it takes: with its steps, and with a frame that is not its first."""
@@ -107,14 +116,23 @@ class _Called:
         if before._last is not None:
             self._last = -1
 
-    def _passed(self, time: float) -> float:
-        """How many steps have passed since the last that was taken."""
+    def _come_to(self, time: float, until: float) -> int:
+        """The number of the last step up to ``until``."""
         assert self.time_step is not None
-        passed = (time - self._origin) / self.time_step - self._taken
-        if passed < -TOLERANCE:
+        if time < self.at(self._taken) - _early(self.time_step) - 1e-9:
             self._origin, self._taken = time, 0
-            return 0.0
-        return passed
+        last = int((until - self._origin) / self.time_step)
+        if last - self._taken > MOST:
+            raise ValueError(f"time_step={self.time_step} of {self.function.__name__}() comes to more than {MOST} steps "
+                             "in one frame: it is in seconds, as in time_step=1 / 240")
+        # The division may round to either side of a step that is at the very end.
+        last += 1 if _placed(self.at(last + 1)) <= until else -1 if _placed(self.at(last)) > until else 0
+        return max(last, self._taken)
+
+
+def _placed(time: float) -> float:
+    """The time of a step as it is put in order: of two lengths the steps that fall on one time are at one time."""
+    return round(time, 9)
 
 
 def run(work: owners.Work, context: Context) -> None:
@@ -124,25 +142,32 @@ def run(work: owners.Work, context: Context) -> None:
     the order of their times, and two at one time in the order they were
     given. Then come the others, in that order. Those of a row on its way
     out are not called.
+
+    A step may be taken a little before its time, and one moment is the end
+    for the steps of every length: were a long step let come sooner than a
+    short one, it would overtake those before it, more or fewer by how far
+    apart the frames are.
     """
     work.turn += 1
     if not work.calls:
         return
     time = context.clock.time
+    stepped = [(order, each) for order, each in enumerate(work.calls) if each.time_step is not None]
+    until = time + min((_early(each.time_step) for _, each in stepped), default=0.0)
     steps = []
-    for order, each in enumerate(work.calls):
+    for order, each in stepped:
         if each.owner.rests():
-            each.rest(time)
-        elif each.time_step is not None:
-            steps += [(round(at, 9), order, at, taken, each) for at, taken in each.due(time)]
+            each.rest(time, until)
+        else:
+            steps += [(_placed(each.at(taken)), order, taken, each) for taken in each.due(time, until)]
     steps.sort(key=lambda step: step[:2])
     now = _now(context)
-    for _, _, at, taken, each in steps:
+    for _, _, taken, each in steps:
         # What a step before it did may have its row leave.
         if not each.owner.rests():
             # Taken before it is called, so one that raises is not taken again and again.
             each._taken = taken
-            each.call(replace(now, time=at, delta=each.time_step))
+            each.call(replace(now, time=each.at(taken), delta=each.time_step))
     call(work, context)
 
 
@@ -209,6 +234,11 @@ def use_frame(function: Any = None, /, *, time_step: float | None = None) -> Any
     however many frames there were. All the steps of a frame, of whatever
     lengths, are taken in the order of their times and before the functions
     that have none are called; those are called in the order they were given.
+
+    A step may be taken a little before its time, by 1/240 of a second at
+    most and by no more than a quarter of the shortest length in use. So
+    where a display keeps the pace of a step each frame has one, though its
+    frames are not quite even.
     """
     if time_step is not None:
         if not number("time_step", time_step) > 0:

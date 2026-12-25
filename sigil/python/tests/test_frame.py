@@ -157,6 +157,62 @@ def test_the_same_time_at_24_and_at_60_frames_a_second_finds_the_same_discs():
     assert found[0] == found[1] and found[0][0] == 2.0
 
 
+def test_steps_of_two_lengths_are_taken_in_the_order_of_their_times_at_any_frame_rate():
+    def page():
+        page.state, page.steps = state, steps = {"place": 0.0, "speed": 1.0}, []
+
+        @use_frame(time_step=1 / 240)
+        def move(frame):
+            state["place"] += state["speed"] * frame.delta
+            steps.append(frame.time)
+
+        @use_frame(time_step=0.5)
+        def turn(frame):
+            state["speed"] *= -1.5
+            steps.append(frame.time)
+        return box()
+
+    found = []
+    for rate in (10, 24, 30, 60):
+        paged(page, fps=rate).run_to(1.5)
+        # The two that fall on one time are a rounding apart.
+        assert all(before <= after + 1e-9 for before, after in zip(page.steps, page.steps[1:]))
+        found.append((page.state, page.steps))
+    assert all(each == found[0] for each in found)
+    assert found[0][0]["place"] == pytest.approx(0.5 - 1.5 * 0.5 + 2.25 * 0.5)
+
+
+def test_a_step_is_taken_no_more_than_a_little_before_its_time():
+    told = []
+
+    def page():
+        use_frame(time_step=1)(lambda frame: told.append(frame.time))
+        return box()
+
+    session = paged(page)
+    for time in (0.0, 0.75, 0.99):
+        session.frame(time)
+    assert told == []
+    session.frame(0.997)
+    assert told == [1.0]
+    session.frame(1.003)
+    assert told == [1.0]
+
+
+def test_uneven_frames_at_the_pace_of_a_step_have_one_each():
+    told = []
+
+    def page():
+        use_frame(time_step=1 / 60)(lambda frame: told.append(frame.time))
+        return box()
+
+    session, time = paged(page), 0.0
+    session.frame(time)
+    for number, late in enumerate([0.1, -0.1, 0.2, -0.2, 0.15, -0.15] * 5, 1):
+        session.frame((number + late) / 60)
+        assert len(told) == number
+
+
 def test_a_sketch_played_again_finds_what_it_found():
     def page():
         dot = box(width=6, height=6, background="#ff0000", transition="background 200ms")
