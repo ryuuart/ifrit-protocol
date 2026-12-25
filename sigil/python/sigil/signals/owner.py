@@ -276,16 +276,10 @@ class Owner:
         """
         lines = {(code.co_filename, line): None for (code, _), read in self._reads.items() for line in read}
         for file, line in lines:
-            if (file, line) in self.work.warned:
-                continue
-            self.work.warned.add((file, line))
-            # The line is shown with the warning, as it was last saved.
-            linecache.checkcache(file)
-            warnings.warn_explicit(
-                f"a signal is read here in the body of {self.name}, which runs once, so what is made of the value "
-                "never changes: give the signal itself, as in text(count, \" pressed\"), or a computed, as in "
-                "text(computed(lambda: f\"{count()} pressed\")); count.peek() says that one reading is meant",
-                UserWarning, file, line)
+            _warn_at(self.work, file, line,
+                     f"a signal is read here in the body of {self.name}, which runs once, so what is made of the value "
+                     "never changes: give the signal itself, as in text(count, \" pressed\"), or a computed, as in "
+                     "text(computed(lambda: f\"{count()} pressed\")); count.peek() says that one reading is meant")
 
 
 def raise_all(errors: list[Exception], several: str) -> None:
@@ -319,6 +313,23 @@ def written_in_body(source: object) -> None:
     author = _author(sys._getframe(2))
     if _owner is not None and author is not None:
         _owner._reads.pop((author.f_code, source), None)
+
+
+def warn_here(message: str) -> None:
+    """Warns of the line of the author's that is running, once for each line of a sketch."""
+    author = _author(sys._getframe(1))
+    if _owner is not None and author is not None:
+        _warn_at(_owner.work, author.f_code.co_filename, author.f_lineno, message)
+
+
+def _warn_at(work: Work, file: str, line: int, message: str) -> None:
+    """Warns of a line, but for one that was warned of already."""
+    if (file, line) in work.warned:
+        return
+    work.warned.add((file, line))
+    # The line is shown with the warning, as it was last saved.
+    linecache.checkcache(file)
+    warnings.warn_explicit(message, UserWarning, file, line)
 
 
 def _author(frame: FrameType | None) -> FrameType | None:

@@ -7,9 +7,9 @@ from itertools import combinations
 import numpy
 import pytest
 
-from sigil import Path, Session, paths, sketch, use_frame
+from sigil import Path, Session, on_cleanup, paths, sketch, use_frame
 from sigil.arrange import Rectangle
-from sigil.elements import Element, Kind, Place, Stylesheet, Tree, box, image, measuring, rule, text
+from sigil.elements import Element, Kind, Place, Stylesheet, Tree, box, canvas, image, measuring, rule, text
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
 
@@ -309,6 +309,180 @@ def test_the_first_call_of_a_new_row_knows_where_it_stands():
     assert said == [near(5, -5, 10, 20)]
 
 
+# -- in the middle of a change -----------------------------------------------------------
+
+
+def test_a_width_asked_at_half_its_transition_is_the_width_in_that_picture():
+    asked, seen = [], []
+
+    def body():
+        card = box(key="card", width=20, height=20, background="#ffffff", transition="width 1s linear")
+        page = box(card, background="#000000", align_items="flex-start")
+
+        @use_frame
+        def grow(frame):
+            if frame.time == 0.2:
+                card.width = 120
+            asked.append((round(frame.time, 1), card.bounds.width, card.place.width, card.shape.bounds()[2]))
+        return page
+
+    with mount(body, size=SIZE, fps=10, target="cpu") as page:
+        while page.time < 1.4:
+            row = numpy.frombuffer(page.image().rgba8(), numpy.uint8).reshape(120, 200, 4)[10, :, 0]
+            seen.append((round(page.time, 1), *[int((row > 127).sum())] * 3))
+            page.advance()
+    assert asked[:len(seen)] == [pytest.approx(each, abs=0.51) for each in seen]
+    assert (0.7, 70, 70, 70) in seen and seen[-1][1] == 120
+
+
+def test_every_answer_in_a_function_is_the_answer_once_that_frame_is_shown():
+    """Over what moves by itself, by what it is in, by the type handed down to it, and as it is turned back half way."""
+    asked, made = [], []
+
+    def body():
+        by_width = box(width=20, height=20, transition="width 500ms ease-in")
+        by_type = box(width="2em", height="1em")
+        moved = box(by_type, transition="translate 300ms, font-size 400ms linear, rotate 1s")
+        page = box(by_width, moved, align_items="flex-start")
+        made.extend((by_width, by_type, moved))
+
+        @use_frame
+        def move(frame):
+            asked.append([thing.bounds for thing in made])
+            at_frame = round(frame.time * 10)
+            by_width.width = {1: 80, 4: 20, 5: 90}.get(at_frame, by_width.width)
+            moved.translate_x = 30 if at_frame % 8 < 4 else 0
+            moved.font_size = 16 if at_frame < 3 else 40
+            moved.rotate = at_frame // 6
+            asked[-1] = asked[-1], [thing.bounds for thing in made]
+        return page
+
+    session = Session(sketch(size=SIZE, fps=10)(body))
+    for moment in range(20):
+        session.frame(moment / 10).render("cpu")
+        now = [thing.bounds for thing in made]
+        # Nothing a change of this frame brings has moved yet as it is shown, so what was asked before it is so too.
+        assert asked[-1][1] == now and (moment == 0 or asked[-1][0] == now)
+    assert len({answer[1][0].width for answer in asked}) > 8
+
+
+@pytest.mark.parametrize("asks", [False, True])
+def test_the_first_picture_of_a_thing_placed_under_a_transition_stays_as_it_is(asks):
+    def body():
+        listed = signal([])
+
+        def piece(number):
+            thing = at(0, 10 + 30 * number, background="#ffffff", transition="all 1s linear")
+
+            @use_frame
+            def put(frame):
+                if asks:
+                    thing.bounds
+                thing.left = 50 + 10 * frame.time
+                if asks:
+                    assert frame.delta > 0 or thing.bounds.x == 50 + 10 * frame.time
+            return thing
+
+        @use_frame
+        def come(frame):
+            if frame.time == 1:
+                listed.set([1])
+        return box(piece(0), each(listed, piece), background="#000000")
+
+    with mount(body, size=SIZE, fps=10, target="cpu") as page:
+        assert page.image().pixel(51, 15)[0] == 255 and page.image().pixel(48, 15)[0] == 0
+        page.advance(seconds=1.0)
+        # The row that came in this frame is where its function put it, and nowhere on the way there.
+        assert page.image().pixel(61, 45)[0] == 255 and page.image().pixel(58, 45)[0] == 0
+
+
+def test_what_starts_from_somewhere_is_asked_where_it_starts():
+    said = []
+
+    def body():
+        thing = at(40, 0, transition="left 1s linear", starting_style=dict(left=0))
+        use_frame(lambda frame: said.append(thing.bounds.x))
+        return box(thing)
+
+    with mount(body, size=SIZE, fps=10) as page:
+        page.advance(seconds=0.5)
+        assert said == [pytest.approx(4 * number) for number in range(6)] and page.time == 0.5
+
+
+def test_a_tree_resized_in_the_same_function_is_asked_as_it_is_shown():
+    said = []
+
+    def body():
+        inner = Tree(20, 20)
+        inner.render(box(width=90, height=20, background="#ffffff"))
+        shows = image(inner)
+
+        @use_frame
+        def grow(frame):
+            if frame.time > 0:
+                inner.resize(90, 20)
+            said.append((shows.bounds.width, shows.place.width, shows.contains_point(80, 10)))
+        return box(shows, align_items="flex-start", background="#000000")
+
+    with mount(body, size=SIZE, fps=10, target="cpu") as page:
+        assert page.image().pixel(80, 10)[0] == 0
+        page.advance()
+        assert page.image().pixel(80, 10)[0] == 255 and said == [(20, 20, False), (90, 90, True)]
+
+
+@pytest.mark.parametrize("back", [0.3, 0.4])
+def test_a_thing_that_has_gone_by_the_time_of_a_frame_stands_nowhere_in_its_functions_and_its_row_has_ended(back):
+    said, made = [], []
+
+    def body():
+        there = signal(True)
+
+        def panel():
+            made.append(at(0, 0, transition="opacity 150ms linear", ending_style=dict(opacity=0)))
+            on_cleanup(lambda: said.append("ended"))
+            return made[-1]
+
+        @use_frame
+        def ask(frame):
+            said.append(made[-1].parent is not None)
+            there.set(not 0.1 <= frame.time < back)
+        return box(when(there, panel))
+
+    with mount(body, size=SIZE, fps=10) as page:
+        page.advance(seconds=0.5)
+        # It leaves from 0.1 on and has gone by 0.3, so one that is there again is another.
+        assert said == [True, True, True, "ended", False] + [False] * (back == 0.4) + [True] * (1 + (back == 0.3))
+        assert len(made) == 2 and made[0].parent is None and made[1].bounds == (0, 0, 20, 20)
+
+
+def test_a_place_asked_where_only_signals_are_followed_is_warned_of_once_with_what_to_write():
+    def body():
+        dot = box(width=10, height=10)
+        wide = computed(lambda: dot.bounds.width)
+
+        def mark(pen):
+            pen.circle(*dot.shape.bounds()[:2], 3)
+
+        def step(graphics, placed):
+            graphics.circle(dot.bounds.x, 3, 3)
+
+        @use_frame
+        def ask(frame):
+            dot.width += 1
+            assert dot.bounds.width == 11 + round(frame.time * 10)
+            # It read no signal, so what it was asked once is all it says.
+            assert wide() == 11
+        return box(dot, canvas(mark, height=20), box(paint=[step]))
+
+    with pytest.warns(UserWarning) as warned, mount(body, size=SIZE, fps=10) as page:
+        page.advance(seconds=0.3)
+    said = [str(each.message) for each in warned]
+    # A step of paint runs in every picture, and so does a function under @use_frame: they are told what is so.
+    assert len(said) == 2 and all("not as the thing is moved: ask in a function under @use_frame" in each for each in said)
+    assert sorted(each.split(" of ")[0] for each in said) == ["'bounds'", "'shape'"]
+    assert all(each.filename == __file__ for each in warned)
+
+
 # -- what it costs ------------------------------------------------------------------
 
 
@@ -425,8 +599,8 @@ def test_a_thing_on_its_way_out_touches_and_contains_what_its_pixels_do_until_it
         # What is seen of the red box: at two points, up to the blue one that lies over it, and where it begins.
         red = row[:, 0] > 127
         painted.append((bool(red[10]), bool(red[70]), bool(red[79]), bool(red[79]), int(red.argmax()) if red.any() else None))
-    # A function is called before its frame is painted, so it is told of the picture before.
-    for answer, seen in zip(said[2:], painted):
+    # A function is called before its frame is painted, and is told of that very picture.
+    for answer, seen in zip(said[1:], painted, strict=True):
         assert answer[:4] == seen[:4] and answer[4] == (None if seen[4] is None else pytest.approx(seen[4], abs=1))
     assert painted[0][0] and painted[7][3] and painted[-1][4] is None
     with pytest.raises(ValueError, match="'shape' is asked of .*, which stands nowhere on the frame"):

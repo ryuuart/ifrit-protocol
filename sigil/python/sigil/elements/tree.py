@@ -176,6 +176,8 @@ class Tree:
         self._live: tuple[_native.Picture, _native.Picture, dict] | None = None
         # The tree of its own an element is measured on, once one was asked for.
         self._measuring: Tree | None = None
+        # Whether what is volatile is being asked what its size depends on.
+        self._watching = False
         # Whether a thing is mounted here as the value it is now, and goes on standing where it does, as in a tree that
         # only measures.
         self._borrows = False
@@ -1505,15 +1507,24 @@ class Tree:
             self._catch_up()
         self._advance(float(time))
 
-    def _advance(self, now: float | None) -> None:
-        """Has everything under way show what it does ``now``, each element after those it is in."""
-        self._unshown.clear()
+    def _advance(self, now: float | None, before_the_picture: bool = False) -> None:
+        """Has everything under way show what it does ``now``, each element after those it is in.
+
+        ``before_the_picture`` is while what the picture of that time shows
+        may still be stated otherwise. What no picture has shown yet is left
+        as it is then, so that nothing it is stated to show meanwhile is a
+        change that takes time.
+        """
+        if not before_the_picture:
+            self._unshown.clear()
         if self._moving and (self._waiting or now != self._time):
             self._waiting = False
             left = []
             try:
                 for placed in sorted(self._moving, key=depth):
-                    if placed in self._moving and self._advanced(placed, now):
+                    if placed in self._unshown:
+                        self._waiting = True
+                    elif placed in self._moving and self._advanced(placed, now):
                         left.append(placed)
             finally:
                 if left:
@@ -1565,8 +1576,21 @@ class Tree:
 
     def _watch(self) -> None:
         """Asks again what the content of each element whose kind says it is volatile depends on."""
-        for placed in self._watched:
-            self._measured(placed, False)
+        if self._watching:
+            # A kind asks where something is to answer this very question.
+            return
+        self._watching = True
+        try:
+            for placed in self._watched:
+                self._measured(placed, False)
+        finally:
+            self._watching = False
+
+    def _stand_as_shown(self) -> None:
+        """Has every element stand where the next picture would show it, for a question that is asked before that."""
+        if self._busy is None:
+            self._watch()
+        self.lay_out()
 
     def _measured(self, placed: Placed, mounted: bool) -> None:
         """Asks a measured element's kind what its content's size depends on, and has it measured anew if that changed."""
@@ -1836,7 +1860,7 @@ class Tree:
         placed = self.find(key)
         if placed is None:
             return None
-        self.lay_out()
+        self._stand_as_shown()
         return measuring.bounds(placed)
 
     def measure(self, element: Element, width: float | None = None) -> tuple[float, float]:
@@ -1881,7 +1905,7 @@ class Tree:
         """
         if self._root is None:
             return None
-        self.lay_out()
+        self._stand_as_shown()
         return self._hit(self._root, x, y)
 
     @staticmethod

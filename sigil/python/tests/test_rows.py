@@ -579,7 +579,7 @@ def test_a_list_that_is_refused_keeps_the_rows_it_still_lists_and_is_read_again_
         assert sorted(made) == sorted(name for what, *name in told if what == "ended")
         told.clear()
         mounted.advance()
-        assert told == [*((name, 0.2, 0.1) for name in kept), *(("ended", name) for name in "ab" if name not in kept)]
+        assert told == [*(("ended", name) for name in "ab" if name not in kept), *((name, 0.2, 0.1) for name in kept)]
         told.clear()
         names.set(["b", "c"])
         mounted.advance()

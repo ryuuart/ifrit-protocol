@@ -28,6 +28,7 @@ from sigil import text as typesetting
 from sigil._checked import numbers
 from sigil.arrange import Rectangle
 from sigil.signals import owner as owners
+from sigil.signals import values
 from . import border, covering, element as elements, flowing, following, measuring, shorthand, style, stylesheet, transition, variable
 from .clean import same
 from .element import Element
@@ -212,7 +213,7 @@ class Thing(Element):
     @property
     def parent(self) -> Element | None:
         """The thing it stands in, or ``None`` for the outermost and for one that stands nowhere."""
-        placed = self._standing()
+        placed = self._standing("parent")
         while placed is not None:
             placed = placed.parent
             if placed is not None:
@@ -255,7 +256,7 @@ class Thing(Element):
         point in it, and one on its way out has those it is still seen at.
         """
         numbers(x=x, y=y)
-        placed = self._standing()
+        placed = self._standing("contains_point")
         return placed is not None and measuring.contains(placed, x, y)
 
     def intersects(self, other: Element) -> bool:
@@ -274,7 +275,7 @@ class Thing(Element):
             raise TypeError(f"intersects() takes another thing that the body made, not {other!r}: whether a path meets it "
                             "is paths.intersect(thing.shape, path).area() > 0")
         # Asked last, it is known to stand there still once all that was written is brought up.
-        beside, placed = other._standing(), self._standing()
+        beside, placed = other._standing("intersects"), self._standing("intersects")
         return placed is not None and beside is not None and measuring.touch(placed, beside)
 
     def elements_from_point(self, x: float, y: float) -> list[Element]:
@@ -288,27 +289,33 @@ class Thing(Element):
         is no thing, and is answered as the thing it is in.
         """
         numbers(x=x, y=y)
-        placed = self._standing()
+        placed = self._standing("elements_from_point")
         return [] if placed is None else measuring.from_point(placed, x, y)
 
-    def _standing(self) -> Placed | None:
-        """Where it is mounted, laid out with all that was written until now, or ``None`` where it stands nowhere.
+    def _standing(self, name: str) -> Placed | None:
+        """Where it is mounted, laid out as a picture of all that was written until now shows it, or ``None`` where it stands nowhere.
 
-        It is where it is on its way out too, unless it stands in another place already.
+        It is where it is on its way out too, unless it stands in another place already. ``name`` is what is asked of it.
         """
-        if self._placed is None and owners._place is owners.FRAME and owners._owner.work.stand is not None:
+        place = owners._place
+        if (place is owners.COMPUTED or place is owners.DRAWING) and values._reads is not None:
+            # What runs again as a signal is another does not as this is. A step of paint, which notes nothing, runs in
+            # every picture.
+            owners.warn_here(f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: ask in a "
+                             "function under @use_frame, and hand the answer on by a signal")
+        if self._placed is None and place is owners.FRAME and owners._owner.work.stand is not None:
             # A signal written in this function may be what brings it.
             owners._owner.work.stand()
         placed = self._last if self._placed is None else self._placed
         if placed is None:
             return None
         # What it is brought up to may take it away.
-        placed._tree.lay_out()
+        placed._tree._stand_as_shown()
         return self._last if self._placed is None else self._placed
 
     def _where(self, name: str) -> Placed:
         """Where it stands, for ``name`` to be worked out of it, or a refusal where that is nowhere."""
-        placed = self._standing()
+        placed = self._standing(name)
         if placed is None:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "

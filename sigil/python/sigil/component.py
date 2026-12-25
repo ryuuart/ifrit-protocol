@@ -78,9 +78,19 @@ class Component:
             work.begin = None
 
     def turn(self) -> None:
-        """Tells whatever follows the time what it is now, calls what is to be called in a frame, and has rows come and go."""
+        """Tells whatever follows the time what it is now, calls what is to be called in a frame, and has rows come and go.
+
+        What a transition is moving is told the time too before anything is
+        called, so that whatever asks where it is is answered as the picture
+        of this frame shows it.
+        """
         self._time.set(self.context.clock.time)
-        if self.context._described() is None:
+        described = self.context._described()
+        if described is not None:
+            described._advance(self.context.clock.time, before_the_picture=True)
+            # What has gone by this time is shown nowhere, so its row is not there to come back.
+            rows.let_go(self.owner.work)
+        else:
             # Where the tree let go of everything, as when a value was refused, it is described again. What refuses it
             # still may be what is changed now, and is raised as the picture is drawn if it is not.
             with suppress(Exception):

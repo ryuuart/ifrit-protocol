@@ -248,18 +248,21 @@ any frame rate. `@use_frame(time_step=1 / 240)` calls its function once for
 every whole step the clock has passed since the body ran, with that for
 `frame.delta` and the step's own time for `frame.time`. A frame goes so:
 
-1. The steps that are due, of whatever lengths, in the order of their times;
+1. What a transition is moving is brought to where this frame shows it, and what
+   has gone by then ends. A thing no picture has shown yet is left as it was
+   stated, since nothing it is given before its first picture takes time.
+2. The steps that are due, of whatever lengths, in the order of their times;
    two at one time in the order they were written. None is due at the start. One
    is due up to 1/240 of a second before its time, and by no more than a quarter
    of the shortest length in use, so that at a step of a display's own pace each
    frame has one, though its frames come a little unevenly.
-2. The other functions under `@use_frame`, in the order they were written.
-3. Lists and conditions: rows are made and let go, and the functions under
+3. The other functions under `@use_frame`, in the order they were written.
+4. Lists and conditions: rows are made and let go, and the functions under
    `@use_frame` of the new ones are called, again until no more appear.
-4. What else was assigned and written since the last picture is brought up:
-   live values, transitions, the layout.
-5. The drawings that read something which is another now.
-6. The picture, where anything it shows is another.
+5. What else was assigned and written since the last picture is brought up:
+   live values, the transitions that begin in this frame, the layout.
+6. The drawings that read something which is another now.
+7. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -335,9 +338,18 @@ def meeting():
 **An answer is true of what was written before that line,** by assignment or to a
 signal, in the same function too. The functions of a frame run in the order given
 above, so what one asks holds what those before it moved, and not what those after
-it will.
+it will. A thing in the middle of a transition is where this frame shows it, half
+way at half its time; one that is given another value there begins from where it
+is, so it is asked as it was until the next frame. What shows another maker is as
+large as that is now.
 
-A row alone comes and goes later, in step 3. In the function that wrote the
+**It is asked in a function under `@use_frame`,** or in a step of `paint=`, which
+runs in every picture. A computed and the drawing of a `canvas` are run again as a
+signal they read is another, and a thing that moves is none, so one that asks there
+says nothing of where the thing goes next: that is warned of, once for each line.
+Ask in a function under `@use_frame`, and hand the answer on by a signal.
+
+A row alone comes and goes later, in step 4. In the function that wrote the
 signal, one that a list or a condition brings is not there yet, and one that they
 take away is there still: it contains points, and `elements_from_point` finds it.
 A thing that a signal holds itself, as in `box(shows)` with `shows.set(None)`, is
@@ -6203,14 +6215,12 @@ with what is published on the machine now.
   refusals do. A test should assert that `scene(BALL)`, with `BALL = sphere(1)`
   above the function, is refused with the advice to call `sphere` in the body.
   `material(...)` made there is taken, and `instances(BALL, ...)` too.
-- A thing that a `transition` is moving is asked where it is as the last picture
-  had it, though the clock has gone on: transitions are brought up after the
-  functions under `@use_frame`. With `transition="translate 1s linear"` and
-  `dot.translate_x = 100`, `dot.shape` asked in the next frames is one frame
-  behind what that frame shows. It was meant to be where this frame paints it. A
-  test should assert that `dot.shape.bounds()` in a function under `@use_frame`
-  is the box of the pixels of the very picture that follows. Until then move by
-  hand, by assignment, what has to be measured to the frame.
+- A change that jumps as it begins, one with a delay below 0 or an easing such as
+  `steps(4, start)`, is asked in the function that stated it as it was before the
+  jump, which the picture of that frame shows already. It was meant to be where
+  that picture has it. A test should assert that with `transition="left 1s linear
+  -500ms"` and `dot.left = 100` the function that assigned it is told of 50. In
+  every frame after that one the answer is what is shown.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has
@@ -6416,12 +6426,10 @@ with what is published on the machine now.
   class. A test should assert that after `page.pointer(5, 5, True)`,
   `page.pointer(5, 5, False)` and `page.advance()` one frame function was told of a
   press. Until then a sketch that is to miss none is a class. The keys are alike.
-- A drawing that asks a thing where it is, `dot.bounds` or `dot.shape`, is not run
-  again as that moves, and nothing is said: it follows signals alone. It was
-  meant to follow what it measured, or to refuse. A test should assert that a
-  `canvas` that notes `dot.bounds[2]` notes another as the signal that `dot.width`
-  follows is written. Until then ask in a function under `@use_frame`, and hand it
-  on by a signal.
+- A function given for a `background` or a `border_shape` that asks another thing
+  where it is, `dot.bounds`, is not run again as that moves, and nothing is said.
+  It was meant to be warned of, as a `canvas` that asks is. A test should assert
+  that such a function warns once with what to write.
 - A session that a function under `@use_frame` ends, by `session.finish()`, has its
   cleanups run and then raises an `AttributeError` from the package. It was meant
   to end with that frame. A test should assert that `session.frame()` answers or
