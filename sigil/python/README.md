@@ -3953,7 +3953,8 @@ either end is read as that end:
 - `sigil.kit.meter(share, label, reading)` is a bar over its track and
   `sigil.kit.gauge(share, reading)` an arc round one, whose track runs from
   `start` to `end` round a hole whose `inner_radius` is a share of its own.
-  `bar=` fills that one's bar.
+  `bar=` fills that one's bar. A meter of several shares is one bar in as many
+  parts, laid end to end, and `bar=` then a fill for each.
 - `sigil.kit.dial(angle, ticks=)` is a hand in a round of ticks, clockwise from
   the right: which way something points, where a gauge is how much there is.
 - `sigil.kit.scrollbar(view=, content=, at=)` is a thumb as long as the
@@ -3982,6 +3983,7 @@ kit.table([("01", 0.42, "12.5 px"), ("02", 1.08, "8.0 px")], heads=("ball", "spe
 kit.table([(kit.tag(1, "Halo"), "under it", 0.14), (kit.tag(2, "Rim"), "within", 0.09)], heads=("", "where", "share"), left=[1])
 kit.dimension("170.00", width=255)
 kit.meter(level, "Load", f"{level:.0%}", bar=kit.PALETTE.cool)
+kit.meter((0.52, 0.21), "Text", "112.3 KiB", bar=(kit.PALETTE.figure, kit.PALETTE.ash))
 kit.gauge(level, f"{level:.2f}", start="-180deg", end="0deg", inner_radius=0.6)
 kit.timeline([(unit / 4, f"{unit}") for unit in range(5)], at=level)    # a ruler from 0 to 4
 kit.strip([kit.PALETTE.warm if place % 7 == 0 else kit.PALETTE.figure for place in range(120)])
@@ -4033,7 +4035,7 @@ lines of a panel or a title card, `.titled`, a panel's title with its note,
 and `.notes`; a numeral's `.number`; a table's `.cell`, with `.measured` after
 the first column, `.left` beside it in a column of words, `.heads` and `.marked`;
 a dimension's `.span`; the `.track` and `.bar` of a meter and a
-gauge, each an `.arc` in a gauge; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
+gauge, each an `.arc` in a gauge, and each `.part` of a bar that has several; a `.strip`; a dial's `.round` and `.hand`; a scrollbar's
 `.thumb`; a timeline's `.rail`, `.marks`, `.mark`, `.tick` and `.now`; a legend's
 `.entry` and `.swatch`; a ticker's `.run`. `.first`, `.last`, `.minor`, `.long`, `.longer`, `.far`,
 `.under`, `.dark`, `.ruled`, `.horizontal` and `.vertical` stand beside another class, as in `.heading.minor`. A rule after

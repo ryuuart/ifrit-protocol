@@ -31,6 +31,18 @@ def test_a_meters_bar_reaches_its_share_of_the_track_and_never_past_either_end()
     assert reached == pytest.approx([0, 0, 50, 200, 200])
 
 
+def test_several_shares_are_the_parts_of_one_bar_each_from_where_the_last_ended_and_never_past_the_track():
+    def seen(*shares):
+        tree = mounted(kit.meter(shares, bar=["#ff0000", "#00ff00"]))
+        drawn = _native.render_cpu(tree.paint(), 200, 5, 1.0, None, True)
+        row = [drawn.pixel(x, 2)[:3] for x in range(200)]
+        return row.count((255, 0, 0)), row.count((0, 255, 0))
+
+    assert [seen(0.5, 0.25), seen(0, 0.5), seen(0.75, 0.5), seen(1, 1)] == [(100, 50), (0, 100), (150, 50), (200, 0)]
+    with pytest.raises(ValueError, match="'bar' is a fill for each of the 2 shares"):
+        kit.meter((0.5, 0.25), bar=["#ff0000"])
+
+
 def test_a_meter_at_another_share_lays_nothing_out_again():
     tree = mounted(kit.meter(0.25, "Load"))
     arranged = tree.counts.arranged
@@ -355,7 +367,7 @@ def test_a_piece_given_a_signal_shows_what_it_would_if_it_were_given_the_value_i
             kit.timeline([(share, words), 0.5], at=share), kit.output({"Reading": words}), kit.legend([("red", words)]),
             kit.console([(words, "warn"), words]), kit.ticker("one", "two", scrolled=share),
             kit.numeral(words, words, caption=words), kit.table([(words, 1), ("two", words)], marked=place),
-            kit.dial(share), kit.listing(words, marked="4"),
+            kit.dial(share), kit.meter([share, 0.1]), kit.listing(words, marked="4"),
             kit.section(words, kit.figure(kit.well(words), index=words, label=words, code=words, caption=words), note=words,
                         code=words),
             kit.panel(eyebrow=words, title=words, note=words), kit.title_card(words, eyebrow=words, subtitle=words),

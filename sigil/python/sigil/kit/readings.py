@@ -5,8 +5,8 @@ number from 0 to 1, and reads its looks from the stylesheet by class. A
 value may be a signal or a computed, and the piece then follows it. A
 measured value is ``.output`` wherever it stands, in a line that is
 ``.reading``. A ``.meter`` and a ``.gauge`` are a ``.track`` and the
-``.bar`` over it, which in a gauge are each an ``.arc``; a ``.scrollbar``
-holds its ``.thumb``; a ``.timeline`` is a ``.rail`` over ``.marks``, each
+``.bar`` over it, each a ``.part`` too where a meter has several, and an
+``.arc`` in a gauge; a ``.scrollbar`` holds its ``.thumb``; a ``.timeline`` is a ``.rail`` over ``.marks``, each
 ``.mark`` a ``.tick`` and an ``.eyebrow``, the ``.first`` and the ``.last`` at the ends of the rail, with ``.now``
 where it stands at; a ``.legend`` is a list of
 ``.entry``, each a ``.swatch``, a ``.label`` and a ``.caption``; and a line
@@ -15,7 +15,7 @@ of a ``.console`` carries the name of its level.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import lru_cache
 from typing import Any, Unpack
 
@@ -35,17 +35,29 @@ def output(readings: Mapping[str, Any], **declared: Unpack[PieceKeywords]) -> El
     return piece("readings", tuple(_reading(name, value) for name, value in readings.items()), declared)
 
 
-def meter(share: float | Readable[float], label: Words = None, reading: Words = None, *, bar: Any = None,
-          **declared: Unpack[PieceKeywords]) -> Element:
+def meter(share: float | Readable[float] | Sequence[float | Readable[float]], label: Words = None, reading: Words = None, *,
+          bar: Any = None, **declared: Unpack[PieceKeywords]) -> Element:
     """A bar as long as a share of its track, with a name over its left end and a reading over its right.
 
-    ``bar`` is what the bar is filled with, where it is not the stylesheet's.
+    Several shares are the parts of one bar, laid end to end. ``bar`` is
+    what the bar is filled with, where it is not the stylesheet's, and a
+    list of that for each part of several::
+
+        kit.meter(0.72, "Load", "72%")
+        kit.meter((points / largest, faces / largest), "Text", "112.3 KiB", bar=(INK, GREY))
     """
-    # The bar keeps its size and is slid in from the left, so a share that
-    # changes moves it by less than a unit and lays nothing out again.
+    parts = share if isinstance(share, (tuple, list)) else (share,)
+    fills = bar if isinstance(share, (tuple, list)) and isinstance(bar, (tuple, list)) else (bar,) * len(parts)
+    if len(fills) != len(parts):
+        raise ValueError(f"'bar' is a fill for each of the {len(parts)} shares, not {bar!r}")
+    ends = [followed(lambda *before: sum(map(_share, before)), *parts[:place + 1]) for place in range(len(parts))]
+    # A bar keeps its size and is slid in from the left, so a share that
+    # changes moves it by less than a unit and lays nothing out again. One
+    # that goes on from another reaches back under it.
     return piece("meter", (
         _reading(label, reading) if label is not None or reading is not None else None,
-        box(box(translate_x=followed(_slid, share), classes="bar", **_filled(bar)), classes="track"),
+        box((box(translate_x=followed(_slid, end), classes="bar" if len(parts) == 1 else "bar part", **_filled(fill))
+             for end, fill in reversed([*zip(ends, fills)])), classes="track"),
     ), declared)
 
 
