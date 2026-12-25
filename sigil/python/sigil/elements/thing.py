@@ -60,6 +60,8 @@ _ANSWERED = {"bounds": "it is where it is seen, to be read: assign what moves it
 _MEASURED = frozenset({"bounds", "shape", "place", "parent", "text", "computed_style"})
 # What is asked of how it looks and how its words are set, which where it is says nothing of.
 _OF_LOOKS = frozenset({"text", "text_rects", "measure", "computed_style"})
+# What takes a point of the thing's box to the page or back.
+_OF_POINTS = frozenset({"to_local", "to_global"})
 # The declarations of which another may say something too: the names of several sides, those of each, and those that
 # state several.
 _JOINED = (covering.SIDES.keys() | {side for sides in covering.SIDES.values() for side in sides}
@@ -405,9 +407,11 @@ class Thing(Element):
             # every picture.
             owners.warn_here(f"'{name}' of {self!r} is asked {place.where}, and not again as the thing is another: "
                              "ask in a function under @use_frame, and hand the answer on by a signal" if name in _OF_LOOKS else
-                             f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: ask in the "
-                             "body for at = use_bounds(thing) and read at() here, or ask in a function under "
-                             "@use_frame and hand the answer on by a signal")
+                             f"'{name}' of {self!r} is asked {place.where} and not as the thing is moved: "
+                             + ("ask in the body for hold = use_bounds(thing) and count from hold().x and hold().y here, "
+                                "or where it is turned or scaled " if name in _OF_POINTS else
+                                "ask in the body for at = use_bounds(thing) and read at() here, or ")
+                             + "ask in a function under @use_frame and hand the answer on by a signal")
         if self._placed is None and place is owners.FRAME and owners._owner.work.stand is not None:
             # A signal written in this function may be what brings it.
             owners._owner.work.stand()
@@ -429,8 +433,10 @@ class Thing(Element):
         if placed is None:
             raise ValueError(f"'{name}' is asked of {self!r}, which stands nowhere on the frame: it is there once the "
                              "body has returned what holds it, and while no condition leaves it out, so ask in a "
-                             "function under @use_frame" + ("" if name in _OF_LOOKS else ", or have what follows it read "
-                                                            "use_bounds(thing), which is zeros until then"))
+                             "function under @use_frame" + (
+                                 "" if name in _OF_LOOKS else ", or count from the corner of hold = use_bounds(thing), "
+                                 "hold().x and hold().y, which are zeros until then" if name in _OF_POINTS else
+                                 ", or have what follows it read use_bounds(thing), which is zeros until then"))
         return placed
 
     # -- changing ---------------------------------------------------------------

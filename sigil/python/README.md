@@ -402,6 +402,15 @@ def joined():
   zeros runs to the corner of the page, and what divides says what it is until then,
   `computed(lambda: 100 / (at().width or 100))`, for a division by zero stops the
   sketch as it starts. While a thing is on its way out it is where that is seen.
+- **It is a place on the page,** so what is put by it covers the page, as the canvas
+  above does with `position="absolute", inset=0`, or stands in a box that begins at
+  its corner. In a holder that stands elsewhere take that off, asked for in the same
+  way: with `hold = use_bounds(holder)` a mark is at
+  `left=computed(lambda: at().x - hold().x)`, less the holder's border. In one that is
+  turned or scaled that is not enough: a function under `@use_frame` puts it at
+  `holder.to_local(card.bounds.x, card.bounds.y)`.
+- **A thing in a `Tree` that the body made** and shows by `image(tree)` is told of as
+  well, as its `bounds` are: counted from the corner of that tree, and not of the page.
 - **The component of a row may hand on what it asked,** to a drawing outside the
   list that joins them all, by `joined.append(use_bounds(card))` to a list that the
   body made. It goes on while the row is on its way out, and is zeros for good once

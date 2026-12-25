@@ -319,6 +319,51 @@ def test_what_divides_by_it_says_what_it_is_before_the_first_layout():
         assert worked_out == [0, 50] and page.children()[0].children[1].bounds.width == pytest.approx(60)
 
 
+# -- what is put by it ------------------------------------------------------------------------
+
+
+def test_a_mark_in_a_holder_is_on_its_card_once_the_corner_of_the_holder_is_taken_off():
+    def body():
+        card = box(width=40, height=20)
+        at = use_bounds(card)
+        mark = box(position="absolute", width=computed(lambda: at().width), height=3)
+        holder = box(card, mark, position="relative", margin=30, padding=20, border="4px solid")
+        hold = use_bounds(holder)
+        mark.left, mark.top = computed(lambda: at().x - hold().x - 4), computed(lambda: at().y - hold().y - 4)
+
+        @use_frame
+        def move(frame):
+            holder.translate_x = 40 * frame.time
+        return box(holder)
+
+    with mounted(body) as page:
+        for _ in range(3):
+            card, mark = page.children()[0].children[0].children
+            assert (mark.bounds.x, mark.bounds.y, mark.bounds.width) == pytest.approx((card.bounds.x, card.bounds.y, 40))
+            page.advance()
+
+
+def test_a_point_turned_into_a_thing_in_a_computed_is_told_to_count_from_its_corner():
+    def body(asks):
+        holder, there = box(width=100, height=80), signal(asks)
+        return box(holder, box(width=computed(lambda: holder.to_local(5, 5)[0] if there() else 5), height=3)), there
+
+    corner = r"count from the corner of hold = use_bounds\(thing\), hold\(\).x and hold\(\).y"
+    with pytest.warns(UserWarning), pytest.raises(RuntimeError, match=corner), mounted(lambda: body(True)[0]):
+        pass
+    kept = []
+
+    def later():
+        made, there = body(False)
+        kept.append(there)
+        return made
+
+    with pytest.warns(UserWarning, match=r"ask in the body for hold = use_bounds\(thing\) and count from hold\(\).x and hold\(\).y here"):
+        with mounted(later) as page:
+            kept[0].set(True)
+            page.advance()
+
+
 # -- whose it is -------------------------------------------------------------------------------
 
 

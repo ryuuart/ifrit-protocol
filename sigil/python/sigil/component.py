@@ -172,6 +172,9 @@ def use_bounds(thing: Element, /) -> Readable[Rectangle]:
     a drawing asks ``if at().width:`` first, and what divides says what it is
     until then, as ``100 / (at().width or 100)`` does.
 
+    It is counted from the corner of the page. What is put by it is in a box
+    that begins there, or takes ``use_bounds(holder)`` of its own holder off.
+
     Two that go on moving each other never come to rest. They are shown as
     they are after 100 rounds, or one more than there are of these values
     where that is more, and warned of once.
