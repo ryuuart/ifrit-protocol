@@ -1,7 +1,9 @@
 """The rows of a list and of a condition in a body: when a component runs, and when what it made rests and ends."""
 
+import contextlib
 import functools
 import gc
+import itertools
 import random
 import weakref
 
@@ -1295,6 +1297,105 @@ def test_a_row_that_failed_is_tried_again_as_the_list_changes_and_told_of_again_
     names.set(["worse", "c"])
     live.step(0.1)
     assert live.error is None and ran[-2:] == ["worse", "c"] and live.session.context.tree.find("worse")
+
+
+def _yields(name):
+    yield text(name)
+
+
+def _late(name, passed=itertools.count()):
+    raise ValueError(f"no star yet, the {next(passed)}th time")
+
+
+@pytest.mark.parametrize("bad", [_yields, lambda name: lambda: text(name), _late, lambda name: {}[name]])
+@pytest.mark.parametrize("fallback", [False, True])
+def test_a_row_that_failed_is_run_and_told_once_though_an_equal_list_is_written_in_every_frame(bad, fallback):
+    names, ran, reports = signal(["a"]), [], []
+
+    def star(name="bad"):
+        ran.append(name)
+        return bad(name) if name == "bad" else text(name)
+
+    def page():
+        @use_frame
+        def told(frame):
+            if frame.time > 0.15:
+                names.set([] if fallback else ["a", "bad", "c"])
+        return column(each(names, star, fallback=star))
+
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(page), target="cpu", report=reports.append)
+    for _ in range(10):
+        live.step(0.1)
+    assert ran == (["a", "bad"] if fallback else ["a", "bad", "c"]) and len(reports) == 1 and live.error == reports[0]
+
+
+def test_a_row_that_failed_says_the_same_as_its_list_changes_though_its_error_shows_where_a_value_lies():
+    names, reports = signal([]), []
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(lambda: column(each(names, lambda name: _yields(name) if name == "bad" else text(name)))),
+                target="cpu", report=reports.append)
+    kept = []
+    for turn in range(6):
+        live.step(0.1)
+        kept.append(object())
+        names.set(["bad", turn])
+    assert len(reports) == 1 and "generator object _yields at 0x" in live.error
+
+
+def test_a_component_that_raised_is_run_again_as_what_it_may_have_looked_at_in_the_list_or_the_condition_is_another():
+    class Disc:
+        size = 0
+
+    disc, cities, discs = Disc(), signal({}), signal([], equals=False)
+    ran = []
+
+    def city(name):
+        ran.append(name)
+        return text(cities.peek()[name].upper())
+
+    def page():
+        return row(each(cities, city), when(cities, lambda: city("b")), each(discs, lambda disc: text(f"{12 // disc.size}")))
+
+    with mount(page, **SMALL) as mounted:
+        for name in ("a", "a", "b"):
+            cities.set({name: None})
+            with pytest.raises(AttributeError) if len(ran) < 2 or name == "b" else contextlib.nullcontext():
+                mounted.advance()
+        discs.set([disc])
+        with pytest.raises(ZeroDivisionError):
+            mounted.advance()
+        assert ran == ["a", "b", "b", "b"]
+        # The keys of the dictionary, whether that holds and what is in the list are as they were.
+        cities.set({"b": "Oslo"})
+        disc.size = 4
+        discs.set(discs())
+        mounted.advance()
+        assert len(mounted.find_all("OSLO")) == 2 and mounted.find("3") and mounted._live.error is None
+
+
+def test_a_row_waits_for_the_thing_another_holds_though_its_list_is_written_in_every_frame():
+    left, right, ran = signal(["card"]), signal([]), []
+
+    def page():
+        card = text("card")
+
+        def side(name):
+            ran.append(name)
+            return box(card)
+
+        @use_frame
+        def told(frame):
+            if frame.time > 0.15:
+                right.set(["card"])
+        return row(box(each(left, side), key="left"), box(each(right, side), key="right"))
+
+    with mount(page, **SMALL) as mounted:
+        with pytest.raises(ValueError, match="stands in another already"):
+            mounted.advance(3)
+        mounted.advance(4)
+        assert len(ran) == 2
+        left.set([])
+        mounted.advance()
+        assert mounted.children(mounted.find(key="right")) and len(ran) == 3 and mounted._live.error is None
 
 
 @pytest.mark.parametrize("wrong", [

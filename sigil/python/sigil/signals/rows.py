@@ -18,8 +18,9 @@ made.
 A row whose component raises, or answers what nothing can show, is left out and
 keeps no other from coming. What was raised is a :class:`Failure`, which
 :func:`failures` answers for as long as the list is as it was then: the
-component is run again once that changes, and where another held what it was to
-hold, in the frame in which that lets go of it. What shows a list may refuse it too,
+component is run again once that changes, which an equal list written anew is
+not, and where another held what it was to hold, in the frame in which that lets
+go of it. What shows a list may refuse it too,
 as where a live value in a new row raises. It goes on showing the list as it was
 before, and that is a failure for as long as it does.
 """
@@ -31,12 +32,12 @@ from functools import partial
 from itertools import count
 from typing import Any, NamedTuple, TypeAlias
 
-from sigil._reports import Raised, Site, begins, beside, blame, is_blamed, lines, raised_at, unraised
+from sigil._reports import Raised, Site, begins, beside, blame, is_blamed, lines, raised_at, unraised, worded
 from . import owner as owners
 from .pairing import paired
-from .values import Computed, Readable, Signal, Watcher, _again, _brief
+from .values import Computed, Readable, Signal, Watcher, _again, _brief, _same
 
-__all__ = ["Failure", "Made", "Row", "Rows", "bring_up", "failures", "joined", "let_go", "newly"]
+__all__ = ["Failure", "Known", "Made", "Row", "Rows", "bring_up", "failures", "joined", "let_go", "newly"]
 
 #: How often rows may bring others about in one frame.
 MOST = 100
@@ -45,8 +46,25 @@ _numbers = count()
 
 Said: TypeAlias = "tuple[int, tuple[Hashable] | None, type[Exception], str]"
 
-# The keys of a list, and what is wrong with it.
-Known: TypeAlias = "tuple[Sequence[Any], Exception | None]"
+
+class Known(NamedTuple):
+    """What is known of a list, or of a condition, as it is read."""
+
+    #: The keys listed, in order.
+    keys: Sequence[Any]
+    #: What is wrong with the list.
+    wrong: Exception | None = None
+    #: What was read, which a component may have looked at too.
+    of: object = None
+    #: Whether the keys say all there is of that, which those of a dictionary do not, nor those of a condition.
+    keys_are_all: bool = True
+
+    def is_as(self, before: Known) -> bool:
+        """Whether a component that raised as the list was ``before`` would find the same now."""
+        # The very same one is read again only as it was altered where it stands.
+        return self is before or self.wrong is before.wrong is None and self.of is not before.of and (
+            len(self.keys) == len(before.keys) and paired(before.keys, self.keys) == [*range(len(self.keys))]
+            and (self.keys_are_all or _same(before.of, self.of)))
 
 
 class Made(NamedTuple):
@@ -101,7 +119,7 @@ class Failure(NamedTuple):
     @property
     def said(self) -> Said:
         """What it says of which row of which list: equal for one that is the same again."""
-        return self.of, self.row, type(self.error), str(self.error)
+        return self.of, self.row, type(self.error), worded(self.error)
 
 
 class Row:
@@ -155,9 +173,8 @@ class Row:
 class Rows:
     """The rows of one ``each`` or ``when`` in the body of ``owner``'s component.
 
-    ``known`` answers, for what ``made`` was given, the keys listed now, in
-    order, and what is wrong with the list, or ``None``; where the keys
-    cannot be told it raises. It is run as the function of a computed is.
+    ``known`` answers, for what ``made`` was given, what is listed now;
+    where the keys cannot be told it raises. It is run as the function of a computed is.
     ``row`` answers, for a key and its place in the list, what its row says
     of itself, the component to run for it and, where that is given its
     place, the signal that holds it. ``components`` are those there are, as the author gave
@@ -167,7 +184,7 @@ class Rows:
     """
 
     __slots__ = ("made", "owner", "components", "site", "failures", "refused", "_number", "_known", "_row", "_watcher",
-                 "_listed", "_left", "_children", "_stays", "__weakref__")
+                 "_listed", "_left", "_children", "_stays", "_brought", "__weakref__")
 
     def __init__(self, made: Made, known: Callable[[Any], Known],
                  row: Callable[[Any, int], tuple[Made, Callable[[], object], Signal[int] | None]],
@@ -178,7 +195,7 @@ class Rows:
         self.failures: list[Failure] = []
         self.refused: dict[Hashable, Failure] = {}
         self._number = next(_numbers)
-        self._known: Computed[Known] = Computed(lambda: known(self.made.given))
+        self._known: Computed[Known] = Computed(lambda: known(self.made.given), equals=False)
         self._row = row
         self._watcher: Watcher[Known] = Watcher(self._known, self._hear)
         # The rows there are in the order of the list, and those on their way out in the order they left.
@@ -187,6 +204,8 @@ class Rows:
         self._children: Signal[tuple[Computed[Any], ...]] = Signal(())
         # Which rows a change that is still to be taken leaves as they are, and what was listed when that was worked out.
         self._stays: tuple[object, frozenset[Row]] = (None, frozenset())
+        # What was listed as every row was last asked for, for a component that raised then not to be run for the same.
+        self._brought: Known | None = None
         owner.lists.append(self)
         self._hear()
 
@@ -226,15 +245,22 @@ class Rows:
         are told so.
 
         A row whose component raises is left out, and keeps the place it
-        would have. Where something is wrong with the list none is made, and
+        would have. It is not run again for a list that says the same.
+        Where something is wrong with the list none is made, and
         those whose key is gone rest and leave all the same, since what they
         read may be gone too. The others stay as they are.
         """
         self.owner.work.told.pop(self, None)
-        self.owner.work.awaiting.pop(self, None)
+        brought, self._brought = self._brought, None
         try:
-            keys, wrong = self._watcher.read()
+            known = self._watcher.read()
+            if self.failures and brought is not None and known.is_as(brought):
+                self._brought = known
+                return
+            keys, wrong = known.keys, known.wrong
+            self.owner.work.awaiting.pop(self, None)
         except Exception as error:
+            self.owner.work.awaiting.pop(self, None)
             self._fail([self._failure(error)])
             return
         except BaseException:
@@ -285,6 +311,12 @@ class Rows:
         for place, row in enumerate(rows):
             if row is not None and row.place is not None:
                 row.place.set(place)
+        self._brought = known
+
+    def ask_again(self) -> None:
+        """Has the components that raised be run again, though what is listed is as it was."""
+        self._brought = None
+        self._hear()
 
     def _blamed(self, error: Raised) -> Raised:
         """An error of what is listed, or of what decides, with the line that the list or the condition is given on."""
@@ -344,7 +376,7 @@ class Rows:
         except Exception:
             return False
         if self._stays[0] is not known:
-            self._stays = known, frozenset(self._listed[place] for place in paired([row.key for row in self._listed], known[0])
+            self._stays = known, frozenset(self._listed[place] for place in paired([row.key for row in self._listed], known.keys)
                                            if place is not None)
         return row not in self._stays[1]
 
@@ -438,7 +470,7 @@ def _told(work: owners.Work) -> list[Rows]:
     for rows, having in [*work.awaiting.items()]:
         if any((owner := each()) is None or owner.has_ended or owner.rests() for each in having):
             del work.awaiting[rows]
-            work.told[rows] = None
+            rows.ask_again()
     if not work.told:
         return []
     return _outermost_first(rows for rows in work.told if not rows.owner.rests())

@@ -713,7 +713,9 @@ def watches():
   goes on; a still is drawn without it and warned of, at the line that raised; in a test
   `advance` raises it once, and the next one goes on. Several that fail in one frame are
   one report. The component is run for that item again whenever the list changes, by a
-  save, and where another held what it was to hold as that lets go of it. With a row that fails from the start the sketch does not start, and a save by which
+  save, and where another held what it was to hold as that lets go of it. A list of the
+  same items written anew is no change, so one that is written in every frame has it run
+  once; a dictionary with another value is, and so is another value of a condition. With a row that fails from the start the sketch does not start, and a save by which
   another row fails is not taken. In Solid the error goes up to the boundary round
   the list, which shows its own fallback in the place of all of it; there is no
   boundary here.

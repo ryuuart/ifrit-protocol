@@ -27,7 +27,7 @@ from weakref import WeakKeyDictionary, ref
 
 __all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "first_of", "is_blamed",
            "line_of", "lines", "names_a_line", "raised_at", "ran", "renewed", "restated", "shown", "stated_anew", "told",
-           "unfollowed", "unraised", "warn", "written"]
+           "unfollowed", "unraised", "warn", "worded", "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
 PACKAGE = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -63,6 +63,8 @@ _RAISED = "raised here:\n"
 # How an error of the package says a name that is meant, and how Python adds another to one of a missing attribute.
 _MENDED = "did you mean '"
 _GUESSED = re.compile(r"\. Did you mean: '[^'\n]*'\?(?=\n?$)")
+# Where a value lies, as Python shows one that says nothing else of itself: another each time it is made anew.
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 # How many that say something else are said beside an error.
 _SHOWN = 4
 
@@ -178,6 +180,11 @@ def warn(said: str | Warning, site: Site, what: str | None = None, place: traceb
         warnings.warn_explicit(said, UserWarning, place.filename, place.lineno or 1)
     except Warning as error:
         raise error if what is None else blame(error, what, site)
+
+
+def worded(error: BaseException) -> str:
+    """What an error says, without what is another each time though the mistake is the same."""
+    return _ADDRESS.sub("", str(error))
 
 
 def is_blamed(error: BaseException) -> bool:

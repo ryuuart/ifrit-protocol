@@ -34,7 +34,7 @@ from weakref import WeakKeyDictionary
 
 from . import owner as owners
 from .pairing import paired
-from .rows import Made, Rows
+from .rows import Known, Made, Rows
 from .values import Computed, Readable, Signal, _brief
 
 __all__ = ["each", "when"]
@@ -129,9 +129,9 @@ def each(
     is_placed = _asks_for_two(component)
     made = Made("each", items, component)
 
-    def known(given: object) -> tuple[tuple[Any, ...], Exception | None]:
-        listed, wrong = _known(given)
-        return ((_EMPTY,), None) if fallback is not None and not listed and wrong is None else (listed, wrong)
+    def known(given: object) -> Known:
+        listed = _known(given)
+        return listed._replace(keys=(_EMPTY,)) if fallback is not None and not listed.keys and listed.wrong is None else listed
 
     def row(item: Any, place: Readable[int] | None) -> tuple[Made, Callable[[], object]]:
         if item is _EMPTY:
@@ -164,7 +164,7 @@ def each(
                 del before[shows]
             elif shows not in had:
                 returning.setdefault(_EMPTY if shows._made.fallback else shows._made.row[0], []).append(shows)
-        keys, wrong = known(items)
+        keys, wrong, *_ = known(items)
         if wrong is not None:
             raise wrong
         found: list[Computed[Any]] = []
@@ -254,7 +254,7 @@ def when(condition: Readable[object], component: Callable[[], object],
         sides[False] = Made("when", condition, fallback, (None,), fallback=True), fallback
     known = Computed(lambda: tuple(side for side in sides if side is bool(condition())))
     if place is owners.BODY:
-        rows = Rows(made, lambda _: (known(), None), lambda side, _: (*sides[side], None),
+        rows = Rows(made, lambda _: Known(known(), None, condition(), False), lambda side, _: (*sides[side], None),
                     tuple(function for _, function in sides.values()))
         return _computed(lambda: next(iter(rows.children()), None), made._replace(refuse=rows.refuse))
     present: tuple[bool, Computed[Any]] | None = None
@@ -272,13 +272,13 @@ def when(condition: Readable[object], component: Callable[[], object],
     return _computed(shown, made)
 
 
-def _known(items: object) -> tuple[tuple[Any, ...], Exception | None]:
+def _known(items: object) -> Known:
     """The items of a collection, or of what a signal or a computed holds, that can name a row, and what is wrong with the others."""
     if isinstance(items, Readable):
         items = items()
         _check_items(items)
     if items is None:
-        return (), None
+        return Known(())
     known: list[Any] = []
     wrong: Exception | None = None
     for item in items:  # type: ignore[attr-defined]
@@ -292,7 +292,8 @@ def _known(items: object) -> tuple[tuple[Any, ...], Exception | None]:
             )
         else:
             known.append(item)
-    return tuple(known), wrong
+    # What has keys has values too, as a dictionary does.
+    return Known(tuple(known), wrong, items, not hasattr(items, "keys"))
 
 
 def _check_items(items: object) -> None:
