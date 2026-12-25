@@ -451,6 +451,29 @@ def test_one_mistake_in_the_component_of_a_list_is_told_once_with_the_rows_it_is
     assert told.text.count("  File ") == 2 and told.line(2, "page") in told.text
 
 
+def test_the_place_of_a_row_put_into_a_text_or_read_once_is_called_that_and_is_one_mistake_for_all_the_rows(tmp_path):
+    source = """
+        def star(name, place):
+            return text(f"{%s} {name}")  #1
+
+        @sketch
+        def page():
+            return box(each(["a", "b", "c"], star))  #2
+    """
+    told = Told(tmp_path, source % "place")
+    assert "TypeError: <the place of a row> is put into a text here itself, as an f-string does" in told.text
+    assert told.names((1, "star"), (2, "page")) and told.text.endswith("\nand the same of 2 others: row 'b', row 'c'"), told.text
+    warnings.simplefilter("error", ReadOnceWarning)
+    told = Told(tmp_path, source % "place()")
+    assert "ReadOnceWarning: <the place of a row> is read here in the body of star, " in told.text
+    assert told.names((1, "star"), (2, "page")) and told.text.endswith("\nand the same of 2 others: row 'b', row 'c'"), told.text
+
+
+def test_the_place_of_a_row_that_no_body_holds_is_called_so_too():
+    shown = each(["a", "b"], lambda name, place: f"{place!r} {place()}")
+    assert [row() for row in shown()] == ["<the place of a row> 0", "<the place of a row> 1"]
+
+
 def test_a_mistake_of_a_fallback_and_of_a_condition_is_told_beside_another_by_what_each_is(tmp_path):
     told = Told(tmp_path, """
         def star(*given):

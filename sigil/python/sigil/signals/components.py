@@ -51,6 +51,14 @@ def _computed(function: Callable[[], Any], made: Made) -> Computed[Any]:
     return answered
 
 
+def _place_of(place: Callable[[], int]) -> Computed[int]:
+    """The place of a row as its component is given it, which is read as it is and cannot be written."""
+    given = Computed(place)
+    # Not of which row, nor where that is, so that a mistake made with it says the same of each.
+    given._called = "the place of a row"
+    return given
+
+
 def each(
     items: Readable[Reversible[Item] | None] | Reversible[Item] | None,
     component: Callable[[Item], object] | Callable[[Item, Readable[int]], object],
@@ -140,9 +148,8 @@ def each(
         return made._replace(row=(item,)), partial(component, item) if place is None else partial(component, item, place)
 
     def brought(item: Any, place: int) -> tuple[Made, Callable[[], object], Signal[int] | None]:
-        # A computed of it is given, which is read as it is and cannot be written.
         held = Signal(place) if is_placed and item is not _EMPTY else None
-        return *row(item, None if held is None else Computed(held)), held
+        return *row(item, None if held is None else _place_of(held)), held
 
     if place is owners.BODY:
         rows = Rows(made, known, brought, (component,) if fallback is None else (component, fallback))
@@ -175,7 +182,7 @@ def each(
                 found.append(returning[item].pop())
             else:
                 standing = _Standing(places) if is_placed and item is not _EMPTY else None
-                said, function = row(item, None if standing is None else Computed(standing))
+                said, function = row(item, None if standing is None else _place_of(standing))
                 shows = _computed(function, said._replace(shown=set()))
                 if standing is not None:
                     standing.row = shows

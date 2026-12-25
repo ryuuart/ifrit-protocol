@@ -604,7 +604,7 @@ class Computed(Readable[Answer]):
 
     __slots__ = (
         "_function", "_equals", "_value", "_error", "_raising", "_state", "_version",
-        "_sources", "_readers", "_reference", "_made", "__weakref__",
+        "_sources", "_readers", "_reference", "_made", "_called", "__weakref__",
     )
 
     def __init__(self, function: Callable[[], Answer], *, equals: Any = None) -> None:
@@ -616,6 +616,8 @@ class Computed(Readable[Answer]):
         self._equals = None if equals is None else _comparing(equals)
         # What says which of ``each`` and ``when`` made it and for which row, where one of them did.
         self._made: Any = None
+        # What it is called in the place of its function, where it is handed to an author who made neither.
+        self._called: str | None = None
         self._value: Any = None
         self._error: Exception | None = None
         # What ran the function when it raised, kept waiting with the error.
@@ -814,6 +816,8 @@ class Computed(Readable[Answer]):
     def __repr__(self) -> str:
         if self._made is not None:
             return repr(self._made)
+        if self._called is not None:
+            return f"<{self._called}>"
         name = getattr(self._function, "__name__", None) or _brief.repr(self._function)
         if self._state >= _RUNNING:
             stands = "being worked out"
