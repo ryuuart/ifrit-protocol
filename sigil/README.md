@@ -471,7 +471,7 @@ world holds it and returns it.
 | `hello.py` | the lent canvas: a circle and a greeting, the smallest sketch |
 | `hello_function.py` | the same circle and greeting as a function: elements made once, and a canvas drawn in every frame because it reads the time |
 | `turning_function.py` | a scene as an element: one component called twice for two rounded cubes that turn under a soft light, one of them as large as a value that follows the time, on a page that lays a scale and the zero of each dial where the scene shows the ground, and reads each cube's turns and size back in dials, a chart and a table |
-| `arms_function.py` | things of a scene that hold things: a component that answers a group with a joint, a bar and whatever it was given at the bar's far end, called three deep, so that each arm is told its own turn and stands where its holders put it; the page draws the way of the last thing and adds the turns up |
+| `arms_function.py` | things of a scene that hold things: a component that answers a group with a joint, a bar and whatever it was given at the bar's far end, called three deep, so that each arm is told its own turn and stands where its holders put it; the page asks the last thing where it is to draw its way, puts a number where each joint is seen, and adds the turns up |
 | `hello_cards.py` | three cards, a wave the pen draws every frame and a number that counts, on one page |
 | `bounce.py` | data made in `setup`, moved a fixed step at a time in `update`, a click read as `just_pressed` |
 | `alpha_ground.py` | a turning ring over a transparent frame, for another program to composite |

@@ -2,8 +2,9 @@
 
 `arm` answers a group: a joint, a bar, and at the bar's far end another group
 with whatever the arm was given to hold. It is told its own turn and nothing of
-what holds it. Nothing puts the sphere where it is but the groups it stands in;
-the page works that out again, in joints(), to draw its way on the floor.
+what holds it. Nothing puts the sphere where it is but the groups it stands in,
+and nothing works that out again: the page asks the sphere, and goes once through
+the whole round before the first picture to draw its way on the floor.
 
 EDIT THESE FIRST
   ARMS, ROUND — how long each arm is and how many turns it makes in a round, below 0 the other way; the round's seconds.
@@ -15,9 +16,9 @@ from cmath import rect
 from inspect import getsource
 from math import cos, floor, hypot, pi, sin, tau
 
-from sigil import Gradient, Graphics, Path, curves, shapes, sketch, use_time
+from sigil import Frame, Gradient, Graphics, Path, shapes, sketch, use_frame, use_time
 from sigil.elements import Element, box, canvas, row, rule, span, text
-from sigil.signals import computed
+from sigil.signals import computed, signal
 from sigil.solids import extrude
 from sigil.world import (camera, cylinder, environment, group, instances, lathe, lumens, material, model, plane, rect_light,
                          scene, sphere, spot_light)
@@ -46,18 +47,29 @@ def turns(seconds: float) -> list[float]:
 @sketch(size=(1440, 1212), capture_at=14.8)
 def arms():
     time = use_time()
-    one, two, three = (computed(lambda index=index: turns(time())[index]) for index in range(3))
-    seen = camera((0, 15.16, 13.4), (0, 0.3, 0.02), fov=0.413)
+    at = signal(0.0)  # the second of the round that the arms are turned to
+    one, two, three = (computed(lambda index=index: turns(at())[index]) for index in range(3))
 
+    ball = sphere(BALL, material=GLOSS)
+    third = arm(ARMS[2][0], three, ball)
+    second = arm(ARMS[1][0], two, third)
+    first = arm(ARMS[0][0], one, second)
+    stands = signal([(0.0, 0.0, 0.0)] * 4)  # where the near end of each arm is in the scene, and the sphere
+    ways = signal([stands.peek()])          # the same at each tenth of a second of the round, once that is gone through
+
+    @use_frame
+    def measure(frame: Frame):
+        def places(seconds: float) -> list[tuple[float, float, float]]:
+            at.set(seconds)
+            return [each.to_global() for each in (first, second, third, ball)]
+
+        if len(ways.peek()) == 1:
+            ways.set([places(step / 10) for step in range(10 * ROUND)])
+        stands.set(places(frame.time))
+
+    seen = camera((0, 15.16, 13.4), (0, 0.3, 0.02), fov=0.413)
     space = scene(
-        group(
-            arm(ARMS[0][0], one,
-                arm(ARMS[1][0], two,
-                    arm(ARMS[2][0], three,
-                        sphere(BALL, material=GLOSS)))),
-            position=(0, POST, 0),
-        ),
-        foot(), ground(), trail(time),
+        group(first, position=(0, POST, 0)), foot(), ground(ways), trail(time, ways),
         # A key with a soft shadow, a window for the edges to mirror, and a room for the rest.
         spot_light((-5, 15, -2.5), radius=2.6, intensity=lumens(2450, 16), inner_cone_angle=0.2, outer_cone_angle=0.85,
                    shadows=True),
@@ -65,7 +77,7 @@ def arms():
         seen,
         environment=environment(room(), intensity=420), tonemap="neutral",
     )
-    return page(space, seen, time)
+    return page(space, stands, ways, time)
 
 
 # What the scene is made of: turned joints, bevelled bars, a floor that is drawn on, and a room round it.
@@ -86,19 +98,9 @@ def foot():
     return lathe([(0, 0.08), (0.4, 0.08), (0.43, 0.07), (0.44, 0.05), (0.44, 0)], material=BLACK)
 
 
-def joints(seconds: float) -> list[tuple[float, float, float]]:
-    """The near end of each arm and then the sphere, in the space of the scene, worked out from the turns alone."""
-    along, places = 0j, [(0.0, POST, 0.0)]
-    for index, (length, _) in enumerate(ARMS):
-        along += rect(length, sum(turns(seconds)[:index + 1]))
-        places.append((along.real, POST + RISE * (index + 1), -along.imag))
-    return places
-
-
-def way(end: int, unit: float) -> Path:
+def way(places: list, end: int, unit: float) -> Path:
     """The way of the near end of an arm, or of the sphere, through a round, seen from above."""
-    places = [joints(step / 10)[end] for step in range(10 * ROUND)]
-    return shapes.polygon([(unit * x, unit * z) for x, _, z in places])
+    return shapes.polygon([(unit * x, unit * z) for x, _, z in (each[end] for each in places)])
 
 
 def ticks(pen: Graphics, count: int, radius: float, short: float, long: float):
@@ -109,8 +111,14 @@ def ticks(pen: Graphics, count: int, radius: float, short: float, long: float):
         pen.line(near * out.real, near * out.imag, radius * out.real, radius * out.imag)
 
 
-def ground():
-    """The floor, 130 to a unit: a ring for each unit, the degrees round the post, the way of the sphere."""
+def ground(ways):
+    """The floor, with the way of the sphere on it as soon as that is known."""
+    return plane(4000 / 130, 4000 / 130, rotation=(-pi / 2, 0, 0),
+                 material=material(color_texture=computed(lambda: ruled(ways())), roughness=1, specular=0))
+
+
+def ruled(places: list) -> Graphics:
+    """What is drawn on the floor, 130 to a unit: a ring for each unit, the degrees round the post, the way of the sphere."""
     pen = Graphics(4000, 4000)
     pen.clear(RED)
     pen.translate(2000, 2000)
@@ -121,19 +129,18 @@ def ground():
         pen.circle(0, 0, 130 * ring)
     pen.line(-520, 0, 520, 0)
     pen.line(0, -520, 0, 520)
-    pen.path(way(3, 130))
+    pen.path(way(places, 3, 130))
     pen.stroke("white")
     pen.stroke_width(2)
     ticks(pen, 72, 520, 11, 22)
-    return plane(4000 / 130, 4000 / 130, rotation=(-pi / 2, 0, 0),
-                 material=material(color_texture=pen, roughness=1, specular=0))
+    return pen
 
 
-def trail(time):
+def trail(time, ways):
     """Where the sphere was at each fifth of a second, for eight seconds, down on the floor."""
     def behind() -> list[tuple[float, float, float]]:
-        ways = [joints((floor(5 * time()) - step) / 5)[-1] for step in range(40)]
-        return [(x, 0.004, z) for x, _, z in ways]
+        spots = [ways()[2 * (floor(5 * time()) - step) % len(ways())][3] for step in range(40)]
+        return [(x, 0.004, z) for x, _, z in spots]
 
     return instances(cylinder(1, 0.008, material=material(roughness=1, specular=0)), computed(behind),
                      scale=[(0.062 - 0.001 * step, 1, 0.062 - 0.001 * step) for step in range(40)])
@@ -190,33 +197,38 @@ def signed(number: float, digits: int = 2) -> str:
     return f"{round(number, digits) + 0.0:+.{digits}f}".replace("-", "−")
 
 
-def page(space: Element, seen, time) -> Element:
+def page(space: Element, stands, ways, time) -> Element:
     """The scene with what its turns come to: who holds whom, what each adds, and the sum."""
+    heads, degrees = signal([]), signal([])  # where the page has the head of each joint and the sphere, and each degree mark
+
+    @use_frame
+    def look(frame: Frame):
+        def on_tags(x: float, y: float, z: float) -> complex:
+            place = space.project((x, y, z))
+            return complex(*tags.to_local(place.x, place.y))
+
+        *near_ends, ball = stands()
+        heads.set([on_tags(x, y + 0.16, z) for x, y, z in near_ends] + [on_tags(*ball)])
+        degrees.set([on_tags(4.35 * cos(angle * pi / 180), 0, -4.35 * sin(angle * pi / 180)) for angle in range(0, 360, 30)])
+
     def numbers(pen: Graphics):
         """The number of each arm on its joint, a letter on the sphere, and the degrees round the floor."""
-        def on_page(x: float, y: float, z: float) -> complex:
-            left, top, _, _ = curves.project(curves.curve([(x, y, z), (x, y + 0.01, z)]), seen, WIDE, HIGH).bounds()
-            return complex(left, top)
-
-        *near_ends, ball = joints(time())
-        heads = [on_page(x, y + 0.16, z) for x, y, z in near_ends] + [on_page(*ball)]
         pen.no_stroke()
         pen.text_align("center", "middle")
         pen.fill("white")
         pen.text_style("Helvetica Neue", 12, font_weight=500)
-        for angle in range(0, 360, 30):
-            place = on_page(4.35 * cos(angle * pi / 180), 0, -4.35 * sin(angle * pi / 180))
-            if all(abs(place - head) > 44 for head in heads):
+        for angle, place in zip(range(0, 360, 30), degrees()):
+            if all(abs(place - head) > 44 for head in heads()):
                 pen.text(f"{angle}°", place.real, place.imag)
         pen.text_style("Helvetica Neue", 14, font_weight=700)
-        for index, (name, head) in enumerate(zip(("01", "02", "03", "S"), heads)):
-            if all(abs(head - later) > 40 for later in heads[index + 1:]):  # else what stands over it covers it
+        for index, (name, head) in enumerate(zip(("01", "02", "03", "S"), heads())):
+            if all(abs(head - later) > 40 for later in heads()[index + 1:]):  # else what stands over it covers it
                 pen.text(name, head.real, head.imag)
 
     def adds(end: int) -> Element:
         """What the arms up to one of them come to: the way of its far end, seen from above, and the arms now."""
         unit = 135 / 8.8
-        round_way = way(end, unit)
+        round_way = computed(lambda: way(ways(), end, unit))
 
         def plan(pen: Graphics):
             pen.translate(pen.width / 2, pen.height / 2)
@@ -224,10 +236,10 @@ def page(space: Element, seen, time) -> Element:
             pen.stroke(HAIR)
             pen.circle(0, 0, 4 * unit)
             pen.stroke(RED)
-            pen.path(round_way)
+            pen.path(round_way())
             pen.stroke(INK)
             pen.stroke_width(3)
-            places = [(unit * x, unit * z) for x, _, z in joints(time())[:end + 1]]
+            places = [(unit * x, unit * z) for x, _, z in stands()[:end + 1]]
             for near, far in zip(places, places[1:]):
                 pen.line(*near, *far)
             pen.no_stroke()
@@ -309,9 +321,10 @@ def page(space: Element, seen, time) -> Element:
     def standing(index: int, name: str) -> Element:
         """Where a joint or the sphere is in the scene, as x, y and z."""
         return row(text(name, width=26, font_weight=700),
-                   [text(computed(lambda axis=axis: signed(joints(time())[index][axis])), classes="place") for axis in range(3)],
+                   [text(computed(lambda axis=axis: signed(stands()[index][axis])), classes="place") for axis in range(3)],
                    classes="places")
 
+    tags = canvas(numbers, position="absolute", inset=0)
     lesson = "group(*held, position=(length, RISE, 0)),"
     before, _, after = getsource(arm).strip().partition(lesson)
     nested = f"arm({ARMS[0][0]}, one, arm({ARMS[1][0]}, two, arm({ARMS[2][0]}, three, sphere({BALL}))))"
@@ -326,7 +339,7 @@ def page(space: Element, seen, time) -> Element:
             box(
                 row(text("The scene", classes="heading"), text(nested, classes="code note"), classes="apart", margin_bottom=8),
                 box(
-                    space, canvas(numbers, position="absolute", inset=0),
+                    space, tags,
                     text("The way of the sphere, straight under it on the floor. The dots are the last "
                          "eight seconds, and the line is the whole round. The rings are a unit apart.",
                          classes="over", left=16, top=14, width=200, text_wrap="balance"),
@@ -383,7 +396,7 @@ def page(space: Element, seen, time) -> Element:
                  ("whole turns left out", computed(lambda: f"{sum(shown(time())) // 360}")),
                  ("turns in a round", signed(sum(rounds for _, rounds in ARMS), 0)), color=RED, width=SIDE,
                  beside=box(text("sphere from the post", classes="small"),
-                            text(computed(lambda: f"{hypot(*joints(time())[-1][::2]):.2f}"), classes="middling"),
+                            text(computed(lambda: f"{hypot(*stands()[-1][::2]):.2f}"), classes="middling"),
                             text(f"of {sum(length for length, _ in ARMS):.2f} at the most", classes="small"),
                             gap=4, align_items="flex-end", position="absolute", right=0)),
             classes="columns",
