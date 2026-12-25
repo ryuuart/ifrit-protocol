@@ -3,7 +3,8 @@
 Every specimen is the same words in the same type, and the only thing that
 differs between two columns is the setting named above them. Red is the room
 a line's words left in the measure, drawn where it went: at the end of the
-line, between its words, or between all of its letters.
+line, between its words, or between all of its letters. Above them the
+first and the last way of breaking stand large, with how long each line is.
 
 - ``text-wrap``: ``auto`` and ``stable`` fill each line in turn, ``pretty``
   weighs the whole paragraph at once, and ``balance`` evens the lines
@@ -20,7 +21,7 @@ EDIT THESE FIRST
 """
 
 from sigil import glyphs, kit, sketch
-from sigil.elements import Tree, box, canvas, rule, text
+from sigil.elements import Tree, box, canvas, row, rule, span, text
 from sigil.text import layout
 
 MEASURE = 236
@@ -28,9 +29,10 @@ PASSAGE = (
     "A line breaker decides where every line ends. Filled in turn, each line takes all it can hold; weighed "
     "together, the paragraph gives a little from one line to spare the next a ragged end."
 )
-INK, RED = kit.PALETTE.figure, kit.PALETTE.warm
+INK, RED, GREY = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.cool
 TYPE = dict(font_family="'Iowan Old Style', Palatino, Georgia, 'Times New Roman', serif", letter_spacing=0.2, line_height=1.365)
-STYLESHEET = [kit.STYLESHEET, rule(".well", padding=14, align_items="flex-start"), rule(".passage", color=INK, **TYPE)]
+STYLESHEET = [kit.STYLESHEET, rule(".well", padding=14, align_items="flex-start"), rule(".passage", color=INK, **TYPE),
+              rule(".passage.same", color=GREY)]
 
 
 def lines_of(text_wrap="wrap", text_align="start", size=16.5):
@@ -50,7 +52,7 @@ def spread(line):
     return [glyph._replace(x=glyph.x + share * (glyph.character - line[0].character)) for glyph in line]
 
 
-def room(setting, lines, rested, measure):
+def room(setting, lines, rested, measure, thick=1.5):
     """The room each line had to spare, where it stands in ``lines``: ``rested`` is the same lines from their start."""
     def draw(pen):
         pen.no_stroke()
@@ -60,21 +62,54 @@ def room(setting, lines, rested, measure):
             for glyph, before in zip(line, start):
                 added = glyph.x - before.x - moved
                 if added > 0.05:
-                    pen.rect(glyph.x - added, foot, added, 3)
+                    pen.rect(glyph.x - added, foot, added, thick)
                 moved += added
             if slack(line, measure) > 0.05:
-                pen.rect(line[-1].x + line[-1].advance, foot, slack(line, measure), 3)
+                pen.rect(line[-1].x + line[-1].advance, foot, slack(line, measure), thick)
 
     return canvas(draw, position="absolute", inset=0)
 
 
-def passage(text_wrap="wrap", text_align="start", size=16.5):
-    """The passage as an element, over the room its lines had to spare."""
+def passage(text_wrap="wrap", text_align="start", size=16.5, thick=1.5, same=False):
+    """The passage as an element, over the room its lines had to spare; grey where it comes to the ``same`` as the one before."""
     setting, lines = lines_of(text_wrap, text_align, size)
     measure = MEASURE * size / 16.5
-    return box(room(setting, lines, lines_of(text_wrap, "start", size)[1], measure),
-               text(PASSAGE, text_wrap=text_wrap, text_align=text_align, font_size=size, width=measure, classes="passage"),
+    return box(room(setting, lines, lines_of(text_wrap, "start", size)[1], measure, thick),
+               text(PASSAGE, text_wrap=text_wrap, text_align=text_align, font_size=size, width=measure,
+                    classes="passage same" if same else "passage"),
                position="relative")
+
+
+def measured(text_wrap):
+    """The passage set large, with how long each of its lines is, in the units of the small settings, at their end."""
+    size = 20.5
+    setting, lines = lines_of(text_wrap, size=size)
+    ends = box((text(f"{(line[-1].x + line[-1].advance) * 16.5 / size:.0f}", classes="caption", color=RED if text_wrap == "balance" else GREY,
+                     position="absolute", right=0, top=line[0].y - 12) for line in lines), width=30, position="relative")
+    return row(passage(text_wrap, size=size, thick=3), ends, align_items="stretch", width="100%", justify_content="space-between")
+
+
+def spares():
+    """What each line leaves, a bar for every line: filled in turn in grey, evened in red."""
+    def draw(pen):
+        pen.no_stroke()
+        pen.text_style(kit.SANS, 11)
+
+        def said(line, filled, evened, top):
+            for words, color, align, x in ((line, INK, "left", 0), (filled, INK, "right", pen.width - 60), (evened, RED, "right", pen.width)):
+                pen.fill(color)
+                pen.text_align(align)
+                pen.text(words, x, top + 11)
+
+        said("line", "wrap", "balance", 0)
+        for at, (filled, evened) in enumerate(zip(lines_of("wrap")[1], lines_of("balance")[1]), 1):
+            pen.fill(GREY)
+            pen.rect(32, at * 15 + 2, slack(filled), 5)
+            pen.fill(RED)
+            pen.rect(32, at * 15 + 7, slack(evened), 5)
+            said(f"{at}", f"{slack(filled):.0f}", f"{slack(evened):.0f}", at * 15)
+
+    return canvas(draw, height=8 * 15)
 
 
 def by_letters():
@@ -92,44 +127,36 @@ def by_letters():
 
 def specimens(heading, note, code, *shown):
     return kit.section(heading, kit.comparison(
-        kit.figure(kit.well(setting), label=label, code=words, caption=caption) for label, words, setting, caption in shown),
-        note=note, code=code)
+        kit.figure(kit.well(setting), label=[label, "    ", span(words, font_family=kit.MONO, font_size=11, font_weight=400, color=GREY)], caption=caption)
+        for label, words, setting, caption in shown), note=note, code=code)
 
 
-def spared(text_wrap):
-    """What the lines of the passage leave: the least and the most of the full ones, the last, and the most by which two part."""
-    left = [slack(line) for line in lines_of(text_wrap)[1]]
-    return min(left[:-1]), max(left[:-1]), left[-1], max(left) - min(left)
-
-
-@sketch(size=(1200, 1110))
+@sketch(size=(1200, 1122))
 class TextWrap:
     def setup(self):
-        measured = {name: spared(name) for name in ("wrap", "pretty", "balance")}
+        filled, evened = (slack(lines_of(value)[1][-1]) for value in ("wrap", "balance"))
         self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
         self.tree.render(kit.stage(
             kit.columns(
                 kit.section("Filled in turn, or evened", kit.comparison(
-                    kit.figure(kit.well(passage(value, size=23)), code=f'text_wrap="{value}"') for value in ("wrap", "balance")),
-                    note="Red is the room the words left in their measure."),
-                kit.section("The longest line and the shortest", kit.numeral(
-                    f"{measured['balance'][-1]:.0f}", "px", caption=f"apart when they are evened, and {measured['wrap'][-1]:.0f} px "
-                    "when each line is filled in turn"),
-                    kit.table([(name, *(f"{value:.0f}" for value in values)) for name, values in measured.items()],
-                              heads=("px to spare", "least", "most", "last line", "apart"), marked=2)),
+                    kit.figure(kit.well(measured(value), padding=(26, 14)), code=f'text_wrap="{value}"') for value in ("wrap", "balance")),
+                    note=f"Red is the room the words left in their measure; at the right, how long each line is, of {MEASURE}."),
+                kit.section("What the last line leaves", kit.numeral(
+                    f"{evened:.0f}", "px", caption=f"of {MEASURE} when the lines are evened, and {filled:.0f} px when each is filled in turn"),
+                    spares(), code='text_wrap="balance"', gap=16),
                 spans=(8, 4)),
             specimens(
                 "text-wrap", "Where a line ends.", 'text(PASSAGE, text_wrap=…)',
-                ("auto", 'text_wrap="wrap"', passage(), "Each line takes all it can hold."),
-                ("stable", 'text_wrap="wrap"', passage(), "The same lines, each filled in turn."),
-                ("pretty", 'text_wrap="pretty"', passage("pretty"), "The whole paragraph is weighed at once."),
-                ("balance", 'text_wrap="balance"', passage("balance"), "As many lines, each as near the others as can be.")),
+                ("auto", '"wrap"', passage(), "Each line takes all it can hold."),
+                ("stable", '"wrap"', passage(same=True), "The same as auto."),
+                ("pretty", '"pretty"', passage("pretty"), "The whole paragraph is weighed at once."),
+                ("balance", '"balance"', passage("balance"), "As many lines, each as near the others as can be.")),
             specimens(
                 "text-justify", "What becomes of the room at its end.", 'text(PASSAGE, text_wrap="pretty", text_align=…)',
-                ("auto", 'text_align="justify"', passage("pretty", "justify"), "It is shared between the words."),
-                ("inter-word", 'text_align="justify"', passage("pretty", "justify"), "The same, which is what auto comes to."),
-                ("inter-character", "graphics.glyphs(setting, placed)", by_letters(), "It is shared between all the letters."),
-                ("none", 'text_align="start"', passage("pretty"), "It is left at the end.")),
+                ("auto", '"justify"', passage("pretty", "justify"), "It is shared between the words."),
+                ("inter-word", '"justify"', passage("pretty", "justify", same=True), "The same as auto."),
+                ("inter-character", "placed by hand", by_letters(), "It is shared between all the letters."),
+                ("none", '"start"', passage("pretty"), "It is left at the end.")),
             title="How the lines are set",
             subtitle="One passage in one measure: where its lines break, and then where a line spends what it has to spare.",
             footer="Each is one setting of a paragraph, stated on the passage it sets",
