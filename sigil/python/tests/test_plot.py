@@ -672,6 +672,16 @@ def test_a_layer_given_a_signal_says_how_one_that_changes_is_made():
     assert tree.paint() != was
 
 
+def test_a_function_where_a_layer_holds_a_value_is_refused_and_not_written_in_words():
+    def wide():
+        return 4.0
+
+    for refused in (lambda: dimension(wide, (0, 0), (4, 0)), lambda: dimension("4", wide, (4, 0)),
+                    lambda: dimension("4", (0, 0), (wide, 0)), lambda: label(wide, 0, 0), lambda: label("4", 0, wide)):
+        with pytest.raises(TypeError, match=r"\(\) takes a value, not <function .*computed\(lambda: (dimension|label)"):
+            refused()
+
+
 def test_a_dimension_stands_between_dates_and_names_and_is_a_tick_where_its_ends_are_one():
     days = datetime.date(2026, 1, 1), datetime.date(2026, 1, 10)
     assert fields(dimension("9 days", (days[0], 1), (days[1], 1))).x.domain == tuple(datetime.datetime(day.year, day.month, day.day) for day in days)

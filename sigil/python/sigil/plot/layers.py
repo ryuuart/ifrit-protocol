@@ -39,7 +39,6 @@ from sigil._ticks import signed
 from sigil.color import rgba, with_alpha
 from sigil.elements import variable
 from sigil.scales import Band, Format, Scale
-from sigil.signals import Readable
 
 __all__ = ["Channel", "Curve", "Field", "Layer", "ShapeRendering", "area", "axis", "bars", "dots", "label", "line", "rules"]
 
@@ -183,8 +182,8 @@ def _each(given: Any, record: Any) -> Any:
 
 
 def _held(layer: str, given: Any) -> Any:
-    """What a layer is given to say or to stand at, which is a value: a layer never changes, and a signal does."""
-    if isinstance(given, Readable):
+    """What a layer is given to say or to stand at, which is a value: what a signal or a function answers may change, and a layer never does."""
+    if callable(given):
         raise TypeError(f"{layer}() takes a value, not {given!r}: for one that changes, give the plot "
                         f"computed(lambda: {layer}(\N{HORIZONTAL ELLIPSIS})), which is made again when what it reads does")
     return given

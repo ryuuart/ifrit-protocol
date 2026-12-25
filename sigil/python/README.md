@@ -4931,7 +4931,8 @@ kit.well(plot(
   unless stated, and `unit` is 1 unless stated: `plot(dimension("40", (20, 9), (60, 9)),
   origin=(0, 0), position="absolute", inset=0)` marks a picture in units of the page
 - A layer holds values. A length that changes is a layer made again, which the plot
-  follows: `computed(lambda: dimension(wide(), (0, 0), (wide(), 0)))`
+  follows: `computed(lambda: dimension(wide(), (0, 0), (wide(), 0)))`. A signal or a function
+  given to `dimension` or `label` itself is refused
 - What none of these draws is a function of the graphics and the field, where
   `field.at(x, y)` is a place of the page. Such a function may draw otherwise each
   time, so a plot with one is painted in every frame, and a still sheet says as much as
