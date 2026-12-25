@@ -540,6 +540,79 @@ def test_rows_that_were_added_are_there_after_a_save_and_one_more_has_no_name_tw
     assert [each for each in page.log if isinstance(each, str)] == ["made Track 3"] and page.reports == []
 
 
+FAILING = """
+    LISTED = ["a", "bad", "c"]
+
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        names = signal(["a"])
+
+        def row(name):
+            size = {"a": 1, "c": 3}[name]
+            turns = 0
+
+            @use_frame
+            def turn(frame):
+                nonlocal turns
+                turns += 1
+                note((name, turns))
+            return box(width=size, height=2)
+
+        @use_frame
+        def grow(frame):
+            if frame.time > 0.15: names.set(LISTED)
+        return box(each(names, row))
+"""
+
+
+def test_a_save_that_mends_the_component_of_a_row_that_failed_brings_it_and_the_others_go_on(tmp_path):
+    page = Saved(tmp_path, FAILING).step(3)
+    assert page.log == [("a", 1), ("a", 2), ("a", 3), ("c", 1), ("a", 4), ("c", 2)]
+    assert "KeyError: 'bad'" in page.live.error and "size = {" in page.live.error and len(page.reports) == 1
+    page.save(('"c": 3}', '"c": 3, "bad": 2}'))
+    page.step()
+    assert page.log == [("a", 5), ("bad", 1), ("c", 3)] and page.live.error is None and len(page.reports) == 1
+
+
+def test_a_save_that_mends_a_component_that_has_only_ever_failed_brings_its_row(tmp_path):
+    page = Saved(tmp_path, """
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            names = signal([])
+
+            def row(name):
+                height = {"a": 1}[name]
+                return box(width=5, height=height)
+
+            @use_frame
+            def grow(frame):
+                if frame.time > 0.15: names.set(["bad"])
+            return box(each(names, row))
+    """).step(3)
+    assert "KeyError: 'bad'" in page.live.error
+    page.save(('{"a": 1}[name]', '3'))
+    page.step()
+    assert page.live.error is None and len(page.live.session.context.tree.root.children[0].children) == 1
+
+
+def test_a_save_that_leaves_the_mistake_in_a_row_that_failed_is_taken_without_that_row(tmp_path):
+    page = Saved(tmp_path, FAILING).step(3)
+    page.log
+    page.save(("height=2", "height=4"))
+    page.step(2)
+    assert "KeyError: 'bad'" in page.live.error and page.log == [("a", 5), ("c", 3), ("a", 6), ("c", 4)]
+    # It was told of already, and goes on being named.
+    assert len(page.reports) == 1
+
+
+def test_a_version_whose_row_fails_in_its_first_frame_is_put_back(tmp_path):
+    page = Saved(tmp_path, FAILING.replace('"bad"', '"c"')).step(3)
+    page.log
+    page.save(('LISTED = ["a", "c", "c"]', 'LISTED = ["a", "c", "c", "worse"]'))
+    page.step(2)
+    assert "KeyError: 'worse'" in page.live.error and page.log[-3:] == [("a", 5), ("c", 3), ("c", 3)]
+
+
 def test_rows_of_equal_items_each_go_on_with_what_the_one_in_their_place_had(tmp_path):
     page = Saved(tmp_path, """
         INK = "#ff0000"

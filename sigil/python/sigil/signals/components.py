@@ -103,7 +103,8 @@ def each(
     functions it gives to ``use_frame`` and to ``on_cleanup`` among it,
     belongs to the row. An item that is gone has its row rest while that
     leaves, and end once it has left; one that comes back before then has
-    the row it had.
+    the row it had. A component that raises has its row left out, which is
+    told with its line, and the other rows come and go all the same.
 
     Outside of a body, as in a sketch that is a class, a row runs its
     component again where something that read has changed. Everything is

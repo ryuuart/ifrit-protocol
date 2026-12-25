@@ -23,6 +23,7 @@ for the one thread that runs the sketch.
 
 from __future__ import annotations
 
+import itertools
 import linecache
 import os
 import sys
@@ -167,7 +168,8 @@ class Work:
     were given, as :mod:`sigil.frame` keeps them. ``told`` are the lists and
     conditions that may have changed since their rows were last made, and
     ``leaving`` the rows on their way out, both as
-    :mod:`sigil.signals.rows` keeps them. ``warned`` has each line that was
+    :mod:`sigil.signals.rows` keeps them, and ``failing`` the lists that
+    are without a row, or as they were, since something raised. ``warned`` has each line that was
     warned of, by its file, so that the many rows of one component say it
     once. ``shows`` are what holds the things rows answered and is no tree,
     as a scene does, each with a ``catch_up`` that lets go of what has left.
@@ -183,13 +185,14 @@ class Work:
     what was written among them, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand", "trees", "observed", "cut_off", "rows")
+    __slots__ = ("turn", "calls", "told", "leaving", "failing", "warned", "shows", "begin", "stand", "trees", "observed", "cut_off", "rows")
 
     def __init__(self) -> None:
         self.turn = 0
         self.calls: dict[Any, None] = {}
         self.told: dict[Any, None] = {}
         self.leaving: dict[Any, None] = {}
+        self.failing: dict[Any, None] = {}
         self.warned: set[tuple[str, int]] = set()
         self.shows: dict[Any, None] = {}
         self.begin: Callable[[Any], object] | None = None
@@ -341,6 +344,21 @@ def line_here() -> tuple[str, int]:
     """The file and the line of the author's that is running."""
     author = _author(sys._getframe(1))
     return ("", 0) if author is None else (author.f_code.co_filename, author.f_lineno)
+
+
+def line_of(error: BaseException, site: Site) -> tuple[str, int]:
+    """The file and the line of the author's that is nearest to where an error was raised, or where the calls of ``site`` are."""
+    file, line = "", 0
+    if site:
+        code, offset = site[-1]
+        # Each instruction has two bytes.
+        file, line = code.co_filename, next(itertools.islice(code.co_positions(), offset // 2, None), (None,))[0] or code.co_firstlineno
+    trace = error.__traceback__
+    while trace is not None:
+        if not trace.tb_frame.f_code.co_filename.startswith(_PACKAGE):
+            file, line = trace.tb_frame.f_code.co_filename, trace.tb_lineno
+        trace = trace.tb_next
+    return file, line
 
 
 def warn_at(work: Work, file: str, line: int, message: str) -> None:

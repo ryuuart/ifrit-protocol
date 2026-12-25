@@ -83,7 +83,11 @@ class _Watched(Live):
 
     def _fail(self, doing: str) -> None:
         super()._fail(doing)
-        self.problem = sys.exception()
+        problem = sys.exception()
+        if self.problem is None:
+            self.problem = problem
+        else:
+            self.problem.add_note(f"and {type(problem).__name__}: {problem}")
 
 
 class Mounted(Generic[Found]):
@@ -94,7 +98,8 @@ class Mounted(Generic[Found]):
 
     An error of the component's own, raised in a function under
     :func:`~sigil.use_frame`, in a drawing or in a row that comes, is raised
-    by the call of a method here that led to it, as it is.
+    by the call of a method here that led to it, as it is. That of a row is
+    raised once, and the frame it was raised in is drawn with the others.
     """
 
     #: The warnings raised since the component was mounted, those of its body the first, whoever raised them: the

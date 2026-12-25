@@ -39,7 +39,7 @@ from sigil.elements.clean import same
 from sigil.elements.element import Element
 from sigil.signals import Computed, Signal
 from sigil.signals.owner import Given, Owner, Site
-from sigil.signals.rows import Row, Rows
+from sigil.signals.rows import Failure, Row, Rows, failures
 from ._edits import Call, Edits, Led, Scope
 from .compositor import is_maker
 
@@ -144,6 +144,11 @@ class Handing:
         before = known[row.key].pop() if known.get(row.key) else None
         if before is not None and self._are_one(before.component, row.component):
             self._owner(before.owner, row.owner, row.component)
+
+    def went_without(self, failure: Failure) -> bool:
+        """Whether the version before was without a row too, since something raised the same."""
+        return any(type(failure.error) is type(each.error) and str(failure.error) == str(each.error)
+                   for each in failures(self._outermost.work))
 
     def _now(self, key: Hashable) -> Hashable:
         """What stands in the new version for the item a row was of."""

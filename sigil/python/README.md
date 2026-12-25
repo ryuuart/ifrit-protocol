@@ -643,10 +643,20 @@ def watches():
 - **Two equal items are two rows.** `each([*"hello"], letter)` shows five, and a
   list that loses one `l` ends one row. Which row an item has as the list changes is
   told under *A list and a condition*.
-- **A list that is refused,** as one that holds a dictionary is, or a component
-  that raises, leaves the rows there were of the items that are in the list
-  still, and makes none. Those of items that are gone rest and leave as ever. The
-  list is read again once it has changed.
+- **A row whose component raises keeps no other out.** A list that becomes `a, bad,
+  c` shows `a` and `c`, each at its place, and what the body of `bad` had made has
+  ended. A host names the row, what was raised and the line in the component for as
+  long as the row is listed, reports it once and goes on; a still is drawn without it
+  and warned of; in a test `advance` raises it once, and the next one goes on. The
+  component is run for that item again whenever the list changes, and by a save.
+  With a row that fails from the start the sketch does not start, and a save by which
+  another row fails is not taken. In Solid the error goes up to the boundary round
+  the list, which shows its own fallback in the place of all of it; there is no
+  boundary here.
+- **A list that is refused,** as one that holds a dictionary is, leaves the rows
+  there were of the items that are in the list still, and makes none. Those of
+  items that are gone rest and leave as ever. It is told as a row that failed is, and
+  the list is read again once it has changed.
 
 `sketches/rows_function.py` is a list that gains, loses and moves rows, each of
 which turns by itself.
@@ -3749,10 +3759,11 @@ of many, list the one: `each(computed(lambda: [page()]), show)` runs `show` with
 page there is, and once more as another comes.
 
 **What is refused**, an item that cannot be hashed or a component that raises or answers
-what is no child, changes nothing of the list, and the error names the list and
-the item. Given to either, a function that is not a computed is refused,
-`each(lambda: ..., card)`, and so is an element where the component goes, which
-is given without calling it.
+what is no child, changes nothing of the list where no body holds it, and the error
+names the list and the item. In a body a row that fails keeps no other out, as *A
+sketch that is a function* tells. Given to either, a function that is not a computed is refused,
+`each(lambda: ..., card)`, and so is an element where the component goes, which is
+given without calling it.
 
 **In a `draw`,** which describes everything in every frame, write
 `[card(item) for item in items]`. An `each` called there is a new one in each

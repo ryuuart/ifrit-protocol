@@ -21,7 +21,9 @@ from __future__ import annotations
 
 import gc
 import itertools
+import linecache
 import threading
+import traceback
 import warnings
 import weakref
 from collections.abc import Iterator
@@ -29,6 +31,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from sigil.signals import owner as owners
+from sigil.signals.rows import Failure, newly
 from . import _files, _native
 from . import compositor as composition
 from ._device import device, forget, has_device
@@ -336,6 +339,8 @@ class Session:
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
+        # What kept rows of a function out in the last frame, as was warned of.
+        self._failed: list[Failure] = []
         # The pixels a unit its last frame was drawn at, live on the
         # graphics device; ``None`` when it was drawn otherwise.
         self._live: float | None = None
@@ -436,6 +441,7 @@ class Session:
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
         self._warned = False
+        self._failed = []
         self._live = None
         self._running = False
         # A sketch whose tree calls back into it is in a cycle with its context, which only the collector undoes,
@@ -477,6 +483,9 @@ class Session:
         ``pixel_ratio`` is the pixels a unit the frame is to be drawn at, the
         sketch's own when left out: it draws at any, and what in it is
         made of pixels lands on whole ones at that.
+
+        A row of a list whose component raises is left out of the frame, and
+        is warned of once, at the line that raised.
         """
         return self._frame(time, self._live, pixel_ratio, waits=self._waits())
 
@@ -522,7 +531,20 @@ class Session:
         self._turn(time)
         composed = self._compose(live, pixel_ratio, waits)
         self._settle()
+        self._warn_of_failures()
         return composed
+
+    def _failures(self) -> list[Failure]:
+        """What keeps rows out of the lists of a sketch that is a function, each since its component raised or its list was refused."""
+        return self.instance.failures() if self.instance is not None and self.sketch._is_function else []
+
+    def _warn_of_failures(self) -> None:
+        """Warns of what has come to keep a row out, at the line it was raised at."""
+        before, self._failed = self._failed, self._failures()
+        for failure in newly(self._failed, before):
+            said = "".join(traceback.format_exception_only(failure.error)).rstrip()
+            linecache.checkcache(failure.file)
+            warnings.warn_explicit(f"{said}\nThe sketch goes on with the rows it has.", UserWarning, failure.file, failure.line)
 
     def _settle(self) -> None:
         """Ends what has left the picture, now that this is as it is."""

@@ -6,8 +6,10 @@ import weakref
 
 import pytest
 
-from sigil import on_cleanup, use_frame, use_time
+from sigil import on_cleanup, sketch, use_frame, use_time
 from sigil.elements import box, canvas, column, text
+from sigil.live import Live
+from sigil.session import Session
 from sigil.signals import Readable, computed, each, signal, when
 from sigil.testing import mount
 
@@ -812,30 +814,19 @@ def test_a_condition_that_turns_back_while_its_panel_leaves_shows_the_panel_it_h
 @pytest.mark.parametrize("wrong, says, kept", [
     ([["b"], "a", "b", "a"], r"\['b'\] cannot be hashed", "ab"), (["b", ["b"], "b"], r"\['b'\] cannot be hashed", "b"),
     (["a", ["b"]], r"\['b'\] cannot be hashed", "a"), ("ab", "it is one text", "ab"),
-    (["bad", "b"], "no such row", "b"), (["c", "bad"], "no such row", ""),
 ])
 def test_a_list_that_is_refused_keeps_the_rows_it_still_lists_and_is_read_again_once_it_has_changed(wrong, says, kept):
     names, told = signal(["a", "b"]), []
-
-    def component(name):
-        shown = noting(told)(name)
-        if name == "bad":
-            raise ValueError("no such row")
-        return shown
-
-    with listed(names, component) as mounted:
+    with listed(names, noting(told)) as mounted:
         told.clear()
         names.set(wrong)
-        with pytest.raises((TypeError, ValueError), match=says) as raised:
+        with pytest.raises((TypeError, ValueError), match=says):
             mounted.advance()
-        if "bad" in wrong:
-            assert "row 'bad' of each(" in raised.value.__notes__[0]
-        # What was made for the list that was refused has ended, and the rows before it go on where it has their items.
-        made = [name for what, *name in told if what == "made"]
-        assert sorted(made) == sorted(name for what, *name in told if what == "ended")
+        # None is made, and the rows before it go on where it has their items.
+        assert told == [*((name, 0.1, 0.1) for name in kept), *(("ended", name) for name in "ab" if name not in kept)]
         told.clear()
         mounted.advance()
-        assert told == [*(("ended", name) for name in "ab" if name not in kept), *((name, 0.2, 0.1) for name in kept)]
+        assert told == [(name, 0.2, 0.1) for name in kept]
         told.clear()
         names.set(["b", "c"])
         mounted.advance()
@@ -872,7 +863,146 @@ def test_a_row_whose_item_is_gone_rests_though_the_list_is_refused_or_another_co
         data.set({"a": 5})
         more.set([])
         mounted.advance()
-        assert mounted.find(key="a") and set(asked) == {"a"}
+        assert mounted.find(key="a") and "a" in asked
+
+
+# -- a row whose component raises ----------------------------------------------------------------
+
+
+def failing(ran, wrong=("bad",)):
+    """A component that notes what it is given and raises for some of it."""
+    def star(name, place):
+        ran.append(name)
+        if name in wrong:
+            raise ValueError(f"no star is called {name}")
+        return box(key=name, width=10, height=10, translate_x=computed(lambda: 10 * place()), background="#ff0000")
+    return star
+
+
+def test_a_row_whose_component_raises_keeps_no_other_out_and_is_named_with_its_line_for_as_long_as_it_is_listed():
+    names, ran, reports = signal(["a"]), [], []
+    star = failing(ran)
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(lambda: column(each(names, star), background="#000000")),
+                target="cpu", pixel_ratio=1, report=reports.append)
+    assert live.step(0.1) and live.error is None
+    names.set(["a", "bad", "c"])
+    picture = live.step(0.1)
+    assert picture is not None and [picture.image().pixel(x, y) for x, y in ((5, 5), (25, 15), (15, 15))] == [RED, RED, BLACK]
+    for _ in range(10):
+        live.step(0.1)
+    where = f'line {star.__code__.co_firstlineno + 3}, in star'
+    for said in (live.error, live.status()["error"], *reports):
+        assert "row 'bad' of each(" in said and "no star is called bad" in said and where in said and "/signals/" not in said
+    # It ran once, and is told once: the list has not changed.
+    assert len(reports) == 1 and ran == ["a", "bad", "c"]
+    names.set(["a", "c"])
+    live.step(0.1)
+    live.step(0.1)
+    assert live.error is None and len(reports) == 1
+
+
+def test_a_row_that_failed_is_tried_again_as_the_list_changes_and_told_of_again_only_where_it_says_another_thing():
+    names, ran, wrong, reports = signal([]), [], ["bad", "worse"], []
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(lambda: column(each(names, failing(ran, wrong)))),
+                target="cpu", report=reports.append)
+    live.step(0.1)
+    for listed_now, told in ((["bad"], 1), (["a", "bad"], 1), (["bad", "worse"], 2), (["worse"], 2), (["worse", "b"], 2)):
+        names.set(listed_now)
+        live.step(0.1)
+        assert len(reports) == told and [f"called {name}" in live.error for name in ("bad", "worse")] == [
+            name in listed_now for name in ("bad", "worse")], listed_now
+    assert "no star is called worse" in reports[1]
+    wrong.clear()
+    names.set(["worse", "c"])
+    live.step(0.1)
+    assert live.error is None and ran[-2:] == ["worse", "c"] and live.session.context.tree.find("worse")
+
+
+def test_a_test_is_told_once_of_a_row_that_failed_and_goes_on_with_the_others():
+    names, ran = signal(["a"]), []
+    with listed(names, failing(ran, ("bad", "worse"))) as mounted:
+        names.set(["bad", "c", "worse"])
+        with pytest.raises(ValueError, match="no star is called bad") as raised:
+            mounted.advance()
+        assert raised.value.__notes__[0].startswith("raised by the component of row 'bad' of each(")
+        assert "and ValueError: no star is called worse" in raised.value.__notes__
+        mounted.advance(10)
+        page, = mounted.children()
+        # Its place is kept for it.
+        assert [(row.key, row.bounds[0]) for row in mounted.children(page)] == [("c", 10)]
+
+
+def test_a_still_has_the_other_rows_and_warns_once_of_the_one_that_failed_at_its_line():
+    ran = []
+    star = failing(ran)
+
+    def page():
+        names = signal(["a"])
+        use_frame(lambda frame: names.set(["a", "bad", "c"]) if frame.time else None)
+        return column(each(names, star), background="#000000")
+
+    with pytest.warns(UserWarning) as warned:
+        image = Session(sketch(size=(60, 30), fps=10)(page)).render(1.0, target="cpu", pixel_ratio=1)
+    one, = warned
+    assert "no star is called bad" in str(one.message) and "row 'bad' of each(" in str(one.message)
+    assert (one.filename, one.lineno) == (__file__, star.__code__.co_firstlineno + 3)
+    assert image.pixel(25, 15) == RED
+
+
+def test_a_list_that_is_refused_is_warned_of_at_the_line_it_is_made_at():
+    names = signal([])
+    session = Session(sketch(size=(60, 30), fps=10)(lambda: box(each(names, text))))
+    session.frame()
+    names.set([["a"]])
+    with pytest.warns(UserWarning, match=r"cannot be hashed[^\0]*what each\(Signal\(\[\['a'\]\]\), text\) is given") as warned:
+        session.frame()
+        session.frame()
+    one, = warned
+    assert (one.filename, one.lineno) == (__file__, session.sketch.make.__code__.co_firstlineno)
+
+
+def test_a_row_that_failed_in_a_row_that_leaves_is_no_longer_named_and_what_it_had_made_has_ended():
+    names, inner, told, reports = signal(["a"]), signal([]), [], []
+
+    def nested(name):
+        shown = noting(told)(name)
+        if name == "bad":
+            raise ValueError("no such row")
+        return shown
+
+    live = Live(sketch=sketch(size=(60, 30), fps=10)(
+        lambda: box(each(names, lambda name: box(each(inner, nested), key=name, **LEAVING)))), target="cpu", report=reports.append)
+    live.step(0.1)
+    inner.set(["bad", "b"])
+    live.step(0.1)
+    assert told[:2] == [("made", "bad"), ("ended", "bad")] and ("made", "b") in told and "row 'bad'" in live.error
+    names.set([])
+    live.step(0.1)
+    live.step(0.1)
+    assert live.error is None
+    names.set(["a"])
+    live.step(0.1)
+    assert "row 'bad'" in live.error and len([what for what in told if what == ("made", "bad")]) == 1
+
+
+@pytest.mark.parametrize("shown", [
+    lambda names, wrong: each(names, box, fallback=wrong), lambda names, wrong: when(computed(lambda: not names()), wrong),
+    lambda names, wrong: when(names, lambda: box(), fallback=wrong)])
+def test_a_fallback_and_the_component_of_a_condition_that_raise_leave_the_rest_as_it_is(shown):
+    names = signal(["a"])
+
+    def wrong():
+        raise ValueError("nothing to say")
+
+    with mount(lambda: box(shown(names, wrong), each(names, lambda name: text(name), fallback=lambda: text("none"))),
+               **SMALL) as mounted:
+        names.set([])
+        with pytest.raises(ValueError, match="nothing to say") as raised:
+            mounted.advance()
+        assert raised.value.__notes__[0].startswith(("raised by the component of the fallback of", "raised by the component of the row of"))
+        assert mounted.find("none")
+        names.set(["a"])
+        mounted.advance()
 
 
 def test_what_a_component_raised_is_told_before_what_a_frame_function_then_raises():
