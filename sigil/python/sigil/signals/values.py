@@ -37,7 +37,9 @@ run be a change, also of an array altered in place, and a function of the
 value before and the new one answers whether they are the same.
 
 Both are a :class:`Readable`, which is what an annotation says of whatever
-takes either: ``level: Readable[float]``. Neither is true or false itself,
+takes either: ``level: Readable[float]``. What may as well be a plain value is
+``float | Readable[float]``, and :func:`access` answers the value of any of them.
+Neither is true or false itself,
 so ``if level:`` is refused, and ``if level():`` asks its value. Nor does either
 go into a text by itself: ``f"{level}"`` is refused, and ``f"{level()}"`` has the
 value it holds then.
@@ -72,7 +74,7 @@ from weakref import ref
 
 from . import owner as owners
 
-__all__ = ["Computed", "Readable", "Signal", "Watcher", "computed", "signal", "untrack"]
+__all__ = ["Computed", "Readable", "Signal", "Watcher", "access", "computed", "signal", "untrack"]
 
 Value = TypeVar("Value")
 #: What is read by calling, which is only ever given out: a computed of
@@ -986,6 +988,26 @@ def untrack(function: Callable[[], Answer]) -> Answer:
         return function()
     finally:
         _reads = outer
+
+
+def access(value: Value | Readable[Value]) -> Value:
+    """The value of what may be plain or live: what a signal or a computed answers, and anything else as it is.
+
+    It is how a component reads an argument that its caller may write either
+    way, inside whatever is to follow it::
+
+        def loud(words: str | Readable[str]):
+            return text(computed(lambda: access(words).upper()))
+
+        loud("plain")
+        loud(signal("live"))
+
+    Both show capitals, and the second goes on doing so as its signal is
+    written. A live one is read as calling it reads it, so in a body it is
+    read once, and warned of. A plain function is answered as it is and
+    not called.
+    """
+    return value() if isinstance(value, Readable) else value
 
 
 @overload

@@ -11,7 +11,7 @@ from sigil import Session, loader, on_cleanup, sketch, use_time
 from sigil.compositor import shader
 from sigil.elements import Element, Kind, box, canvas, grid, image, row, text
 from sigil.glyphs import Move
-from sigil.signals import computed, each, signal, untrack, when
+from sigil.signals import access, computed, each, signal, untrack, when
 from sigil.testing import mount
 
 
@@ -474,6 +474,38 @@ def test_what_a_body_reads_inside_untrack_is_read_once_and_not_warned_of():
         assert mounted.warnings == [] and mounted.words() == "3 pressed"
         count.set(4)
         assert mounted.advance() == 0 and mounted.words() == "3 pressed"
+
+
+def test_an_argument_read_with_access_may_be_plain_or_live_and_only_the_live_one_follows():
+    live = signal("live")
+
+    def loud(words):
+        return text(computed(lambda: access(words).upper()))
+
+    def page():
+        return box(loud("plain"), loud(live))
+
+    with mount(page) as mounted:
+        assert mounted.warnings == [] and mounted.words() == "PLAIN LIVE"
+        live.set("written")
+        mounted.advance()
+        assert mounted.words() == "PLAIN WRITTEN"
+
+
+def test_access_calls_what_is_live_and_nothing_else():
+    assert access(computed(lambda: 3)) == 3 and access(None) is None and access(still_page) is still_page
+
+
+def test_access_in_a_body_reads_a_live_value_once_and_is_warned_of_at_the_line_that_called_it():
+    def loud(words):
+        return text(access(words).upper())
+
+    def page():
+        return box(loud("plain"), loud(signal("live")))
+
+    with mount(page) as mounted:
+        [warning] = mounted.warnings
+        assert warning.lineno == loud.__code__.co_firstlineno + 1 and warning.filename == __file__
 
 
 # -- how it ends ------------------------------------------------------------------------------

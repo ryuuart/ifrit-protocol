@@ -20,7 +20,7 @@ from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_frame,
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
 from sigil.elements.keywords import PieceKeywords
-from sigil.signals import Computed, Readable, Signal, Watcher, computed, each, signal, untrack, when
+from sigil.signals import Computed, Readable, Signal, Watcher, access, computed, each, signal, untrack, when
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop
 from sigil.world import (
@@ -216,6 +216,12 @@ def meter(name: str, level: Readable[float]) -> Element:
     return box(text(name), box(width=computed(lambda: f"{level():.0%}"), height=8))
 
 
+def loud(words: str | Readable[str], times: float | Readable[float] = 1) -> Element:
+    assert_type(access(words), str)
+    assert_type(access(times), float)
+    return text(computed(lambda: access(words).upper()), opacity=times)
+
+
 def listing(names: Readable[Collection[str]]) -> int:
     return len(names())
 
@@ -257,6 +263,12 @@ meter("A signal", loudness)
 meter("A computed", louder)
 meter("One of whole numbers", count)
 meter("One of whole numbers", computed(lambda: count() * 2))
+loud("plain")
+loud(signal("live"), count)
+assert_type(access(count), int)
+assert_type(access("plain"), str)
+assert_type(access(None), None)
+loud(3)  # pyright: ignore[reportArgumentType]
 listing(names)
 listing(computed(lambda: ("Red", "Green")))
 raising(loudness)

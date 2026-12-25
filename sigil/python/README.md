@@ -1569,6 +1569,31 @@ both extend, for the annotation of a function that takes either, and for
 `isinstance`. One of whole numbers serves there too. A plain function does
 not, though it is called alike, since nothing tells when its answer changes.
 
+**An argument that may be a plain value or a live one** is annotated with both,
+`str | Readable[str]`, and read with `access`, which answers what a signal or a
+computed holds and any other value as it is:
+
+```python
+from sigil import sketch
+from sigil.elements import box, text
+from sigil.signals import Readable, access, computed, signal
+
+def loud(words: str | Readable[str]):
+    return text(computed(lambda: access(words).upper()))
+
+@sketch(size=(320, 160))
+def words():
+    live = signal("live")
+    return box(loud("plain"), loud(live), background="#101820", color="#e6edf3", padding=40)
+```
+
+Whether it follows is up to who calls it: `loud("plain")` and `loud(live())` are
+given a text and never change, and `loud(live)` follows the signal. So hand over
+the signal itself. `access` is called where the value is made, in a
+computed, a drawing or a function of a frame, and runs with that. Called in the
+body it reads once, as `live()` there does, and is warned of the same. An
+argument that is only passed on needs none of it: `text(words)` takes either.
+
 A signal and a computed are neither true nor false themselves. `if level:`
 and `level and box(...)` raise `TypeError`, and an editor marks the `if` as it
 is typed: write `level()`. Nor is either a number: `level += 1`, and `dot.x += 1`
