@@ -268,8 +268,10 @@ samples of a pixel at the edge of a body, and an `Alpha::Blend` surface with
 what is behind it, by the mean of their encoded numbers. A half covering red
 sheet is so the same over a colour as over nothing in a frame that is laid on
 that colour. Light is what is mixed where light is: what falls on a surface,
-what rough glass gathers of what is behind it, and all of a frame with a bloom,
-which is encoded once the light has spread.
+what rough glass gathers of what is behind it, and a frame with a bloom, which is
+encoded once the light has spread. Under a bloom `Samples::Sixteen` mixes both
+ways: the four samples Bevy takes as light, and the four points of the finer
+frame, encoded by then, as encoded numbers.
 
 `World::sample` says in how many places each pixel is looked at, which is how
 many even steps the edge of a body has. `Samples::One` leaves it in or out.
@@ -574,7 +576,11 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   shadow in a scene a hundredth of the size has as sharp an edge.
 - Under a bloom unlit surfaces and the background go through the tonemap
   with the rest of the frame, and edges and `Alpha::Blend` surfaces are mixed as
-  light, so the edge of a dark body before a bright ground looks thin.
+  light, so the edge of a dark body before a bright ground looks thin. With
+  `Samples::Sixteen` it looks less so, since only each four of the sixteen are,
+  and its steps are uneven. They were meant to be mixed as without a bloom. A test
+  should assert that the edge of a black board before a white ground goes in the
+  same even steps with a bloom of nearly nothing as with none.
 - A frame is rendered whole every time it is asked for. Whether the
   scene or what it wears changed is for the caller to know, and not to
   ask.
