@@ -100,6 +100,8 @@ struct Shown {
     status: Option<Status>,
     /// Why no frames are coming, when none are.
     lost: Option<String>,
+    /// Where the pointer was last known to be, in the sketch's units.
+    pointer: Option<Vec2>,
 }
 
 /// The sprite the frame is shown on.
@@ -340,9 +342,28 @@ fn wheel_input(turn: &MouseWheel, scale_factor: f32) -> Input {
     }
 }
 
+/// A button that went down or came up, as the sketch is told it. `at` is
+/// where the pointer is, and whether that is over the sketch.
+///
+/// The system gives no place for a pointer that is beyond the window, as
+/// one that lets go of a drag may be. Such a button is told where the
+/// pointer was `last` known to be, and as beside the sketch, so that no
+/// release is ever missing; and not at all where that was never known,
+/// since the sketch then knows of no press either.
+fn button_input(button: &MouseButtonInput, at: Option<(Vec2, bool)>, last: Option<Vec2>) -> Option<Input> {
+    let (at, inside) = at.or_else(|| last.map(|last| (last, false)))?;
+    Some(Input::Pointer {
+        x: at.x,
+        y: at.y,
+        pressed: Some(button.state == ButtonState::Pressed),
+        inside,
+        button: button_number(button.button),
+    })
+}
+
 fn pointer(
     sketch: Res<Sketch>,
-    shown: Res<Shown>,
+    mut shown: ResMut<Shown>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut moved: MessageReader<CursorMoved>,
     mut left: MessageReader<CursorLeft>,
@@ -369,21 +390,15 @@ fn pointer(
         });
     }
     for button in buttons.read() {
-        if let Some(at) = last {
-            link.send(Input::Pointer {
-                x: at.x,
-                y: at.y,
-                pressed: Some(button.state == ButtonState::Pressed),
-                inside: inside(at),
-                button: button_number(button.button),
-            });
+        if let Some(told) = button_input(button, last.map(|at| (at, inside(at))), shown.pointer) {
+            link.send(told);
         }
     }
     for turn in wheel.read() {
         link.send(wheel_input(turn, window.scale_factor()));
     }
     if left.read().last().is_some() {
-        let at = last.unwrap_or(Vec2::NEG_ONE);
+        let at = last.or(shown.pointer).unwrap_or(Vec2::NEG_ONE);
         link.send(Input::Pointer {
             x: at.x,
             y: at.y,
@@ -391,6 +406,9 @@ fn pointer(
             inside: false,
             button: 0,
         });
+    }
+    if last.is_some() {
+        shown.pointer = last;
     }
 }
 
@@ -501,6 +519,28 @@ mod tests {
         assert_eq!(key_name(&Key::Dead(None)), None);
         assert_eq!(key_name(&Key::Super).as_deref(), Some("Meta"));
         assert_eq!(key_name(&Key::Shift).as_deref(), Some("Shift"));
+    }
+
+    #[test]
+    fn a_release_beyond_the_window_is_told_where_the_pointer_was_last_known_to_be() {
+        let release = MouseButtonInput {
+            button: MouseButton::Left,
+            state: ButtonState::Released,
+            window: Entity::PLACEHOLDER,
+        };
+        let told = |x, y, inside| {
+            Some(Input::Pointer {
+                x,
+                y,
+                pressed: Some(false),
+                inside,
+                button: 0,
+            })
+        };
+        let last = Some(Vec2::new(420.0, 70.0));
+        assert_eq!(button_input(&release, None, last), told(420.0, 70.0, false));
+        assert_eq!(button_input(&release, Some((Vec2::new(3.0, 4.0), true)), last), told(3.0, 4.0, true));
+        assert_eq!(button_input(&release, None, None), None);
     }
 
     #[test]

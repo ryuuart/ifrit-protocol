@@ -33,6 +33,8 @@ each button by the number a browser's `MouseEvent.button` gives it (0 the main
 one, 2 the second), the wheel in pixels as its `WheelEvent` has them, more
 than 0 to the right and down, and each key under the name a browser's
 `KeyboardEvent.key` gives it (`"a"`, `"Enter"`, `"ArrowLeft"`, `" "`).
+A button let go beyond the edge of the window is told too, where the pointer
+was last known to be, so a drag always ends.
 Two chords are the window's own and are not passed on: Ctrl+R starts the
 sketch again from its `setup`, and Ctrl+Space pauses or plays its clock.
 When the sketch fails to load, the failure is written over the bottom of
