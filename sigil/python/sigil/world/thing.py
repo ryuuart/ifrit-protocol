@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import fields
 from difflib import get_close_matches
 from functools import partial
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, Protocol, Self, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, Never, Protocol, Self, TypeAlias, TypeVar
 
 from sigil import _native
 from sigil._checked import Vector, _vector
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from sigil.elements._declared import Attribute
 
 __all__ = ["Amount", "Box3", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
-           "is_following", "made", "point", "words"]
+           "is_following", "made", "point", "seen", "unhidden", "words"]
 
 Made = TypeVar("Made")
 
@@ -376,7 +376,7 @@ class SceneThing:
 
     def _present(self, values: Mapping[str, Any]) -> Any:
         """The value it is with ``values`` for its words, or a refusal of those that do not go together."""
-        return self._value(**values)
+        return self._value(**{name: value for name, value in values.items() if name != "visible"})
 
     def _words_now(self) -> dict[str, Any]:
         """What each of its words comes to at this moment."""
@@ -390,9 +390,13 @@ class SceneThing:
         """What it is with ``values`` for its words, as text."""
         return self._present(values).describe()
 
+    def _said(self, values: Mapping[str, Any]) -> str:
+        """That text, which says so of a thing that is hidden."""
+        return ("" if values.get("visible", True) else "hidden ") + self._described(values)
+
     def describe(self) -> str:
         """What it is at this moment as text, for reading and for comparing."""
-        return self._described(self._words_now())
+        return self._said(self._words_now())
 
     def _standing(self, name: str, whole: bool = False) -> tuple[_native.KeptScene, int]:
         """The scene it stands in as the engine keeps it, with all that was written until now, and what it is there.
@@ -459,12 +463,30 @@ def words(value: type) -> dict[str, Any]:
     return {field.name: field.default for field in fields(value)}
 
 
+def seen(name: str, visible: Any) -> bool:
+    """Whether a thing is there to see. Text is refused: CSS hides an element by that, and here any would show the thing."""
+    if isinstance(visible, str):
+        raise TypeError(f"'{name}' of a thing in a scene takes True or False, or a signal or a computed of that, not {visible!r}")
+    return bool(visible)
+
+
+def unhidden(called: str) -> Never:
+    """Refuses to hide a value, which stands nowhere to be shown again."""
+    raise TypeError(f"'visible' is given to {called}(...) in a sketch that is a class or in none, whose scene is described "
+                    "anew in every frame: leave the thing out of a frame that does not show it, or write the sketch as a "
+                    "function under @sketch")
+
+
 def made(called: str, value: Callable[..., Made], thing: Callable[..., Made], **given: Any) -> Made:
     """What a call answers: the ``thing`` in the body of a component, and the ``value`` in a sketch that is a class."""
     place = owners._place
     if place is not None:
         place.making(called)
-    return (thing if place is owners.BODY else value)(**given)
+    if place is owners.BODY:
+        return thing(**given)
+    if given.pop("visible", True) is not True:
+        unhidden(called)
+    return value(**given)
 
 
 def gathered(things: Iterable[Any], holder: str, read: bool = False) -> tuple[Any, ...]:

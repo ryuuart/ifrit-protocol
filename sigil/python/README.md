@@ -4467,6 +4467,13 @@ def turning():
   out. One that a signal takes from one group or scene and gives to another goes in
   one frame, in whatever order they were written. A scene holds its things
   whether or not it is seen itself. A light and a camera may stand in a group too, and are carried by it.
+- **What is only not to be seen** is hidden: `visible=False` with the call of a
+  body, a group or a light, `lamp.visible = False` later, or a signal, or a computed,
+  of whose value the truth is asked. It draws nothing, casts no shadow, lights nothing,
+  and the pointer and a ray go on to what is behind it, as if it were not there. A
+  hidden group hides all that is in it, whatever that says of itself, but a camera,
+  which sees from there all the same. *A lamp that is hidden and one that is not
+  there*, below, tells it from what a condition leaves out.
 - **The camera** is the only one in the scene, or the one `camera=` names, which
   may stand in it, in another scene or in none: to look through one is not to
   hold it. With several and none named the scene is refused, and
@@ -4483,6 +4490,7 @@ def turning():
 | a call of a shape, a light, a camera or a material | once, as the component it is in runs |
 | an assignment | noted at once, and drawn with every other in the next picture; one in a function under `@use_frame` is in that very picture |
 | the function of a computed that a thing follows | before a picture, if something it read has changed |
+| `visible`, assigned or followed | like any other word: the next picture has the thing or has it no more, and `raycast` finds it or passes over it from the line after the assignment on |
 | what a condition or a list let go | is out of the scene, and its component ended, in the frame it is gone from, whether or not the scene is seen |
 | the picture | where something that was assigned or followed is another, or a material wears a drawing that goes on by itself |
 
@@ -4492,6 +4500,38 @@ reaches the renderer together, and two assignments to one body are one write of
 where it is. Bodies of equal shapes share one mesh, and those of nothing stated
 one material, so many of a kind cost what they are and not what each was called
 with.
+
+**A lamp that is hidden and one that is not there** look the same. What a condition
+leaves out has ended: the component it came of is over, its functions of a frame and
+its handlers with it, and when the condition holds again the component runs anew, with
+new bodies, signals that start where they start, and its shapes and shadows made again
+in that frame. What is hidden stands where it stood: its functions of a
+frame go on running, what it follows is still followed, a drawing it wears is still
+painted, `to_global`, `to_local` and `bounds` answer, `bounds` of the group it is in
+goes round it too, and nothing is made when it is shown again. So `visible` is for what
+blinks, comes and goes often, or is to be there without a wait; `when` is for what is
+over, and for what would cost much while nobody sees it.
+
+```python
+from sigil import Frame, sketch, use_frame, use_time
+from sigil.elements import box
+from sigil.signals import computed
+from sigil.world import cuboid, group, point_light, scene, sphere
+
+@sketch(size=(640, 360), capture_at=1.2)
+def beacon():
+    time = use_time()
+    lamp = group(sphere(0.12), point_light((0, 0, 0.6), intensity=120_000, shadows=True),
+                 position=(0, 1, 0.6), visible=computed(lambda: time() % 1 < 0.5))
+    blocks = [cuboid(0.7, 0.7, 0.7, position=(x, 0, 0)) for x in (-1.2, 0, 1.2)]
+
+    @use_frame
+    def turn(frame: Frame):
+        for block in blocks:
+            block.rotation.y += frame.delta
+
+    return box(scene(lamp, *blocks, ambient_intensity=250), background="#101418")
+```
 
 A component that runs once is Solid's. That a scene is an element which fills its
 parent, that a body is changed by hand in the function of a frame, and the words
@@ -4508,6 +4548,8 @@ else here in these:
   there it shines from a `position` toward a `target`, and lights are stated in lux
   and lumens. There is no element for the light from all round, which is the
   scene's `ambient_intensity`.
+- `visible` of a body or a group. A ray still meets there what it hides, and here it does
+  not.
 - `body.mesh`, which is the shape alone, there the `geometry`. A mesh there is the
   shape with its material and its place, which here is the body.
 - A plain value assigned over a signal, which ends the following, where a binding
@@ -4633,7 +4675,8 @@ def pointed():
   `double_sided`. It is met once, where it is met first, and many of one body once for
   each of their places. What a material leaves out of the picture by its `alpha_mode`
   or its alpha is met all the same.
-- **What is not shown is not met:** a body that a condition leaves out, or that a scale
+- **What is not shown is not met:** a body that is not `visible`, or is in a group that is
+  not, one that a condition leaves out, or that a scale
   of 0 leaves no more than a line or a point of, and at a point of the page what is
   nearer than the camera's `near`. A body that a scale of 0 flattens one way, as
   `card.scale = (3, 2, 0)` does, is still drawn, and is met as any other. A

@@ -1293,12 +1293,13 @@ class KeptScene:
         stop no other.
         """
 
-    def set(self, writes: Sequence[tuple[int, str, _Mesh | int | dict[str, Any] | Instances | None]]) -> list[int]:
+    def set(self, writes: Sequence[tuple[int, str, _Mesh | int | dict[str, Any] | Instances | bool | None]]) -> list[int]:
         """Gives things a property each, as `(node, property, value)` with the
         value as `mount` takes it. A body's property is `"mesh"`, `"material"`
         or `"instances"`, a light's is `"light"` and a camera's `"camera"`,
-        which are all of it. Answers the numbers of those that were let go,
-        which stop no other.
+        which are all of it. `"visible"` is whether a body, a group or a light
+        is there to see, with all that it holds. Answers the numbers of those
+        that were let go, which stop no other.
         """
 
     def to_global(self, node: int, point: Sequence[float]) -> list[float]:

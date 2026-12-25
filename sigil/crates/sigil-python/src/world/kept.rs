@@ -143,8 +143,9 @@ impl KeptScene {
     /// Gives things a property each, as `(node, property, value)` with the
     /// value as `mount` takes it. A body's property is `"mesh"`, `"material"`
     /// or `"instances"`, a light's is `"light"` and a camera's `"camera"`,
-    /// which are all of it. Answers the numbers of those that were let go,
-    /// which stop no other.
+    /// which are all of it. `"visible"` is whether a body, a group or a light
+    /// is there to see, with all that it holds. Answers the numbers of those
+    /// that were let go, which stop no other.
     fn set(&self, writes: Vec<(u64, String, Bound<'_, PyAny>)>) -> PyResult<Vec<u64>> {
         let writes = writes.into_iter().map(|(node, property, value)| {
             let property = match property.as_str() {
@@ -153,9 +154,11 @@ impl KeptScene {
                 "instances" => Property::Instances(read_places(&value)?),
                 "light" => Property::Light(read_light(value.cast()?)?),
                 "camera" => Property::Camera(read_camera(value.cast()?)?),
+                "visible" => Property::Visible(value.extract()?),
                 other => {
                     return Err(PyValueError::new_err(format!(
-                        "'{other}' is not a property of a thing: use mesh, material, instances, light or camera"
+                        "'{other}' is not a property of a thing: use mesh, material, instances, light, camera or \
+                         visible"
                     )));
                 }
             };

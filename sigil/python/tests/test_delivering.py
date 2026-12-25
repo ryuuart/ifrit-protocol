@@ -939,6 +939,27 @@ def test_a_body_that_is_passed_over_as_its_group_or_its_scene_says_hears_nothing
         assert heard == ["near click", "far click"]
 
 
+def test_what_is_hidden_under_a_pointer_at_rest_is_left_and_only_what_is_behind_it_hears_a_click(heard):
+    seen = signal(True)
+    near = heard.by("near", "on_click", "on_pointer_enter", "on_pointer_leave")
+    with showing(lambda: space(group(cuboid(1, 1, 1, **near), visible=seen),
+                               cuboid(1, 1, 1, position=(0, 0, -3), **heard.by("far", "on_click", "on_pointer_enter")))) as page:
+        page.pointer(100, 100)
+        page.advance()
+        assert heard.taken() == ["near pointer_enter", "far pointer_enter"]
+        seen.set(False)
+        page.advance()
+        page.advance()
+        assert heard.taken() == ["near pointer_leave"]
+        page.click(100, 100)
+        page.advance()
+        assert heard.taken() == ["far click"]
+        seen.set(True)
+        page.click(100, 100)
+        page.advance()
+        assert heard == ["near pointer_enter", "near click", "far click"]
+
+
 def test_a_signal_that_has_a_body_say_a_third_word_is_told_once_with_the_body(heard):
     passes = signal("none")
     with showing(lambda: space(cuboid(1, 1, 1, pointer_events=passes, key="grain", **heard.by("grain", "on_click")))) as page:

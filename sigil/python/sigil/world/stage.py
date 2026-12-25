@@ -186,7 +186,7 @@ class _Standing(_Reading):
     def describe(self) -> str:
         """What it is as text, as it was last read."""
         worn = {} if self.material is None else {"material": self.material.present}
-        return self.thing._described({**self.present, **worn})
+        return self.thing._said({**self.present, **worn})
 
     def is_in(self, other: _Reading | _Holder | _Worn) -> bool:
         """Whether it is ``other``, or in it, however deep."""
@@ -210,7 +210,7 @@ class _Standing(_Reading):
         if of.__class__ is _Holder:
             return of.of is not None and of.of.is_in(self)
         return self.stands_by(refused) or (of.__class__ is _Standing and isinstance(of.thing, (Body, Group))
-                                           and of.is_in(self) and refused.word != "material")
+                                           and of.is_in(self) and refused.word not in ("material", "visible"))
 
     def asked(self, whole: bool) -> tuple[_native.KeptScene, int]:
         """The scene as the engine keeps it, brought up to all that was written until now, and what this is there.
@@ -754,9 +754,11 @@ class Stage:
                     writes.append((standing, (standing.number, "instances", _places(present["instances"]))))
                 if "material" in changed:
                     writes.append((standing, (standing.number, "material", standing.material.number)))
-            else:
+            elif changed != {"visible"}:
                 self._describe(standing)
                 writes.append((standing, (standing.number, *standing.lowered)))
+            if "visible" in changed:
+                writes.append((standing, (standing.number, "visible", present["visible"])))
             standing.changed = set()
         for placed, rows in (turns, quaternions):
             if placed:
@@ -802,9 +804,11 @@ class Stage:
                 standing.number = number
                 if number is not None:
                     self._numbered[number] = standing.thing
-                # A thing comes with every other word than where it is, and at rest in what holds it.
+                # A thing comes with every other word than these: it is at rest in what holds it, and seen.
                 standing.changed = {"position"} if standing.lowered is None and tuple(
                     standing.present[word] for word in _PLACED) != _AT_REST else set()
+                if not standing.present.get("visible", True):
+                    standing.changed.add("visible")
                 self._changed[standing] = None
         order = [standing.number for standing in every if standing.number is not None]
         if order != holder.ordered:

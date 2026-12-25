@@ -28,7 +28,7 @@ static READIED: AtomicU64 = AtomicU64::new(0);
 
 /// Triangles given point by point, read once: a scene that shows them in
 /// every frame hands the renderer the same lists without reading them
-/// again.
+/// again. With no `normals` each point faces the way its triangles do.
 #[pyclass(module = "sigil._native", frozen)]
 pub(crate) struct Triangles {
     mesh: Mesh,
