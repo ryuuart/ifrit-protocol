@@ -424,6 +424,9 @@ def gathered(things: Iterable[Any], holder: str, read: bool = False) -> tuple[An
                 read and isinstance(each, Iterator)):
             for inner in each:
                 take(inner)
+        elif isinstance(each, Iterator):
+            raise TypeError(f"{holder} was answered {each!r}, whose code runs only as it is gone through, after the "
+                            "component or the function it is of: return a list of the things, and do not yield them")
         else:
             raise TypeError(f"{holder} holds bodies, groups, lights and cameras, not {each!r}" + (
                 ": an element is beside a scene and not in it, as in box(scene(...), text(...))"

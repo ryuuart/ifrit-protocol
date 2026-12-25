@@ -755,6 +755,13 @@ def test_what_cannot_be_is_refused_where_it_is_written_with_what_to_write():
     refused(lambda: scene(text("a")), TypeError, r"an element is beside a scene and not in it")
     refused(lambda: scene(material("red")), TypeError, r"a material is worn by a body")
     refused(lambda: scene(sphere), TypeError, "call it")
+
+    def one_by_one(_):
+        yield sphere(1)
+        yield directional_light()
+
+    refused(lambda: scene(each(signal([1]), one_by_one)), TypeError,
+            r"scene\(\.\.\.\) was answered <generator .*: return a list of the things, and do not yield them")
     refused(lambda: scene(sphere(1, material="red")), TypeError, r"give material=material\(color=\.\.\.\)")
     refused(lambda: scene(environment=Graphics(4, 2), ambient_intensity=5), ValueError, "drop ambient_intensity")
     refused(lambda: scene(tonemap="film"), ValueError, "'film' is not a tonemap")
@@ -797,6 +804,7 @@ def test_what_cannot_be_is_refused_where_it_is_written_with_what_to_write():
         return scene(ball)
 
     refused(assigned_in_a_computed, RuntimeError, r"'position' of sphere\(\) is assigned inside the function of a computed")
+    standing(lambda: scene(one_by_one(1), each(signal([1]), lambda _: [*one_by_one(1)]))).frame()
     with pytest.raises(TypeError, match=r"scene\(\) was given 'width', which is of an element"):
         scene(width=5)
 
