@@ -50,9 +50,10 @@ def studio(*things: Any, reach: float = 2.0, floor: float | None = None, ground:
     around = (-0.4 * away, 0.72 * away, 0.74 * away)
     return scene(
         *things,
-        # A lamp as large as this one speckles a thin body at the usual distance from its own shadow.
+        # At the usual distance from its own shadow a round body is speckled by a lamp as large as this one, and with every
+        # step farther the shadow draws in from where it should fall: this is the least at which there are no specks.
         spot_light(around, radius=0.1 * away, intensity=lumens(3900, away), inner_cone_angle=0.7, outer_cone_angle=1.25,
-                   shadows=True, shadow_normal_bias=6),
+                   shadows=True, shadow_normal_bias=2),
         rect_light((0.7 * window, window, -0.8 * window), width=0.8 * window, height=0.35 * window,
                    intensity=lumens(500, 1.46 * window, width=0.8 * window, height=0.35 * window)),
         plane(20 * reach, 20 * reach, position=(0, floor, 0), rotation=(-math.pi / 2, 0, 0),
