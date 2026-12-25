@@ -258,8 +258,8 @@ class Showing:
         children = [child for child in placed.children if _painted(child) and not _affected(child)]
         if not children:
             return
-        if any(child.place.z_index for child in children):
-            children.sort(key=lambda child: child.place.z_index)
+        if any(child._place.z_index for child in children):
+            children.sort(key=lambda child: child._place.z_index)
         for child, (drawn, _) in zip(children, self.engine.changes([child._node for child in children])):
             laid = _laid(child, corner, blended, blurred)
             if child._drawn_in != drawn:
@@ -411,7 +411,7 @@ class Showing:
 
 def _laid(placed, corner, blended: bool, blurred: float) -> tuple[tuple[float, float] | None, bool, float]:
     """What :meth:`Showing._look_into` is told of an element, given what it was told of the one that holds it."""
-    own, place = placed.own, placed.place
+    own, place = placed.own, placed._place
     if corner is not None:
         corner = (corner[0] + place.x + placed._offset[0], corner[1] + place.y + placed._offset[1])
         moved = transform.matrix(own, place.width, place.height, place.x, place.y) if own else None

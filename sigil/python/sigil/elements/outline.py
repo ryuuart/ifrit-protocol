@@ -75,7 +75,7 @@ def of(placed, shape=None) -> _native.Path:
     It is ``shape`` in the element's box when one is given, else the shape
     the element declares, else the box with its corners rounded.
     """
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     if shape is None:
         shape = placed.own.get("border_shape")
     if shape is None:

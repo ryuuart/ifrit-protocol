@@ -24,7 +24,7 @@ from sigil.elements.layout import length
 from sigil.geometry import Transform
 from sigil.masks import mask
 
-from conftest import GAUGE, Lamp, each_shown, pixels
+from conftest import GAUGE, Lamp, boxed, each_shown, pixels
 
 
 def test_a_declaration_is_read_as_the_css_the_layout_takes():
@@ -291,11 +291,21 @@ def test_each_element_paints_at_its_rectangle():
     assert tree.paint().transcript() == expected.finish().transcript()
 
 
+def test_the_place_and_the_origin_of_an_element_hold_what_was_stated_of_it_and_no_transform():
+    tree = Tree(100, 60)
+    tree.render(box(box(key="a", width=20, height=10), key="round", padding=5, margin_left=7, rotate=0.5))
+    a = tree.find("a")
+    assert (a.origin, a.place[:4]) == ((12, 5), (5, 5, 20, 10))
+    a.set(width=30, translate_x=50)
+    tree.find("round").set(padding=8)
+    assert (a.place[:4], a.origin) == ((8, 8, 30, 10), (15, 8))
+
+
 def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
     seen = []
 
     def marked(graphics, placed):
-        seen.append(placed.bounds)
+        seen.append(boxed(placed))
         placed.paint_own(graphics)
         graphics.no_stroke()
         graphics.fill("#ffffff")
@@ -310,8 +320,8 @@ def test_a_sketch_moves_and_repaints_an_element_between_layout_and_paint():
     tree.find("b").offset = (0, 10)
     moved = tree.paint()
     assert moved != still and seen == [(20, 0, 20, 20)] * 2
-    # Layout did not move: the offset is paint's alone, and it is hit where it is painted.
-    assert tree.bounds("b") == (20, 0, 20, 20)
+    # Layout did not move: the offset is paint's alone, and it is seen and hit where it is painted.
+    assert boxed(tree.find("b")) == (20, 0, 20, 20) and tree.bounds("b") == (20, 10, 20, 20)
     assert tree.hit_test(25, 25) is tree.find("b") and tree.hit_test(25, 5) is None
     assert tree.hit_test(5, 5) is tree.find("a") and tree.hit_test(90, 5) is None
 
@@ -328,7 +338,10 @@ def test_an_element_is_painted_and_hit_where_its_transform_puts_it():
                     align_items="start")
     tree.render(described)
     # Layout never hears of a transform: the boxes stand as if none were stated.
-    assert [tree.bounds(key) for key in "abc"] == [(0, 0, 20, 10), (20, 0, 20, 10), (40, 0, 20, 10)]
+    assert [boxed(tree.find(key)) for key in "abc"] == [(0, 0, 20, 10), (20, 0, 20, 10), (40, 0, 20, 10)]
+    # The tree says where each is seen.
+    assert [tree.bounds(key) for key in "abc"] == [
+        pytest.approx((5, -5, 10, 20)), (30, 30, 20, 10), (40, 0, 40, 10)]
 
     expected = Graphics(100, 60)
     expected.no_stroke()
@@ -1358,7 +1371,7 @@ def test_every_declaration_that_takes_a_length_takes_them():
 def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_and_stops_and_nowhere_else():
     tree = Tree(200, 100)
     tree.render(box(key="a", width="50%", height=10, translate_x="50%", transform_origin=("0%", "100%")))
-    assert tree.bounds("a") == (0, 0, 100, 10) and tree.find("a").transform == Transform.translate(50, 0)
+    assert boxed(tree.find("a")) == (0, 0, 100, 10) and tree.find("a").transform == Transform.translate(50, 0)
     laid = radial_gradient(("#000000", "20%"), "#ffffff", at=("25%", "75%"))
     assert (laid.stops[0][1], laid.at) == (0.2, ((0.25, True), (0.75, True)))
 
@@ -1385,7 +1398,7 @@ def test_when_the_size_an_em_or_rem_is_times_changes_every_length_from_it_change
 
     def lengths():
         inner, label = tree.find("inner"), tree.find("label")
-        return (inner.bounds[2:], inner.own["border_radius"], label.bounds[2:])
+        return (inner.place[2:4], inner.own["border_radius"], label.place[2:4])
 
     tree.render(described(10))
     inner = tree.find("inner")
@@ -1641,7 +1654,7 @@ def test_the_surface_is_the_trees_width_by_height_at_its_corner_whatever_it_or_a
     for declared in stated:
         tree = Tree(200, 100, **declared)
         tree.render(box(key="a", flex_grow=1))
-        assert tree.root.bounds == (0, 0, 200, 100), declared
+        assert boxed(tree.root) == (0, 0, 200, 100), declared
     # What it states of its own room stands: the padding still holds what it holds in.
     tree = Tree(200, 100, padding=10)
     tree.render(box(key="a", flex_grow=1))
@@ -2341,7 +2354,7 @@ def test_a_declaration_takes_the_variable_stated_nearest_it_or_its_fallback():
     assert found(swatch(variables=cool), variables=warm).own["background"] == "#0080ff"
     # Others stated further out are still in force, and None has the name take no value here.
     both = found(box(swatch(width=var("wide")), variables=cool), variables=dict(warm, wide=30))
-    assert (both.own["background"], both.bounds[2]) == ("#0080ff", 30)
+    assert (both.own["background"], both.place.width) == ("#0080ff", 30)
     assert found(box(swatch(), variables=dict(accent=None)), variables=warm).own["background"] == "#808080"
     # With neither a value nor a fallback it is as if taken back, from a rule too.
     assert "background" not in found(swatch(background=var("accent"), classes="lit"),
@@ -2564,7 +2577,7 @@ def test_an_element_is_measured_as_a_box_of_its_width_would_hold_it_before_it_is
     for name, (element, width) in measured.items():
         placed = Tree(200, 100, font_family=instrument, font_size=20, stylesheet=tree._declared["stylesheet"])
         placed.render(box(element.replace(), position="absolute", padding=0, width=width))
-        assert tree.measure(element, width) == placed.root.children[0].children[0].bounds[2:], name
+        assert tree.measure(element, width) == placed.root.children[0].children[0].place[2:4], name
         # Measured again after others, it is as large.
         assert tree.measure(element, width) == Tree(200, 100, font_family=instrument, font_size=20,
                                                     stylesheet=tree._declared["stylesheet"]).measure(element,
@@ -2588,11 +2601,11 @@ def test_the_box_layout_rounds_every_edge():
     tree = Tree(100, 100)
     tree.render([box(width=10.4, height=10.6), box(width=33.33, height=5)])
     tree.lay_out()
-    assert [placed.bounds for placed in tree.root.children] == [(0, 0, 10, 11), (0, 11, 33, 5)]
+    assert [boxed(placed) for placed in tree.root.children] == [(0, 0, 10, 11), (0, 11, 33, 5)]
     # How wide a box comes out depends on where it starts: one 10.4 wide from 0.4 ends at 10.8.
     tree.render(row(box(width=0.4), box(width=10.4), gap=0))
     tree.lay_out()
-    assert tree.root.children[0].children[1].bounds == (0, 0, 11, 0)
+    assert boxed(tree.root.children[0].children[1]) == (0, 0, 11, 0)
 
 
 def test_a_rem_is_times_the_size_any_rule_states_for_the_surface():
@@ -2600,7 +2613,7 @@ def test_a_rem_is_times_the_size_any_rule_states_for_the_surface():
         tree = Tree(200, 100, stylesheet=stylesheet)
         tree.render(box(width="2rem", height=10))
         tree.lay_out()
-        assert tree.root.children[0].bounds[2] == (40 if stylesheet else 32), stylesheet
+        assert tree.root.children[0].place.width == (40 if stylesheet else 32), stylesheet
 
 
 def test_a_canvas_starts_in_the_type_and_colour_of_its_element_and_follows_them(instrument):

@@ -78,7 +78,7 @@ def sheet(program, **uniforms):
     as an image, it is made at the size of the element.
     """
     def step(graphics, placed):
-        _, _, width, height = placed.bounds
+        width, height = placed.place[2:4]
         with graphics.layer(clip=placed.outline):
             graphics.image(shader(program, **uniforms), 0, 0, width, height)
 

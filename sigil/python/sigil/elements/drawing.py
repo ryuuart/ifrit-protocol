@@ -774,7 +774,7 @@ class Drawing:
         if _effected(placed):
             plain = False
             if filtering.composes(placed.own):
-                read *= filtering.density(_enlargement(standing), read, placed.place.width, placed.place.height)
+                read *= filtering.density(_enlargement(standing), read, placed._place.width, placed._place.height)
         return standing, read, plain
 
     def _beneath(self, placed) -> tuple[Graphics, Transform]:
@@ -837,7 +837,7 @@ def _effected(placed) -> bool:
 
 def _placing(placed) -> tuple:
     """How an element stands in what holds it, as the engine takes it."""
-    own, place, (across, down) = placed.own, placed.place, placed._offset
+    own, place, (across, down) = placed.own, placed._place, placed._offset
     transform = (1.0, 0.0, 0.0, 1.0, place.x + across, place.y + down)
     hidden = not painting.shown(placed)
     if not own:
@@ -851,7 +851,7 @@ def _placing(placed) -> tuple:
 
 def _says_the_same(placed) -> bool:
     """Whether an element's box and lines are known to be drawn the same while it states the same and stands the same."""
-    if placed.place.border.__class__ is not tuple:
+    if placed._place.border.__class__ is not tuple:
         return False
     for name, value in placed.own.items():
         if value.__class__ not in _SETTLED and name in _DECLARED and not _settled(value):

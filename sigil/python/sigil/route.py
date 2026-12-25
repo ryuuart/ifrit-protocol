@@ -19,6 +19,7 @@ from typing import Any, Literal, Protocol, TypeAlias
 from ._checked import endless, numbers
 from ._native import Path
 from .shapes import _handle, _turn
+from .signals import Readable
 
 __all__ = ["End", "Kind", "Side", "through", "wire"]
 
@@ -45,15 +46,15 @@ class _Sized(Protocol):
     def height(self) -> float: ...
 
 
-class _Placed(Protocol):
-    """An element that says where it stands."""
+class _Bounded(Protocol):
+    """A thing that says where it stands."""
 
     @property
     def bounds(self) -> tuple[float, float, float, float]: ...
 
 
-#: What a wire joins: ``(x, y, width, height)``, anything with those attributes, or a placed element.
-End: TypeAlias = Sequence[float] | _Sized | _Placed
+#: What a wire joins: ``(x, y, width, height)``, anything with those attributes, or a thing by its ``bounds``.
+End: TypeAlias = Sequence[float] | _Sized | _Bounded
 
 #: The way out of each side.
 OUT: dict[str, Point] = {"top": (0.0, -1.0), "right": (1.0, 0.0), "bottom": (0.0, 1.0), "left": (-1.0, 0.0)}
@@ -182,6 +183,9 @@ def _round(made: Path, center: Point, start: Point, end: Point) -> None:
 
 def _edges(name: str, rectangle: Any, gap: float) -> Edges:
     """The edges of what a wire joins, ``gap`` out from it all round."""
+    if isinstance(rectangle, Readable):
+        raise TypeError(f"'{name}' is a rectangle, and {rectangle!r} is a live value that holds one: call it, as in "
+                        "route.wire(at(), to()) for what use_bounds(thing) answered as at")
     bounds = getattr(rectangle, "bounds", rectangle)
     try:
         if hasattr(bounds, "width"):
@@ -189,7 +193,7 @@ def _edges(name: str, rectangle: Any, gap: float) -> Edges:
         else:
             x, y, width, height = bounds
     except (TypeError, ValueError, AttributeError):
-        raise TypeError(f"'{name}' is a rectangle, (x, y, width, height), not {rectangle!r}") from None
+        raise TypeError(f"'{name}' is a rectangle, (x, y, width, height), such as tree.bounds(key), not {rectangle!r}") from None
     for value in (x, y, width, height):
         numbers(**{name: value})
     return x - gap, y - gap, x + width + gap, y + height + gap

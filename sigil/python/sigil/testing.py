@@ -238,7 +238,7 @@ class Mounted(Generic[Found]):
         :class:`LookupError` that shows what stands. In a sketch that is a
         class, whose elements are values made anew for every frame, the
         answer is the :class:`~sigil.elements.Placed` of the element: it is
-        asked for its ``bounds`` and its ``place``, and is not assigned to.
+        asked for its ``place`` and its ``origin``, and is not assigned to.
         """
         found = self.find_all(words, selector=selector, key=key)
         if len(found) == 1:

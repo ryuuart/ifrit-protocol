@@ -162,7 +162,7 @@ def _cut(placed: Placed) -> _native.Path:
     across, down = clips(placed)
     if "border_shape" in placed.own and across and down:
         return outlines.of(placed)
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     top, right, bottom, left = placed.border
     inner_width, inner_height = max(0.0, width - left - right), max(0.0, height - top - bottom)
     if not across:
@@ -200,7 +200,7 @@ def content_outline(placed: Placed) -> _native.Path:
     """
     if "border_shape" in placed.own:
         return outlines.of(placed)
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     x, y, inner_width, inner_height = placed.inner
     edges = [border + padding for border, padding in zip(placed.border, placed.padding)]
     return outlines.outline(x, y, inner_width, inner_height, inset(corners(placed, width, height), *edges))
@@ -276,7 +276,7 @@ def outline(graphics: Graphics, placed: Placed) -> None:
     them, and a square corner stays square.
     """
     stated = borders.outlined(placed.own)
-    _, _, across, down = placed.bounds
+    across, down = placed.place[2:4]
     if stated is None or across <= 0 or down <= 0:
         return
     color, style, width, offset = stated
@@ -494,7 +494,7 @@ def _fills(graphics: Graphics, placed: Placed, filled, shape, blends: tuple) -> 
 
 
 def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     if width <= 0 or height <= 0:
         return
     path = outlines.of(placed, shape)
@@ -511,7 +511,7 @@ def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
 
 
 def _cast(graphics: Graphics, placed: Placed, cast, shape, inward: bool) -> None:
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     if not _boxed(placed, shape):
         if width > 0 and height > 0:
             (shadows.cast_inset_path if inward else shadows.cast_path)(graphics, cast, outlines.of(placed, shape))
@@ -528,7 +528,7 @@ def _cast(graphics: Graphics, placed: Placed, cast, shape, inward: bool) -> None
 
 
 def _border(graphics: Graphics, placed: Placed, colors: tuple, styles: tuple, width, shape) -> None:
-    _, _, across, down = placed.bounds
+    across, down = placed.place[2:4]
     if across <= 0 or down <= 0:
         return
     widths = placed.border if width is None else (width,) * 4

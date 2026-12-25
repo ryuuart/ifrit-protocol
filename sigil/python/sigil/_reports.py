@@ -25,7 +25,7 @@ from typing import TypeAlias, TypeVar
 from weakref import WeakKeyDictionary, ref
 
 __all__ = ["PACKAGE", "Restated", "Site", "about", "authored", "begins", "beside", "blame", "blame_made", "first_of", "is_blamed",
-           "lines", "names_a_line", "ran", "renewed", "restated", "shown", "stated_anew", "told", "unfollowed", "warn",
+           "line_of", "lines", "names_a_line", "ran", "renewed", "restated", "shown", "stated_anew", "told", "unfollowed", "warn",
            "written"]
 
 #: The directory of the package, whose own lines are of no use to someone fixing a sketch.
@@ -114,6 +114,11 @@ def _line_of_def(code: CodeType) -> int:
     return first
 
 
+def line_of(code: CodeType, offset: int) -> int:
+    """The line of an instruction, as the code was compiled."""
+    return next(islice(code.co_positions(), offset // 2, None), (None,))[0] or code.co_firstlineno
+
+
 def shown(code: CodeType, offset: int) -> traceback.FrameSummary:
     """A call as Python shows one of a traceback, on the lines that ran."""
     seen = set()
@@ -151,12 +156,20 @@ def first_of(site: Site) -> bool:
     return True
 
 
-def warn(said: str, site: Site) -> None:
-    """Warns of a line of a sketch, with the line."""
-    shown_at = shown(*site[-1])
+def warn(said: str | Warning, site: Site, what: str | None = None, place: traceback.FrameSummary | None = None) -> None:
+    """Warns of the line a site leads to, or of another ``place``, with the line.
+
+    Where whoever runs the sketch has such a warning be an error, that says
+    ``what`` is on the lines of the site, which it is given where it is not
+    raised on them.
+    """
+    place = place or shown(*site[-1])
     # The line is shown with the warning, as it was last saved.
-    linecache.checkcache(shown_at.filename)
-    warnings.warn_explicit(said, UserWarning, shown_at.filename, shown_at.lineno or 1)
+    linecache.checkcache(place.filename)
+    try:
+        warnings.warn_explicit(said, UserWarning, place.filename, place.lineno or 1)
+    except Warning as error:
+        raise error if what is None else blame(error, what, site)
 
 
 def is_blamed(error: BaseException) -> bool:

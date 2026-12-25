@@ -92,9 +92,8 @@ def tiers():
 
 def middles(panel):
     """The middle of each element a panel holds, by its key, from the panel's corner."""
-    left, top, *_ = panel.bounds
-    return {each.element.key: (x + width / 2 - left, y + height / 2 - top)
-            for each in panel.children for x, y, width, height in [each.bounds]}
+    return {each.element.key: (x + width / 2, y + height / 2)
+            for each in panel.children for x, y, width, height in [each.place[:4]]}
 
 
 def calls(panel):
@@ -148,12 +147,11 @@ def traffic(graphics, panel):
 
 def load_bars(graphics, panel):
     """A bar under each card, as long as the card where the load is the heaviest."""
-    left, top, *_ = panel.bounds
     graphics.no_stroke()
     graphics.fill(PALETTE.figure)
     for card in panel.children:
-        x, y, width, height = card.bounds
-        graphics.rect(x - left, y - top + height + 4, width * card.own["load"] / HEAVIEST, 3)
+        x, y, width, height = card.place[:4]
+        graphics.rect(x, y + height + 4, width * card.own["load"] / HEAVIEST, 3)
 
 
 class Traffic(Kind):

@@ -21,8 +21,10 @@ import math
 import string
 import unicodedata
 from array import array
+from bisect import bisect_right
 from dataclasses import dataclass, replace
 from functools import lru_cache
+from itertools import groupby
 from typing import Literal, Sequence
 
 from . import _position as positions
@@ -303,16 +305,98 @@ def split(layout: TextLayout, by: Literal["characters", "words", "lines"] = "cha
     for glyph in layout.glyphs:
         if not layout.text[glyph.character:glyph.character + 1].isspace():
             together.setdefault(_TOGETHER[by](glyph), []).append(glyph)
-    # A character that stands upright in a column has its origin on its own
-    # baseline, inside its room, so the layout says where each room is.
-    rooms = {(glyph.run, glyph.index): room for glyph, room in zip(layout.glyphs, layout._native.rooms())
-             } if layout.vertical else {}
+    rooms = _rooms(layout)
     pieces, place, word = [], 0, None
     for index, key in enumerate(sorted(together)):
         held = together[key]
         place, word = place + 1 if held[0].word == word else 0, held[0].word
         pieces.append(Piece(layout, tuple(held), _box(layout, held, rooms), index, len(together), word, place))
     return tuple(pieces)
+
+
+def _rects(layout: TextLayout, start: int, end: int) -> list[Rectangle]:
+    """The room in a layout of the characters from ``start`` up to ``end``: one box for each line they are on, as tall as that.
+
+    Where letters of the other direction part them on a line there is one
+    for each part. Letters drawn as one shape, as a ligature is, have an
+    equal share of it each, and what is no letter by itself, such as an
+    accent, has the letter it is on. White space a line was broken at takes
+    no room.
+    """
+    if start == end:
+        return []
+    lines, on = layout.lines, {}
+    for glyph in layout.glyphs:
+        on.setdefault(glyph.line, []).append(glyph)
+    rooms = _rooms(layout)
+    begins = sorted({glyph.character for glyph in layout.glyphs})
+    found = []
+    for number, held in sorted(on.items()):
+        line, stop = lines[number], len(layout.text)
+        if line.start >= end or line.end <= start:
+            continue
+        if number + 1 < len(lines):
+            stop = line.start + len(layout.text[line.start:line.end].rstrip())
+        # Each cluster by where it begins and ends along the line, a letter with its marks.
+        clusters: dict[int, tuple[float, float, int]] = {}
+        for glyph in held:
+            if glyph.character < stop:
+                near, far = rooms[glyph.run, glyph.index] if rooms else (glyph.x, glyph.x + glyph.advance)
+                least, most, _ = clusters.get(glyph.cluster, (near, far, 0))
+                clusters[glyph.cluster] = min(near, least), max(far, most), glyph.character
+        shares = []
+        # In the order they stand in on the line.
+        for _, (near, far, character) in sorted(clusters.items(), key=lambda each: (each[1][0], each[0])):
+            after = bisect_right(begins, character)
+            shares += _shares(layout.text, character, begins[after] if after < len(begins) else len(layout.text), near, far)
+        for inside, part in groupby(shares, lambda share: start < share[1] and share[0] < end):
+            if inside:
+                _, _, nears, fars = zip(*part)
+                near, along = min(nears), max(fars) - min(nears)
+                found.append(Rectangle(line.left, near, line.width, along) if rooms else
+                             Rectangle(near, line.top, along, line.bottom - line.top))
+    return found
+
+
+def _shares(text: str, start: int, stop: int, near: float, far: float) -> list[tuple[int, int, float, float]]:
+    """The letters of a cluster in the order they stand in: the characters each is, from one up to another, and where it begins and ends.
+
+    The cluster is what stands from ``near`` to ``far``, and none other begins before ``stop``.
+    """
+    letters, at = [start], start + 1
+    # White space that was taken together, and the place of a box in the line, are no part of it.
+    while at < stop and not (text[at].isspace() or text[at] == "\ufffc"):
+        if not _goes_on(text, letters[-1], at):
+            letters.append(at)
+        at += 1
+    if len(letters) == 1:
+        return [(start, at, near, far)]
+    share = (far - near) / len(letters)
+    ends = [*letters[1:], at]
+    if unicodedata.bidirectional(text[start]) in ("R", "AL"):
+        letters.reverse()
+        ends.reverse()
+    return [(letter, letter_end, near + share * index, far if index == len(letters) - 1 else near + share * (index + 1))
+            for index, (letter, letter_end) in enumerate(zip(letters, ends))]
+
+
+def _goes_on(text: str, letter: int, at: int) -> bool:
+    """Whether a character is part of the letter that began before it: a mark on it, or what is joined to it, as in an emoji."""
+    character, before = text[at], text[at - 1]
+    return (unicodedata.category(character) in ("Mn", "Mc", "Me", "Cf") or before == "\u200d" or unicodedata.combining(before) == 9
+            or "\U0001f3fb" <= character <= "\U0001f3ff" or "\u1160" <= character <= "\u11ff"
+            or letter == at - 1 and all("\U0001f1e6" <= each <= "\U0001f1ff" for each in (before, character)))
+
+
+def _rooms(layout: TextLayout) -> dict[tuple[int, int], tuple[float, float]]:
+    """How far down a column each glyph's room begins and ends, by its run and its place there. Of lines it is empty.
+
+    A character that stands upright in a column has its origin on its own
+    baseline, inside its room, so the layout says where each room is.
+    """
+    if not layout.vertical:
+        return {}
+    return {(run, index): room for (run, index, *_), room in zip(layout._native.glyphs(), layout._native.rooms())}
 
 
 def _box(layout: TextLayout, glyphs: Sequence[Glyph], rooms: dict[tuple[int, int], tuple[float, float]]) -> Rectangle:

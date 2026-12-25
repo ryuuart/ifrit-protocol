@@ -6,6 +6,8 @@ from sigil import Path
 from sigil import text as typesetting
 from sigil.elements import Tree, box, grid, row, rule, span, text
 
+from conftest import boxed
+
 WORDS = "aaa " * 40
 
 
@@ -364,7 +366,7 @@ def test_a_tree_described_many_times_flows_as_one_described_once(instrument):
         fresh = Tree(240, 600, **settled)
         fresh.render(described)
         for one, other in zip(tree._walk(tree.root), fresh._walk(fresh.root), strict=True):
-            assert one.bounds == other.bounds, one
+            assert boxed(one) == boxed(other), one
             if one.text is not None:
                 assert one.text.lines == other.text.lines, one
         assert tree.paint().transcript() == fresh.paint().transcript()
@@ -380,13 +382,13 @@ def test_a_story_is_replaced_at_once_while_the_one_before_it_leaves(tree):
     first = tree.find("first")
     lines = lambda placed: [line.start for line in placed.text.lines]
     assert lines(first) == [0] and lines(tree.find("rest")) == [12]
-    had, bounds = lines(first), first.bounds
+    had, bounds = lines(first), boxed(first)
     tree.render([page("b bbb", "second"), rest])
     for at in (0.0, 0.5):
         tree.update(at)
         tree.paint()
         assert lines(tree.find("second")) == [0] and lines(tree.find("rest")) == []
-        assert lines(first) == had and first.bounds == bounds
+        assert lines(first) == had and boxed(first) == bounds
     # Described again before it has left, it is the first to show its own story again.
     tree.render([page("aaa", "first"), rest])
     assert tree.find("first") is first and lines(first) == [0]

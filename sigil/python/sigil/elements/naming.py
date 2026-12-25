@@ -15,7 +15,7 @@ from sigil import text as typesetting
 from sigil.signals import owner as owners
 from . import shorthand, style, transition
 
-__all__ = ["DECLARED", "SETTINGS", "misspelt", "near", "refuse", "refuse_unknown"]
+__all__ = ["DECLARED", "SETTINGS", "misspelt", "near", "nearest", "refuse", "refuse_unknown"]
 
 #: Every setting that a layout takes, of the layouts there are: each names its own as its class is made.
 SETTINGS: set[str] = set()
@@ -30,10 +30,10 @@ _LISTED = 12
 
 def near(kind, name: str, settings: Collection[str]) -> str | None:
     """The name an element of ``kind`` takes that is most like one it does not, or ``None`` where none is."""
-    return _nearest(name, _known(kind.declares, settings, kind._given))
+    return nearest(name, _known(kind.declares, settings, kind._given))
 
 
-def _nearest(name: str, known: Iterable[str]) -> str | None:
+def nearest(name: str, known: Iterable[str]) -> str | None:
     """The one of the names there are that is most like one that is not among them, or ``None`` where none is."""
     # In order, so that of two as near the same one is always answered.
     found = get_close_matches(name, sorted(known), 1, _LIKE)
@@ -52,7 +52,7 @@ def misspelt(names: Iterable[str]) -> dict[str, str]:
         return {}
     # What a span alone states is spelt right, and is refused where it is matched, saying so.
     known = _known(DECLARED, SETTINGS, typesetting.SPAN_STYLE)
-    return {name: near for name in unknown if name not in known and (near := _nearest(name, known)) is not None}
+    return {name: near for name in unknown if name not in known and (near := nearest(name, known)) is not None}
 
 
 def refuse_unknown(kind, names: Iterable[str]) -> None:

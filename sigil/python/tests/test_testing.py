@@ -178,7 +178,7 @@ def test_a_class_is_mounted_the_same_way():
         page.pointer(10, 10, False)
         assert page.advance(seconds=1) == 10
         reading = page.find("1 presses", selector="text.reading")
-        assert isinstance(reading, Placed) and reading.bounds[1] == 0
+        assert isinstance(reading, Placed) and reading.origin[1] == 0
         assert page.find("20 steps") and page.image().width == 80
     assert ended == [20]
 

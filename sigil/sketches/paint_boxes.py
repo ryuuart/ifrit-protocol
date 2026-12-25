@@ -40,16 +40,15 @@ def ramp(left, width):
 
 
 def element(placed):
-    return 0, placed.bounds[2]
+    return 0, placed.place.width
 
 
 def subtree(placed):
-    left, _, width, _ = placed.parent.bounds
-    return left - placed.bounds[0], width
+    return -placed.place.x, placed.parent.place.width
 
 
 def surface(placed):
-    return -placed.bounds[0], SIZE[0]
+    return -placed.origin[0], SIZE[0]
 
 
 def over(within):

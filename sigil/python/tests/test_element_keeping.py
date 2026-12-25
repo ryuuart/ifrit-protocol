@@ -13,7 +13,7 @@ from sigil.elements import (BoxLayout, Counts, Tree, Element, Kind, Layout, Plac
                             grid, image, paint, row, rule, span, text, var)
 from sigil.elements import selector, style, stylesheet as stylesheets
 
-from conftest import GAUGE, Lamp, each_shown, pixels
+from conftest import GAUGE, Lamp, boxed, each_shown, pixels
 
 
 def test_describing_again_keeps_what_did_not_change():
@@ -81,7 +81,7 @@ def test_siblings_given_one_key_are_matched_in_order_among_themselves():
     before = tree.counts
     tree.render(described(True))
     assert tree.root.children == first and tree.counts - before == Counts()
-    assert [placed.bounds[2] for placed in first] == [1, 2]
+    assert [placed.place.width for placed in first] == [1, 2]
 
 
 def test_a_render_that_raises_wherever_it_raises_leaves_nothing_mounted_and_the_next_starts_afresh():
@@ -541,7 +541,7 @@ def test_setting_an_element_states_it_alone_unless_what_it_passes_down_changed_a
 
         before = tree.counts
         leaf.set(width=40)
-        assert leaf.bounds[2] == 40
+        assert leaf.place.width == 40
         assert tree.counts - before == Counts(stated=1, arranged=1), count
 
 
@@ -945,7 +945,7 @@ def test_what_a_tree_paints_after_any_change_is_what_a_tree_made_afresh_paints(i
         # A step that sets a drawing setting and then paints another element, which it reaches.
         graphics.stroke_dasharray(shade["dash"])
         framed = next(child for child in placed.parent.children if child.key == "framed")
-        paint.subtree(graphics, framed, framed.bounds[:2])
+        paint.subtree(graphics, framed, framed.origin)
 
     stylesheet = [rule(".lit", background="#405060", border_color="#c0d0e0"), rule("text", color="#e0e0e0")]
     knobs = {"titles": {}, "fills": {}, "order": "abc", "lifted": None, "hidden": None, "overflow": None,
@@ -1056,19 +1056,19 @@ def test_what_is_mounted_is_changed_in_place_with_no_new_description(instrument)
     assert tree.find("a") is a and tree.bounds("a") == (0, 0, 50, 20)
     assert tree.bounds("b") == (50, 0, 30, 20)
     # The type an element states reaches the text in it.
-    assert tree.find("label") is label and label.bounds == (0, 0, 50, 20)
+    assert tree.find("label") is label and boxed(label) == (0, 0, 50, 20)
     assert [line.width for line in label.text.lines] == [36]
     assert "#ff0000" in tree.paint().transcript()
 
     label.set(content="abcde", font_size=10)
     assert label.text.text == "abcde" and [line.width for line in label.text.lines] == [30]
-    assert label.bounds == (0, 0, 50, 10)
+    assert boxed(label) == (0, 0, 50, 10)
     # Taking a declaration back leaves what was changed inside the element as it is.
     a.set(width=None, background=None)
     assert label.text.text == "abcde" and tree.bounds("a") == (0, 0, 30, 20) and "#ff0000" not in tree.paint().transcript()
 
     tree.resize(100, 50)
-    assert tree.root.bounds == (0, 0, 100, 50) and tree.find("a") is a
+    assert boxed(tree.root) == (0, 0, 100, 50) and tree.find("a") is a
 
     tree.render(row(box(key="b")))
     with pytest.raises(ValueError, match="no longer mounted"):
@@ -1094,7 +1094,7 @@ def test_none_says_nothing_so_what_a_rule_or_the_element_round_it_states_shows_t
         placed = tree.find("one")
         for again in restated:
             placed.set(**again)
-        return pixels(tree), placed.bounds, placed.own, placed.inherited, placed.settings
+        return pixels(tree), boxed(placed), placed.own, placed.inherited, placed.settings
 
     for make, of_kind, own in makes:
         for stylesheet in (None, [ruled, of_kind]):
@@ -1141,7 +1141,8 @@ def test_an_element_let_go_refuses_what_layout_would_give_it_as_it_refuses_a_sta
     tree.render(box(text("a", key="label"), key="a", width=10, height=10))
     a, label = tree.find("a"), tree.find("label")
     tree.render(box(key="b"))
-    asked = {"bounds": lambda placed: placed.bounds, "padding": lambda placed: placed.padding,
+    asked = {"place": lambda placed: placed.place, "origin": lambda placed: placed.origin,
+             "padding": lambda placed: placed.padding,
              "border": lambda placed: placed.border, "inner": lambda placed: placed.inner,
              "content": lambda placed: placed.content, "outline": lambda placed: placed.outline,
              "transform": lambda placed: placed.transform, "text": lambda placed: placed.text,
@@ -1159,8 +1160,8 @@ def test_an_element_let_go_refuses_what_layout_would_give_it_as_it_refuses_a_sta
     b = tree.find("b")
     with pytest.raises(ValueError, match="'wide' is not"):
         tree.render(box(width="wide"))
-    with pytest.raises(ValueError, match="'bounds' is asked of an element no longer mounted"):
-        b.bounds
+    with pytest.raises(ValueError, match="'place' is asked of an element no longer mounted"):
+        b.place
 
 
 def test_a_tree_is_not_described_while_it_paints_or_lays_out():

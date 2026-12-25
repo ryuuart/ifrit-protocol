@@ -10,6 +10,8 @@ import pytest
 from sigil import Path
 from sigil.elements import PAINT, BoxLayout, Element, Kind, Layout, Place, Tree, box, canvas, rule, text
 
+from conftest import boxed
+
 
 class Placing(Layout):
     """Gives the root the surface and every child of it what ``places`` says for its key, answering ``answers``."""
@@ -293,7 +295,7 @@ def test_an_element_leaves_out_of_the_flow_under_a_layout_that_has_a_position_an
     tree.render(described("ac"))
     for time in (0, 0.5):
         tree.update(time)
-        assert leaving.leaving and leaving.bounds == (40, 0, 40, 10) and leaving.own.get("opacity", 1) == 1 - time
+        assert leaving.leaving and boxed(leaving) == (40, 0, 40, 10) and leaving.own.get("opacity", 1) == 1 - time
         assert [tree.bounds(key)[0] for key in "ac"] == [0, 40] and len(tree) == 4
     tree.update(1)
     assert len(tree) == 3 and leaving.parent is None
@@ -509,10 +511,10 @@ def test_a_layout_reads_an_elements_settings_again_only_where_one_of_them_is_ano
     asked.clear()
     placed.set(background="#ff0000")
     placed.set(across=5, opacity=0.5)
-    assert (asked, placed.bounds) == ([], (5, 0, 10, 10))
+    assert (asked, boxed(placed)) == ([], (5, 0, 10, 10))
     placed.set(across=20)
-    assert (asked, placed.bounds) == (["box"], (20, 0, 10, 10))
+    assert (asked, boxed(placed)) == (["box"], (20, 0, 10, 10))
     placed.set(across=Following(30))
-    assert placed.bounds == (30, 0, 10, 10)
+    assert boxed(placed) == (30, 0, 10, 10)
     placed.set(across=Following(40))
-    assert placed.bounds == (40, 0, 10, 10)
+    assert boxed(placed) == (40, 0, 10, 10)

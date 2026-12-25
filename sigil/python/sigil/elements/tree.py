@@ -31,11 +31,13 @@ from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
 from sigil._reports import Raised, about, begins, beside, blame, blame_made, is_blamed, unfollowed
+from sigil.arrange import Rectangle
 from sigil.draw import Graphics
 from sigil.painter import Painter
 from sigil.reconcile import pair
 from sigil.signals import Watcher, signal
-from . import clean, decorating
+from sigil.signals import owner as owners
+from . import clean, decorating, measuring, observed
 from . import outline as outlines
 from . import paint as painting
 from . import slots
@@ -176,12 +178,20 @@ class Tree:
         self._live: tuple[_native.Picture, _native.Picture, dict] | None = None
         # The tree of its own an element is measured on, once one was asked for.
         self._measuring: Tree | None = None
+        # Whether what is volatile is being asked what its size depends on.
+        self._watching = False
         # Whether a thing is mounted here as the value it is now, and goes on standing where it does, as in a tree that
         # only measures.
         self._borrows = False
+        # What the one box an element is measured in hands down to it, where that is what a standing element does.
+        self._handed: tuple | None = None
         # Whether a function that draws what an element shows is asked again only once something it read has changed,
         # as in the tree of a sketch that is a function, and not in every paint.
         self._follows_drawings = False
+        # What is kept for the sketch that is a function whose tree this is, where the bounds it follows are.
+        self._work: owners.Work | None = None
+        if owners._place is owners.BODY and owners._owner is not None:
+            owners._owner.work.trees.add(self)
         # What the tree is in the middle of, a key of ``_INSIDE``, while it
         # renders, lays out or paints; else ``None``.
         self._busy: str | None = None
@@ -1303,6 +1313,8 @@ class Tree:
         """What an element passes down to the elements in it; for ``None``, what the root is stated under."""
         if placed is None:
             return (ROOT, None, self._rem)
+        if self._handed is not None and self._measures_in(placed):
+            return self._handed
         return (placed.inherited, placed._scope, self._rem)
 
     def _describe_children(self, placed: Placed, element: Element, level: int, first: bool) -> None:
@@ -1335,6 +1347,8 @@ class Tree:
         the stylesheets in force, its kind, its classes and whether it holds a
         stylesheet are the same, so it is not looked up again.
         """
+        if self._handed is not None and self._measures_in(placed):
+            return self._handed[1], stylesheets.UNMATCHED, self._ending(placed, element)
         outer = None if placed.parent is None else placed.parent._scope
         if element.stylesheet is None:
             if outer is None:
@@ -1535,9 +1549,16 @@ class Tree:
             self._catch_up()
         self._advance(float(time))
 
-    def _advance(self, now: float | None) -> None:
-        """Has everything under way show what it does ``now``, each element after those it is in."""
-        self._unshown.clear()
+    def _advance(self, now: float | None, before_the_picture: bool = False) -> None:
+        """Has everything under way show what it does ``now``, each element after those it is in.
+
+        ``before_the_picture`` is while what the picture of that time shows
+        may still be stated otherwise. What no picture has shown yet is still
+        known for that then, so that nothing it is stated to show meanwhile is
+        a change that takes time.
+        """
+        if not before_the_picture:
+            self._unshown.clear()
         if self._moving and (self._waiting or now != self._time):
             self._waiting = False
             left = []
@@ -1595,8 +1616,28 @@ class Tree:
 
     def _watch(self) -> None:
         """Asks again what the content of each element whose kind says it is volatile depends on."""
-        for placed in self._watched:
-            self._measured(placed, False)
+        if self._watching:
+            # A kind asks where something is to answer this very question.
+            return
+        self._watching = True
+        try:
+            for placed in self._watched:
+                self._measured(placed, False)
+        finally:
+            self._watching = False
+
+    def _stand_as_shown(self) -> None:
+        """Has every element stand where the next picture would show it, for a question that is asked before that."""
+        if self._busy is None:
+            self._watch()
+        self.lay_out()
+
+    def _stand_at(self, time: float | None) -> None:
+        """Has every element stand where a picture of ``time`` that shows this tree would have it, for a question asked before that."""
+        # A tree no picture has told the time of keeps none.
+        if self._busy is None and self._time is not None:
+            self._advance(time, before_the_picture=True)
+        self._stand_as_shown()
 
     def _measured(self, placed: Placed, mounted: bool) -> None:
         """Asks a measured element's kind what its content's size depends on, and has it measured anew if that changed."""
@@ -1714,13 +1755,13 @@ class Tree:
             placings = [*answered, *self._unlocated]
         for placed in self._mounted.values() if placings is None else placings:
             # One worked out where it stands was looked at then.
-            if placed.place is None or placed.place is not placed._located:
+            if placed._place is None or placed._place is not placed._located:
                 _refuse_no_place(self.layout, placed)
         return answered
 
     def _locate(self, placed: Placed, left: float, top: float) -> None:
         """Works out where each place is on the surface, from where it is in the box it is in."""
-        place = placed.place
+        place = placed._place
         before = placed._located
         if before is not place:
             placed._located = place
@@ -1739,7 +1780,7 @@ class Tree:
         for placed in sorted({id(placed): placed for placed in changed}.values(), key=depth):
             if id(placed) not in self._mounted:
                 continue
-            place, before = placed.place, placed._located
+            place, before = placed._place, placed._located
             if before is not place:
                 placed._located = place
                 clean.located(placed, before)
@@ -1752,7 +1793,7 @@ class Tree:
 
     def _shift(self, placed: Placed, left: float, top: float) -> None:
         """Works out where an element and what is in it stand on the surface, the one it is in standing at ``left``, ``top``."""
-        place = placed.place
+        place = placed._place
         placed._origin = (left + place.x, top + place.y)
         for child in placed.children:
             self._shift(child, *placed._origin)
@@ -1796,17 +1837,35 @@ class Tree:
             self._catch_up()
         if self._root is None:
             return True
-        self._advance(time)
-        self._watch()
-        self.lay_out()
+        self._bring_to(time)
         return bool(self._moving) or self._drawing.wants(time)
+
+    def _bring_to(self, now: float | None) -> None:
+        """Has all that is mounted stand as the picture of a time shows it, and what follows where things are seen with it."""
+        work = self._work
+        if work is None or not work.observed or self._busy not in (None, "painting"):
+            self._advance(now)
+            self._watch()
+            self.lay_out()
+            return
+
+        def lay_out() -> None:
+            self._advance(now, before_the_picture=True)
+            self._watch()
+            self.lay_out()
+
+        # What was written in between is brought up as it is laid out again, as before a paint.
+        busy, self._busy = self._busy, None
+        try:
+            observed.settle(self, work, now, lay_out)
+        finally:
+            self._busy = busy
+            self._unshown.clear()
 
     def _painted_now(self, painter, live: bool) -> tuple[_native.Picture, dict]:
         if self._root is None:
             return _native.Picture(), {}
-        self._advance(painter.time if painter is not None and painter.told else self._time)
-        self._watch()
-        self.lay_out()
+        self._bring_to(painter.time if painter is not None and painter.told else self._time)
         drawing, before = self._drawing, self._drawing.picture
         picture, parts = drawing.whole(), {}
         self._counts.kept += picture is before
@@ -1860,10 +1919,18 @@ class Tree:
             self._catch_up_children()
         return self._keyed.find(key, lambda: self._walk(self._root))
 
-    def bounds(self, key) -> tuple[float, float, float, float] | None:
-        """``(x, y, width, height)`` of the element with a key."""
+    def bounds(self, key) -> Rectangle | None:
+        """Where the element with a key is seen: the upright rectangle of the surface round its box, border included.
+
+        Every transform of it and of what it is in is in that. Where the
+        layout put it is the ``place`` and the ``origin`` of what :meth:`find`
+        answers.
+        """
         placed = self.find(key)
-        return None if placed is None else placed.bounds
+        if placed is None:
+            return None
+        self._stand_as_shown()
+        return measuring.bounds(placed)
 
     def measure(self, element: Element, width: float | None = None) -> tuple[float, float]:
         """``(width, height)`` of the box an element would have on this surface, before it is described there.
@@ -1875,14 +1942,7 @@ class Tree:
         come to. Nothing mounted is touched. Only a tree laid out in boxes
         measures: another layout places its elements by one another.
         """
-        if type(self.layout) is not BoxLayout:
-            raise TypeError(f"a tree measures an element under BoxLayout, not under {type(self.layout).__name__}, "
-                            f"which gives an element its size where it places it")
-        if self._measuring is None:
-            self._measuring = Tree(self.width, self.height, **self._declared)
-            self._measuring._borrows = True
-        alone = self._measuring
-        alone.resize(self.width, self.height)
+        alone = self._beside()
         # Out of the flow, so that what the surface states of its padding and its children says nothing of it, and
         # with everything a rule for every box may state taken back.
         alone.render(_box(element, stylesheet=_BARE, position="absolute", left=0, top=0, width=width))
@@ -1891,12 +1951,40 @@ class Tree:
         measured = alone._root.children[0].children
         if len(measured) != 1:
             raise TypeError(f"a tree measures one element, not {element!r}")
-        size = measured[0].bounds[2:]
-        if element.__class__ is Thing or any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
+        size = measured[0].place[2:4]
+        if alone._handed is not None or element.__class__ is Thing or any(placed._following is not None or placed._held is not None for placed in alone._walk(alone._root)):
             # Its size was asked for once, so nothing it follows is watched from here on; and a thing is another when it
             # is next measured, though it is the same one.
             alone.render(None)
         return size
+
+    def _measure_standing(self, placed: Placed, element: Element, width: float | None) -> tuple[float, float]:
+        """What :meth:`measure` answers of what stands at ``placed``, in what that is handed down where it stands."""
+        alone = self._beside()
+        if placed.settings.position in ("absolute", "fixed"):
+            # It keeps what is placed against it, and gives none of the room to where it stands.
+            element = element.replace(position="relative")
+        size, alone._size, alone._handed = alone._size, self._rem, self._context_of(placed.parent)
+        try:
+            return self.measure(element, width)
+        finally:
+            alone._size, alone._handed = size, None
+
+    def _beside(self) -> Tree:
+        """The tree an element is measured in, as large as this one, or a refusal where the layout is another than boxes."""
+        if type(self.layout) is not BoxLayout:
+            raise TypeError(f"a tree measures an element under BoxLayout, not under {type(self.layout).__name__}, "
+                            f"which gives an element its size where it places it")
+        if self._measuring is None:
+            self._measuring = Tree(self.width, self.height, **self._declared)
+            self._measuring._borrows = True
+        self._measuring.resize(self.width, self.height)
+        return self._measuring
+
+    @staticmethod
+    def _measures_in(placed: Placed) -> bool:
+        """Whether an element is the box another is measured in: the one in the root."""
+        return placed.parent is not None and placed.parent.parent is None
 
     def hit_test(self, x: float, y: float) -> Placed | None:
         """The topmost element with a key whose box holds a point, as the elements are painted.
@@ -1907,7 +1995,7 @@ class Tree:
         """
         if self._root is None:
             return None
-        self.lay_out()
+        self._stand_as_shown()
         return self._hit(self._root, x, y)
 
     @staticmethod
@@ -1927,7 +2015,7 @@ class Tree:
             return None
         x, y = x - placed.offset[0], y - placed.offset[1]
         left, top = placed._origin
-        moved = transforming.matrix(placed.own, placed.place.width, placed.place.height, placed.place.x, placed.place.y)
+        moved = transforming.matrix(placed.own, placed._place.width, placed._place.height, placed._place.x, placed._place.y)
         if moved is not None:
             # The point is taken back through the transform, to where it
             # falls on the element as layout placed it.
@@ -1937,21 +2025,21 @@ class Tree:
                 # A transform that flattens the element paints nothing of it.
                 return None
             x, y = x + left, y + top
-        width, height = placed.place.width, placed.place.height
+        width, height = placed._place.width, placed._place.height
         inside = left <= x < left + width and top <= y < top + height
         # What the element holds is hit only in the room inside its border,
         # in each direction it is cut off in.
         across, down = painting.clips(placed)
         if across or down:
-            border_top, border_right, border_bottom, border_left = placed.place.border
+            border_top, border_right, border_bottom, border_left = placed._place.border
             held = ((not across or left + border_left <= x < left + width - border_right)
                     and (not down or top + border_top <= y < top + height - border_bottom))
         else:
             held = True
         if held:
             children = placed.children
-            if any(child.place.z_index for child in children):
-                children = sorted(children, key=lambda child: child.place.z_index)
+            if any(child._place.z_index for child in children):
+                children = sorted(children, key=lambda child: child._place.z_index)
             for child in reversed(children):
                 found = self._hit(child, x, y)
                 if found is not None:
@@ -1995,9 +2083,9 @@ def _pinned(placed: Placed, ending, taken) -> dict:
     while within.parent is not None and getattr(within.settings, "position", None) in (None, "static"):
         within = within.parent
     left, top = (one - other for one, other in zip(placed._origin, within._origin))
-    top_edge, _, _, left_edge = within.place.border
-    stands = {"left": left - left_edge, "top": top - top_edge, "width": placed.place.width,
-              "height": placed.place.height, "box_sizing": "border-box",
+    top_edge, _, _, left_edge = within._place.border
+    stands = {"left": left - left_edge, "top": top - top_edge, "width": placed._place.width,
+              "height": placed._place.height, "box_sizing": "border-box",
               **{f"margin_{side}": 0.0 for side in SIDES}}
     return {name: value for name, value in stands.items() if name not in ending and name in taken}
 
@@ -2028,7 +2116,7 @@ def _answers_otherwise(typed: dict, before: dict) -> bool:
 
 def _refuse_no_place(layout: Layout, placed: Placed) -> None:
     """Refuses what ``layout`` gave an element for its place where that is not a :class:`Place` of finite numbers."""
-    place, wrong = placed.place, TypeError
+    place, wrong = placed._place, TypeError
     if isinstance(place, Place):
         x, y, width, height, padding, border, z = place
         with suppress(TypeError):

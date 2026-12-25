@@ -23,14 +23,13 @@ for the one thread that runs the sketch.
 
 from __future__ import annotations
 
-import linecache
 import sys
-import warnings
 from collections.abc import Callable
 from types import CodeType, FrameType
 from typing import Any, NamedTuple, TypeVar
+from weakref import WeakSet
 
-from sigil._reports import PACKAGE, Site, blame
+from sigil._reports import PACKAGE, Site, blame, line_of, warn
 from .reading import ReadOnceWarning, read_once
 
 __all__ = ["Given", "Owner", "Place", "Site", "on_cleanup"]
@@ -165,26 +164,36 @@ class Work:
     conditions that may have changed since their rows were last made, and
     ``leaving`` the rows on their way out, both as
     :mod:`sigil.signals.rows` keeps them. ``warned`` has each line that was
-    warned of, by its file, so that the many rows of one component say it
+    warned of, by the kind of warning and its file, so that the many rows of one component say it
     once. ``shows`` are what holds the things rows answered and is no tree,
     as a scene does, each with a ``catch_up`` that lets go of what has left.
     ``begin`` is called with each row as it is made, once its body has
     run, or is ``None``. ``stand`` has each element that a signal written
     since brought or took be mounted or let go, for one to be asked where it
-    is, or is ``None`` where nothing is mounted for the sketch.
+    is, or is ``None`` where nothing is mounted for the sketch, and
+    ``trees`` are those the bodies made themselves. ``observed``
+    are the live values of where things are, as :mod:`sigil.elements.observed`
+    keeps them, those of a component that has ended until they are told so.
+    ``cut_off`` is the last frame, as ``turn`` counts them, in which those
+    had not come to rest, and ``rows`` brings the rows of lists and conditions up to
+    what was written among them, or is ``None``.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand")
+    __slots__ = ("turn", "calls", "told", "leaving", "warned", "shows", "begin", "stand", "trees", "observed", "cut_off", "rows")
 
     def __init__(self) -> None:
         self.turn = 0
         self.calls: dict[Any, None] = {}
         self.told: dict[Any, None] = {}
         self.leaving: dict[Any, None] = {}
-        self.warned: set[tuple[str, int]] = set()
+        self.warned: set[tuple[type[Warning], str, int]] = set()
         self.shows: dict[Any, None] = {}
         self.begin: Callable[[Any], object] | None = None
         self.stand: Callable[[], object] | None = None
+        self.trees: WeakSet[Any] = WeakSet()
+        self.observed: dict[Any, None] = {}
+        self.cut_off = 0
+        self.rows: Callable[[], object] | None = None
 
 
 class Owner:
@@ -195,17 +204,17 @@ class Owner:
     functions it gave to :func:`on_cleanup`, as they were given,
     ``frames`` those it gave to be called in every frame, and ``lists`` the
     lists and conditions its body made, each with the owners of its rows.
+    ``has_ended`` says that it holds nothing any more.
     ``given`` is every function the body gave to be called later, those
     among them, in the order it did, but for the components of its lists,
     each with the calls that led to it.
 
     The owner of a sketch has no other round it. That of a ``row`` is within
     ``outer``, that of the component whose body made the list, and is
-    ``depth`` owners deep. ``called`` are the calls that led to
-    that list.
+    ``depth`` owners deep. ``called`` are the calls that led to that list.
     """
 
-    __slots__ = ("name", "time", "outer", "row", "called", "depth", "work", "cleanups", "frames", "lists", "given", "_reads")
+    __slots__ = ("name", "time", "outer", "row", "called", "depth", "work", "cleanups", "frames", "lists", "given", "has_ended", "_reads")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
@@ -217,6 +226,7 @@ class Owner:
         self.frames: list[Any] = []
         self.lists: list[Any] = []
         self.given: list[Given] = []
+        self.has_ended = False
         # What the body read itself, by the code that did and the signal, each with its lines and the calls that led to
         # the first reading there. Those that were read in order to write are let go of as the signal is written.
         self._reads: dict[tuple[CodeType, object], dict[int, Site]] = {}
@@ -259,6 +269,9 @@ class Owner:
             self.work.calls.pop(each, None)
         self.frames.clear()
         self.given.clear()
+        self.has_ended = True
+        if self.outer is None:
+            self.work.observed.clear()
         while self.lists:
             errors += self.lists.pop().ended()
         with At(CLEANUP, self):
@@ -279,17 +292,9 @@ class Owner:
         for (code, source), read in self._reads.items():
             for line, site in read.items():
                 lines.setdefault((code.co_filename, line), (source, site))
-        for (file, line), (source, site) in lines.items():
-            if (file, line) in self.work.warned:
-                continue
-            self.work.warned.add((file, line))
-            # The line is shown with the warning, as it was last saved.
-            linecache.checkcache(file)
-            try:
-                warnings.warn_explicit(read_once(source, site, self.name), ReadOnceWarning, file, line)
-            except ReadOnceWarning as error:
-                # Whoever has it be an error is to find the line in that too.
-                raise blame(error, "read here", site)
+        for source, site in lines.values():
+            # It is raised once the body has run, and so on none of its lines, where whoever has it be an error.
+            warn_once(self.work, lambda: read_once(source, site, self.name), site, "read here", ReadOnceWarning)
 
 
 def raise_all(errors: list[Exception], several: str) -> None:
@@ -365,6 +370,27 @@ def written_in_body(source: object) -> None:
     author = _author(sys._getframe(2))
     if _owner is not None and author is not None:
         _owner._reads.pop((author.f_code, source), None)
+
+
+def warn_here(said: Callable[[], str]) -> None:
+    """Warns of the line of the author's that is running, once for each line of a sketch."""
+    site = nearest()
+    if _owner is not None and site:
+        warn_once(_owner.work, said, site)
+
+
+def warn_once(work: Work, said: Callable[[], str | Warning], site: Site, what: str | None = None,
+              kind: type[Warning] = UserWarning) -> None:
+    """Warns of the line a site leads to as :func:`~sigil._reports.warn` does, but for one warned of so already.
+
+    ``said`` is asked for what to say only then. A line that is warned of
+    one ``kind`` is warned of another too.
+    """
+    code, offset = site[-1]
+    line = kind, code.co_filename, line_of(code, offset)
+    if line not in work.warned:
+        work.warned.add(line)
+        warn(said(), site, what)
 
 
 def _author(frame: FrameType | None) -> FrameType | None:

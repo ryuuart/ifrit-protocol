@@ -16,13 +16,14 @@ from math import sin
 from typing import Any, Unpack, assert_type
 
 import sigil
-from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_frame, use_time
+from sigil import Context, Frame, Graphics, Path, on_cleanup, sketch, use_bounds, use_frame, use_time
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
+from sigil.elements.computed_style import ComputedStyle
 from sigil.elements.keywords import PieceKeywords
 from sigil.signals import Computed, Readable, Signal, Watcher, access, computed, each, signal, untrack, when
 from sigil.testing import Mounted, mount
-from sigil.text import TabStop
+from sigil.text import TabStop, TextLayout
 from sigil.world import (
     Body, Group, Vector3, camera, cuboid, directional_light, environment, fit_camera, group, instances, material,
     point_light, scene, sphere,
@@ -100,6 +101,10 @@ assert_type(page(), Element)
 def moving() -> Element:
     level = signal(0.5)
     dot = box(width=10)
+    at = use_bounds(dot)
+    assert_type(at, Readable[Rectangle])
+    assert_type(at().width, float)
+    dot.height = computed(lambda: at().width / 2)
 
     @use_frame
     def follow(frame: Frame) -> None:
@@ -111,10 +116,23 @@ def moving() -> Element:
         dot.translate_x = 5 * frame.time
         dot.width = level
         dot.repaint()
-        assert_type(dot.bounds, tuple[float, float, float, float])
+        assert_type(dot.bounds, Rectangle)
         assert_type(dot.shape, Path)
         assert_type(dot.place.width, float)
         assert_type(dot.place.inner, Rectangle)
+        assert_type(dot.text, TextLayout)
+        assert_type(dot.text_rects(0, 1), list[Rectangle])
+        assert_type(dot.measure(120), tuple[float, float])
+        look = dot.computed_style
+        assert_type(look, ComputedStyle)
+        assert_type(look.width, float)
+        assert_type(look.padding_left, float)
+        assert_type(look.opacity, float | Any)
+        assert_type(look.background, Any)
+        red, green, _, _ = look.background
+        dot.border_color = look.background
+        look.width = 5  # pyright: ignore[reportAttributeAccessIssue]
+        look.backgroud  # pyright: ignore[reportAttributeAccessIssue]
         assert_type(dot.parent, Element | None)
         assert_type(dot.to_local(1, 2), tuple[float, float])
         assert_type(dot.to_global(1, 2), tuple[float, float])
@@ -409,7 +427,8 @@ class Slides:
 with mount(Slides) as slides:
     slide = slides.find("one")
     assert_type(slide, Placed)
-    assert_type(slide.bounds, tuple[float, float, float, float])
+    assert_type(slide.origin, tuple[float, float])
+    assert_type(slide.place.width, float)
     slide.translate_x = 30  # pyright: ignore[reportAttributeAccessIssue]
     slide.shape  # pyright: ignore[reportAttributeAccessIssue]
 

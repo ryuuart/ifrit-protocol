@@ -117,7 +117,8 @@ is part of the body, and may use whatever the body may.
 sketch's clock as a live value: `time()` is another in every frame. It goes
 wherever a signal goes, `box(rotate=time)`, and is read in the function of a
 canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
-*Values that change* tells of.
+*Values that change* tells of. `sigil.use_bounds(card)` is asked likewise, for
+where a thing is seen: *What is to follow a thing*, below.
 
 | What | Runs |
 | --- | --- |
@@ -178,11 +179,10 @@ def orbit():
   was: `dot.opacity` is 1. Of a word of the type that Sigil has otherwise than CSS
   where nobody stated it, it is what Sigil has: `reading.white_space` is
   `"pre-wrap"`. It is never what a rule states, what is handed
-  down or what a transition is on its way through. Where the layout put the
-  thing on the frame is `dot.bounds`, `(x, y, width, height)`, which takes in
-  all that was assigned before; a thing that stands nowhere or is on its way out
-  has none, and in the body none stands yet. It is the layout's box and holds no transform:
-  `dot.shape` and `dot.place`, below, are the words to use. A few are read as
+  down or what a transition is on its way through: that is `dot.computed_style`.
+  Where the thing is seen is
+  `dot.bounds`, and what else is worked out of it is told of below, under *Where a
+  thing is*. A few are read as
   what their text says and not as the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
   `border`, `outline` and one side's border as `(width, style, colour)`,
   `transition` with every part spelled out, and `text_decoration`, `text_emphasis`
@@ -250,18 +250,24 @@ any frame rate. `@use_frame(time_step=1 / 240)` calls its function once for
 every whole step the clock has passed since the body ran, with that for
 `frame.delta` and the step's own time for `frame.time`. A frame goes so:
 
-1. The steps that are due, of whatever lengths, in the order of their times;
+1. What a transition is moving is brought to where this frame shows it, and what
+   has gone by then ends. A thing no picture has shown yet is left as it was
+   stated, since nothing it is given before its first picture takes time.
+2. The steps that are due, of whatever lengths, in the order of their times;
    two at one time in the order they were written. None is due at the start. One
    is due up to 1/240 of a second before its time, and by no more than a quarter
    of the shortest length in use, so that at a step of a display's own pace each
    frame has one, though its frames come a little unevenly.
-2. The other functions under `@use_frame`, in the order they were written.
-3. Lists and conditions: rows are made and let go, and the functions under
+3. The other functions under `@use_frame`, in the order they were written.
+4. Lists and conditions: rows are made and let go, and the functions under
    `@use_frame` of the new ones are called, again until no more appear.
-4. What else was assigned and written since the last picture is brought up:
-   live values, transitions, the layout.
-5. The drawings that read something which is another now.
-6. The picture, where anything it shows is another.
+5. What else was assigned and written since the last picture is brought up:
+   live values, the transitions that begin in this frame, the layout.
+6. What `use_bounds` answered is told where its thing is now, what follows that is
+   brought up, rows of lists and conditions with it, and the page is laid out
+   again, until nothing is told of another.
+7. The drawings that read something which is another now.
+8. The picture, where anything it shows is another.
 
 **Where nothing changed no picture is made**, though the functions ran: a live
 host goes on showing the last. One is made all the same while something in it goes
@@ -302,11 +308,15 @@ def meeting():
     return page
 ```
 
+- **`thing.bounds`** is where it is seen on the page: the upright rectangle round
+  its box, border included, with every transform of it and of what it is in. It is
+  a `sigil.arrange.Rectangle`, with `x`, `y`, `width`, `height` and `center`, and
+  whatever takes one takes it, such as `route.wire(one.bounds, other.bounds)`. Of
+  a thing that is turned it is larger than the thing.
 - **`thing.shape`** is its outline as it is seen on the page, a `sigil.Path`:
   the box with its corners rounded, or its `border_shape`, moved by its
   transforms and by those of everything it is in. What a path answers it
-  answers: `shape.bounds()` is the upright box round it,
-  `shape.nearest(x, y)` the place on it nearest a point, and
+  answers: `shape.nearest(x, y)` is the place on it nearest a point, and
   `paths.intersect(one.shape, other.shape)` what two have in common.
 - **`thing.intersects(other)`** says whether the shapes of two things overlap.
   Two that only share a side do not, and an overlap too narrow to tell from that,
@@ -333,9 +343,185 @@ def meeting():
 **An answer is true of what was written before that line,** by assignment or to a
 signal, in the same function too. The functions of a frame run in the order given
 above, so what one asks holds what those before it moved, and not what those after
-it will.
+it will. A thing in the middle of a transition is where this frame shows it, half
+way at half its time; one that is given another value there begins from where it
+is, so it is asked as it was until the next frame. What shows another maker is as
+large as that is now.
 
-A row alone comes and goes later, in step 3. In the function that wrote the
+**It is asked in a function under `@use_frame`,** or in a step of `paint=`, which
+runs in every picture. A computed and the drawing of a `canvas` are run again as a
+signal they read is another, and a thing that moves is none, so one that asks there
+says nothing of where the thing goes next: that is warned of, once for each line,
+and `use_bounds` is what to write.
+
+**What is to follow a thing asks for it once,** in the body. `at = use_bounds(card)`
+is a live value, the thing's `bounds` whenever `at()` is read, and it goes wherever
+a signal goes:
+
+```python
+from sigil import Graphics, route, sketch, use_bounds, use_time
+from sigil.elements import box, canvas, text
+from sigil.signals import computed, when
+
+@sketch(size=(640, 360))
+def joined():
+    time = use_time()
+    card = box(position="absolute", left=60, top=60, width=120, height=60, background="#30363d", rotate=time)
+    other = box(position="absolute", left=420, top=220, width=90, height=40, background="#30363d")
+    at, to = use_bounds(card), use_bounds(other)
+
+    def wire(pen: Graphics):
+        if at().width and to().width:       # both are there
+            pen.no_fill()
+            pen.stroke("#efb87e")
+            pen.path(route.wire(at(), to(), gap=4))
+
+    size = text(computed(lambda: f"{at().width:.0f} wide"))
+    return box(card, when(computed(lambda: time() % 4 < 3), lambda: other), size, canvas(wire, position="absolute", inset=0),
+               background="#101820", color="#e6edf3", padding=20)
+```
+
+- **It is told once a frame is laid out, and before its picture,** so what follows
+  it is right in the picture that moved the thing, the first among them, however
+  long the chain is: a drawing, a text, a width that the layout reads, the rows of
+  an `each` or a `when`. A drawing that reads it runs again only where the thing has
+  moved, and only what is asked for costs anything.
+- **In a function under `@use_frame` `at()` is what the last picture showed,** and
+  what follows it stands there as that picture had it. That is one of the two exceptions
+  to *an answer is true of what was written before that line*, the other being the rows
+  of lists and conditions, told of below. After `card.width = 120` the `bounds` of the
+  card are 120 wide, and those of a bar whose width is
+  `computed(lambda: at().width / 2)` are still the last picture's until this frame is
+  laid out. Work from the card itself there, `card.bounds.width / 2`.
+- Functions under `@use_frame` run in the order they were written, so one that asks
+  a thing before the function that moves it is a picture behind. What only follows
+  needs no function, and `use_bounds` has no such order.
+- **While the thing is not there it is a rectangle of zeros:** after it has gone,
+  while a condition leaves it out, and before the first layout. So what follows even
+  a thing that is always there is worked out once with zeros, and again before the
+  first picture. A drawing asks `if at().width:` first, for a wire to a rectangle of
+  zeros runs to the corner of the page, and what divides says what it is until then,
+  `computed(lambda: 100 / (at().width or 100))`, for a division by zero stops the
+  sketch as it starts. While a thing is on its way out it is where that is seen.
+- **It is a place on the page,** so what is put by it covers the page, as the canvas
+  above does with `position="absolute", inset=0`, or stands in a box that begins at
+  its corner. In a holder that stands elsewhere take that off, asked for in the same
+  way: with `hold = use_bounds(holder)` a mark is at
+  `left=computed(lambda: at().x - hold().x)`, less the holder's border. In one that is
+  turned or scaled that is not enough: a function under `@use_frame` puts it at
+  `holder.to_local(card.bounds.x, card.bounds.y)`.
+- **A thing in a `Tree` that the body made** and shows by `image(tree)` is told of as
+  well, as its `bounds` are: counted from the corner of that tree, and not of the page.
+- **The component of a row may hand on what it asked,** to a drawing outside the
+  list that joins them all, by `joined.append(use_bounds(card))` to a list that the
+  body made. It goes on while the row is on its way out, and is zeros for good once
+  that has ended. `on_cleanup(lambda: joined.remove(at))` takes it out of the list
+  then, where many come and go.
+- **Two that move each other** as they follow one another are laid out until they
+  come to rest. Those that have not after 100 rounds, or one more than there are of
+  these values where that is more, are shown as they are by then and go on from there
+  in the next frame. They are warned of once, each by its name and the line that asked
+  for it.
+
+A class asks `self.context.tree.bounds(key)` in each frame in its place. In its
+`draw` a thing in the middle of a transition is where the last picture showed it,
+since the tree is told the time as it is painted:
+`self.context.tree.update(self.context.clock.time)` before asking has it be where this
+one will. The name is
+React's way of saying it, `use_` and what is given. What it does is what
+`createElementBounds` does for Solid, and not what `useBounds` of drei does, which
+fits a camera to what it holds. `sketches/wires_function.py` is boxes that move, turn
+and grow with the wires between them, and writes nothing in any frame.
+
+**How its words are set, and what it looks like by now, is asked of it too,** in a
+function under `@use_frame`, and answered of all that was written before that line:
+
+```python
+from sigil import Frame, Graphics, sketch, use_frame
+from sigil.elements import box, canvas, rule, text
+from sigil.signals import signal
+
+PASSAGE = "Every thing you made can be asked where it is, and the phrase in it as well."
+SHEET = [rule(".card", background="#16324f", transition="background 1s", width=320, overflow="hidden"),
+         rule(".card.warm", background="#efb87e")]
+
+@sketch(size=(640, 360))
+def marked():
+    spots = signal([])
+    words, note = text(PASSAGE, font_size=20), text(PASSAGE, font_size=14)
+    card, ring = box(note, classes="card"), box(width=60, height=60, border="8px solid")
+    start = PASSAGE.index("where it is")
+
+    @use_frame
+    def follow(frame: Frame):
+        words.width = 300 + 40 * frame.time
+        spots.set(words.text_rects(start, start + len("where it is")))      # one for each line it is on
+
+        card.classes = "card warm" if frame.time > 1 else "card"
+        look = card.computed_style
+        red, green, blue, _ = look.background
+        note.color = "#000000" if red + green + blue > 1.5 else "#ffffff"
+        ring.border_color = look.background
+
+        _, height = note.measure(320)       # how tall the note is in a room 320 wide
+        card.height = height * min(1, frame.time)
+
+    def markers(pen: Graphics):
+        pen.no_stroke()
+        pen.fill("#ffe08a")
+        for spot in spots():
+            pen.rect(*spot)
+
+    return box(canvas(markers, position="absolute", inset=0), words, card, ring,
+               background="#ffffff", gap=20, stylesheet=SHEET)
+```
+
+- **`thing.text_rects(start, end)`** is where the characters from `start` up to `end`
+  are seen on the page, counted as Python counts them: one `Rectangle` for each
+  line they are on, as tall as the line, so a phrase that is broken has two, and one
+  for each part where words of the other direction stand between. In
+  columns that read downward it is one for each of those. Every transform is in
+  them. White space a line was broken at takes no room, a range of nothing has no
+  rectangle, and a range past the text is refused. Letters that the type draws as
+  one shape, as most do with `fi`, have an equal share of it each, so any letter that
+  is seen has a rectangle; an accent, or a part of an emoji, has the whole of what it
+  is seen in. It is where the words are set, so what a `move=` does to each letter is
+  not in it, and a large first letter has a rectangle one line tall (*Known limits*). What is put there by `left` and
+  `top` in something else than the page is put at `holder.to_local(spot.x, spot.y)`.
+- **`thing.text`** is the `TextLayout` it is set as: its `lines`, each with its
+  `start`, `end`, `baseline` and `width`, its `glyphs`, and `text`, all the
+  characters it shows. They are counted from the corner of `thing.place.inner`, so
+  the first baseline is at `thing.to_global(inner.x + line.left, inner.y +
+  line.baseline)`, and `text_rects(line.start, line.end)` is a line on the page.
+- **`thing.measure(width=None)`** is the `(width, height)` it would have by itself in
+  a room `width` wide, or as wide as it wants: in the type, the colour and the
+  stylesheets it stands in, once what changes in it has come to its end. Nothing
+  that stands is touched. What it states of its own size is in that, so of a box
+  that opens and closes by its `height`, ask what is in it. By itself it shows no flow,
+  so a text with `flow_from=` has no height but what it states: measure the words that
+  are sent there.
+- **`thing.computed_style`** is what each declaration has come to, by the same names,
+  to be read: what rules, what holds it and transitions make of it, half way at
+  half the time. A colour is four numbers from 0 to 1, `currentcolor` with them, and
+  in a gradient or a stroke that has the thing's colour too. A
+  length is a number, and an angle is one of radians. `width`, `height`, `padding`,
+  the border's widths and those of each side are what the layout came to. Any other
+  percentage is text, `"10%"`, as is a `line_height` that is a length, `"24px"`,
+  since a number there is times the type. What nobody stated is what CSS has it be,
+  `"auto"` for a size or a place. What each answers is taken by the same name of
+  another thing. It is as it was when it was asked for, so ask again in each frame.
+  `border`, `outline` and the others that state several are asked by what they state.
+
+They are the DOM's `Range.getClientRects` and `getComputedStyle`, asked of the thing,
+the second in numbers and not in text; `measure` is beyond CSS, and is what Pixi's
+`CanvasTextMetrics.measureText` and Skia's paragraphs answer. Before anything
+stands, in the body, `sigil.text.Paragraph(PASSAGE, font_size=20).measure(120)`
+measures text. Asked in a computed or a drawing they are warned of as `bounds` is:
+hand the answer on by a signal. `sketches/flowing_text_function.py` puts a marker
+behind phrases as a stone drifts through the words, gives a ring the colour a card
+has come to, and opens a box to the height of what is in it.
+
+A row alone comes and goes later, in step 4. In the function that wrote the
 signal, one that a list or a condition brings is not there yet, and one that they
 take away is there still: it contains points, and `elements_from_point` finds it.
 A thing that a signal holds itself, as in `box(shows)` with `shows.set(None)`, is
@@ -350,13 +536,14 @@ out.
 in the body does and one that a condition left out, one that is not displayed
 and one that a scale of 0 flattens contain no point and intersect nothing, so a
 loop asks them like any other; `parent` is `None` where a thing stands nowhere.
-Its `shape`, `place`, `to_local` and `to_global` are refused there, with where to
-ask. The `shape` of one that is not displayed is a path with nothing in it, and
-that of a flattened one covers nothing; `to_local` of a flattened one is refused,
+Its `bounds`, `shape`, `place`, `to_local` and `to_global` are refused there, with
+where to ask. The `shape` of one that is not displayed is a path with nothing in
+it and its `bounds` have no size, and the `shape` of a flattened one covers
+nothing; `to_local` of a flattened one is refused,
 since no one point of it is there.
 
 **A thing on its way out is still seen, and answers until it has gone.** While its
-`ending_style` goes on, `shape`, `place`, `to_local`, `to_global`, `parent`,
+`ending_style` goes on, `bounds`, `shape`, `place`, `to_local`, `to_global`, `parent`,
 `contains_point` and `intersects` are of what the picture shows of it, and so they
 are of all it holds. Only `elements_from_point` passes it over, asked of it or of
 what holds it, so nothing that fades is what the pointer is over. What is assigned
@@ -364,9 +551,10 @@ to it meanwhile shows nothing and is in no answer. Once it has gone it stands
 nowhere, so a function that reads the `shape` of pieces that may go asks first
 whether `piece.parent` is there.
 
-`elements_from_point` is named after the DOM's `elementsFromPoint`, and `parent`
-after its `parentElement`. The rest goes beyond CSS and the DOM, whose
-`getBoundingClientRect` knows a turned element only by the upright box round it: a
+`elements_from_point` is named after the DOM's `elementsFromPoint`, `parent` after
+its `parentElement`, and `bounds` answers what its `getBoundingClientRect` and
+Pixi's `getBounds` do. The rest goes beyond CSS and the DOM, which know a turned
+element only by that upright box: a
 shape on the page is what a sketch that moves things needs. Its words are of the
 family of three.js's, which React Three Fiber's sketches use: `contains_point` of
 `containsPoint`, `intersects` of `intersectsBox` and `intersectsSphere`, and
@@ -2304,7 +2492,7 @@ border round one is one width, colour and style on every side, since only
 a box is grown or has four sides.
 
 The transform declarations paint an element away from where layout put
-it, moving no sibling and leaving its `bounds` where they were:
+it, moving no sibling and leaving its `place` where it was:
 
 - `translate_x`, `translate_y`: a length, or text such as `"50%"`, that
   much of the element's own width or height;
@@ -2672,7 +2860,10 @@ Style, layout and paint are three steps with plain values between them,
 so a sketch can stand between any two:
 
 - `tree.find(key)` is the `sigil.elements.Placed` element:
-  its `bounds` and `content` rectangles on the surface, its `children`,
+  its `place` in what holds it, `x`, `y`, `width` and `height` with its
+  `padding` and `border`; its `origin`, `(x, y)`, the corner of its box on the
+  surface, and its `content` rectangle there, all of them where the layout put
+  them, before any transform; its `children`,
   and for text its `text`, the `sigil.text.TextLayout` with every glyph. Its
   `element` is the description as it was written; its `own` paint, the
   type it `inherited`, what it `shows` and its layout `settings` are what
@@ -2685,9 +2876,10 @@ so a sketch can stand between any two:
   is the very value the element holds, so a write would change the
   description itself; `placed.set` is how one is changed. An element a
   later description left out, or a render that raised let go, refuses
-  its `bounds`, `padding`, `border`, `inner`, `content`, `outline`,
+  its `place`, `origin`, `padding`, `border`, `inner`, `content`, `outline`,
   `transform`, `text`, a new `offset` and `set` with `ValueError`.
-  `tree.bounds(key)` is the rectangle alone, and
+  `tree.bounds(key)` is where one is seen, the upright `Rectangle` of the surface
+  round its box with every transform in it, and
   `tree.hit_test(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, and not where a box
   cuts it off.
@@ -2750,7 +2942,7 @@ from sigil import Path
 from sigil.elements import box, paint, text
 
 def hatch(graphics, placed):                       # a step is any function of these two
-    _, _, width, height = placed.bounds
+    width, height = placed.place[2:4]
     with graphics.layer(clip=placed.outline):      # the element's outline, whatever it is
         graphics.stroke("#c8743a")
         for along in range(-int(height), int(width), 13):
@@ -3317,7 +3509,7 @@ tree.render([
 ])
 level.set(0.9)
 bar, reading = tree.find("bar"), tree.find("reading")
-assert bar and bar.bounds[2] == 360
+assert bar and bar.place.width == 360
 assert reading and reading.shows == "Level 90%"
 ```
 
@@ -3648,7 +3840,7 @@ tree = Tree(480, 240)
 tree.render(row(each(range(3), bar), gap=4, align_items="flex-end"))
 levels.set([0.5, 0.5, 0.1])
 second = tree.find(1)
-assert second and second.bounds[3] == 100
+assert second and second.place.height == 100
 ```
 
 Things that move are objects that hold signals, and are the items themselves:
@@ -5593,8 +5785,8 @@ point to point, and below 0 it swings wider. `closed=True` brings it back
 to its first point.
 
 A wire joins two rectangles, each `(x, y, width, height)`, a `Rectangle` or
-what `tree.find(key)` answers, so
-`route.wire(tree.find("mic"), tree.find("mixer"))` follows the layout. A
+a thing by its `bounds`, so
+`route.wire(tree.bounds("mic"), tree.bounds("mixer"))` follows the layout. A
 rectangle of no size is a point: a port, or a bend in the open. It joins
 the sides that face each other until `source_side=` or `target_side=`
 says `"top"`, `"right"`, `"bottom"` or `"left"`, and its `kind` is one of
@@ -5615,8 +5807,9 @@ joined by the circle about it, so a run that keeps to a ring follows it.
 
 `gap=` keeps both ends clear of the boxes. A wire painted under the boxes
 it joins is a step in the `paint` list of the element that holds them,
-which paints from that element's corner, so it first translates back by
-the corner of `placed.bounds`; `sketches/wires.py` is written so.
+which paints from that element's corner. So it reads each box by its `origin`
+and the size of its `place`, and first translates back by the holder's own
+`placed.origin`; `sketches/wires.py` is written so.
 
 `sigil.arrange.nearest(path, x, y)` is the place on any path nearest a
 point, such as the pointer's.
@@ -5994,7 +6187,7 @@ assigns to it and asks where it is as the component does: its `shape`, `place`,
 `intersects`, `elements_from_point`. In a sketch that is a class the elements are
 values, which `draw` makes anew for every frame, so there is no thing to assign to:
 what is found is the `Placed` of the element, which says where it stands, by its
-`bounds` as `(x, y, width, height)` and its `place`, and an editor offers no more.
+`place` and its `origin`, and an editor offers no more.
 To change what is seen there, change what the class reads.
 
 - **By the words it shows**: all that a text shows, a line break and a run of
@@ -6352,14 +6545,12 @@ the sketch's own lines, and the command answers 2.
   renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
   by the line that made the body. It was meant to be refused where it is written. A
   test should assert that the assignment itself raises.
-- A thing that a `transition` is moving is asked where it is as the last picture
-  had it, though the clock has gone on: transitions are brought up after the
-  functions under `@use_frame`. With `transition="translate 1s linear"` and
-  `dot.translate_x = 100`, `dot.shape` asked in the next frames is one frame
-  behind what that frame shows. It was meant to be where this frame paints it. A
-  test should assert that `dot.shape.bounds()` in a function under `@use_frame`
-  is the box of the pixels of the very picture that follows. Until then move by
-  hand, by assignment, what has to be measured to the frame.
+- A change that jumps as it begins, one with a delay below 0 or an easing such as
+  `steps(4, start)`, is asked in the function that stated it as it was before the
+  jump, which the picture of that frame shows already. It was meant to be where
+  that picture has it. A test should assert that with `transition="left 1s linear
+  -500ms"` and `dot.left = 100` the function that assigned it is told of 50. In
+  every frame after that one the answer is what is shown.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has
@@ -6480,6 +6671,13 @@ the sketch's own lines, and the command answers 2.
   of them belongs to a piece.
 - An `initial_letter` has no ruby and no emphasis mark beside it, and stands at
   the edge of the room also where the lines beside it are centred.
+- `thing.text_rects` answers the rectangle of an `initial_letter` as wide as the letter
+  and one line tall, from the top of its first line, though the letter reaches down
+  over as many lines as it says. A marker behind the first words so ends in the middle
+  of it. It was meant to be the room the letter takes. A test should assert that with
+  `span("T", initial_letter=3)` first in a text the pixels of the T lie in
+  `text_rects(0, 1)[0]`. Until then make that marker as tall as the lines the letter is
+  beside, which `text_rects` of the words on them says.
 - The columns of a vertical text go on from one part of a page to the next in a
   layout of `sigil.text`, through `Flow.columns` and `Flow.frames`, and not in
   `sigil.elements`: `column_count` and `column_width` say nothing of one, where in
@@ -6565,12 +6763,10 @@ the sketch's own lines, and the command answers 2.
   class. A test should assert that after `page.pointer(5, 5, True)`,
   `page.pointer(5, 5, False)` and `page.advance()` one frame function was told of a
   press. Until then a sketch that is to miss none is a class. The keys are alike.
-- A drawing that asks a thing where it is, `dot.bounds` or `dot.shape`, is not run
-  again as that moves, and nothing is said: it follows signals alone. It was
-  meant to follow what it measured, or to refuse. A test should assert that a
-  `canvas` that notes `dot.bounds[2]` notes another as the signal that `dot.width`
-  follows is written. Until then ask in a function under `@use_frame`, and hand it
-  on by a signal.
+- A function given for a `background` or a `border_shape` that asks another thing
+  where it is, `dot.bounds`, is not run again as that moves, and nothing is said.
+  It was meant to be warned of, as a `canvas` that asks is. A test should assert
+  that such a function warns once with what to write.
 - A session that a function under `@use_frame` ends, by `session.finish()`, has its
   cleanups run and then raises an `AttributeError` from the package. It was meant
   to end with that frame. A test should assert that `session.frame()` answers or

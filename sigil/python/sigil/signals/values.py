@@ -61,9 +61,7 @@ short is as if it had not begun.
 
 from __future__ import annotations
 
-import linecache
 import sys
-import warnings
 from collections import deque
 from functools import partial
 from inspect import signature
@@ -74,7 +72,7 @@ from typing import (
     TYPE_CHECKING, Any, Callable, ClassVar, Generic, Iterator, Literal, NoReturn, TypeAlias, TypeVar, final, cast, overload)
 from weakref import ref
 
-from sigil._reports import authored, begins, first_of, shown
+from sigil._reports import authored, begins, first_of, shown, warn
 from . import owner as owners
 
 __all__ = ["Computed", "Readable", "Signal", "Watcher", "access", "computed", "signal", "untrack"]
@@ -222,10 +220,8 @@ def _warn_of_equals(equals: Callable[[Any, Any], object], error: Exception) -> N
     # Not a line of what the function calls in another package.
     raised = [frame for frame in authored(error) if frame.filename == code.co_filename]
     place = raised[-1] if raised else shown(*site[-1])
-    linecache.checkcache(place.filename)
-    warnings.warn_explicit(
-        f"the function of equals= raised {type(error).__name__}: {error}: what is new counts as a change until it "
-        f"answers whether the value before and the new one are the same", UserWarning, place.filename, place.lineno or 1)
+    warn(f"the function of equals= raised {type(error).__name__}: {error}: what is new counts as a change until it "
+         "answers whether the value before and the new one are the same", site, place=place)
 
 
 def _comparing(equals: Any) -> Any:
@@ -409,6 +405,15 @@ class Readable(Generic[Answer]):
     def __call__(self) -> Answer:
         """The value, noted as read by the computed whose function is running."""
         raise NotImplementedError
+
+    if not TYPE_CHECKING:
+        # A type checker that knew of it would take any name for an attribute.
+        def __getattr__(self, name: str) -> NoReturn:
+            raise AttributeError(
+                f"a {type(self).__name__.lower()} has no attribute '{name}'"
+                + ("" if name[0] == "_" else ": what it holds is asked by calling it, as in "
+                   f"at().{name} for one named at, and in computed(lambda: at().{name}) for that to be followed")
+            )
 
     def __bool__(self) -> NoReturn:
         # Annotated as never answering, which has a type checker report the test too.

@@ -10,7 +10,8 @@ the body returned, and its ``finish`` ends all that was made. ``wants`` says
 whether a picture would show anything new, and ``let_go``, called once that is
 settled, ends the rows of which nothing is shown any more.
 
-:func:`use_time` is what a body asks for to have something follow the time.
+:func:`use_time` is what a body asks for to have something follow the time, and
+:func:`use_bounds` to have something follow where a thing is.
 """
 
 from __future__ import annotations
@@ -18,7 +19,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import suppress
 
+from sigil.arrange import Rectangle
 from sigil.elements.element import Element
+from sigil.elements.observed import observe
+from sigil.elements.thing import Thing
 from sigil.elements.tree import Tree
 from sigil.signals import Readable, Signal
 from sigil.signals import owner as owners
@@ -28,7 +32,7 @@ from ._handing import Handing
 from ._reports import begins, blame
 from .context import Context
 
-__all__ = ["Component", "use_time"]
+__all__ = ["Component", "use_bounds", "use_time"]
 
 
 class Component:
@@ -42,7 +46,7 @@ class Component:
         self._time = Signal(0.0)
         #: What the body made, and what it gave to be called later.
         self.owner = owners.Owner(function.__name__, self._time)
-        self.owner.work.stand = self._stand
+        self.owner.work.stand, self.owner.work.rows = self._stand, self._bring_rows
         #: What hands on the values of a version before, where there was one, once the body has run.
         self.handing: Handing | None = None
         # What the body returned, once it has.
@@ -64,6 +68,7 @@ class Component:
         self._bring_up_first()
         self._shown = shown
         self.context.tree._follows_drawings = True
+        self.context.tree._work = self.owner.work
         return shown
 
     def _bring_up_first(self) -> None:
@@ -80,14 +85,28 @@ class Component:
             work.begin = None
 
     def turn(self) -> None:
-        """Tells whatever follows the time what it is now, calls what is to be called in a frame, and has rows come and go."""
+        """Tells whatever follows the time what it is now, calls what is to be called in a frame, and has rows come and go.
+
+        What a transition is moving is told the time too before anything is
+        called, so that whatever asks where it is is answered as the picture
+        of this frame shows it.
+        """
         self._time.set(self.context.clock.time)
-        if self.context._described() is None:
+        described = self.context._described()
+        if described is not None:
+            described._advance(self.context.clock.time, before_the_picture=True)
+            # What has gone by this time is shown nowhere, so its row is not there to come back.
+            rows.let_go(self.owner.work)
+        else:
             # Where the tree let go of everything, as when a value was refused, it is described again. What refuses it
             # still may be what is changed now, and is raised as the picture is drawn if it is not.
             with suppress(Exception):
                 self.context.tree.render(self._shown)
         frame.run(self.owner.work, self.context)
+        self._bring_rows()
+
+    def _bring_rows(self) -> None:
+        """Has rows come and go as what their lists and conditions follow was written, and calls what the new ones gave to be called."""
         rows.bring_up(self.owner.work, self._begin)
 
     def _begin(self) -> None:
@@ -96,10 +115,10 @@ class Component:
         frame.call(self.owner.work, self.context)
 
     def _stand(self) -> None:
-        """Has every element there is to be stand in the tree, and what is not to be let go, but in the middle of its work."""
-        described = self.context._described()
-        if described is not None and described._busy is None:
-            described._catch_up_children()
+        """Has every element there is to be stand in its tree, and what is not to be let go, but in the middle of its work."""
+        for tree in (self.context._described(), *self.owner.work.trees):
+            if tree is not None and tree._busy is None:
+                tree._catch_up_children()
 
     def let_go(self) -> None:
         """Ends each row that has left the picture."""
@@ -125,6 +144,48 @@ class Component:
             self._shown = None
             if self.context._described() is not None:
                 self.context.tree.render(None)
+
+
+def use_bounds(thing: Element, /) -> Readable[Rectangle]:
+    """Where a thing is seen, its :attr:`~sigil.elements.Thing.bounds`, as a live value: another whenever that is.
+
+    It is asked for once, in the body of a component, and what it answers is
+    given to whatever is to follow the thing, or read in a drawing or a
+    computed::
+
+        at, to = use_bounds(card), use_bounds(other)
+
+        def wire(pen: Graphics):
+            if at().width and to().width:
+                pen.no_fill()
+                pen.stroke("#8bd0bd")
+                pen.path(route.wire(at(), to(), gap=4))
+
+        size = text(computed(lambda: f"{at().width:.0f} wide"))
+
+    A frame tells it once that is laid out and before its picture is made,
+    and what follows it is brought up in that very picture, laid out again
+    where the layout reads it. So in a function under
+    :func:`~sigil.use_frame` it says what the last picture showed, and what
+    follows it stands there as that had it: ask the thing itself,
+    ``card.bounds``, for where it is by then. While the thing is not there it is a rectangle
+    of zeros, and so it is for good once the component that asked has ended.
+    What follows it is worked out with zeros before the first layout too, so
+    a drawing asks ``if at().width:`` first, and what divides says what it is
+    until then, as ``100 / (at().width or 100)`` does.
+
+    It is counted from the corner of the page. What is put by it is in a box
+    that begins there, or takes ``use_bounds(holder)`` of its own holder off.
+
+    Two that go on moving each other are shown as they are after 100 rounds,
+    or one more than there are of these values where that is more. They go on
+    from there in the next frame, and are warned of once.
+    """
+    owner = owners.running("use_bounds()", "A sketch that is a class asks self.context.tree.bounds(key) in each frame")
+    if not isinstance(thing, Thing):
+        raise TypeError(f"use_bounds() takes a thing that the body made, not {thing!r}: write card = box(...) in the body, "
+                        "and use_bounds(card)")
+    return observe(thing, owner, owners.nearest()).value
 
 
 def use_time() -> Readable[float]:
