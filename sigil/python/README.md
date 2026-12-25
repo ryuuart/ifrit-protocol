@@ -5557,9 +5557,9 @@ with what is published on the machine now.
   as one that a decorator registers has.
 - What a version that failed did to an object of another package that is none of
   Python's own containers, an array or a `random.Random`, stays, as does what it drew
-  on a `Graphics` or took from a generator. A row whose item it took out of a list
-  before it failed, in a drawing, is back and begins anew. Both were meant to be as
-  they were before the save.
+  on a `Graphics` or took from a generator. It was meant to be as it was before the
+  save, and a test should assert that a generator the failed version took one item
+  from gives that item next.
 - An edited function that only later code calls has the body run again where a
   decorator over it made something else of it than `functools.cache` does or a
   function that calls it and holds nothing more, such as one that keeps what it
