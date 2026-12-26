@@ -233,7 +233,8 @@ impl Uniform {
             if row.len() != first {
                 return Err(Error::new(format!(
                     "the rows of a list are alike, and row {index} holds {} numbers where the first \
-                     holds {first}: write a 0 for each number it lacks",
+                     holds {first}: give the shorter each number it lacks, a 1 for the alpha of a colour and a 0 for \
+                     any other",
                     row.len()
                 )));
             }

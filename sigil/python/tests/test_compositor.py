@@ -204,7 +204,8 @@ def test_a_list_of_two_to_four_numbers_is_one_value_and_a_list_reads_as_text():
 
 @pytest.mark.parametrize(("value", "words"), [
     ([1, 2, 3, 4, 5], r"write each as a row, rows=\[\(first,\), \(second,\), ...\], and read params.rows\[index\].x"),
-    ([(1, 2), (1, 2, 3)], "the uniform 'rows': the rows of a list are alike, and row 1 holds 3 numbers where the first holds 2: write a 0"),
+    ([(1, 2), (1, 2, 3)], "the uniform 'rows': the rows of a list are alike, and row 1 holds 3 numbers where the first holds 2: give the shorter each number"),
+    (["red", (0, 0, 1)], "row 1 holds 3 numbers where the first holds 4: .* a 1 for the alpha of a colour"),
     ([(1, 2, 3, 4, 5)], "the uniform 'rows': a row of a list is one to four numbers, and row 0 holds 5: give a longer one as two lists"),
     ([(1, 2), 3], "row 1 of the uniform 'rows' is one to four numbers"),
     (None, "the uniform 'rows' is a number, two to four numbers, a colour"),
@@ -212,6 +213,12 @@ def test_a_list_of_two_to_four_numbers_is_one_value_and_a_list_reads_as_text():
 def test_a_uniform_no_program_can_read_is_refused_with_what_to_write(value, words):
     with pytest.raises((TypeError, ValueError), match=words):
         shader(ROWS, rows=value)
+
+
+def test_a_program_that_counts_the_rows_of_plain_numbers_is_told_how_a_list_of_them_is_written(needs_device):
+    words = r"reads params.rows_count, and 'rows' was given as one value, vec3<f32>, and not as a list: give a list as rows"
+    with pytest.raises(ValueError, match=words):
+        sigil.device().render(shader(ROWS, rows=[0.2, 0.5, 1.0])._native(), {}, 4, 1)
 
 
 # The left half of whatever it fills is red and the right half blue, and

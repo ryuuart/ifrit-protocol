@@ -115,6 +115,21 @@ pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N,
     Ok(source)
 }
 
+/// What a program that the device refused evidently meant, where it reads how
+/// many rows a uniform has that is one value.
+pub(crate) fn meant_a_list<N: AsRef<str>>(body: &str, uniforms: &[(N, Uniform)]) -> Option<String> {
+    uniforms.iter().find_map(|(name, uniform)| {
+        let (name, kind) = (name.as_ref(), Kind::of(uniform));
+        let counted = matches!(kind, Kind::Numbers(_)) && body.contains(&format!("params.{name}_count"));
+        counted.then(|| {
+            format!(
+                "the program reads params.{name}_count, and '{name}' was given as one value, {kind}, and not as a list: \
+                 give a list as rows, each number in a row of its own"
+            )
+        })
+    })
+}
+
 /// Whether an assembled pass reads the frame's time anywhere in it, by
 /// the device's own reading of the source: a member named `time` of the
 /// `frame` it is handed, or the whole of `frame` taken at once. A source
@@ -252,7 +267,8 @@ mod tests {
     #[test]
     fn a_list_whose_rows_are_not_alike_or_whose_count_is_taken_is_refused() {
         let refused = |rows: &[&[f32]]| Uniform::list(rows).unwrap_err().message().to_owned();
-        assert!(refused(&[&[1.0], &[1.0, 2.0]]).contains("row 1 holds 2 numbers where the first holds 1"));
+        let unlike = refused(&[&[1.0], &[1.0, 2.0]]);
+        assert!(unlike.contains("row 1 holds 2 numbers where the first holds 1: give the shorter each number it lacks"), "{unlike}");
         assert!(refused(&[&[0.0; 5]]).contains("row 0 holds 5"));
         assert!(refused(&[&[]]).contains("row 0 holds 0"));
         let taken = [("ball", Uniform::List(vec![])), ("ball_count", Uniform::Float(1.0))];
