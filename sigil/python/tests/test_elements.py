@@ -1136,7 +1136,7 @@ def test_a_trail_in_a_box_of_a_stated_size_goes_on_while_what_cuts_or_enlarges_i
     from sigil.compositor import previous, shader
     from sigil.testing import mount
 
-    trail = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv) + vec4<f32>(0.2, 0.0, 0.0, 0.2); }",
+    trail = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(sample(input0, uv).r + 0.2, 0.0, 0.0, 1.0); }",
                    previous())
     share, reds = signal(0.5), []
 
@@ -1149,7 +1149,7 @@ def test_a_trail_in_a_box_of_a_stated_size_goes_on_while_what_cuts_or_enlarges_i
             share.set(0.5 + step / 8)
             shown.advance(1)
             reds.append(shown.image().pixel(10, 10)[0])
-    # A fifth of the way brighter in each frame, and more by what the frames before had.
+    # A fifth of the way brighter in each frame than in the one before.
     assert [later - before for before, later in zip(reds, reds[1:])] == [51, 51, 51]
 
 
