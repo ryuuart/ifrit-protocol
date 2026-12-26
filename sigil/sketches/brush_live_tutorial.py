@@ -27,13 +27,15 @@ EDIT THESE FIRST: each is one word or one number, and everything else follows.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields, replace
-from itertools import cycle
-from math import atan2, ceil, cos, degrees, pi, radians, sin, tau
+from itertools import cycle, islice
+from math import atan2, ceil, cos, degrees, dist, pi, radians, sin, tau
 from random import Random
 
 import numpy as np
 
-from sigil import Graphics, Image, Path, arrange, brush, kit, motion, paths, render_cpu, shapes, sketch, text, use_time
+from sigil import (
+    Graphics, Image, Path, arrange, brush, kit, motion, render_cpu, shapes, sketch, text, use_frame, use_time,
+)
 from sigil.brush import Brush, Drive
 from sigil.color import with_alpha
 from sigil.elements import box, canvas, image, rule
@@ -54,21 +56,23 @@ PALE, NAVY, ROSE, GOLD = "#f5f7f0", "#0d2e59", "#c76182", "#e0b512"
 # The tools.
 
 # workaround: the device refuses a picture of some tens of thousands of soft dabs, so the grains here have a hard edge.
-LEAD = replace(brush.pencil, spacing="0.3px", scatter=0.5, dab=0.22, flow=1, size_by=(),
-               dab_by=Drive("random", (0.4, 1, 1.8)))
-STICK = replace(brush.charcoal, size=13, dab=0.085, spacing=0.32, bristles=6, hardness=1, flow=0.5)
+GRAIN = Path.circle(0, 0, 0.5)
+LEAD = replace(brush.pencil, tip=GRAIN, spacing="0.45px", scatter=0.62, dab=0.17, flow=1, size_by=(),
+               dab_by=Drive("random", (0.5, 1, 1.6)))
+STICK = replace(brush.charcoal, size=13, tip=GRAIN, dab=0.07, spacing=0.45, jitter=1, bristles=5, flow=0.62, density=0.9)
+BLOCK = Path.rect(-0.5, -0.5, 1, 1)
 CHIP = Path.polygons([[(-0.47, -0.47), (0.31, -0.47), (0.31, 0.31), (-0.47, 0.31)],
                       [(0.19, 0.19), (0.5, 0.19), (0.5, 0.5), (0.19, 0.5)]])
 TOOLS = {
-    "marker": replace(brush.marker, size=12, opacity=0.35),
+    "marker": Brush(size=12, tip=BLOCK, spacing=0.28, scatter=0.13, flow=0.3, opacity=0.36, blend_mode="multiply"),
     "watercolor": Brush(size=13, tip=CHIP, spacing="2.4px", scatter=0.1, flow=0.085, pressure=(0.6, 1, 0.6),
                         size_by=Drive("pressure"), blend_mode="multiply"),
     "spray": brush.spray,
     "charcoal": STICK,
-    "HB": replace(LEAD, size=5, density=0.75),
-    "2B": replace(LEAD, size=7, density=0.95),
-    "coloured pencil": replace(LEAD, size=6, flow=0.5),
-    "2H": replace(LEAD, size=3.5, flow=0.6),
+    "HB": replace(LEAD, size=5, density=0.8),
+    "2B": replace(LEAD, size=7, spacing="0.36px"),
+    "coloured pencil": replace(LEAD, size=6, density=0.9, flow=0.5),
+    "2H": replace(LEAD, size=3.5, dab=0.24, flow=0.6),
     "technical pen": replace(brush.ink, size=1.4, size_by=()),
     "white charcoal": replace(STICK, size=11, blend_mode="screen", pressure=0.7),
 }
@@ -104,22 +108,34 @@ def bent(path: Path, field: Callable[[float, float, float], float], seconds: flo
     """A path of which every step keeps its length and turns by what a field answers where it sets out.
 
     ``sigil.paths.displace`` moves a line by the distance along it, and a field goes by the place. An open line sets out
-    from where it did. One that is closed is kept so, what it misses by shared out, and stands about where it stood.
+    from where it did. The closed ones are one piece: the way from the first to each of the others goes through the
+    field too, so where that turns everything alike a hole stays in its letter. Each is kept closed, what it misses by
+    shared out along it, and all of them stand about where they stood.
     """
-    made = Path()
-    for line in path.subpaths():
-        places = np.array([line.point_at_length(along)[:2]
-                           for along in np.linspace(0, line.length(), max(2, round(line.length() / step) + 1))])
-        x, y = places[0]
+    def walk(places: np.ndarray, start) -> np.ndarray:
+        x, y = start
         walked = [(x, y)]
         for across, down in np.diff(places, axis=0).tolist():
             turn = field(x, y, seconds)
             x, y = x + across * cos(turn) - down * sin(turn), y + across * sin(turn) + down * cos(turn)
             walked.append((x, y))
-        if line.is_closed():
-            walked = np.array(walked) - np.linspace(0, 1, len(walked))[:, None] * np.subtract(walked[-1], walked[0])
-            walked = (walked + places.mean(0) - walked.mean(0))[:-1]
-        made.extend(Path.polygon(walked, closed=line.is_closed()))
+        return np.array(walked)
+
+    made, rings, walked = Path(), [], []
+    for line in path.subpaths():
+        places = np.array([line.point_at_length(along)[:2]
+                           for along in np.linspace(0, line.length(), max(2, round(line.length() / step) + 1))])
+        if not line.is_closed():
+            made.extend(Path.polygon(walk(places, places[0]), closed=False))
+            continue
+        rings.append(places)
+        first = rings[0][0]
+        way = np.linspace(first, places[0], 2 + int(dist(first, places[0]) / step))
+        ring = walk(places, walk(way, first)[-1])
+        walked.append((ring - np.linspace(0, 1, len(ring))[:, None] * (ring[-1] - ring[0]))[:-1])
+    if rings:
+        aside = np.concatenate(rings).mean(0) - np.concatenate(walked).mean(0)
+        made.extend(Path.polygons([ring + aside for ring in walked]))
     return made
 
 
@@ -127,10 +143,21 @@ def wash(pen: Graphics, region: Path, ink: str, *, bleed=0.3, opacity=0.35, text
     """A wash that runs on past its outline, thin copies one over another, where ``brush.fill`` stops at the outline."""
     chance, dice = Random(seed), np.random.default_rng(Random(seed).getrandbits(32))
     x, y, width, height = region.bounds()
-    size, along = min(width, height), np.linspace(0, region.length() / 40, 160)
+    size = min(width, height)
+    # workaround: sigil.paths.displace fails on an outline with a side so short that one place of it is left, as the
+    # letters b and 8 have, so each place is moved by hand here, out along the way that the outline faces.
+    rings = [np.array([ring.point_at_length(along) for along in np.arange(0, ring.length(), 3)]).T
+             for ring in region.subpaths() if ring.length()]
+    clockwise = sum(np.sum(across * np.roll(down, -1) - np.roll(across, -1) * down) for across, down, _ in rings) > 0
 
     def wet(reach: float, ripple: float) -> Path:
-        return paths.displace(region, reach + motion.noise((along, chance.uniform(0, 999)), -ripple, ripple))
+        """The region with its edge moved out so far, and rippled so far either way."""
+        copy, moved = chance.uniform(0, 999), []
+        for across, down, heading in rings:
+            out = reach + motion.noise((across, down, copy), -ripple, ripple, frequency=1 / 40)
+            out = out if clockwise else -out
+            moved.append(np.stack([across + out * np.sin(heading), down - out * np.cos(heading)], 1))
+        return Path.polygons(moved)
 
     with pen.layer(blend_mode="multiply"):
         pen.no_stroke()
@@ -154,7 +181,8 @@ def wash(pen: Graphics, region: Path, ink: str, *, bleed=0.3, opacity=0.35, text
             pen.path(wet(chance.uniform(-1, 1.5), size * 0.02))
 
 
-# The scenes. A body is told the pen, the row it stands in, what bends a path, its chance and the time.
+# The scenes. A body is told the pen, the row it stands in, what bends a path, its chance and the time, and answers how
+# many marks it laid.
 
 
 @dataclass(frozen=True)
@@ -178,6 +206,7 @@ def rain(pen, scene, bend, chance, seconds):
         fall = Path.line(x, y, x + long * cos(way), y + long * sin(way))
         brush.paint(pen, bend(fall), tool, color=chance.choice(scene.inks),
                     size=tool.size * chance.uniform(0.7, 1.6), seed=drop)
+    return DROPS
 
 
 def currents(pen, scene, bend, chance, seconds):
@@ -189,6 +218,7 @@ def currents(pen, scene, bend, chance, seconds):
               for run in range(RUNS)]
     runs = Path.lines([(x, y, x + 75, y) for x, y in starts])
     brush.paint(pen, bend(runs), last, color=scene.inks[-1])
+    return 1 + RUNS
 
 
 def wheel(pen, scene, bend, chance, seconds):
@@ -200,50 +230,58 @@ def wheel(pen, scene, bend, chance, seconds):
         dealt = Random(f"{scene.seed} {ray}")
         brush.paint(pen, bend(line), TOOLS[dealt.choice(scene.tools)],
                     color=dealt.choice(scene.inks), seed=ray)
-    hub, dealt = Path.circle(300, 300, 100), Random(f"{int(2 * seconds)}")
+    hub = Path.circle(300, 300, 100)
+    dealt = Random(f"{scene.seed}, {int(2 * seconds)}")
     brush.paint(pen, hub, TOOLS[dealt.choice(scene.tools)],
                 color=dealt.choice(scene.inks))
+    return RAYS + 1
 
 
 def hatches(pen, scene, bend, chance, seconds):
+    laid = 0
     dealt = zip(cycle(scene.tools), cycle(scene.inks))
     for corners, (reach, rate), ruled, size, (tool, ink) in zip(
-            CORNERS, BREATH, RULED, (4.5, 3), dealt):
+            CORNERS, BREATH, RULED, (6.5, 3), dealt):
         places = [arrange.on_ring(x, y, reach,
                                   tau * chance.random() + rate * seconds)
                   for x, y in corners]
         region = bend(Path.polygon([(at.x, at.y) for at in places]))
         lines = brush.hatch(region, **ruled)
         brush.paint(pen, lines, TOOLS[tool], color=ink, size=size)
+        laid += len(lines.subpaths())
+    return laid
 
 
 def patches(pen, scene, bend, chance, seconds):
     if round(seconds * FPS) % EVERY:
-        return
+        return 0
     x, y = SIDE * chance.random(), SIDE * chance.random()
     width, height = chance.uniform(50, 140), chance.uniform(50, 140)
     patch = bend(Path.rect(x - width / 2, y - height / 2, width, height))
     wash(pen, patch, chance.choice(scene.inks), seed=f"{x}",
-         bleed=chance.uniform(0.1, 0.55), opacity=chance.uniform(0.24, 0.43))
+         bleed=chance.uniform(0.1, 0.55),
+         opacity=chance.uniform(0.24, 0.43))
     brush.paint(pen, patch, TOOLS[scene.tools[0]], color=GOLD, size=1)
+    return 2
 
 
 def ribbons(pen, scene, bend, chance, seconds):
     phase = 1.6 * seconds
     x, y = 280 - 150 * cos(tau * sin(phase)), 300 + 50 * sin(0.83 * phase)
     press = 0.77 + 0.23 * sin(0.71 * phase)
-    first, *others = scene.tools
+    round, thick, thin = islice(cycle(scene.tools), 3)
     moon = Path.circle(155, 140, 50)
-    brush.paint(pen, moon, TOOLS[first], color=scene.inks[0], size=13)
+    brush.paint(pen, moon, TOOLS[round], color=scene.inks[0], size=13)
     for ribbon in range(RIBBONS + 1):
         points = [(30 + 55 * ribbon, 30),
                   (250 - 3 * ribbon, 100 + 5 * ribbon),
                   (x, y), (570 - 100 * ribbon, 570)]
         curve = shapes.curve(points)
-        tool = (others or [first])[-1 if ribbon else 0]
-        brush.paint(pen, bend(curve), TOOLS[tool], color=scene.inks[-1],
+        tool = TOOLS[thin if ribbon else thick]
+        brush.paint(pen, bend(curve), tool, color=scene.inks[-1],
                     pressure=(0.68, 0.8, press, 0.68),
                     at=[curve.nearest(*point)[2] for point in points])
+    return RIBBONS + 2
 
 
 CORNERS = [[(80, 150), (180, 150), (420, 150), (480, 450), (280, 450), (130, 450)],
@@ -273,15 +311,15 @@ def passed(scene: Scene) -> str:
     return f"{len(scene.field)} fields in turn"
 
 
-def lay(sheet: Graphics, scene: Scene, frame: int) -> None:
-    """One frame of a scene, over the ones before it where the scene keeps its canvas."""
+def lay(sheet: Graphics, scene: Scene, frame: int) -> int:
+    """One frame of a scene, over the ones before it where the scene keeps its canvas, and how many marks that laid."""
     seconds = frame / FPS
     if not scene.kept or frame == 0:
         sheet.clear(scene.ground)
     field = FIELDS[standing(scene, seconds)]
     chance = Random(f"{scene.seed} {frame if scene.kept else 0}")       # fresh canvases are dealt the same every time
     with sheet.state():
-        scene.body(sheet, scene, lambda path: bent(path, field, seconds), chance, seconds)
+        return scene.body(sheet, scene, lambda path: bent(path, field, seconds), chance, seconds)
 
 
 def signed(pen: Graphics, sheet: Graphics, scene: Scene) -> None:
@@ -401,11 +439,30 @@ def headed(name: str, field: Callable):
 SHEET = [kit.STYLESHEET, rule(".content", gap=30), rule(".well", border_radius=0, padding=0),
          rule(".code", font_size=10, overflow_wrap="anywhere"), rule(".listing", font_size=10, white_space="pre-wrap"),
          rule(".top", gap=3, padding_bottom=2)]
-HEIGHT = round(1192 + (WIDE + GAP) * len(LINES) + (BROAD + 28) * len(WAYS)
-               + 262 * (ceil(len(SCENES) / 6) + ceil(len(CHANGES) / 6)))
 
 
-@sketch(size=(1200, HEIGHT), pixel_ratio=2, fps=FPS, capture_at=4.4)
+def row_of(scene: Scene) -> str:
+    """All that a scene states, a line each, but for its body."""
+    return "\n".join(f"{part.name}={getattr(scene, part.name)!r}".replace("'", '"')
+                     for part in fields(Scene) if part.name != "body")
+
+
+def tall(code: str, wide: float, size: float = 10, line_height: float = 1.25) -> float:
+    """How tall some code is in a column so wide, so that the page has room for a longer row or call."""
+    return text.layout(code, width=wide, font_family=kit.MONO, font_size=size, line_height=line_height,
+                       overflow_wrap="anywhere").height
+
+
+TOP = max(712, *(396 + tall(row_of(each), 455, line_height=1.5) + tall(kit.source(each.body), 455, line_height=1.5)
+                 for each in SCENES))
+HEIGHT = round(430 + TOP + max(tall(kit.source(field), WIDE, 9.4) for field in FIELDS.values())
+               + sum(max(WIDE, tall(kit.source(call), LABEL) + 19) + GAP for call in LINES.values())
+               + sum(max(BROAD + 22, tall(kit.source(way), LABEL) + 19) + GAP for way in WAYS.values())
+               + 262 * ceil(len(SCENES) / 6)
+               + (238 + max(tall(kit.source(change), 170) for change in CHANGES)) * ceil(len(CHANGES) / 6))
+
+
+@sketch(size=(1200, HEIGHT), pixel_ratio=2, fps=FPS, capture_at=12.5)
 def brush_live_tutorial():
     time = use_time()
     held, waited = signal(None), signal(0.0)     # the time a click stopped at, and how long the clicks have stopped for
@@ -423,20 +480,36 @@ def brush_live_tutorial():
             waited.set(waited() + time() - held())
             held.set(None)
 
-    sheet, laid = Graphics(SIDE, SIDE), [None, -1]
+    sheet, marks = Graphics(SIDE, SIDE), signal(0)
+    shown, last = None, -1
+
+    @use_frame
+    def catch_up(_):
+        """Lays the frames that are missing, so a canvas that is kept is the same after a leap in time."""
+        nonlocal shown, last
+        if (shown, last) == (scene(), frame()):
+            return
+        if shown is not scene() or last > frame():
+            shown, last = scene(), -1
+        kept = shown.kept
+        laid = [lay(sheet, shown, missing) for missing in range(last + 1 if kept else frame(), frame() + 1)]
+        marks.set(sum(laid) + (marks() if kept and last >= 0 else 0))
+        last = frame()
 
     def window(pen: Graphics):
-        """Lays the frames that are missing, so a canvas that is kept is the same after a leap in time."""
-        if laid[0] is not scene() or laid[1] > frame():
-            laid[:] = scene(), -1
-        for missing in range(laid[1] + 1 if scene().kept else frame(), frame() + 1):
-            lay(sheet, scene(), missing)
-        laid[1] = frame()
+        frame()
         signed(pen, sheet, scene())
 
-    def written():
-        return "\n".join(f"{part.name}={getattr(scene(), part.name)!r}".replace("'", '"')
-                         for part in fields(Scene) if part.name != "body")
+    def hand(pen: Graphics):
+        """Every tool of the row in every ink of it, a short stroke each."""
+        pen.clear(scene().ground)
+        small = min(1, pen.height / len(scene().inks) / 16)
+        pen.scale(small)
+        across, down = pen.width / small / len(scene().tools), pen.height / small / len(scene().inks)
+        for row, ink in enumerate(scene().inks):
+            for column, tool in enumerate(scene().tools):
+                line = Path.line(across * (column + 0.15), down * (row + 0.5), across * (column + 0.85), down * (row + 0.5))
+                brush.paint(pen, line, TOOLS[tool], color=ink, seed=row)
 
     def moving(call: Callable):
         def draw(pen: Graphics, field: Callable):
@@ -456,13 +529,17 @@ def brush_live_tutorial():
             kit.section(
                 "The row, and its body",
                 kit.comparison(
-                    kit.numeral(computed(lambda: f"{frame() + 1 if scene().kept else 1}"), font_size=118,
-                                caption=computed(lambda: f"on the canvas, of {frame() + 1} frames drawn so far.")),
+                    kit.numeral(computed(lambda: f"{marks()}"), font_size=118, caption=computed(lambda: (
+                        f"marks on the canvas, laid over {frame() + 1} frames" if scene().kept
+                        else "marks on the canvas, all of this frame"))),
                     kit.figure(kit.well(lambda pen: headings(pen, FIELDS[through()], frame() / FPS), height=219),
                                code=computed(lambda: f"FIELDS[\"{through()}\"]"))),
-                kit.listing(computed(written), marked=[f"{part.name}=" for part in fields(Scene)]),
-                kit.listing(computed(lambda: kit.source(scene().body)), marked=["bend", "scene"]), index=2),
-            spans=(7, 5)),
+                kit.listing(computed(lambda: row_of(scene())), marked=[f"{part.name}=" for part in fields(Scene)]),
+                kit.listing(computed(lambda: kit.source(scene().body)), marked=["bend", "scene"]),
+                kit.well(canvas(hand, flex_grow=1, align_self="stretch"), flex_grow=1, min_height=60),
+                words(computed(lambda: f"Its hand of {len(scene().tools) * len(scene().inks)}: its tools across, its inks down."),
+                      classes="caption"), index=2, flex_grow=1),
+            spans=(7, 5), height=TOP),
         kit.section(
             "Each of them half way", kit.comparison(
                 (kit.figure(kit.well(still(each, SECONDS / 2), height=170), label=each.word,
@@ -473,7 +550,8 @@ def brush_live_tutorial():
         kit.section(
             "Any line through any field", crossing([headed(*each) for each in FIELDS.items()],
                                                    [(name, call, moving(call)) for name, call in LINES.items()]),
-            index=4, note="A step keeps its length and turns by what the field answers.",
+            index=4, note="A step keeps its length and turns by what the field answers. "
+                          "A hole goes along, and crosses its letter where that is sudden.",
             code="bent(path, field, seconds)"),
         kit.section(
             "Any tool over any region", crossing(
