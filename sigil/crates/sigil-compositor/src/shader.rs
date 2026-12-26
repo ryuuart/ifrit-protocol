@@ -199,6 +199,16 @@ mod tests {
         assert_eq!(pack::<&str>(&[]).len(), 16);
     }
 
+    /// The count stands after the rows, and the whole is rounded up to a row.
+    #[test]
+    fn the_longest_list_a_uniform_buffer_of_the_usual_size_holds_is_one_short_of_its_rows() {
+        let taken = |rows: usize| pack(&[("rows", Uniform::List(vec![[0.0; 4]; rows]))]).len();
+        let usual = wgpu::Limits::default().max_uniform_buffer_binding_size as usize;
+        assert_eq!(usual, 65_536);
+        assert_eq!(taken(4095), usual);
+        assert!(taken(4096) > usual);
+    }
+
     #[test]
     fn a_list_is_an_array_of_rows_of_four_and_its_count_and_an_empty_one_is_a_row_of_zeros() {
         let uniforms = vec![

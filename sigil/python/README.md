@@ -6033,7 +6033,8 @@ after the numbers given, and `params.balls_count` is a `u32`. The rows of a
 list are alike, a list may be empty, and a NumPy array of rows is one. A
 plain run of two to four numbers is one value and no list, so a list of
 single numbers is written `[(0.2,), (0.5,)]` and read with `.x`. A list is
-no longer than a device's uniform buffer, 4096 rows where that is the usual
+no longer than a device's uniform buffer, which holds how many there are and
+every other uniform too: 4095 rows and nothing else where it is the usual
 64 KiB.
 
 **An image is an input as a maker is**: `shader(LOOKUP, picture, photograph)`.
