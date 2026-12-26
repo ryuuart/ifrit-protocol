@@ -198,7 +198,7 @@ README beside its code.
 
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |
-| A noise and a number by chance that the program of a `shader` calls, where each of these carries its own | `noise(at)` and `hash(at)` beside `sample`, after the words of three.js's shading language, in `sigil.compositor` | `andromeda_optical_lab`, `book_of_hours`, `command_of_hand`, `constructivist_radio`, `cosmati`, `ds2_bench`, `ember_decode`, `engine_turning`, `eva_magi_defense`, `eva_magi_deliberation`, `fallout2_charsheet`, `fludd_monochord`, `foil_function`, `genesis_fire`, `material_children`, `nostromo_monitor`, `penrose_paving`, `persona_menu`, `stargate_slit_scan`, `text_paints`, `zellige` |
+| A noise and a number by chance that the program of a `shader` calls, where each of these carries its own | `noise(at)` and `hash(at)` beside `sample`, after the words of three.js's shading language, in `sigil.compositor` | `andromeda_optical_lab`, `book_of_hours`, `command_of_hand`, `constructivist_radio`, `cosmati`, `ds2_bench`, `ember_decode`, `engine_turning`, `eva_magi_defense`, `eva_magi_deliberation`, `fallout2_charsheet`, `fludd_monochord`, `genesis_fire`, `material_children`, `nostromo_monitor`, `penrose_paving`, `persona_menu`, `stargate_slit_scan`, `text_paints`, `zellige` |
 | A flat drawing lit by its own relief: metal that is cut, a leaf of gold on its cushion, a coat of paint, glazed clay. Each reads a drawing of heights in a program of its own; `surface.normal` makes such a map for a body of a scene alone | `diffuse_lighting(heights, ...)` and `specular_lighting(heights, ...)`, after SVG's `feDiffuseLighting` and `feSpecularLighting`, in `sigil.filters` | `book_of_hours`, `chaucer_astrolabe`, `engine_turning`, `fallout2_charsheet`, `zellige` |
 | Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for three of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
 | A recording of a feed played by the sketch's clock in the place of its address, so that a still needs no sender and opens no port | `Feed(url, replay=path)` in `sigil.feed` | `channel_bind`, `cue_deck`, `feed_events`, `python_market_tape` |
@@ -222,6 +222,7 @@ README beside its code.
 | A list of readings with a remark after each or a line between them, and a feed's own state as a piece | a note for a reading and `ruled=` of `kit.output`; `kit.connection(feed)` | `channel_bind`, `feed_events` |
 | A blend for whatever the pen draws next, and one for each dab of a brush over those before it | `graphics.blend_mode(...)`, p5's `blendMode`, in `sigil.draw`; `dab_blend_mode` of a `Brush` | `p5_liquid_layers`, `p5_refractive_metaballs` |
 | Small light type on a dark ground as heavy as the catalogue draws it | a contrast for the edges of glyphs, in `sigil.text` | `cue_deck`, `tile_map` |
+| A frame of angles and radii as a value: its centre, its unit, where zero points and which way it turns; and a run over part of a turn that stops a step short of the end | a polar frame in `sigil.arrange`; `endpoint=False` of `arrange.ring`, as NumPy's `linspace` has it | `foil_function`, `frame_grid` |
 | Where a range of characters stands, a rectangle for each line, in a text the pen or a class sets. A thing of a function sketch answers it by `thing.text_rects(start, end)` | `TextLayout.rects(start, end)`, after the DOM's `Range.getClientRects`, in `sigil.text` | `bousen` |
 | The nearest pixel of an image that is a mark of `instances`. It is drawn into a graphics first | `image_rendering="pixelated"` of `graphics.instances` | `pixfont_dotsprite` |
 | Many places along a curve in space answered as arrays | a form of `curves.along` whose places are arrays | `first_light` |
@@ -249,13 +250,11 @@ README beside its code.
 | Delays bent by an easing, and the schedule of a run drawn under its text | `easing=` of `motion.stagger` and `motion.beat`; a piece of `sigil.kit` that takes the beats | `kinetic_card` |
 | A scroll bar with arrows at its ends | arrows for `kit.scrollbar` | `twoadvanced_equipment` |
 | The corners of a plotted line left sharp | `stroke_linejoin` of `sigil.plot.line` | `motion_engine` |
-| A frame of angles and radii as a value: its centre, its unit, where zero points and which way it turns; and a run over part of a turn that stops a step short of the end | a polar frame in `sigil.arrange`; `endpoint=False` of `arrange.ring`, as NumPy's `linspace` has it | `frame_grid` |
 | A curve through places that states which way it goes at them | a heading for a place of `sigil.shapes.curve`, as METAFONT has it | `command_of_hand` |
 | What room is left on a page for one more thing | an index of what is placed, asked whether a shape is free, in `sigil.arrange` | `book_of_hours` |
 | The specks and the pieces too short to be seen that joining and cutting outlines leaves | a clearing of them by size, in `sigil.paths` | `flourish` |
 | Which of many places lie within an outline, and lines ruled wherever a rule of the sketch's own says | `Path.contains` over arrays; a function for the region of `sigil.brush.hatch` | `engine_turning` |
 | A frame whose name breaks its top line | HTML's `fieldset` and `legend` as a piece of `sigil.kit` | `genesis_fire` |
-| Heights of several drawings, each with a depth and an edge of its own, added up in one normal map | several drawings with a `depth` each for `sigil.surface.normal` | `foil_function` |
 
 ## What is not weighed
 
