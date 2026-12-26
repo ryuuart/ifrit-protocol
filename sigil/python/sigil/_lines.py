@@ -20,7 +20,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from typing import Any
-from urllib.parse import SplitResult, unquote, urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 __all__ = ["_Datagrams", "_Line", "_Source", "_line"]
 
@@ -391,7 +391,10 @@ class _File(_Line):
 
     def prepare(self) -> None:
         """Reads what was added since the last look, or all of a file that was replaced or written anew."""
-        with open(unquote(self.parts.path), "rb") as file:
+        from urllib.request import url2pathname
+
+        # In an address a drive comes after a slash, which is no part of the path Windows opens.
+        with open(url2pathname(self.parts.path), "rb") as file:
             status = os.fstat(file.fileno())
             which = status.st_dev, status.st_ino
             if which != self._which or (status.st_mtime_ns, status.st_size) != (self._written, self._at):

@@ -6,10 +6,12 @@ import socket
 import struct
 import threading
 import time
+import urllib.request
 from urllib.parse import urlsplit
 
 import pytest
 
+from sigil import _lines
 from sigil.feed import Feed, OscMessage, json_lines, osc
 from sigil.live import Live
 
@@ -338,6 +340,27 @@ def test_a_file_that_is_not_there_yet_is_read_once_it_is(tmp_path):
         assert not feed.open and "No such file" in feed.error
         (tmp_path / "later").write_text("5\n", encoding="utf-8")
         assert collected(feed, 1)[0].data == 5 and feed.open
+
+
+@pytest.mark.filterwarnings("ignore:.*nturl2path:DeprecationWarning")
+def test_a_file_is_opened_by_the_path_windows_has_for_it(tmp_path, monkeypatch):
+    windows = pytest.importorskip("nturl2path")
+    held = tmp_path / "held"
+    held.write_text("1\n2\n", encoding="utf-8")
+    opened = []
+
+    def on_windows(path, mode):
+        assert mode == "rb"
+        opened.append(path)
+        return held.open("rb")
+
+    monkeypatch.setattr(urllib.request, "url2pathname", windows.url2pathname)
+    monkeypatch.setattr(_lines, "open", on_windows, raising=False)
+    for url, path in (("file:///C:/data/levels%20of%20today.jsonl", r"C:\data\levels of today.jsonl"),
+                      ("file:C:/data/levels.jsonl", r"C:\data\levels.jsonl"), ("file:recordings/levels.jsonl", r"recordings\levels.jsonl")):
+        with Feed(url) as feed:
+            assert [message.data for message in feed.read()] == [1, 2] and feed.open and {*opened} == {path}
+        opened.clear()
 
 
 def test_an_address_nobody_can_listen_to_is_refused():
