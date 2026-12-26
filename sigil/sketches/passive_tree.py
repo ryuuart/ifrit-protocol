@@ -39,7 +39,7 @@ EDIT THESE FIRST
 
 from collections import Counter
 from functools import cache
-from itertools import pairwise
+from itertools import pairwise, product
 from math import cos, dist, hypot, pi, sin, tau
 from textwrap import wrap
 
@@ -56,6 +56,7 @@ from passive_tree.tree import (
     LESSER,
     LINES,
     MARK,
+    PILLAR,
     SETTING,
     SKILLS,
     SMALL,
@@ -383,37 +384,41 @@ def along(line, count=7):
 
 
 @cache
-def card_place(one, way):
-    """Which corner of a card is put where: of the places round a skill, the one from which it hides least of what matters.
+def card_place(one, way, taken):
+    """Which corner of a card is put where: of the places round a skill, near and a little further off, the one from which
+    it hides least of what matters.
 
-    That is the way to the skill, what of the build is near, what the search has found, the skill's own
-    cluster. It never goes under a plate."""
+    That is the way to the skill, what is ``taken`` already, what the search finds, and the skill's own cluster. It never
+    goes under a plate."""
     skill = SKILLS[one]
     x, y = to_page(skill.at)
     clear = reach_of(skill.kind) * SCALE + 9
     lines = [line.replace("[", "").replace("]", "") for line in (*skill.lines, skill.saying or "")]
-    tall = 72 + 17 * sum(len(wrap(line, 31)) for line in lines) + (12 if skill.saying else 0)
+    tall = 98 + 17 * sum(len(wrap(line, 31)) for line in lines) + (9 if skill.saying else 0)
     keep = [(to_page(point), 6) for first, second in pairwise(way) for point in along(JOINED[first][second])]
-    keep += [(to_page(SKILLS[other].at), 3) for other in PLAY.hands]
-    keep += [(to_page(point), 1) for other in PLAY.hands for beside, line in JOINED[other].items() if beside in PLAY.hands
+    keep += [(to_page(SKILLS[other].at), 3) for other in taken]
+    keep += [(to_page(point), 1) for other in taken for beside, line in JOINED[other].items() if beside in taken
              for point in along(line, 5)]
     keep += [(to_page(SKILLS[other].at), 3) for other in FOUND_SKILLS]
-    keep += [(to_page(SKILLS[other].at), 2) for other in VISIBLE if dist(SKILLS[other].at, skill.at) < 560]
+    # A pillar stands by itself, and what is about it is no cluster of its own; but no other pillar is hidden either.
+    if skill.kind != PILLAR:
+        keep += [(to_page(SKILLS[other].at), 2) for other in VISIBLE if dist(SKILLS[other].at, skill.at) < 560]
+    keep += [(to_page(SKILLS[other].at), 4) for other in VISIBLE if SKILLS[other].kind == PILLAR]
     # Nor the gate it all began at, nor the ring of three that an attribute on the way is going to ask with.
     keep += [(to_page(polar((INNER + OUTER) / 2, 60 * HOUR + turn)), 2) for turn in range(-28, 29, 4)]
     keep += [(to_page(choice_middle(other)), 6) for other in way if SKILLS[other].kind == ATTRIBUTE]
     best = None
-    for turn in range(16):
-        across, down = sin(tau * turn / 16), -cos(tau * turn / 16)
-        # The card touches the round of the skill with the side or the corner that faces it.
-        left = x + across * clear + (across - 1) * CARD / 2
-        top = y + down * clear + (down - 1) * tall / 2
+    for turn, off in product(range(24), (0, 18, 40, 70, 105, 145)):
+        across, down = sin(tau * turn / 24), -cos(tau * turn / 24)
+        # The card touches a round about the skill with the side or the corner that faces it.
+        left = x + across * (clear + off) + (across - 1) * CARD / 2
+        top = y + down * (clear + off) + (down - 1) * tall / 2
         left = clamp(left, 14, WIDTH - CARD - 14)
         under = max([14, *(py + high + 10 for px, py, wide, high in (COUNTER, LENS, TITLE) if px - CARD - 8 < left < px + wide + 8)])
         top = clamp(top, under, FIELD - tall - 14)
         hides = sum(weight for (px, py), weight in keep if left - 9 < px < left + CARD + 9 and top - 9 < py < top + tall + 9)
         hides += 60 * (abs(left + CARD / 2 - x) < CARD / 2 + clear - 4 and abs(top + tall / 2 - y) < tall / 2 + clear - 4)
-        hides += 0.4 * (abs(across) < 0.5)
+        hides += 0.4 * (abs(across) < 0.5) + 0.05 * off
         if best is None or hides < best[0]:
             above = down < -0.3 and top > under
             best = hides, left, top + tall if above else top, above
@@ -428,7 +433,7 @@ def with_key_words(line):
             for at, piece in enumerate(pieces) if piece]
 
 
-def tells(one, taken, costs, settled, way):
+def tells(one, taken, costs, settled, beside):
     """The card of a skill: its name, what kind it is, a line for each thing it gives, a pillar's saying, and what the way to it costs."""
     skill = SKILLS[one]
     kind = {LESSER: "small", GREATER: "named"}.get(skill.kind, TREE["kinds"][skill.kind])
@@ -438,7 +443,7 @@ def tells(one, taken, costs, settled, way):
                text(skill.saying, classes="saying") if skill.saying else None,
                when(computed(lambda: costs() > 0), lambda: text(
                    computed(lambda: f"{costs()} point{'s' * (costs() != 1)} to take"), classes="cost")),
-               classes="plate card", width=CARD, **card_place(one, way))
+               classes="plate card", width=CARD, **card_place(one, *beside))
 
 
 def furniture(spent, hand, word):
@@ -593,6 +598,14 @@ def passive_tree():
         return [] if one is None else [(one, one in now())]
 
     told = computed(told)
+
+    def beside():
+        """What a card keeps clear of: the way to its skill, and what was taken when it was first gone for, so that it stays put."""
+        aim = PLAY.aim(time.peek() % PLAY.round)
+        if hovered.peek() is None and aim:
+            return tuple(aim.way), frozenset(PLAY.taken(aim.begins))
+        return tuple(way.peek()), frozenset(now.peek())
+
     way = computed(lambda: PLAY.way(time() % PLAY.round, now(), hovered()))
     costs = computed(lambda: sum(one not in now() for one in way()))
     asked = computed(lambda: [found[0]] if (found := PLAY.open(time() % PLAY.round)) else [])
@@ -625,7 +638,7 @@ def passive_tree():
                # What blinks lies over the light on a drawing of its own, so that the tree is not lit again for it.
                box(canvas(rings, position="absolute", inset=0), position="absolute", left=0, top=0, width=WIDTH, height=FIELD, overflow="hidden",
                    opacity=computed(lambda: 0.5 + 0.5 * cos((time() - CAPTURE) * tau) if word() == SEARCH else 0)),
-               each(asked, ring), each(told, lambda of: tells(*of, costs, PLAY.settled(moment.peek()), tuple(way.peek()))),
+               each(asked, ring), each(told, lambda of: tells(*of, costs, PLAY.settled(moment.peek()), beside())),
                *furniture(spent, hand, word), refunding(time), strip(time, moment),
                canvas(lambda pen: pointer(pen, time() % PLAY.round), position="absolute", inset=0),
                classes="page", stylesheet=SHEET)
