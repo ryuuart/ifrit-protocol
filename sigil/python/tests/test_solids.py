@@ -151,6 +151,23 @@ def test_a_bevel_wider_than_the_outline_has_room_for_is_made_as_large_as_fits():
     assert [each[each > 0].min() for each in deep] == pytest.approx([1.5, 0.5], abs=0.01)
 
 
+def test_a_bevel_of_no_size_takes_none_of_the_depth():
+    """Told how deep the turn goes and not how wide, the faces still stand on the walls."""
+    for thickness, segments in ((3, 4), (30, 4), (3, 1)):
+        mesh = solids.extrude(shapes.star(radius=100), 20, bevel_thickness=thickness, bevel_segments=segments)
+        assert gaps(mesh) == 0
+        assert volume(mesh) == pytest.approx(volume(solids.extrude(shapes.star(radius=100), 20)))
+
+
+def test_two_bevels_that_meet_in_the_middle_leave_no_wall_between_them():
+    for path in (shapes.circle(radius=100), shapes.star(radius=100)):
+        mesh = solids.extrude(path, 20, bevel_size=10)
+        corners, _, _ = triangles(mesh)
+        across = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        assert numpy.linalg.norm(across, axis=1).min() > 1e-3
+        assert gaps(mesh) == 0
+
+
 def test_petals_and_letters_stand_bevelled_and_keep_their_holes():
     # Every petal of a rose comes to one middle, where the lines that stand for its curve cross near it and not on it.
     letter = text.layout("B", font_size=190).outline()

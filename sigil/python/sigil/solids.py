@@ -697,7 +697,8 @@ def _extruded(written: str, depth: float, size: float, thickness: float | None, 
         raise ValueError("a path that is extruded encloses something, and this one encloses nothing")
     if size > 0.0:
         size = _fitting(bodies, size)
-    thickness = min(size if thickness is None else thickness, depth / 2.0)
+    # Faces that do not stand in from the outline have no turn between them and the walls to take any of the depth.
+    thickness = min(size if thickness is None else thickness, depth / 2.0) if size > 0.0 else 0.0
     steps = [math.pi / 2.0 * step / segments for step in range(segments + 1)] if size > 0.0 else [math.pi / 2.0]
     insets = [size * (1.0 - math.sin(step)) for step in steps]
     every = numpy.concatenate([ring for rings in bodies for ring in rings])
@@ -755,13 +756,16 @@ def _lanes(steps: list[float], size: float, thickness: float, depth: float) -> l
     # The bevel's section, front to outline: how far in it stands, its z and the way it faces.
     section = [(index, size * (1.0 - math.sin(step)), half - thickness * (1.0 - math.cos(step)),
                 math.sin(step) * thickness, math.cos(step) * size) for index, step in enumerate(steps)]
+    # The turn ends where the wall begins to the last digit, so that two turns that meet in the middle share their edge.
+    index, inset, _, *facing = section[-1]
+    section[-1] = (index, inset, half - thickness, *facing)
     bands = []
     for (first, inset, z, *facing), (second, outer, below, *faces) in zip(section, section[1:]):
         if len(steps) == 2:
             facing = faces = [thickness, size]
         bands.append(((first, z, *facing), (second, below, *faces), math.hypot(outer - inset, below - z)))
     last = len(steps) - 1
-    wall = section[-1][2]
+    wall = half - thickness
     if wall > 0.0:
         bands.append(((last, wall, 1.0, 0.0), (last, -wall, 1.0, 0.0), 2.0 * wall))
     bands += [((below[0], -below[1], below[2], -below[3]), (above[0], -above[1], above[2], -above[3]), length)
