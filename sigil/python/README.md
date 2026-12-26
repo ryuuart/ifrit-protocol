@@ -1900,8 +1900,8 @@ A layout keeps what setting found, for an author to use:
   CSS paints an inline box: `text("read ", span("this", background="#ffd84d"), " first")`.
   There is one stretch for each line the words are on, from the first of them
   there to the last, as tall as the span's face reaches above and below its
-  baseline however far apart the lines are, and behind an initial as the face reaches in the
-  initial's size. The letters of a larger span within it stand out of it, and that
+  baseline however far apart the lines are, and behind an initial from the top
+  of the letter to its baseline, so under none of the lines after. The letters of a larger span within it stand out of it, and that
   span's own `background` lies over it. It is beneath the lines, the
   letters and what they cast, a gradient on the text leaves it be, and it stays
   where the words were set when a `move` draws them elsewhere. It is a colour and

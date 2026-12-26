@@ -262,7 +262,9 @@ named.
 `Partial::background` is a colour behind the words of a span, as CSS paints an
 inline box, and is held among the decorations as `DecorationLine::Background`:
 one for each stretch of a line the span is on, from the ascent to the descent
-of the face its style asks for in its size, raised where the span is. It ends as a line under the
+of the face its style asks for in its size, raised where the span is. That of an
+initial is its box, from the top of its capitals to its baseline or its square,
+as in CSS, and is behind no line under it. It ends as a line under the
 text does, but for running on behind a box in the line and under a
 no-break space, so that such a space at either end widens it. The span of an outer background
 is before one within it. `Layout::draw` paints them beneath all the rest, and
