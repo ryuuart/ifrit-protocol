@@ -354,6 +354,16 @@ image libraries hand pixels in.
   coordinate, a width or a transform that is not a finite number is left
   out, and so is an outline or a stroke that comes to more than about a
   hundred million straight lines; each is reported once.
+- Many soft marks in one operation are refused by the device, whatever the
+  size of the target: one stroke of a brush with a soft tip, 580 units long,
+  is drawn of 39,000 dabs and not of 65,000, and how many it may have
+  varies with where it lies. The error is that a part of the picture needs
+  more than the device's largest texture, which names neither the operation nor
+  how many marks it has. It was meant to be drawn, in as many goes as it
+  takes, since the same dabs in ten strokes are. A test should assert that
+  100,000 dabs of one stroke are the picture that they are in ten. Until then
+  lay the stroke in several, set its dabs farther apart, or give it a tip with
+  a hard edge, which is drawn at any of these numbers.
 - Ink bounds have infinite sides for a run that shows a glyph painted in
   layers the font states no box for, or in a font that cannot be read,
   and for a layer that replaces what lies beneath it with no clip. The
