@@ -2,7 +2,7 @@
   "quarries": {
     "porphyry": {
       "name": "porphyry",
-      "source": "Mons Claudianus",
+      "source": "Mons Porphyrites",
       "hi": "#74494A",
       "lo": "#4C2F31"
     },
@@ -14,7 +14,7 @@
     },
     "giallo": {
       "name": "giallo antico",
-      "source": "yellow limestone",
+      "source": "Simitthus, Numidia",
       "hi": "#C3AA76",
       "lo": "#9A8455"
     },
@@ -32,7 +32,7 @@
     },
     "purbeck": {
       "name": "Purbeck",
-      "source": "the framework",
+      "source": "Dorset; the slabs",
       "hi": "#6F6D63",
       "lo": "#48473F"
     },
@@ -80,6 +80,6 @@
     "attribution": "The border, read sunwise from the top, set in brass letters in the Purbeck",
     "key": "The quarries",
     "settingOut": "The setting-out",
-    "settingOutNote": "Struck with cord and compass before a stone was cut: the square and its border, the square turned in it, and the circles every roundel and every loop of the band is cut to."
+    "settingOutNote": "Struck with cord and compass before a stone was cut."
   }
 }
