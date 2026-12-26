@@ -28,12 +28,13 @@ pub(super) fn within(
     (frames, seconds): (u32, u32),
     mut code: impl FnMut(&Take) -> Result<u64, Error>,
 ) -> Result<Take, Error> {
-    if code(&asked)? <= most {
+    let whole = code(&asked)?;
+    if whole <= most {
         return Ok(asked);
     }
     let least = asked.quality.min(LEAST_QUALITY);
     let mut take = Take { quality: least, ..asked };
-    let mut bytes = if least < asked.quality { code(&take)? } else { u64::MAX };
+    let mut bytes = if least < asked.quality { code(&take)? } else { whole };
     let rate = f64::from(frames) / f64::from(seconds);
     while bytes > most && rate / f64::from(take.every + 1) >= LEAST_RATE {
         take.every += 1;
@@ -78,11 +79,11 @@ mod tests {
 
     const ASKED: Take = Take { quality: 0.75, every: 1, width: 400 };
 
-    /// Fits a clip at 30 frames a second whose bytes go with its quality,
-    /// its frames and its pixels, a million as it is asked for.
-    fn fitted(most: u64, asked: Take) -> (Result<Take, Error>, Vec<(Take, u64)>) {
+    /// Fits a clip at `rate` frames a second whose bytes go with its quality,
+    /// its frames and its pixels, a million as [`ASKED`] says.
+    fn fitted(most: u64, asked: Take, rate: u32) -> (Result<Take, Error>, Vec<(Take, u64)>) {
         let mut coded = Vec::new();
-        let found = within(Path::new("a.gif"), most, asked, (30, 1), |take| {
+        let found = within(Path::new("a.gif"), most, asked, (rate, 1), |take| {
             let part = take.quality / 0.75 / f64::from(take.every) * (f64::from(take.width) / 400.0).powi(2);
             let bytes = (part * 1e6) as u64;
             coded.push((*take, bytes));
@@ -94,7 +95,7 @@ mod tests {
     /// What is answered is the last that was coded of all that fit, for that
     /// is the one the file holds.
     fn found(most: u64) -> (Take, u64) {
-        let (found, coded) = fitted(most, ASKED);
+        let (found, coded) = fitted(most, ASKED, 30);
         let last = *coded.iter().rfind(|(_, bytes)| *bytes <= most).unwrap();
         assert_eq!(found.unwrap(), last.0);
         last
@@ -115,13 +116,23 @@ mod tests {
 
     #[test]
     fn a_quality_asked_for_that_is_lower_is_the_lowest() {
-        let (found, _) = fitted(100_000, Take { quality: 0.1, ..ASKED });
+        let (found, _) = fitted(100_000, Take { quality: 0.1, ..ASKED }, 30);
         assert_eq!(found.unwrap(), Take { quality: 0.1, every: 2, width: 400 });
+    }
+
+    /// Where neither quality nor frames are there to give up, it is as many
+    /// pixels as the bytes ask for.
+    #[test]
+    fn a_clip_with_only_pixels_to_give_up_keeps_most_of_them() {
+        let asked = Take { quality: 0.3, ..ASKED };
+        let (found, _) = fitted(360_000, asked, 15);
+        let take = found.unwrap();
+        assert!((take.quality, take.every) == (0.3, 1) && (360..400).contains(&take.width), "{take:?}");
     }
 
     #[test]
     fn a_size_that_nothing_reaches_is_refused_with_the_smallest_there_was() {
-        let (found, coded) = fitted(5_000, ASKED);
+        let (found, coded) = fitted(5_000, ASKED, 30);
         let smallest = coded.iter().map(|(_, bytes)| *bytes).min().unwrap();
         let said = found.unwrap_err().to_string();
         for words in ["5000 bytes", &format!("{smallest} bytes"), "100 pixels wide", "10 frames a second", "0.30"] {
