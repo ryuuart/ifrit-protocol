@@ -17,7 +17,7 @@ from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOU
 from sigil.elements.fill import LinearGradient
 from sigil.filters import drop_shadow, glow
 from sigil.elements.span import STATES as SPAN_STATES
-from sigil.elements import ink, selector, style
+from sigil.elements import ink, outline, selector, style
 from sigil import text as typesetting
 from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
@@ -454,11 +454,54 @@ def test_corners_are_rounded_together_or_one_by_one():
 
     # Text that is not a length is a value it does not take; what is not text or a number is a type it does not.
     with pytest.raises(ValueError, match="'border_radius' takes a length, or up to four"):
-        box(border_radius="8%")
+        box(border_radius="wide")
     with pytest.raises(TypeError, match="'border_radius' takes a length, or up to four"):
         box(border_radius=(1, 2, 3, 4, 5))
     with pytest.raises(ValueError, match="'border_radius' takes radii of zero or more"):
         box(border_radius=-2)
+
+
+def test_a_radius_in_percent_is_of_the_width_across_and_of_the_height_down():
+    def drawn(width, height, **corners):
+        tree = Tree(80, 40)
+        tree.render(box(width=width, height=height, background="#ffffff", **corners))
+        return pixels(tree)
+
+    assert drawn(40, 40, border_radius="50%") == drawn(40, 40, border_radius=20)
+    assert drawn(80, 40, border_radius="50%") == drawn(80, 40, border_shape=lambda *size: Path.rounded_rect(0, 0, 80, 40, ((40, 20),) * 4))
+    assert drawn(80, 40, border_radius=("25%", 0)) == drawn(
+        80, 40, border_shape=lambda *size: Path.rounded_rect(0, 0, 80, 40, ((20, 10), 0, (20, 10), 0)))
+    # Beside lengths each corner is as it is written, and a corner is cut as well as rounded.
+    assert drawn(80, 40, border_radius=("50%", 4, "10%", 0)) != drawn(80, 40, border_radius=("50%", 4, "20%", 0))
+    assert drawn(80, 40, border_radius="50%", corner_shape="bevel") == drawn(
+        80, 40, border_shape=Path.polygon([(40, 0), (80, 20), (40, 40), (0, 20)]))
+
+
+def test_radii_in_percent_that_overlap_are_scaled_down_together_as_css_scales_them():
+    def corners(width, height, radius):
+        tree = Tree(200, 200)
+        tree.render(box(key="a", width=width, height=height, border_radius=radius))
+        tree.lay_out()
+        return outline.corners(tree.find("a"), width, height)
+
+    # All of the width and all of the height at every corner are twice what fits, across and down alike.
+    assert corners(100, 40, "100%") == ((50, 20),) * 4
+    # Three quarters of a side and three quarters more: each is two thirds of what it asked for, and so is the square one.
+    assert corners(60, 120, ("75%", "75%", 30, 0)) == ((30, 60), (30, 60), 20, 0)
+    assert corners(50, 50, "50%") == 25
+
+
+def test_a_box_with_a_radius_in_percent_that_changes_its_size_is_drawn_as_a_fresh_one():
+    def described(width):
+        return box(box(width=80, height=40, background="#0000ff"), width=width, height=40, overflow="hidden",
+                   border_radius="50%", border=("3px solid #ff0000"), box_shadow=Shadow(0, 0, spread=2, color="#ffffff"))
+
+    kept = Tree(80, 40)
+    for width in (40, 80, 30):
+        kept.render(described(width))
+        fresh = Tree(80, 40)
+        fresh.render(described(width))
+        assert pixels(kept) == pixels(fresh), width
 
 
 THREE = ("flex_grow", "flex_shrink", "flex_basis")
@@ -1566,7 +1609,6 @@ def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_a
         lambda: box(font_size="50%"): "'50%' is not a length for 'font_size'",
         lambda: box(letter_spacing="10%"): "'10%' is not a length for 'letter_spacing'",
         lambda: box(word_spacing="10%"): "'10%' is not a length for 'word_spacing'",
-        lambda: box(border_radius="50%"): "'border_radius' takes a length",
         lambda: box(blur="5%"): "'5%' is not a length for 'blur'",
         lambda: span("a", font_size="50%"): "'50%' is not a length for 'font_size'",
         lambda: Shadow("10%"): "a shadow's x is a length",

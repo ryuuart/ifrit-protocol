@@ -2662,7 +2662,7 @@ an element or a span, and a span's `vertical_align`; `line_margin`; `border_radi
 outline's, a stroke's and a `text_stroke`'s lengths;
 `blur`; `translate_x`, `translate_y` and `transform_origin`; and the lengths
 of a `Shadow`. A layout of a sketch's own is given its settings as written.
-A percentage is taken in CSS's box properties, in `translate_x`,
+A percentage is taken in CSS's box properties, in `border_radius`, in `translate_x`,
 `translate_y` and `transform_origin`, in a gradient's `at` and stops, in
 `text_decoration_thickness`, `text_underline_offset` and `vertical_align`,
 and nowhere else. `line_height` is a multiple of the size, a number, a
@@ -2886,7 +2886,9 @@ hit.
 
 `border_radius` is one radius for every corner or, as CSS writes them, up
 to four clockwise from the top left: `(8, 0)` rounds the top left and
-bottom right. Radii too large for the box are scaled down together until
+bottom right. A percentage is of the box's width across the corner and of its
+height down it, so `border_radius="50%"` makes a circle of a square box and an
+ellipse of any other, whatever size it comes to. Radii too large for the box are scaled down together until
 the two on every side fit it, and radii that fit are drawn as given. A
 border lies between the box's outline and the edge inside it, whatever
 width each side has: inside, a corner gives up the width of the side

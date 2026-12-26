@@ -128,6 +128,8 @@ def mixing(name: str, start, end, inks: tuple = (None, None)) -> Mixing | None:
         return _together([_distance(*pair) for pair in zip(start, end)])
     if name == "border_radius":
         start, end = _matched(start, end)
+        if isinstance(start, tuple):
+            return _each(start, end, _radius)
     if name in ("stroke", "text_stroke"):
         return _strokes(start, end, inks)
     if name in _COUNTS:
@@ -201,6 +203,18 @@ def _distance(start: tuple, end: tuple) -> Mixing | None:
         return None
     share = sharing if other else shared
     return lambda amount: (one + (other - one) * amount, share)
+
+
+def _radius(start, end) -> Mixing | None:
+    """Between two radii of a corner, each units, or a share of the box with that it is one."""
+    between = _distance(*(each if isinstance(each, tuple) else (each, False) for each in (start, end)))
+    if between is None:
+        return None
+
+    def radius(amount: float):
+        size, share = between(amount)
+        return (max(0.0, size), True) if share else max(0.0, size)
+    return radius
 
 
 # -- colours -----------------------------------------------------------------

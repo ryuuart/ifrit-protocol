@@ -37,6 +37,18 @@ def test_a_changed_declaration_passes_through_the_values_between_and_ends_as_sta
         0.0, 0.25, 0.5, 1.0, 1.0]
 
 
+def test_a_radius_in_percent_changes_through_percentages_and_none_and_a_length_have_nothing_between():
+    def half(start, end):
+        tree = Tree(100, 100)
+        for value, at in ((start, 0.0), (end, 0.0), (end, 0.5)):
+            shown(tree, box(key="a", transition="1s linear", border_radius=value), at)
+        return own(tree, "border_radius")
+
+    assert half("20%", "50%") == ((0.35, True),) * 4 and half(None, "50%") == ((0.25, True),) * 4
+    assert half(("50%", 8), (0, 4)) == ((0.25, True), 6.0, (0.25, True), 6.0)
+    assert half("20%", 8) == 8.0
+
+
 def test_a_transition_of_a_flex_is_of_the_three_it_states():
     def widths(share, seconds):
         shown(tree, row(box(key="a", flex=share, transition="flex 1s linear"), box(key="b", flex=1)), seconds).lay_out()

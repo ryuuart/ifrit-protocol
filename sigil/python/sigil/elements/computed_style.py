@@ -177,8 +177,9 @@ class ComputedStyle(ComputedAttributes):
             return _turn(value)
         if name in ("transform_origin", "object_position") and value == "center":
             return ("50%", "50%")
-        if name == "border_radius" and isinstance(value, tuple) and len(set(value)) == 1:
-            return value[0]
+        if name == "border_radius" and isinstance(value, tuple):
+            value = tuple(map(_length, value))
+            return value[0] if len(set(value)) == 1 else value
         return _length(value)
 
     def _color(self, value: Any) -> Any:

@@ -115,10 +115,14 @@ def outline(x: float, y: float, width: float, height: float, radius=0.0) -> _nat
 def corners(placed, width: float, height: float):
     """A placed element's corner radii in a box ``width`` by ``height``.
 
-    Radii too large for the box are all scaled down together until the two
-    on every side fit it, as CSS scales them.
+    A radius that is a share is one of the width across the corner and of
+    the height down it. Radii too large for the box are all scaled down
+    together until the two on every side fit it, as CSS scales them.
     """
     radii = placed.own.get("border_radius", 0.0)
+    if isinstance(radii, tuple) and any(isinstance(radius, tuple) for radius in radii):
+        radii = _radii((radius[0] * width, radius[0] * height) if isinstance(radius, tuple) else (radius, radius)
+                       for radius in radii)
     cut = placed.own.get("corner_shape", "round")
     if cut != "round" and radii:
         listed = radii if isinstance(radii, tuple) else (radii,) * 4
@@ -130,11 +134,12 @@ def corners(placed, width: float, height: float):
 
 def _fitted(radii: tuple, width: float, height: float) -> tuple:
     """Four radii scaled down together until the two on every side fit it."""
-    top_left, top_right, bottom_right, bottom_left = radii
+    top_left, top_right, bottom_right, bottom_left = map(_pair, radii)
     fits = min((1.0, *(side / total for side, total in (
-        (width, top_left + top_right), (width, bottom_left + bottom_right),
-        (height, top_left + bottom_left), (height, top_right + bottom_right)) if total > 0.0)))
-    return tuple(max(0.0, radius * fits) for radius in radii)
+        (width, top_left[0] + top_right[0]), (width, bottom_left[0] + bottom_right[0]),
+        (height, top_left[1] + bottom_left[1]), (height, top_right[1] + bottom_right[1])) if total > 0.0)))
+    return tuple(tuple(max(0.0, part * fits) for part in radius) if isinstance(radius, tuple) else max(0.0, radius * fits)
+                 for radius in radii)
 
 
 def _pair(corner) -> tuple[float, float]:
