@@ -338,6 +338,16 @@ image libraries hand pixels in.
   than a million dashes and gaps along its outline, is refused by
   `check_dashes`; a stroke recorded with one all the same is left out and
   reported once.
+- A line that ends where it starts, and so a dash of no length, is left out
+  with its caps, on either executor. Of dashes of `[0, 8]` with round caps
+  hardly any is drawn along a level or an upright line, and along a slanted
+  one or a curve only those are whose two ends rounding has set apart. Each
+  was meant to be drawn as its caps alone, a dot where they are round and a
+  square where they are square, as SVG has it. A test should assert that a
+  level, an upright and a slanted line 240 long with dashes of `[0, 8]` show
+  as many dots as with `[0.001, 8]`, on both executors, under either cap.
+  Until then state a dash of 0.001 in the place of nought, as
+  `sigil.elements` does for the `stroke_dasharray` of an element.
 - A curve that runs more than a thousand million pixels from the target
   is drawn as it is within seventy thousand pixels of the target and as
   straight lines beyond, which no pixel of the target shows. A stroke with a
