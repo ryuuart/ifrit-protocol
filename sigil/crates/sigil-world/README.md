@@ -632,6 +632,15 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   is. A test should assert that a lit rectangle scaled by `[1.0, 1.0, 0.0]` has the
   pixels of one scaled by `[1.0, 1.0, 1.0]`. Until then a scale of `1.0e-6` is lit.
 - A relief is lit, not displaced: its outline stays flat.
+- A picture that a box wears stands as it does on a rectangle on its back and its
+  top alone, with sharp edges and with rounded ones. On its front, the face toward
+  z, it is upside down and mirrored, so that letters read backward; on its right
+  it lies on its side, mirrored too; on its left it is turned by a quarter; and on
+  its bottom it is mirrored. Each side was meant to wear it upright, as a
+  rectangle that faces the same way does. A test should assert that a picture with
+  another colour in each quarter, worn unlit, shows from the front, the back, the
+  left and the right each colour in the corner where a rectangle seen from its
+  front has it. Until then turn the box half round, so that its back is in front.
 - The shadows of a sun are shared out over the whole depth of the scene
   before the camera, so in a deep one those far off are coarser than those
   as near as what the camera looks at.

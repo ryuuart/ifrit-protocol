@@ -92,6 +92,21 @@ or how anything is drawn.
 - `displace` takes no loop out but at a corner: a line that bends more
   tightly than it is moved inward crosses itself there, and so does one whose
   sides are shorter than what a corner cuts off them.
+- `displace` panics where a side of a path, from one corner to the next, is
+  left with one point, as sides of a waved outline that `displace` answered are:
+  a circle of radius 80 moved by a sine of 6 units along it is right, and moving
+  that again, by 2 or by another sine, is an index out of bounds. Any answer was
+  meant to be taken as a path again. A test should assert that a waved circle
+  moved again, outward, inward and by a wave, is a closed outline with an area.
+- `displace` by distances that vary leaves nothing of the curved outlines of a
+  path that has several: a ring of two circles, moved by a sine, is two closed
+  subpaths of no length, where the same ring moved by one distance is right,
+  and so is each circle moved by itself. The end of a smooth closed outline is
+  looked at for where it crosses its beginning, and one that stands for fewer
+  than about a thousand lines is short enough for the two to be the same lines.
+  Each subpath was meant to be moved as it is alone. A test should assert that a
+  ring moved by a sine keeps two closed outlines, each with an area. Until then
+  displace each subpath as a path of its own.
 - A curve is followed to a hundred thousandth of its length. Two curves that
   pass and pass back nearer than that only touch.
 - Where many strands run along one line, or several double back along a
