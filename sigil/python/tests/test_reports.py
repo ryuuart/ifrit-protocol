@@ -33,7 +33,7 @@ class Told:
     def __init__(self, folder, source, frames=3, said=""):
         self.path = folder / "page.py"
         self.source = HEAD + textwrap.dedent(source)
-        self.path.write_text(self.source)
+        self.path.write_text(self.source, encoding="utf-8")
         self.reports = []
         try:
             live = Live(self.path, target="cpu", report=self.reports.append)
@@ -91,14 +91,14 @@ def test_a_misspelt_word_of_a_rule_is_warned_of_once_by_the_line_of_the_rule_tho
         class Page:
             def draw(self):
                 return box(box(classes="shown"), stylesheet=sheet(self.context.clock.frame_count))
-    """))
+    """), encoding="utf-8")
     with pytest.warns(UserWarning, match="in the rule '.never': .*did you mean '") as given:
         live = Live(path, target="cpu", report=reports.append)
         for _ in range(3):
             live.step(0.1)
     assert reports == []
     [warning] = given
-    line = next(number for number, line in enumerate(path.read_text().splitlines(), 1) if "never" in line)
+    line = next(number for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if "never" in line)
     assert (warning.filename, warning.lineno) == (str(path), line)
 
 
@@ -501,8 +501,8 @@ def test_the_warning_of_a_still_without_a_row_is_at_the_line_that_raised_and_say
                 names.set(["a", "bad"])
 
             return box(each(names, star))  #2
-    """))
-    lines = path.read_text().splitlines()
+    """), encoding="utf-8")
+    lines = path.read_text(encoding="utf-8").splitlines()
     raised, listed = (next(number for number, line in enumerate(lines, 1) if line.endswith(mark)) for mark in ("#1", "#2"))
     session = Session(load(str(path)))
     with pytest.warns(UserWarning, match="making a row failed") as warned:
@@ -1094,17 +1094,17 @@ def test_while_a_save_that_fails_is_on_disk_a_report_shows_the_lines_that_run(tm
 ])
 def test_a_function_that_answers_no_element_is_told_by_the_line_it_begins_on(tmp_path, capsys, source, name, said):
     path = tmp_path / "page.py"
-    path.write_text(HEAD + source)
+    path.write_text(HEAD + source, encoding="utf-8")
     assert cli.main(["render", str(path), "-o", str(tmp_path / "page.png")]) == 2
     told = capsys.readouterr().err
-    number = next(number for number, line in enumerate(path.read_text().splitlines(), 1) if line.endswith("#1"))
+    number = next(number for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if line.endswith("#1"))
     assert said in told and told.count(f'File "{path}", line {number}, in {name}\n') == 1, told
     assert told.count("  File ") == 1 and "Traceback" not in told, told
 
 
 def test_the_command_line_tells_a_sketchs_mistake_by_its_lines_alone(tmp_path, capsys):
     path = tmp_path / "page.py"
-    path.write_text(HEAD + "@sketch\ndef page():\n    return box(width='wide')\n")
+    path.write_text(HEAD + "@sketch\ndef page():\n    return box(width='wide')\n", encoding="utf-8")
     for command in (["render", str(path), "-o", str(tmp_path / "page.png")],
                     ["watch", str(path), "--no-preview", "--duration", "0.1", "--out", str(tmp_path / "page.png")]):
         assert cli.main(command) == 2
@@ -1117,7 +1117,7 @@ def test_the_command_line_tells_a_sketchs_mistake_by_its_lines_alone(tmp_path, c
 
 def test_an_error_of_the_package_itself_is_no_sketchs():
     with pytest.raises(OSError) as raised:
-        open("/nowhere/at/all")
+        open("/nowhere/at/all", encoding="utf-8")
     assert _reports.names_a_line(raised.value)
     raised.value.__traceback__ = None
     assert not _reports.names_a_line(raised.value) and _reports.told(raised.value).startswith("FileNotFoundError")
@@ -1129,7 +1129,7 @@ def test_an_error_of_the_package_itself_is_no_sketchs():
 def clicked(folder, source, frames=4):
     """A sketch file that is clicked at (5, 5) before each frame but the first, with its reports."""
     path = folder / "page.py"
-    path.write_text(HEAD + textwrap.dedent(source))
+    path.write_text(HEAD + textwrap.dedent(source), encoding="utf-8")
     reports = []
     live = Live(path, target="cpu", report=reports.append)
     live.step(0.1)

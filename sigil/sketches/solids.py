@@ -80,7 +80,7 @@ def crystal_lines(pen: Graphics):
 def solids(folder: str):
     """Each solid with its name, a line about it, what it was given, what it is made of, its lines and the call that makes it."""
     crystal = FilePath(folder, "crystal.obj")
-    crystal.write_text(CRYSTAL)
+    crystal.write_text(CRYSTAL, encoding="utf-8")
     return [
         ("Star", "A path pushed into a solid, its edges bevelled.", "10 corners, 0.4 deep", dict(color=RED, roughness=0.45),
          lambda pen: pen.path(star()), lambda: extrude(star(), 0.4, bevel_size=0.05)),

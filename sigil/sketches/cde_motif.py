@@ -56,9 +56,9 @@ ERRANDS = [(0, "Default"), (1, "drawer"), (3, "Crimson"), (4.4, "etc"), (6, "Bla
 DRAWER = 168, 134                              # how wide and how tall what slides out over Help is
 
 DATA = Path(__file__).with_suffix("")
-WORDS = json.loads((DATA / "content.json").read_text())
+WORDS = json.loads((DATA / "content.json").read_text(encoding="utf-8"))
 ICONS = {name: np.array([[*line] for line in rows])
-         for name, rows in json.loads((DATA / "icons.json").read_text()).items()}
+         for name, rows in json.loads((DATA / "icons.json").read_text(encoding="utf-8")).items()}
 FILES, STYLE = WORDS["files"], WORDS["style"]
 
 NAMES = "background", "topShadow", "bottomShadow", "select", "foreground"

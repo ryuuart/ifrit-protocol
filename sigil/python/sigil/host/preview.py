@@ -32,6 +32,8 @@ What the page says is what any other viewer says:
 from __future__ import annotations
 
 import json
+import os
+import sys
 import threading
 import time
 import urllib.parse
@@ -132,6 +134,19 @@ loop();
 """
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    # Elsewhere this takes a port back at once from a server that has just
+    # ended. On Windows it takes one from a server that is still listening,
+    # and either then answers a browser.
+    allow_reuse_address = os.name != "nt"
+
+    def handle_error(self, request, client_address) -> None:
+        # A viewer may go before it has its answer, and Windows has a name of its own for that.
+        if not isinstance(sys.exception(), ConnectionError):
+            super().handle_error(request, client_address)
+
+
 class Preview:
     """Serves a running sketch to a browser on this machine.
 
@@ -202,8 +217,7 @@ class Preview:
                 self.end_headers()
                 self.wfile.write(body)
 
-        self._server = ThreadingHTTPServer((address, port), Handler)
-        self._server.daemon_threads = True
+        self._server = _Server((address, port), Handler)
         self.address, self.port = self._server.server_address[:2]
         self.url = f"http://{self.address}:{self.port}/"
         self._thread = threading.Thread(target=self._server.serve_forever, name="sigil preview", daemon=True)
@@ -236,10 +250,7 @@ class Preview:
         headers = {"X-Frame": str(index), "X-Status": urllib.parse.quote(status)}
         if form != "png" and size is not None:
             headers.update({"X-Width": str(size[0]), "X-Height": str(size[1])})
-        try:
-            handler._reply(200, "image/png" if form == "png" else "application/octet-stream", body, headers)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        handler._reply(200, "image/png" if form == "png" else "application/octet-stream", body, headers)
 
     def _encode(self, image: Image, form: str) -> bytes:
         """The pixels of ``image`` in ``form``, encoded once while it is the frame on show."""

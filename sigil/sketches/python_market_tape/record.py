@@ -55,7 +55,7 @@ async def record():
         pass
     for name, arrivals in (("tape.jsonl", trades), ("weather.jsonl", readings)):
         lines = [json.dumps(arrival, separators=(",", ":")) + "\n" for arrival in arrivals]
-        Path(__file__).with_name(name).write_text("".join(lines))
+        Path(__file__).with_name(name).write_text("".join(lines), encoding="utf-8")
         print(f"{name}: {len(arrivals)} arrivals")
 
 

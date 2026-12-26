@@ -598,7 +598,7 @@ def test_a_page_whose_feeds_opened_failed_were_saved_over_and_ended_is_the_pictu
 
 @pytest.mark.filterwarnings("ignore:a message from source could not be read")
 def test_the_board_of_departures_is_as_it_would_have_been_where_it_is_edited_as_it_runs(played, tmp_path_factory):
-    source = (SKETCHES / "departures_function.py").read_text()
+    source = (SKETCHES / "departures_function.py").read_text(encoding="utf-8")
     page = played(source).step(15)
     page.save(("padding=36, gap=20", "padding=36, gap=30")).step(8)
     unedited = Playing(tmp_path_factory.mktemp("unedited"), source.replace("padding=36, gap=20", "padding=36, gap=30")).step(23)

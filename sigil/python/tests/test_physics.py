@@ -306,5 +306,5 @@ for make in (physics.Points, lambda: solids.lathe([(1, 0), (1, 1)])):
     else:
         raise SystemExit("made without NumPy")
 """
-    finished = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
+    finished = subprocess.run([sys.executable, "-X", "utf8", "-c", program], capture_output=True, text=True, encoding="utf-8")
     assert finished.returncode == 0, finished.stderr

@@ -13,7 +13,7 @@ from pathlib import Path
 DOOR = ("127.0.0.1", 27072)
 SECONDS = 8  # how long the recording runs before it begins again
 
-recording = [json.loads(line) for line in Path(__file__).with_name("events.jsonl").read_text().splitlines()]
+recording = [json.loads(line) for line in Path(__file__).with_name("events.jsonl").read_text(encoding="utf-8").splitlines()]
 began = time.monotonic()
 print("sending to {}:{}".format(*DOOR))
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:

@@ -41,7 +41,7 @@ def test_the_keywords_and_the_attributes_are_what_is_written_out_from_the_table(
 
 def test_what_is_written_out_is_the_same_where_the_file_is_missing():
     asked = "import make_declared; make_declared.stand_in(); print(make_declared.written(), end='')"
-    ran = subprocess.run([sys.executable, "-c", asked], cwd=SCRIPT.parent, capture_output=True, text=True,
+    ran = subprocess.run([sys.executable, "-X", "utf8", "-c", asked], cwd=SCRIPT.parent, capture_output=True, text=True,
                          encoding="utf-8")
     assert ran.stdout == generator().written(), ran.stderr
 

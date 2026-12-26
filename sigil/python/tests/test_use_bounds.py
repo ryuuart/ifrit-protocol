@@ -139,7 +139,7 @@ def test_two_that_move_each_other_and_come_to_rest_do_so_in_one_picture_and_say_
 
 def line_of(warning, text):
     """Whether a warning is of a line of this file with some text in it."""
-    return warning.filename == __file__ and text in pathlib.Path(__file__).read_text().split("\n")[warning.lineno - 1]
+    return warning.filename == __file__ and text in pathlib.Path(__file__).read_text(encoding="utf-8").split("\n")[warning.lineno - 1]
 
 
 def test_a_loop_that_never_comes_to_rest_ends_with_one_warning_that_names_each_with_the_line_that_asked_for_it():

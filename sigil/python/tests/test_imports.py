@@ -56,7 +56,7 @@ def imported(found, name):
     if file.name != "__init__.py":
         package = package[:-1]
     targets, climbing = {}, []
-    for node in ast.walk(ast.parse(file.read_text(), str(file))):
+    for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"), str(file))):
         if isinstance(node, ast.Import):
             named = [(alias.name.split("."), None) for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
@@ -229,7 +229,7 @@ def package(tmp_path):
         for name, text in files.items():
             file = tmp_path / (name.replace("__in__", "/") + ".py")
             file.parent.mkdir(exist_ok=True)
-            file.write_text(text)
+            file.write_text(text, encoding="utf-8")
         return tmp_path
 
     return written

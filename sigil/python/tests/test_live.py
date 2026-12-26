@@ -29,7 +29,7 @@ DOT = """
 
 
 def write(path, source, later=0):
-    path.write_text(textwrap.dedent(source))
+    path.write_text(textwrap.dedent(source), encoding="utf-8")
     # Files written within one tick of the clock would look unchanged.
     stamp = time.time() + later
     os.utime(path, (stamp, stamp))
@@ -98,7 +98,7 @@ def test_a_file_beside_the_sketch_is_read_once_it_is_mended(tmp_path, declared, 
     live.step(0.1)
     assert live.namespace["SEEN"][-1] == 3
     # So is it where what failed is the sketch's own file, after what it had imported or before.
-    source = path.read_text()
+    source = path.read_text(encoding="utf-8")
     for index, wrong in enumerate((source.replace("SEEN = []", "nowhere"), source + "\nnowhere\n")):
         write(path, wrong, later=8 + 4 * index)
         assert live.poll() and "nowhere" in live.error
@@ -440,6 +440,140 @@ def test_a_prompt_runs_between_frames_in_the_sketchs_own_names(tmp_path, capsys)
     assert io.image(tmp_path / "out.png").pixel(5, 5) == (0, 0, 255, 255)
     assert io.image(out).pixel(5, 5) == (0, 0, 255, 255)
     assert not live.playback.playing and live.playback.time == 3.0
+
+
+class OnWindows:
+    """What a file host asks of its system, answered as Windows does for the files in ``held``, by a clock that is set by hand."""
+
+    name = "nt"
+    fspath = staticmethod(os.fspath)
+
+    def __init__(self, monkeypatch):
+        from sigil.host import file
+
+        self.held, self.now = set(), 0.0
+        for name, value in (("os", self), ("time", self), ("open", self.open)):
+            monkeypatch.setattr(file, name, value, raising=False)
+
+    def monotonic(self):
+        return self.now
+
+    def open(self, path, mode):
+        assert mode == "wb"
+        if os.path.basename(path) in self.held:
+            raise PermissionError(13, "Permission denied", path)
+        return open(path, "wb")
+
+    def replace(self, source, target):
+        if not self.held.isdisjoint(map(os.path.basename, (source, target))):
+            raise PermissionError(13, "Access is denied", source, 5, target)
+        os.replace(source, target)
+
+
+def plain(*color):
+    from sigil.session import Drawn
+
+    return Drawn(image=Image.from_rgba8(2, 2, bytes([*color, 255]) * 4))
+
+
+@pytest.mark.parametrize("held", ["latest.png", "latest.png.partial"])
+def test_a_picture_stays_while_another_program_has_a_file_of_it_open_until_the_newest_frame_can_take_its_place(tmp_path, monkeypatch, held):
+    from sigil import io
+
+    system, out = OnWindows(monkeypatch), tmp_path / "latest.png"
+    host = File(out)
+    host.show(plain(255, 0, 0), {})
+    system.held = {held}
+    for shade in (100, 200):
+        host.show(plain(0, 0, shade), {})
+        assert host.events() == [] and io.image(out).pixel(1, 1) == (255, 0, 0, 255)
+    # No frame comes after, and the last one is put in its place all the same.
+    system.held = set()
+    assert host.events() == [] and io.image(out).pixel(1, 1) == (0, 0, 200, 255)
+    assert os.listdir(tmp_path) == ["latest.png"]
+    host.close()
+
+
+def test_a_frame_that_waits_for_a_second_is_told_of_once_and_again_as_the_host_closes(tmp_path, monkeypatch, recwarn):
+    from sigil import io
+
+    system, out = OnWindows(monkeypatch), tmp_path / "latest.png"
+    host = File(out)
+    host.show(plain(0, 0, 200), {})
+    system.held = {"latest.png"}
+    host.show(plain(0, 100, 0), {})
+    system.now = 0.9
+    host.show(plain(0, 255, 0), {})
+    assert not recwarn
+    system.now = 1.0
+    with pytest.warns(UserWarning, match=r"latest\.png shows no newer frame.*another program may have it open \(.*Access is denied.*tried again"):
+        host.events()
+    system.now = 5.0
+    host.show(plain(0, 255, 0), {})
+    host.events()
+    assert not recwarn
+    with pytest.warns(UserWarning, match=r"Access is denied.*The last frame is in .*latest\.png\.partial") as told:
+        host.close()
+    assert len(told) == 1
+    assert io.image(out).pixel(1, 1) == (0, 0, 200, 255) and io.image(tmp_path / "latest.png.partial").pixel(1, 1) == (0, 255, 0, 255)
+
+    # What could not even be written beside the picture is in no file, and nobody is sent to look for it in one.
+    host = File(out)
+    system.held = {"latest.png.partial"}
+    host.show(plain(9, 9, 9), {})
+    system.now = 9.0
+    with pytest.warns(UserWarning, match="Permission denied.*The last frame was not kept") as told:
+        host.close()
+    assert len(told) == 1
+
+
+def test_a_picture_that_may_not_be_written_over_is_an_error_where_an_open_file_is_no_reason_for_it(tmp_path, monkeypatch, recwarn):
+    for held in ("latest.png", "latest.png.partial"):
+        system = OnWindows(monkeypatch)
+        system.name, system.held = "posix", {held}
+        host = File(tmp_path / "latest.png")
+        with pytest.raises(PermissionError):
+            host.show(plain(255, 0, 0), {})
+        # It was told, and is not told again as the host closes.
+        host.close()
+    assert not recwarn
+
+
+@pytest.mark.parametrize("problem, tracebacks", [
+    (ConnectionAbortedError, 0), (ConnectionResetError, 0), (BrokenPipeError, 0), (ZeroDivisionError, 3)])
+def test_a_viewer_that_goes_before_its_answer_is_no_error_and_a_fault_of_the_preview_is_one(problem, tracebacks, capsys):
+    import http.client
+    import urllib.request
+
+    from sigil.host.preview import Preview
+
+    def refuse(self, code, *arguments):
+        raise problem("the answer could not be sent")
+
+    preview = Preview(0)
+    try:
+        preview._server.RequestHandlerClass.send_response = refuse
+        # So that closing it waits for each request to be let go of.
+        preview._server.daemon_threads = False
+        for asked in ("", "frame?after=-1&pixels=none", "nowhere"):
+            with pytest.raises((http.client.RemoteDisconnected, ConnectionError)):
+                urllib.request.urlopen(preview.url + asked)
+    finally:
+        preview.close()
+    assert capsys.readouterr().err.count("Traceback") == tracebacks
+
+
+def test_a_preview_is_refused_a_port_that_another_listens_on():
+    from sigil.host.preview import Preview
+
+    first = Preview(0)
+    try:
+        with pytest.raises(OSError):
+            Preview(first.port)
+    finally:
+        first.close()
+    # A port is free again as soon as its preview has ended.
+    Preview(first.port).close()
 
 
 def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():
@@ -828,9 +962,9 @@ PAGE = """
         time = use_time()
         name = "{name}"
         HISTORY.append(time.peek())
-        on_cleanup(lambda: open({log!r}, "a").write("{name} ended\\n"))
+        on_cleanup(lambda: open({log!r}, "a", encoding="utf-8").write("{name} ended\\n"))
         def draw(pen):
-            open({log!r}, "a").write("{name} drew\\n")
+            open({log!r}, "a", encoding="utf-8").write("{name} drew\\n")
             pen.no_stroke(); pen.fill("{ink}"); pen.rect(0, 0, 20, {height})
         return box(canvas(draw, height=20), background="#000000")
 """
@@ -850,9 +984,9 @@ def test_saving_a_function_runs_its_body_again_with_the_clock_going_on(tmp_path)
     write(path, page("second", "#00ff00"), later=2)
     assert live.poll() and live.generation == 2
     # The version before goes on until the new one has drawn, and ends then.
-    assert log.read_text().splitlines() == ["first drew"]
+    assert log.read_text(encoding="utf-8").splitlines() == ["first drew"]
     assert live.step(0.2).image().pixel(5, 5) == (0, 255, 0, 255)
-    assert log.read_text().splitlines() == ["first drew", "second drew", "first ended"]
+    assert log.read_text(encoding="utf-8").splitlines() == ["first drew", "second drew", "first ended"]
     # What stood at the top of the file is what it was, and not what the body wrote as it ran again.
     assert live.namespace["HISTORY"] == [0.0] and live.playback.time == pytest.approx(0.4)
 
@@ -861,11 +995,11 @@ def test_saving_a_function_runs_its_body_again_with_the_clock_going_on(tmp_path)
     live.poll()
     write(path, page("fourth", "#ffffff"), later=6)
     live.poll()
-    assert log.read_text().splitlines()[3:] == ["third ended"]
+    assert log.read_text(encoding="utf-8").splitlines()[3:] == ["third ended"]
     live.step(0.1)
-    assert log.read_text().splitlines()[4:] == ["fourth drew", "second ended"]
+    assert log.read_text(encoding="utf-8").splitlines()[4:] == ["fourth drew", "second ended"]
     live.restart()
-    assert log.read_text().splitlines()[6:] == ["fourth ended"]
+    assert log.read_text(encoding="utf-8").splitlines()[6:] == ["fourth ended"]
     assert live.playback.time == 0.0 and live.namespace["HISTORY"] == [0.0]
     assert reports == []
 
@@ -890,11 +1024,11 @@ def test_a_function_that_fails_leaves_the_version_before_it_running(tmp_path, fa
     live.step(0.1)
     # What the new version asked to have closed is, and what draws goes on, on the same clock.
     assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255) and live.session is running
-    assert "first ended" not in log.read_text()
+    assert "first ended" not in log.read_text(encoding="utf-8")
     assert said in live.error and said in reports[0] and len(reports) == 1
     # Of the lines the failure went through, the author's own are told.
     assert os.sep + os.path.join("sigil", "live.py") not in reports[0] and "signals" not in reports[0]
-    assert ("second ended" in log.read_text()) == (said in ("ZeroDivisionError", "put it in one"))
+    assert ("second ended" in log.read_text(encoding="utf-8")) == (said in ("ZeroDivisionError", "put it in one"))
     live.step(0.2)
     live.step(0.2)
     assert live.image.pixel(5, 5) == (0, 0, 0, 255)
@@ -902,7 +1036,7 @@ def test_a_function_that_fails_leaves_the_version_before_it_running(tmp_path, fa
     write(path, source.replace("#ff0000", "#00ff00").replace(" if time() < 0.5 else 0", "").replace("#000000", "#000001"), later=4)
     live.poll()
     assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
-    assert live.error is None and log.read_text().splitlines()[-1] == "first ended"
+    assert live.error is None and log.read_text(encoding="utf-8").splitlines()[-1] == "first ended"
 
 
 def test_a_class_saved_as_a_function_and_a_function_as_a_class_take_each_others_place(tmp_path):
@@ -917,7 +1051,7 @@ def test_a_class_saved_as_a_function_and_a_function_as_a_class_take_each_others_
     write(path, COUNTER.format(step=1, ink="#0000ff"), later=4)
     live.poll()
     assert live.step(0.1).image().pixel(5, 5) == (0, 0, 255, 255)
-    assert (tmp_path / "log").read_text().endswith("page ended\n")
+    assert (tmp_path / "log").read_text(encoding="utf-8").endswith("page ended\n")
 
 
 def test_a_cleanup_that_raises_at_a_save_is_reported_and_the_new_version_runs(tmp_path):

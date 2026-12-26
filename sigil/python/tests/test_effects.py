@@ -561,7 +561,7 @@ def test_what_it_may_not_do_says_what_to_write():
             (lambda: on_cleanup(print), "whose cleanup is what it answers: write return file.close"),
             (lambda: box() and None, "inside a function given to effect or on_mount"),
             (lambda: effect(signal(2), print), r"effect\(\) is called inside a function given to effect or on_mount.*call it in the body"),
-            (lambda: open(__file__), "answers <_io.TextIOWrapper .*, which nothing would close: answer the function that does, as in return file.close")):
+            (lambda: open(__file__, encoding="utf-8"), "answers <_io.TextIOWrapper .*, which nothing would close: answer the function that does, as in return file.close")):
         with pytest.raises((RuntimeError, TypeError), match=said), mount(made(function)):
             pass
 

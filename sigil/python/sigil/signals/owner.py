@@ -529,7 +529,7 @@ def on_cleanup(function: Function) -> Function:
 
         @sketch
         def log():
-            file = open("log.txt", "a")
+            file = open("log.txt", "a", encoding="utf-8")
             on_cleanup(file.close)
 
     It is called in the body and nowhere else. The function is answered, so

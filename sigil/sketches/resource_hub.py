@@ -25,6 +25,7 @@ EDIT THESE FIRST
 """
 
 import tempfile
+from functools import partial
 from pathlib import Path
 from urllib.parse import quote
 from urllib.request import urlopen
@@ -121,11 +122,11 @@ def fetch(address, file):
 
 def read_points(file):
     """A point from each line of two numbers."""
-    return [tuple(map(float, line.split())) for line in file.read_text().splitlines()]
+    return [tuple(map(float, line.split())) for line in file.read_text(encoding="utf-8").splitlines()]
 
 
 READERS = {
-    "notes.txt": (Path.read_text, "Path.read_text", "As text.", lambda words: f"{len(words)} characters"),
+    "notes.txt": (partial(Path.read_text, encoding="utf-8"), "Path.read_text", "As text.", lambda words: f"{len(words)} characters"),
     "cloud.pts": (read_points, "read_points", "As points, by a reader of this sketch's own.", lambda points: f"{len(points)} points"),
     "chart.png": (io.image, "io.image", "As an image.", lambda picture: f"{picture.width} × {picture.height}"),
 }
@@ -162,8 +163,8 @@ def plate():
 
 def write(folder, words, points, bars):
     """Write the three files, and say what each is stamped with."""
-    (folder / "notes.txt").write_text(words)
-    (folder / "cloud.pts").write_text(points)
+    (folder / "notes.txt").write_text(words, encoding="utf-8")
+    (folder / "cloud.pts").write_text(points, encoding="utf-8")
     (folder / "chart.png").write_bytes(chart(*bars))
     return [stamp(folder / name) for name in READERS]
 

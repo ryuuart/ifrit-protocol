@@ -96,7 +96,7 @@ WALL, DESK, FELT, CARPET = "#e6ebe4", "#f1efe6", "#b7c4b4", "#3f6b45"
 
 ROWS_OF_KEYS = [("1234567890-+[]{}", 0), ("QWERTYUIOP=*()/", 10), ("ASDFGHJKL;:'?%", 24), ("ZXCVBNM,.<>!&", 40)]
 # The middle line of each letter as SVG writes a path, on a body 10 high.
-CUT = json.loads(File(__file__).with_suffix("").joinpath("letters.json").read_text())
+CUT = json.loads(File(__file__).with_suffix("").joinpath("letters.json").read_text(encoding="utf-8"))
 
 
 def ramp(time, start, end, easing="cubic-in-out"):

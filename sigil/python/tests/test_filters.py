@@ -361,6 +361,6 @@ def test_a_bevel_is_lit_from_its_elevation_in_the_colour_of_its_highlight(needs_
 
 
 def test_the_specimen_of_filters_shows_every_one_of_them():
-    written = (Path(__file__).parents[2] / "sketches" / "filters.py").read_text()
+    written = (Path(__file__).parents[2] / "sketches" / "filters.py").read_text(encoding="utf-8")
     shown = set(re.findall(r"\b([a-z_]+)\(", written[written.index("\nFILTERS = ["):written.index("\n]\n")]))
     assert set(filters.__all__) - shown == set()

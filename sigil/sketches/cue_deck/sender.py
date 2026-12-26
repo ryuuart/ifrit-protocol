@@ -131,7 +131,7 @@ def record():
     """Writes each cue of six seconds half a step after a round time, clear of where a frame begins."""
     times = [(index + 0.5) / RATE for index in range(6 * RATE)]
     lines = [json.dumps({"time": at, "cue": cue_at(at)}, ensure_ascii=False) + "\n" for at in times]
-    Path(__file__).with_name("cues.jsonl").write_text("".join(lines))
+    Path(__file__).with_name("cues.jsonl").write_text("".join(lines), encoding="utf-8")
 
 
 if __name__ == "__main__":

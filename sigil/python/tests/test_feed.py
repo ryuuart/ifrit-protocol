@@ -6,10 +6,12 @@ import socket
 import struct
 import threading
 import time
+import urllib.request
 from urllib.parse import urlsplit
 
 import pytest
 
+from sigil import _lines
 from sigil.feed import Feed, OscMessage, json_lines, osc
 from sigil.live import Live
 
@@ -304,31 +306,31 @@ def test_a_websocket_server_that_refuses_is_said_and_called_again(server):
 
 def test_a_file_is_read_at_once_and_followed_as_it_grows(tmp_path):
     path = tmp_path / "levels of today.jsonl"
-    path.write_text("1\n2\nnot en")
+    path.write_text("1\n2\nnot en", encoding="utf-8")
     with Feed(path.as_uri()) as feed:
         # What the file holds is there before the first frame, whatever the machine.
         assert [message.data for message in feed.read()] == [1, 2]
-        with path.open("a") as file:
+        with path.open("a", encoding="utf-8") as file:
             file.write('ded\n{"three": 3}\n')
         assert [message.data for message in collected(feed, 2)] == ["not ended", {"three": 3}]
         # One written anew is read again, whether it came out shorter, as long or longer.
         for written in (["4"], ["5"], ["6", "seven", "8" * 40], ["9", "ten", "8" * 40, "11"]):
-            path.write_text("\n".join(written) + "\n")
+            path.write_text("\n".join(written) + "\n", encoding="utf-8")
             assert [str(message.data) for message in collected(feed, len(written))] == written
 
 def test_the_last_line_of_a_file_needs_no_end_once_the_file_stands_still(tmp_path, monkeypatch):
     path = tmp_path / "recording.jsonl"
-    path.write_text("1\n2")
+    path.write_text("1\n2", encoding="utf-8")
     os.utime(path, (1e9, 1e9))
     monkeypatch.chdir(tmp_path)
     with Feed("file:recording.jsonl") as feed:
         # A recording that was finished long ago is all there before the first frame.
         assert [message.data for message in feed.read()] == [1, 2]
-        with path.open("a") as file:
+        with path.open("a", encoding="utf-8") as file:
             file.write("\n3")
         assert [message.data for message in collected(feed, 1)] == [3]
         # The end that comes after is no message, and what follows it is one of its own.
-        with path.open("a") as file:
+        with path.open("a", encoding="utf-8") as file:
             file.write("\n4\n")
         assert [message.data for message in collected(feed, 1)] == [4]
 
@@ -336,8 +338,40 @@ def test_the_last_line_of_a_file_needs_no_end_once_the_file_stands_still(tmp_pat
 def test_a_file_that_is_not_there_yet_is_read_once_it_is(tmp_path):
     with Feed((tmp_path / "later").as_uri()) as feed:
         assert not feed.open and "No such file" in feed.error
-        (tmp_path / "later").write_text("5\n")
+        (tmp_path / "later").write_text("5\n", encoding="utf-8")
         assert collected(feed, 1)[0].data == 5 and feed.open
+
+
+@pytest.mark.filterwarnings("ignore:.*nturl2path:DeprecationWarning")
+def test_a_file_is_opened_by_the_path_windows_has_for_it(tmp_path, monkeypatch):
+    windows = pytest.importorskip("nturl2path")
+    held = tmp_path / "held"
+    held.write_text("1\n2\n", encoding="utf-8")
+    opened = []
+
+    def on_windows(path, mode):
+        assert mode == "rb"
+        opened.append(path)
+        return held.open("rb")
+
+    monkeypatch.setattr(urllib.request, "url2pathname", windows.url2pathname)
+    monkeypatch.setattr(_lines, "open", on_windows, raising=False)
+    for url, path in (("file:///C:/data/levels%20of%20today.jsonl", r"C:\data\levels of today.jsonl"),
+                      ("file:C:/data/levels.jsonl", r"C:\data\levels.jsonl"), ("file:recordings/levels.jsonl", r"recordings\levels.jsonl"),
+                      ("file://C:/data/levels.jsonl", r"C:\data\levels.jsonl"), ("file://localhost/C:/data/levels.jsonl", r"C:\data\levels.jsonl"),
+                      ("file://server/share/levels.jsonl", r"\\server\share\levels.jsonl")):
+        with Feed(url) as feed:
+            assert [message.data for message in feed.read()] == [1, 2] and feed.open and {*opened} == {path}
+        opened.clear()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows opens a file of another machine by its path")
+def test_a_file_of_another_machine_is_not_looked_for_on_this_one(tmp_path):
+    (tmp_path / "levels").write_text("1\n", encoding="utf-8")
+    with Feed(f"file://localhost{tmp_path}/levels") as feed:
+        assert feed.open and feed.read()[0].data == 1
+    with Feed(f"file://server{tmp_path}/levels") as feed:
+        assert not feed.open and feed.error and not feed.read()
 
 
 def test_an_address_nobody_can_listen_to_is_refused():
@@ -391,7 +425,7 @@ def test_a_sketch_that_never_closes_its_feed_runs_again_on_the_same_address(tmp_
     with Feed(LOOPBACK) as picked:
         url = picked.url
     path = tmp_path / "listens.py"
-    path.write_text(SKETCH.format(url=url, colour="#000"))
+    path.write_text(SKETCH.format(url=url, colour="#000"), encoding="utf-8")
     gc.disable()  # so that nothing but opening the address again collects the cycle
     try:
         live = Live(path, target="cpu")
@@ -399,7 +433,7 @@ def test_a_sketch_that_never_closes_its_feed_runs_again_on_the_same_address(tmp_
         live.step(0.1)
 
         # Saving keeps the feed that is open, with the code changed under it.
-        path.write_text(SKETCH.format(url=url, colour="#ffffff"))
+        path.write_text(SKETCH.format(url=url, colour="#ffffff"), encoding="utf-8")
         assert live.poll() and live.error is None and live.session.instance.feed is first and first.open
         del first
 

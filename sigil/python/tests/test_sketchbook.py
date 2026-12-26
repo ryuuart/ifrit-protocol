@@ -48,34 +48,34 @@ def test_the_sketchbook_is_where_the_environment_says(tmp_path, monkeypatch):
 
 
 def test_a_saved_script_is_kept_with_its_neighbours_and_loads_by_name(tmp_path, book):
-    (tmp_path / "tint_of_mine.py").write_text("INK = '#ff0000'")
+    (tmp_path / "tint_of_mine.py").write_text("INK = '#ff0000'", encoding="utf-8")
     script = tmp_path / "square.py"
-    script.write_text(textwrap.dedent(SQUARE))
+    script.write_text(textwrap.dedent(SQUARE), encoding="utf-8")
 
     kept = sketchbook.save(script)
     assert kept == str(book / "square" / "square.py") == sketchbook.path("square")
-    assert (book / "square" / "tint_of_mine.py").read_text() == "INK = '#ff0000'"
+    assert (book / "square" / "tint_of_mine.py").read_text(encoding="utf-8") == "INK = '#ff0000'"
     assert sigil.io.image(book / "square" / "square.png").pixel(10, 10) == (255, 0, 0, 255)
     entry, = sketchbook.entries()
     assert (entry.name, entry.path, entry.still) == ("square", kept, str(book / "square" / "square.png"))
 
     # The kept copy is its own sketch: it reads the neighbour kept beside it, by name from anywhere.
-    (book / "square" / "tint_of_mine.py").write_text("INK = '#0000ff'  # a kept copy edited in place")
+    (book / "square" / "tint_of_mine.py").write_text("INK = '#0000ff'  # a kept copy edited in place", encoding="utf-8")
     assert sigil.load("square").path == kept
     assert sigil.render("square").pixel(10, 10) == (0, 0, 255, 255)
     assert sketchbook.find(book / "square") == kept and sketchbook.name_of(kept) == "square"
     assert sketchbook.name_of(script) is None
 
     # A kept name is not written over unasked, and replacing leaves the rest of its folder alone.
-    (book / "square" / "notes.txt").write_text("mine")
+    (book / "square" / "notes.txt").write_text("mine", encoding="utf-8")
     with pytest.raises(FileExistsError, match="already kept"):
         sketchbook.save(script)
     sketchbook.save(script, replace=True)
-    assert (book / "square" / "notes.txt").read_text() == "mine"
+    assert (book / "square" / "notes.txt").read_text(encoding="utf-8") == "mine"
     assert sigil.render("square").pixel(10, 10) == (255, 0, 0, 255)
 
     # What does not declare a sketch, or names none, is refused and nothing is written.
-    (tmp_path / "plain.py").write_text("x = 1")
+    (tmp_path / "plain.py").write_text("x = 1", encoding="utf-8")
     with pytest.raises(LookupError, match="declares no sketch"):
         sketchbook.save(tmp_path / "plain.py")
     with pytest.raises(ValueError, match="cannot name a sketch"):
@@ -111,7 +111,7 @@ def test_a_kept_sketch_is_listed_with_the_first_line_of_its_docstring_unrun(book
     sketchbook.keep("told", '"""A dot.\n\nAnd more."""\nimport sigil\n@sigil.sketch(size=(8, 8))\nclass Told:\n    pass\n')
     sketchbook.keep("mute", "import sigil\n@sigil.sketch(size=(8, 8))\nclass Mute:\n    pass\n")
     # Edited in place into something that no longer parses, a kept sketch is still listed.
-    open(sketchbook.path("mute"), "w").write("def broken(:\n")
+    open(sketchbook.path("mute"), "w", encoding="utf-8").write("def broken(:\n")
     assert [(entry.name, entry.summary) for entry in sketchbook.entries()] == [("mute", ""), ("told", "A dot.")]
     assert cli.main(["list"]) == 0
     lines = capsys.readouterr().out.splitlines()
@@ -157,7 +157,7 @@ def test_a_prompt_keeps_what_was_declared_and_opens_another(tmp_path, book):
     prompt.start()
     run(live, File(tmp_path / "latest.png"), fps=200, prompt=prompt, until=lambda: prompt.closed)
 
-    text = open(sketchbook.path("made")).read()
+    text = open(sketchbook.path("made"), encoding="utf-8").read()
     assert text.startswith("import math\nfrom sigil import color\n\n\nimport sigil\n")
     assert "class Made:" in text and "seek" not in text and "save_sketch" not in text
     assert sigil.render("made").pixel(6, 6) == (0, 255, 0, 255)
@@ -167,7 +167,7 @@ def test_a_prompt_keeps_what_was_declared_and_opens_another(tmp_path, book):
     prompt = Prompt(live, read=typing('INK = "#0000ff"', "self.note = 1", "save_sketch()"))
     prompt.start()
     run(live, File(tmp_path / "latest.png"), fps=200, prompt=prompt, until=lambda: prompt.closed)
-    assert open(sketchbook.path("made")).read() == text + '\n\nINK = "#0000ff"\n'
+    assert open(sketchbook.path("made"), encoding="utf-8").read() == text + '\n\nINK = "#0000ff"\n'
     assert sigil.render("made").pixel(6, 6) == (0, 0, 255, 255)
 
     sketchbook.new("other", (30, 30))
@@ -194,7 +194,7 @@ def test_a_watch_started_by_another_program_stops_when_its_input_ends(book):
 def test_a_sketch_that_is_a_function_is_kept_from_what_declares_it(book, tmp_path, monkeypatch):
     (tmp_path / "page_of_mine.py").write_text(
         "from sigil import sketch\nfrom sigil.elements import box\n@sketch(size=(8, 8))\ndef page():\n"
-        "    return box(background='#ff0000')\n")
+        "    return box(background='#ff0000')\n", encoding="utf-8")
     monkeypatch.syspath_prepend(tmp_path)
     import page_of_mine
 

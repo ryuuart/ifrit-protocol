@@ -211,7 +211,7 @@ def test_a_sketch_loaded_in_each_mount_begins_anew_and_one_loaded_once_goes_on_w
         def page():
             use_frame(lambda frame: count.set(count.peek() + 1))
             return box(text(count, " frames"))
-    """))
+    """), encoding="utf-8")
     shared, shown = sigil.load(file), []
     for load in (lambda: sigil.load(file), lambda: shared):
         for _ in range(2):

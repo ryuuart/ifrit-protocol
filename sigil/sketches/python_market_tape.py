@@ -103,7 +103,7 @@ class Source:
 
 def recorded(name):
     """A recording's arrivals, each a message and the second it landed at."""
-    return deque(json.loads(arrival) for arrival in (RECORDINGS / name).read_text().splitlines())
+    return deque(json.loads(arrival) for arrival in (RECORDINGS / name).read_text(encoding="utf-8").splitlines())
 
 
 def rate(trades):

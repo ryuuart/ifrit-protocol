@@ -302,7 +302,7 @@ class CueDeck:
     def setup(self):
         reads = [lambda raw: from_values(json.loads(raw)), Gathered(), from_buffer]
         self.doors = {name: Door(url, read) for (name, url), read in zip(DOORS.items(), reads, strict=True)}
-        self.recording = deque(json.loads(line) for line in RECORDING.read_text().splitlines())
+        self.recording = deque(json.loads(line) for line in RECORDING.read_text(encoding="utf-8").splitlines())
         self.replayed = 0  # how many cues of the recording were shown
         self.replaying = True  # until something arrives
         self.shown = deque(maxlen=BEFORE + 1)  # the cues shown last, the newest at the end

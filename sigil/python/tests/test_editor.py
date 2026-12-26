@@ -123,7 +123,7 @@ def server(tmp_path_factory):
     if command is None:
         pytest.skip("pyright-langserver is not installed: install it with `pip install pyright`")
     folder = tmp_path_factory.mktemp("sketches")
-    (folder / "pyrightconfig.json").write_text(json.dumps({"extraPaths": [str(pathlib.Path(sigil.__file__).parents[1])]}))
+    (folder / "pyrightconfig.json").write_text(json.dumps({"extraPaths": [str(pathlib.Path(sigil.__file__).parents[1])]}), encoding="utf-8")
     server = Server(command, folder)
     yield server
     server.close()
