@@ -114,6 +114,8 @@ class Reads:
         if self.feed.error:
             print(self.feed.latest.origin if self.feed.latest else self.feed.url)
         assert_type(self.feed.read(), list[Message])
+        if self.feed.dropped > 0:
+            print(self.feed.received - self.feed.undecodable)
 
 
 @sketch(size=(640, 360))
@@ -164,6 +166,7 @@ def page() -> Element:
     feed = Feed("udp://:9000", on_message=lambda message: assert_type(message, Message).data)
     assert_type(feed.latest(), Message | None)
     assert_type(feed.open(), bool)
+    assert_type(feed.received() + feed.dropped() + feed.undecodable(), int)
     text(feed.error)
     Feed(lambda arrive: lambda: arrive(1), on_message=close)
     Feed(3)  # pyright: ignore[reportArgumentType]
@@ -267,6 +270,9 @@ def assigned(level: Readable[float]) -> None:
     dot.display = "none"
     dot.display = computed(lambda: "none" if level() > 0.5 else "flex")
     dot.padding = [level, "1em"]
+    dot.flex = 1
+    dot.flex = "1 auto"
+    dot.flex = (level, 0, "50%")
     dot.box_shadow = [Shadow(0, 2), Shadow(0, 8, 12)]
     dot.classes = ["dot", {"loud": level}]
     dot.stylesheet = rule(".dot", width=20)
@@ -505,6 +511,7 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     seen = camera((0, 0, angle), fov=angle)
     seen.position.z = angle
     fit_camera(angle).fov = 0.4
+    fit_camera(angle, fov="40deg").fov = "33.4deg"
     around = environment("sky.hdr", diffuse=0.5, specular=angle)
     stage = scene(many, lamp, when(louder, lambda: point_light()), camera=seen, environment=around, background=around,
                   exposure=angle, width="50%", border_radius=8)

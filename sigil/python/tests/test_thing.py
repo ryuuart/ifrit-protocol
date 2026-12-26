@@ -104,6 +104,7 @@ def test_what_is_read_can_be_written_back_and_is_no_change(name, value):
     ("stylesheet", [rule(".a", width=3)], Stylesheet(rule(".a", width=3))),
     ("text_decoration", "2px red underline", "underline red 2px"), ("text_decoration", "none", "none"),
     ("text_emphasis", "filled dot", "filled dot"), ("white_space", "nowrap", "nowrap"), ("white_space", "normal", "normal"),
+    ("flex", "1 auto", (1, 1, "auto")), ("flex", 2, (2, 1, "0%")), ("flex_basis", None, "auto"),
     ("padding", "1px 2px", "1px 2px"), ("border_width", (1, 2), (1, 2)), ("background", "red", "red"),
 ])
 def test_what_is_read_is_what_was_written_or_what_its_text_says_before_and_after_a_picture(name, value, read):
@@ -514,7 +515,7 @@ def test_what_a_thing_does_not_take_is_refused_at_its_line_with_what_to_write(as
     ("transition", "widht 1s"), ("float", "middle"), ("clear", "up"), ("shape_outside", "round"), ("shape_margin", "wide"),
     ("wrap_flow", "all"), ("stylesheet", 3), ("column_count", 1.5), ("column_rule", "1px solid redd"), ("column_width", 0),
     ("text_transform", "loud"), ("text_decoration", "wavey"), ("tab_stops", 120), ("mojikumi", {"ideographs": 0.5}),
-    ("hyphenate_limit_lines", 1.5), ("word_break", 3), ("text_indent", "far"), ("white_space", "some"),
+    ("hyphenate_limit_lines", 1.5), ("word_break", 3), ("text_indent", "far"), ("white_space", "some"), ("flex", "1 2 3"), ("flex", "wide"),
     ("column_fill", "even"), ("orphans", 0), ("widows", "two"), ("flow_into", 3), ("flow_from", 3),
 ])
 def test_a_wrong_value_is_refused_at_its_line_and_what_else_is_assigned_shows(name, wrong):

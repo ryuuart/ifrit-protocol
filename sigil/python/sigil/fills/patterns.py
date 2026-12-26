@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from dataclasses import replace
 from functools import lru_cache
 from typing import Literal, TypeAlias
 
@@ -386,6 +387,17 @@ def _seeded(seed: int | str) -> float:
     return float((_key("fill", seed) if isinstance(seed, str) else seed) & 0xFFFFFF)
 
 
+def _pattern(wgsl: str, *inputs, **uniforms) -> Shader:
+    """A program that reads where it is by ``place`` alone, so that it goes on every way past the room it is laid in."""
+    return replace(shader(wgsl, *inputs, **uniforms), _going_on=_from_origin)
+
+
+def _from_origin(pattern: Shader, left: float, top: float, room: tuple[float, float]) -> Shader:
+    given = dict(pattern.uniforms)
+    x, y = given["origin"]
+    return replace(pattern, uniforms=tuple({**given, "origin": (x - left, y - top)}.items()))
+
+
 # The fills.
 
 
@@ -400,16 +412,16 @@ def stripes(*runs: Run, size: float | str = 8.0, angle: float | str = "180deg", 
     scale = _enlarged(scale)
     uniforms = _run_uniforms("stripes", runs, size, scale)
     turned = _radians("angle", angle)
-    return shader(_runs(len(runs), STRIPES), **uniforms, origin=_origin(x, y),
-                  toward=(math.sin(turned), -math.cos(turned)), softness=_reach("softness", softness) * scale)
+    return _pattern(_runs(len(runs), STRIPES), **uniforms, origin=_origin(x, y),
+                    toward=(math.sin(turned), -math.cos(turned)), softness=_reach("softness", softness) * scale)
 
 
 def rings(*runs: Run, size: float | str = 8.0, softness: float | str = 0.0, scale: float = 1.0,
           x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Runs of colour one after another, over and over, outward from ``(x, y)``; they are said as :func:`stripes`'."""
     scale = _enlarged(scale)
-    return shader(_runs(len(runs), RINGS), **_run_uniforms("rings", runs, size, scale), origin=_origin(x, y),
-                  softness=_reach("softness", softness) * scale)
+    return _pattern(_runs(len(runs), RINGS), **_run_uniforms("rings", runs, size, scale), origin=_origin(x, y),
+                    softness=_reach("softness", softness) * scale)
 
 
 def rays(*runs: Run, count: int = 12, start: float | str = 0.0, softness: float = 0.0,
@@ -421,16 +433,16 @@ def rays(*runs: Run, count: int = 12, start: float | str = 0.0, softness: float 
     """
     count = read_count("count", count, least=1)
     uniforms = _run_uniforms("rays", runs, 1.0)
-    return shader(_runs(len(runs), RAYS), **uniforms, origin=_origin(x, y), start=_radians("start", start),
-                  softness=number("softness", softness, "a number, 0 or more", least=0.0),
-                  shares=count * uniforms[f"end{len(runs) - 1}"])
+    return _pattern(_runs(len(runs), RAYS), **uniforms, origin=_origin(x, y), start=_radians("start", start),
+                    softness=number("softness", softness, "a number, 0 or more", least=0.0),
+                    shares=count * uniforms[f"end{len(runs) - 1}"])
 
 
 def checker(first: Color, second: Color, *, size: float | str = 8.0, angle: float | str = 0.0,
             x: float | str = 0.0, y: float | str = 0.0) -> Shader:
     """Squares ``size`` a side in two colours by turns, the first at ``(x, y)``, turned by ``angle``."""
-    return shader(CHECKER, first=_ink(first), second=_ink(second), size=_above_zero("size", size),
-                  origin=_origin(x, y), turn=_turn(angle))
+    return _pattern(CHECKER, first=_ink(first), second=_ink(second), size=_above_zero("size", size),
+                    origin=_origin(x, y), turn=_turn(angle))
 
 
 def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tuple[float | str, float | str] = 2.0,
@@ -459,10 +471,10 @@ def dots(*colors: Color, spacing: float | str = 12.0, radius: float | str | tupl
     scale = _enlarged(scale)
     spacing, smallest, largest, softness = (length * scale for length in (spacing, smallest, largest, softness))
     kept = spacing * (1.0 - jitter) >= 2.0 * largest + softness + 2.0
-    return shader(_dots(len(colors)), **{f"color{index}": _ink(color) for index, color in enumerate(colors)},
-                  background=_ink(background), origin=_origin(x, y), turn=_turn(angle),
-                  spacing=spacing, radius=(smallest, largest), jitter=jitter, softness=softness, seed=_seeded(seed),
-                  beside=0 if kept else 1)
+    return _pattern(_dots(len(colors)), **{f"color{index}": _ink(color) for index, color in enumerate(colors)},
+                    background=_ink(background), origin=_origin(x, y), turn=_turn(angle),
+                    spacing=spacing, radius=(smallest, largest), jitter=jitter, softness=softness, seed=_seeded(seed),
+                    beside=0 if kept else 1)
 
 
 def turbulence(*stops: Stop, type: Literal["turbulence", "fractalNoise"] = "turbulence",
@@ -494,9 +506,9 @@ def turbulence(*stops: Stop, type: Literal["turbulence", "fractalNoise"] = "turb
     program, uniforms = TURBULENCE_CHANNELS, {}
     if stops:
         program, uniforms = _stops(len(stops), TURBULENCE_COLORS), _stop_uniforms("turbulence", stops, False)
-    return shader(program, **uniforms, origin=_origin(x, y), base_frequency=frequency, num_octaves=num_octaves,
-                  turn=_turn(angle),
-                  folded=1 if type == "turbulence" else 0, seed=_seeded(seed), evolution=evolution % 1.0)
+    return _pattern(program, **uniforms, origin=_origin(x, y), base_frequency=frequency, num_octaves=num_octaves,
+                    turn=_turn(angle),
+                    folded=1 if type == "turbulence" else 0, seed=_seeded(seed), evolution=evolution % 1.0)
 
 
 def grain(drawing: Color | Drawing, *, amount: float = 0.06,
@@ -515,7 +527,7 @@ def grain(drawing: Color | Drawing, *, amount: float = 0.06,
                    turn=_turn(angle), seed=_seeded(seed), origin=_origin(x, y))
     if isinstance(drawing, (Node, Image)) or is_maker(drawing):
         return shader(GRAIN_OVER_PICTURE, drawing, **options)
-    return shader(GRAIN_OVER_COLOR, color=_ink(drawing), **options)
+    return _pattern(GRAIN_OVER_COLOR, color=_ink(drawing), **options)
 
 
 def distance(path: Path, *stops: Stop, repeat: bool = False, scale: float = 1.0, x: float | str = 0.0,
@@ -535,10 +547,10 @@ def distance(path: Path, *stops: Stop, repeat: bool = False, scale: float = 1.0,
     outline = _outline(path.to_svg())
     if repeat and uniforms["place0"] == uniforms[f"place{len(stops) - 1}"]:
         raise ValueError("a distance that repeats has its last place past its first")
-    return shader(_stops(len(stops), DISTANCE_REPEATING if repeat else DISTANCE_ONCE), outline, **uniforms,
-                  origin=_origin(x, y), corner=tuple(side * scale for side in outline.maker.corner),
-                  extent=tuple(side * scale for side in outline.maker.extent),
-                  count=outline.maker.count)
+    return _pattern(_stops(len(stops), DISTANCE_REPEATING if repeat else DISTANCE_ONCE), outline, **uniforms,
+                    origin=_origin(x, y), corner=tuple(side * scale for side in outline.maker.corner),
+                    extent=tuple(side * scale for side in outline.maker.extent),
+                    count=outline.maker.count)
 
 
 # A path as a program reads it.

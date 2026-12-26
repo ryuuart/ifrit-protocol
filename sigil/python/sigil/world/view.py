@@ -7,21 +7,23 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from sigil import _angle as angles
 from sigil._checked import Vector, _vector
 from sigil.elements import following
 from sigil.signals import computed
 from sigil.signals import owner as owners
-from .thing import Amount, Numbers, SceneThing, Size, Triple, is_following, made, words
+from .thing import Amount, Angle, Numbers, SceneThing, Size, Triple, is_following, made, words
 from .values import Read, _numbers, read_fields
 
 __all__ = ["Camera", "CameraThing", "camera", "fit_camera", "worked_out"]
 
 
-def _field(_: str, fov: float) -> float:
-    """A field of view as a number of radians that some of a scene is seen in."""
+def _field(name: str, angle: float | str) -> float:
+    """A field of view that some of a scene is seen in."""
+    fov = angles.read(name, angle)
     if not 0.0 < fov < math.pi:
-        raise ValueError(f"a camera's fov is more than 0 and less than pi radians, not {fov!r}")
-    return float(fov)
+        raise ValueError(f"a camera's {name} is more than 0 and less than 180deg, not {angle!r}")
+    return fov
 
 
 @dataclass(frozen=True)
@@ -32,7 +34,7 @@ class Camera:
     #: The point the camera looks at.
     target: Vector = (0.0, 0.0, 0.0)
     up: Vector = (0.0, 1.0, 0.0)
-    #: The vertical field of view.
+    #: How far apart the bottom and the top of the frame are seen, as an angle.
     fov: float = math.radians(45.0)
     near: float = 0.1
     far: float = 1000.0
@@ -81,7 +83,7 @@ class CameraThing(SceneThing, Camera):
         position: Numbers
         target: Numbers
         up: Numbers
-        fov: Size
+        fov: Angle
         near: Size
         far: Size
         orthographic: Size
@@ -101,10 +103,12 @@ def worked_out(called: str, function: Callable[..., Camera], **given: Any) -> Ca
 
 
 def camera(position: Triple = (0.0, 0.0, 5.0), target: Triple = (0.0, 0.0, 0.0), *,
-           up: Triple = (0.0, 1.0, 0.0), fov: Amount = math.radians(45.0), near: Amount = 0.1,
+           up: Triple = (0.0, 1.0, 0.0), fov: Amount | str = math.radians(45.0), near: Amount = 0.1,
            far: Amount = 1000.0, orthographic: Amount | None = None) -> CameraThing:
     """A camera at ``position`` looking at ``target``.
 
+    ``fov`` is the angle between the bottom of the frame and its top, in
+    radians or as text such as ``"40deg"``.
     What is nearer than ``near`` is not seen, nor with ``orthographic``
     what is further off than ``far``. With a perspective what lies past
     ``far`` is seen, lit and shaded as the rest is.
@@ -113,7 +117,7 @@ def camera(position: Triple = (0.0, 0.0, 5.0), target: Triple = (0.0, 0.0, 0.0),
                 orthographic=orthographic)
 
 
-def fit_camera(height: Amount, *, fov: Amount = math.radians(35.0),
+def fit_camera(height: Amount, *, fov: Amount | str = math.radians(35.0),
                target: Triple = (0.0, 0.0, 0.0), near: Amount = 0.1, far: Amount = 1000.0) -> CameraThing:
     """A camera in front of ``target`` at the distance from which ``height`` units there fill the frame.
 
@@ -124,7 +128,8 @@ def fit_camera(height: Amount, *, fov: Amount = math.radians(35.0),
     return worked_out("fit_camera", _fitted, height=height, fov=fov, target=target, near=near, far=far)
 
 
-def _fitted(height: float, fov: float, target: Vector, near: float, far: float) -> Camera:
+def _fitted(height: float, fov: float | str, target: Vector, near: float, far: float) -> Camera:
     x, y, z = _vector(target, "a camera's target")
-    distance = (height / 2.0) / math.tan(_field("fov", fov) / 2.0)
+    fov = _field("fov", fov)
+    distance = (height / 2.0) / math.tan(fov / 2.0)
     return Camera((x, y, z + distance), (x, y, z), (0.0, 1.0, 0.0), fov, near, far)

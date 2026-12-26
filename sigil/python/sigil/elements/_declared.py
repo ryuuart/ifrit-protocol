@@ -26,6 +26,7 @@ from .declarations import (
     Easing,
     Fills,
     Filters,
+    Flex,
     Length,
     Lengths,
     Limits,
@@ -164,6 +165,7 @@ class Declarations(TypeDeclarations, total=False):
     clear: Word[Literal['none', 'left', 'right', 'both']] | object
     column_gap: Length | object
     display: Word[Literal['flex', 'grid', 'block', 'flow-root', 'none']] | object
+    flex: Flex | object
     flex_basis: Length | object
     flex_direction: Word[Literal['row', 'column', 'row-reverse', 'column-reverse']] | object
     flex_grow: NumberText | object
@@ -385,6 +387,7 @@ class Attributes:
     display: Attribute[builtins.str | Any, Word[Literal['flex', 'grid', 'block', 'flow-root', 'none']]]
     ending_style: Attribute[Any, Moment]
     filter: Attribute[builtins.str | Any, Filters]
+    flex: Attribute[Any, Flex]
     flex_basis: Attribute[builtins.float | Any, Length]
     flex_direction: Attribute[builtins.str | Any, Word[Literal['row', 'column', 'row-reverse', 'column-reverse']]]
     flex_grow: Attribute[builtins.float | Any, NumberText]

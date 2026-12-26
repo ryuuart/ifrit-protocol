@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Literal, TypeAlias
 
 from sigil._checked import numbers
@@ -99,6 +100,16 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
+# The same over more than the room the tiles are laid in, whose corner is ``origin`` from its own.
+TILE_PAST = TILE.replace("uv * whole", "(uv * whole - params.origin)")
+
+
+def _repeating(tiles: Shader, left: float, top: float, room: tuple[float, float]) -> Shader:
+    """Tiles fitted to a ``room`` and laid past it, from ``left`` and ``top`` of its corner, as far as they repeat."""
+    given = dict(tiles.uniforms)
+    area = given["area"] if given["area"][0] else room
+    return replace(tiles, wgsl=TILE_PAST, uniforms=tuple({**given, "area": area, "origin": (-left, -top)}.items()))
+
 
 def tile(drawing: Drawing, *,
          repeat: Literal["repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round", "reflect"]
@@ -123,10 +134,8 @@ def tile(drawing: Drawing, *,
 
     Percentages, ``contain``, ``cover``, ``space`` and ``round`` are of the
     ``area`` tiles are laid in, its width and its height. Unsaid, it is the
-    rectangle an image is shown in, and for a fill the whole of the
-    graphics or tree; an element's own is said by a fill of its size,
-    ``background=lambda width, height: tile(leaf, repeat="round",
-    area=(width, height))``.
+    rectangle an image is shown in, the box of an element whose
+    ``background`` it is, and for a pen's fill the whole of the graphics.
     """
     if image_rendering not in ("auto", "pixelated"):
         raise ValueError(f"{image_rendering!r} is not an image_rendering: use auto or pixelated")
@@ -151,10 +160,11 @@ def tile(drawing: Drawing, *,
     shown, natural, extent = _tile(drawing, units)
     placed = _point("position", position, relative=False)
     offset, place = zip(*((0.0, amount) if shared else (amount, 0.0) for amount, shared in placed))
-    return shader(TILE, shown, natural=natural, extent=extent, fit=fit, size=units, size_share=share, ways=ways,
+    made = shader(TILE, shown, natural=natural, extent=extent, fit=fit, size=units, size_share=share, ways=ways,
                   follows=tuple(float(side is None and not fit) for side in sides), position=offset,
                   position_share=place, turn=_turn(angle), area=(0.0, 0.0) if area is None else area,
                   pixelated=float(image_rendering == "pixelated"))
+    return replace(made, _going_on=_repeating)
 
 
 _AXIS_WAYS = {"no-repeat": 0.0, "repeat": 1.0, "reflect": 2.0, "space": 3.0, "round": 4.0}

@@ -28,7 +28,7 @@ from __future__ import annotations
 import math
 import re
 import weakref
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Callable, Sequence, TypeAlias
 
@@ -134,6 +134,14 @@ class Node:
     def _wants(self, time: float) -> bool:
         """Whether this may come out otherwise at ``time`` than it last did, though nobody changed anything of it."""
         return any(node._wants(time) for node in self._inputs_of())
+
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Node | None":
+        """This laid in a ``room``, a width and a height, as it goes on past it, from ``left`` and ``top`` of its corner.
+
+        ``None`` for a composition that ends with its room, as a program does whose ``uv`` runs from one
+        corner of it to the other.
+        """
+        return None
 
     def _native(self) -> _native.Node:
         """The composition as the device takes it. Lengths stay in units: the device knows the pixels a unit."""
@@ -329,6 +337,9 @@ class Solid(Node):
     def needs_device(self) -> bool:
         return False
 
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Solid":
+        return self
+
     def _native(self) -> _native.Node:
         return _native.Node.solid(self.color)
 
@@ -361,6 +372,13 @@ class Stack(Node):
     @property
     def needs_device(self) -> bool:
         return any(item.node.needs_device for item in self.layers)
+
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Stack | None":
+        nodes = [item.node._past(left, top, room) for item in self.layers]
+        # A layer with a placing of its own is placed from the corner of the room.
+        if None in nodes or any(item.transform != IDENTITY for item in self.layers):
+            return None
+        return Stack(tuple(replace(item, node=node) for item, node in zip(self.layers, nodes)))
 
     def _native(self) -> _native.Node:
         laid: list[tuple] = []
@@ -412,9 +430,15 @@ class Shader(Node):
     wgsl: str
     inputs: tuple[Node, ...] = ()
     uniforms: tuple[tuple[str, object], ...] = ()
+    #: How a program that goes on past the room it is laid in does, answering for this what :meth:`_past` does.
+    _going_on: Callable[["Shader", float, float, tuple[float, float]], "Shader"] | None = field(
+        default=None, compare=False, repr=False)
 
     def _inputs_of(self) -> tuple[Node, ...]:
         return self.inputs
+
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Shader | None":
+        return None if self._going_on is None else self._going_on(self, left, top, room)
 
     def sources(self) -> set[str]:
         return set().union(*(node.sources() for node in self.inputs))

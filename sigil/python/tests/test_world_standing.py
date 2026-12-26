@@ -140,6 +140,27 @@ def test_a_rotation_is_read_as_turns_and_as_a_quaternion_whichever_it_was_writte
     standing(page).frame()
 
 
+def test_the_angles_of_a_camera_and_a_light_are_assigned_and_followed_as_text():
+    wide = signal("40deg")
+
+    def page():
+        seen, lamp = camera(), spot_light(outer_cone_angle=wide)
+        seen.fov = "0.25turn"
+        assert seen.fov == pytest.approx(math.pi / 2)
+        with pytest.raises(ValueError, match="a camera's fov is more than 0 and less than 180deg, not '200deg'"):
+            seen.fov = "200deg"
+        seen.fov = wide
+        made.extend([seen, lamp])
+        return scene(cuboid(1, 1, 1), lamp, seen)
+
+    made = []
+    session = standing(page)
+    for angle in ("40deg", "20deg"):
+        wide.set(angle)
+        session.frame()
+        assert all(angle in each.describe() for each in made)
+
+
 def test_three_numbers_are_changed_in_place_together_and_one_by_its_index():
     def page():
         body = cuboid(1, 1, 1, position=(1, 2, 3))

@@ -341,6 +341,20 @@ def test_a_point_light_reaches_as_far_as_its_range(needs_device):
         point_light(range=0)
 
 
+def test_every_angle_of_a_scene_is_read_from_text_as_from_radians():
+    sixty = math.radians(60)
+    for made in (lambda angle: camera(fov=angle), lambda angle: fit_camera(2, fov=angle),
+                 lambda angle: kit.orbit_camera(0, azimuth=angle, fov=angle), lambda angle: curved_plane(2, 1, angle).mesh.describe(),
+                 lambda angle: spot_light((0, 1, 0), inner_cone_angle=0, outer_cone_angle=angle),
+                 lambda angle: directional_light((0, -1, 0), angular_size=angle),
+                 lambda angle: material("#888888", anisotropy=1, anisotropy_rotation=angle).describe()):
+        assert made("60deg") == made(sixty) != made("50deg")
+    assert quaternion("60deg", "0.5rad", "10grad") == pytest.approx(quaternion(sixty, 0.5, math.pi / 20))
+    assert quaternion(axis=(0, 1, 0), angle="60deg") == pytest.approx(quaternion(0, sixty, 0))
+    with pytest.raises(TypeError, match=r"a rotation is three turns .* in radians, or .* such as quaternion\('90deg', 0, 0\)"):
+        cuboid(1, 1, 1, rotation=("90deg", 0, 0))
+
+
 def test_a_camera_whose_lens_or_depth_shows_nothing_is_refused_by_name():
     for made in (camera, lambda **given: fit_camera(2, **given), lambda **given: kit.orbit_camera(0, **given)):
         for far in (0, -1, math.nan, math.inf):
@@ -351,9 +365,14 @@ def test_a_camera_whose_lens_or_depth_shows_nothing_is_refused_by_name():
                 made(near=near)
         with pytest.raises(ValueError, match="a camera's near is less than its far"):
             made(near=2, far=1)
-        for fov in (0, -1, math.pi, math.nan, math.inf):
-            with pytest.raises(ValueError, match="a camera's fov is more than 0 and less than pi radians"):
+        for fov in (0, -1, math.pi, "0deg", "180deg"):
+            with pytest.raises(ValueError, match="a camera's fov is more than 0 and less than 180deg"):
                 made(fov=fov)
+        for fov in (math.nan, math.inf):
+            with pytest.raises(ValueError, match="'fov' takes a finite number"):
+                made(fov=fov)
+        with pytest.raises(ValueError, match="'40' is not an angle for 'fov': write a number of radians, or text ending in deg"):
+            made(fov="40")
     assert camera(near=-5, orthographic=3).near == -5
 
 

@@ -43,8 +43,23 @@ _unpainted = itertools.count(1)
 _COLORS = 4096
 _colors: set[str] = set()
 
+# How far past a box a shape may reach and still end with it, in units: what rounding makes of one that does.
+_BESIDE = 1.0 / 64.0
+
 # What a text style is that a call does not state, where None takes one back.
 _UNSAID: Any = object()
+
+
+def _reached(start: float, extent: float, room: float, surface: float) -> tuple[float, float]:
+    """Where along one axis a paint laid in a ``room`` begins and ends to reach over ``extent`` from ``start``.
+
+    It is moved by whole units, so that its pixels are those of what it is
+    painted on, and reaches no further past the room on either side than
+    half of the ``surface``, so that a device has room for it.
+    """
+    most = math.ceil(surface / 2)
+    before, after = (min(most, max(0, math.ceil(past - _BESIDE))) for past in (-start, start + extent - room))
+    return -before, room + after
 
 
 def _usable(verb: str, paint):
@@ -276,6 +291,26 @@ class Graphics:
         if isinstance(paint, composition.Node) or composition.is_maker(paint):
             return (self._show(composition._node(paint), self.width, self.height), self.width, self.height)
         return paint
+
+    def _paint_against(self, paint, width: float, height: float, bounds: tuple[float, float, float, float] | None = None):
+        """A paint laid against a box, as the picture takes it, and the transform that places it where it has one.
+
+        A composition is made at the size of the box. ``bounds`` is the rectangle round what is painted, from the
+        corner of the box, where that may reach past it: a composition that goes on past its room is made over all
+        of that, and any other carries the colours of its edge on.
+        """
+        if not (isinstance(paint, composition.Node) or composition.is_maker(paint)):
+            return paint, None
+        node = composition._node(paint)
+        if bounds is not None:
+            x, y, wide, high = bounds
+            (left, right), (top, bottom) = (_reached(x, wide, width, self.width), _reached(y, high, height, self.height))
+            whole = (left, top, right, bottom) == (0, 0, width, height)
+            going_on = None if whole else node._past(left, top, (width, height))
+            if going_on is not None:
+                size = right - left, bottom - top
+                return (self._show(going_on, *size), *size), (1.0, 0.0, 0.0, 1.0, left, top)
+        return (self._show(node, width, height), width, height), None
 
     def no_stroke(self) -> None:
         self._state.stroke, self._state.casing = None, ()

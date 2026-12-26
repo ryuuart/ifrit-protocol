@@ -22,7 +22,8 @@ then on: it is assigned to, as in ``ball.position.x = 2``, and takes a signal
 or a computed wherever it takes a value.
 
 Lengths are in the scene's own units, with x to the right, y up and z
-toward the viewer. Angles are in radians. Light is in the units a
+toward the viewer. An angle is a number of radians or text such as
+``"40deg"``. Light is in the units a
 physically based renderer expects: lux for a directional light, lumens
 for a point light, a spot light, a rectangle and a disc, candela per
 square metre for what surrounds them. An object keeps its identity from one frame to the next by its ``key``,

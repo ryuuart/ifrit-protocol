@@ -452,6 +452,35 @@ def test_what_is_read_and_the_latest_go_on_too(played):
     assert page.log == [[], "ended", [1, 2], 2]
 
 
+def test_the_counts_of_a_feed_go_on_over_a_save(played):
+    page = played("""
+        from test_feed_saving import ARRIVES
+        from sigil.feed import Feed
+
+        def ticks(arrive):
+            ARRIVES.append(arrive)
+            return print
+
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            feed = Feed(ticks, capacity=2)
+
+            @use_frame
+            def turn(frame):
+                note((feed.received(), feed.dropped()))
+            return box(width=5)
+    """).step()
+    for number in range(5):
+        ARRIVES[0](number)
+    page.step()
+    assert page.log[-1] == (5, 3)
+    page.save(("width=5", "width=6"))
+    page.step()
+    ARRIVES[0](5)
+    page.step()
+    assert page.log[-1] == (6, 4)
+
+
 def test_a_version_that_began_anew_goes_on_with_the_line_too(played):
     page = played("""
         from test_feed_saving import ARRIVES
