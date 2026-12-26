@@ -8355,6 +8355,12 @@ the sketch's own lines, and the command answers 2.
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
   `crates/sigil-world`.
+- A `border_radius` under way from a length to a percentage changes at once,
+  as every length and percentage neither of which is zero does: from 8 to
+  `"50%"` a box is round in one step. It was meant to pass through both added
+  up, as CSS mixes the two by `calc()`. A test should assert that half way
+  from 8 to `"50%"` a box 100 square has corners of a radius of 29. Until
+  then state both ends in units, 50 for that box.
 - A composition that reads `previous()` loses what it kept when it is shown
   at a new size, so a trail that is the `background` of a box whose `width` is
   under way never grows. It was meant to go on, the frame before stretched
