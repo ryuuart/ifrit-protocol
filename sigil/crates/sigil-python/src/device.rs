@@ -337,7 +337,7 @@ impl Draw for Drawing<'_, '_> {
             Some((&region.view, kurbo::Rect::from_origin_size(corner, size)))
         };
         painting(self.rasteriser)
-            .draw(&self.picture.inner, target, scale, None, &surface, pass.encoder())
+            .draw(&self.picture.inner, target, scale, None, None, &surface, pass.encoder())
     }
 }
 

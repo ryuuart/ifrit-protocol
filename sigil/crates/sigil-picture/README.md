@@ -95,6 +95,15 @@ as its filter reaches. Where that is larger than the device's largest
 texture, the target is drawn in parts, each on a texture of its own, and
 the parts laid beside one another.
 
+Either executor draws a **part** of what a picture is drawn on, a
+`sigil_core::Part` (`Options::part`, and an argument of `Rasteriser::draw`),
+with the pixels the whole has there and nothing beside it drawn. So a small
+part can be drawn at a scale at which the whole would be larger than a
+surface can be. A picture with a filter is drawn whole and the part cut from
+it, since a layer that a target's edge cuts has another blur along that
+edge; only where the whole is too large is it drawn from a little before the
+part, and what a filter carries across the part's edges can then differ.
+
 A glyph run draws each glyph from the first of these its font holds of
 it, on either executor: layers painted in the font's colours (`COLR`,
 version 0 or 1), a picture kept as a PNG (`sbix`, `CBDT`), from the size

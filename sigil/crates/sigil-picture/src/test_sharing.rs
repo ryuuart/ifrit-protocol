@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use kurbo::{Affine, BezPath, Cap, Circle, Rect, Shape, Stroke};
 use peniko::{BlendMode, Compose, Extend, Fill, ImageQuality, Mix};
-use sigil_core::Color;
+use sigil_core::{Color, Part};
 
 use crate::recording::{DEEPEST, Item};
 use crate::test_fonts::{fonts, run};
@@ -230,6 +230,36 @@ fn copied(steps: &[Step]) -> Picture {
         }
     }
     picture
+}
+
+/// Holds an executor to it that a part drawn alone has the pixels it has in
+/// the whole, wherever it begins: every one but on an edge, which the rounding
+/// of where it lies may turn by a little. `render` draws a picture of this
+/// module's size, or a part of it, at 3 pixels a unit.
+pub(crate) fn assert_parts_are_of_the_whole(surfaces: bool, mut render: impl FnMut(&Picture, Option<Part>) -> Image) {
+    let mut off = |picture: &Picture| {
+        let whole = render(picture, None);
+        let mut off = Vec::new();
+        for (left, top, width, height) in [(128, 0, 90, 210), (37, 21, 100, 61), (150, 131, 120, 79)] {
+            let part = Part { left, top, width, height, whole: (270, 210) };
+            let row = |y: u32| (left..left + width).flat_map({ let whole = &whole; move |x| whole.pixel(x, y) });
+            let cut = Image::from_rgba8(width, height, (top..top + height).flat_map(row).collect()).unwrap();
+            let comparison = crate::compare(&cut, &render(picture, Some(part))).unwrap();
+            if !comparison.within(2, 0) {
+                off.push(format!("{part:?}: {comparison:?}"));
+            }
+        }
+        off
+    };
+    let mut soft = Picture::new();
+    for sigma in [0.5, 3.0, 12.0] {
+        soft.push(Layer { filter: Some(crate::Filter::Blur { sigma }), ..Layer::default() });
+        soft.fill(&Circle::new((20.0 + 4.0 * f64::from(sigma), 33.0), 14.0), Color::rgba(0.2, 0.6, 0.9, 0.8), Affine::IDENTITY);
+        soft.pop();
+    }
+    assert_eq!(off(&soft), Vec::<String>::new());
+    let made: Vec<String> = pairs(surfaces).iter().flat_map(|(picture, _)| off(picture)).collect();
+    assert!(made.is_empty(), "{} of 450 are off:\n{}", made.len(), made.join("\n"));
 }
 
 /// Pictures built twice from the same random steps: holding the pictures

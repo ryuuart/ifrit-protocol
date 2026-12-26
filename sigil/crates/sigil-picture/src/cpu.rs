@@ -2,7 +2,7 @@
 //! stack.
 
 use kurbo::Affine;
-use sigil_core::{Color, Error, Result};
+use sigil_core::{Color, Error, Part, Result};
 use vello_common::geometry::RectU16;
 use vello_cpu::{Level, Pixmap, RasterizerSettings, RenderContext, RenderMode, RenderSettings, Resources};
 
@@ -14,6 +14,30 @@ use crate::{Image, Picture};
 /// hundred and twenty-eight, by which it sorts what covers what, that sixteen
 /// bits hold.
 pub(crate) const LARGEST_SIDE: u16 = 65_408;
+
+/// A drawing cut into parts is cut at whole numbers of these many pixels. A
+/// filter works on tiles of four pixels and halves of them, which fall on
+/// the same pixels in every part that begins there as they do in the whole.
+pub(crate) const PART_STEP: u32 = 128;
+
+/// What is drawn for `part` to be cut out of, where a side can have `most`
+/// pixels.
+///
+/// A layer that the edge of a surface cuts has another blur along that edge,
+/// so a picture with a filter is drawn whole. One with none, and one whose
+/// whole is too large, is drawn from a few pixels before the part.
+pub(crate) fn drawn_for(picture: &Picture, part: Part, most: u32) -> Part {
+    let (across, down) = part.whole;
+    if picture.contents().filtered && across.max(down) <= most {
+        return Part::all(across, down);
+    }
+    let along = |from: u32, length: u32| {
+        let before = from % PART_STEP;
+        if before + length <= most { (from - before, before + length) } else { (from, length) }
+    };
+    let ((left, width), (top, height)) = (along(part.left, part.width), along(part.top, part.height));
+    Part { left, top, width, height, whole: part.whole }
+}
 
 impl_target!(CpuTarget, RenderContext, Resources, Pixmaps);
 
@@ -64,6 +88,9 @@ pub struct Options {
     /// transparent.
     pub background: Option<Color>,
     pub precision: Precision,
+    /// The part of the surface to draw, or `None` for all of it. The image is
+    /// then as large as the part, and has the pixels the whole has there.
+    pub part: Option<Part>,
 }
 
 impl Default for Options {
@@ -72,6 +99,7 @@ impl Default for Options {
             scale: 1.0,
             background: None,
             precision: Precision::Fast,
+            part: None,
         }
     }
 }
@@ -87,7 +115,16 @@ pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> 
              only a device draws it"
         )));
     }
-    let (pixel_width, pixel_height) = pixel_size(width, height, options.scale)?;
+    let part = match options.part {
+        Some(part) => part,
+        None => {
+            let (width, height) = pixel_size(width, height, options.scale)?;
+            Part::all(width.into(), height.into())
+        }
+    };
+    let drawn = drawn_for(picture, part, LARGEST_SIDE.into());
+    let corner = Affine::translate((-f64::from(drawn.left), -f64::from(drawn.top)));
+    let (pixel_width, pixel_height) = pixel_size(drawn.width.into(), drawn.height.into(), 1.0)?;
     let settings = match options.precision {
         Precision::Fast => RenderSettings::default(),
         Precision::Reference => RenderSettings {
@@ -116,7 +153,7 @@ pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> 
             resources: &mut resources,
             images: &mut Pixmaps,
         },
-        Affine::scale(options.scale),
+        corner * Affine::scale(options.scale),
         None,
         Surround::new(pixel_width, pixel_height, f64::from(LARGEST_SIDE)),
         &mut |_, _| false,
@@ -135,11 +172,13 @@ pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> 
             ..RasterizerSettings::default()
         },
     );
-    Image::from_rgba8(
-        u32::from(pixel_width),
-        u32::from(pixel_height),
-        pixmap.take_rgba8(peniko::ImageAlphaType::Alpha),
-    )
+    let mut pixels = pixmap.take_rgba8(peniko::ImageAlphaType::Alpha);
+    if drawn != part {
+        let (before, above) = ((part.left - drawn.left) as usize * 4, (part.top - drawn.top) as usize);
+        let rows = pixels.chunks_exact(usize::from(pixel_width) * 4).skip(above).take(part.height as usize);
+        pixels = rows.flat_map(|row| &row[before..][..part.width as usize * 4]).copied().collect();
+    }
+    Image::from_rgba8(part.width, part.height, pixels)
 }
 
 /// The surface in whole pixels: each side rounded up so no part of the
@@ -375,6 +414,14 @@ mod tests {
     /// No number a picture can hold keeps the rest of it from being drawn,
     /// and what of an outline comes near the target is drawn however far
     /// the rest of it runs.
+    #[test]
+    fn a_part_has_the_pixels_of_the_whole() {
+        use crate::test_sharing::{HEIGHT, WIDTH, assert_parts_are_of_the_whole};
+        assert_parts_are_of_the_whole(false, |picture, part| {
+            render(picture, WIDTH, HEIGHT, &Options { scale: 3.0, part, ..reference() }).unwrap()
+        });
+    }
+
     #[test]
     fn a_picture_of_numbers_past_what_a_rasteriser_holds_is_drawn() {
         use crate::test_extremes::{extremes, unseen};

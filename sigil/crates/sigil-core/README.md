@@ -6,6 +6,10 @@ The vocabulary every Sigil crate shares, and nothing that draws.
   parses CSS colour text (`Color::parse`), prints as hex (`to_hex`) and
   compares exactly, so a description that carries one compares too.
 - **`parse_duration`** reads a CSS time (`300ms`, `1.5s`) into seconds.
+- **`Part`** is a rectangle of whole pixels of something larger, which an
+  executor or a compositor draws alone. `Part::of` works it out from a
+  region in units: it begins at the pixel the region's corner falls in and
+  has as many as hold its size, and what is no part of the whole is refused.
 - **`Error`** and **`Result`** carry one sentence a person can act on. A
   crate that refuses what a caller wrote says so in the caller's terms.
 - **`report`** and **`report_once`** are the one door a crate speaks

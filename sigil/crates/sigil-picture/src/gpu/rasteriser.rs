@@ -3,7 +3,7 @@
 
 use kurbo::{Affine, Rect};
 use peniko::{Extend, ImageQuality};
-use sigil_core::{Color, Error, Result};
+use sigil_core::{Color, Error, Part, Result};
 use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
 use vello_common::geometry::SizeU16;
 use vello_common::paint::PaintType;
@@ -16,7 +16,7 @@ use super::parts::SMALLEST_PART;
 use super::textures::{Handed, Textures};
 use super::uploads;
 use crate::Picture;
-use crate::cpu::LARGEST_SIDE;
+use crate::cpu::{LARGEST_SIDE, drawn_for};
 use crate::filters::Surround;
 use crate::replay::{Drawn, image_brush, impl_target, replay};
 
@@ -248,7 +248,9 @@ impl Rasteriser {
     /// Records the drawing of `picture` onto `target` into `encoder`.
     ///
     /// The target is cleared to `background`, or to transparent, and every
-    /// coordinate of the picture is multiplied by `scale`. The drawing is
+    /// coordinate of the picture is multiplied by `scale`. The target is
+    /// all of what the picture is drawn on, or the `part` of it that is
+    /// given, and then has the pixels the whole has there. The drawing is
     /// done once the caller submits the encoder to the device's queue, which
     /// it owns so that the draw can be ordered among its own passes. A
     /// device takes only so many passes at once: a picture whose layers come to
@@ -272,18 +274,47 @@ impl Rasteriser {
     /// An operation whose ink bounds miss the target is not drawn, nor a
     /// layer whose ink bounds miss it, with everything in it: the pixels
     /// are those of drawing everything.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw<'a>(
         &mut self,
         picture: &Picture,
         target: &wgpu::TextureView,
         scale: f64,
+        part: Option<Part>,
         background: Option<Color>,
         surfaces: &(dyn Fn(&str) -> Option<(&'a wgpu::TextureView, Rect)> + 'a),
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<()> {
         self.textures.draw += 1;
-        match self.draw_from(picture, target, scale, (0.0, 0.0), background, surfaces, encoder) {
-            Err(Undrawn::TooLarge) => self.draw_in_parts(picture, target, scale, background, surfaces, encoder),
+        let Some(part) = part else {
+            return self.draw_whole(picture, target, scale, (0, 0), background, surfaces, encoder);
+        };
+        let drawn = drawn_for(picture, part, self.device().limits().max_texture_dimension_2d);
+        let corner = (drawn.left, drawn.top);
+        if drawn == part {
+            return self.draw_whole(picture, target, scale, corner, background, surfaces, encoder);
+        }
+        let view = self.textures.part(drawn.width, drawn.height, target.texture().format());
+        self.draw_whole(picture, &view, scale, corner, background, surfaces, encoder)?;
+        let at = (f64::from(drawn.left) - f64::from(part.left), f64::from(drawn.top) - f64::from(part.top));
+        self.lay(&view, target, at, encoder)
+    }
+
+    /// Draws `picture` with the pixel `corner` of it at the target's own.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_whole(
+        &mut self,
+        picture: &Picture,
+        target: &wgpu::TextureView,
+        scale: f64,
+        corner: (u32, u32),
+        background: Option<Color>,
+        surfaces: &Handed<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<()> {
+        let from = (f64::from(corner.0), f64::from(corner.1));
+        match self.draw_from(picture, target, scale, from, background, surfaces, encoder) {
+            Err(Undrawn::TooLarge) => self.draw_in_parts(picture, target, scale, corner, background, surfaces, encoder),
             drawn => drawn.map_err(Error::from),
         }
     }

@@ -772,6 +772,7 @@ pub(crate) fn render_cpu(
         scale: pixel_ratio,
         background: background.map(color).transpose()?,
         precision: if reference { cpu::Precision::Reference } else { cpu::Precision::Fast },
+        part: None,
     };
     let picture = picture.inner.clone();
     py.detach(move || cpu::render(&picture, width, height, &options))

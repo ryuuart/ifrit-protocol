@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use kurbo::Rect;
-use sigil_core::{Color, Error, Result};
+use sigil_core::{Color, Error, Part, Result};
 
 use super::{FORMAT, Rasteriser};
 use crate::cpu::pixel_size;
@@ -106,10 +106,23 @@ impl Headless {
         background: Option<Color>,
         surfaces: &HashMap<String, wgpu::TextureView>,
     ) -> Result<Image> {
-        let (pixel_width, pixel_height) = pixel_size(width, height, scale)?;
+        let (width, height) = pixel_size(width, height, scale)?;
+        self.render_part(picture, scale, Part::all(width.into(), height.into()), background, surfaces)
+    }
+
+    /// The pixels of a part of what [`render_showing`](Self::render_showing)
+    /// answers, with nothing beside it drawn.
+    fn render_part(
+        &mut self,
+        picture: &Picture,
+        scale: f64,
+        part: Part,
+        background: Option<Color>,
+        surfaces: &HashMap<String, wgpu::TextureView>,
+    ) -> Result<Image> {
         let size = wgpu::Extent3d {
-            width: u32::from(pixel_width),
-            height: u32::from(pixel_height),
+            width: part.width,
+            height: part.height,
             depth_or_array_layers: 1,
         };
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -128,7 +141,7 @@ impl Headless {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil draw") });
         self.rasteriser
-            .draw(picture, &view, scale, background, &whole(surfaces), &mut encoder)?;
+            .draw(picture, &view, scale, Some(part), background, &whole(surfaces), &mut encoder)?;
 
         self.read(&texture, encoder)
     }
@@ -282,6 +295,7 @@ mod tests {
             scale,
             background: Some(Color::WHITE),
             precision: cpu::Precision::Reference,
+            part: None,
         };
         let reference = cpu::render(picture, size.0, size.1, &options).unwrap();
         let device = headless
@@ -365,7 +379,7 @@ mod tests {
         let mut plain = Picture::new();
         plain.fill(&Rect::new(0.0, 0.0, 9.0, 9.0), Color::WHITE, Affine::IDENTITY);
         for picture in std::iter::repeat_n(&picture, 12).chain(std::iter::repeat_n(&plain, 3000)) {
-            headless.rasteriser.draw(picture, &texture, 1.0, None, &|_| None, &mut encoder).unwrap();
+            headless.rasteriser.draw(picture, &texture, 1.0, None, None, &|_| None, &mut encoder).unwrap();
         }
         headless.queue.submit([encoder.finish()]);
         assert_eq!(headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap(), alone, "the device goes on drawing");
@@ -848,6 +862,7 @@ mod tests {
                         precision: cpu::Precision::Reference,
                         scale,
                         background: Some(Color::WHITE),
+                        part: None,
                     };
                     let draw = |picture: &Picture| cpu::render(picture, 160.0, 120.0, &options).unwrap();
                     let reference = draw(&text(font));
@@ -1174,6 +1189,24 @@ mod tests {
         assert!(passed_over > 200 && inked > 150, "{passed_over} passed over, {inked} drew something");
     }
 
+    /// A part of a target is drawn alone with the pixels it has in the whole,
+    /// wherever it begins.
+    #[test]
+    fn a_part_has_the_pixels_of_the_whole() {
+        use crate::test_sharing::{HEIGHT, SURFACES, WIDTH, assert_parts_are_of_the_whole};
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let pixels: Vec<u8> = (0..4 * 4).flat_map(|index| [index * 16, 255 - index * 16, 128, 200]).collect();
+        let surfaces: HashMap<String, wgpu::TextureView> =
+            SURFACES.into_iter().map(|name| (name.to_owned(), texture(&headless, 4, 4, &pixels))).collect();
+        assert_parts_are_of_the_whole(true, |picture, part| match part {
+            Some(part) => headless.render_part(picture, 3.0, part, None, &surfaces).unwrap(),
+            None => headless.render_showing(picture, WIDTH, HEIGHT, 3.0, None, &surfaces).unwrap(),
+        });
+    }
+
     /// A surface that lies beside others in one texture is drawn as from a
     /// texture of its own: with the same pixels on whole pixels, and to
     /// within the rounding of its sampling between them, turned and as a
@@ -1217,7 +1250,7 @@ mod tests {
             let surface = |_: &str| Some((view, pixels));
             headless
                 .rasteriser
-                .draw(picture, &target_view, 1.0, None, &surface, &mut encoder)
+                .draw(picture, &target_view, 1.0, None, None, &surface, &mut encoder)
                 .map(|()| headless.read(&target, encoder).unwrap())
         };
         let whole = Rect::new(0.0, 0.0, 12.0, 9.0);
