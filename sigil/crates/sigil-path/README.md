@@ -102,8 +102,8 @@ or how anything is drawn.
   unit apart, every other one 6 higher, closed 20 below them and moved by -1. Any
   path was meant to be taken, an answer among them. A test should assert that a
   waved circle moved again, outward, inward and by a wave, the ring of that `8`
-  moved by 1 and the saw moved by 1 and by -1 are closed outlines with an area. Until then move the places of such an outline by a
-  function of the sketch's own.
+  moved by 1 and the saw moved by 1 and by -1 are closed outlines with an area.
+  Until then move the places of such an outline by a function of the sketch's own.
 - `displace` by distances that vary leaves nothing of the curved outlines of a
   path that has several: a ring of two circles, moved by a sine, is two closed
   subpaths of no length, where the same ring moved by one distance is right,
