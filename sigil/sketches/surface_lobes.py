@@ -10,6 +10,11 @@ renderer. The ground each lobe stands on is the surface cut through, which is
 the reason for its shape: fibres, scratches, a film some hundred nanometres
 thick, a clear coat. The dashed lobe is the ball's without its layer.
 
+The lamp is the one light that casts, so the shadows of the balls go to and fro
+on the paper behind them. Soft boxes stand still round the room for the balls to
+mirror. Their edges are hard, so a ball with a narrow lobe shows them sharp and
+one with a wide lobe blurred.
+
 On the page at the right two of the layers are given by drawings, each in one
 half and left out of the other. One row of lamps hangs over it. The polished
 word mirrors the row as the narrow thing it is, and the brushed word draws it
@@ -17,6 +22,7 @@ out across the whole of its width.
 
 EDIT THESE FIRST
   CLOTH and what follows it: each finish, what its material is given, and which one it differs from.
+  PANELS: the soft boxes that the balls mirror. Leave one out, and it is gone from all thirteen.
   LOOP: how many seconds the lamp takes to go to both sides and come back.
   page_maps(): the drawings the page wears.
 """
@@ -28,10 +34,9 @@ import numpy as np
 
 from sigil import Gradient, Graphics, kit, sketch, use_time
 from sigil.elements import box, canvas, row, text
+from sigil.kit import LightPanel
 from sigil.signals import Readable, computed
-from sigil.world import (
-    camera, cuboid, cylinder, directional_light, environment, lumens, material, plane, scene, sphere, spot_light,
-)
+from sigil.world import camera, cuboid, cylinder, directional_light, group, lumens, material, plane, sphere, spot_light
 
 from surface_lobes.dial import EVEN, RINGS, Finish, dial, explained
 from surface_lobes.optics import lobe, shown, width_of
@@ -43,6 +48,19 @@ RADIUS, REACH = 0.6, 77                         # a ball in the scene, and the o
 EYE = (0, 0.8, 17.5)                            # the eye stands a little above the rails and looks at their middle
 FALLS = (0.45, 0.8)                             # how far the lamp's light goes down and back; how far across is its swing
 ROOM = kit.DARK
+BLACKENED = material("#1a1a18", metallic=0.7, roughness=0.4)
+PAPER, BEHIND, FAR_BEHIND = "#c2c1be", 0.8, 2.4    # the paper behind the balls and behind the page, and how far
+
+# What there is to be mirrored. A ball shows the lamp go to and fro before the broad dim fill, between the window and the strip,
+# and the page shows its row of lamps well over the bank, so no bright one stands where a lamp is seen. They are no lamps
+# themselves: the shine of one with a size would be wider than the lobe, and brushing would not draw it out.
+PANELS = {
+    "Window": LightPanel("-98deg", "14deg", 6, 4.4, 7, "#fff3e2", 2300),
+    "Strip": LightPanel("84deg", "10deg", 6, 1.1, 8, "#dfeaff", 900),
+    "Rim": LightPanel("-146deg", "24deg", 6, 0.6, 5, "#ffffff", 400),
+    "Over": LightPanel("180deg", "38deg", 6, 6, 1, "#f4f6ff", 700),
+    "Fill": LightPanel("0deg", "14deg", 6, 14, 7, "#f2f4ff", 420),
+}
 
 
 def finish(name: str, even: bool = False, **given) -> Finish:
@@ -101,13 +119,14 @@ def surface_lobes():
     maps = page_maps()
     placed = [(finish, PITCH * (at + 0.5), down) for shelf, down in zip(SHELVES, ROWS) for at, finish in enumerate(shelf)]
 
-    space = scene(
+    space = kit.studio(
         *(part for finish, across, down in placed for part in mounted(finish, across, down, time)),
-        *(part for shelf, down in zip(SHELVES, ROWS) for part in rail(PITCH * len(shelf), down + 98)),
+        *rail(ROWS[0] + 98, BEHIND), *rail(ROWS[1] + 98, FAR_BEHIND),
+        paper(-60, WIDE + 60, 0, ROWS[0] + 94, BEHIND), paper(-60, PITCH * 5, ROWS[1] - 90, ROWS[1] + 94, BEHIND),
+        paper(PITCH * 4, WIDE + 120, ROWS[1] - 90, ROWS[1] + 94, FAR_BEHIND),
         page(maps, sway),
-        *lights(swing, sway),
         camera(EYE, fov=2 * atan2(HIGH / UNIT / 2, hypot(*EYE))),
-        environment=studio(), exposure=850, tonemap="neutral", position="absolute", inset=0, width=WIDE, height=HIGH,
+        panels=PANELS, lamps=lights(swing, sway), ground="#8a8886", position="absolute", inset=0, width=WIDE, height=HIGH,
     )
     said = [f"    {name}={value!r},".replace("'", '"') for name, value in SHEEN.given.items()]
     return kit.stage(
@@ -144,30 +163,40 @@ def surface_lobes():
 def mounted(finish: Finish, across: float, down: float, time: Readable[float]):
     """A ball on its post. Its poles stand up and down, and it turns about them, its brushing with it."""
     x, y = spot(across, down)
-    black = material("#1a1a18", metallic=0.7, roughness=0.4)
     return (
         sphere(RADIUS, position=(x, y, 0), rotation=(-pi / 2, computed(lambda: tau * time() / LOOP), 0),
                material=replace(finish.made, **grain(finish))),
-        cylinder(0.045, 0.24, position=(x, y - 0.7, 0), material=black),
-        cylinder(0.12, 0.07, position=(x, y - 0.79, 0), material=black),
+        cylinder(0.045, 0.24, position=(x, y - 0.7, 0), material=BLACKENED),
+        cylinder(0.12, 0.07, position=(x, y - 0.79, 0), material=BLACKENED),
     )
 
 
-def rail(long: float, down: float):
-    """A rail that carries the posts, with a scale on its face: a tenth of the scene's unit to a stroke, a longer one at a ball."""
-    marks = Graphics(long, 12)
+def rail(down: float, behind: float):
+    """A rail that carries the posts, as deep as to the paper. Its scale has a stroke to a tenth of a unit, a longer one at a ball."""
+    marks = Graphics(WIDE, 12)
     marks.clear("#8d897f")
     marks.no_stroke()
     marks.fill("#141410")
-    for at in range(round(long / UNIT * 10)):
+    for at in range(round(WIDE / UNIT * 10)):
         marks.rect(at * UNIT / 10, 8, 0.8, 4)
-    for ball in np.arange(PITCH / 2, long, PITCH):
+    for ball in np.arange(PITCH / 2, WIDE, PITCH):
         marks.rect(float(ball) - 0.75, 0, 1.5, 12)
     # The face stands nearer than the posts do. It is cut to where the eye sees it, so a stroke is seen under its post.
-    (left, y), (right, _) = spot(0, down, near=0.15), spot(long, down, near=0.15)
-    middle, wide = (left + right) / 2, right - left
-    return (cuboid(wide, 12 / UNIT, 0.3, position=(middle, y, 0), material=material("#23231f", metallic=0.6, roughness=0.7)),
-            plane(wide, 12 / UNIT, position=(middle, y, 0.151), material=material(color_texture=marks, roughness=0.8)))
+    (left, y), (right, _) = spot(0, down, near=0.15), spot(WIDE, down, near=0.15)
+    wide, deep = right - left, 0.15 + behind
+    return (cuboid(wide + 1, 12 / UNIT, deep, position=(0, y, 0.15 - deep / 2), material=material(PAPER, roughness=0.8)),
+            plane(wide, 12 / UNIT, position=(0, y, 0.151), material=material(color_texture=marks, roughness=0.8)))
+
+
+def paper(left: float, right: float, top: float, foot: float, behind: float):
+    """An upright paper that is seen to fill that part of the picture, so far behind the balls: light at its foot, dark above."""
+    (west, high), (east, low) = spot(left, top, -behind), spot(right, foot, -behind)
+    graded = Graphics(8, 256)
+    graded.no_stroke()
+    graded.fill(Gradient.linear(0, 0, 0, 256, [("#3a3a39", 0), (PAPER, 1)]))
+    graded.rect(0, 0, 8, 256)
+    return plane(east - west, high - low, position=((west + east) / 2, (high + low) / 2, -behind),
+                 material=material(color_texture=graded, roughness=0.9))
 
 
 def grain(finish: Finish) -> dict:
@@ -209,7 +238,7 @@ def ringed(pen: Graphics):
 
 
 def lights(swing: Readable[float], sway: Readable[float]):
-    """The key that goes to and fro, one from behind that a sheen sends on along its edge, and the row over the page."""
+    """The lamp that goes to and fro and casts, one from behind that a sheen sends on along its edge, and the row over the page."""
     x, y = spot(*PAGE_AT)
     # Twelve lamps stand where the page mirrors them to the eye, one behind another from its near edge to past its far one:
     # brushing draws each out along a bow, which meets the ends of the word nearer than its middle.
@@ -217,35 +246,21 @@ def lights(swing: Readable[float], sway: Readable[float]):
 
     def hung(along: float):
         up, back = y + along * cos(lean), -along * sin(lean)
-        return spot_light(computed(lambda: (x + 0.7 * sway(), up + far * sin(2 * lean), back + far * cos(2 * lean))),
-                          computed(lambda: (x + 0.7 * sway(), up, back)), color="#fffbf5", intensity=lumens(0.2, far),
+        return spot_light(computed(lambda: (x + 0.5 * sway(), up + far * sin(2 * lean), back + far * cos(2 * lean))),
+                          computed(lambda: (x + 0.5 * sway(), up, back)), color="#fffbf5", intensity=lumens(170, far),
                           inner_cone_angle="46deg", outer_cone_angle="58deg")
 
     return (
-        directional_light(computed(lambda: (swing(), -FALLS[0], -FALLS[1])), color="#fff8ef", intensity=2.2),
-        directional_light((0.1, -0.55, 0.85), color="#eef3ff", intensity=1.6),
+        directional_light(computed(lambda: (swing(), -FALLS[0], -FALLS[1])), color="#fff8ef", intensity=1900,
+                          angular_size="3deg", shadows=True),
+        directional_light((0.1, -0.55, 0.85), color="#eef3ff", intensity=1350),
         *(hung(along) for along in np.linspace(-1.2, 2, 12).tolist()),
     )
 
 
-def studio():
-    """What is round the room: dark below, less so above, with two soft boxes. White stands for the brightest of them."""
-    pen = Graphics(1024, 512)
-    pen.no_stroke()
-    pen.fill(Gradient.linear(0, 0, 0, 512, [("#5c5e65", 0), ("#26262a", 1)]))
-    pen.rect(0, 0, 1024, 512)
-    for across, down, wide, tall, color in ((0.30, 0.40, 0.08, 0.18, "255 246 231"), (0.72, 0.44, 0.05, 0.24, "142 164 190")):
-        with pen.state():
-            pen.translate(1024 * across, 512 * down)
-            pen.scale(1024 * wide, 512 * tall)
-            pen.fill(Gradient.radial(0, 0, 3, [(f"rgb({color} / {np.exp(-4.5 * at * at):.3f})", at) for at in np.linspace(0, 1, 13)]))
-            pen.circle(0, 0, 3)
-    return environment(pen, intensity=4, diffuse=0.6)
-
-
 # The page: one material, whose layers are drawn.
 
-PAGE, PAGE_AT, PAGE_LEAN = (720, 480), (1086, 476), 58
+PAGE, PAGE_AT, PAGE_LEAN = (720, 480), (1090, 478), 58
 
 
 def page_maps() -> dict:
@@ -275,9 +290,16 @@ def page_maps() -> dict:
 
 
 def page(maps: dict, sway: Readable[float]):
-    return plane(3.96, 2.64, position=(*spot(*PAGE_AT), 0),
-                 rotation=(radians(-PAGE_LEAN), computed(lambda: radians(-8 + 8 * sway())), 0),
-                 material=material(**maps, sheen_roughness=0.4, anisotropy=0.95, double_sided=True))
+    """The page on a plate, which leans back on a post of the lower rail and turns a little to each side."""
+    x, y = spot(*PAGE_AT)
+    _, foot = spot(0, ROWS[1] + 92)
+    return (
+        group(plane(3.6, 2.4, position=(0, 0, 0.001), material=material(**maps, sheen_roughness=0.4, anisotropy=0.95)),
+              cuboid(3.68, 2.48, 0.06, position=(0, 0, -0.031), material=BLACKENED),
+              position=(x, y, 0), rotation=(radians(-PAGE_LEAN), computed(lambda: radians(-8 + 8 * sway())), 0)),
+        cylinder(0.12, y - 0.2 - foot, position=(x, (y - 0.2 + foot) / 2, 0), material=BLACKENED),
+        cylinder(0.3, 0.07, position=(x, foot + 0.035, 0), material=BLACKENED),
+    )
 
 
 def page_notes(maps: dict):
