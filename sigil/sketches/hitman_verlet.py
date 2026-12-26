@@ -16,8 +16,10 @@ pushes when it should pull; the sum that shows it is drawn under that.
 He stands, is shot in the shoulder, falls, is thrown by a bomb over the bump in the floor, comes to lie, and is dragged off by a
 hand. A stick is as green or as red as it is out of length. The pale tubes are the cylinders that the world is told of; the red
 dots between the knees are a stick that holds only when they come too near; a ring with a stroke is something touched, and
-which way is out. The dots behind him are where he was at each step, so that how far apart they lie is all there is to see of
-how fast he went. The plants and the towel are the same method, gone through once a step instead of four times.
+which way is out. What the bomb, the towel and the plants are there to show stands beside them, and where the hand is held in the
+ridge, which no round can put right, that is said too. The dots behind him are where he was at each step, so that how far apart
+they lie is all there is to see of how fast he went. The plants and the towel are the same method, gone through once a step instead
+of four times.
 
 Under that one step is opened: where he was, where he is, where he would go, and what each of four rounds makes of it, with a bar
 for each stick. The line at the foot is every step of the eleven seconds, as high as the worst stick was out in it; what is dim is
@@ -32,7 +34,7 @@ takes over the corrections.
 
 from math import radians
 
-from hitman_verlet import debug, opened, room, sheet
+from hitman_verlet import debug, lettering, opened, room, sheet
 from hitman_verlet.run import STEP, Run
 from sigil import Frame, sketch, use_frame
 from sigil.elements import box, canvas
@@ -41,7 +43,8 @@ from sigil.world import camera, model, scene
 
 WIDTH, HEIGHT = 1920, 1200
 GAME = (1072, 804)                                           # four to three, as a screen was
-EYE, TOWARD, OPENS = (500, 500, 2060), (500, 360, 500), 37   # in units of the room, and how much is seen from top to bottom, in degrees
+EYE, TOWARD = (500, 500, 2060), (500, 360, 500)              # in units of the room
+OPENS = 37                                                   # how much is seen from top to bottom, in degrees
 BEGINS, WRITING = 0.6, 11.0                                  # when the pen is put to the paper, and for how long, in seconds
 DARK = "#0b0c0e"
 
@@ -82,9 +85,10 @@ def hitman_verlet():
         return dict(position="absolute", left=left, top=top, width=size[0], height=size[1])
 
     eye = debug.Eye(EYE, TOWARD, radians(OPENS), GAME)
+    seen = camera(room.metres(EYE), room.metres(TOWARD), fov=eye.height)
     game = box(
-        scene(room.room(), *room.lights(flash), *skins, towel, *plants, camera(room.metres(EYE), room.metres(TOWARD), fov=eye.height),
-              ambient_intensity=300, tonemap="aces", background=DARK, **laid(0, 0, GAME)),
+        scene(room.room(), *room.lights(flash), *skins, towel, *plants, seen, ambient_intensity=300, tonemap="aces", background=DARK,
+              **laid(0, 0, GAME)),
         canvas(live(debug.overlay(run, eye)), **laid(0, 0, GAME)),
         overflow="hidden", **laid(0, 0, GAME))
     strip = (GAME[0], HEIGHT - GAME[1])
@@ -92,9 +96,12 @@ def hitman_verlet():
     page, printed = sheet.printed()
     a4 = (sheet.WIDE, sheet.HIGH)
     left, top = 1090, 27
-    paper = [box(background=tint, border="1px solid #55534e", **laid(left + 3 * under, top + 2 * under, a4)) for under, tint in ((2, "#c9c7c1"), (1, "#d9d7d1"))]
+    paper = [box(background=tint, border="1px solid #55534e", **laid(left + 3 * under, top + 2 * under, a4))
+             for under, tint in ((2, "#c9c7c1"), (1, "#d9d7d1"))]
     paper.append(box(
-        canvas(printed, **laid(0, 0, a4)), canvas(live(sheet.live(run)), **laid(0, 0, a4)), canvas(sheet.corrected(page).drawing(written, sheet.INK), **laid(0, 0, a4)),
+        canvas(printed, **laid(0, 0, a4)), canvas(live(sheet.live(run)), **laid(0, 0, a4)),
+        canvas(sheet.corrected(page).drawing(written, lettering.INK), **laid(0, 0, a4)),
         background=sheet.PAPER, **laid(left, top, a4)))
 
-    return box(game, canvas(live(opened.opened(run, *strip)), **laid(0, GAME[1], strip)), *paper, background=DARK, position="relative")
+    steps_opened = canvas(live(opened.opened(run, *strip)), **laid(0, GAME[1], strip))
+    return box(game, steps_opened, *paper, background=DARK, position="relative")

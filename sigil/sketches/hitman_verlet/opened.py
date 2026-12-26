@@ -7,10 +7,13 @@ from sigil import Path, color
 from . import raster
 from .debug import BLUE, BONE, INK, RAMP, RED, STEEL, tints
 from .run import BOMB, DRAG, HIT, LET_GO, LOOP, STEP, STICKS
+from .solver import DRAG as VERLET_DRAG
 
-SAYS = {"x*": "where he was", "x": "where he is", "x'": "x + 0.99(x-x*) + a", "1": "round 1", "2": "round 2", "3": "round 3", "4": "round 4"}
+#: What the first three stages are. Those after them are the rounds.
+SAYS = {"x*": "where he was", "x": "where he is", "x'": f"x + {VERLET_DRAG}(x-x*) + a"}
 ENDS = np.array(STICKS)
 ASKEW = np.array([(1, 0), (0, 1), (0.42, -0.34)])            # along x, along y and towards the eye, as a carpenter draws a box
+BAR = Path.rect(0, 0, 1, 1)
 MOST = 0.05                                                  # the error that a bar stands for at its full height
 
 
@@ -48,7 +51,10 @@ def opened(run, width, height):
         low, high, scale = frame
         left, top, foot = cell * index, 46, 208
         middle = np.array([left + cell / 2, (top + foot + scale * (high[1] - low[1])) / 2])
-        put = lambda places: middle + (np.array(places) @ ASKEW - ((low[0] + high[0]) / 2, low[1])) * (scale, -scale)
+
+        def put(places):
+            return middle + (np.array(places) @ ASKEW - ((low[0] + high[0]) / 2, low[1])) * (scale, -scale)
+
         places = put(stage.places)
         pen.stroke(color.with_alpha(BLUE, 0.16))
         pen.stroke_width(1)
@@ -60,34 +66,41 @@ def opened(run, width, height):
             pen.stroke_width(1)
             pen.lines(put(run.opened[index - 1].places)[ENDS].reshape(-1, 4))
         errors = stage.errors
-        paint = np.column_stack([tints(errors) if errors else np.tile((0.54, 0.56, 0.61), (len(ENDS), 1)), np.full(len(ENDS), shown)])
+        tint = tints(errors) if errors else np.tile(color.rgba(STEEL)[:3], (len(ENDS), 1))
+        paint = np.column_stack([tint, np.full(len(ENDS), shown)])
         pen.stroke_width(2.4)
         pen.lines(places[ENDS].reshape(-1, 4), stroke=paint)
         pen.no_stroke()
         pen.fill(color.with_alpha(BONE, shown))
         pen.instances(Path.circle(0, 0, 2.1), places)
 
-        raster.write(pen, stage.name if index < 3 else SAYS[stage.name], left + 12, foot + 10, BONE)
-        raster.write(pen, SAYS[stage.name] if index < 3 else "world, sticks, knees", left + 12, foot + 30, STEEL, 1)
+        named, does = (stage.name, SAYS[stage.name]) if stage.name in SAYS else (f"round {stage.name}", "world, sticks, knees")
+        raster.write(pen, named, left + 12, foot + 10, BONE)
+        raster.write(pen, does, left + 12, foot + 30, STEEL, 1)
         if errors:                                           # a bar for each of the 24
             pen.no_stroke()
             step = (cell - 26) / len(errors)
             tall = np.maximum(np.minimum(errors, MOST) / MOST * 34, 1)
-            bars = Path.rect(0, 0, 1, 1)
-            pen.instances(bars, np.column_stack([left + 12 + step * np.arange(len(errors)), 292 - tall]), scale=np.column_stack([np.full(len(errors), step - 1.2), tall]), fill=paint)
+            corners = np.column_stack([left + 12 + step * np.arange(len(errors)), 292 - tall])
+            pen.instances(BAR, corners, scale=np.column_stack([np.full(len(errors), step - 1.2), tall]), fill=paint)
             raster.write(pen, f"max e {100 * max(errors):.2f}%", left + 12, 298, tuple(tints([max(errors)])[0]), 1)
 
     def chart(pen):
         """Every step of the eleven seconds, as high as the worst of its sticks is out. What was said of the last time round stays, dim."""
         left, right, foot, tall = 18, width - 18, height - 16, 44
-        at = lambda time: left + (right - left) * time / LOOP
+
+        def at(time):
+            return left + (right - left) * time / LOOP
+
         steps = np.array(run.history)
         known = np.flatnonzero(steps[:, 0] >= 0)
         pen.no_stroke()
         if len(known):
             high = np.maximum(np.minimum(steps[known, 0], MOST) / MOST * tall, 0.8)
             fresh = np.where(steps[known, 1] == steps[:, 1].max(), 1.0, 0.35)
-            pen.instances(Path.rect(0, 0, 1, 1), np.column_stack([at(known * STEP), foot - high]), scale=np.column_stack([np.full(len(known), 1.3), high]), fill=np.column_stack([tints(steps[known, 0]), fresh]))
+            size = np.column_stack([np.full(len(known), 1.3), high])
+            paint = np.column_stack([tints(steps[known, 0]), fresh])
+            pen.instances(BAR, np.column_stack([at(known * STEP), foot - high]), scale=size, fill=paint)
         pen.fill(color.with_alpha(STEEL, 0.5))
         pen.rect(left, foot, right - left, 1)
         for time, name in ((HIT, "hit"), (BOMB, "bomb"), (DRAG, "drag"), (LET_GO, "drop")):

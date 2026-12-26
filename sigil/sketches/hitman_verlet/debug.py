@@ -16,6 +16,7 @@ from .solver import HEAD, RIGHT_KNEE, LEFT_KNEE, LEFT_SHOULDER, SIDE
 BONE, STEEL, BLUE, RED, INK = "#e8e6e1", "#8a8f9c", "#6fa8dc", "#e2523c", "#0b0c0e"
 #: How far a stick is out, as a share of its length, and the colour it is drawn in.
 RAMP = [(0.000, "#4fc79e"), (0.004, "#93c866"), (0.010, "#f2a73b"), (0.020, "#e2673a"), (0.035, "#c8402f")]
+SMALL, LINE = 1.5, 15                                        # the dot of a note, and from one of its lines to the next
 AT, TINTS = np.array([error for error, _ in RAMP]), np.array([color.rgba(tint)[:3] for _, tint in RAMP])
 
 
@@ -26,7 +27,8 @@ def tints(errors, darker=1.0):
 
 @dataclass
 class Eye:
-    """The scene's camera once more, for whole arrays of places."""
+    """The scene's camera once more, for whole arrays of places: ``scene.project`` says where one point is seen, and some hundreds are
+    drawn over the scene in every frame."""
 
     place: tuple
     target: tuple
@@ -53,14 +55,32 @@ def capsules(ends, radii):
     turn = np.linspace(-np.pi / 2, np.pi / 2, 9)
     a, b = ends[:, 0], ends[:, 1]
     along = np.arctan2(*(b - a).T[::-1])
-    half = lambda middle, radius, start: middle[:, None] + radius[:, None, None] * np.stack([np.cos(start[:, None] + turn), np.sin(start[:, None] + turn)], -1)
+
+    def half(middle, radius, start):
+        """The half circle of each, from ``start`` on."""
+        round_ = start[:, None] + turn
+        return middle[:, None] + radius[:, None, None] * np.stack([np.cos(round_), np.sin(round_)], -1)
+
     return Path.polygons(np.concatenate([half(b, radii[:, 1], along), half(a, radii[:, 0], along + np.pi)], 1))
+
+
+def counted(name, body):
+    """What a body is made of, in a line of the console."""
+    rounds = f"{body.iterations} round{'' if body.iterations == 1 else 's'}"
+    return f"{name}{len(body.now)} particles, {len(body.sticks)} sticks, {len(body.pinned)} pinned, {rounds}"
+
+
+def note(pen, x, y, lines, tint):
+    """Some lines in the small letters of the console."""
+    for index, line in enumerate(lines):
+        raster.write(pen, line, x, y + LINE * index, tint, SMALL)
 
 
 def corner_lines():
     """The edges of the cube that are seen: those round its far side, and those that come from it."""
     far = [(0, 0, 0), (SIDE, 0, 0), (SIDE, SIDE, 0), (0, SIDE, 0)]
-    return np.array([pair for pair in zip(far, far[1:] + far[:1])] + [((x, y, 0), (x, y, SIDE + 200)) for x, y, _ in far], float)
+    coming = [((x, y, 0), (x, y, SIDE + 200)) for x, y, _ in far]
+    return np.array([*zip(far, far[1:] + far[:1]), *coming], float)
 
 
 def overlay(run, eye):
@@ -68,6 +88,13 @@ def overlay(run, eye):
     lines, large = eye.seen(corner_lines().reshape(-1, 3))
     lines = lines.reshape(-1, 4)
     ticks = eye.seen([(at, 0, 0) for at in range(0, 1001, 100)])[0]
+    held, bedded = eye.seen([run.cloth.now[0], (660, 0, 480)])[0]
+    # What the bomb, the cloth and the plants are there to show.
+    bomb = ["|dx| = k / |x-c|^2, every particle, once:", "the next step makes it a velocity"]
+    net = [counted("cloth: ", run.cloth), "a net of triangles held by one particle:",
+           "how far it sags is how few rounds it has"]
+    grown = [f"{len(run.plants)} plants, each of", counted("", run.plants[0]), "a cloth, and a stick from each particle to",
+             "the next but one above it, or it lies down"]
 
     def body(pen, body, tint, width):
         places, _ = eye.seen(body.now)
@@ -106,7 +133,8 @@ def overlay(run, eye):
             places, _ = eye.seen(past.reshape(-1, 3))
             age = np.repeat(np.linspace(0.05, 0.9, len(past)), past.shape[1])
             pen.no_stroke()
-            pen.instances(Path.circle(0, 0, 1.7), places, fill=np.column_stack([np.ones((len(age), 3)) * (0.98, 0.93, 0.74), age * run.shown]))
+            paint = np.column_stack([np.tile((0.98, 0.93, 0.74), (len(age), 1)), age * run.shown])
+            pen.instances(Path.circle(0, 0, 1.7), places, fill=paint)
 
         corpse(pen)
         marks(pen)
@@ -161,7 +189,8 @@ def overlay(run, eye):
             x, y = eye.seen(run.corpse.now)[0][LEFT_SHOULDER]
             pen.stroke_width(2.4)
             pen.lines([(x + 12, y, x + 26, y - 11), (x + 12, y, x + 26, y + 11), (x + 12, y, x + 54, y)])
-        if run.held and run.taken:                           # the hand is where it is told to be, so the pull is shown from where it was taken
+        if run.held and run.taken:
+            # The hand is where it is told to be, so the pull is shown from where it was taken.
             (x0, y0), (x1, y1), (x2, y2) = eye.seen([run.taken, run.held, TARGET])[0]
             pen.stroke([(BLUE, 1.8), (INK, 3.6)])
             pen.stroke_dasharray([5, 6], -run.steps)
@@ -173,6 +202,12 @@ def overlay(run, eye):
             pen.stroke(RED)
             pen.stroke_width(1.8)
             pen.circle(x1, y1, 11)
+            if run.forced:
+                note(pen, x1 + 20, y1 + 18, [
+                    "the hand is held inside the ridge:",
+                    "that puts it out, this puts it back,",
+                    f"and a stick stays {100 * max(run.corpse.errors()):.0f}% wrong",
+                ], RED)
 
     def burst(pen):
         lit = ease("quad-out")(run.flash)
@@ -180,7 +215,11 @@ def overlay(run, eye):
             (x, y), = eye.seen([(SITE[0] + 40, 10, SITE[2] + 40)])[0]
             pen.no_stroke()
             with pen.layer(blend_mode="plus-lighter"):
-                pen.fill(Gradient.radial(x, y, 230, [(color.with_alpha("#fff3e2", lit), 0), (color.with_alpha("#ffc98a", 0.55 * lit), 0.3), (color.with_alpha("#c8402f", 0), 1)]))
+                pen.fill(Gradient.radial(x, y, 230, [
+                    (color.with_alpha("#fff3e2", lit), 0),
+                    (color.with_alpha("#ffc98a", 0.55 * lit), 0.3),
+                    (color.with_alpha("#c8402f", 0), 1),
+                ]))
                 pen.circle(x, y, 230)
 
     def words(pen):
@@ -188,17 +227,23 @@ def overlay(run, eye):
             raster.write(pen, f"{step:5} {line}", 18, 16 + 18 * index, BONE)
         errors = run.corpse.errors()
         worst = max(errors)
-        right = eye.size[0] - 18
+        wide, high = eye.size
+        right = wide - 18
         raster.write(pen, f"step {run.steps}", right, 16, BONE, align=1)
         raster.write(pen, f"max e {100 * worst:5.2f}%", right, 34, tuple(tints([worst])[0]), align=1)
         raster.write(pen, f"contacts {len(run.corpse.contacts) if run.time >= HIT else 0}", right, 52, BONE, align=1)
         near, _ = eye.seen([(0, 0, 0), (SIDE, SIDE, 0), (*SITE[:1], 0, SITE[2]), run.corpse.now[HEAD]])
         raster.write(pen, "0 0 0", near[0][0] + 4, near[0][1] + 12, BLUE, 1)
         raster.write(pen, "1000 1000 1000", near[1][0] - 6, max(near[1][1], 6), BLUE, 1, align=1)
+        note(pen, 18, high - 74, bomb, BONE if run.flash else RED)
         raster.write(pen, "bomb", near[2][0] + 14, near[2][1] + 8, RED, 1)
+        for index, line in enumerate(net):
+            raster.write(pen, line, held[0] - 42, held[1] + 14 + LINE * index, BONE, SMALL, align=1)
+        if not run.forced:                                   # that note stands where this one does
+            note(pen, bedded[0], bedded[1] + 26, grown, BONE)
         x, now = 18, phase(run.time)
         for name in PHASES:
-            raster.write(pen, name, x, eye.size[1] - 26, RED if name == now else color.with_alpha(BONE, 0.4))
+            raster.write(pen, name, x, high - 26, RED if name == now else color.with_alpha(BONE, 0.4))
             x += 12 * (len(name) + 1)
     return draw
 
@@ -208,4 +253,10 @@ PHASES = ("spawn", "hit", "bomb", "settle", "drag")
 
 def phase(time):
     """What is being done to him."""
-    return "spawn" if time < HIT else "hit" if time < BOMB else "bomb" if time < BOMB + 0.5 else "drag" if DRAG <= time < LET_GO else "settle"
+    if time < HIT:
+        return "spawn"
+    if time < BOMB:
+        return "hit"
+    if time < BOMB + 0.5:
+        return "bomb"
+    return "drag" if DRAG <= time < LET_GO else "settle"
