@@ -44,6 +44,7 @@ How to read it:
 | [Colour circle in aquatint](#colour-circle-in-aquatint) | Paris, 1864 | Seventy-two hues round a circle, each bitten so deep on a yellow, a red and a blue plate that the three together leave its light of the paper | `chevreul_circle.py` |
 | [English astrolabe and its treatise](#english-astrolabe) | England; a dated astrolabe of 1326, Chaucer's *Treatise* of 1391 | The sky projected from the south pole on the plane of the equator, so that every circle stays a circle | `chaucer_astrolabe.py` |
 | [Armillary sphere](#armillary-sphere) | Florence, 1564, and a sphere of 1602 at Greenwich | Raise the polar axis by the latitude and turn the circles of the sky about it inside a fixed horizon | `armillary.py` |
+| [Planetary week](#planetary-week) | Roman antiquity | Put seven planets in order round a circle. Mark the first hour of each day and join those marks to make a seven-pointed star | `spell_sphere.py` |
 | [Engraved cosmological diagram](#the-divine-monochord) | Oppenheim, from 1617 | One string stopped at 8/9 for a tone and 243/256 for a semitone, and the world hung on its notes | `fludd_monochord.py` |
 | [Polar area diagram](#polar-area-diagram) | London, 1858 | Twelve sectors of 30 degrees whose radius is the square root of a rate, so that area is the rate | `nightingale_coxcomb.py` |
 | [Flow map](#flow-map) | Chiefly France, middle of the 19th century; Minard's Russian campaign, 1869 | A band along the way that was gone, one millimetre wide to ten thousand men, stepped at every loss and cut on the halved angle at every turn | `minard_1869.py` |
@@ -1379,6 +1380,41 @@ The model holds the nodes fixed in the zodiac and advances the two beads
 uniformly, one turn in 365.25 and 27.32 days respectively. The opening
 positions are chosen for the view. The model shows how to find a node
 and leaves the prediction of eclipse dates to other instruments.
+
+## Planetary week
+
+`sketches/spell_sphere.py` sets the week out twice, once as a plate laid
+on a stone table and once as a spell suspended above it. The reckoning
+of the days is historical. The floating instrument is an invention.
+
+### Its rule
+
+In one ancient account of the planetary week the seven bodies take the
+hours in turn. Write Saturn, Jupiter, Mars, Sun, Venus, Mercury and Moon
+clockwise at equal intervals round a circle. Beginning with Saturn,
+advance one place an hour. In 24 hours go round three times and three
+places further. The first hour of the next day belongs to the Sun.
+
+Join the rulers of the first hours in turn. From Saturn go to the Sun,
+the Moon, Mars, Mercury, Jupiter, Venus and back to Saturn. The seven
+lines make a star. There are 168 hours round the whole plate. The outer
+ring of the sphere divides each of them in two.
+
+### The sketch
+
+`engraving` draws the seven characters and their chords on the plate.
+`star` lifts the first chord out of the plane by one sine wave along its
+length. It turns the same wire six more times about the centre. The
+ends stop at the rims of the medallions. `trace` follows the wire by
+distance along the curve while `echoes` lights the corresponding chord
+on the table.
+
+`vault` puts seven pointed arches on the far hemisphere. The ring of
+names, the hour scale and the medallions turn on separate axes. Once
+each week they stand in one plane. Looking squarely at that plane, the
+eye sees each arch between two points of the star and the whole depth
+of each wire as a straight line. Press S to hold this view and drag
+sideways to see where the curves go.
 
 ## The divine monochord
 
