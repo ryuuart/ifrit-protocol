@@ -5925,7 +5925,10 @@ world.render(scene(star, vase, directional_light(), fit_camera(3)))
   of the depth, round in `bevel_segments` steps or with one a chamfer.
   One too wide for the narrowest part of the outline is made as large as
   fits there, the same all over, so a letter with hairlines has a thin
-  bevel. On an outline as rough as torn paper a bevel can fold over
+  bevel, and one long hair of an outline holds the bevel of all of it to
+  its own width. Two parts that only touch, as the petals of a rose do in
+  the middle, or that are joined by a neck too narrow and too short to
+  see, each keep their own. On an outline as rough as torn paper a bevel can fold over
   itself in a sliver where a short side closes up; the solid is still
   closed
 - `sigil.solids.lathe(profile)` turns a path drawn to the right of the

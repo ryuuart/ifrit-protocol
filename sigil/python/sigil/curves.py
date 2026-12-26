@@ -574,7 +574,7 @@ class _Section(NamedTuple):
 
 @lru_cache(maxsize=32)
 def _section(written: str) -> _Section:
-    bodies = _bodies([contour for contour, _ in _contours(written, None)], "nonzero", None)
+    bodies = _bodies(_contours(written, None), "nonzero")
     if not bodies:
         raise ValueError("a path that is swept along a curve encloses something, and this one encloses nothing")
     walls, triangles, passed = [], [], 0

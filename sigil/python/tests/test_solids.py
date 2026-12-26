@@ -50,6 +50,13 @@ def lit_from_outside(mesh: Mesh) -> bool:
     return bool(((normals * face[:, None]).sum(axis=2) > 0).all())
 
 
+def face(mesh: Mesh) -> float:
+    """How large the flat face at the front is."""
+    corners, normals, _ = triangles(mesh)
+    flat = corners[(normals[..., 2] > 0.999).all(axis=1)]
+    return float(numpy.cross(flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0])[:, 2].sum()) / 2
+
+
 def bounds(mesh: Mesh):
     points = numpy.array(mesh.measures[0])
     return [*points.min(axis=0), *points.max(axis=0)]
@@ -181,6 +188,53 @@ def test_petals_and_letters_stand_bevelled_and_keep_their_holes():
     for mesh in (solids.extrude(letter, 26), solids.extrude(letter, 26, bevel_size=60)):
         assert [solid_at(mesh, *middle) for middle in middles] == [False, False]
         assert solid_at(mesh, letter.bounds()[0] + letter.bounds()[2] / 2, bounds(mesh)[4] - 1)
+
+
+def test_petals_that_meet_at_a_point_are_bevelled_however_many_and_however_worked():
+    """What lines stray from curves, and curves worked by an operator from each other, takes no room from a bevel."""
+    worked = {f"{petals} petals": shapes.rose(petals, radius=100) for petals in (5, 6, 12, 20, 5 / 2, 7 / 3)}
+    # Uniting the one of 12 petals is a fault of the operator's own.
+    worked |= {f"{name}, united": paths.union(path) for name, path in worked.items() if name != "12 petals"}
+    worked["bitten"] = paths.subtract(shapes.rose(5, radius=100), shapes.circle(radius=22, x=30, y=9))
+    worked["a figure, united"] = paths.union(shapes.lissajous(5, 4, radius=100))
+    for name, path in worked.items():
+        plain, bevelled = solids.extrude(path, 20), solids.extrude(path, 20, bevel_size=1)
+        assert gaps(bevelled) == 0, name
+        assert bounds(bevelled) == pytest.approx(bounds(plain), abs=0.02), name
+        # The face stands in by the whole size along every wall, where the size of what strays would leave it be.
+        corners, _, _ = triangles(solids.extrude(path, 20, parts="sides"))
+        across = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        walls = numpy.linalg.norm(across, axis=1).sum() / 2 / 20
+        assert face(plain) - face(bevelled) > 0.8 * walls, name
+
+
+def test_a_neck_too_narrow_to_see_leaves_the_parts_beside_it_their_bevel():
+    square = shapes.xywh(0, 0, 100, 100)
+    for name, path in (("corners that overlap", together(square, shapes.xywh(99.95, 99.95, 100, 100))),
+                       ("a strand", together(square, shapes.xywh(99, 50, 2, 0.1), shapes.xywh(100.3, 0, 100, 100)))):
+        plain, bevelled = solids.extrude(path, 20), solids.extrude(path, 20, bevel_size=20)
+        assert gaps(bevelled) == 0 and bounds(bevelled) == pytest.approx(bounds(plain)), name
+        assert face(bevelled) == pytest.approx(2 * 60 ** 2, rel=1e-3), name
+    # One that can be seen holds the size down, however large the size asked for is.
+    path = together(square, shapes.xywh(98, 98, 100, 100))
+    assert face(solids.extrude(path, 20, bevel_size=20)) > 2 * 95 ** 2
+    assert face(solids.extrude(square, 20, bevel_size=1e7)) < 1
+
+
+def test_what_was_drawn_stays_whatever_the_tolerance():
+    """Only what the lines that stand for curves enclose between them is left out."""
+    speck = shapes.xywh(40, 40, 1.9, 1.9).reversed()
+    three = together(*(Path.polygon([(-50, -9), (50, -9), (50, 0), (-50, 0)]).transformed(
+        (math.cos(turn), math.sin(turn), -math.sin(turn), math.cos(turn), 0.5 * math.sin(turn), -0.5 * math.cos(turn)))
+        for turn in (0, math.tau / 3, 2 * math.tau / 3)))
+    for name, path in (("a hole", together(shapes.xywh(0, 0, 100, 100), speck)),
+                       ("a round hole", together(shapes.circle(radius=50, x=40, y=40), shapes.circle(radius=0.9, x=40, y=40).reversed())),
+                       ("between straight lines", three)):
+        assert face(solids.extrude(path, 5, tolerance=1)) == pytest.approx(
+            face(solids.extrude(path, 5, tolerance=0.01)), rel=1e-4 if "round" not in name else 0.02), name
+        assert len(triangles(solids.extrude(path, 5, tolerance=1))[0]) > 0
+    mesh = solids.extrude(together(shapes.circle(radius=50), shapes.circle(radius=0.9).reversed()), 5, tolerance=1)
+    assert not solid_at(mesh, 0.1, 0.05)
 
 
 def test_a_finely_worked_outline_is_extruded():
