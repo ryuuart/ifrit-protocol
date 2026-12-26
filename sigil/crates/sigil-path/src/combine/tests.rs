@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use super::*;
-use crate::testing::{Scatter, ellipse, near, square, svg};
+use crate::testing::{Scatter, ellipse, lissajous, near, square, svg};
 
 const EVERY: [Operation; 4] = [Operation::Unite, Operation::Intersect, Operation::Subtract, Operation::Exclude];
 
@@ -200,4 +200,30 @@ fn a_ring_cut_across_and_put_together_has_its_hole() {
     let areas: Vec<f64> = sigil_picture::subpaths(&whole).iter().map(Shape::area).collect();
     assert_eq!(areas.len(), 2, "{areas:?}");
     near(whole.area(), ring.area(), 0.05);
+}
+
+#[test]
+fn a_curve_parted_where_it_crosses_itself_leaves_no_edge_too_short_to_head_anywhere() {
+    let mut scatter = Scatter(5);
+    let tangled = (0..40).map(|_| {
+        let mut path = BezPath::new();
+        let mut point = || Point::new(scatter.next(), scatter.next());
+        path.move_to(point());
+        (0..4).for_each(|_| path.curve_to(point(), point(), point()));
+        path
+    });
+    for path in [lissajous(5.0, 4.0), lissajous(7.0, 4.0)].into_iter().chain(tangled) {
+        let united = filled(Operation::Unite, &[&path]);
+        let bounds = united.bounding_box();
+        for edge in united.segments() {
+            let cubic = edge.to_cubic();
+            let reach = [cubic.p1, cubic.p2, cubic.p3].iter().map(|point| (*point - cubic.p0).hypot()).fold(0.0, f64::max);
+            assert!(reach > 1e-9 * bounds.width().max(bounds.height()), "{edge:?} of {}", path.to_svg());
+        }
+        for outline in sigil_picture::subpaths(&united) {
+            let edges: Vec<_> = outline.segments().collect();
+            assert!(edges.windows(2).all(|pair| pair[0].end() == pair[1].start()));
+            assert_eq!(edges[0].start(), edges[edges.len() - 1].end());
+        }
+    }
 }

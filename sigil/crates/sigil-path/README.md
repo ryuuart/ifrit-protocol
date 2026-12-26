@@ -14,7 +14,8 @@ It also keeps to itself the library that finds where outlines meet,
   it fills the same by either rule. Curves stay curves, and lines that go
   on in one direction become one. A subpath that surrounds next to nothing
   for the size of the paths is left out, and two that share a whole edge
-  become one.
+  become one. An edge shorter than about a hundred millionth of the farthest
+  coordinate, which heads nowhere in particular, is left out too.
 - **`offset`** moves the edge of a filled path outward, or inward by a
   distance less than nought, with a stroke's words for the corners it
   opens. The area is united with the band a stroke of twice the distance

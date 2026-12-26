@@ -14,6 +14,25 @@ pub(crate) fn ellipse(x: f64, y: f64, radius: f64) -> BezPath {
     kurbo::Affine::translate((x, y)) * kurbo::Affine::scale(radius / 100.0) * unit
 }
 
+/// The figure a point draws that swings `across` times one way while it
+/// swings `down` times the other, a hundred to each side.
+pub(crate) fn lissajous(across: f64, down: f64) -> BezPath {
+    let step = 2.0 * std::f64::consts::PI / 60.0;
+    let swing = |times: f64, turn: f64| (100.0 * (times * turn).sin(), 100.0 * times * (times * turn).cos() * step / 3.0);
+    let at = |place: i32| {
+        let [(x, ahead), (y, on)] = [across, down].map(|times| swing(times, f64::from(place) * step));
+        (Point::new(x, y), Vec2::new(ahead, on))
+    };
+    let mut path = BezPath::new();
+    path.move_to(at(0).0);
+    for place in 0..60 {
+        let ((from, leaves), (to, comes)) = (at(place), at(place + 1));
+        path.curve_to(from + leaves, to - comes, to);
+    }
+    path.close_path();
+    path
+}
+
 #[track_caller]
 pub(crate) fn near(found: f64, expected: f64, within: f64) {
     assert!((found - expected).abs() <= within, "{found} is not within {within} of {expected}");

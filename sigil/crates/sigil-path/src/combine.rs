@@ -281,9 +281,13 @@ impl Places {
 }
 
 /// One closed contour with no more in it than its shape needs: lines that
-/// go on in one direction made one, lines too short to tell from a point
-/// left out, and no line drawn back to the start that closing draws. Empty
-/// for a contour that has closed up to a line.
+/// go on in one direction made one, lines and curves too short to tell from
+/// a point left out, and no line drawn back to the start that closing draws.
+/// Empty for a contour that has closed up to a line.
+///
+/// workaround: linesweeper parts a curve at each place it crosses another,
+/// and where rounding finds that place twice it leaves a curve between the two
+/// that heads any way at all.
 fn tidied(contour: &BezPath) -> Vec<PathEl> {
     // The area is taken from beside the contour. From far off it is the
     // difference of large numbers, and a contour of none has some.
@@ -313,6 +317,7 @@ fn tidied(contour: &BezPath) -> Vec<PathEl> {
                 }
                 elements.push(*element);
             }
+            (PathEl::QuadTo(..) | PathEl::CurveTo(..), Some(here)) if reaches(element, here) <= POINT => {}
             _ => elements.push(*element),
         }
     }
@@ -323,6 +328,12 @@ fn tidied(contour: &BezPath) -> Vec<PathEl> {
         && (*last - start).hypot() <= POINT
     {
         elements.pop();
+    }
+    // What was left out at the end came back to the start.
+    if let Some(PathEl::QuadTo(_, last) | PathEl::CurveTo(_, _, last)) = elements.last_mut()
+        && (*last - start).hypot() <= POINT
+    {
+        *last = start;
     }
     // The start may itself stand part of the way along a line.
     if let (Some(last), Some(PathEl::LineTo(next))) = (end(&elements, 0), elements.get(1))
@@ -335,6 +346,18 @@ fn tidied(contour: &BezPath) -> Vec<PathEl> {
     }
     elements.push(PathEl::ClosePath);
     elements
+}
+
+/// How far from `here` the farthest of the points is that `element` is
+/// written with.
+fn reaches(element: &PathEl, here: Point) -> f64 {
+    let points: &[Point] = match element {
+        PathEl::MoveTo(end) | PathEl::LineTo(end) => &[*end],
+        PathEl::QuadTo(control, end) => &[*control, *end],
+        PathEl::CurveTo(first, second, end) => &[*first, *second, *end],
+        PathEl::ClosePath => &[],
+    };
+    points.iter().map(|point| (*point - here).hypot()).fold(0.0, f64::max)
 }
 
 #[cfg(test)]
