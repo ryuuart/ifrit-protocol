@@ -13,7 +13,7 @@ use kurbo::{Affine, Rect};
 use peniko::BlendMode;
 use sigil_core::Color;
 
-use super::rasteriser::{Rasteriser, Undrawn, beside_parts, seen};
+use super::rasteriser::{Rasteriser, Undrawn, beside_pieces, seen};
 use super::textures::Handed;
 use crate::clip_mark::Confines;
 use crate::recording::Item;
@@ -66,7 +66,7 @@ impl Rasteriser {
             if width.max(height) > self.largest() {
                 return Err(Undrawn::TooLarge);
             }
-            let view = self.textures.part(width, height, texture.format());
+            let view = self.textures.apart(width, height, texture.format());
             let shown = |name: &str| textures.get(name).map(|(view, all)| (view, *all)).or_else(|| surfaces(name));
             let from = (corner.0 + pixels.x0, corner.1 + pixels.y0);
             self.draw_once(&picture, &view, scale, from, None, &shown, encoder)?;
@@ -88,7 +88,7 @@ impl Rasteriser {
             true => picture.read_within(seen(scale, corner, size)),
             false => picture.read(),
         };
-        let mut surround = beside_parts(self.largest());
+        let mut surround = beside_pieces(self.largest());
         let mut confines = Confines::new(target);
         let (mut ops, mut open, mut held): (Vec<Op>, Vec<Open>, Vec<Held>) = Default::default();
         loop {

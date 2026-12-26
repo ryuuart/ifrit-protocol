@@ -12,7 +12,7 @@
 mod glyph_images;
 mod headless;
 mod layers;
-mod parts;
+mod pieces;
 mod rasteriser;
 mod textures;
 mod uploads;

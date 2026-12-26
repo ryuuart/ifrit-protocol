@@ -374,7 +374,7 @@ mod tests {
         let mut picture = Picture::new();
         picture.record(crossing(100, "#102030", peniko::Mix::Screen.into()));
         let alone = headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap();
-        let texture = headless.rasteriser.textures.part(200, 120, FORMAT);
+        let texture = headless.rasteriser.textures.apart(200, 120, FORMAT);
         let mut encoder = headless.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let mut plain = Picture::new();
         plain.fill(&Rect::new(0.0, 0.0, 9.0, 9.0), Color::WHITE, Affine::IDENTITY);
@@ -417,13 +417,13 @@ mod tests {
                 assert_drawn_within(&mut headless, name, &picture, (200.0, 120.0), scale, 8);
             }
         }
-        // In a target drawn in parts, since the blur does not fit beside it.
+        // In a target drawn in pieces, since the blur does not fit beside it.
         let mut picture = Picture::new();
         picture.push(layers[3].1.clone());
         picture.record(crossing(900, "#0a060c", plus));
         picture.pop();
         let largest = f64::from(headless.device.limits().max_texture_dimension_2d.min(16_384));
-        assert_drawn_within(&mut headless, "in parts", &picture, (largest, 120.0), 1.0, 8);
+        assert_drawn_within(&mut headless, "in pieces", &picture, (largest, 120.0), 1.0, 8);
     }
 
     /// A wide blur takes many more passes than a narrow one.

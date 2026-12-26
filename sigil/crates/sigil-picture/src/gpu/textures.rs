@@ -208,12 +208,12 @@ impl Textures {
         }
     }
 
-    /// A texture of the rasteriser's own, for a part of a picture or all of it
-    /// to be drawn into and then sampled.
-    pub(super) fn part(&self, width: u32, height: u32, format: wgpu::TextureFormat) -> wgpu::TextureView {
+    /// A texture of the rasteriser's own, for what is drawn apart from the
+    /// target and then sampled.
+    pub(super) fn apart(&self, width: u32, height: u32, format: wgpu::TextureFormat) -> wgpu::TextureView {
         self.device
             .create_texture(&wgpu::TextureDescriptor {
-                label: Some("sigil part of a picture"),
+                label: Some("sigil drawn apart"),
                 size: wgpu::Extent3d {
                     width,
                     height,

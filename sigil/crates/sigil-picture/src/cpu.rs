@@ -15,10 +15,10 @@ use crate::{Image, Picture};
 /// bits hold.
 pub(crate) const LARGEST_SIDE: u16 = 65_408;
 
-/// A drawing cut into parts is cut at whole numbers of these many pixels. A
-/// filter works on tiles of four pixels and halves of them, which fall on
-/// the same pixels in every part that begins there as they do in the whole.
-pub(crate) const PART_STEP: u32 = 128;
+/// Where less than the whole of a drawing is drawn at once, it begins a whole
+/// number of these many pixels in. A filter works on tiles of four pixels and
+/// halves of them, which fall on the same pixels there as they do in the whole.
+pub(crate) const CUT_STEP: u32 = 128;
 
 /// What is drawn for `part` to be cut out of, where a side can have `most`
 /// pixels.
@@ -32,7 +32,7 @@ pub(crate) fn drawn_for(picture: &Picture, part: Part, most: u32) -> Part {
         return Part::all(across, down);
     }
     let along = |from: u32, length: u32| {
-        let before = from % PART_STEP;
+        let before = from % CUT_STEP;
         if before + length <= most { (from - before, before + length) } else { (from, length) }
     };
     let ((left, width), (top, height)) = (along(part.left, part.width), along(part.top, part.height));

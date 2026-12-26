@@ -92,8 +92,8 @@ held to.
 
 A filtered layer is drawn on a texture larger than its target by as far
 as its filter reaches. Where that is larger than the device's largest
-texture, the target is drawn in parts, each on a texture of its own, and
-the parts laid beside one another.
+texture, the target is drawn in pieces, each on a texture of its own, and
+the pieces laid beside one another.
 
 Either executor draws a **part** of what a picture is drawn on, a
 `sigil_core::Part` (`Options::part`, and an argument of `Rasteriser::draw`),

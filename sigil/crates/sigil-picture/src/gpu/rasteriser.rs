@@ -12,7 +12,7 @@ use vello_gpu::{
     RenderTargetConfig, Renderer, ResetOptions, Resources, Scene,
 };
 
-use super::parts::SMALLEST_PART;
+use super::pieces::SMALLEST_PIECE;
 use super::textures::{Handed, Textures};
 use super::uploads;
 use crate::Picture;
@@ -75,10 +75,10 @@ pub(super) fn seen(scale: f64, corner: (f64, f64), size: (u32, u32)) -> Rect {
 
 /// How far the filters of a picture may reach past its target, on a device
 /// whose textures are at most `largest` a side. A target whose filtered layers
-/// do not fit beside it is drawn in parts, so it is held to the smallest part.
-pub(super) fn beside_parts(largest: u32) -> Surround {
-    let part = SMALLEST_PART as u16;
-    Surround::new(part, part, f64::from(largest - FILTER_EDGE))
+/// do not fit beside it is drawn in pieces, so it is held to the smallest piece.
+pub(super) fn beside_pieces(largest: u32) -> Surround {
+    let piece = SMALLEST_PIECE as u16;
+    Surround::new(piece, piece, f64::from(largest - FILTER_EDGE))
 }
 
 /// A renderer with what it keeps between draws.
@@ -294,7 +294,7 @@ impl Rasteriser {
         if drawn == part {
             return self.draw_whole(picture, target, scale, corner, background, surfaces, encoder);
         }
-        let view = self.textures.part(drawn.width, drawn.height, target.texture().format());
+        let view = self.textures.apart(drawn.width, drawn.height, target.texture().format());
         self.draw_whole(picture, &view, scale, corner, background, surfaces, encoder)?;
         let at = (f64::from(drawn.left) - f64::from(part.left), f64::from(drawn.top) - f64::from(part.top));
         self.lay(&view, target, at, encoder)
@@ -314,7 +314,7 @@ impl Rasteriser {
     ) -> Result<()> {
         let from = (f64::from(corner.0), f64::from(corner.1));
         match self.draw_from(picture, target, scale, from, background, surfaces, encoder) {
-            Err(Undrawn::TooLarge) => self.draw_in_parts(picture, target, scale, corner, background, surfaces, encoder),
+            Err(Undrawn::TooLarge) => self.draw_in_pieces(picture, target, scale, corner, background, surfaces, encoder),
             drawn => drawn.map_err(Error::from),
         }
     }
@@ -401,7 +401,7 @@ impl Rasteriser {
             }
             let into = match pixels.len() {
                 2 => pixels.remove(0),
-                _ => onto.images.part(u32::from(width), u32::from(height), texture.format()),
+                _ => onto.images.apart(u32::from(width), u32::from(height), texture.format()),
             };
             if let Err(problem) = stage.draw(onto, drawn, &into) {
                 failed = Some(problem);
@@ -416,7 +416,7 @@ impl Rasteriser {
             &mut onto,
             surface,
             self.leaves_out.then_some(within),
-            beside_parts(largest),
+            beside_pieces(largest),
             &mut between,
         );
         let outcome = failed.map_or_else(|| stage.draw(&mut onto, &drawn, target), Err);

@@ -1,4 +1,4 @@
-//! Drawing a picture in parts, when it needs more of a texture than the
+//! Drawing a picture in pieces, when it needs more of a texture than the
 //! device can make, and laying what was drawn into a texture on another.
 
 use std::collections::HashMap;
@@ -9,20 +9,20 @@ use sigil_core::{Color, Error, Result};
 use super::rasteriser::{Rasteriser, Undrawn};
 use super::textures::Handed;
 use crate::Picture;
-use crate::cpu::PART_STEP;
+use crate::cpu::CUT_STEP;
 
-/// The smallest side of a part, in pixels. What a filter needs beside a part
+/// The smallest side of a piece, in pixels. What a filter needs beside one
 /// this small always fits in the largest texture.
-pub(super) const SMALLEST_PART: u32 = 2 * PART_STEP;
+pub(super) const SMALLEST_PIECE: u32 = 2 * CUT_STEP;
 
 impl Rasteriser {
     /// Draws `picture` onto `target` as [`draw`](Self::draw) does, into a
-    /// texture for each part of the target that can be drawn whole, and
-    /// then the parts beside one another. A part that cannot be is halved
-    /// across its longer side. `corner` is where the target begins, whole
-    /// steps of a part in.
+    /// texture for each piece of the target that can be drawn whole, and
+    /// then the pieces beside one another. A piece that cannot be is halved
+    /// across its longer side. `corner` is where the target begins, a whole
+    /// number of [`CUT_STEP`]s in.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn draw_in_parts(
+    pub(super) fn draw_in_pieces(
         &mut self,
         picture: &Picture,
         target: &wgpu::TextureView,
@@ -34,16 +34,16 @@ impl Rasteriser {
     ) -> Result<()> {
         let texture = target.texture();
         let mut waiting = halved([0, 0, texture.width(), texture.height()])?.to_vec();
-        let mut parts = HashMap::new();
+        let mut pieces = HashMap::new();
         let mut together = Picture::new();
-        while let Some(part) = waiting.pop() {
-            let [left, top, width, height] = part;
-            let view = self.textures.part(width, height, texture.format());
+        while let Some(piece) = waiting.pop() {
+            let [left, top, width, height] = piece;
+            let view = self.textures.apart(width, height, texture.format());
             let from = (f64::from(corner.0 + left), f64::from(corner.1 + top));
             match self.draw_from(picture, &view, scale, from, background, surfaces, encoder) {
                 Ok(()) => {}
                 Err(Undrawn::TooLarge) => {
-                    waiting.extend(halved(part)?);
+                    waiting.extend(halved(piece)?);
                     continue;
                 }
                 Err(undrawn) => return Err(undrawn.into()),
@@ -51,9 +51,9 @@ impl Rasteriser {
             let name = format!("{left} {top}");
             let corner = Affine::translate((f64::from(left), f64::from(top)));
             together.surface(&name, f64::from(width), f64::from(height), corner, 1.0);
-            parts.insert(name, (view, Rect::new(0.0, 0.0, f64::from(width), f64::from(height))));
+            pieces.insert(name, (view, Rect::new(0.0, 0.0, f64::from(width), f64::from(height))));
         }
-        let shown = |name: &str| parts.get(name).map(|(view, pixels)| (view, *pixels));
+        let shown = |name: &str| pieces.get(name).map(|(view, pixels)| (view, *pixels));
         self.draw_from(&together, target, 1.0, (0.0, 0.0), None, &shown, encoder).map_err(Error::from)
     }
 
@@ -75,15 +75,14 @@ impl Rasteriser {
     }
 }
 
-
-/// The halves of a part, `[left, top, width, height]`, on either side of its
+/// The halves of a piece, `[left, top, width, height]`, on either side of its
 /// longer side's middle.
 fn halved([left, top, width, height]: [u32; 4]) -> Result<[[u32; 4]; 2]> {
-    if width.max(height) <= SMALLEST_PART {
+    if width.max(height) <= SMALLEST_PIECE {
         return Err(Undrawn::TooLarge.into());
     }
-    // Filters fall on the same pixels in every part that begins there.
-    let middle = |side: u32| (side / 2).next_multiple_of(PART_STEP);
+    // Filters fall on the same pixels in every piece that begins there.
+    let middle = |side: u32| (side / 2).next_multiple_of(CUT_STEP);
     Ok(if width >= height {
         let first = middle(width);
         [[left, top, first, height], [left + first, top, width - first, height]]
