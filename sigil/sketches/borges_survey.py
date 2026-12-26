@@ -22,7 +22,11 @@ HOW THE THING IS MADE. The plan is scribed on copper the wrong way round and cut
 in lines that follow the shore, so that every room is an island, and a well is ruled darker for every floor that is seen down it.
 The plate is inked, wiped and pressed on damp paper. The print is cut in twelve squares and pasted on linen a little apart, so
 that it folds in the cloth and not in the paper. The colours are laid by hand, walls rose, floors ochre, books umber, wells
-blue, each led along by a brush, and each dries from its edge. When a print is full it is folded away and another is opened.
+blue, each led along by a brush, and each dries from its edge.
+
+What he writes he writes himself, with a broad nib and every letter a little otherwise, on bare floor clear of cases, wells and
+lines. Red ink fades, so his old walks grow faint, but every tenth he keeps up and names in the margin; and he puts a ring where
+his line first went through books, through a wall and through a well. When a print is full it is folded away as the next is brought.
 
 Red is what his figures say. Blue is what he cannot know.
 
@@ -43,8 +47,9 @@ import numpy as np
 from borges_library.building import Library
 from borges_survey import sheet
 from borges_survey.floor import Floor
-from borges_survey.hand import NAMED, Added
+from borges_survey.hand import Added
 from borges_survey.journey import Survey
+from borges_survey.places import Bare
 from borges_survey.plate import ACROSS, OWN, SCALE, Plate
 from borges_survey.sheet import GAP, HEIGHT, SHOWN, WIDTH
 from sigil.compositor import shader
@@ -59,7 +64,8 @@ LEAF, PAGE, LUMENS = 0.0002, (0.235, 0.315), 220
 SCRIBED, CUT, INKED, PRESSED, TURNED, MOUNTED = (0.2, 2.4), (2.2, 6.2), (6.4, 7.5), (7.6, 8.2), (8.5, 9.6), (9.7, 10.4)
 ROOM, WALKS, AGAIN = 1.9, 9.5, 1.0
 DRIES, KNOWN, STAYS = 2.4, 0.9, 4.0                          # seconds: till the last wash is laid, to show where he is, and that it is looked at
-FOLDED, AWAY = 3.2, 0.7                                      # seconds to fold or open a map, and to take it off the table or bring it
+BETWEEN = 0.72 * WIDTH                                       # from a map that goes to the one that comes
+FOLDED, AWAY = 3.6, 1.1                                      # seconds to fold or open a map, and to put it away and bring the next
 
 
 def part(time, begun, lasts):
@@ -78,26 +84,27 @@ def borges_survey():
     floor = Floor(library, SCALE)
     survey = Survey(library, floor.beside / SCALE, READS, ACROSS, ROWS_OUT)
     plate = Plate(floor, survey, START, WORDS)
+    bare = Bare(plate)
     scribed, laid, colours = plate.scribed(), sheet.hours_table(floor), sheet.washes(plate, (OWN, OWN + ROWS_OUT))
 
     # The first print is made before it is walked on, the others are taken from the pile and opened.
     begins = MOUNTED[1] + 0.2
     first, many, last = ACROSS * ROOM, WALKS, ACROSS * AGAIN
     ends = first + many + last + DRIES + KNOWN + STAYS       # after so many seconds of walking a map is folded up
-    period = ends + 2 * FOLDED + 2 * AWAY
+    period = ends + 2 * FOLDED + AWAY
 
     @lru_cache(2)
     def added(number):
         """What is written on a print, with the rooms that went before on others."""
         rooms = START + sum(survey.print_of(before).rooms for before in range(number))
-        return Added(plate, survey.print_of(number), number, rooms, OWN + ROWS_OUT)
+        return Added(plate, bare, survey.print_of(number), number, rooms, OWN + ROWS_OUT)
 
-    label = lru_cache(2)(sheet.label)
+    label = lru_cache(3)(sheet.label)
 
     # Where the lamp stands, in shares of the sheet: with him along his row, down with his line, along the row that he takes for it, and
     # back for the next print.
-    moves = np.cumsum([0, first, 0.3 * many, 0.7 * many, last, 1.5, ends - first - many - last - 1.5, period - ends])
-    stands = np.array([(0.30, 0.30), (0.10, 0.27), (0.80, 0.27), (0.50, 0.40), (0.14, 0.50), (0.80, 0.52), (0.72, 0.42), (0.72, 0.42), (0.10, 0.27)])
+    moves = np.cumsum([0, first, 0.3 * many, 0.7 * many, last, 1.5, ends - first - many - last - 1.5, FOLDED, period - ends - FOLDED])
+    stands = np.array([(0.30, 0.30), (0.10, 0.27), (0.80, 0.27), (0.50, 0.40), (0.14, 0.50), (0.80, 0.52), (0.72, 0.42), (0.72, 0.42), (0.70, 0.60), (0.10, 0.27)])
 
     def lamp(walked):
         along = np.interp(walked, [-1.5, *moves], np.arange(len(stands)))
@@ -115,10 +122,10 @@ def borges_survey():
         known = eased(part(walked, first + many + last + DRIES, KNOWN))
         again = (walked - first - many) / AGAIN
         if gone > 0:
-            his.between(pen, gone * (his.made.walks - 2), min(max(int(again + 1 - NAMED[0]), 0), ACROSS), known > 0)
-        his.slowly(pen, 0, min(walked / ROOM, ACROSS), OWN, 1.5)
+            his.between(pen, gone * (his.made.walks - 2), min(max(int(again + 1), 0), ACROSS), known > 0)
+        his.slowly(pen, 0, min(walked / ROOM, ACROSS), 1.5)
         if again > 0:
-            his.slowly(pen, his.made.walks - 1, min(again, ACROSS), OWN + ROWS_OUT, 2.3)
+            his.slowly(pen, his.made.walks - 1, min(again, ACROSS), 2.3)
         his.truth(pen, known)
         return pen
 
@@ -128,18 +135,19 @@ def borges_survey():
         now = time()
         number = int(max(now - begins, 0) // period)
         walked = now - begins - number * period
-        # A print that is opened after another has its folding and its coming at the end of the period before.
+        # A print that is opened after another is brought and opened at the end of the period before, as the other is put away.
         folding, light = walked - ends, lamp(walked)
-        folds, slid = 4 * part(folding, 0, FOLDED), -1.2 * WIDTH * eased(part(folding, FOLDED, AWAY)) ** 1.5
-        if folding > FOLDED + AWAY:
-            number, walked = number + 1, -1.0
-            slid = 1.2 * WIDTH * (1 - eased(part(folding, FOLDED + AWAY, AWAY)))
-            folds = 4 * (1 - part(folding, FOLDED + 2 * AWAY, FOLDED))
+        folds, goes = 4 * part(folding, 0, FOLDED), BETWEEN * eased(part(folding, FOLDED, AWAY))
+        slid = (-goes, BETWEEN - goes) if 0 < goes < BETWEEN else (0.0, 0.0)
+        labels = label(number + 1), label(number + 2)
+        if goes == BETWEEN:
+            number, walked, labels = number + 1, -1.0, labels[::-1]
+            folds = 4 * (1 - part(folding, FOLDED + AWAY, FOLDED))
         turn = folds % 1
         folds = folds - turn + eased(turn)
         still = walked if walked < ends - STAYS else ends    # nothing is written while the map is looked at and folded
         uniforms = sheet.program(plate, [(OWN, 0.0, ROOM), (OWN + ROWS_OUT, first + many, AGAIN)])
-        pen.image(shader(SHOWN, plate.engraved, plate.solid, scribed, colours, laid, kept(number, still), label(number + 1), **uniforms, now=walked, fold=folds, lamp=light, slid=(slid, 0.0),
+        pen.image(shader(SHOWN, plate.engraved, plate.solid, scribed, colours, laid, kept(number, still), *labels, **uniforms, now=walked, fold=(folds, 4.0), lamp=light, slid=slid,
                          work=(part(now, SCRIBED[0], SCRIBED[1] - SCRIBED[0]), part(now, CUT[0], CUT[1] - CUT[0]), 1.15 * part(now, INKED[0], 0.6), 1.2 * part(now, INKED[0] + 0.45, 0.65)),
                          over=(eased(part(now, PRESSED[0], PRESSED[1] - PRESSED[0])), eased(part(now, TURNED[0], TURNED[1] - TURNED[0]))), pressed=float(now > PRESSED[1]),
                          gap=GAP * eased(part(now, MOUNTED[0], MOUNTED[1] - MOUNTED[0]))), 0, 0, WIDTH, HEIGHT)

@@ -1284,6 +1284,8 @@ line used in a building are the sketch's own.
    after its floor has gone dark, so the lamps make two rows down to the point.
 7. What falls is held back by air as the square of its speed, and has a speed
    that it never passes. There is no floor that it comes to.
+8. Follow every point of what falls, as it turns, past the iron, the lamps, the
+   line and the eye. If one comes within a centimetre, the way is refused.
 
 ### Its material, and the cause of each mark
 
@@ -1291,17 +1293,27 @@ line used in a building are the sketch's own.
   red lead or rust shows.
 - **Bright iron.** The top of the rail and what is cast to stand up of the
   edge, where hands and sleeves lie. The title is read because it is bare.
+- **Rust.** It starts at a rivet, along a seam or at the foot of a plate, where
+  water stands, and runs down from there. The middle of a plate is sound.
 - **Lozenges.** On the plates where nothing is written, so that a foot does
   not slip.
 - **Pale track.** The boards are worn where all feet go, between rail and
-  shelves, and dark at the foot of the shelves, where no broom reaches.
+  shelves, and dark at the foot of the shelves, where no broom reaches. What is
+  painted on them goes with the track: the grain stands through it there, and
+  where two boards meet it is gone.
 - **Glow about a lamp.** Dust, which sends on the light that comes to it.
+- **Glass.** Brightest round the mantle and amber at the rim, where the look
+  goes through more of it, with soot at the crown on the side the smoke takes.
 - **Blue-green in the dark.** In little light an eye sees by its rods, which
   tell no colours and are most awake to that one.
 - **Red.** The line that measures, and what is ruled before the building
   stands.
-- **Linen.** One of the dead, drawn into pleats at the five places where he is
-  tied.
+- **Linen.** One of the dead, sewn in along one side and tied with cord at
+  seven places. Pleats run to each tie and thin out between them, and at the
+  crown and the feet the cloth is gathered and tied off.
+- **Leaves.** Each is two pages of the volume, as the numbering has them. Wind
+  bends a leaf more the farther it is from the fold, and paper lets some of the
+  light through to its other side.
 
 ### In the sketch
 
@@ -1314,7 +1326,12 @@ line used in a building are the sketch's own.
 | Cast letters and bolts | `kerb`, `cast` | `material(relief=...)` |
 | Books, shelves | `volumes`, `backs`, `cases` | `Mesh.triangles` |
 | Eyes in little light | `SEEING` | `sigil.compositor.shader` |
-| The line and its marks | `sounding`, `RAGS` | |
+| The line and its marks | `sounding`, `RAGS`, `CARDS` | |
+| The loose card | `sliding` | `computed`, a texture that is drawn anew |
+| A way that touches nothing | `Way.checked` | |
+| Pleats, hem and cords | `lies`, `linen`, `around_all`, `rope` | `Mesh.triangles`, `material(relief=...)` |
+| Leaves in the wind | `open_volume`, `printed` | `material(diffuse_transmission=...)` |
+| Soft shadows of a globe | `light` | `point_light(radius=...)` |
 
 ### What an author changes, and what follows
 
@@ -1331,8 +1348,9 @@ line used in a building are the sketch's own.
 
 The rings are ruled in red from the corners of the well to the point under the
 eye. The floors stand up on them from the top, the iron first, then shelves,
-books and lamps. A volume is let go and one of the dead falls by, and a mark on
-the line reads off how deep each is and how fast. Then the eye goes down a
+books and lamps. A volume is let go and one of the dead falls by, and a loose
+card goes down the line beside each and has on it how deep he is and how fast,
+until it is too far down to read. Then the eye goes down a
 floor and has the same before it, down to the table, which is painted on every
 floor.
 
@@ -1349,6 +1367,11 @@ floor.
 - A drawing over a scene that the bodies in it can hide. The ruled rings lie
   over everything, and so they go before anything comes in front of them.
 - Lines of text set to an edge that slopes.
+- A sheet with a picture on each side. A leaf is two sheets, back to back and a
+  hair apart.
+- Detail that goes to its mean before it is thinner than a dot. A rail or a
+  bead that shines breaks into dots far down, so the lower floors are given
+  iron that does not shine.
 
 ## Engraved plan on linen, surveyed
 
@@ -1406,10 +1429,23 @@ sum of what went wrong. A chain that does not close tells nothing.
 - **Wash.** It follows the brush: floors first, then along the walls, then
   the books, the wells and the lamps. It wanders a little from the engraved
   line, is pale where the brush ran dry, and dries with a rim.
-- **Red.** What his figures say. Where he letters over old lines he has
-  scraped them out.
+- **Red.** What his figures say. The ink is a dye and goes with the light,
+  most of it soon, so a walk is the fainter the longer ago it was. Every tenth
+  he draws over and names in the margin. Where he letters over old lines he
+  has scraped them out.
+- **His hand.** A nib cut broad and held at one angle: a stroke across it is
+  broad, one along it a hair. Letters run on from each other where the pen
+  need not be lifted, and none is made twice alike, as the engraver's italic
+  beside it is.
+- **A ring.** Where his line first goes through a case, a wall and a well,
+  with the number of the room. No man could have gone there.
 - **Blue on the last walk.** What he cannot know: where he stands.
 - **Lamplight.** It stands where he works. The rest of the sheet is dim.
+- **The packet.** Each fold comes up out of the light and down into it, and
+  the squares belly a little by themselves. What is folded shows at two sides,
+  creases of cloth at one and at the other cut edges of paper on cloth.
+- **The table.** Boards with a grain each, knots that push it aside, a ring
+  where ink stood, and cuts along the edges where squares were cut.
 
 ### In the sketch
 
@@ -1420,7 +1456,10 @@ sum of what went wrong. A chain that does not close tells nothing.
 | The line and its errors | `Survey`, `measured`, `closing_error` | `numpy` |
 | Copper, print, wash, linen and folds | `SHOWN` | `sigil.compositor.shader` |
 | Which place is coloured when | `Floor.laid`, `hours_table` | `sigil.io.image` |
-| What he adds by hand | `Added`, `Pen` | `Graphics.glyphs`, `Graphics.layer` |
+| His handwriting | `script.LETTERS`, `Pen` | `brush.nib`, `brush.paint` |
+| Where he can write | `Bare`, `Places`, which refuses what has no room | `numpy` |
+| His lines, faded and scraped out | `Added` | `Graphics.layer` |
+| How far off a word's room is | `Plate.row_of_words`, ruled as a slide rule is, ten times as far at each long tick | `Graphics.line`, `Graphics.text` |
 
 ### What an author changes, and what follows
 
@@ -1445,6 +1484,15 @@ where he goes on from the room he had come to.
 Chance can lead a line up, down or back again. The errors on each print are
 those of the first seeds that take him down two rows without a turn; the 275
 rooms are worked out over all errors, not from these.
+
+### Limits
+
+- The lines of the ground are nearer to each other than two dots of a small
+  picture. The sketch goes over to their mean grey when it is itself drawn
+  small. A picture that is made smaller afterwards it cannot know of, and
+  there the lines may beat against the dots.
+- The hand has the letters that names and notes need, small ones and figures,
+  and no capitals.
 
 ### What the library lacked
 

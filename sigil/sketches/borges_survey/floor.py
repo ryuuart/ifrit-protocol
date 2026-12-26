@@ -26,7 +26,7 @@ def moved(path, x, y, scale=1.0, angle=0.0):
     return path.transformed([scale * cos(angle), scale * sin(angle), -scale * sin(angle), scale * cos(angle), float(x), float(y)])
 
 
-def runs_within(ring, box):
+def runswithin(ring, box):
     """The stretches of a closed line that lie in a box, as open lines. A clip would do for a drawing, but a mark that is laid
     many times over holds no layer of its own."""
     low, high = np.array(box[:2]), np.array(box[:2]) + box[2:]
@@ -129,7 +129,7 @@ class Floor:
         for index in range(count):
             away += first + wider * index
             grown = paths.offset(self.walked, away, linejoin="round")
-            runs = [run for part in grown.subpaths() for run in runs_within(np.array(part.points(0.05)), self.cell)]
+            runs = [run for part in grown.subpaths() for run in runswithin(np.array(part.points(0.05)), self.cell)]
             if not runs:
                 break
             lines.append(runs)
@@ -157,7 +157,7 @@ class Floor:
         pen.path(paths.subtract(self.void, moved(self.walked, 1.7, 1.7)))
         cut("walls", 0.3, 0.9)
         for part in self.walked.subpaths():
-            for run in runs_within(np.array(part.points(0.05)), self.cell):
+            for run in runswithin(np.array(part.points(0.05)), self.cell):
                 pen.polygon(run, closed=False)
         # A case seen from over it: its uprights, its back, and the thirty-two volumes of the topmost shelf.
         for index, wall in enumerate(WALLS):
@@ -297,7 +297,7 @@ class Floor:
             for start in range(0, len(spots), 4000):
                 found.append(rooms[((spots[start:start + 4000, None] - line) ** 2).sum(-1).argmin(1)])
             when[half] = hours["walls"][0] + (0.12 if side > 0 else 0) + np.concatenate(found)
-        open_ground = _within(self.walked, places)
+        open_ground = within(self.walked, places)
         when[open_ground] = (hours["floor"][0] + across / self.pitch)[open_ground]
         for index, wall in enumerate(WALLS):
             out, way = np.array([cos(wall), sin(wall)]), np.array([-sin(wall), cos(wall)])
@@ -320,7 +320,7 @@ class Floor:
         return -self.reach, -self.beside * 0.62, self.pitch, self.beside * 1.24
 
 
-def _within(path, places):
+def within(path, places):
     """Which of many places lie in an area. ``Path.contains`` answers of one."""
     inside = np.zeros(places.shape[:-1], bool)
     x, y = places[..., 0], places[..., 1]
