@@ -26,7 +26,6 @@ from pathlib import Path
 from random import Random
 
 HERE = Path(__file__).parent
-SEED = int(sys.argv[1]) if len(sys.argv) > 1 else 64
 # How far out each orbit lies, and how many slots it has. The first slot is at the top, and they go round clockwise.
 ORBITS = [(0, 1), (82, 12), (164, 24), (334, 24), (488, 72), (657, 72), (839, 72), (250, 24), (1076, 72), (1320, 144)]
 SMALL, ATTRIBUTE, NAMED, SETTING, PILLAR, GATE, LESSER, GREATER, MARK = range(9)
@@ -344,16 +343,10 @@ def pillars(tree, chance, all_roads):
     return made
 
 
-def set_down(tree, chance, host, figure, reach):
-    """A figure hung from a skill of a road, ``reach`` away, or where it was refused and by what it touched."""
+def laid_out(figure, middle, turn, mirror):
+    """A figure turned and set about a place: the middles of its groups; its skills as group, orbit, slot, kind and place; and
+    its lines as two skills, the bend between them and the middle that turns about."""
     centres, skills, joins, _ = FIGURES[figure]
-    turn, mirror = chance.randrange(24) * 15, chance.choice((1, -1))
-    # The first skill is toward the road, so the middle of the cluster lies on from it.
-    facing = radians(turn + 180)
-    middle = off(tree.at[host], reach + ORBITS[skills[0][1]][0], facing + radians(chance.choice((0, 0, 0, -12, 12))))
-    at = [round(middle[0]), round(middle[1]), turn, mirror]
-    if not 2450 < hypot(*middle) < 11900:
-        return None, [*at, "edge"]
     placed = []
     for x, y in centres:
         away, way = hypot(x, y), atan2(x, -y) * mirror + radians(turn)
@@ -363,8 +356,6 @@ def set_down(tree, chance, host, figure, reach):
         radius, slots = ORBITS[orbit]
         slot = round(((bearing * mirror + turn) % 360) * slots / 360) % slots
         spots.append((group, orbit, slot, kind, off(placed[group], radius, tau * slot / slots)))
-    if not all(tree.has_room(spot[4], spot[3]) for spot in spots):
-        return None, [*at, "skill"]
     lines = []
     for one, other, *orbit in joins:
         first, second = spots[one], spots[other]
@@ -373,9 +364,23 @@ def set_down(tree, chance, host, figure, reach):
             side = side_of(start, end, placed[second[0]]) if second[1] else mirror
             bend = abs(orbit[0]), side if orbit[0] > 0 else -side
         turns = about(start, end, ORBITS[bend[0]][0], bend[1]) if bend else placed[first[0]] if first[1] and first[:2] == second[:2] else None
-        if not tree.is_open(along(start, end, turns)):
-            return None, [*at, "line"]
-        lines.append((one, other, bend))
+        lines.append((one, other, bend, turns))
+    return placed, spots, lines
+
+
+def set_down(tree, chance, host, figure, reach):
+    """A figure hung from a skill of a road, ``reach`` away, or where it was refused and by what it touched."""
+    turn, mirror = chance.randrange(24) * 15, chance.choice((1, -1))
+    # The first skill is toward the road, so the middle of the cluster lies on from it.
+    middle = off(tree.at[host], reach + ORBITS[FIGURES[figure][1][0][1]][0], radians(turn + 180) + radians(chance.choice((0, 0, 0, -12, 12))))
+    at = [round(middle[0]), round(middle[1]), turn, mirror]
+    if not 2450 < hypot(*middle) < 11900:
+        return None, [*at, "edge"]
+    placed, spots, lines = laid_out(figure, middle, turn, mirror)
+    if not all(tree.has_room(spot[4], spot[3]) for spot in spots):
+        return None, [*at, "skill"]
+    if not all(tree.is_open(along(spots[one][4], spots[other][4], turns)) for one, other, _, turns in lines):
+        return None, [*at, "line"]
     entry = spots[0][4]
     bend = bends(tree.at[host], entry, chance) if chance.random() < 0.12 else None
     turns = about(tree.at[host], entry, ORBITS[bend[0]][0], bend[1]) if bend else None
@@ -383,7 +388,7 @@ def set_down(tree, chance, host, figure, reach):
         return None, [*at, "way in"]
     groups = [tree.group(*centre) for centre in placed]
     made = [tree.skill(groups[group], orbit, slot, kind) for group, orbit, slot, kind, _ in spots]
-    for one, other, inner in lines:
+    for one, other, inner, _ in lines:
         tree.join(made[one], made[other], inner)
     tree.join(host, made[0], bend)
     return made, at
@@ -475,7 +480,7 @@ class Words:
     def __init__(self, chance):
         self.chance = chance
         self.given = json.loads((HERE / "words.json").read_text(encoding="utf-8"))
-        self.texts, self.places, self.names = [], {}, set()
+        self.texts, self.places, self.names = [], {}, {pillar["name"] for pillar in self.given["pillars"]}
 
     def text(self, name, lines, subject=None, picture=None, saying=None):
         entry = [name, list(lines), subject, picture, saying]
@@ -579,8 +584,8 @@ def steps_from(tree, begin):
     return far
 
 
-def main():
-    chance, tree = Random(SEED), Tree()
+def main(seed=64):
+    chance, tree = Random(seed), Tree()
     stages, tried = [], [0]
 
     def stage(name, tries=0):
@@ -610,7 +615,7 @@ def main():
     texts, pictures = said(tree, chance, made, stones)
     hung = [[cluster[part] for part in ("figure", "host", "skills", "at", "tries", "refused")] for cluster in made]
     (HERE / "tree.json").write_text(json.dumps(
-        {"seed": SEED, "orbits": ORBITS, "kinds": KINDS, "stages": stages, "groups": tree.groups, "skills": tree.skills, "lines": tree.lines,
+        {"seed": seed, "orbits": ORBITS, "kinds": KINDS, "stages": stages, "groups": tree.groups, "skills": tree.skills, "lines": tree.lines,
          "pictures": pictures, "texts": texts, "hung": hung}, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     report(tree, stages, made, pictures)
 
@@ -637,4 +642,4 @@ def report(tree, stages, made, pictures):
 
 
 if __name__ == "__main__":
-    main()
+    main(*map(int, sys.argv[1:2]))

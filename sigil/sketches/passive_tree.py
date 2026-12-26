@@ -1,4 +1,4 @@
-"""The passive skill screen of a game: a beginning's country of the great tree, a build spent in it, and under it how the tree is set out.
+"""The passive skill screen of a game, and round it on the same sheet how its tree is made: grown, divided, set out, struck and spent.
 
 The tree is a plan of groups. A group is a point; round it lie orbits of
 fixed radius, each cut into 1, 12, 24, 72 or 144 slots; and a skill stands
@@ -17,6 +17,10 @@ set alone; a named skill that is taken lights the picture behind its cluster;
 what a search finds blinks white at its frame. A build is paid for a point at a
 time, an attribute is chosen out of three wherever the way takes one, and then
 all of it is given back from its tips inward.
+
+Round the screen stand twelve figures on one grid. Those at the left and under it say how the tree is made, those at the
+right how it is used, and along the foot is the build, point by point. The numbers of the figures stand on the frame of the
+screen too, each on a line from the place that its figure explains. One clock moves the screen and the figures.
 
 The pointer over any skill shows its card and the nearest way to it.
 
@@ -43,11 +47,20 @@ from itertools import pairwise, product
 from math import cos, dist, hypot, pi, sin, tau
 from textwrap import wrap
 
-from passive_tree import making
+from passive_tree.account import account
+from passive_tree.dividing import dividing, worked
+from passive_tree.growing import MAIN, growing, on_sheet
 from passive_tree.medallion import INNER, OUTER, SEEN, THROUGH, gate, medallion, polar
 from passive_tree.metal import FRAMES, bar, lit, reach_of, relief, struck
+from passive_tree.page import FACE, SCREEN, Colors, Showing, Tie, moulding, numeral, ties
+from passive_tree.page import HEIGHT as SHEET_HEIGHT
+from passive_tree.page import WIDTH as SHEET_WIDTH
 from passive_tree.pictures import ATTRIBUTES, emblem, put, seen_of
+from passive_tree.picturing import picturing
 from passive_tree.play import Play
+from passive_tree.setting_out import forms, hanging, middle_of, set_out_from, setting_out
+from passive_tree.striking import metal, states
+from passive_tree.telling import key, title, told
 from passive_tree.tree import (
     ATTRIBUTE,
     GATE,
@@ -56,6 +69,7 @@ from passive_tree.tree import (
     LESSER,
     LINES,
     MARK,
+    NAMED,
     PILLAR,
     SETTING,
     SKILLS,
@@ -64,6 +78,7 @@ from passive_tree.tree import (
     TREE,
     WORDS,
 )
+from passive_tree.walking import given_back, searched
 from sigil.color import mix, with_alpha
 from sigil.elements import box, canvas, row, rule, span, text
 from sigil.motion import clamp, smoothstep
@@ -83,16 +98,13 @@ BEGINS, LOOK, PACE, ASKS, HOLD, BACK = 0.4, 0.25, 0.14, 1.4, 5.0, 0.06
 GROUND, IRON, DIM, NEXT = "#0a0a0b", "#625c52", "#5f5a50", "#6e5b36"
 GOLD, WAY, FIRST, SECOND, FOUND = "#f2c14e", "#5b8dff", "#f0503a", "#4fc46a", "#ffffff"
 CREAM, ASH, STAT, SAYING = "#f8e6ca", "#9c917c", "#9b9ef8", "#c9743a"
-FACE = "Fontin, 'Iowan Old Style', Palatino, serif"
 
 # Points beyond one for each level are given for tasks. Giving a point back costs so much for each level the player has.
 FOR_TASKS, PRICE_A_LEVEL, PURSE, OF_THE_CALLING = 9, 12, 52480, 8
 # How far a stone reaches from the setting it is in.
 REACH = 966
 
-WIDTH, FIELD = 1528, 860  # the screen, sixteen to nine
-STRIP = WIDTH / making.WIDTH
-HEIGHT = FIELD + round(making.HEIGHT * STRIP)
+WIDTH, FIELD = round(SCREEN.width), round(SCREEN.height)
 COUNTER, LENS, TITLE = (WIDTH - 214, 14, 200, 128), (WIDTH - 214 - 214, 14, 204, 34), (14, 14, 200, 34)
 
 
@@ -423,7 +435,7 @@ def card_place(one, way, taken):
             above = down < -0.3 and top > under
             best = hides, left, top + tall if above else top, above
     _, left, edge, above = best
-    return {"left": left, **({"bottom": HEIGHT - edge} if above else {"top": edge})}
+    return {"left": left, **({"bottom": FIELD - edge} if above else {"top": edge})}
 
 
 def with_key_words(line):
@@ -443,6 +455,8 @@ def tells(one, taken, costs, settled, beside):
                text(skill.saying, classes="saying") if skill.saying else None,
                when(computed(lambda: costs() > 0), lambda: text(
                    computed(lambda: f"{costs()} point{'s' * (costs() != 1)} to take"), classes="cost")),
+               # The card carries the number of the figure that takes it apart.
+               box(numeral(10, COLORS), position="absolute", right=6, top=6),
                classes="plate card", width=CARD, **card_place(one, *beside))
 
 
@@ -534,45 +548,35 @@ def pointer(pen, time):
     pen.path(dart)
 
 
-def strip(time, moment):
-    """Under the tree, how it is set out: four panels that are lit once, what is taken marked on the whole tree, and the search."""
-    pens = [Graphics(WIDTH, HEIGHT - FIELD) for _ in range(5)]
-    for pen in pens:
-        pen.scale(STRIP)
-    cold, stands, dress, glow, words = pens
-    group, asking = making.worth_setting_out(PLAY), making.Asking(PLAY)
-    making.moulding(cold, stands)
-    corner = MIDDLE[0] - WIDTH / SCALE / 2, MIDDLE[1] - FIELD / SCALE / 2
-    making.whole_tree(cold, (*corner, WIDTH / SCALE, FIELD / SCALE), group)
-    making.set_out(cold, stands, dress, glow, words, group)
-    making.kinds(cold, stands, dress, glow, words)
-    making.headings(words, asking)
-
-    def marked(pen):
-        now = PLAY.taken(moment())
-        pen.scale(STRIP)
-        making.into_whole(pen)
-        pen.no_fill()
-        pen.stroke(GOLD)
-        pen.stroke_width(110)
-        for one in now:
-            for other, line in JOINED[one].items():
-                if other in now:
-                    pen.path(line.path)
-
-    # The search goes out a step at a time, so it is drawn a step at a time.
-    search = computed(lambda: int(clamp(time() % PLAY.round - asking.aim.begins, -1, 2) / 0.16))
-
-    def spreading(pen):
-        pen.scale(STRIP)
-        making.spreading(pen, asking, search())
-
-    return box(canvas(marked, position="absolute", inset=0), canvas(lambda pen: pen.draw(words), position="absolute", inset=0),
-               canvas(spreading, position="absolute", inset=0), position="absolute", left=0, top=FIELD, width=WIDTH, height=HEIGHT - FIELD,
-               background=lit(cold, relief(stands), stands, dress, glow, (WIDTH, HEIGHT - FIELD)))
+COLORS = Colors(GROUND, IRON, DIM, NEXT, GOLD, WAY, FIRST, SECOND, FOUND, CREAM, ASH, STAT, SAYING)
+CLUSTER = set_out_from(PLAY, at_home, to_page)
 
 
-@sketch(size=(WIDTH, HEIGHT), capture_at=CAPTURE, pixel_ratio=2, tags=("Interfaces/Game", "Geometry/Diagrams"))
+def explained():
+    """The places of the screen that the figures are of, each with the numbers of its figures."""
+    def on(numbers, one, side):
+        return Tie(numbers, *to_page(SKILLS[one].at), reach_of(SKILLS[one].kind) * SCALE + 3, side)
+
+    aim, x = PLAY.aims[-1], to_page(middle_of(CLUSTER))[0]
+    # A frame that stays iron, near the right edge and under all that the last goal has its line and its card beside.
+    untaken = max((one for one in VISIBLE if SKILLS[one].kind in (PILLAR, NAMED) and one not in PLAY.taken_at and FIELD * 0.5 < to_page(SKILLS[one].at)[1] < FIELD - 60
+                   and to_page(SKILLS[one].at)[0] < WIDTH - 40), key=lambda one: (SKILLS[one].kind == PILLAR, to_page(SKILLS[one].at)[0]))
+    foot = max(to_page(SKILLS[one].at)[1] + reach_of(SKILLS[one].kind) * SCALE for one in CLUSTER.skills)
+    return [Tie((1,), 0, on_sheet(MIDDLE[1]) - SCREEN.top, 0, "left"), on((2,), worked(), "left"), on((3,), PICTURED, "left"),
+            Tie((4, 5, 6), x, foot + 4, 0, "foot"), Tie((12,), COUNTER[0] + COUNTER[2], COUNTER[1] + 40, 3, "right"),
+            on((8,), aim.way[-2], "right"), on((9,), aim.goal, "right"), on((7, 11), untaken, "right")]
+
+
+def first_pictured():
+    """The named skill whose picture is made first: of the calling's that the build takes, the one nearest the left of the screen."""
+    named = [one for one in PLAY.taken_at if SKILLS[one].kind == GREATER] or [one for one in VISIBLE if SKILLS[one].kind == GREATER]
+    return min(named, key=lambda one: SKILLS[one].at[0])
+
+
+PICTURED = first_pictured()
+
+
+@sketch(size=(SHEET_WIDTH, SHEET_HEIGHT), capture_at=CAPTURE, pixel_ratio=2, tags=("Interfaces/Game", "Geometry/Diagrams"))
 def passive_tree():
     time = use_time()
     hovered = signal(None)
@@ -591,13 +595,13 @@ def passive_tree():
             state(dress, glow, moment(), hovered())
         return lit(cold, leaning, stands, dress, glow, (WIDTH, FIELD))
 
-    def told():
+    def spoken_of():
         """The skill the card is of, and whether it is taken: the one under the pointer, or the one the round goes for."""
         aim = PLAY.aim(time() % PLAY.round)
         one = hovered() if hovered() is not None else aim.goal if aim else None
         return [] if one is None else [(one, one in now())]
 
-    told = computed(told)
+    spoken_of = computed(spoken_of)
 
     def beside():
         """What a card keeps clear of: the way to its skill, and what was taken when it was first gone for, so that it stays put."""
@@ -623,8 +627,8 @@ def passive_tree():
     @use_frame
     def feel(frame: Frame):
         """The skill under the pointer, found among those in view: they are drawn, and no element of the page is one of them."""
-        x, y = frame.pointer.x, frame.pointer.y
-        near = frame.pointer.inside and y < FIELD
+        x, y = frame.pointer.x - SCREEN.left, frame.pointer.y - SCREEN.top
+        near = frame.pointer.inside and 0 <= x < WIDTH and 0 <= y < FIELD
         hovered.set(next((one for one, left, top, reach in reaches if hypot(x - left, y - top) < reach), None) if near else None)
 
     def ring(one):
@@ -634,11 +638,27 @@ def passive_tree():
                    background=computed(lambda: choosing(one, share)))
 
     word = computed(lambda: typed(time() % PLAY.round))
-    return box(box(position="absolute", left=0, top=0, width=WIDTH, height=FIELD, background=computed(tree)),
-               # What blinks lies over the light on a drawing of its own, so that the tree is not lit again for it.
-               box(canvas(rings, position="absolute", inset=0), position="absolute", left=0, top=0, width=WIDTH, height=FIELD, overflow="hidden",
-                   opacity=computed(lambda: 0.5 + 0.5 * cos((time() - CAPTURE) * tau) if word() == SEARCH else 0)),
-               each(asked, ring), each(told, lambda of: tells(*of, costs, PLAY.settled(moment.peek()), beside())),
-               *furniture(spent, hand, word), refunding(time), strip(time, moment),
-               canvas(lambda pen: pointer(pen, time() % PLAY.round), position="absolute", inset=0),
-               classes="page", stylesheet=SHEET)
+    searching = computed(lambda: word() == SEARCH)
+    settled = computed(lambda: PLAY.settled(moment()))
+    showing = Showing(PLAY, COLORS, HANDS, SCALE, MIDDLE, (WIDTH / SCALE, FIELD / SCALE), PRICE,
+                      [one for one in MAIN if SKILLS[one].kind != GATE and says(SKILLS[one], SEARCH)],
+                      computed(lambda: time() % PLAY.round), moment, hovered, now, spoken_of, way, searching)
+    lines, numbers = ties(explained(), VISIBLE, to_page, SCALE, COLORS)
+    screen = box(
+        box(position="absolute", left=0, top=0, width=WIDTH, height=FIELD, background=computed(tree)), lines,
+        # What blinks lies over the light on a drawing of its own, so that the tree is not lit again for it.
+        box(canvas(rings, position="absolute", inset=0), position="absolute", left=0, top=0, width=WIDTH, height=FIELD, overflow="hidden",
+            opacity=computed(lambda: 0.5 + 0.5 * cos((time() - CAPTURE) * tau) if searching() else 0)),
+        each(asked, ring), each(spoken_of, lambda of: tells(*of, costs, settled.peek(), beside())),
+        *furniture(spent, hand, word), refunding(time),
+        canvas(lambda pen: pointer(pen, time() % PLAY.round), position="absolute", inset=0),
+        **SCREEN.where, overflow="hidden")
+    main = TREE["stages"][-2]
+    return box(
+        *title(COLORS, "The passive tree, and its making", main["skills"], main["lines"], TREE["seed"]), key(showing),
+        moulding(), screen, box(*numbers, **SCREEN.where),
+        growing(1, showing), dividing(2, showing), picturing(3, showing, PICTURED, VISIBLE),
+        setting_out(4, showing, CLUSTER), forms(5, showing, CLUSTER), hanging(6, showing, CLUSTER), metal(7, showing),
+        searched(8, showing, VISIBLE), given_back(9, showing), told(10, showing, said_on, costs, settled),
+        states(11, showing, CLUSTER, PLAY.aims[-1].goal), account(12, showing, said_on),
+        classes="page", stylesheet=SHEET, background=GROUND)

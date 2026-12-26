@@ -4,6 +4,7 @@ The painting is painted. A scene is a rule for the colour of every place of it, 
 first and then finer, each with the colour of the scene where it lies and turned along the edge that is nearest.
 """
 
+from functools import cache
 from math import cos, pi, radians, sin, sqrt, tau
 
 import numpy as np
@@ -96,6 +97,7 @@ def night_sea(x, y):
     return np.clip(1.22 * color ** 0.88, 0, 1)
 
 
+@cache
 def painting():
     """The scene laid on in strokes. Fine ones go only where there is something to draw."""
     pen, chance = Graphics(4000, 4000), np.random.default_rng(7)

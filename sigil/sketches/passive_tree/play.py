@@ -51,6 +51,8 @@ class Play:
             # What another purse has paid for is no way through.
             closed = self.hands.keys() - set(roots)
             goal = self.find(wanted, roots, closed)
+            if hand in ("first", "second") and SKILLS[goal].kind in (SETTING, PILLAR):
+                raise ValueError(f"{SKILLS[goal].name!r} is a setting or a pillar, which belongs to both sets of weapons: pay for it with 'common'")
             way = nearest_way(roots, goal, closed)
             if not way:
                 raise ValueError(f"no way leads to {SKILLS[goal].name!r} with the points of {hand!r}")
