@@ -11,6 +11,11 @@ import select
 import signal
 import sys
 import threading
+import time
+
+if sys.platform == "win32":
+    import _winapi
+    import msvcrt
 
 __all__ = ["LEAVING", "with_input"]
 
@@ -43,6 +48,18 @@ def with_input() -> threading.Event:
 
 def _drain(read: int) -> None:
     try:
+        if sys.platform == "win32":
+            handle = msvcrt.get_osfhandle(read)
+            if _winapi.GetFileType(handle) == _winapi.FILE_TYPE_PIPE:
+                # A pending synchronous read can block a native module
+                # inspecting stdin during import. PeekNamedPipe reports
+                # a broken pipe when the window closes its end.
+                while True:
+                    available, _ = _winapi.PeekNamedPipe(handle, 0)
+                    if available:
+                        os.read(read, min(available, 4096))
+                    else:
+                        time.sleep(0.05)
         while os.read(read, 4096):
             pass
     except OSError:
