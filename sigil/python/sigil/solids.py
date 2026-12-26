@@ -992,7 +992,8 @@ def _bent(ring: numpy.ndarray, rows: list[numpy.ndarray], bends: _Bends,
             sides = []
             for end, way in enumerate(ways):
                 corner = (edge + end) % count
-                side = [(end, (size - low) / (high - low), point) for size, point in way if low < size < min(high, closes)]
+                side = [(end, (size - low) / (high - low), point) for size, point in way
+                        if low < size < min(high, closes)]
                 side.insert(0, (end, 0.0, tuple(rows[row][corner].tolist())))
                 if closes > high:
                     side.append((end, 1.0, tuple(rows[row + 1][corner].tolist())))
@@ -1012,7 +1013,7 @@ def _bent(ring: numpy.ndarray, rows: list[numpy.ndarray], bends: _Bends,
             found += [(edge, *face[corner]) for triangle in triangles for corner in triangle]
         if found:
             edges, ends, shares, points = zip(*found)
-            bands[row] = (_Bent(numpy.array(edges), numpy.array(ends), numpy.array(shares), numpy.array(points)), straight)
+            bands[row] = (_Bent(*map(numpy.array, (edges, ends, shares, points))), straight)
     return bands
 
 

@@ -211,7 +211,7 @@ def test_a_bevel_does_not_fold_over_itself_where_a_short_side_closes_up():
 def test_petals_that_meet_at_a_point_are_bevelled_however_many_and_however_worked():
     """What lines stray from curves, and curves worked by an operator from each other, takes no room from a bevel."""
     worked = {f"{petals} petals": shapes.rose(petals, radius=100) for petals in (5, 6, 12, 20, 5 / 2, 7 / 3)}
-    # Uniting the one of 12 petals is a fault of the operator's own.
+    # paths.union panics on the one of 12 petals, before there is an outline to extrude.
     worked |= {f"{name}, united": paths.union(path) for name, path in worked.items() if name != "12 petals"}
     worked["bitten"] = paths.subtract(shapes.rose(5, radius=100), shapes.circle(radius=22, x=30, y=9))
     worked["a figure, united"] = paths.union(shapes.lissajous(5, 4, radius=100))
@@ -265,6 +265,7 @@ def test_a_finely_worked_outline_is_extruded():
             worked[name, places, "place by place"] = Path.polygon(
                 [(x + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=1), y + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=2))
                  for x, y in points])
+            # paths.displace panics on the star of so many places, before there is an outline to extrude.
             if (name, places) != ("star", 850):
                 worked[name, places, "as a line"] = paths.displace(
                     Path.polygon(points), lambda along: motion.noise(along, -3.2, 3.2, frequency=1 / 9, seed=3))
