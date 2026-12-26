@@ -1,14 +1,17 @@
 """One kind of drawing worn by three kinds of surface in a studio: flat cards, a curved panel and a ribbon.
 
 Three screens stand on an arc over a bowed strip of cells, and are carried
-by it. Each of the four is a tree of elements that moves with the clock,
-worn by a surface no light reaches, so it shows exactly the colours it is
-painted in, from both sides, and it casts a shadow as anything does. The
-tape that loops round them wears one more tree six times over and is lit,
-since it is print and not a display. The shelf before them wears nothing and
-shows what the panels of the studio are: where the camera meets one in it,
-there is a bright shape with an edge. The camera goes round it all once in
-forty seconds.
+by it. Each of the four is a film lit from within, held in a dark rim: a
+tree of elements that moves with the clock, worn by a surface no light
+reaches, so it shows exactly the colours it is painted in, from the front
+and, the other way round, from behind, and it casts a shadow as anything
+does. The tape that loops round them wears one more tree six times over and
+is lit, since it is print and not a display; it lies on the floor at three
+places and rises between them. The shelf before them is black lacquer and
+wears nothing. It shows what the panels of the studio are, bright shapes
+with an edge, and not the screens beside it, for a surface here mirrors
+what is round the scene and no body in it. The camera goes round it all
+once in forty seconds.
 
 EDIT THESE FIRST
   SPREAD — how many degrees of the arc lie between one card and the next.
@@ -17,34 +20,33 @@ EDIT THESE FIRST
   PANELS — what lights the set and is mirrored in it, each a shape of light said once.
 """
 
-from math import cos, radians, sin, tau
+from math import cos, degrees, radians, sin, tau
 
-from sigil import curves, kit, sketch, solids
+from sigil import Path, curves, kit, sketch, solids
 from sigil.elements import Tree, box, row, rule, text
 from sigil.fills import tile
 from sigil.kit import LightPanel
-from sigil.world import World, curved_plane, cylinder, group, material, model, plane, texture
+from sigil.world import World, curved_plane, cylinder, group, lathe, material, model, plane, texture
 
 ARC, SPREAD = 300, 52  # The radius the cards and the strip are bowed to, and the degrees between two cards.
 REPEATS = 6
-STATIONS = [(360, -116), (230, -180)] * 3  # By turns far out and high, and close in and low.
-FLOOR = -190  # How high the floor lies: under the lowest places of the tape.
-GROUND, DISTANCE = "#9fa0a2", "#474749"  # The floor's colour, and what it comes to far off, where only the room lights it.
+STATIONS = [(360, -116), (230, -188)] * 3  # By turns far out and high, and close in and lying on the floor.
+FLOOR = -190  # How high the floor lies.
+GROUND = "#77787a"  # The paper the set stands on, which is its floor and goes up behind it.
 # Where each panel stands round the set, whose screens face 90 degrees, and how high; how far off it is and how large, in
-# EXTENTs; and how many lux it brings. The camera goes all the way round, so there are strips on every side, for the shelf
-# and the tape to mirror those beyond them, and all hang clear of the floor, which would show a glare where one met it.
+# EXTENTs; and how many lux it brings. The camera goes all the way round and looks down on the shelf, so a ring of strips
+# hangs where the shelf throws that look back up: from every side it shows some of them, and the dark between.
 PANELS = {
-    "Key": LightPanel("52deg", "56deg", 6, 3.2, 3.2, "#fffaf3", 3300, shadows=True),
-    "Left": LightPanel("-22deg", "26deg", 6, 0.7, 3.4, "#eef3ff", 500),
-    "Right": LightPanel("146deg", "26deg", 6, 0.7, 3.4, "#eef3ff", 500),
-    "Back": LightPanel("-106deg", "24deg", 6, 1.1, 3, "#ffffff", 700),
-    "Far": LightPanel("-156deg", "26deg", 6, 0.7, 3.4, "#eef3ff", 400),
+    "Key": LightPanel("52deg", "56deg", 6, 2.6, 2.6, "#fffaf3", 2400, shadows=True),
+    **{f"Strip {bearing}": LightPanel(f"{bearing}deg", "26deg", 6, 1.2, 3.4, "#eef3ff", 250)
+       for bearing in range(0, 360, 36)},
 }
+DARK = "#15161a"  # What carries and frames the displays.
 EXTENT = 300  # How far the set comes from its middle.
 
 STEP = tau / len(STATIONS)
 LOOP = curves.curve([(radius * cos(STEP * index), height, radius * sin(STEP * index))
-                     for index, (radius, height) in enumerate(STATIONS)], closed=True)
+                     for index, (radius, height) in enumerate(STATIONS)], closed=True, upright=True)
 
 STYLESHEET = [
     rule(":root", font_family="Helvetica"),
@@ -125,13 +127,34 @@ def screen(tree: Tree):
 
 def tube(x: float, bottom: float, top: float, z: float, radius: float = 3):
     """A dark tube that stands from one height to another."""
-    return cylinder(radius, top - bottom, position=(x, (top + bottom) / 2, z),
-                    material=material("#15161a", roughness=0.35))
+    return cylinder(radius, top - bottom, position=(x, (top + bottom) / 2, z), material=material(DARK, roughness=0.35))
+
+
+def leg(x: float, top: float, z: float, radius: float = 3):
+    """A tube that stands on the floor by a flat round foot."""
+    return [tube(x, FLOOR, top, z, radius), tube(x, FLOOR, FLOOR + 3, z, 4 * radius)]
+
+
+def rim(line: list[tuple[float, float]], y: float, height: float):
+    """The dark frame round a display ``height`` high that goes across and back along a line: two rails and two ends."""
+    rails = Path.polygons([[(-2, top), (2, top), (2, top + 4), (-2, top + 4)] for top in (-height / 2 - 4, height / 2)])
+    return [
+        model(curves.sweep(curves.curve([(x, y, z) for x, z in line]), rails),
+              material=material(DARK, roughness=0.7)),
+        [tube(x, y - height / 2 - 4, y + height / 2 + 4, z, 2.5) for x, z in (line[0], line[-1])],
+    ]
 
 
 def bowed(bearing: float) -> tuple[float, float]:
     """How far across and how far back the arc is, some degrees round from its middle."""
     return ARC * sin(radians(bearing)), ARC * cos(radians(bearing)) - ARC
+
+
+def paper():
+    """The ground: level under the set, and turned up all round it into a wall, with no edge anywhere."""
+    turn = [(900 + 600 * sin(radians(angle)), FLOOR + 600 * (1 - cos(radians(angle)))) for angle in range(0, 91, 3)]
+    return lathe([(0, FLOOR), *turn, (1500, 900)], segments=128, cast_shadow=False,
+                 material=material(GROUND, roughness=1, specular=0, double_sided=True))
 
 
 @sketch(size=(960, 620), capture_at=1.35, tags=("Geometry/Meshes",))
@@ -147,18 +170,19 @@ class SceneSurfaces:
         self.bodies = [
             *group(
                 [plane(210, 140, position=(x, 78, z), material=screen(card)) for (x, z), card in zip(places, self.cards)],
+                [rim([(x - 105, z), (x + 105, z)], 78, 140) for x, z in places],
                 curved_plane(560, 76, 560 / ARC, position=(0, -40, 0), material=screen(self.strip)),
+                rim([bowed(degrees(280 / ARC) * step / 12) for step in range(-12, 13)], -40, 76),
                 [tube(x, -3, 9, z) for x, z in places],  # From the strip up to a card.
-                [tube(x, FLOOR, -77, z) for x, z in map(bowed, (-35, 35))],
+                [leg(x, -77, z) for x, z in map(bowed, (-35, 35))],
                 model(solids.superellipsoid((330, 9, 74), 6), position=(0, -96, 96),
-                      material=material((0.42, 0.45, 0.53), roughness=0.18)),
-                [tube(x, FLOOR, -98, 96, 5) for x in (-110, 110)],
+                      material=material("#08080a", roughness=0.05)),
+                [leg(x, -98, 96, 5) for x in (-110, 110)],
                 rotation=(0, radians(90), 0),
             ),
-            model(curves.ribbon(LOOP, 46, roll="-90deg"),
+            model(curves.ribbon(LOOP, 46, roll="-90deg", segments=40),
                   material=material(color_texture=printed, roughness=0.4, double_sided=True)),
-            plane(60 * EXTENT, 60 * EXTENT, position=(0, FLOOR, 0), rotation=(radians(-90), 0, 0),
-                  material=material(GROUND, roughness=1, specular=0)),
+            paper(),
         ]
 
     def draw(self):
@@ -168,6 +192,5 @@ class SceneSurfaces:
         self.strip.render(strip(time))
         self.tape.render(tape(time))
         camera = kit.orbit_camera(time, 1020, 345, period=-40, azimuth="90deg", fov=radians(40))
-        self.world.render(kit.studio(self.bodies, camera, panels=PANELS, reach=EXTENT, background=DISTANCE,
-                                     environment=kit.studio_surroundings(PANELS, ground=GROUND, diffuse=1)))
+        self.world.render(kit.studio(self.bodies, camera, panels=PANELS, reach=EXTENT, ground=GROUND))
         return self.world
