@@ -44,6 +44,7 @@ How to read it:
 | [Washed section in perspective](#washed-section-in-perspective) | France, from the late 17th century; a popular drawing again in the 1960s | A building opened by one plane, what the plane cuts washed red, and all behind it drawn to the points where its lines meet | `borges_library.py` |
 | [Iron book stack and lead line](#iron-book-stack-and-lead-line) | France and the United States, 1860s and 1870s; the lead line is far older | Every floor one casting repeated, open in the middle for the light, and a line let down it whose marks a hand can tell in the dark | `borges_well.py` |
 | [Engraved plan on linen, surveyed](#engraved-plan-on-linen-surveyed) | Western Europe, chiefly the 17th to 19th centuries | A plate cut the wrong way round, what is solid ruled along its shore; the print cut in squares and pasted on cloth a little apart; a line plotted from angles and lengths, checked only where it closes | `borges_survey.py` |
+| [Etched plate and its prints](#etched-plate-and-its-prints) | Western Europe; the plates and prints looked at are of the 1560s to 1761 | No grey anywhere: a place is as dark as its lines are wide, a second set crosses where one is not enough, and the picture is cut the wrong way round | `borges_plate.py` |
 | [Constructivist poster](#constructivist-poster) | Soviet Russia, 1919 to the early 1930s | One climbing slope for the title, the bars and the street, in two flat inks that make a third where they lie over each other | `constructivist_radio.py` |
 | [Swiss concert poster](#swiss-concert-poster) | Zürich 1955, Basel in the 1970s | Rings that double in width, cut on thirty-seconds of a circle; then dots, films and strips on eight verticals | `tonhalle_posters.py` |
 
@@ -1503,6 +1504,107 @@ rooms are worked out over all errors, not from these.
   is kept in two channels and put together in the shader.
 - A sheet that turns or folds with a drawing on it, short of a scene in
   three dimensions.
+
+## Etched plate and its prints
+
+`sketches/borges_plate.py`: a row of rooms of the endless library of a tale by
+Jorge Luis Borges, cut through, with its well looked down in a roundel, drawn
+on smoked copper, bitten, inked and printed. What it is made of is in the
+folder of the same name.
+
+### The tradition
+
+A plate that is kept with a print from it shows the first rule: the picture
+and every word on it stand the wrong way round on the copper. A cut in it is
+dark or shines by how it lies to the light.
+
+A print of 1643 by Abraham Bosse has an engraver and an etcher at one table,
+and tells below how the second works: the plate is covered with a varnish,
+that is blackened with the smoke of a candle, a needle draws through it to
+the copper, and acid eats what the needle laid bare.
+
+Tone is made of lines alone, and the prints looked at do it in three ways. In
+a Hercules by Goltzius of 1592 a line swells and thins as it goes round a
+muscle, a second set crosses it in lozenges, and a dot stands in each. In a
+portrait by Nanteuil of 1653 level and upright lines leave small white cells
+between them, the sitter is in an oval frame with his name in its band, and a
+tablet below is lettered. In a face by Mellan of 1649 a single line goes round
+and round from its middle, and is thick where it is dark.
+
+### Its rule
+
+1. Take the building from the sizes of a book, as the section of the same
+   library does.
+2. Choose one point. The row is cut by a plane and keeps its measure there;
+   what lies behind runs to the point. The well is seen from straight above
+   and runs to the same point.
+3. Ask of every place on the plate what a line of sight meets there, and of
+   that place how much light each lamp gives it, if nothing stands between.
+4. An eye counts light by doublings. So the darkness of a place goes down by
+   as much for each doubling, and the line through it is as wide a share of
+   the distance between two lines as that says.
+5. Keep the lines at one distance on the plate. Where a floor goes back and
+   they draw together, every other one thins until it is gone.
+6. Let a line follow what it is on: along boards, up a wall, round a well,
+   and one to each back of a book.
+7. Cross it with a second set only where one would have to be too wide.
+8. Give each line an hour, and each place on it a later one, from the middle
+   of the plate outward. What comes after the last hour is not cut.
+
+### Its material, and the cause of each mark
+
+- **Smoke.** It lies thicker in some places than in others, as the candle
+  went. A line just drawn is brighter than one drawn before.
+- **Acid.** Bubbles stand on the lines and nowhere else.
+- **A cut line.** One side of it is lit and the other dark.
+- **Ink.** The hand goes over the plate in so many strokes. Each leaves a
+  film, streaked as a palm is, and more of it at its end; this comes off on
+  the paper as a faint tone, and is another for each print.
+- **The roller.** It is held at its ends and gives in the middle, so fine
+  lines there come off weaker.
+- **Paper.** It has the marks of its wires. Where a hollow of it lies over a
+  line that is hardly pressed, a white speck stays. The plate's edge stays in it.
+- **Setting-out.** It is scratched and not drawn through, holds hardly any
+  ink, and can still be made out in the print.
+- **Empty corners.** The time was up.
+
+### In the sketch
+
+| Step | In the sketch | In the library |
+| --- | --- | --- |
+| What a line of sight meets, and the light there | `RAYS` | `sigil.compositor.shader` |
+| Lines as wide as a place is dark, and their hours | `CUTS`, `TIMES` | `sigil.compositor.shader`, each kept in a `Graphics` |
+| People, cut by lines that go round them | `figures.engraved` | `numpy`, `sigil.io.image` |
+| The two eyes | `Plate.section`, `Plate.well` | `numpy` |
+| Setting-out, letters, scale | `Letters` | `Graphics.text`, `TextLayout.outline`, `Graphics.layer` |
+| Copper, smoke, acid, ink and paper | `PRESS`, `strokes` | `sigil.compositor.shader` |
+
+### What an author changes, and what follows
+
+- **`LEAF`, `PAGE`, `LUMENS`.** The building, its light and so every line.
+- **`AWAY`.** A nearer eye sees more of floors and ceilings.
+- **`FOLK`, `UNDER`.** Who is there. Each throws a shadow.
+- **`SHELF`.** The ring is lettered with what stands first in its volumes.
+- **`SCALE`.** How many rooms the plate has, and so how many plates all the
+  volumes would need.
+
+### Limits
+
+- The shadow of a person is that of an upright rounded post as tall as he is.
+- Where two surfaces meet, the line between them is found from the dots about
+  it, so an inner corner comes out a little round.
+- The lines are about as near to each other as a screen can show. A picture
+  that is made smaller afterwards may have them beat against its dots.
+
+### What the library lacked
+
+- Hatching: lines along a surface whose width follows a tone. A dash or a
+  brush changes width along one path, not over an area, so it is written as a
+  shader.
+- An hour carried by each part of a mark. The hours are a second drawing.
+- A shader kept while what it is made of stands. One that is read by another
+  shader is made again with it in every frame, unless it is first drawn into a
+  `Graphics`.
 
 # Poster
 
