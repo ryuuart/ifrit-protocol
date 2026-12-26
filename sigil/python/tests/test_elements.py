@@ -512,6 +512,7 @@ THREE = ("flex_grow", "flex_shrink", "flex_basis")
     ("30%", (1, 1, "30%")), ("2 1 200px", (2, 1, "200px")), ("1 1 0", (1, 1, 0)), ("0 auto", (0, 1, "auto")),
     ((1, 0), (1, 0, "0%")), ((1, 0, 200), (1, 0, 200)), ([1, "10em"], (1, 1, "10em")),
     ("auto", (1, 1, "auto")), ("none", (0, 0, "auto")), ("initial", (0, 1, "auto")),
+    ("content", (1, 1, "content")), ("1 min-content", (1, 1, "min-content")), ("1 12pt", (1, 1, "12pt")),
 ])
 def test_a_flex_states_how_much_an_element_grows_and_shrinks_and_from_what_size_as_css_reads_it(written, three):
     states = dict(zip(THREE, three))
@@ -576,7 +577,9 @@ def test_a_flex_follows_a_signal_and_takes_a_variable_as_a_fresh_one_is_laid_out
     assert widths(kept) == [69, 31]
 
 
-@pytest.mark.parametrize("wrong", ["1 2 3", "1 2 3 4", "10px 20px", "1 10px 2", "", -1, "1 -1", True, (1, None), [], {}])
+@pytest.mark.parametrize("wrong", ["1 2 3", "1 2 3 4", "10px 20px", "1 10px 2", "", -1, "1 -1", True, (1, None), [], {},
+                                   "wide", "1 none", "none 1", "1,2", "AUTO", "inherit", "1 calc(10px + 5px)", "1 1 -5px",
+                                   (1, 1, -5), "1 1 -1em", "inf"])
 def test_what_is_no_flex_is_refused_saying_what_to_write(wrong):
     with pytest.raises((TypeError, ValueError), match="'flex' takes how much an element grows, how much it shrinks and the "
                                                       "size it does so from, such as 1, '2 1 200px', '1 auto' or 'none'"):

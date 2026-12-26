@@ -2580,7 +2580,9 @@ Keyword arguments are declarations, of three groups:
   the whole room, `flex="2 1 200px"` states all three, `flex="1 auto"` shares
   only what the contents leave, `"auto"` is `"1 1 auto"`, `"none"`,
   `"0 0 auto"`, keeps an element at its own size, and `"initial"` is
-  `"0 1 auto"`, which is how one that says nothing is laid out. A number that is
+  `"0 1 auto"`, which is how one that says nothing is laid out. The size is a
+  length, a percentage or a word such as `"auto"`, `"content"` or `"min-content"`,
+  and not a `calc()`; what is none of them is refused where it is written. A number that is
   left out is 1. A size that is left out is `"0%"`: nothing of a row or a
   column that has a size, and in one as large as what it holds, where a
   percentage is of nothing, the size of the element's contents. So a card as

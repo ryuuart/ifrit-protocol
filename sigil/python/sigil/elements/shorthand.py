@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from sigil import _length as lengths
+from sigil import _position as positions
 from sigil import color as colors
 from sigil import text as typesetting
 from . import border, following, transition
@@ -69,6 +70,8 @@ def _in_parts(declared: dict, taking: bool) -> dict:
 _NUMBER = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 
 
+# The sizes a ``flex`` may say by name. Any other is a length or a percentage.
+_SIZES = ("auto", "content", "min-content", "max-content", "fit-content", "stretch")
 # What a ``flex`` is refused with.
 _FLEX_TAKES = ("how much an element grows, how much it shrinks and the size it does so from, such as 1, '2 1 200px', "
                "'1 auto' or 'none'")
@@ -98,10 +101,21 @@ def _flex(value) -> tuple:
     elif parts and isinstance(parts[0], str):
         basis = parts.pop(0)
     if (len(parts) > 2 or any(isinstance(part, str) for part in parts) or not parts and basis is None
-            or isinstance(value, str) and isinstance(basis, float) and basis != 0.0):
+            or isinstance(value, str) and isinstance(basis, float) and basis != 0.0 or not _is_size(basis)):
         raise ValueError(f"'flex' takes {_FLEX_TAKES}, not {value!r}")
     grows, shrinks = [*(lengths.number("flex", part, _FLEX_TAKES, least=0.0) for part in parts), 1, 1][:2]
     return grows, shrinks, "0%" if basis is None else basis
+
+
+def _is_size(basis) -> bool:
+    """Whether the last part of a ``flex`` is a size an element may start from, or none is said."""
+    if basis is None or basis in _SIZES:
+        return True
+    try:
+        positions.distance("flex", basis)
+    except ValueError:
+        return False
+    return not str(basis).strip().startswith("-")
 
 
 def several(name: str, value) -> dict:
