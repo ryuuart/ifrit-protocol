@@ -2,9 +2,8 @@
 
 from math import cos, hypot, pi, sin
 
-from sigil.color import with_alpha
-
 from sigil import Graphics, Path
+from sigil.color import with_alpha
 
 from .metal import FRAMES, bar, lit, relief, struck
 from .pictures import ATTRIBUTES, seen_of

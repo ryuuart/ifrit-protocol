@@ -95,7 +95,7 @@ def metal(number_of, showing):
     return figure(
         number_of, "How the metal is made", "not shaded by hand", METAL, colors, *pictures,
         *[text(name, font_size=WORDS, color=colors.cream, text_align="center", line_height=1, position="absolute", left=place % 2 * wide, top=place // 2 * tall + size + 1, width=wide)
-          for place, name in enumerate(("set out", "whiter is higher", "one cold light", "gold beside it"))],
+          for place, name in enumerate(("set out", "whiter is higher", "one cold light", "lit from beside"))],
         count=f"{count['leaves']} leaves, {count['bar']} bars, {count['beads']} beads")
 
 
@@ -168,7 +168,8 @@ def states(number_of, showing, cluster, pillar):
         for place, kind in enumerate(KINDS):
             x, half = aside + (place + 0.5) * step, reach_of(kind) * scale
             say(pen, f"{2 * reach_of(kind):.0f}", x, 35, colors.cream, NOTE, "center")
-            say(pen, SAID["kinds"][TREE["kinds"][kind]], x, 15, colors.cream, NOTE, "center")
+            # The longest of the names fills its column, and stands nearer to the shortest.
+            say(pen, SAID["kinds"][TREE["kinds"][kind]], x - 4 * (kind == ATTRIBUTE), 15, colors.cream, NOTE, "center")
             pen.stroke(colors.struck)
             pen.stroke_width(1)
             pen.line(x - half, 46, x + half, 46)

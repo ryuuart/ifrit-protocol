@@ -8,12 +8,12 @@ A subject that has no drawing of its own here is engraved from its sign: the sam
 shade of a rounded thing that the light comes to from the upper left.
 """
 
+from collections.abc import Sequence
 from functools import cache
 from math import cos, hypot, radians, sin, tau
 from typing import NamedTuple
 
 import numpy as np
-
 from sigil import Path, brush, paths, shapes
 
 from .metal import turned
@@ -23,8 +23,8 @@ EVERYWHERE = Path.rect(-90, -90, 180, 180)
 
 class Part(NamedTuple):
     contours: list
-    lines: list = []
-    shade: list = []
+    lines: Sequence = ()
+    shade: Sequence = ()
     open: bool = False  # whether its contours are lines and hide nothing
 
 

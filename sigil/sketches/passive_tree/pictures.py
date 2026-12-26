@@ -17,9 +17,8 @@ from math import atan2, cos, hypot, pi, radians, sin, tau
 from pathlib import Path as File
 
 import numpy as np
-from sigil.color import mix, rgba, with_alpha
-
 from sigil import Gradient, Graphics, Path, brush, paths, shapes
+from sigil.color import mix, rgba, with_alpha
 
 from .engraving import drawing_of
 from .metal import FRAMES, turned

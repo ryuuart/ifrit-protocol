@@ -4,12 +4,11 @@ from collections import Counter
 from math import cos, dist, hypot, sin, sqrt, tau
 
 import numpy as np
+from sigil import Path, shapes
 from sigil.color import mix, with_alpha
 from sigil.compositor import shader
 from sigil.elements import box, canvas, row, span, text
 from sigil.signals import computed
-
-from sigil import Path, shapes
 
 from .grow import FIGURES, laid_out
 from .grow import along as places_along
@@ -144,6 +143,10 @@ def setting_out(number_of, showing, cluster):
 
     orbits = sorted({SKILLS[one].orbit for one in cluster.skills if SKILLS[one].orbit}, key=lambda orbit: -ORBITS[orbit][0])
 
+    def clear_of_skills(at):
+        x, y = on_step(at)
+        return min(dist(at, SKILLS[one].at) for one in cluster.skills) - 900 * (not (14 < x < COLUMN - 14 and 40 < y < drawn - 8))
+
     def slots(pen):
         """Where each skill stands: a middle, an orbit round it and a slot of that. A slot lights when its skill is paid for."""
         now = showing.now()
@@ -161,11 +164,7 @@ def setting_out(number_of, showing, cluster):
         # Each radius is drawn on a bearing that no skill is on, with its length where it comes to its orbit.
         for group, orbit in dict.fromkeys((SKILLS[one].group, SKILLS[one].orbit) for one in cluster.skills if SKILLS[one].orbit):
             (gx, gy), reach = GROUPS[group], ORBITS[orbit][0]
-            tip = lambda turn: (gx + reach * sin(turn), gy - reach * cos(turn))
-            away = lambda turn: min(dist(tip(turn), SKILLS[one].at) for one in cluster.skills) \
-                - 900 * (not (14 < on_step(tip(turn))[0] < COLUMN - 14 and 40 < on_step(tip(turn))[1] < drawn - 8))
-            turn = max((tau * at / 24 for at in range(24)), key=away)
-            end = on_step(tip(turn))
+            end = on_step(max(((gx + reach * sin(tau * at / 24), gy - reach * cos(tau * at / 24)) for at in range(24)), key=clear_of_skills))
             pen.stroke(colors.struck)
             pen.stroke_width(1)
             pen.stroke_dasharray((5, 4))
@@ -335,7 +334,7 @@ def forms(number_of, showing, cluster):
                 pen.rect(middles[name] - 9, top + tall - 3, 18, 1.5)
             say(pen, str(hung[name]), middles[name], top + tall - 7, colors.cream if name in gone() else colors.ash, NOTE, "center")
 
-    return figure(number_of, f"The {len(FIGURES)} figures", "how often each was hung; gold once the build has been there",
+    return figure(number_of, f"The {len(FIGURES)} figures", "how often each was hung; lit once the build has been there",
                   FORMS, colors, canvas(draw, position="absolute", inset=0), count=f"{len(TREE['hung'])} clusters", beside=True)
 
 

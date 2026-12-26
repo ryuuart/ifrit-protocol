@@ -8,10 +8,9 @@ from functools import cache
 from math import cos, pi, radians, sin, sqrt, tau
 
 import numpy as np
+from sigil import Gradient, Graphics, Path, paths, shapes
 from sigil.color import mix, with_alpha
 from sigil.motion import noise, smoothstep
-
-from sigil import Gradient, Graphics, Path, paths, shapes
 
 from .metal import bar, height
 from .tree import GATES, JOINED

@@ -5,12 +5,11 @@ from collections import Counter
 from math import cos, degrees, sin, tau
 
 import numpy as np
+from sigil import Path, shapes
 from sigil.color import with_alpha
 from sigil.elements import box, canvas, grid, span, text
 from sigil.motion import smoothstep
 from sigil.signals import computed, each
-
-from sigil import Path, shapes
 
 from .page import NOTE, WORDS, cells, figure, number, say, within
 from .tree import CENTRE, GROUPS, MAIN, SKILLS, TREE
@@ -40,7 +39,7 @@ def arm_of(one):
 
 
 def dividing(number_of, showing):
-    colors, (width, height) = showing.colors, within(ROOM)
+    colors, width = showing.colors, within(ROOM)[0]
     scale = REACH / ORBITS[BY_REACH[-1]][0]
     standing, filled = Counter(SKILLS[one].orbit for one in MAIN), Counter((SKILLS[one].orbit, SKILLS[one].slot) for one in MAIN)
     shown = computed(lambda: worked(showing.now()))

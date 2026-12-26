@@ -8,10 +8,9 @@ middle columns of the first eight rows. All else is a figure, and has whole cell
 from math import cos, dist, hypot, sin, tau
 from typing import NamedTuple
 
+from sigil import Graphics, Path
 from sigil.color import mix
 from sigil.elements import box, canvas, row, text
-
-from sigil import Graphics, Path
 
 from .metal import bar, lit, relief
 
@@ -110,7 +109,7 @@ def figure(number, title, caption, room, colors, *held, count=None, beside=False
     """A figure in its cells: a fine rule, its number and title, its count at the other end, one line that says what it is,
     ``beside`` the title where there is width for it, and what it holds, which is placed in what of the room is left."""
     said = text(caption, font_size=NOTE, color=colors.ash, line_height=1.2, white_space="nowrap")
-    many = text(count, font_size=NOTE, color=colors.ash, white_space="nowrap", flex_shrink=0) if count is not None else None
+    many = text(count, font_size=NOTE, color=colors.ash, line_height=1.2, white_space="nowrap", flex_shrink=0) if count is not None else None
     head = row(numeral(number, colors), text(title, font_size=TITLE, color=colors.cream, line_height=1.1, white_space="nowrap", flex_shrink=0),
                said if beside else None, box(flex=1), many if beside else None, gap=10, align_items="center", height=28)
     return box(head, None if beside else row(said, box(flex=1), many, gap=8), box(*held, position="absolute", left=0, top=BESIDE if beside else UNDER,

@@ -61,6 +61,10 @@ class Holding:
     def along(self, line, count=7):
         return [self.view.to_page(line.path.point_at_length(line.path.length() * at / (count - 1))[:2]) for at in range(count)]
 
+    def under(self, left):
+        """How far down a card begins at least, for the plates that are over it."""
+        return max([14, *(top + tall + 10 for at, top, wide, tall in self.plates if at - WIDE - 8 < left < at + wide + 8)])
+
     def place(self, one, way, taken, lines):
         key = one, way, taken, len(lines)
         if key not in self.held:
@@ -87,7 +91,7 @@ class Holding:
             for off in (5, 14, 26, HELD - 2):
                 # The card touches a round about the skill with the side or the corner that faces it.
                 left = clamp(x + across * (own + off) + (across - 1) * WIDE / 2, 14, self.view.width - WIDE - 14)
-                under = max([14, *(py + high + 10 for px, py, wide, high in self.plates if px - WIDE - 8 < left < px + wide + 8)])
+                under = self.under(left)
                 top = clamp(y + down * (own + off) + (down - 1) * tall / 2, under, self.view.height - tall - 14)
                 away = to_edge(x, y, left, top, WIDE, tall) - own
                 if not 2 < away <= HELD:
@@ -105,7 +109,9 @@ class Holding:
                     above = down < -0.3 and top > under
                     best = hides, left, top + tall if above else top, above
         if best is None:
-            return {"left": clamp(x + own + 8, 14, self.view.width - WIDE - 14), "top": clamp(y, 14, self.view.height - tall - 14)}
+            # What is out of view has its card at the edge it is nearest to.
+            left = clamp(x + own + 8, 14, self.view.width - WIDE - 14)
+            return {"left": left, "top": clamp(y, self.under(left), self.view.height - tall - 14)}
         _, left, edge, above = best
         return {"left": left, **({"bottom": self.view.height - edge} if above else {"top": edge})}
 

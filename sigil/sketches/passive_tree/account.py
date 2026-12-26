@@ -4,11 +4,10 @@ import re
 from collections import Counter, defaultdict
 from math import dist
 
+from sigil import Path
 from sigil.color import mix, with_alpha
 from sigil.elements import box, canvas, row, span, text
 from sigil.signals import computed
-
-from sigil import Path
 
 from .card import plain
 from .metal import reach_of, struck

@@ -1,12 +1,11 @@
 """What lies over the tree on the screen: whose tree it is, the points that are left, the search, what giving back costs, and
 the hand of the player."""
 
+from sigil import Gradient, Path
 from sigil.color import with_alpha
 from sigil.elements import box, canvas, row, text
 from sigil.motion import smoothstep
 from sigil.signals import computed, when
-
-from sigil import Gradient, Path
 
 from .choosing import choice_at, choice_middle
 from .metal import FRAMES
@@ -59,7 +58,7 @@ def search(word, whole, in_view, found, colors):
     return row(canvas(lens, width=16, height=16),
                row(text(computed(lambda: word() or "Search"), color=computed(lambda: colors.cream if word() else colors.quiet), font_size=WORDS, white_space="nowrap"),
                    box(width=1, height=17, background=computed(lambda: colors.cream if word() else "#00000000")), gap=1, align_items="center", flex=1, overflow="hidden"),
-               text(computed(lambda: f"{in_view()} of {found} in view" if whole() else ""), font_size=NOTE, white_space="nowrap", flex_shrink=0),
+               text(computed(lambda: (f"{in_view()} of {found} in view" if found else "on no card") if whole() else ""), font_size=NOTE, white_space="nowrap", flex_shrink=0),
                classes="plate", padding="0 12px", gap=10, align_items="center", **placed(SEARCH))
 
 

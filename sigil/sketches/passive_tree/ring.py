@@ -3,10 +3,9 @@ other five are the same, and the other after three of its passes."""
 
 from math import hypot, radians
 
+from sigil import paths, shapes
 from sigil.compositor import shader
 from sigil.elements import box, canvas
-
-from sigil import Path, paths, shapes
 
 from .medallion import (
     BOSSES,

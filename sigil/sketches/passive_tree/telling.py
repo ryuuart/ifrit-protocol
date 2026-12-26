@@ -13,7 +13,6 @@ from .page import (
     MARGIN,
     NOTE,
     SCREEN,
-    TITLE,
     WIDTH,
     WORDS,
     cells,
@@ -82,15 +81,15 @@ def told(number_of, showing, said_on, settled):
         skill = SKILLS[one]
         name, lines = said_on(one, taken, settled.peek())
         word, many = key_word(lines), called[skill.name]
-        short = lambda words, size=WORDS, **style: text(words, max_lines=2, text_overflow="ellipsis", width=left - 12, font_size=size, line_height=1.18, **style)
-        rows = [(short(name, TITLE if len(name) < 14 else WORDS, color=colors.cream), "its name", f"one of {many:,} called so" if many > 1 else f"one of {alone:,} used once"),
+        short = lambda words, **style: text(words, max_lines=3, text_overflow="ellipsis", width=left - 10, font_size=WORDS, line_height=1.16, **style)
+        rows = [(short(name, color=colors.cream), "its name", f"one of {many:,} called so" if many > 1 else f"one of {alone:,} used once"),
                 (short(plain(lines[0]), color=colors.gives), "what it gives", f"line 1 of {len(lines)}") if lines else None,
                 (short([span(word, text_decoration="underline 0.8px", text_underline_offset=2)], color=colors.gives), "a word to ask about", "it has rules of its own") if word else None,
                 (short(skill.saying, color=colors.saying, font_style="italic"), "its saying", f"the {pillars} pillars alone") if skill.saying else None,
-                (short(computed(lambda: f"{points(showing.costs())} to take" if showing.costs() else "taken" if one in showing.now() else "\u2013"), color=colors.pale),
-                 "what the way costs", computed(lambda: "from the nearest you have" if showing.costs() else "nothing, once it is yours"))]
+                (short(computed(lambda: f"{points(showing.costs())} to take" if showing.costs() else "taken" if one in showing.now() else "not taken"), color=colors.pale),
+                 "what the way costs", computed(lambda: "from the nearest you have" if showing.costs() else "nothing, once it is yours" if one in showing.now() else "and not looked at"))]
         return box(*[row(box(said, width=left), box(text(what, color=colors.cream, font_size=WORDS), text(why, color=colors.ash, font_size=NOTE), line_height=1.15),
-                         align_items="center", padding="6px 0", min_height=50, border_top=(1, "solid", "#2a251b") if at else None)
+                         align_items="center", padding="4px 0", min_height=47, border_top=(1, "solid", "#2a251b") if at else None)
                      for at, (said, what, why) in enumerate(filter(None, rows))], position="absolute", inset=0)
 
     return figure(number_of, "The card, line by line", "each line has the colour of what it does", CARD, colors, each(computed(lambda: [showing.told()]), parts))

@@ -88,12 +88,15 @@ class Play:
         return roots, set(taken) - set(roots)
 
     def way_to(self, taken, one):
-        """The nearest way to a skill that a pointer is on, for the points that are both sets': the way that is drawn, that its
-        card counts, and that the search is shown finding. A skill of the calling is asked for with the points of that."""
-        if one in taken:
-            return []
-        roots, closed = self.standing(taken, "calling" if SKILLS[one].kind >= LESSER else "common")
-        return nearest_way(roots, one, closed)
+        """The nearest way to a skill that a pointer is on, and whose points go it: the way that is drawn, that its card counts,
+        and that the search is shown finding. The points are those that serve both sets, or where no way of theirs leads, since
+        it is a set's own skills that stand before it, those of that set. The calling's skills are asked for with its own."""
+        if one not in taken:
+            for hand in ("calling",) if SKILLS[one].kind >= LESSER else ("common", "first", "second"):
+                roots, closed = self.standing(taken, hand)
+                if way := nearest_way(roots, one, closed):
+                    return way, hand
+        return [], None
 
     def find(self, wanted, roots, closed):
         """The skill that is gone for, by its name or as the nearest of a subject or a kind."""
@@ -154,7 +157,7 @@ class Play:
     def way(self, time, now, hovered=None):
         """The way that is looked at, from a skill that is taken to the one the pointer is on."""
         if hovered is not None:
-            return self.way_to(now, hovered)
+            return self.way_to(now, hovered)[0]
         aim = self.aim(time)
         return aim.way if aim and aim.goal not in now else []
 

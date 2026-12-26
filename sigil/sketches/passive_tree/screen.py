@@ -2,13 +2,12 @@
 
 from functools import cache, cached_property
 from itertools import pairwise
-from math import cos, dist, pi, sin, tau
+from math import cos, dist, sin, tau
 
 import numpy as np
+from sigil import Gradient, Graphics, Path, paths
 from sigil.color import mix, with_alpha
 from sigil.motion import clamp
-
-from sigil import Gradient, Graphics, Path, paths
 
 from .medallion import SEEN, THROUGH, gate, medallion
 from .metal import FRAMES, lit, reach_of, relief, struck
@@ -50,12 +49,21 @@ class View:
         x, y = self.to_page(point)
         return -margin < x < self.width + margin and -margin < y < self.height + margin
 
+    def moved_to(self, point, plates):
+        """The view moved as little as puts a place well inside of it and below any plate that lies over it."""
+        x, y = self.to_page(point)
+        within, below = clamp(x, 70, self.width - 120), clamp(y, 70, self.height - 90)
+        for left, top, wide, tall in plates:
+            if left - 40 < within < left + wide + 40:
+                below = max(below, top + tall + 60)
+        return View(self.scale, (self.middle[0] + (x - within) / self.scale, self.middle[1] + (y - below) / self.scale), self.width, self.height)
+
 
 def view_of(hour, scale):
     """What the screen looks at: on from the middle of the tree toward the gate the build begins at. To either side it goes as
     far as leaves the whole medallion in view, and for a gate straight up or down far enough to have half of it."""
     if not LEAST <= scale <= MOST:
-        raise ValueError(f"SCALE is {scale}, and is to be from {LEAST} to {MOST}: beyond that the goal is out of view or its frame is too small to read")
+        raise ValueError(f"SCALE is {scale}, and is to be from {LEAST} to {MOST}: beyond that the way to a goal is out of view or its frame is too small to read")
     turn = tau * hour / 6
     side = 1 if sin(turn) > 0.1 else -1 if sin(turn) < -0.1 else 0
     return View(scale, (side * max(WIDTH / scale / 2 - 2140, 0), -cos(turn) ** 5 * (HEIGHT / scale / 2 - 100)))

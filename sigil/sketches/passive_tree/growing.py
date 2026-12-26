@@ -2,15 +2,15 @@
 the six stages it was grown in, which it goes through once at the beginning of a round."""
 
 from collections import Counter
+from itertools import pairwise
 from math import hypot
 
 import numpy as np
+from sigil import Path
 from sigil.color import with_alpha
 from sigil.elements import box, canvas, text
 from sigil.motion import clamp
 from sigil.signals import computed, when
-
-from sigil import Path
 
 from .medallion import OUTER, PAINTED, painting
 from .page import NOTE, cells, figure, number, say, within
@@ -147,7 +147,7 @@ def growing(number_of, showing):
                     pen.stroke(hand.pop() if hand else colors.taken)
                     pen.path(line.path)
         pen.stroke(colors.way)
-        for one, other in zip(way, way[1:]):
+        for one, other in pairwise(way):
             if other not in now:
                 pen.path(JOINED[one][other].path)
         if showing.searching():

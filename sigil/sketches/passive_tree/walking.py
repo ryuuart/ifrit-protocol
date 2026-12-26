@@ -2,15 +2,14 @@
 order all that is taken can be given back."""
 
 from collections import Counter, defaultdict
-from functools import cache
+from functools import cache, partial
 from math import hypot, inf
 
+from sigil import Path
 from sigil.color import mix
 from sigil.elements import canvas
 from sigil.motion import clamp
 from sigil.signals import computed
-
-from sigil import Path
 
 from .medallion import INNER, OUTER
 from .page import NOTE, WORDS, cells, figure, number, points, say, within
@@ -19,7 +18,7 @@ from .tree import GATE, JOINED, LESSER, LINES, SKILLS, spread
 SEARCH, BACK = cells(5, 0, 1, 4), cells(5, 4, 1, 3)
 MAP = 236  # how tall the map is, over the bars
 NEAREST, FARTHEST = 0.05, 0.16  # the scales between which a map is drawn, in pixels to a unit
-SPREADS = 1.6  # seconds that a search is seen to take, or as long as its goal is looked at where that is less
+SPREADS = 1.6  # seconds that a search is seen to take, or about a third of the time that its goal is looked at where that is less
 
 
 class Asking:
@@ -55,16 +54,18 @@ def color_of(one, showing):
 def beside_the_way(places):
     """Where each number of a way is written: on its own skill where there is room, or else beside that, clear of the rest."""
     written = []
+
+    def crowding(spot, at):
+        (px, py), (x, y) = spot, places[at]
+        near = [hypot(px - ox, py - oy) for ox, oy in written]
+        others = [hypot(px - ox, py - oy) for other, (ox, oy) in enumerate(places) if other != at]
+        return 40 * sum(max(0, 21 - away) for away in near) + 6 * sum(max(0, 17 - away) for away in others) + hypot(px - x, py - y) \
+            + (0 if 11 < px < SEARCH.width - 11 and 11 < py < MAP - 11 else 900)
+
     for at, (x, y) in enumerate(places):
-        def crowding(spot):
-            px, py = spot
-            near = [hypot(px - ox, py - oy) for ox, oy in written]
-            others = [hypot(px - ox, py - oy) for other, (ox, oy) in enumerate(places) if other != at]
-            return 40 * sum(max(0, 21 - away) for away in near) + 6 * sum(max(0, 17 - away) for away in others) + hypot(px - x, py - y) \
-                + (0 if 11 < px < SEARCH.width - 11 and 11 < py < MAP - 11 else 900)
         spots = [(x, y), *((x + away * ox, y + away * oy) for away in (17, 24) for ox, oy in
                            ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)))]
-        written.append(min(spots, key=crowding))
+        written.append(min(spots, key=partial(crowding, at=at)))
     return written
 
 
@@ -78,13 +79,14 @@ def searched(number_of, showing):
         seconds, over = showing.seconds(), showing.hovered()
         if over is not None:
             taken_at = max((at for at in play.changes if at <= seconds), default=0)
-            if over not in play.taken(taken_at + 0.001):
-                search = search_of(taken_at, over, "calling" if SKILLS[over].kind >= LESSER else "common")
+            _, hand = play.way_to(play.taken(taken_at + 0.001), over)
+            if hand:
+                search = search_of(taken_at, over, hand)
                 return search, search.off
         aim = play.last(seconds)
         search = search_of(aim.begins, aim.goal, aim.hand)
         until = play.taken_at[aim.way[1]]
-        gone = clamp((seconds - aim.begins) / min(SPREADS, max(until - aim.begins, 0.1)), 0, 1)
+        gone = clamp((seconds - aim.begins) / min(SPREADS, max(0.35 * (until - aim.begins), 0.05)), 0, 1)
         return search, max(1, min(int(gone * search.off + 1.001), search.off))
 
     asked = computed(asked)

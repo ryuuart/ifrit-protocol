@@ -46,6 +46,11 @@ from collections import Counter
 from itertools import pairwise
 from math import cos, dist, hypot, tau
 
+from sigil import Frame, sketch, use_frame, use_time
+from sigil.elements import box, canvas, rule
+from sigil.motion import clamp, smoothstep
+from sigil.signals import computed, each, signal
+
 from passive_tree.account import account
 from passive_tree.card import CARD, Holding, said_on, tells
 from passive_tree.choosing import DISC, choice_middle, choosing
@@ -95,11 +100,6 @@ from passive_tree.striking import metal, states
 from passive_tree.telling import key, title, told
 from passive_tree.tree import GATE, GREATER, JOINED, MARK, NAMED, PILLAR, SKILLS
 from passive_tree.walking import given_back, searched
-from sigil.elements import box, canvas, rule
-from sigil.motion import clamp, smoothstep
-from sigil.signals import computed, each, signal
-
-from sigil import Frame, sketch, use_frame, use_time
 
 HOUR = 1
 BUILD = [("slip", "common"), ("snare", "common"), ("hours", "calling"), ("ruin", "common"), ("named", "common"), ("staff", "calling"),
@@ -133,6 +133,9 @@ def at_home(skill):
 COLORS = Colors(GROUND, IRON, DIM, NEXT, GOLD, WAY, FIRST, SECOND, FOUND, CREAM, ASH, STAT, SAYING)
 HANDS = {"common": GOLD, "calling": GOLD, "first": FIRST, "second": SECOND}
 PLAY = Play(HOUR, BUILD, AIM, at_home, begins=BEGINS, look=LOOK, pace=PACE, asks=ASKS, hold=HOLD, back=BACK)
+if not at_home(SKILLS[PLAY.aims[-1].goal]):
+    # The last goal is held in view with its card, so where none was there to be gone for the view goes on to it.
+    HOME = HOME.moved_to(SKILLS[PLAY.aims[-1].goal].at, PLATES)
 SPENDS = Counter(PLAY.hands[one] for one in PLAY.taken_at)
 # The build takes all there is, so that before its last goal just what the way there costs is left. A set has a point or two over.
 POOLS = {"common": SPENDS["common"], "first": max(SPENDS["first"], SPENDS["second"]) + 2,

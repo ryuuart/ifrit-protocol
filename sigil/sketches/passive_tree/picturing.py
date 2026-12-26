@@ -6,7 +6,7 @@ from sigil.signals import computed
 from .metal import FRAMES, reach_of, struck
 from .page import NOTE, Bench, cells, figure, say, within
 from .pictures import ALL, PILLARS, picture, put, seen_of, toward_middle
-from .tree import GREATER, MAIN, NAMED, PILLAR, SKILLS, SUBJECTS
+from .tree import MAIN, NAMED, PILLAR, SKILLS, SUBJECTS
 
 ROOM = cells(0, 12, 1, 4)
 HEADS = ("colour", "ground", "behind", "before", "struck")
@@ -18,9 +18,9 @@ def of_their_own(play, visible, first):
     nearest to that; and for the tray, more of either that are in view."""
     grounds = {SKILLS[first].picture[0]}
     named = [one for one in play.taken_at if SKILLS[one].kind == NAMED and SKILLS[one].picture[0] not in grounds] or \
-        [one for one in play.taken_at if SKILLS[one].kind == NAMED and one != first]
+        [one for one in (*play.taken_at, *visible) if SKILLS[one].kind == NAMED and one != first]
     goal = play.aims[-1].goal
-    ground = {one: PILLARS[SKILLS[one].name]["ground"] for one, skill in enumerate(SKILLS) if skill.kind == PILLAR}
+    ground = {one: PILLARS[skill.name]["ground"] for one, skill in enumerate(SKILLS) if skill.kind == PILLAR}
     pillar = goal if goal in ground else min(ground)
     x, y = SKILLS[pillar].at
     other = min((one for one in ground if ground[one] != ground[pillar]), key=lambda one: (SKILLS[one].at[0] - x) ** 2 + (SKILLS[one].at[1] - y) ** 2)

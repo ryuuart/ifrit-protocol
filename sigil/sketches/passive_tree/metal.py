@@ -7,9 +7,8 @@ from functools import cache
 from math import cos, radians, sin, sqrt, tau
 
 import numpy as np
-from sigil.compositor import layer, shader, stack
-
 from sigil import Graphics, Path, paths
+from sigil.compositor import layer, shader, stack
 
 from .tree import ATTRIBUTE, GATE, GREATER, LESSER, MARK, NAMED, PILLAR, SETTING, SMALL
 
