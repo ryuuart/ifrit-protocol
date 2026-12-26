@@ -19,27 +19,7 @@ struct Function {
 }
 
 /// Every function there is, each before the ones it calls.
-const LIBRARY: [Function; 3] = [
-    Function {
-        name: "cloud",
-        // Each layer is a little more than twice as fine as the one before and
-        // set aside from it, so that the squares of no two lie on one another.
-        wgsl: "
-fn cloud(at: vec2<f32>, octaves: i32) -> f32 {
-    var place = at;
-    var share = 1.0;
-    var shares = 0.0;
-    var total = 0.0;
-    for (var octave = 0; octave < max(octaves, 1); octave++) {
-        total += share * noise(place);
-        shares += share;
-        share *= 0.5;
-        place = place * 2.13 + 7.1;
-    }
-    return total / shares;
-}
-",
-    },
+const LIBRARY: [Function; 2] = [
     Function {
         name: "noise",
         wgsl: "
@@ -123,14 +103,14 @@ mod tests {
     fn a_program_is_given_what_it_calls_and_what_that_calls() {
         assert_eq!(given("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4(chance(uv)); }"), ["chance"]);
         assert_eq!(given("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4(noise (uv)); }"), ["noise", "chance"]);
-        assert_eq!(given("let a = cloud/* of three */(uv, 3);"), ["cloud", "noise", "chance"]);
+        assert_eq!(given("let a = noise/* of a place */(uv);"), ["noise", "chance"]);
     }
 
     #[test]
     fn a_program_that_calls_none_is_given_nothing_however_it_uses_the_words() {
         for program in [
             "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv); }",
-            "// noise(at) is not called\n/* nor /* is */ cloud(at, 3) */ fn shade() { let noise = params.noise * (1.0); }",
+            "// noise(at) is not called\n/* nor /* is */ chance(at) */ fn shade() { let noise = params.noise * (1.0); }",
             "fn grained(color: vec3<f32>, noise: f32) -> vec3<f32> { return color * noise; }",
             "fn my_noise(at: vec2<f32>) -> f32 { return at.x; } fn other() { my_noise(uv); }",
             "/* left open noise(at)",
@@ -142,7 +122,7 @@ mod tests {
     #[test]
     fn a_program_has_its_own_of_a_name_it_writes() {
         assert_eq!(given("fn  noise(at: vec2<f32>, salt: f32) -> f32 { return 0.0; } fn a() { noise(uv, 1.0); }"), [""; 0]);
-        assert_eq!(given("struct cloud { wide: f32 } alias chance = f32; fn a() { cloud(1.0); chance(2); }"), [""; 0]);
+        assert_eq!(given("struct noise { wide: f32 } alias chance = f32; fn a() { noise(1.0); chance(2); }"), [""; 0]);
         assert_eq!(given("fn a() { noise(uv); } fn chance(at: vec2<f32>) -> f32 { return 0.5; }"), ["noise"]);
         assert_eq!(given("const chance = 0.3; fn a() { noise(uv); }"), ["noise"]);
         assert_eq!(given("fn a() { let noise = noise(uv); var chance = chance(uv); }"), ["noise", "chance"]);

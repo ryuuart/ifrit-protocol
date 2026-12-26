@@ -39,7 +39,6 @@ an `f32` for a place, a `vec2<f32>`:
 | --- | --- | --- |
 | `chance(at)` | a number by chance, the same for the same place and unlike that of the places beside it | 0 up to but not 1 |
 | `noise(at)` | `chance` at whole places, and between them a smooth way from each to the next | 0 to 1 |
-| `cloud(at, octaves)` | the mean of so many layers of `noise`, each a little more than twice as fine as the one before and half as strong; fewer than one is one | 0 to 1 |
 
 A program is given those it calls and does not write, with what they call in
 turn, after its own text; one that calls none is compiled as it was written.
@@ -58,8 +57,8 @@ first what in the program it comes of.
 same place has the same number on every device. The place is the program's: one
 that comes of a sine or a division may differ between devices in its last bits,
 and is another place then, where the `floor` of it is the same but at the very
-edge of a cell. `noise` and `cloud` go between those numbers in floating point,
-which devices round each their own way, so they differ in the last bits of an
+edge of a cell. `noise` goes between those numbers in floating point,
+which devices round each their own way, so it differs in the last bits of an
 `f32` and seldom in a pixel.
 
 Every texture it touches holds premultiplied colour in sRGB encoding, and

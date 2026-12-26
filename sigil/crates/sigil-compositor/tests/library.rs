@@ -104,30 +104,16 @@ fn a_noise_is_chance_at_whole_places_and_goes_between_them() {
 }
 
 #[test]
-fn a_cloud_is_a_mean_of_layers_of_noise_each_half_as_strong_as_the_one_before() {
-    let Some(gpu) = device() else { return };
-    let asked = |value: &str| {
-        answered(&gpu, &format!("fn value(at: vec2<f32>) -> f32 {{ return {value}; }}"), 0.25).unwrap()
-    };
-    let noise = asked("noise(at)");
-    assert_near(&asked("cloud(at, 1)"), noise.iter().copied(), 1e-6);
-    assert_near(&asked("cloud(at, 0)"), noise.iter().copied(), 1e-6);
-    let finer = asked("noise(at * 2.13 + 7.1)");
-    let mean = noise.iter().zip(finer).map(|(broad, fine)| (2.0 * broad + fine) / 3.0);
-    assert_near(&asked("cloud(at, 2)"), mean, 1e-6);
-}
-
-#[test]
 fn a_program_that_writes_one_of_the_names_has_its_own_and_what_is_laid_over_it() {
     let Some(gpu) = device() else { return };
     let asked = |program: &str| answered(&gpu, program, 1.0).unwrap();
     let all = |value: f32| std::iter::repeat(value);
     let own = "fn chance(at: vec2<f32>, salt: f32) -> f32 { return salt; }
         fn noise(at: vec3<f32>) -> f32 { return chance(at.xy, 0.25); }
-        fn cloud(at: vec2<f32>) -> f32 { return noise(vec3<f32>(at, 0.0)); }";
-    assert_near(&asked(&format!("{own} fn value(at: vec2<f32>) -> f32 {{ return cloud(at); }}")), all(0.25), 1e-6);
+        fn value(at: vec2<f32>) -> f32 { return noise(vec3<f32>(at, 0.0)); }";
+    assert_near(&asked(own), all(0.25), 1e-6);
     let beneath = "fn chance(at: vec2<f32>) -> f32 { return 0.75; }
-        fn value(at: vec2<f32>) -> f32 { return cloud(at, 3); }";
+        fn value(at: vec2<f32>) -> f32 { return noise(at); }";
     assert_near(&asked(beneath), all(0.75), 1e-6);
 }
 
