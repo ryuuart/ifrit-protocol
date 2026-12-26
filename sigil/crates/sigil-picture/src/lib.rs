@@ -51,7 +51,7 @@ pub use instances::Instances;
 pub use op::{Filter, Font, Glyph, GlyphRun, Layer, Op, Paint};
 pub use outlines::{check_dashes, outline_tolerance};
 pub use picture::Picture;
-pub use subpaths::{contains, ellipse, heading, is_closed, joined, length, nearest, points, sample, subpaths};
+pub use subpaths::{contains, ellipse, heading, is_closed, joined, length, nearest, points, sample, segment_length, segment_parameter, subpaths};
 
 pub use kurbo;
 pub use peniko;

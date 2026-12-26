@@ -239,6 +239,9 @@ length, `sample` the place a distance along it and the heading there,
 `contains` whether a point is in the area it fills by either rule, as the
 executors fill it beside a curve that loops or turns back too, and
 `nearest` the place on it nearest a point and how far along that is.
+`segment_length` and `segment_parameter` measure one segment: how long it is,
+and the parameter of the place a distance along it, for a curve that goes back
+along its own line or stands in one place too.
 A segment that goes nowhere has no heading of its own, and the heading is
 that of the nearest that does; `heading` answers the same for one segment
 where a control point lies on its end. At a corner `sample` answers the
@@ -281,13 +284,6 @@ image libraries hand pixels in.
 
 ## Known limits
 
-- `subpaths::nearest` answers a distance that is not a number where the place
-  it finds is the very start of a quadratic curve: in Python,
-  `Path.from_svg("M0,0 Q5,1 30,0").nearest(-1, -1)` has `nan` where the way
-  along the path should be 0. It was meant to be the length of the segments
-  before that place and of the curve up to it. A test should assert that for
-  a point at either end of each segment of a path of lines, quadratics and
-  cubics the distance is finite and leads back to that end.
 - A layer that only clips is composited as a group all the same, so a blend
   inside it meets what the layer holds and not what lies beneath it.
 - A drop shadow is several levels of 255 off in the last column of its target

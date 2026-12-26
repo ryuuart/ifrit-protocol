@@ -1,4 +1,4 @@
-use kurbo::{BezPath, Line, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Shape};
+use kurbo::{BezPath, Line, ParamCurve, PathEl, PathSeg, Point, Shape};
 use sigil_core::{Error, Result};
 
 use crate::combine::check_finite;
@@ -99,13 +99,13 @@ pub fn transformed(path: &BezPath, step: Option<f64>, rule: impl FnOnce(&mut [Po
 /// none longer than `step`.
 fn cut(segment: PathSeg, step: f64, elements: &mut Vec<PathEl>) {
     let accuracy = step * ACCURACY;
-    let length = if step > 0.0 { segment.arclen(accuracy) } else { 0.0 };
+    let length = if step > 0.0 { sigil_picture::segment_length(segment, accuracy) } else { 0.0 };
     // Rounding makes no piece more.
     let pieces = (length / step - ACCURACY).ceil().max(1.0);
     let mut from = 0.0;
     for piece in 1..pieces as usize {
         let share = piece as f64 / pieces;
-        let to = if matches!(segment, PathSeg::Line(_)) { share } else { segment.inv_arclen(length * share, accuracy) };
+        let to = if matches!(segment, PathSeg::Line(_)) { share } else { sigil_picture::segment_parameter(segment, length * share, accuracy) };
         elements.push(segment.subsegment(from..to).as_path_el());
         from = to;
     }
@@ -131,7 +131,7 @@ fn points(element: &mut PathEl) -> impl Iterator<Item = &mut Point> {
 mod tests {
     use std::f64::consts::PI;
 
-    use kurbo::{Affine, Vec2};
+    use kurbo::{Affine, ParamCurveArclen, Vec2};
 
     use super::*;
     use crate::testing::{Scatter, ellipse, near, square, svg};
@@ -227,6 +227,16 @@ mod tests {
             assert_eq!(edge[0].start(), edge[edge.len() - 1].end());
             // The end of the last segment is the start, so closing it draws no line of its own.
             assert_eq!(edge.len(), moved[0].elements().len() - 2);
+        }
+    }
+
+    #[test]
+    fn a_curve_that_goes_back_along_itself_is_as_long_when_nothing_is_moved() {
+        for (control, end) in (-6..=6).flat_map(|control| (-6..=6).map(move |end| (control * 20, end * 20))) {
+            let path = svg(&format!("M0 0 Q{control} 0 {end} 0"));
+            let moved = transformed(&path, None, |_| {}).unwrap();
+            near(sigil_picture::length(&moved), sigil_picture::length(&path), 0.01);
+            assert!(transformed(&moved, Some(1.0), |_| {}).is_ok());
         }
     }
 

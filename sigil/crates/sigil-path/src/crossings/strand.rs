@@ -1,4 +1,4 @@
-use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Shape, Vec2};
+use kurbo::{BezPath, ParamCurve, PathEl, PathSeg, Point, Shape, Vec2};
 
 /// How far the lines that stand for a curve are from it, as a share of the
 /// length of that curve alone, so nothing else given moves its crossings.
@@ -79,7 +79,7 @@ pub(super) fn strands(index: usize, path: &BezPath) -> Vec<Strand> {
 
 impl Strand {
     fn push(&mut self, segment: PathSeg) {
-        let length = segment.arclen(self.same);
+        let length = sigil_picture::segment_length(segment, self.same);
         if length <= self.same {
             return;
         }
@@ -187,7 +187,7 @@ impl Strand {
                 let parameter = |distance: f64| match distance {
                     distance if distance <= 0.0 => 0.0,
                     distance if distance >= *length => 1.0,
-                    distance => segment.inv_arclen(distance, accuracy),
+                    distance => sigil_picture::segment_parameter(*segment, distance, accuracy),
                 };
                 let part = segment.subsegment(parameter(enter)..parameter(leave));
                 if path.is_empty() {
