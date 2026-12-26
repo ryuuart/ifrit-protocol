@@ -36,6 +36,8 @@ The pieces, each a module that stands on its own:
     A value of the data carried to a place: linear, log, power, time, band and point, with round ticks.
 ``sigil.plot``
     Data drawn as lines, areas, bars and dots against axes, imported on its own.
+``sigil.finishing``
+    Paper that is printed, stamped with foil, gilded, varnished and embossed, imported on its own.
 ``sigil.fills``
     Generated fills: stripes, rings, dots, noise, grain, the distance field of a path.
 ``sigil.glyphs``

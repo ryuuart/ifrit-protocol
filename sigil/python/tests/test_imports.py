@@ -24,7 +24,7 @@ LAYERS = [
     ("drawing", {"_drawn", "_instances", "_mesh", "compositor", "draw", "glyphs", "painter", "text"}),
     ("what is done to a drawing, and what simulates one", {"fills", "filters", "masks", "physics"}),
     ("the makers", {"curves", "elements", "guest", "page", "solids", "surface", "video", "world"}),
-    ("the extras", {"kit", "plot"}),
+    ("the extras", {"finishing", "kit", "plot"}),
     ("a sketch and what runs it", {
         "context", "host", "live", "loader", "plates", "reload", "session", "sketch", "sketchbook",
     }),
