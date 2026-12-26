@@ -3118,7 +3118,7 @@ drawing is opaque, or with `mask_mode="luminance"` where it is light. As
 in CSS it is laid over the box and nothing outside the box shows, it cuts
 what the filter made, and an image is as large as it is and repeats until
 `mask_size` says `"cover"`, `"contain"` or a width and a height. A drawing
-is laid once, from the box's corner. `blur()`, `drop-shadow()` and
+is laid once, from the box's corner, and a composition over the box. `blur()`, `drop-shadow()` and
 `opacity()` and a mask by alpha are recorded as any painting is; any other
 filter, a backdrop and a mask by luminance are made on the graphics
 device, as fine as the element is enlarged to, and are made anew in each

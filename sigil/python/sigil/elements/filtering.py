@@ -312,7 +312,9 @@ def _draw_mask(graphics: Graphics, placed, by, width: float, height: float, over
         laid, placing = by.pattern(), Transform.scale(across / natural[0], down / natural[1])
     else:
         laid, placing = laying.laid(by, width, height, placed.color)
-    graphics.picture.fill(_native.Path.rect(0.0, 0.0, *(over or (width, height))), graphics._paint_of(laid),
+        # What a function answers may be a composition, which is made at the size of the box as one given is.
+        laid, _ = graphics._paint_against(laid, width, height)
+    graphics.picture.fill(_native.Path.rect(0.0, 0.0, *(over or (width, height))), laid,
                           coefficients(graphics.transform), False,
                           None if placing is None else coefficients(placing))
 

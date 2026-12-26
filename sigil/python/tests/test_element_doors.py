@@ -7,7 +7,7 @@ import pytest
 
 import sigil
 from sigil import Graphics, Path, arrange, filters
-from sigil.compositor import solid
+from sigil.compositor import shader, solid
 from sigil.elements import Shadow, Tree, box, conic_gradient, image, linear_gradient, radial_gradient, row, rule, text
 from sigil.elements.between import mixing
 from sigil.painter import Painter
@@ -113,6 +113,22 @@ def test_a_mask_shows_an_element_where_it_is_opaque_or_light(needs_device):
     shaded = badge(box_shadow=Shadow(0, 0, 10), mask_image=linear_gradient("black", "black"))
     assert alike(pixels(tree(shaded)), pixels(tree(badge())), 1)
     assert not framed(tree(badge(mask_image=half))).needs_device
+
+
+def test_a_composition_that_a_function_answers_for_a_mask_is_made_at_the_size_of_the_box_as_one_given_is(needs_device):
+    fades = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(uv.x); }")
+    drawing = Graphics(40, 40)
+    drawing.no_stroke()
+    drawing.fill("#ffffff")
+    drawing.rect(0, 0, 10, 40)
+    for mode in ("alpha", "luminance"):
+        for mask in (fades, drawing):
+            given, answered = (pixels(tree(badge(mask_image=each, mask_mode=mode), size=160), "device")
+                               for each in (mask, lambda width, height: mask))
+            assert alike(given, answered, 1), (mode, mask)
+    assert abs(int(given[40, 25, 3]) - 255) <= 1 and given[40, 45, 3] == 0
+    faded = pixels(tree(badge(mask_image=lambda width, height: fades), size=160), "device")
+    assert [int(faded[40, x, 3]) for x in (20, 40, 59)] == pytest.approx([3, 131, 252], abs=2)
 
 
 def test_effects_are_stated_by_a_rule_and_refused_by_name():
