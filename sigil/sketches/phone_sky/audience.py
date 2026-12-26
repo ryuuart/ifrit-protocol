@@ -1,10 +1,12 @@
 """Hands that are not there: what twenty-six phones say in one evening of twelve seconds, and the wires it comes over.
 
-Each says what the page would say, byte for byte, by its own clock, and each
-goes its own way: most fly gently, one shouts, three come late, one is
-taken outside and comes back, one leaves for good, one falls asleep in a pocket,
-two sit behind one router, and two send what cannot be read. All of it is
-drawn by chance from a seed, so it is the same at every run.
+Each says what the page would say, by its own clock, and each goes its own way:
+most fly gently, three come late, one is taken outside and comes back, one leaves
+for good, one falls asleep in a pocket, one is held up on its line and then heard
+all at once, one is far from the access point, two sit behind one router, and two
+send what cannot be read. Number 12 does not use the page at all: it is a program
+somebody wrote on the way in, and says twice as much a second as the page allows
+itself. All of it is drawn by chance from a seed, so it is the same at every run.
 
     python sketches/phone_sky/audience.py                   # the same hands as so many real connections, to a door on this machine
     python sketches/phone_sky/audience.py --hands 6
@@ -17,6 +19,7 @@ from random import Random
 from typing import NamedTuple
 
 SAID_EVERY, HERE_EVERY, ASKED_AGAIN = 1 / 30, 0.5, 0.4     # seconds: of a drag, of a phone that only is here, of an event with no answer
+TRIES = 8                                                  # how many times an event is said before it is let go of
 SECONDS = 12
 
 
@@ -29,19 +32,28 @@ class Arrived(NamedTuple):
 
 
 class Wire:
-    """What becomes of a message: how late it comes, by how much that differs, how many never do, and when nothing does."""
+    """What becomes of a message: how late it comes, by how much that differs, and how many never do.
 
-    def __init__(self, late: float, spread: float, lost: float = 0, stall: tuple[float, float] | None = None, seed: int = 1) -> None:
-        self.late, self.spread, self.lost, self.stall, self.chance = late, spread, lost, stall, Random(seed)
+    Each of three spans has a beginning and an end. In a ``stall`` nothing comes,
+    and all of it comes as it ends. In a ``gap`` nothing comes, ever. ``asleep`` is the
+    page's own doing, which says nothing then.
+    """
+
+    def __init__(self, late: float, spread: float, lost: float = 0, stall: tuple[float, float] = (0, 0), gap: tuple[float, float] = (0, 0),
+                 asleep: tuple[float, float] = (0, 0), seed: int = 1) -> None:
+        self.late, self.spread, self.lost, self.chance = late, spread, lost, Random(seed)
+        self.stall, self.gap, self.asleep = stall, gap, asleep
 
     def carry(self, sent: float) -> float | None:
         """When what is sent now comes, or None where it never does."""
         late, lost = self.late + self.spread * self.chance.uniform(-1, 1), self.chance.random() < self.lost
-        if self.stall and self.stall[0] <= sent < self.stall[1]:
+        if self.stall[0] <= sent < self.stall[1]:
             return self.stall[1] + 0.2 * late
+        if self.gap[0] <= sent < self.gap[1]:
+            return None
         return None if lost else sent + late
 
-    def until_answered(self, sent: float, tries: int = 6) -> list[float]:
+    def until_answered(self, sent: float, tries: int = TRIES) -> list[float]:
         """When each saying of an event comes, that is said again for as long as no answer has."""
         came, answered = [], float("inf")
         for turn in range(tries):
@@ -74,8 +86,11 @@ class Phone:
     @cached_property
     def said(self) -> list[Arrived]:
         """All that comes of what it says. A page counts as it speaks, so the numbers are given in the order of the clock."""
-        came = []
+        came, down = [], False
         for count, (at, what, again, wire) in enumerate(sorted(self.plans, key=lambda plan: plan[0]), 1):
+            if isinstance(what, dict):                              # every sign of life says whether the finger is down
+                down = what.get("down", down)
+                what = {**what, "down": down} if what["kind"] == "Here" else what
             raw = what if isinstance(what, bytes) else json.dumps(
                 {"kind": what["kind"], "n": count, "at": round(1000 * (at + self.clock)), **what}).encode()
             there = wire.until_answered(at) if again else [wire.carry(at)]
@@ -104,12 +119,13 @@ class Phone:
         self.says(start, "Here")
         self.wire = wire
         for step in range(1, round((end - start) / HERE_EVERY) + 1):
-            self.says(start + step * HERE_EVERY, "Here", down=True)
+            self.says(start + step * HERE_EVERY, "Here")
 
 
-SEVENTH, LOUD, BACK, LEFT, ASLEEP = 7, 12, 5, 16, 8         # whose numbers these are
+SEVENTH, LOUD, BACK, LEFT, ASLEEP, STALLED, FAR = 7, 12, 5, 16, 8, 15, 20         # whose numbers these are
 LATE = {24: 2.1, 25: 5.0, 26: 10.2}                          # who comes when
 ONE_ROUTER = 3, 14
+STALL = 5.3, 7.05
 
 
 def hands(seconds: float = SECONDS) -> list[Phone]:
@@ -119,7 +135,8 @@ def hands(seconds: float = SECONDS) -> list[Phone]:
         chance = Random(place)
         start = LATE.get(place, 0.075 * place)
         end = {LEFT: 4.0, ASLEEP: 7.4}.get(place, seconds)
-        wire = Wire(0.045, 0.03, lost=0.1 if place == SEVENTH else 0.02, seed=place, stall=(6.2, 6.9) if place == 15 else None)
+        wire = Wire(0.110, 0.090, seed=place) if place == FAR else Wire(0.045, 0.03, lost=0.1 if place == SEVENTH else 0.02, seed=place,
+                                                                        stall=STALL if place == STALLED else (0, 0))
         phone = Phone(place, wire, "10.0.0.31" if place in ONE_ROUTER else f"10.0.0.{40 + place}")
         phones.append(phone)
         spans = [(start, 2.0), (9.2, end)] if place == BACK else [(start, end)]
@@ -133,7 +150,9 @@ def hands(seconds: float = SECONDS) -> list[Phone]:
                 continue
             phone.leans(since + 0.1, until, chance.uniform(-0.15, 0.75))
             at = since + chance.uniform(0.2, 0.9)
-            while place != SEVENTH and at < until - 0.4:
+            if place == FAR:
+                phone.flies(at, until, slow=1.6)
+            while place not in (SEVENTH, FAR) and at < until - 0.4:
                 on = min(at + chance.uniform(1.4, 3.2), until - 0.1)
                 phone.flies(at, on)
                 at = on + chance.uniform(0.3, 1.4)
@@ -144,7 +163,7 @@ def hands(seconds: float = SECONDS) -> list[Phone]:
         if place == SEVENTH:
             for since, until in ((0.7, 3.1), (4.3, 7.0), (8.3, 11.6)):
                 phone.flies(since, until)
-            for at in (1.4, 3.5, 3.72, 3.94, 4.12, 7.4, 10.5):
+            for at in (1.4, 3.5, 3.72, 3.94, 4.12, 7.4, 10.1, 10.25, 10.4, 10.6):
                 phone.says(at, "Gust", again=True)
             phone.says(2.3, "Palette", again=True, evening="tide")
             phone.says(10.05, "Find", again=True)
@@ -152,8 +171,8 @@ def hands(seconds: float = SECONDS) -> list[Phone]:
             phone.says(4.9, "Palette", again=True, evening="ember")
         if place == 3:
             phone.says(7.8, "Palette", again=True, evening="dusk")
-        if place == 9:      # a number where a list should be, and a message that was cut short
-            phone.raw(3.3, b'{"kind":"Pull","n":61,"at":1200,"x":[0.2],"y":0.4,"down":true}')
+        if place == 9:      # a number with no end, and a message that was cut short
+            phone.raw(3.3, b'{"kind":"Here","n":1e999,"at":0}')
         if place == 21:
             phone.raw(6.6, b'{"kind":"Lean","n":88,"at":7')
     return phones
@@ -185,7 +204,7 @@ def main() -> None:
             asked = time.monotonic()
             line.request("POST", f"{given.path}?hand={phone.token}", body=said.raw)
             answer = line.getresponse().read()
-            slowest, heard = max(slowest, time.monotonic() - asked), heard + (b"heard" in answer)
+            slowest, heard = max(slowest, time.monotonic() - asked), heard + (b"heard" in answer or b"refused" in answer)
         tallies.append((heard, len(phone.said), slowest))
 
     threads = [Thread(target=play, args=(phone,)) for phone in hands()[:given.hands]]

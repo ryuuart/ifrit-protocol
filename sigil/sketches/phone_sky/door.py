@@ -7,6 +7,10 @@ a token of its own in it, which is how one hand is known from another:
     new EventSource("?hand=" + token)                       what is told, to all or to this one
     fetch("?hand=" + token, {method: "POST", body})         something said, answered with what the wall made of it
 
+A line on which something is said waits until the wall has read it, which is at
+its next frame, and is answered 200 with what the wall says to that, 400 where
+it could not be read, and 503 where the wall did not come to it.
+
 The door knows nothing of what is said: what it is given to tell is text, and
 what it hears is bytes. Whoever can reach the port can do both, so what is heard
 is to be read as what a stranger said.
@@ -14,12 +18,13 @@ is to be read as what a stranger said.
 
 import json
 import socket
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from collections.abc import Callable
+from concurrent.futures import Future, TimeoutError
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Condition, Event, Lock, Thread
+from threading import Condition, Event, Thread
 from time import monotonic
 from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
@@ -27,31 +32,42 @@ from urllib.parse import parse_qs, urlsplit
 LONGEST = 4096              # bytes of what is said at once: more is refused
 AGAIN = 0.5                 # seconds until a port that another program holds is tried again
 LOOK = 0.1                  # seconds from one look to the next at whether the door is to be shut
+PATIENCE = 0.3              # seconds that a line waits for the wall to read what was said on it
 WAITING = 2000              # messages of one hand that wait for the wall. Past it that hand's own oldest are let go, and nobody else's
 
 
 class Said(NamedTuple):
-    """What came through the door: whose it is, the bytes, when, and from which machine."""
+    """What came through the door: whose it is, the bytes, when, from which machine, and who waits to be answered."""
 
     token: str
     raw: bytes
     at: float
     address: str
+    waits: Future
+
+    def answer(self, made_of_it: dict | None) -> None:
+        """What the wall made of it, or None where it could not be read."""
+        self.waits.set_result(made_of_it)
 
 
 class Door:
-    """``open()`` it, take what was ``heard()``, and ``tell`` everybody, or one by its token."""
+    """``open()`` it, ``answer`` each that was ``heard()``, and ``tell`` everybody, or one by its token.
+
+    What is told is only the newest: a page that is slow never has the older. What
+    must not be missed is what a page is to ``know``.
+    """
 
     def __init__(self, port: int, path: str, pages: Path, bind: str) -> None:
         self.port, self.path, self.pages, self.bind = port, path.rstrip("/"), pages, bind
         self.news, self.common, self.count = Condition(), "", 0
         self.own: dict[str, tuple[int, str]] = {}
         self.waiting: dict[str, deque[Said]] = defaultdict(partial(deque, maxlen=WAITING))
-        self.turns: dict[str, Lock] = defaultdict(Lock)
-        #: Where a phone finds it while it is open, why it is not open, and whose pages are listening.
+        #: What one is told first at each new line, once for all of it.
+        self.known: dict[str, str] = {}
+        #: Where a phone finds it while it is open, why it is not open, and whose pages are listening, with how many each has open.
         self.address: str | None = None
         self.error: str | None = None
-        self.listening: set[str] = set()
+        self.listening: Counter[str] = Counter()
 
     def url(self) -> str:
         """Where a phone finds it, or will."""
@@ -65,6 +81,13 @@ class Door:
                 self.common = text
             else:
                 self.own[to] = self.count, text
+            self.news.notify_all()
+
+    def know(self, text: str, to: str) -> None:
+        """Tells one a thing that stays so: once on each line it opens, before anything else, and now on those that are open."""
+        with self.news:
+            self.known[to] = text
+            self.count += 1
             self.news.notify_all()
 
     def heard(self) -> list[Said]:
@@ -139,15 +162,16 @@ class _Answer(SimpleHTTPRequestHandler):
             self.send_error(413 if token else 400)
             return
         raw = self.rfile.read(int(length))
-        # A browser may use several lines at once. Those of one hand are taken one at a time.
-        with self.door.turns[token], self.door.news:
-            self.door.waiting[token].append(Said(token, raw, monotonic(), self.client_address[0]))
+        said = Said(token, raw, monotonic(), self.client_address[0], Future())
+        with self.door.news:
+            self.door.waiting[token].append(said)
         try:
-            answer = json.dumps({"heard": json.loads(raw)["n"]}).encode()
-        except (ValueError, KeyError, TypeError):
-            self.send_error(400)
-            return
-        self.send_response(200)
+            made_of_it = said.waits.result(PATIENCE)
+            status, answer = (200, made_of_it) if made_of_it else (400, {"unread": True})
+        except TimeoutError:
+            status, answer = 503, {"waits": True}
+        answer = json.dumps(answer).encode()
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(answer)))
         self.end_headers()
@@ -159,16 +183,17 @@ class _Answer(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         self.close_connection = True
-        door, seen, own = self.door, 0, 0
+        door, seen, own, knows = self.door, 0, 0, False
         with door.news:
-            door.listening.add(token)
+            door.listening[token] += 1
         try:
             while not self.ended.is_set():
                 with door.news:
                     door.news.wait_for(lambda: door.count != seen, timeout=1)
                     is_new, seen, common = door.count != seen, door.count, door.common
                     since, mine = door.own.get(token, (0, ""))
-                for text in (common if is_new else "", mine if since > own else ""):
+                    first, knows = "" if knows else door.known.get(token, ""), knows or token in door.known
+                for text in (first, common if is_new else "", mine if since > own else ""):
                     if text:
                         self.wfile.write(f"data: {text}\n\n".encode())
                 own = max(own, since)
@@ -176,7 +201,8 @@ class _Answer(SimpleHTTPRequestHandler):
             pass
         finally:
             with door.news:
-                door.listening.discard(token)
+                door.listening[token] -= 1
+                door.listening += Counter()         # one that has none open any more is not in it
 
     def end_headers(self) -> None:
         if self.command == "GET":

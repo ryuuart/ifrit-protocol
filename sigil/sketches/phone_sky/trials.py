@@ -4,21 +4,21 @@ Nothing here is drawn. Each function answers numbers that were counted from
 messages, by the same functions that the wall uses.
 """
 
-import json
 from collections.abc import Callable, Sequence
 from math import exp, pi, sin
 from random import Random
 from typing import NamedTuple
 
 from phone_sky.audience import SAID_EVERY, Wire
-from phone_sky.room import Said
+from phone_sky.room import GLIDE, Said, glided, newest
 
 FRAME, STROKE, AFTER = 1 / 60, 3.0, 1.0         # seconds: a frame, one drag, and how long it is looked at after
 WIRES = {
     "Alone in the room": lambda: Wire(0.012, 0.004, seed=3),
     "A full room": lambda: Wire(0.110, 0.090, seed=5),
-    "Changing access point": lambda: Wire(0.060, 0.030, lost=0.25, seed=8),
-    "Asleep for 0.6 s": lambda: Wire(0.030, 0.015, stall=(1.0, 1.6), seed=4),
+    "Changing access point": lambda: Wire(0.060, 0.030, gap=(0.65, 1.65), seed=8),
+    "A stalled line, 0.6 s": lambda: Wire(0.030, 0.015, stall=(1.0, 1.6), seed=4),
+    "Asleep, 1.4 s": lambda: Wire(0.030, 0.015, asleep=(0.5, 1.9), seed=4),
 }
 
 
@@ -44,16 +44,18 @@ class Followed(NamedTuple):
     late: float                                 # seconds by which the drawn curve lies behind the finger's
     jump: float                                 # the farthest it went in one frame, as a share of the pad
     back: int                                   # frames in which it went the way the finger did not
+    asleep: tuple[float, float]                 # from when to when the page was put away, and no finger was on it
 
 
-def follow(wire: Wire, taken: Callable) -> Followed:
-    said, sent = Said(), []
+def follow(wire: Wire, taken: Callable, glide: str = GLIDE) -> Followed:
+    said, sent = Said(glide), []
     for count in range(round(STROKE / SAID_EVERY) + 1):
         at = count * SAID_EVERY
-        sent.append((at, wire.carry(at)))
+        if not wire.asleep[0] <= at < wire.asleep[1]:
+            sent.append((at, wire.carry(at)))
     came = sorted((there, count, at) for count, (at, there) in enumerate(sent) if there is not None)
     said.last = said.newest = finger(0), 0.0
-    said.springs[0] = type(said.springs[0])(finger(0), period="250ms")
+    said.springs[0] = type(said.springs[0])(finger(0), period=glide)
     drawn = []
     for frame in range(round((STROKE + AFTER) / FRAME)):
         now = frame * FRAME
@@ -63,12 +65,28 @@ def follow(wire: Wire, taken: Callable) -> Followed:
         drawn.append((now, taken(said, now, FRAME)[0]))
 
     def apart(late: float) -> float:
-        return sum((place - finger(max(0, min(STROKE, now - late)))) ** 2 for now, place in drawn)
+        seen = [(place - finger(max(0, min(STROKE, now - late)))) ** 2 for now, place in drawn if not wire.asleep[0] <= now - late < wire.asleep[1]]
+        return sum(seen) / len(seen)
 
     late = min((step * 0.004 for step in range(150)), key=apart)
     steps = [(now, b - a) for (_, a), (now, b) in zip(drawn, drawn[1:])]
     back = sum(step * (finger(min(STROKE, now - late + 0.05)) - finger(max(0, now - late - 0.05))) < -1e-5 and abs(step) > 0.006 for now, step in steps)
-    return Followed(sent, drawn, late, max(abs(step) for _, step in steps) / 2, back)
+    return Followed(sent, drawn, late, max(abs(step) for _, step in steps) / 2, back, wire.asleep)
+
+
+# From a finger to the wall.
+
+def lateness(wire: Callable[[int], Wire], taken: Callable, glide: str = GLIDE, times: int = 8) -> float:
+    """Milliseconds by which a kite is behind its finger, on average over so many strokes, each by another chance."""
+    return 1000 * sum(follow(wire(seed), taken, glide).late for seed in range(times)) / times
+
+
+def ways(wire: Callable[[int], Wire]) -> list[tuple[str, float]]:
+    """What the lateness is made of: each part is how much later the kite is for it."""
+    beats = [SAID_EVERY * (each + 0.5) / 8 for each in range(8)]            # a page and a wall do not keep one beat, so each is tried
+    said = 1000 * sum(follow(Wire(beat, 0), newest).late - beat for beat in beats) / len(beats)
+    came, eased = lateness(wire, newest), lateness(wire, glided)
+    return [("said 30 times a second, seen at the next frame", said), ("in the air", came - said), ("the spring", eased - came)]
 
 
 # One gust, said any way.
@@ -80,7 +98,7 @@ def once(wire: Wire, at: float) -> list[float]:
 
 
 def until_answered(wire: Wire, at: float) -> list[float]:
-    """Said again every 0.4 s until an answer comes, which may be lost as well."""
+    """Said again every 0.4 s, eight times at most, until an answer comes, which may be lost as well."""
     return wire.until_answered(at)
 
 
@@ -125,6 +143,3 @@ def one_changes(crowd: Sequence[Lean], voice: Callable) -> float:
     place = min(range(1, len(crowd)), key=lambda each: abs(crowd[each].lean) if crowd[each].lean > 0 else 9)
     return voice([hand._replace(lean=-hand.lean) if each == place else hand for each, hand in enumerate(crowd)])
 
-
-def bytes_of(said: dict) -> int:
-    return len(json.dumps(said, separators=(",", ":")).encode())

@@ -11,8 +11,8 @@ messages come late, twice, out of order or never, one hand sends a hundred a
 second and the rest a few, and nobody says goodbye.
 
 For the first twelve seconds an audience that is not there plays by the sketch's
-clock, byte for byte what twenty-six pages would say, so a still within them
-opens no port. Then the address opens. The middle phone of the sheet can be
+clock, saying what twenty-five pages and one rude program would, so a still within
+them opens no port. Then the address opens. The middle phone of the sheet can be
 pressed and dragged on from the start. ``python sketches/phone_sky/audience.py``
 is the same audience as so many real connections.
 
@@ -23,7 +23,7 @@ EDIT THESE FIRST
   PORT, PATH, PAGES: where the page is, and the folder it is handed out of. A page saved there is what the next reload has.
   RECORDED: seconds that the audience plays. 0 opens the address at once.
   DRAWN: what the last wall of the sheet makes of a telling: kites, mist, rain or lamps.
-  phone_sky/room.py has AWAY and GONE, what a gust is and how many a hand has, the evenings and the bands of mist. phone_sky/kites.py has FORMS and
+  phone_sky/room.py has GLIDE, which is most of how late a kite is, AWAY and GONE, what a gust is and how many a hand has, the evenings and the bands of mist. phone_sky/kites.py has FORMS and
     DYES: one more is a row or a column more, and that many hands more who have a kite to themselves.
 """
 
@@ -41,10 +41,10 @@ from sigil.signals import computed, signal
 from phone_sky import audience, handsets, room
 from phone_sky.door import Door
 from phone_sky.figures import Lanes, attendance, blown, counted, latency, places, seconds, specimen, stroke_over
-from phone_sky.kites import BOTH, DYES, FORMS, dyes_alone, form_and_dye
-from phone_sky.room import AWAY, GONE, Hand, Room, as_it_comes, behind, each_hand, every_message, glided, middle_hand, newest, square_root, written
-from phone_sky.trials import CROWDS, WIRES, follow, gusts, once, one_changes, shares, until_answered, with_a_number
-from phone_sky.wall import blew, followed, kites, lamps, mist, rain, slip, told, wall
+from phone_sky.kites import BOTH, DYES, FORMS, dyes_alone, form_and_dye, with_no_green
+from phone_sky.room import AWAY, GLIDE, GONE, Hand, Room, as_it_comes, behind, each_hand, every_message, glided, middle_hand, newest, square_root, written
+from phone_sky.trials import CROWDS, WIRES, follow, gusts, lateness, once, one_changes, shares, until_answered, ways, with_a_number
+from phone_sky.wall import blew, farthest, followed, kites, lamps, mist, rain, slip, told, wall
 
 HERE = File(__file__).with_suffix("")
 ROOM = {"voice": each_hand, "taken": glided, "marks": form_and_dye}
@@ -56,6 +56,7 @@ TELL_EVERY = 1 / 20
 
 WIDE, SPAN = 1360, 11                           # the sheet inside its margins, and how many seconds its lines of time go back
 SMALL = 325 * room.HEIGHT / room.WIDTH          # how high a wall a quarter of the sheet wide is
+QUICKER = "120ms"                               # a spring that keeps a kite near enough to its finger to be felt
 MINE = "this-sheet"                             # the token of the hand that presses the phone of the sheet
 
 SHEET = [
@@ -110,6 +111,19 @@ def tried() -> dict:
                    [gusts(wire(), way) for way in (once, until_answered, with_a_number)]) for name, wire in WIRES.items()}
 
 
+def room_wire(seed: int) -> audience.Wire:
+    """The wire that most of the audience is on, by one chance or another."""
+    return audience.Wire(0.045, 0.03, lost=0.02, seed=seed)
+
+
+@cache
+def told_in_all(count: int) -> tuple[int, int, int]:
+    """Bytes of one telling to so many hands: the sky, what one hand is told besides, and how its kite is made."""
+    sky = filled(count)
+    token = f"{count - 1}"
+    return len(written(sky.sky())), len(written(sky.own(token))), sum(len(written(sky.kite(each))) for each in sky.hands) // count
+
+
 def spoken(call: Callable) -> str:
     """The first sentence of what a function says it is."""
     return (call.__doc__ or "").split(". ")[0].rstrip(".") + "."
@@ -123,7 +137,7 @@ def heads(*calls: Callable) -> list:
     return [box(text(call.__name__, classes="label", font_family=kit.MONO, font_size=11.5), text(spoken(call), classes="caption"), gap=3) for call in calls]
 
 
-@sketch(size=(1440, 6660), capture_at=11, pixel_ratio=2)
+@sketch(size=(1440, 6950), capture_at=11, pixel_ratio=2)
 def phone_sky() -> Element:
     time = use_time()
     main = Room(**ROOM)
@@ -132,7 +146,6 @@ def phone_sky() -> Element:
     rooms = [main, *others.values()]
     phones = audience.hands()
     came = deque(audience.evening(phones))
-    waits = [(each.at - each.sent, 1 / 120) for each in came if b'"Pull"' in each.raw]
     seventh = phones[audience.SEVENTH - 1]
     said_by_seventh = [(each.sent, each.at, json.loads(each.raw)) for each in seventh.said]
     said_by_seventh.sort(key=lambda each: each[0])
@@ -142,22 +155,23 @@ def phone_sky() -> Element:
     door, shut = Door(PORT, PATH, PAGES, BIND), []
     on_cleanup(lambda: [close() for close in shut])
     address = door.url()
-    tally = signal(dict.fromkeys(("here", "silent", "gone", "ever", "wind", "shouted", "heard", "unread", "second", "open", "error", "listening", "refused"), 0))
-    sheet = {"count": 0, "last": -100.0}                    # what the hand of this sheet has said, and when it last did
+    tally = signal(dict.fromkeys(("here", "silent", "gone", "ever", "wind", "shouted", "heard", "unread", "second", "open", "error", "listening", "refused", "step", "leap"), 0))
+    sheet = {"count": 0, "last": -100.0, "down": False}     # what the hand of this sheet has said, when it last did, and whether it is pressed
 
     ever = computed(lambda: tally()["ever"])
 
     def now(name: str, form: str = "{}"):
         return computed(lambda: form.format(tally()[name]))
 
-    def hear(token: str, raw: bytes, arrived: float, where: str) -> None:
-        for each in rooms:
-            each.hear(token, raw, arrived, where)
+    def hear(token: str, raw: bytes, arrived: float, where: str) -> dict | None:
+        """Said to all four rooms, and answered by the one that is on the wall."""
+        return [each.hear(token, raw, arrived, where) for each in rooms][0]
 
     def say(what: dict) -> None:
         """What the phone of this sheet says, as the page would."""
         sheet["count"] += 1
         sheet["last"] = time()
+        sheet["down"] = what.get("down", sheet["down"])
         hear(MINE, json.dumps({"n": sheet["count"], "at": round(1000 * time()), **what}).encode(), time(), "this sheet")
 
     def number(place: int) -> Hand | None:
@@ -168,7 +182,8 @@ def phone_sky() -> Element:
         return mine if mine and mine.state == "here" else number(26)
 
     index = PAGES / "index.html"
-    three = [handsets.Handset(index, main, whose, time) for whose in (lambda: number(audience.SEVENTH), pressed_by, lambda: number(audience.BACK))]
+    three = [handsets.Handset(index, main, whose, time, secure) for whose, secure in (
+        (lambda: number(audience.SEVENTH), False), (pressed_by, True), (lambda: number(audience.BACK), False))]
 
     @use_frame
     def go(frame: Frame) -> None:
@@ -179,10 +194,10 @@ def phone_sky() -> Element:
         if frame.time >= RECORDED and not shut:
             shut.append(door.open())
         for each in door.heard():
-            hear(each.token, each.raw, frame.time - max(0, monotonic() - each.at), each.address)
+            each.answer(hear(each.token, each.raw, frame.time - max(0, monotonic() - each.at), each.address))
         if frame.time - sheet["last"] < 10 and round(frame.time * 60) % 30 == 0:    # it stays while somebody is at it
             last = sheet["last"]
-            say({"kind": "Here", "down": False})
+            say({"kind": "Here", "down": sheet["down"]})
             sheet["last"] = last
         for each in rooms:
             each.step(frame.time, frame.delta)
@@ -198,8 +213,9 @@ def phone_sky() -> Element:
             "here": main.count("here"), "silent": main.count("silent"), "gone": main.count("gone"), "ever": len(hands), "wind": round(main.wind),
             "shouted": round(others["voice"].wind),
             "heard": sum(len(each.ticks) for each in hands), "unread": len(main.unread), "second": sum(len(each.recent) for each in hands),
-            "open": door.address or "Not open yet", "error": door.error or "none", "listening": len(door.listening),
+            "open": door.address or "Not open yet", "error": door.error or "none", "listening": sum(door.listening.values()),
             "refused": sum(len(each.refused) for each in hands),
+            "step": round(farthest(number(audience.FAR))), "leap": round(farthest(others["taken"].hands.get(phones[audience.FAR - 1].token))),
         })
 
     @use_frame(time_step=TELL_EVERY)
@@ -207,6 +223,8 @@ def phone_sky() -> Element:
         door.tell(written(main.sky()))
         for token in list(door.listening):
             if token in main.hands:
+                if token not in door.known:             # how a kite is made never changes, so it is not said twenty times a second
+                    door.know(written(main.kite(token)), to=token)
                 door.tell(written(main.own(token)), to=token)
 
     # The pieces of the sheet.
@@ -241,16 +259,32 @@ def phone_sky() -> Element:
         return crossing(70, len(DYES), text(""), *(text(dye, classes="label") for dye in DYES),
                         *(part for form in FORMS for part in (text(form, classes="label", margin_top=44), *(cell(form, dye) for dye in DYES))), row_gap=0)
 
-    def in_grey(pen: Graphics) -> None:
-        """The same kites with their dye taken for its light alone, as an eye sees them that tells no red from a green."""
-        across, down = pen.width / len(DYES), pen.height / len(FORMS)
-        whose = places(ROOM["marks"])
-        for row, form in enumerate(FORMS):
-            for column, dye in enumerate(DYES):
-                if count := whose.get((form, dye)):
-                    with pen.state():
-                        pen.translate(across * column, down * row)
-                        specimen(count, 0.62 * down, ROOM["marks"], grey=True)(_Cell(pen, across, down))
+    def with_no_reds(pen: Graphics) -> None:
+        """The first kites in the order they are given, as an eye sees them that has no green cones."""
+        columns, rows = 9, 4
+        across, down = pen.width / columns, pen.height / rows
+        for place in range(columns * rows):
+            with pen.state():
+                pen.translate(across * (place % columns), down * (place // columns))
+                specimen(place + 1, 25, ROOM["marks"], seen=with_no_green)(_Cell(pen, across, down - 12))
+            pen.no_stroke()
+            pen.fill(kit.PALETTE.ash)
+            pen.text_style(kit.SANS, 9.5)
+            pen.text_align("center")
+            pen.text(str(place + 1), across * (place % columns + 0.5), down * (place // columns + 1) - 4)
+
+    def twice(pen: Graphics) -> None:
+        """Madder and verdigris, by both eyes."""
+        for place, (count, eye) in enumerate(((13, None), (19, None), (13, with_no_green), (19, with_no_green))):
+            with pen.state():
+                pen.translate(pen.width / 4 * place, 0)
+                specimen(count, 50, ROOM["marks"], seen=eye)(_Cell(pen, pen.width / 4, 58))
+        pen.no_stroke()
+        pen.fill(kit.PALETTE.ash)
+        pen.text_style(kit.SANS, 11)
+        pen.text_align("center")
+        pen.text("13 and 19", pen.width / 4, 74)
+        pen.text("with no green cones", 3 * pen.width / 4, 74)
 
     def lap(pen: Graphics) -> None:
         for place, count in enumerate((1, 1 + BOTH, 1 + 2 * BOTH, 1 + 3 * BOTH)):
@@ -271,9 +305,9 @@ def phone_sky() -> Element:
             wire = WIRES[name]()
             lost = sum(came is None for _, came in ways[0].sent)
             rows += [box(text(name, classes="label"), text(f"{1000 * wire.late:.0f} ± {1000 * wire.spread:.0f} ms"
-                                                           + (", then all at once" if wire.stall else ""),
+                                                           + (", then all at once" if wire.stall[1] else ", then a finger elsewhere" if wire.asleep[1] else ""),
                                                            classes="caption"),
-                         text(f"{lost} of {len(ways[0].sent)} lost" if lost else "none lost", classes="caption"), gap=3)]
+                         text(f"{lost} of {len(ways[0].sent)} lost, in one gap" if lost else "nothing said, so none lost" if wire.asleep[1] else "none lost", classes="caption"), gap=3)]
             rows += [box(canvas(stroke_over(each), width="100%", height=100),
                          text(f"{1000 * each.late:.0f} ms late   {each.jump:.0%} jump" + (f"   {each.back}\N{MULTIPLICATION SIGN} backward" if each.back else ""),
                               classes=["caption", "best"] if place == best else "caption", white_space="pre"), gap=4) for place, each in enumerate(ways)]
@@ -283,6 +317,8 @@ def phone_sky() -> Element:
     def events_crossed() -> Element:
         rows = []
         for name, (_, ways) in tried().items():
+            if WIRES[name]().asleep[1]:                                     # a page that is put away has nobody to press it
+                continue
             rows += [text(name, classes="label"), *(box(
                 canvas(blown(counts), width=276, height=12),
                 text(", ".join(said for said in (f"{sum(not each for each in counts)} never blew" if 0 in counts else "",
@@ -312,11 +348,17 @@ def phone_sky() -> Element:
         return [box(text(name, classes="label"), text(sort, classes="caption"), gap=2), live(draw, width="100%", height=high),
                 text(lost), text(taken), asks if isinstance(asks, Element) else text(asks, **declared)]
 
-    air = 1000 * sum(late for late, _ in waits) / len(waits)
-    path = [("a finger is sampled", 1000 / 120), ("it waits to be sent", 1000 * audience.SAID_EVERY / 2), ("in the air", air),
-            ("it waits for a frame", 1000 / 120), ("the spring lags", 1000 * 0.25 / 3.1416)]
-    sizes = [(count, len(written(filled(count).sky()))) for count in (1, 6, 24, 100)]
-    abandoned = [(after, emptied(after)) for after in (0, 3, 8, 29)]
+    path = ways(room_wire)
+    late = [(taken.__name__ + (f", GLIDE {glide}" if taken is glided else ""), f"{lateness(room_wire, taken, glide):.0f} ms", said) for taken, glide, said in (
+        (newest, GLIDE, "and every unevenness of the air is seen"), (glided, QUICKER, "and it is a little uneven"),
+        (glided, GLIDE, "and it never jumps"), (behind, GLIDE, "and it is even, while no message is later than that"))]
+    sizes = [(count, *told_in_all(count)) for count in (1, 6, 24, 100)]
+    each_time, once_only = ((24 * (sizes[2][1] + sizes[2][2] + more)) / TELL_EVERY / 1000 for more in (sizes[2][3], 0))
+
+    def in_all(count: int, sky: int, own: int, _: int) -> tuple:
+        return f"{count} hand{'s' * (count > 1)}", f"{sky:,}", f"{own:,}", f"{count * (sky + own) / TELL_EVERY / 1000:,.0f} kB"
+
+    abandoned = [(after, emptied(after)) for after in (0, 3, 8, 28.95)]
     shortest = (PAGES / "storm.html").read_text(encoding="utf-8")
 
     def last_said(kind: str) -> str:
@@ -331,75 +373,85 @@ def phone_sky() -> Element:
         kit.section(
             "The wall", live(lambda pen: wall(pen, main, address), width="100%", height=WIDE * room.HEIGHT / room.WIDTH),
             text(computed(lambda: "{here} here  ·  {silent} silent  ·  {gone} gone  ·  wind {wind}".format(**tally())), classes="tally"),
-            index=1, note="A string comes down to every phone. Number 7 has asked which kite is its own, a silent hand's string goes slack, and a gust is "
-                          "paper let go up a string."),
+            index=1, note="A string comes down to every phone. A small ring climbs the string of whoever has just come, a red one shows number 7 which is its "
+                          "own, a silent hand's string is slack, one that is gone is let go, and a gust is paper sent up a string."),
         kit.section(
             "Three phones at the same moment", handsets.table(three, main, time, say, height=640),
             kit.comparison(
-                kit.figure(label="Flying", caption="The dot under a finger moves at once, before the wall has heard of it. “Heard” is the wall's own answer."),
+                kit.figure(label="Flying", caption="The dot under a finger moves at once, before the wall has heard of it. Three marks are its gusts: this hand has spent them, and the "
+                                                    "wall's answer to one more is at the foot."),
                 kit.figure(label="Just come", caption="It has no name and gives none. The page keeps a token, and the wall gives that a kite. "
-                                                      "This one can be pressed and dragged on here: it is then a hand more."),
-                kit.figure(label="Come back", caption="Taken outside for so long that it was given up for gone. The token was in the page, so the same kite was waiting."),
+                                                      "This one is at the machine's own address, so it may ask to be tilted. Press it and drag: it is then a hand more."),
+                kit.figure(label="Come back", caption="Taken outside for so long that it was given up for gone. The token was in the page, so the same kite was waiting. Over http across "
+                                                       "a room there is no tilt, and only the slider."),
             ), index=2, note="One page, worn by three hands. All three are told the one sky, and each its own kite."),
         kit.columns(
             kit.section("Any form in any dye", kites_crossed(), index=3,
                         note="The number is whose it is. Kites are given along the diagonals, so two who come together differ in both. An outline is free."),
             kit.section("Hands on the wall now", kit.numeral(now("here")),
-                        text("Form is read first, dye second and a number last. In grey, as it may be to one man in twelve, the form still tells each from "
-                             "its neighbours:", classes="caption"),
-                        canvas(in_grey, width="100%", height=330),
+                        text("Form is read first, dye second and a number last. One man in twelve confuses reds with greens, and one in a hundred has no green "
+                             "cones at all. He has verdigris for a grey, and madder for an olive nearly gamboge:", classes="caption"),
+                        canvas(twice, width="100%", height=80),
+                        text("All 36 as he sees them, in the order they are given. No two who come one after another share a form:", classes="caption"),
+                        canvas(with_no_reds, width="100%", height=196),
                         text(f"Hand {BOTH + 1} is given the first form and dye again under another crest, so {BOTH * 4} are told apart:", classes="caption"),
-                        canvas(lap, width="100%", height=80)),
+                        canvas(lap, width="100%", height=80), index=4),
             spans=(9, 3)),
         kit.section(
             "What a finger says",
             box(text(""), text("Hand 7. Grey is the finger, ink what the wall made of it. A tick is a message that came, where it was said.", classes="caption"),
                 text("If one is lost", classes="caption"), text("How the wall takes it", classes="caption"), text("What the browser asks", classes="caption"),
-                *lane("Tap", "an event", lanes.tap, 78, "It is said again until it is answered.", "Once for each number, while the hand has any of its "
+                *lane("Tap", "an event", lanes.tap, 92, f"It is said again until it is answered, {audience.TRIES} times at most.", "Once for each number, while the hand has any of its "
                       f"{room.ALLOWED} saved. It is given one more a second.", "Nothing."),
                 *lane("Drag", "a state, while it is down", lanes.drag, 92, "The next one makes up for it. That the finger is up is said again with every sign "
                       "of life.", "The newest number, and then a spring toward it.", "touch-action: none, or the page scrolls instead."),
                 *lane("Lean", "a state with no end", lanes.lean, 78, "The next one makes up for it.", "The newest number. All hands together are the wind.",
-                      "https, and on an iPhone a press first. From this address, http: the slider.", classes="alert"),
-                *lane("Evening", "the state of the room", lanes.evening, 48, "There is no next one, so it is said again as an event is.",
+                      "https, or this machine itself. On an iPhone a press first. From http across a room: the slider.", classes="alert"),
+                *lane("Evening", "the state of the room", lanes.evening, 48, "There may be no next one, so it is said again as an event is.",
                       "The last one stands, whoever said it. Hand 7 said the one marked red.", "Nothing."),
                 text(""), canvas(lambda pen: _ruler(pen, time, main), width="100%", height=22),
                 classes="lanes", grid_template_columns="100px minmax(0px, 1fr) 150px 170px 160px"),
-            index=4, note="Four shapes, and each is lost and taken in its own way."),
-        kit.section("Any wire, any way to take it", wires_crossed(), index=5,
+            index=5, note="Four shapes, and each is lost and taken in its own way."),
+        kit.section("Any wire, any way to take it", wires_crossed(), index=6,
                     note="Always the same three seconds of a finger, in grey. Ink is the kite. A stroke at the foot goes from when a message was said to when it "
                          "came, and is red where it never did."),
-        kit.section("The same wires, for an event", events_crossed(), index=6,
+        kit.section("The same wires, for an event", events_crossed(), index=7,
                     note="Twenty gusts. A state may be lost and may not go back, an event may not be lost and may not be done twice."),
-        kit.section("One loud hand and many quiet ones", crowds_crossed(), index=7,
+        kit.section("One loud hand and many quiet ones", crowds_crossed(), index=8,
                     note="A bar is a hand, where it leans and as high as it counts. The heavy one is the loud one. Red is what they come to, and hollow what it "
                          "would be if one quiet hand changed its mind."),
-        kit.section("Here, silent, gone", live(attendance(main, SPAN, audience.ONE_ROUTER), width="100%", height=590), index=8,
-                    note=f"Nobody says goodbye, so the wall goes by silence: {AWAY} s and a kite rests, {GONE} s and it is given up. A cross is a message that could "
-                         "not be read."),
+        kit.section("Here, silent, gone", live(attendance(main, SPAN, audience.ONE_ROUTER), width="100%", height=590), index=9,
+                    note=f"Nobody says goodbye. A line is a hand taken to be here, hatching one that has been silent for {AWAY} s, and nothing one given up after "
+                         f"{GONE}. A cross could not be read. Number {audience.LOUD} is not on our page: a page says no more than 30 states a second."),
         kit.section("Nobody there", kit.comparison(
-            *(small(label, f"{after} s after the last hand", caption, lambda pen, sky=sky: wall(pen, sky, address, numbers=False), lambda: None)
+            *(small(label, f"{after:.0f} s after the last hand", caption, lambda pen, sky=sky: wall(pen, sky, address, numbers=False), lambda: None)
               for (after, sky), label, caption in zip(abandoned, ("The last word", "Silent", "Given up", "Somebody comes"), (
                   "Six hands stop at once. Nothing shows yet.", "The strings are slack, and the kites come down with them.",
-                  "The wall flies a pale kite of its own by what the last visitor did, under the code.",
-                  "At the first word the pale one comes down and the new one goes up.")))),
-            index=9, note="A wall that waits in silence looks broken. Played out beforehand, with the same rules."),
+                  "Let go, they fade. A pale kite that is nobody's holds the code up, and flies it as the last visitor flew.",
+                  "Half a second after the first word: the code goes back to its corner, and a new kite is on its way up.")))),
+            index=10, note="A wall that waits in silence looks broken. Played out beforehand, with the same rules."),
         kit.columns(
-            kit.section("From a finger to the wall", canvas(latency(path), width="100%", height=200),
-                        kit.table([(each.__name__, f"{sum(lasts for _, lasts in path[:-1]) + more:.0f} ms", said) for each, more, said in (
-                            (newest, 0, "and every unevenness of the air is seen"), (glided, path[-1][1], "and it never jumps"),
-                            (behind, 1000 * room.BEHIND, "and it is even, as long as no message is later than that"))], left=[2]),
-                        index=10, note="On average, counted from the audience."),
+            kit.section("From a finger to the wall", canvas(latency(path), width="100%", height=168),
+                        kit.table(late, left=[2]),
+                        text(f"This wall glides by {GLIDE}, past what a hand feels as its own doing, because a crowd is looked at more than it is felt. "
+                             f"GLIDE = \"{QUICKER}\" in phone_sky/room.py brings it under.", classes="caption"),
+                        index=11, note="Counted by drags over the audience's own wire. Glass and projector add their own."),
             kit.section(
                 "What is told", kit.table([
-                    *((f"One telling, to {count} hand{'s' * (count > 1)}", f"{size:,} bytes", f"{size * count / TELL_EVERY / 1000:,.0f} kB a second in all")
-                      for count, size in sizes),
-                    ("Heard in the last second", now("second"), "messages"),
-                    ("Told in a second", computed(lambda: f"{tally()['here'] / TELL_EVERY:,.0f}"), "to all, and as many to one alone")], left=[]),
-                box(text("To everybody", classes="label"), live_text(time, lambda: shortened(written(main.sky()), 400)), gap=3),
+                    in_all(*sizes[0]), in_all(*sizes[1]),
+                    ("24 hands, each told every time how its kite is made", f"{sizes[2][1]:,}", f"{sizes[2][2] + sizes[2][3]:,}", f"{each_time:,.0f} kB"),
+                    ("24 hands, told that once, as they come", f"{sizes[2][1]:,}", f"{sizes[2][2]:,}", f"{once_only:,.0f} kB"), in_all(*sizes[3])],
+                    heads=("", "the sky, bytes", "and one's own", "to all, a second"), marked=3),
+                kit.table([
+                    ("Heard in the last second", computed(lambda: f"{tally()['second']:,} messages")),
+                    (computed(lambda: "Told in a second" if shut else "Would be told in a second, were the door open and every page listening"),
+                     computed(lambda: f"{2 * (tally()['listening'] if shut else tally()['here']) / TELL_EVERY:,.0f} messages"))]),
+                box(text("To everybody", classes="label"), live_text(time, lambda: shortened(written(main.sky()), 330)), gap=3),
                 box(text("To number 7 and to nobody else", classes="label"),
-                    live_text(time, lambda: shortened(written(main.own(seventh.token)), 270) if number(audience.SEVENTH) else ""), gap=3),
-                index=11),
+                    live_text(time, lambda: written(main.own(seventh.token)) if number(audience.SEVENTH) else ""), gap=3),
+                box(text("To number 7, once", classes="label"),
+                    live_text(time, lambda: shortened(written(main.kite(seventh.token)), 200) if number(audience.SEVENTH) else ""), gap=3),
+                index=12, note="Twenty times a second. A page draws its kite from what it was told once."),
             spans=(5, 7)),
         kit.section(
             "One word changed",
@@ -409,37 +461,38 @@ def phone_sky() -> Element:
                 small("Another voice", "Room(voice=every_message)", computed(lambda: f"The wind is {tally()['shouted']}. Number {audience.LOUD} "
                       f"leans left and says so {len(loud.leans) if (loud := number(audience.LOUD)) else 0} times a second. Cream is the wind of the wall above, red the wind here."),
                       lambda pen: blew(pen, main.sky(), winds, SPAN)),
-                small("Taken another way", "Room(taken=as_it_comes)", f"Number {audience.LOUD} in the last second, from near by. Cream is its way on the "
-                      "wall above, red its way here.", lambda pen: followed(pen, main, others["taken"], phones[audience.LOUD - 1].token)),
+                small("Taken another way", "Room(taken=as_it_comes)", computed(lambda: f"Number {audience.FAR}, far from the access point, across the wall in the last two "
+                      f"seconds, a dot for each frame. Its longest step on the wall above is {tally()['step']}, in cream, and here {tally()['leap']}, in red."),
+                      lambda pen: followed(pen, main, others["taken"], phones[audience.FAR - 1].token)),
                 small("Other marks", "Room(marks=dyes_alone)", f"{len(DYES)} dyes for {len(phones)} hands. To find your own there is only the string.",
                       lambda pen: wall(pen, others["marks"], numbers=False))),
             kit.comparison(small(label, f"told(pen, sky, {drawn.__name__})", spoken(drawn), lambda pen, drawn=drawn: told(pen, main.sky(), drawn))
                            for label, drawn in (("One telling", kites), ("Of it only the wind", mist), ("As weather", rain), ("As light", DRAWN))),
-            index=12, note="The same bytes at the same second. Below, one message drawn four ways: whoever hears it may draw it, a second wall or a phone."),
+            index=13, note="The same bytes at the same second. Below, one message drawn four ways: whoever hears it may draw it, a second wall or a phone."),
         kit.columns(
             kit.section("The address", canvas(lambda pen: slip(pen, address, 0, 0, pen.width), width=222, height=222),
                         text(address, classes="address"),
                         text("It is this machine alone. BIND = \"\" opens it to the room, and the code then says where." if BIND == "127.0.0.1" else
                              "Whoever can reach this address can speak to the wall.", classes="caption"),
                         kit.output({"open": now("open"), "trouble": now("error"), "pages listening": now("listening"), "heard": now("heard", "{:,}"),
-                                    "could not be read": now("unread"), "gusts past the allowance": now("refused")}),
-                        index=13),
+                                    "could not be read": now("unread"), "gusts refused": now("refused")}),
+                        index=14),
             kit.section("The shortest page", kit.listing(shortest.strip(), font_size=11, line_height=1.45, white_space="pre-wrap", marked=("fetch",)),
                         text(f"{PATH}/storm.html, whole. A file saved in the folder is there to be opened. It has one token for everybody, so all who press it are one "
                              "hand, and share its gusts.", classes="caption"),
                         kit.table([("A page is told by", text('new EventSource("?hand=" + token)', classes="code")),
                                    ("and says by", text('fetch("?hand=" + token, {method: "POST", body})', classes="code"))]),
                         text(f"What a page can say. These are the last of each from number {audience.SEVENTH}:", classes="caption"),
-                        kit.table([(kind, live_text(time, lambda kind=kind: last_said(kind))) for kind in main.reads], left=[1]),
-                        index=14),
-            kit.section("Each swap is a function", kit.listing("\n\n".join(kit.source(each) for each in (each_hand, middle_hand, newest, glided, Room._is_newer, Room._gust)), font_size=10.5,
-                                                               line_height=1.4, white_space="pre-wrap", marked=("each_hand", "middle_hand", "newest", "glided", "_is_newer", "_gust")),
-                        index=15, code="Room(voice=, taken=, marks=)"),
+                        kit.table([(kind, live_text(time, lambda kind=kind: last_said(kind))) for kind in main.does], left=[1]),
+                        index=15),
+            kit.section("Each swap is a function", kit.listing("\n\n".join(kit.source(each) for each in (each_hand, middle_hand, newest, glided, Room._is_newer, Room._once)), font_size=10.5,
+                                                               line_height=1.4, white_space="pre-wrap", marked=("each_hand", "middle_hand", "newest", "glided", "_is_newer", "_once")),
+                        index=16, code="Room(voice=, taken=, marks=)"),
             spans=(3, 4, 5)),
         title="Your phone is the control",
         subtitle=f"{len(phones)} hands on one wall. Each has a kite of its own and a share of the wind.",
-        footer="The audience is played: no real phone was in the room. A page that sleeps, a phone that changes access point and a browser's own answer to a "
-               f"wish to be tilted are reckoned here and want trying there. The address opens after {RECORDED} seconds.",
+        footer="The audience is played: no real phone was in the room. How late a room's air is, what a phone loses as it changes access point and what "
+               f"a browser answers to a wish to be tilted are supposed here, and want trying there. The address opens after {RECORDED} seconds.",
         stylesheet=SHEET,
     )
 

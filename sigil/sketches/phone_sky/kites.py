@@ -86,6 +86,11 @@ FORMS = {
                   sticks((0, -0.46, 0, 0.46), (-0.46, 0, 0.46, 0, 0.03), (-0.37, -0.27, 0.37, -0.27, 0.02), (-0.37, 0.27, 0.37, 0.27, 0.02)),
                   ((-0.3, -0.27), (0.3, -0.27), (0, 0.27)), tails=((-0.26, 0.36), (0.26, 0.36))),
 }
+# The wall's own, which is nobody's: the kite that every child draws, with no crest and one long tail.
+HOUSE = "house"
+BUILT = {**FORMS, HOUSE: Form(hollowed([(0, -0.5), (0.4, -0.14), (0, 0.5), (-0.4, -0.14)], 0.04),
+                              sticks((0, -0.5, 0, 0.5), (-0.4, -0.14, 0.4, -0.14, 0.03)),
+                              ((0, -0.14), (0, 0.3)), tails=((0, 0.5),))}
 CRESTS = {
     "disc": Path.circle(0, -0.03, 0.2),
     "bar": Path.rect(-1, -0.12, 2, 0.24),
@@ -94,7 +99,7 @@ CRESTS = {
 }
 BOTH = len(FORMS) * len(DYES)
 HALVES = Path.rect(-1, -1, 1, 2), Path.rect(0, -1, 1, 2)
-SAILS = {name: tuple(paths.intersect(form.paper, half) for half in HALVES) for name, form in FORMS.items()}
+SAILS = {name: tuple(paths.intersect(form.paper, half) for half in HALVES) for name, form in BUILT.items()}
 CUT = {(name, crest): paths.intersect(form.paper, shape) for name, form in FORMS.items() for crest, shape in CRESTS.items()}
 
 
@@ -117,6 +122,14 @@ def given(number: int, marks: Callable[[int], tuple[int, int, int]] = form_and_d
 
 
 # How one is drawn.
+
+def with_no_green(color: object) -> tuple[float, float, float]:
+    """A colour as an eye has it that has no green cones (deuteranopia), reckoned in linear light by the matrix of Machado, Oliveira and Fernandes."""
+    linear = [each / 12.92 if each <= 0.04045 else ((each + 0.055) / 1.055) ** 2.4 for each in rgba(color)[:3]]
+    seen = [sum(share * each for share, each in zip(row, linear)) for row in (
+        (0.367322, 0.860646, -0.227968), (0.280085, 0.672501, 0.047413), (-0.011820, 0.042940, 0.968881))]
+    return tuple(min(1, 12.92 * each if each <= 0.0031308 else 1.055 * each ** (1 / 2.4) - 0.055) for each in seen)
+
 
 def light_of(color: object) -> float:
     red, green, blue = rgba(color)[:3]
@@ -144,7 +157,7 @@ def turned(side: int, lean: float) -> Gradient:
 
 def kite(pen: Graphics, mark: Mark, height: float, lean: float = 0, *, glow: object = "#f0a08a", dye: object = None) -> None:
     """A kite about the pen's origin, lit through its paper by ``glow`` from below. ``lean`` turns it, and turns it from us."""
-    form, dye = FORMS[mark.form], dye or DYES[mark.dye]
+    form, dye = BUILT[mark.form], dye or DYES[mark.dye]
     left, right = SAILS[mark.form]
     paper, edge = paints(dye, glow)
     with pen.state():
@@ -153,8 +166,9 @@ def kite(pen: Graphics, mark: Mark, height: float, lean: float = 0, *, glow: obj
         pen.no_stroke()
         pen.fill(paper)
         pen.path(form.paper)
-        pen.fill(ink(dye))
-        pen.path(CUT[mark.form, mark.crest])
+        if mark.crest:
+            pen.fill(ink(dye))
+            pen.path(CUT[mark.form, mark.crest])
         for sail, side in ((left, -1), (right, 1)):
             pen.fill(turned(side, round(lean, 2)))
             pen.path(sail)
@@ -181,7 +195,7 @@ def tied(form: str, x: float, y: float, height: float, lean: float, at: tuple[fl
 
 def tails(pen: Graphics, mark: Mark, x: float, y: float, height: float, lean: float, wake: tuple[float, float], wind: float, time: float) -> None:
     """Ropes that hang from where they are tied, lean with the wind and trail behind where the kite has been."""
-    for side, at in enumerate(FORMS[mark.form].tails):
+    for side, at in enumerate(BUILT[mark.form].tails):
         x0, y0 = tied(mark.form, x, y, height, lean, at)
         points = [(x0, y0)]
         for knot in range(1, 9):
@@ -204,7 +218,7 @@ def tails(pen: Graphics, mark: Mark, x: float, y: float, height: float, lean: fl
 def line_to(pen: Graphics, mark: Mark, x: float, y: float, height: float, lean: float, foot: tuple[float, float], slack: float,
             wind: float, strength: float = 1) -> Path:
     """The bridle, and the string from it down to a hand. It is straight while it is pulled, and hangs downwind where it is not."""
-    ends = [tied(mark.form, x, y, height, lean, at) for at in FORMS[mark.form].bridle]
+    ends = [tied(mark.form, x, y, height, lean, at) for at in BUILT[mark.form].bridle]
     away = hypot(foot[0] - x, foot[1] - y) or 1
     knot = x + (foot[0] - x) / away * 0.5 * height, y + (foot[1] - y) / away * 0.5 * height
     belly = (0.1 + 0.9 * slack) * (0.16 * away + 0.35 * wind)

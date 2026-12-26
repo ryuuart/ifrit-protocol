@@ -9,7 +9,7 @@ from collections.abc import Callable, Sequence
 from sigil import Graphics, Path, kit
 from sigil.color import with_alpha
 
-from phone_sky.kites import BOTH, DYES, FORMS, kite, given, light_of
+from phone_sky.kites import BOTH, DYES, FORMS, kite, given
 from phone_sky.room import AWAY, EVENINGS, GONE, GUST_FALL, GUST_STRENGTH, Hand, Room
 from phone_sky.trials import AFTER, STROKE, Followed, Lean, finger
 
@@ -44,15 +44,14 @@ def seconds(pen: Graphics, left: float, right: float, y: float, start: float, sp
         words(pen, f"{second} s" if second == int(start + span) else second, x, y + 16, align="right" if x > right - 12 else "center" if x > left + 6 else "left")
 
 
-def specimen(number: int, height: float, marks: Callable, taken: bool = True, grey: bool = False, lean: float = 0) -> Callable:
-    """One kite by its number, whole if somebody has it and in outline until then."""
+def specimen(number: int, height: float, marks: Callable, taken: bool = True, lean: float = 0, seen: Callable | None = None) -> Callable:
+    """One kite by its number, whole if somebody has it and in outline until then. ``seen`` is what an eye makes of a colour."""
     mark = given(number, marks)
 
     def draw(pen: Graphics) -> None:
         pen.translate(pen.width / 2, pen.height / 2)
         if taken:
-            level = light_of(DYES[mark.dye])
-            kite(pen, mark, height, lean, glow=PAPER_GLOW if not grey else (level,) * 3, dye=(level,) * 3 if grey else None)
+            kite(pen, mark, height, lean, glow=seen(PAPER_GLOW) if seen else PAPER_GLOW, dye=seen(DYES[mark.dye]) if seen else None)
         else:
             form = FORMS[mark.form]
             pen.scale(height)
@@ -90,7 +89,7 @@ class Lanes:
                 pen.line(x, y, x, y + 6)
 
     def tap(self, pen: Graphics) -> None:
-        hand, now, base = self.hand(), self.room.time, pen.height - 14
+        hand, now, base, spent = self.hand(), self.room.time, pen.height - 14, -9.0
         seen: dict[int, int] = {}
         mine = [at for at, number in self.room.gusts if hand and number == hand.mark.number]
         ends = [(self.across(pen, step * now / 500), sum(GUST_STRENGTH * (1 - (step * now / 500 - at) / GUST_FALL) ** 2 for at in mine
@@ -108,10 +107,13 @@ class Lanes:
                 pen.stroke_width(1.2)
                 pen.fill("transparent" if refused else ASH)
                 pen.circle(x, 8, 4)
-                if refused:
-                    words(pen, "the allowance is spent", x + 9, 12, RED)
-            else:
-                words(pen, "said twice, done once", x + 6, base + 11, RED)
+                if refused and at - spent > 1:              # it is said once for each time it is spent
+                    spent, near_edge = at, x > pen.width - 130
+                    words(pen, "refused: none left", x - 8 if near_edge else x - 4, 26, RED, align="right" if near_edge else "left")
+            elif seen[what["n"]] == 2:
+                near_edge = x > pen.width - 130                 # then it stands before the first of those pressed one upon another
+                first = min(self.across(pen, each) for each, _, other in self.said if other["kind"] == "Gust" and at - 0.7 < each <= at)
+                words(pen, "said again, done once", first - 6 if near_edge else x + 6, base + 11, RED, align="right" if near_edge else "left")
 
     def drag(self, pen: Graphics) -> None:
         middle, reach = pen.height / 2 - 4, pen.height / 2 - 14
@@ -179,7 +181,15 @@ def stroke_over(followed: Followed) -> Callable:
         def at(time: float, place: float) -> tuple[float, float]:
             return pen.width * time / span, middle - reach * place
 
-        curve(pen, [at(step * STROKE / 200, finger(step * STROKE / 200)) for step in range(201)] + [at(span, finger(STROKE))], HAIR, 5)
+        went = [step * STROKE / 200 for step in range(201)]
+        down, up = followed.asleep                          # with nobody at it there is no finger to be drawn
+        for run in ([each for each in went if up <= down or each < down], [each for each in went if up > down and each >= up]):
+            if run:
+                curve(pen, [at(each, finger(each)) for each in run] + [at(span, finger(STROKE))] * (run[-1] >= STROKE), HAIR, 5)
+        if up > down:
+            pen.no_stroke()
+            pen.fill(with_alpha(INK, 0.06))
+            pen.rect(at(down, 0)[0], 0, at(up, 0)[0] - at(down, 0)[0], pen.height)
         curve(pen, [at(*each) for each in followed.drawn], INK, 1.5)
         pen.stroke_width(1)
         for sent, came in followed.sent:
@@ -253,7 +263,7 @@ def attendance(room: Room, span: float, one_router: tuple[int, int]) -> Callable
         words(pen, "hand", 0, 12)
         seconds(pen, left, right, top + high * len(hands) + 6, start, span)
         rows = {}
-        for row, hand in enumerate(hands):
+        for row, hand in enumerate(hands):          # a line while it is taken to be here, hatched while it is silent, and nothing once it is gone
             y = top + high * row
             rows[hand.mark.number] = y
             pen.stroke(HAIR)
@@ -266,6 +276,12 @@ def attendance(room: Room, span: float, one_router: tuple[int, int]) -> Callable
             ticks = [*hand.ticks]
             marks = [*ticks, room.time]
             for one, next_one in zip(marks, marks[1:]):
+                if min(next_one, one + AWAY) > start:
+                    pen.stroke(with_alpha(INK, 0.5))
+                    pen.stroke_width(1)
+                    pen.line(across(one), y, across(min(next_one, one + AWAY)), y)
+                if 0.6 < next_one - one < AWAY and next_one > start and sum(next_one <= at < next_one + 0.1 for at in ticks) > 9:
+                    words(pen, "stalled, then all at once", across(next_one) - 7, y - 3, RED, 10.5, "right")
                 if next_one - one > AWAY:           # it is silent from here, and gone from there
                     end = min(next_one, one + GONE)
                     x, until = across(one + AWAY), across(end)
@@ -304,18 +320,22 @@ def attendance(room: Room, span: float, one_router: tuple[int, int]) -> Callable
             one, other = (rows[number] for number in one_router)
             pen.stroke(ASH)
             pen.stroke_width(1)
-            curve(pen, [(52, one), (60, one), (60, other), (52, other)], ASH, 1)
+            pen.line(60, one, 60, other)
+            pen.no_stroke()
+            pen.fill(INK)
+            for y in (one, other):
+                pen.circle(60, y, 3.2)
             with pen.state():
-                pen.translate(74, (one + other) / 2)
+                pen.translate(75, (one + other) / 2)
                 pen.rotate(-1.5708)
-                words(pen, "one address", 0, 0, align="center")
+                words(pen, "{} and {}, one address".format(*one_router), 0, 0, align="center")
     return draw
 
 
 # From a finger to the wall.
 
 def latency(parts: Sequence[tuple[str, float]]) -> Callable:
-    """The way a finger's place takes, each part as long as it lasts."""
+    """The way a finger's place takes, each part as long as it makes the kite late."""
     def draw(pen: Graphics) -> None:
         whole = sum(each for _, each in parts)
         scale, x = pen.width / max(200, whole), 0.0

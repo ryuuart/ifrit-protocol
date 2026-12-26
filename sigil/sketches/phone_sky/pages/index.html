@@ -7,8 +7,8 @@
   The page a phone is handed. It talks to the address it came from, so nothing
   in it says a port or a path, and it fetches nothing from anywhere else.
 
-  It is told two things: the sky, as everybody is, and its own kite, which
-  nobody else is. It says where a finger is, how far the phone leans, a gust, an evening
+  It is told three things: the sky, as everybody is, how its own kite is made,
+  once, and how that stands, which nobody else is told. It says where a finger is, how far the phone leans, a gust, an evening
   and a wish to be shown, each under a number of its own.
 
   Whatever has data-says says it when it is pressed. Another button is a line here.
@@ -23,11 +23,12 @@
     background: #0d0c12; color: #f4ead4; touch-action: none;
     font: 15px/1.3 "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
-  #kite { display: block; width: 100vw; height: 270px; margin: 0 -16px; }
+  .card { position: relative; flex: 0 0 auto; height: clamp(150px, 32dvh, 270px); margin: 0 -16px; background: linear-gradient(#101c46, #7d86c8 50%, #f0a08a); }
+  #kite { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
   .number { position: absolute; left: 14px; top: 14px; font-size: 76px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
-  .greeting { position: absolute; left: 16px; top: 226px; font-size: 19px; font-weight: 700; line-height: 1.1; color: #16141c; }
-  .line { height: 18px; font-size: 13px; color: #a7a3b2; }
-  #pad { flex: 1; min-height: 120px; width: 100%; border-radius: 10px; background: #1a1922; }
+  .greeting { position: absolute; left: 16px; bottom: 10px; font-size: 19px; font-weight: 700; line-height: 1.1; color: #16141c; }
+  .line { flex: 0 0 18px; height: 18px; font-size: 13px; color: #a7a3b2; }
+  #pad { flex: 1; min-height: 80px; width: 100%; border-radius: 10px; background: #1a1922; }
   .row { display: flex; gap: 8px; }
   #lean { flex: 1; min-width: 0; height: 44px; border-radius: 10px; background: #1a1922; }
   button {
@@ -35,23 +36,37 @@
     font: inherit; font-weight: 500; touch-action: manipulation;
   }
   button:active { background: #57536a; }
-  button.wide, .wide { flex: 0 0 72px; height: 72px; background: #f4ead4; color: #16141c; font-size: 21px; font-weight: 700; }
+  button.wide, .wide {
+    flex: 0 0 72px; height: 72px; background: #f4ead4; color: #16141c; font-size: 21px; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  }
+  button.wide:active { background: #cdbf9f; }
+  #saved { display: block; width: 60px; height: 12px; }
   button.evening { height: 40px; color: #fff; }
+  @media (max-height: 640px) {
+    body { gap: 7px; padding-bottom: 8px; }
+    #lean, #tilt, #find { height: 38px; }
+    button.wide, .wide { flex: 0 0 60px; height: 60px; gap: 4px; }
+    button.evening { height: 34px; }
+    .number { font-size: 60px; }
+  }
   .dusk { background: linear-gradient(#101c46, #7d86c8 60%, #f0a08a); }
   .ember { background: linear-gradient(#2a1030, #d8603f 60%, #ffd27a); }
   .tide { background: linear-gradient(#06283a, #2f9aa0 60%, #d8efa6); }
 </style>
 
-<canvas id="kite"></canvas>
-<div class="number" id="number"></div>
-<div class="greeting" id="greeting"></div>
+<div class="card">
+  <canvas id="kite"></canvas>
+  <div class="number" id="number"></div>
+  <div class="greeting" id="greeting"></div>
+</div>
 <div class="line" id="follow">Follow your string up the wall.</div>
 <canvas id="pad"></canvas>
 <div class="row">
   <canvas id="lean"></canvas>
   <button id="tilt" style="flex: 0 0 96px">Use tilt</button>
 </div>
-<button class="wide" id="gust" data-says='{"kind": "Gust"}'>Gust</button>
+<button class="wide" id="gust" data-says='{"kind": "Gust"}'>Gust<canvas id="saved"></canvas></button>
 <div class="row">
   <button class="evening dusk" data-says='{"kind": "Palette", "evening": "dusk"}'>dusk</button>
   <button class="evening ember" data-says='{"kind": "Palette", "evening": "ember"}'>ember</button>
@@ -65,20 +80,36 @@
   // Whoever comes back is known by this and by nothing else: two phones behind one router have one address.
   const token = localStorage.token ??= [...crypto.getRandomValues(new Uint8Array(8))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const wall = "?hand=" + token;
-  let count = Number(localStorage.count ?? 0), heard = 0, mine = null, sky = null;
-  let finger = { x: 0, y: 0, down: false }, lean = 0, moved = false, leaned = false;
+  let count = Number(localStorage.count ?? 0), heard = 0, mine = null, made = null, sky = null, stands = 0;
+  let finger = { x: 0, y: 0, down: false }, trail = [], lean = 0, moved = false, leaned = false;
+
+  // What became of what was said last. A refusal stands a while, or the next sign of life would wipe it out.
+  function state(words, seconds = 0) {
+    if (Date.now() < stands) return;
+    at("state").textContent = words;
+    stands = Date.now() + 1000 * seconds;
+  }
 
   // A state is said once, and the next makes up for one that is lost. An event is said again under the same number until
-  // it is answered, so that it is never lost, and the wall can tell that it had it already.
+  // it is answered, eight times at most and no oftener than every 0.4 s, and the wall can tell that it had it already.
   async function say(what, again) {
     const said = JSON.stringify({ n: (localStorage.count = ++count), at: Date.now(), ...what });
     for (let turn = 0; turn < (again ? 8 : 1); turn++) {
+      const next = new Promise((resolve) => setTimeout(resolve, 400));
       try {
         const answer = await fetch(wall, { method: "POST", body: said, signal: AbortSignal.timeout(again ? 400 : 2000) });
-        if (answer.ok) { heard++; at("state").textContent = "heard " + heard; return; }
-        break;                                             // it was answered, and could not be read
-      } catch { at("state").textContent = "not heard yet"; }
+        if (answer.status !== 503) {                       // the wall has read it, or could not
+          const { heard: was, refused } = await answer.json();
+          if (was !== undefined) state("heard " + ++heard);
+          else if (refused !== undefined) state("refused: no gust left, one more each second", 1.5);
+          else state("the wall could not read that", 1.5);
+          return;
+        }
+      } catch {}
+      if (again) state("not heard yet");
+      await next;
     }
+    if (again) state("the wall never heard that", 1.5);
   }
 
   let told = null;
@@ -87,14 +118,15 @@
     told.onmessage = ({ data }) => {
       const said = JSON.parse(data);
       if (said.kind === "Sky") sky = said;
-      if (said.kind === "You") {
-        mine = said;
-        at("number").textContent = said.number;
-        at("greeting").textContent = said.back ? `You were ${said.number}. You still are.` : `You are ${said.number}.`;
+      if (said.kind === "Kite") made = { ...said, paper: new Path2D(said.paper), bamboo: new Path2D(said.bamboo), crest: new Path2D(said.crest) };
+      if (said.kind === "You") mine = said;
+      if (made) {
+        at("number").textContent = made.number;
+        at("greeting").textContent = mine?.back ? `You were ${made.number}. You still are.` : `You are ${made.number}.`;
       }
       draw();
     };
-    told.onerror = () => { at("state").textContent = "the wall cannot be reached"; };
+    told.onerror = () => state("the wall cannot be reached");
   }
 
   // A page that is put away says nothing and is told nothing. The wall can only see that it is silent.
@@ -125,10 +157,11 @@
     canvas.onpointermove = (event) => event.buttons && take(event, true);
     canvas.onpointerup = canvas.onpointercancel = (event) => take(event, false);
   }
-  drag(at("pad"), (x, y, down) => { finger = { x, y, down }; moved = true; });
+  drag(at("pad"), (x, y, down) => { finger = { x, y, down }; moved = true; trail = down ? [...trail.slice(-13), [x, y]] : []; });
   drag(at("lean"), (x) => { lean = x; leaned = true; });
 
-  // A browser tells how a phone is held only to a page that came by https, and an iPhone asks for a press first.
+  // A browser tells how a phone is held only to a page that came by https or from the machine it runs on, and an iPhone
+  // asks for a press first. To a page that came by http across a room the slider is left.
   if (!window.isSecureContext || !window.DeviceOrientationEvent) at("tilt").hidden = true;
   at("tilt").onclick = async () => {
     if ((await DeviceOrientationEvent.requestPermission?.()) === "denied") return;
@@ -152,19 +185,42 @@
       paint.fillStyle = air;
       paint.fillRect(0, 0, wide, high);
     }
-    if (mine) {                         // its paper, bamboo and crest are told as outlines, so a new form needs nothing here
-      const size = 190;
+    if (made && mine) {                 // its paper, bamboo and crest are told as outlines, so a new form needs nothing here
+      const size = 0.7 * high, line = 1 / size, side = mine.lean > 0 ? -1 : 1;
+      const fall = (stops, ...along) => stops.reduce((slope, [share, color]) => (slope.addColorStop(share, color), slope), paint.createLinearGradient(...along));
+      const up = [0, -0.5, 0, 0.5];
       paint.save();
-      paint.translate(wide * 0.6, high * 0.46);
+      paint.translate(wide * 0.62, high * 0.46);
+      paint.lineCap = "round";
+      for (const [color, width] of [["#1d1b2266", 3], ["#f4ead4e6", 1.4]]) {           // the string, which goes on up the wall
+        paint.strokeStyle = color;
+        paint.lineWidth = width;
+        paint.beginPath();
+        paint.moveTo(0, 0.2 * high);
+        paint.lineTo(0.09 * high, 0.6 * high);
+        paint.stroke();
+      }
       paint.rotate(0.62 * mine.lean);
       paint.scale(size * Math.cos(0.95 * mine.lean), size);
-      paint.lineWidth = 1.6 / size;
-      paint.fillStyle = mine.color;
-      paint.fill(new Path2D(mine.paper));
-      paint.fillStyle = mine.ink;
-      paint.fill(new Path2D(mine.crest));
-      paint.strokeStyle = "#1d1b2288";
-      paint.stroke(new Path2D(mine.bamboo));
+      paint.fillStyle = made.color;
+      paint.fill(made.paper);
+      paint.fillStyle = fall([[0, "#1d1b2229"], [0.45, "#1d1b2200"], [1, (sky?.sky[2] ?? "#f0a08a") + "4d"]], ...up);      // lit through from below
+      paint.fill(made.paper);
+      paint.fillStyle = made.ink;
+      paint.fill(made.crest);
+      paint.save();
+      paint.clip(made.paper);                                                          // the half that is turned away
+      const far = Math.min(1, 0.16 + 0.55 * Math.abs(mine.lean));
+      paint.globalAlpha = 0.1 + 0.5 * far;
+      paint.fillStyle = fall([[0, "#1d1b2280"], [1, "#1d1b22"]], 0, 0, 0.55 * side, 0);
+      paint.fillRect(side > 0 ? 0 : -1, -1, 1, 2);
+      paint.restore();
+      paint.strokeStyle = "#1d1b226b";
+      paint.lineWidth = 1.5 * line;
+      paint.stroke(made.bamboo);
+      paint.strokeStyle = fall([[0, "#1d1b2280"], [0.4, "#1d1b2259"], [1, "#f4ead4"]], ...up);
+      paint.lineWidth = 1.6 * line;
+      paint.stroke(made.paper);
       paint.restore();
     }
     [paint, wide, high] = paintOn(at("pad"));
@@ -172,6 +228,13 @@
     paint.strokeRect(wide / 2, 0, 0, high);
     paint.strokeRect(0, high / 2, wide, 0);
     paint.fillStyle = "#f4ead4";
+    trail.forEach(([x, y], past) => {                                                  // where the finger has just been
+      paint.globalAlpha = 0.02 * past;
+      paint.beginPath();
+      paint.arc((x + 1) * wide / 2, (y + 1) * high / 2, 9 + past, 0, 7);
+      paint.fill();
+    });
+    paint.globalAlpha = 1;
     paint.beginPath();
     paint.arc((finger.x + 1) * wide / 2, (finger.y + 1) * high / 2, finger.down ? 26 : 13, 0, 7);
     paint.fill();
@@ -181,6 +244,23 @@
     paint.beginPath();
     paint.arc((lean + 1) * (wide - 28) / 2 + 14, high / 2, 12, 0, 7);
     paint.fill();
+    [paint, wide, high] = paintOn(at("saved"));            // three gusts are saved: a mark empties at each, and one fills again in a second
+    paint.fillStyle = paint.strokeStyle = "#16141c";
+    paint.lineWidth = 1.2;
+    for (let place = 0; place < 3; place++) {
+      const x = wide / 2 + 18 * (place - 1), full = Math.max(0, Math.min(1, (mine?.gusts ?? 0) - place));
+      paint.save();
+      paint.beginPath();
+      paint.rect(x - 5, high / 2 + 5 - 10 * full, 10, 10 * full);
+      paint.clip();
+      paint.beginPath();
+      paint.arc(x, high / 2, 5, 0, 7);
+      paint.fill();
+      paint.restore();
+      paint.beginPath();
+      paint.arc(x, high / 2, 5, 0, 7);
+      paint.stroke();
+    }
   }
   window.onresize = draw;
 </script>

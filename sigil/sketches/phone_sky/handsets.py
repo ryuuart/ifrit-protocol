@@ -1,8 +1,8 @@
 """Three phones on a table before the wall, each wearing the page that it was handed.
 
 The page is the very file a phone opens. No script runs in it here, so what the
-script would write and draw is laid over the places it would fill, in the type
-that the page's own stylesheet gives them.
+script would write, draw and hide is done for it: laid over the places it would
+fill, in the type that the page's own stylesheet gives them.
 """
 
 import json
@@ -19,10 +19,11 @@ from sigil.events import PointerEvent
 from sigil.world import camera, environment, group, lumens, material, model, plane, rect_light, scene
 
 from phone_sky.kites import CREAM, SOOT, kite
-from phone_sky.room import HEIGHT, WIDTH, Hand, Room
+from phone_sky.room import AGAIN, ALLOWED, HEIGHT, WIDTH, Hand, Room
 from phone_sky.wall import shown, wall
 
 ACROSS, DOWN = 375, 780                         # the page, in its own pixels
+INKED = "#16141c"                               # what its button is printed in
 BODY = solids.extrude(Path.rounded_rect(-39.5, -80, 79, 160, 13), 8, bevel_size=1.8, tolerance=0.01)
 GLASS = solids.extrude(Path.rounded_rect(-37.5, -78, 75, 156, 11), 0.4, parts="front", tolerance=0.01)
 
@@ -33,27 +34,30 @@ def buttons(page: File) -> list[dict]:
 
 
 class Handset:
-    """One page, and whose it is."""
+    """One page, and whose it is. ``secure`` is whether its browser trusts the address, and so lets the page ask how the phone is held."""
 
-    def __init__(self, file: File, room: Room, whose: Callable[[], Hand | None], time: Callable[[], float]) -> None:
-        self.page = web.Page.from_html(file, ACROSS, DOWN)
+    def __init__(self, file: File, room: Room, whose: Callable[[], Hand | None], time: Callable[[], float], secure: bool) -> None:
+        written = file.read_text(encoding="utf-8")
+        self.page = web.Page.from_html(written if secure else written.replace('id="tilt"', 'id="tilt" hidden'), ACROSS, DOWN)
         self.room, self.whose, self.time, self.words = room, whose, time, None
-        self.places = {name: self.page.bounds(f"#{name}") for name in ("kite", "pad", "lean", "state", "gust", "find")}
+        self.places = {name: self.page.bounds(f"#{name}") for name in ("kite", "pad", "lean", "state", "saved")}
         self.keys = [(says, self.page.bounds(f"[data-says='{json.dumps(says)}']")) for says in buttons(file)]
 
     def write(self) -> None:
         """Lays over the page what its script would have made of the last telling, where the words of it are others."""
         hand = self.whose()
+        refused = hand and hand.refused and self.room.time - hand.refused[-1] < 1.5
         words = None if hand is None else (
-            hand.mark.number, f"You were {hand.mark.number}. You still are." if hand.back else f"You are {hand.mark.number}.", f"heard {len(hand.ticks)}")
+            hand.mark.number, f"You were {hand.mark.number}. You still are." if hand.back else f"You are {hand.mark.number}.",
+            f"refused: no gust left, one more in {max(0, 1 - hand.allowance) * AGAIN:.1f} s" if refused else f"heard {len(hand.ticks)}")
         if words == self.words:
             return
         self.words = words
         number, greeting, state = words or ("", "", "")
         self.page.render([
             *(web.canvas(draw, position="absolute", **dict(zip(("left", "top", "width", "height"), self.places[name])))
-              for name, draw in (("kite", self.kite), ("pad", self.pad), ("lean", self.lean))),
-            web.div(number, classes="number"), web.div(greeting, classes="greeting"),
+              for name, draw in (("kite", self.kite), ("pad", self.pad), ("lean", self.lean), ("saved", self.saved))),
+            web.div(number, classes="number"), web.div(greeting, classes="greeting", bottom="auto", top=self.places["kite"][3] - 32),
             web.div(state, classes="line", position="absolute", left=self.places["state"][0], top=self.places["state"][1]),
         ])
 
@@ -67,8 +71,8 @@ class Handset:
             with pen.layer(clip=Path.rect(0, 0, pen.width, pen.height)):
                 pen.translate(0.62 * pen.width, 0.46 * pen.height)
                 pen.stroke([(with_alpha(CREAM, 0.9), 1.4), (with_alpha(SOOT, 0.4), 3)])
-                pen.line(0, 40, 20, 200)
-                kite(pen, hand.mark, 184, hand.tilt.value, glow=colors[2])
+                pen.line(0, 40, 0.09 * pen.height, 0.6 * pen.height)
+                kite(pen, hand.mark, 0.7 * pen.height, hand.tilt.value, glow=colors[2])
 
     def pad(self, pen: Graphics) -> None:
         self.time()
@@ -86,6 +90,21 @@ class Handset:
         pen.no_stroke()
         pen.fill(CREAM)
         pen.circle((x + 1) * pen.width / 2, (y + 1) * pen.height / 2, 26 if hand and hand.down else 13)
+
+    def saved(self, pen: Graphics) -> None:
+        """The gusts a hand has left, a mark for each: whole, or as full as it has come to be again."""
+        self.time()
+        hand = self.whose()
+        for place in range(ALLOWED):
+            x, y, full = pen.width / 2 + 18 * (place - (ALLOWED - 1) / 2), pen.height / 2, min(1, max(0, (hand.allowance if hand else 0) - place))
+            pen.no_stroke()
+            pen.fill(INKED)
+            with pen.layer(clip=Path.rect(x - 5, y + 5 - 10 * full, 10, 10 * full)):
+                pen.circle(x, y, 5)
+            pen.no_fill()
+            pen.stroke(INKED)
+            pen.stroke_width(1.2)
+            pen.circle(x, y, 5)
 
     def lean(self, pen: Graphics) -> None:
         self.time()

@@ -6,20 +6,23 @@ draws it anywhere the telling is heard.
 """
 
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from functools import cache
-from math import cos, sin, tau
+from math import cos, hypot, sin, tau
 from random import Random
 
 from sigil import Gradient, Graphics, Path, kit
 from sigil.color import mix, with_alpha
 from sigil.motion import clamp
 
-from phone_sky.kites import CREAM, DYES, SOOT, Mark, kite, line_to, tails
+from phone_sky.kites import CREAM, DYES, HOUSE, SOOT, Mark, kite, line_to, tails
 from phone_sky.qr import QUIET, code, modules
-from phone_sky.room import BANDS, BASE_WIND, FOOT, HEIGHT, WIDTH, WIPE, Room
+from phone_sky.room import BANDS, BASE_WIND, FADES, HEIGHT, WIDTH, WIPE, Hand, Room
 
 PIECE, PERIOD, STRETCH = 330, 640, 260          # a piece of mist, from one to the next, and the wind over the least that doubles it
 SCRAPS, SCRAP_LIFE = 7, 3.4
+CLIMBS = 1.8                                    # seconds that the ring of one who has just come takes to climb the string
+INVITES = "Scan. Fly one."
 
 
 def fit(pen: Graphics) -> None:
@@ -69,11 +72,16 @@ def mist(pen: Graphics, sky: dict, rows: range = range(len(BANDS)), alpha: float
         pen.path(pieces)
 
 
+def faded(pen: Graphics, share: float):
+    """Draws what is inside as faint as a share says, as one. Whole, it is drawn as it is."""
+    return nullcontext() if share >= 1 else pen.layer(opacity=share)
+
+
 def kites(pen: Graphics, sky: dict) -> None:
     """Every hand by its own kite, where it was when this was told."""
     glow = shown(sky)[2]
-    for number, form, dye, crest, x, y, height, lean, _, _ in sorted(sky["kites"], key=lambda each: each[6]):
-        with pen.state():
+    for number, form, dye, crest, x, y, height, lean, lift, state in sorted(sky["kites"], key=lambda each: each[6]):
+        with pen.state(), faded(pen, clamp(lift / FADES) if state == "gone" else 1):
             pen.translate(x, y)
             kite(pen, Mark(number, form, dye, crest), height, lean, glow=glow)
 
@@ -160,24 +168,60 @@ def scraps(pen: Graphics, room: Room) -> None:
                 pen.polygon([(-size / 2, -size / 2), (size / 2, -size / 3), (size / 3, size / 2)] + [(-size / 2, size / 3)] * (scrap % 2))
 
 
-def slip(pen: Graphics, words: str, x: float, y: float, side: float) -> None:
-    """The code to scan, on a slip of paper."""
+def slip(pen: Graphics, words: str, x: float, y: float, side: float, invites: str = "") -> None:
+    """The code to scan, on a slip of paper, and under it what whoever passes is asked to do."""
     count = len(modules(words)) + 2 * QUIET
     unit = side / count
     pen.no_stroke()
     pen.fill(kit.PALETTE.background)
-    pen.rect(x, y, side, side)
+    pen.rect(x, y, side, side + (0.13 * side if invites else 0))
     with pen.state():
         pen.translate(x + QUIET * unit, y + QUIET * unit)
         pen.fill(kit.PALETTE.foreground)
         pen.path(code(words, unit))
+    if invites:
+        pen.fill(kit.PALETTE.foreground)
+        pen.text_style(kit.SANS, 0.128 * side, font_weight=700)
+        pen.text_align("center")
+        pen.text(invites, x + side / 2, y + 1.045 * side)
+
+
+def string_of(pen: Graphics, room: Room, hand: Hand) -> Path:
+    """From a kite down to its phone. One that was let go trails downwind from the kite, and there is less of it as the kite sinks."""
+    wind, foot, slack = room.wind, (hand.foot[0], hand.foot[1] - 14), hand.slack
+    if hand.state == "gone":
+        left = 40 + 90 * seen(hand)
+        foot, slack = (hand.x + 0.8 * left + 6 * sin(5 * room.time), hand.y + 0.5 * hand.height + 0.35 * left), 0.5
+    return line_to(pen, hand.mark, hand.x, hand.y, hand.height, hand.tilt.value, foot, slack, wind)
+
+
+def house(pen: Graphics, room: Room, address: str, glow: object, dye: object) -> None:
+    """The slip with the code, in its corner. While nobody is here it hangs in the middle of the wall, larger, from a pale kite that is nobody's."""
+    up = clamp(room.house.value)
+    side = 104 + 146 * up
+    x, y = WIDTH - 122 + up * (WIDTH / 2 - 0.5 * side - WIDTH + 122), 18 + up * 282 + 4 * up * sin(0.9 * room.time)
+    if up > 0.02:
+        mark, (dx, dy), high, lean = Mark(0, HOUSE, "shell", ""), room.house_place(), 60 + 110 * up, 0.16 * sin(room.time)
+        at = x + side / 2 + up * dx, y + up * dy
+        with faded(pen, clamp(up / 0.3)):
+            line_to(pen, mark, *at, high, lean, (x + side / 2, y + 2), 0.05, 0.3 * room.wind)
+            tails(pen, mark, *at, high, lean, (0, 0), room.wind, room.time)
+            with pen.state():
+                pen.translate(*at)
+                kite(pen, mark, high, lean, glow=glow, dye=dye)
+    slip(pen, address, x, y, side, INVITES)
+
+
+def seen(hand: Hand) -> float:
+    """How plainly a kite is drawn: whole, but for one that was given up, which fades as it sinks."""
+    return clamp(hand.lift.value / FADES) if hand.state == "gone" else 1
 
 
 def wall(pen: Graphics, room: Room, address: str = "", numbers: bool = True) -> None:
     """The whole room: air, hills, mist behind, strings, far kites, mist before them, near kites, phones, paper, and the code."""
     sky = room.sky()
     colors, glow = shown(sky), shown(sky)[2]
-    flown = sorted((hand for hand in room.hands.values() if hand.state != "gone" or hand.lift.value > 0.03), key=lambda hand: hand.height)
+    flown = sorted((hand for hand in room.hands.values() if room.flies(hand)), key=lambda hand: hand.height)
     with pen.state():
         fit(pen)
         with pen.layer(clip=Path.rect(0, 0, WIDTH, HEIGHT)):
@@ -185,27 +229,23 @@ def wall(pen: Graphics, room: Room, address: str = "", numbers: bool = True) -> 
             pen.fill(mix(mix(colors[1], colors[0], 0.5), glow, 0.25))
             pen.path(ridge(566, 62, 5))
             mist(pen, sky, range(0, len(BANDS), 2))
-            house, up = room.house_place(), room.house.value
             pen.no_stroke()
             pen.fill(mix(colors[0], SOOT, 0.55))
             pen.path(ridge(590, 34, 11))
+            strings = {}
             for hand in flown:
-                line_to(pen, hand.mark, hand.x, hand.y, hand.height, hand.tilt.value, (hand.foot[0], hand.foot[1] - 14), hand.slack, sky["wind"])
+                with faded(pen, seen(hand)):
+                    strings[hand.token] = string_of(pen, room, hand)
             for place, hand in enumerate(flown):
                 if place == len(flown) // 2:
                     mist(pen, sky, range(1, len(BANDS), 2), 0.55)
-                tails(pen, hand.mark, hand.x, hand.y, hand.height, hand.tilt.value, hand.wake, sky["wind"], room.time)
-                with pen.state():
-                    pen.translate(hand.x, hand.y)
-                    kite(pen, hand.mark, hand.height, hand.tilt.value, glow=glow)
+                with faded(pen, seen(hand)):
+                    tails(pen, hand.mark, hand.x, hand.y, hand.height, hand.tilt.value, hand.wake, sky["wind"], room.time)
+                    with pen.state():
+                        pen.translate(hand.x, hand.y)
+                        kite(pen, hand.mark, hand.height, hand.tilt.value, glow=glow)
             if not flown:
                 mist(pen, sky, range(1, len(BANDS), 2), 0.55)
-            if up > 0.02:
-                mark = Mark(0, "rokkaku", "shell", "disc")
-                line_to(pen, mark, *house, 92, 0.1, (WIDTH / 2, FOOT + 40), 0.2, sky["wind"], strength=0.8)
-                with pen.state():
-                    pen.translate(*house)
-                    kite(pen, mark, 92, 0.2 * sin(room.time), glow=glow, dye=mix(CREAM, colors[1], 0.35))
             scraps(pen, room)
             for hand in room.hands.values():
                 if hand.state == "gone":            # and its phone with it
@@ -216,42 +256,52 @@ def wall(pen: Graphics, room: Room, address: str = "", numbers: bool = True) -> 
                     pen.text_style(kit.SANS, 9.5, font_weight=700)
                     pen.text_align("center")
                     pen.text(str(hand.mark.number), hand.foot[0], hand.foot[1] + 29)
-                # A ring opens where one arrives, and one closes round a kite that is asked for.
+                # A ring climbs the string of one who has just come, and one closes round a kite that is asked for.
                 pen.no_fill()
-                if (age := room.time - hand.arrived) < 1.4 and hand.mark.number > 1:
-                    pen.stroke(with_alpha(CREAM, 1 - age / 1.4))
-                    pen.stroke_width(2)
-                    pen.circle(*hand.foot, 14 + 70 * age)
+                if (age := room.time - hand.arrived) < CLIMBS:
+                    x, y, _ = strings[hand.token].point_at_length(strings[hand.token].length() * (1 - age / CLIMBS))
+                    pen.stroke([(CREAM, 2.5), (with_alpha(SOOT, 0.35), 5)])
+                    pen.circle(x, y, 13)
                 if (age := room.time - hand.found) < 4:
                     pen.stroke([(kit.DARK.warm, 3.5), (with_alpha(CREAM, 0.7), 6)])
                     pen.circle(hand.x, hand.y, 0.78 * hand.height + 90 * (1 - clamp(age / 0.4)) ** 2)
             if address:
-                slip(pen, address, WIDTH - 118 - 150 * up, 18, 100 + 150 * up)     # larger, while nobody is here
+                house(pen, room, address, glow, mix(CREAM, colors[1], 0.35))
+
+
+def farthest(hand: Hand | None) -> float:
+    """The farthest a kite went from one frame to the next, of the last two seconds."""
+    way = [] if hand is None else list(hand.path)
+    return max((hypot(x1 - x0, y1 - y0) for (x0, y0), (x1, y1) in zip(way, way[1:])), default=0)
 
 
 def followed(pen: Graphics, kept: Room, other: Room, token: str) -> None:
-    """The way one kite has come in the last second, drawn large, in two rooms: in cream in the one, in red in the other."""
+    """How far across one kite has been in the last two seconds, a dot for each frame, in two rooms: in cream in the one, in red in the other."""
     hand, twin = kept.hands.get(token), other.hands.get(token)
     if hand is None or twin is None:
         return
-    ways = [list(each.path)[-60:] for each in (hand, twin)]
-    least, most = ([pick(place[axis] for way in ways for place in way) for axis in (0, 1)] for pick in (min, max))
-    near = min((pen.width - 90) / max(1, most[0] - least[0]), (pen.height - 70) / max(1, most[1] - least[1]))
-    ways = [[(pen.width / 2 + near * (x - (least[0] + most[0]) / 2), pen.height / 2 + near * (y - (least[1] + most[1]) / 2)) for x, y in way]
+    ways = [[x for x, _ in each.path] for each in (hand, twin)]
+    least, most = min(map(min, ways)), max(map(max, ways))
+    wide, high = pen.width - 62, pen.height - 44
+    ways = [[(14 + wide * place / (hand.path.maxlen - 1), pen.height / 2 + high * ((most + least) / 2 - x) / max(1, most - least)) for place, x in enumerate(way)]
             for way in ways]
     with pen.state():
         colors = shown(kept.sky())
         pen.no_stroke()
-        pen.fill(Gradient.linear(0, 0, 0, pen.height, [(colors[0], 0), (colors[1], 1)]))
+        pen.fill(Gradient.linear(0, 0, 0, pen.height, [(mix(colors[0], "black", 0.35), 0), (mix(colors[1], colors[0], 0.6), 1)]))
         pen.rect(0, 0, pen.width, pen.height)
         pen.stroke_linejoin("round")
-        for way, color, width in zip(ways, (CREAM, kit.DARK.warm), (2.4, 1.5)):
+        for way, color in zip(ways, (CREAM, kit.DARK.warm)):
             pen.no_fill()
-            pen.stroke(color)
-            pen.stroke_width(width)
+            pen.stroke(with_alpha(color, 0.5))
+            pen.stroke_width(1)
             pen.polygon(way, closed=False)
-        pen.translate(*ways[0][-1])
-        kite(pen, hand.mark, 44, hand.tilt.value, glow=colors[2])
+            pen.no_stroke()
+            pen.fill(color)
+            for x, y in way:
+                pen.circle(x, y, 1.7)
+        pen.translate(ways[0][-1][0] + 20, ways[0][-1][1])
+        kite(pen, hand.mark, 34, hand.tilt.value, glow=colors[2])
 
 
 def blew(pen: Graphics, sky: dict, winds: Sequence[tuple[float, float, float]], span: float) -> None:
@@ -266,7 +316,7 @@ def blew(pen: Graphics, sky: dict, winds: Sequence[tuple[float, float, float]], 
     least = min(0, *(min(one, other) for _, one, other in winds))
 
     def high(wind: float) -> float:
-        return pen.height - 14 - (pen.height - 28) * (wind - least) / (most - least or 1)
+        return pen.height - 14 - (pen.height - 34) * (wind - least) / (most - least or 1)
 
     pen.text_style(kit.SANS, 10)
     pen.fill(CREAM)
@@ -274,6 +324,13 @@ def blew(pen: Graphics, sky: dict, winds: Sequence[tuple[float, float, float]], 
     pen.stroke(with_alpha(CREAM, 0.6))
     pen.stroke_width(1)
     pen.line(0, high(0), pen.width, high(0))
+    pen.no_stroke()
+    pen.text_style(kit.SANS, 11, font_weight=700)
+    for which, color in ((1, CREAM), (2, kit.DARK.warm)):          # a dot at the highest of each, and what it was in the corner
+        peak = max((each for each in winds if each[0] >= start), key=lambda each: each[which])
+        pen.fill(color)
+        pen.circle(pen.width * (peak[0] - start) / span, high(peak[which]), 3.2)
+        pen.text(f"at most {peak[which]:.0f}", 7, 3 + 15 * which)
     pen.no_fill()
     pen.stroke_linejoin("round")
     for which, color in ((1, CREAM), (2, kit.DARK.warm)):

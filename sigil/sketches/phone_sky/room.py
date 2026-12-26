@@ -12,7 +12,11 @@ stands until another comes, so one may be lost. It carries a number, and one tha
 is older than what is had already is passed over.
 
 An event (a gust, a wish to be shown) is over as it happens, so a phone says it
-again until it is answered. It carries a number too, and is done once.
+again until it is answered. It carries a number too, and is done once: said again,
+it is given the answer it was given before.
+
+A message is read whole before anything is done by it, and is a stranger's: what
+cannot be read is counted, changes nothing, and gives nobody a kite.
 """
 
 import json
@@ -24,6 +28,8 @@ from math import exp, hypot, inf, isfinite, sin
 from statistics import median
 from typing import Any
 
+import numpy as np
+
 from sigil.motion import Spring
 
 from phone_sky.kites import CUT, DYES, FORMS, Mark, form_and_dye, given, ink
@@ -34,7 +40,10 @@ AWAY, GONE = 2, 6                       # seconds of silence after which a hand 
 ALLOWED, AGAIN = 3, 1                   # gusts a hand has saved, and seconds until it is given another
 BASE_WIND, LEANING = 24, 60             # what always blows, and what everybody leaning one way adds
 GUST_STRENGTH, GUST_FALL = 24, 1.6      # of one gust, and the seconds it takes to die away
-BEHIND, GLIDE = 0.12, "250ms"
+BEHIND, GLIDE = 0.12, "250ms"           # seconds that ``behind`` stays behind the quickest message, and the period of the spring of ``glided``
+LAST = 2 ** 53                          # the greatest number a browser counts to without a fault
+FADES = 0.3                             # how high of its flight a kite that was given up begins to fade
+CLOSE, SLIP = 0.68, (WIDTH - 68, 78, 96) # how near two kites may come, as a share of what they reach, and the code: where, and how wide about it stays free
 REST = 1.5                              # seconds from the last hand until the wall flies a kite of its own
 EVENINGS = {                            # from the top of the sky to the horizon
     "dusk": ["#101c46", "#7d86c8", "#f0a08a"],
@@ -101,11 +110,11 @@ def square_root(hands: Sequence[tuple[float, int]]) -> float:
 class Said:
     """What one hand said of where its finger is, in the order it came and in the order it was said."""
 
-    def __init__(self) -> None:
+    def __init__(self, glide: str = GLIDE) -> None:
         self.last = self.newest = (0.0, 0.0)
         self.number, self.offset = -1, inf
         self.recent: deque[tuple[float, tuple[float, float]]] = deque(maxlen=60)
-        self.springs = [Spring(0.0, period=GLIDE), Spring(0.0, period=GLIDE)]
+        self.springs = [Spring(0.0, period=glide), Spring(0.0, period=glide)]
 
     def hear(self, arrived: float, number: int, at: float, place: tuple[float, float]) -> None:
         self.last, self.offset = place, min(self.offset, arrived - at)
@@ -135,19 +144,21 @@ class Hand:
         self.address, self.state, self.down = "", "here", False
         self.back, self.place = False, (0.0, 0.0)       # whether it came again, and where its finger is taken to be
         self.pull, self.lean, self.numbers = Said(), 0.0, {}
-        self.done: set[int] = set()                     # numbers of the events that were done
+        self.done: dict[int, dict] = {}                 # the events that were done, by number, and what each was answered
         self.allowance, self.refused = float(ALLOWED), []
         self.ticks: deque[float] = deque(maxlen=6000)    # when each message came
         self.recent: deque[float] = deque()             # those of the last second
         self.leans: deque[float] = deque()              # and of these the ones that said how far it leans
         self.lift, self.climb, self.tilt = Spring(0.0, period=2.2, damping_ratio=0.75), 1.0, Spring(0.0, period=0.5)
         self.x, self.y, self.wake = 0.0, 0.0, (0.0, 0.0)
-        self.path: deque[tuple[float, float]] = deque(maxlen=60)
+        self.path: deque[tuple[float, float]] = deque(maxlen=120)
+        self.aside, self.blown = np.zeros(2), 0.0       # how far it keeps clear of its neighbours, and how far the wind has it once its string is let go
         self.found = -inf
         place = mark.number - 1
         self.foot, (x, y) = foot_of(place), homes(8 * (place // 8 + 1))[place]
         self.home = x - 24, y
         self.height = 60 + 34 * ((0.3 + place * 0.4142136) % 1)
+        self.reach = self.height * max(1, 0.5 + FORMS[mark.form].paper.bounds()[2] / 2)        # its height, or more of a wide one
 
     @property
     def slack(self) -> float:
@@ -155,9 +166,29 @@ class Hand:
 
 
 def number(written: Any, low: float, high: float) -> float:
-    if isinstance(written, bool) or not isinstance(written, int | float) or not isfinite(written):
-        raise ValueError(f"a number is wanted where {written!r} stands")
+    """A number that can be one, brought within its bounds."""
+    if isinstance(written, bool) or not isinstance(written, int | float) or (isinstance(written, float) and not isfinite(written)):
+        raise ValueError(f"a number is wanted where {str(written)[:40]!r} stands")
     return min(high, max(low, written))
+
+
+def counted(written: Any) -> int:
+    """The number of a message: a whole one that a browser can count to."""
+    if isinstance(written, bool) or not isinstance(written, int) or not 0 <= written <= LAST:
+        raise ValueError(f"a whole number is wanted where {str(written)[:40]!r} stands")
+    return written
+
+
+# What is read of each kind of message, before anything is done by it.
+
+READ: dict[str, Callable[[dict], Any]] = {
+    "Here": lambda said: bool(said.get("down")),
+    "Pull": lambda said: (number(said["x"], -1, 1), number(said["y"], -1, 1), bool(said.get("down"))),
+    "Lean": lambda said: number(said["lean"], -1, 1),
+    "Gust": lambda said: None,
+    "Palette": lambda said: EVENINGS[said["evening"]],
+    "Find": lambda said: None,
+}
 
 
 class Room:
@@ -170,26 +201,27 @@ class Room:
         self.push = self.wind                           # the wind as a kite has it, which is not blown aside in one frame
         self.evenings: list[tuple[float, list[str]]] = [(-inf, EVENINGS["dusk"])]
         self.gusts: list[tuple[float, int]] = []        # when, and whose
-        self.unread: list[tuple[float, str]] = []       # when, and whose
+        self.unread: deque[tuple[float, str]] = deque(maxlen=1000)      # when, and whose
         self.empty = 0.0                                # seconds that nobody has been here
         self.house, self.last_pull = Spring(0.0, period=2.4, damping_ratio=0.8), deque(maxlen=240)
-        self.reads = {"Here": self._here, "Pull": self._pull, "Lean": self._lean, "Gust": self._gust,
-                      "Palette": self._palette, "Find": self._find}
+        self.does = {"Here": self._here, "Pull": self._pull, "Lean": self._lean, "Gust": self._gust,
+                     "Palette": self._palette, "Find": self._find}
 
     # What is said.
 
     def hear(self, token: str, raw: bytes, arrived: float, address: str = "") -> dict | None:
-        """Takes one message, and says what is to be answered. None is of what cannot be read."""
+        """Takes one message, and says what is to be answered: that it was heard, or refused. None is of what cannot be read."""
         try:
             said = json.loads(raw)
-            does, count, at = self.reads[said["kind"]], int(said["n"]), number(said["at"], 0, 1e13) / 1000
-            hand = self.hands.get(token)
-            if hand is None:
-                hand = self.hands[token] = Hand(token, given(len(self.hands) + 1, self.marks), arrived)
-            does(hand, said, count, at, arrived)
-        except (ValueError, KeyError, TypeError):
+            does, what = self.does[said["kind"]], READ[said["kind"]](said)
+            count, at = counted(said["n"]), number(said["at"], 0, 1e13) / 1000
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
             self.unread.append((arrived, token))
             return None
+        hand = self.hands.get(token)
+        if hand is None:
+            hand = self.hands[token] = Hand(token, given(len(self.hands) + 1, self.marks), arrived)
+        answer = does(hand, what, count, at, arrived) or {"heard": count}
         if hand.state != "here":
             hand.back = True
         if hand.state == "gone":
@@ -197,7 +229,7 @@ class Room:
         hand.heard, hand.address = arrived, address
         hand.ticks.append(arrived)
         hand.recent.append(arrived)
-        return {"heard": count}
+        return answer
 
     def _is_newer(self, hand: Hand, kind: str, count: int) -> bool:
         newer = count > hand.numbers.get(kind, -1)
@@ -205,44 +237,49 @@ class Room:
             hand.numbers[kind] = count
         return newer
 
-    def _is_first(self, hand: Hand, count: int) -> bool:
-        first = count not in hand.done
-        hand.done.add(count)
-        return first
+    def _once(self, hand: Hand, count: int, does: Callable[[], dict | None]) -> dict:
+        """Does what has a number of its own once, and answers whoever says it again what was answered then."""
+        if count not in hand.done:
+            hand.done[count] = does() or {"heard": count}
+            if len(hand.done) > 400:
+                del hand.done[min(hand.done)]
+        return hand.done[count]
 
-    def _here(self, hand: Hand, said: dict, count: int, at: float, arrived: float) -> None:
-        hand.down = hand.down and bool(said.get("down"))        # the last of a drag may be lost, so it is said again here
+    def _here(self, hand: Hand, down: bool, count: int, at: float, arrived: float) -> None:
+        if self._is_newer(hand, "down", count):         # the last of a drag may be lost, so it is said again here
+            hand.down = down
 
-    def _pull(self, hand: Hand, said: dict, count: int, at: float, arrived: float) -> None:
-        place = number(said["x"], -1, 1), number(said["y"], -1, 1)
-        hand.pull.hear(arrived, count, at, place)
-        if self._is_newer(hand, "Pull", count):
-            hand.down = bool(said.get("down"))
-        self.last_pull.append((arrived, place))
+    def _pull(self, hand: Hand, what: tuple[float, float, bool], count: int, at: float, arrived: float) -> None:
+        x, y, down = what
+        hand.pull.hear(arrived, count, at, (x, y))
+        if self._is_newer(hand, "down", count):
+            hand.down = down
+        self.last_pull.append((arrived, (x, y)))
 
-    def _lean(self, hand: Hand, said: dict, count: int, at: float, arrived: float) -> None:
-        lean = number(said["lean"], -1, 1)
+    def _lean(self, hand: Hand, lean: float, count: int, at: float, arrived: float) -> None:
         hand.leans.append(arrived)
         if self._is_newer(hand, "Lean", count):
             hand.lean = lean
 
-    def _gust(self, hand: Hand, said: dict, count: int, at: float, arrived: float) -> None:
-        if not self._is_first(hand, count):
-            return
-        if hand.allowance < 1:
-            hand.refused.append(arrived)
-            return
-        hand.allowance -= 1
-        self.gusts.append((arrived, hand.mark.number))
+    def _gust(self, hand: Hand, _: None, count: int, at: float, arrived: float) -> dict:
+        def let_go() -> dict | None:
+            if hand.allowance < 1:
+                hand.refused.append(arrived)
+                return {"refused": count}
+            hand.allowance -= 1
+            self.gusts.append((arrived, hand.mark.number))
 
-    def _palette(self, hand: Hand, said: dict, count: int, at: float, arrived: float) -> None:
-        colors = EVENINGS[said["evening"]]
+        return self._once(hand, count, let_go)
+
+    def _palette(self, hand: Hand, colors: list[str], count: int, at: float, arrived: float) -> None:
         if self._is_newer(hand, "Palette", count):
             self.evenings.append((arrived, colors))
 
-    def _find(self, hand: Hand, said: dict, count: int, at: float, arrived: float) -> None:
-        if self._is_first(hand, count):
+    def _find(self, hand: Hand, _: None, count: int, at: float, arrived: float) -> dict:
+        def show() -> None:
             hand.found = arrived
+
+        return self._once(hand, count, show)
 
     # What comes of it.
 
@@ -260,36 +297,60 @@ class Room:
             for kept in (hand.recent, hand.leans):
                 while kept and kept[0] < time - 1:
                     kept.popleft()
-            # One that is silent rests lower. One that is gone comes down to where its phone was.
-            hand.lift = hand.lift.step({"here": 1, "silent": 0.3, "gone": 0}[hand.state], delta if hand.state == "here" else delta / 3)
+            # One that is silent rests lower. One that is gone sinks, and the wind has it.
+            hand.lift = hand.lift.step({"here": 1, "silent": 0.3, "gone": 0}[hand.state], delta / {"here": 1, "silent": 3, "gone": 2}[hand.state])
+            hand.blown = hand.blown + 0.6 * self.push * delta if hand.state == "gone" else hand.blown * exp(-delta / 0.3)
             hand.tilt = hand.tilt.step(hand.lean + 0.5 * hand.pull.newest[0] * hand.down, delta)
             x, y = hand.place = self.taken(hand.pull, time, delta)
             up, sway = hand.lift.value, sin(1.3 * time + 2 * hand.mark.number)
             to = hand.home[0] + 0.9 * (self.push - 84) + 78 * x + 5 * sway, hand.home[1] + 62 * y + 4 * sin(1.7 * time + hand.mark.number)
             place = tuple(foot + up * (aim - foot) for foot, aim in zip(hand.foot, to))
+            hand.path.append(place)                             # by its finger alone, whoever flies beside it
+            place = place[0] + hand.blown + min(1, 4 * up) * hand.aside[0], place[1] + min(1, 4 * up) * hand.aside[1]
             if delta and up > 0.01:
                 keep = exp(-delta / 0.12)
                 hand.wake = tuple(keep * was + (1 - keep) * (new - old) / delta for was, new, old in zip(hand.wake, place, (hand.x, hand.y)))
             hand.x, hand.y = place
-            hand.path.append(place)
+        self._part(delta)
         here = [hand for hand in self.hands.values() if hand.state == "here"]
         self.leaning = self.voice([(hand.lean, len(hand.leans)) for hand in here]) if here else 0.0
         self.wind = BASE_WIND + LEANING * self.leaning + self.gust()
         self.drift += self.wind * delta
         # A hand that comes is given the sky at once. Until then the wall flies a kite of its own.
         self.empty = 0.0 if here else self.empty + delta
-        self.house = self.house.step(float(self.empty > REST), delta if self.empty else 3 * delta)
+        self.house = self.house.step(float(self.empty > REST), delta)
+
+    def _part(self, delta: float) -> None:
+        """Kites that come too near move a little aside, each by half, as two flyers would, and back once there is room."""
+        flown = [hand for hand in self.hands.values() if self.flies(hand)]
+        if not flown:
+            return
+        at = np.array([(hand.x, hand.y) for hand in flown])
+        high = np.array([hand.reach * min(1, 5 * hand.lift.value) for hand in flown])
+        apart = at[:, None] - at[None]
+        apart[..., 1] += 1e-3 * np.subtract.outer(np.arange(len(flown)), np.arange(len(flown)))        # two on one spot part as well
+        away = np.hypot(apart[..., 0], apart[..., 1])
+        np.fill_diagonal(away, inf)
+        near = np.clip(CLOSE * np.add.outer(high, high) - away, 0, None)
+        moves = 0.5 * (near / away)[..., None] * apart
+        moves = moves.sum(axis=1)
+        from_slip = at - SLIP[:2]
+        away = np.hypot(from_slip[:, 0], from_slip[:, 1]) + 1e-3
+        moves += (np.clip(SLIP[2] + 0.5 * high - away, 0, None) / away)[:, None] * from_slip
+        inside = np.clip(at, high[:, None] * (0.6, 0.72), (WIDTH, FOOT) - high[:, None] * (0.6, 0.96))
+        moves += np.where(high[:, None] > 40, inside - at, 0)
+        for hand, move in zip(flown, moves):
+            hand.aside = hand.aside * exp(-delta / 2.5) + move * (1 - exp(-delta / 0.08))
 
     def house_place(self) -> tuple[float, float]:
-        """Where the wall's own kite is: it flies the last visitor's pull again, or a slow figure if there was none."""
+        """Where the wall's own kite is, from the slip it is tied to: it flies the last visitor's pull again, or a slow figure if there was none."""
         if len(self.last_pull) > 2:
             first, last = self.last_pull[0][0], self.last_pull[-1][0]
             at = first + self.time % max(last - first, 0.1)
             x, y = min(self.last_pull, key=lambda pull: abs(pull[0] - at))[1]
         else:
             x, y = 0.8 * sin(0.7 * self.time), 0.6 * sin(1.4 * self.time)
-        up = self.house.value
-        return WIDTH / 2 + up * (110 * x - 40), FOOT + up * (210 + 60 * y - FOOT)
+        return 70 * x + 60, 34 * y - 150
 
     def evening(self) -> str:
         return next(name for name, colors in EVENINGS.items() if colors == self.evenings[-1][1])
@@ -306,16 +367,24 @@ class Room:
             "kind": "Sky", "sky": colors, "was": self.evenings[-2 if len(self.evenings) > 1 else -1][1], "since": min(self.time - since, 9),
             "wind": self.wind, "drift": self.drift, "time": self.time,
             "kites": [[hand.mark.number, hand.mark.form, hand.mark.dye, hand.mark.crest, hand.x, hand.y, hand.height, hand.tilt.value, hand.lift.value,
-                       hand.state] for hand in self.hands.values() if hand.state != "gone" or hand.lift.value > 0.03],
+                       hand.state] for hand in self.hands.values() if self.flies(hand)],
         }
 
+    def flies(self, hand: Hand) -> bool:
+        """Whether a hand's kite is to be seen: that of one who is gone is until it has faded."""
+        return hand.state != "gone" or hand.lift.value > 0.02
+
     def own(self, token: str) -> dict:
-        """Told to one hand, and to nobody else."""
+        """Told to one hand and to nobody else, as often as the sky: what is another from one time to the next."""
         hand = self.hands[token]
-        form, color = FORMS[hand.mark.form], DYES[hand.mark.dye]
-        return {"kind": "You", "number": hand.mark.number, "back": hand.back, "heard": len(hand.ticks), "gusts": int(hand.allowance),
-                "x": hand.x, "y": hand.y, "lean": hand.tilt.value, "color": color, "ink": ink(color), "paper": form.paper.to_svg(),
-                "bamboo": form.bamboo.to_svg(), "crest": CUT[hand.mark.form, hand.mark.crest].to_svg()}
+        return {"kind": "You", "back": hand.back, "gusts": hand.allowance, "lean": hand.tilt.value}
+
+    def kite(self, token: str) -> dict:
+        """Told to one hand when it comes, and once more whenever its page is opened again: whose it is and how it is made, which never changes."""
+        mark = self.hands[token].mark
+        form, color = FORMS[mark.form], DYES[mark.dye]
+        return {"kind": "Kite", "number": mark.number, "color": color, "ink": ink(color), "paper": form.paper.to_svg(),
+                "bamboo": form.bamboo.to_svg(), "crest": CUT[mark.form, mark.crest].to_svg()}
 
 
 def written(said: dict) -> str:
