@@ -227,8 +227,7 @@ impl Compositor {
             cache: None,
         });
         if let Some(problem) = pollster::block_on(scope.pop()) {
-            let problem = problem.to_string();
-            let meant = meant(body, uniforms, &problem).map_or(String::new(), |meant| format!("{meant}. "));
+            let meant = meant(body, uniforms, &source).map_or(String::new(), |meant| format!("{meant}. "));
             return Err(Error::new(format!("{meant}the device refused a shader pass: {problem}")));
         }
 

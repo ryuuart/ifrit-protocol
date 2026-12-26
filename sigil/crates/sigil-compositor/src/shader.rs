@@ -1,6 +1,7 @@
 //! WGSL assembled around an author's `shade` function.
 
 use std::fmt::{self, Write as _};
+use std::ops::Range;
 
 use sigil_core::{Error, Result};
 
@@ -8,6 +9,8 @@ use crate::Uniform;
 
 mod library;
 mod names;
+
+use names::Names;
 
 /// The vertex stage and the declarations every pass shares.
 const PRELUDE: &str = "\
@@ -80,9 +83,13 @@ impl fmt::Display for Kind {
 }
 
 /// The whole module for a pass with `inputs` textures and these uniforms.
+///
+/// The author's own text comes first, so that the line a refusal names is the
+/// author's, and what the crate declares after it, which WGSL reads in any
+/// order. The functions of the library come last, where [`meant`] looks for them.
 pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N, Uniform)]) -> Result<String> {
-    let mut source = String::from(PRELUDE);
-    source.push_str("struct Params {\n");
+    // A line of its own, since the author's last may be a comment.
+    let mut source = format!("{body}\n{PRELUDE}struct Params {{\n");
     if uniforms.is_empty() {
         source.push_str("    unused: f32,\n");
     }
@@ -113,18 +120,52 @@ pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N,
             3 + index
         );
     }
-    source.push_str(body);
-    // After the author's own, so that the lines of a refusal are the same with
-    // them as without.
-    source.push_str(&library::called_by(body));
     source.push_str(FRAGMENT);
+    source.push_str(&library::called_by(body));
     Ok(source)
 }
 
-/// What a program evidently meant that the device refused in the words of
-/// `refusal`, where that is known.
-pub(crate) fn meant<N: AsRef<str>>(body: &str, uniforms: &[(N, Uniform)], refusal: &str) -> Option<String> {
-    meant_a_list(body, uniforms).or_else(|| library::laid_over_its_own(body, refusal))
+/// What a program evidently meant that the device refused, where that is
+/// known, with `source` what [`assemble`] made of it.
+pub(crate) fn meant<N: AsRef<str>>(body: &str, uniforms: &[(N, Uniform)], source: &str) -> Option<String> {
+    meant_a_list(body, uniforms).or_else(|| past_its_end(body, source))
+}
+
+/// What is meant by a program that is refused in what the crate wrote after
+/// it. A mistake in its own text is told by the device's words alone.
+fn past_its_end(body: &str, source: &str) -> Option<String> {
+    let refused = refused(source)?;
+    if refused.start < body.len() {
+        return None;
+    }
+    let own = Names::of(body);
+    if own.left_open > 0 {
+        return Some("the program ends with a { that no } closes".to_owned());
+    }
+    let given = library::called_by(body);
+    let library = source.len() - given.len();
+    if refused.start >= library {
+        return library::laid_over_its_own(body, &given, refused.start - library);
+    }
+    let word = &source[refused.clone()];
+    let declared = refused.start < library - FRAGMENT.len() && own.declared.contains(word);
+    declared.then(|| {
+        format!("the program declares {word}, a name that every program has already: give the program's own another")
+    })
+}
+
+/// Where in `source` the device refuses it, by the device's own reading.
+fn refused(source: &str) -> Option<Range<usize>> {
+    use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
+
+    let at = match wgpu::naga::front::wgsl::parse_str(source) {
+        Err(refusal) => refusal.location(source),
+        Ok(module) => {
+            let mut reader = Validator::new(ValidationFlags::all(), Capabilities::all());
+            reader.validate(&module).err().and_then(|refusal| refusal.location(source))
+        }
+    }?;
+    Some(at.offset as usize..(at.offset + at.length) as usize)
 }
 
 /// What is meant by a program that reads how many rows a uniform has that is
@@ -300,6 +341,18 @@ mod tests {
         assert!(reads_clock(&assembled(through)));
         // What the device would refuse is taken to read it.
         assert!(reads_clock("fn shade("));
+    }
+
+    /// The program writes a `chance` of its own and calls `noise`, and neither
+    /// is what is wrong with it.
+    #[test]
+    fn a_program_that_is_not_ended_is_told_so() {
+        let body = "fn chance(at: vec2<f32>) -> f32 { return 0.5; }
+            fn shade(uv: vec2<f32>) -> vec4<f32> { if uv.x > 0.5 { return vec4<f32>(noise(uv)); }";
+        let none: &[(&str, Uniform)] = &[];
+        let told = |body: &str| meant(body, none, &assemble(body, 0, none).unwrap());
+        assert_eq!(told(body).as_deref(), Some("the program ends with a { that no } closes"));
+        assert_eq!(told(&format!("{body} return vec4<f32>(); }} // and no more")), None);
     }
 
     #[test]

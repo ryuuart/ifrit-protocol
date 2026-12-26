@@ -46,7 +46,13 @@ turn, after its own text; one that calls none is compiled as it was written.
 A function a program writes under one of these names is its own, whatever it
 takes, and what is laid over that name is laid over the program's: with a
 `chance` of its own, `noise` goes between the numbers of that one. One that
-cannot be laid so is refused with which of the two to name otherwise.
+cannot be laid so, a `chance` that takes more than a place or a value of that
+name, is refused with which of the two to name otherwise.
+
+The program stands first in what is compiled, so a refusal names the line of
+the program as its author counts it. A mistake there is told in the device's own
+words; where the refusal is of what the crate wrote after it, the message says
+first what in the program it comes of.
 
 `chance` is worked out from the bits of the place in whole numbers, so the
 same place has the same number on every device. The place is the program's: one

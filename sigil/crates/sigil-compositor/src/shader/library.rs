@@ -90,22 +90,24 @@ pub(super) fn called_by(program: &str) -> String {
     given
 }
 
-/// What a program that the device refused evidently meant, where a function of
-/// the library calls one that the program wrote for a use of its own: another
-/// `chance`, or a function called as one of WGSL's is.
-pub(super) fn laid_over_its_own(program: &str, refusal: &str) -> Option<String> {
-    let given = called_by(program);
-    let given = Names::of(&given).declared;
+/// What a program evidently meant that is refused `at` a byte of `given`, the
+/// text of [`called_by`]. That text is refused only where a name in it is the
+/// program's, declared for a use of its own: a `chance` that takes more than a
+/// place, or a value called as one of WGSL's functions is.
+pub(super) fn laid_over_its_own(program: &str, given: &str, at: usize) -> Option<String> {
+    let begun = |function: &&Function| given.find(function.wgsl).is_some_and(|start| start <= at);
+    let function = LIBRARY.iter().rfind(begun)?;
     let own = Names::of(program).declared;
-    let (above, beneath) = LIBRARY.iter().filter(|function| given.contains(function.name)).find_map(|function| {
-        let called = Names::of(function.wgsl).called;
-        let taken = called.into_iter().find(|name| own.contains(name) && refusal.contains(&format!("{name}(")))?;
-        Some((function.name, taken))
-    })?;
-    Some(format!(
-        "{above}, which the program has without writing it, calls {beneath}, and the program's own {beneath} is not one it \
-         can call: give that another name, or write {above} too"
-    ))
+    let mut taken: Vec<&str> = Names::of(function.wgsl).called.into_iter().filter(|name| own.contains(name)).collect();
+    taken.sort_unstable();
+    let above = function.name;
+    (!taken.is_empty()).then(|| {
+        format!(
+            "{above}, which the program has without writing it, cannot call the program's own {}: give that another \
+             name, or write {above} too",
+            taken.join(" or ")
+        )
+    })
 }
 
 #[cfg(test)]
@@ -142,5 +144,7 @@ mod tests {
         assert_eq!(given("fn  noise(at: vec2<f32>, salt: f32) -> f32 { return 0.0; } fn a() { noise(uv, 1.0); }"), [""; 0]);
         assert_eq!(given("struct cloud { wide: f32 } alias chance = f32; fn a() { cloud(1.0); chance(2); }"), [""; 0]);
         assert_eq!(given("fn a() { noise(uv); } fn chance(at: vec2<f32>) -> f32 { return 0.5; }"), ["noise"]);
+        assert_eq!(given("const chance = 0.3; fn a() { noise(uv); }"), ["noise"]);
+        assert_eq!(given("fn a() { let noise = noise(uv); var chance = chance(uv); }"), ["noise", "chance"]);
     }
 }

@@ -131,16 +131,51 @@ fn a_program_that_writes_one_of_the_names_has_its_own_and_what_is_laid_over_it()
     assert_near(&asked(beneath), all(0.75), 1e-6);
 }
 
+/// What the device's refusal of `program` is told with.
+fn refusal(gpu: &Gpu, program: &str) -> String {
+    answered(gpu, program, 1.0).unwrap_err().to_string()
+}
+
 #[test]
-fn a_program_whose_own_function_the_library_cannot_call_is_told_which_to_rename() {
+fn a_program_whose_own_name_the_library_cannot_call_is_told_which_to_rename() {
     let Some(gpu) = device() else { return };
     for (own, called) in [
         ("fn chance(at: vec2<f32>, salt: f32) -> f32 { return salt; }", "chance"),
+        ("fn chance(at: vec2<f32>) -> vec3<f32> { return at.xyx; }", "chance"),
+        ("const chance = 0.3;", "chance"),
+        ("var<private> chance: f32;", "chance"),
         ("fn mix(inks: vec2<f32>) -> f32 { return inks.x; }", "mix"),
+        ("const floor = 0.3;", "floor"),
     ] {
-        let refused = answered(&gpu, &format!("{own} fn value(at: vec2<f32>) -> f32 {{ return cloud(at, 3); }}"), 1.0);
-        let said = refused.unwrap_err().to_string();
-        let meant = format!("noise, which the program has without writing it, calls {called}, and the program's own {called}");
-        assert!(said.contains(&meant), "{said}");
+        let said = refusal(&gpu, &format!("{own} fn value(at: vec2<f32>) -> f32 {{ return noise(at); }}"));
+        let meant = format!("noise, which the program has without writing it, cannot call the program's own {called}:");
+        assert!(said.starts_with(&meant), "{said}");
+    }
+}
+
+/// The program's own `chance` is right in each, and is named on the line of
+/// the mistake.
+#[test]
+fn a_mistake_beside_a_programs_own_function_is_told_as_the_mistake_it_is() {
+    let Some(gpu) = device() else { return };
+    let own = "fn chance(at: vec2<f32>) -> f32 { return fract(at.x * 0.37); }";
+    for (program, mistake) in [
+        (format!("{own}\nfn value(at: vec2<f32>) -> f32 {{ return noise(at) * chance(at) * inkk; }}"), "inkk"),
+        (format!("{own}\nfn value(at: vec2<f32>) -> f32 {{ let whole: i32 = chance(at); return noise(at); }}"), "whole"),
+        (format!("{own}\nfn value(at: vec2<f32>) -> f32 {{ return noise(chance(at)); }}"), "noise(chance(at))"),
+        ("\nfn chance(at: vec2<f32>) -> f32 { return at; } fn value(at: vec2<f32>) -> f32 { return noise(at); }".to_owned(), "at"),
+    ] {
+        let said = refusal(&gpu, &program);
+        assert!(said.starts_with("the device refused") && said.contains(mistake), "{said}");
+        assert!(said.contains(":2:"), "the line is the author's: {said}");
+    }
+}
+
+#[test]
+fn a_program_that_declares_a_name_that_every_program_has_is_told_so() {
+    let Some(gpu) = device() else { return };
+    for name in ["sample", "vertex", "Params"] {
+        let said = refusal(&gpu, &format!("struct {name} {{ wide: f32 }} fn value(at: vec2<f32>) -> f32 {{ return noise(at); }}"));
+        assert!(said.starts_with(&format!("the program declares {name}, a name that every program has already")), "{said}");
     }
 }
