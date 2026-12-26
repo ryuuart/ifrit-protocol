@@ -1,0 +1,62 @@
+{
+  "header": {
+    "eyebrow": "Stochastic particle systems",
+    "title": "The Genesis Demo, 1982",
+    "credit": ["W. T. Reeves · Lucasfilm, 1982", "Particle systems for the Genesis sequence in Star Trek II."]
+  },
+  "plan": ["Fig. 2", "Distribution of particle systems on the planet’s surface, one in {} of them shown"],
+  "sun": ["m = 2.63 from ε Indi (3.64 pc)", "“Our sun would appear as an extra star”"],
+  "generation": {
+    "head": "Generation law",
+    "equations": [
+      "NParts_f = MeanParts_f + Rand( ) × VarParts_f",
+      "MeanParts_f = InitialMeanParts + ΔMean × (f − f_0)",
+      "InitialSpeed = MeanSpeed + Rand( ) × VarSpeed"
+    ],
+    "note": "Rand() is uniform over [−1, +1]. Birth rate and initial speed vary within each system."
+  },
+  "census": {
+    "head": "Particle census",
+    "source": "Reeves 1983 §3",
+    "columns": ["Fig.", "Systems", "Particles", "Per system"],
+    "rows": [
+      ["4", "~21", "25,000", "1,190*", 25000],
+      ["5", "~200", "75,000", "375", 75000],
+      ["6", "~200", "85,000", "425", 85000],
+      ["7–8", "~400", ">750,000", ">1,875", 750000]
+    ],
+    "note": "* Fig. 4 mixes one large system with twenty small ones. Fig. 6 gives 85,000 / 200 = 425 a system. The last row is counted in this picture as it burns: the systems with sparks in the air, whose lives are drawn from 34 ± 12 frames though most land or go dark sooner. No parameter set is published."
+  },
+  "ramp": {
+    "head": "Colour is overlap count",
+    "note": "Light adds and clamps: red saturates at 5 overlaps, green at 20, blue at 111. The reconstructed seed is (0.220,\u00a00.050,\u00a00.009)."
+  },
+  "render": {
+    "head": "Render model",
+    "source": "One cloud, three ways",
+    "cells": ["Laid over", "Added", "Added, as quads"],
+    "note": "The same sparks with the same streaks. Laid over one another they cover earlier light; added, they gather it. The two that add should agree."
+  },
+  "production": {
+    "head": "Production",
+    "source": "Smith 1982",
+    "loud": ["67-second shot · 250,000 px a frame · 500-line video monitor",
+             "2 man-years over an 80-second piece: 60 s Genesis + 20 s retina ID"],
+    "quiet": ["Frames: 5 minutes to 5 hours · ~1 month of VAX time for the fractals",
+              "E&S Picture System II · 2 × Ikonas · Barco · Hitachi tablet",
+              "Delivered March 19, 1982 · shot to VistaVision by ILM"],
+    "note": "The source reports both 60 and 67 seconds for Genesis."
+  },
+  "blur": {
+    "head": "Motion blur",
+    "source": "Reeves 1983 §3",
+    "lines": ["Shutter 1/50 s at 24 fps ≈ ½ frame of motion.", "Streak = pos(f) → pos(f + ½), antialiased, additive."],
+    "caution": "Fn. 4: “A particle’s trajectory is actually parabolic, but the straight-line approximation has so far proved sufficient.”"
+  },
+  "field": {
+    "head": "Field",
+    "source": "24 frames a second",
+    "raster": "888 × 666 is 4:3, the 500-line video raster the demo was computed for.",
+    "light": "The warm ground light riding the front is Tom Duff’s local light, the only hand-placed light in the shot."
+  }
+}

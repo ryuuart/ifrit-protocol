@@ -1,0 +1,11 @@
+{
+  "name": "NARG",
+  "age": 20,
+  "sex": "MALE",
+  "chosen": {"ST": 8, "PE": 5, "EN": 9, "CH": 3, "IN": 4, "AG": 7, "LK": 4},
+  "traits": ["Gifted", "Heavy Handed"],
+  "tagged": ["Small Guns", "Melee Weapons", "Throwing"],
+  "perks": ["Strong Back", "Bonus HtH Damage"],
+  "experience": 15000,
+  "steps": {"Small Guns": 12, "Melee Weapons": 15, "Throwing": 7, "First Aid": 6, "Doctor": 6}
+}
