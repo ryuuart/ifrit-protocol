@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::clip::Take;
 use crate::deliver::Alpha;
-use crate::shrink::height_at;
+use crate::shrink::{height_at, whole};
 use crate::{Error, Settings};
 
 /// How the pictures of a video are coded.
@@ -120,6 +120,9 @@ pub(crate) struct Plan {
     /// How large they are in the file.
     pub(crate) width: u32,
     pub(crate) height: u32,
+    /// How many pixels of a frame that is given one in the file covers, each
+    /// way.
+    pub(crate) scale: f64,
     /// Frames, and the seconds they fill.
     pub(crate) frame_rate: (u32, u32),
     /// What the coding is given of a frame that can be seen through.
@@ -166,18 +169,22 @@ impl Plan {
             return Err(unfit("this build of sigil-video was made without its feature 'webp', which writes them".to_owned()));
         }
 
-        if width == 0 || height == 0 {
+        if !(width > 0.0 && height > 0.0 && width.max(height) <= f64::from(u32::MAX)) {
             return Err(unfit(format!("{width} by {height} pixels is no size")));
         }
-        let given = (width, height);
+        let (picture, given) = ((width, height), (width.ceil() as u32, height.ceil() as u32));
         let even = matches!(coding, Coding::H264 | Coding::Hevc);
-        let (width, height) = match written_width {
-            None => given,
+        let (wide, down) = (whole(width), whole(height));
+        let (width, height, scale) = match written_width {
+            None => (wide, down, 1.0),
             Some(0) => return Err(unfit("a video is at least 1 pixel wide".to_owned())),
-            Some(across) if across > width => {
-                return Err(unfit(format!("its frames are {width} pixels wide, and are not made larger to be {across}")));
+            Some(across) if across > wide => {
+                return Err(unfit(format!("its frames are {wide} pixels wide, and are not made larger to be {across}")));
             }
-            Some(across) => (across, height_at(across, given, even)),
+            Some(across) => {
+                let scale = if across == wide { 1.0 } else { width / f64::from(across) };
+                (across, height_at(across, picture, even), scale)
+            }
         };
         if even && (width % 2 == 1 || height % 2 == 1) {
             return Err(unfit(format!(
@@ -255,6 +262,7 @@ impl Plan {
             given,
             width,
             height,
+            scale,
             frame_rate,
             alpha,
             bit_rate,
@@ -269,7 +277,7 @@ impl Plan {
         let (frames, seconds) = self.frame_rate;
         Self {
             width: take.width,
-            height: height_at(take.width, (self.width, self.height), false),
+            height: height_at(take.width, (f64::from(self.width), f64::from(self.height)), false),
             frame_rate: (frames, seconds.saturating_mul(take.every)),
             quality: take.quality,
             ..*self
@@ -281,12 +289,6 @@ impl Plan {
     pub(crate) fn keyframes_apart(&self) -> u32 {
         let (frames, seconds) = self.frame_rate;
         (2 * u64::from(frames)).div_ceil(u64::from(seconds)).try_into().unwrap_or(u32::MAX)
-    }
-
-    /// How many pixels of a frame that is given one in the file covers, each
-    /// way.
-    pub(crate) fn scale(&self) -> f64 {
-        f64::from(self.given.0) / f64::from(self.width)
     }
 
     pub(crate) fn has_alpha(&self) -> bool {

@@ -110,9 +110,15 @@ A name ends in one of these, and nothing else has to be said:
 - **A width of its own.** `written_width` says how many pixels across the
   frames are in the file, and they keep their shape. Each pixel is then the
   mean of what it covers of the frame that was given, worked out by the pass
-  that draws it or, for bytes, by the processor. H.264 and HEVC take the even
-  height below, and the row or two that are over at the bottom are left out.
-  Frames are never made larger.
+  that draws it or, for bytes, by the processor. The file has as many whole
+  rows as that fills, and in H.264 and HEVC the even number below; what is over
+  at the bottom is left out. Frames are never made larger.
+- **Whole pixels.** `width` and `height` are those of the picture and need not
+  be whole: something 520 units high drawn at a scale of 0.3137 is 163.14
+  pixels high. A frame of it is given in 164 rows, as many as hold it, the last
+  of which it covers in part and is seen through in part, and the file has the
+  163 it fills. A GIF with one clear pixel in it holds every frame whole, so
+  that row alone would make it many times larger.
 - **Rates.** A GIF is refused above 50 frames a second and a WebP above 90,
   because what shows them slows down shorter frames.
 - **Bits.** Without a bit rate the picture is to look as it was given, and

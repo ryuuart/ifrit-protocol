@@ -18,14 +18,17 @@ const WAITING: usize = 2;
 /// What video to write.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    /// How many pixels across every frame is.
-    pub width: u32,
-    /// How many pixels down every frame is.
-    pub height: u32,
+    /// How many pixels across the picture in every frame is. It need not be
+    /// a whole number, as of something drawn at a scale it often is not: a
+    /// frame then has as many as hold all of it, and the file only those that
+    /// it fills.
+    pub width: f64,
+    /// How many pixels down the picture in every frame is, in the same way.
+    pub height: f64,
     /// How many pixels across the frames are in the file, which are then
     /// made smaller and keep their shape, or none for as many as they have.
-    /// H.264 and HEVC, which take an even height, leave out what is over at
-    /// the bottom.
+    /// The file has as many rows as they then fill, and of H.264 and HEVC,
+    /// which take an even height, the even number below.
     pub written_width: Option<u32>,
     /// How many frames there are and how many seconds they fill, a
     /// fraction, so that a rate such as 30000 frames in 1001 seconds is
@@ -57,10 +60,10 @@ pub struct Settings {
 impl Settings {
     /// Frames of this size at this rate, coded as files of the name's kind
     /// usually are, with alpha where that can keep it.
-    pub fn new(width: u32, height: u32, frame_rate: (u32, u32)) -> Self {
+    pub fn new(width: impl Into<f64>, height: impl Into<f64>, frame_rate: (u32, u32)) -> Self {
         Self {
-            width,
-            height,
+            width: width.into(),
+            height: height.into(),
             written_width: None,
             frame_rate,
             coding: None,
@@ -227,7 +230,7 @@ impl Writer {
         }
         let deliver = match self.deliver.take() {
             Some(deliver) if deliver.device == *device => deliver,
-            _ => Deliver::new(device, self.plan.alpha, self.plan.scale()),
+            _ => Deliver::new(device, self.plan.alpha, self.plan.scale),
         };
         let picture = self.intake.texture(self.deliver.insert(deliver), queue, frame);
         self.give(picture)
@@ -248,7 +251,7 @@ impl Writer {
         let picture = if given == written {
             self.intake.pixels(rgba)
         } else {
-            self.intake.pixels(&shrink(rgba, given, written))
+            self.intake.pixels(&shrink(rgba, given, written, self.plan.scale))
         };
         self.give(picture)
     }

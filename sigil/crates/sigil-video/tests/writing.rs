@@ -56,7 +56,7 @@ impl Frames {
     /// been given.
     fn write(&self, gpu: &Gpu, path: &Path) -> Written {
         let mut writer = Writer::create(path, &self.settings).unwrap();
-        let texture = gpu.texture(self.settings.width, self.settings.height, "written").unwrap();
+        let texture = gpu.texture(self.settings.width as u32, self.settings.height as u32, "written").unwrap();
         for frame in 0..self.clip.frames() {
             let mut pixels = self.pixels(frame);
             for pixel in pixels.as_chunks_mut::<4>().0 {
@@ -278,7 +278,7 @@ fn a_size_of_odd_sides_is_written_or_refused() {
 }
 
 /// A file told how wide it is holds each frame made smaller, as a texture
-/// and as bytes alike, whole but for what an even height leaves out.
+/// and as bytes alike, whole but for what is over at the bottom.
 #[test]
 fn a_file_is_as_wide_as_it_is_told() {
     let Some(gpu) = device_and_ffmpeg("a_file_is_as_wide_as_it_is_told") else { return };
@@ -287,7 +287,7 @@ fn a_file_is_as_wide_as_it_is_told() {
         (frames.settings.coding, frames.settings.keep_alpha) = (coding, keep_alpha);
         let (drawn, told) = (File::new(name), File::new(&format!("told_{name}")));
         // The same width with an even height, and one that is no whole part.
-        for (across, down, even) in [(240, 163, 162), (150, 102, 100)] {
+        for (across, down, even) in [(240, 163, 162), (150, 101, 100)] {
             frames.settings.written_width = Some(across);
             let down = if name.starts_with('h') { even } else { down };
             let written = frames.write(&gpu, drawn.path());

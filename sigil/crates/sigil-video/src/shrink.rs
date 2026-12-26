@@ -2,22 +2,27 @@
 //! larger one, by the processor. The pass that draws a texture for an
 //! encoder does the same on the device.
 
-/// How many pixels down a frame has at `across` pixels across, for one that
-/// is `width` by `height`: its shape is kept to the nearest pixel or, where
-/// a coding takes only an `even` number, to the even one below, for which a
-/// part of a row or two at the bottom is left out.
-pub(crate) fn height_at(across: u32, (width, height): (u32, u32), even: bool) -> u32 {
-    let down = f64::from(height) * f64::from(across) / f64::from(width);
-    // What rounding took from a whole number is given back before the part
-    // of a row is let go.
-    if even { ((down / 2.0 + 1e-9).floor() * 2.0).max(2.0) as u32 } else { down.round().max(1.0) as u32 }
+/// How many whole pixels a side of `length` has, which is at least one. What
+/// rounding took from a whole number is given back.
+pub(crate) fn whole(length: f64) -> u32 {
+    (length + 1e-6).floor().max(1.0) as u32
+}
+
+/// How many pixels down a picture has at `across` pixels across, for one
+/// that is `width` by `height`: as many whole rows as keep its shape or,
+/// where a coding takes only an `even` number, the even one below. What is
+/// over at the bottom is left out, for a row that the picture covers in part
+/// would be seen through in part.
+pub(crate) fn height_at(across: u32, (width, height): (f64, f64), even: bool) -> u32 {
+    let down = height * f64::from(across) / width;
+    if even { whole(down / 2.0) * 2 } else { whole(down) }
 }
 
 /// Makes a frame of four bytes a pixel, the last of which is its alpha and
 /// not multiplied into the others, `to` pixels large from `from`. One pixel
-/// of it covers the same length each way.
-pub(crate) fn shrink(pixels: &[u8], from: (u32, u32), to: (u32, u32)) -> Vec<u8> {
-    let scale = f64::from(from.0) / f64::from(to.0);
+/// of it covers `scale` of the larger each way, from the top left corner on,
+/// and what is over at the other sides is left out.
+pub(crate) fn shrink(pixels: &[u8], from: (u32, u32), to: (u32, u32), scale: f64) -> Vec<u8> {
     let across: Vec<_> = (0..to.0).map(|at| covered(at, scale, from.0)).collect();
     let row = from.0 as usize * 4;
     let mut shrunk = Vec::with_capacity(to.0 as usize * to.1 as usize * 4);
@@ -62,20 +67,22 @@ mod tests {
     fn a_pixel_is_the_mean_of_what_it_covers() {
         // Four across become two, and what cannot be seen colours nothing.
         let pixels = [[0, 0, 0, 255], [200, 100, 50, 255], [10, 20, 30, 0], [90, 80, 70, 255]].concat();
-        assert_eq!(shrink(&pixels, (4, 1), (2, 1)), [[100, 50, 25, 255], [90, 80, 70, 128]].concat());
+        assert_eq!(shrink(&pixels, (4, 1), (2, 1), 2.0), [[100, 50, 25, 255], [90, 80, 70, 128]].concat());
         // Three become two: the middle one is halved between them.
         let pixels = [[90, 0, 0, 255], [0, 90, 0, 255], [0, 0, 90, 255]].concat();
-        assert_eq!(shrink(&pixels, (3, 1), (2, 1)), [[60, 30, 0, 255], [0, 30, 60, 255]].concat());
-        assert_eq!(shrink(&pixels, (3, 1), (3, 1)), pixels);
+        assert_eq!(shrink(&pixels, (3, 1), (2, 1), 1.5), [[60, 30, 0, 255], [0, 30, 60, 255]].concat());
+        assert_eq!(shrink(&pixels, (3, 1), (3, 1), 1.0), pixels);
+        assert_eq!(shrink(&pixels, (3, 1), (2, 1), 1.0), pixels[..8]);
     }
 
     #[test]
-    fn a_shape_is_kept_to_the_pixel_or_to_the_even_one() {
-        assert_eq!(height_at(480, (1440, 2220), true), 740);
-        assert_eq!(height_at(480, (1020, 520), false), 245);
-        assert_eq!(height_at(480, (1020, 520), true), 244);
-        assert_eq!(height_at(480, (480, 245), true), 244);
-        assert_eq!(height_at(300, (900, 600), true), 200);
-        assert_eq!((height_at(4, (4000, 3), false), height_at(4, (4000, 3), true)), (1, 2));
+    fn a_shape_is_kept_in_whole_rows_or_in_an_even_number_of_them() {
+        assert_eq!(height_at(480, (1440.0, 2220.0), true), 740);
+        assert_eq!(height_at(480, (1020.0, 520.0), false), 244);
+        assert_eq!(height_at(320, (1020.0, 520.0), false), 163);
+        assert_eq!(height_at(480, (480.0, 245.0), true), 244);
+        assert_eq!(height_at(480, (480.0, 480.0 / 1020.0 * 519.0), false), 244);
+        assert_eq!(height_at(300, (900.0, 600.0), true), 200);
+        assert_eq!((height_at(4, (4000.0, 3.0), false), height_at(4, (4000.0, 3.0), true)), (1, 2));
     }
 }

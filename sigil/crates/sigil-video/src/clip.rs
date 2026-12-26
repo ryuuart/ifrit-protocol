@@ -180,7 +180,7 @@ impl Job<'_> {
             }
             kept.read(number, &mut frame)?;
             if size != whole {
-                frame = shrink(&frame, whole, size);
+                frame = shrink(&frame, whole, size, f64::from(whole.0) / f64::from(size.0));
             }
             hand_over(&frame)?;
         }

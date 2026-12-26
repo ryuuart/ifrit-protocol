@@ -181,6 +181,39 @@ fn a_clip_is_written_from_textures_and_is_clear_where_they_are() {
     }
 }
 
+/// A picture that does not come out at a whole number of pixels covers the
+/// last row of its frames in part. The file has the rows that it fills, and
+/// none that would be seen through.
+#[test]
+fn a_row_that_the_picture_covers_in_part_is_not_in_the_file() {
+    let Some(gpu) = device_and_ffmpeg("a_row_that_the_picture_covers_in_part_is_not_in_the_file") else { return };
+    let in_part = |frame: Vec<u8>| -> Vec<u8> {
+        let (last, mut frame) = ((SIZE.1 - 1) * SIZE.0 * 4, frame);
+        frame[last..].as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel[3] = 51);
+        frame
+    };
+    for name in ["part.webp", "part.gif"] {
+        let file = File::new(name);
+        let whole = write(file.path(), &settings(20), noisy(20, true)).unwrap();
+        for written_width in [None, Some(128), Some(100)] {
+            let asked = Settings { height: 95.2, written_width, ..settings(20) };
+            let written = write(file.path(), &asked, noisy(20, true).map(in_part)).unwrap();
+            let size = if written_width == Some(100) { (100, 74) } else { (128, 95) };
+            assert_eq!((written.width, written.height), size, "{name}");
+            assert!(written.bytes < whole.bytes * 11 / 10, "{name}: {written:?} for {whole:?}");
+            if name.ends_with(".webp") {
+                let decoder = fs::read(file.path()).unwrap();
+                let first = Decoder::new(&decoder).unwrap().into_iter().next().unwrap();
+                assert!(first.data().as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255), "{written_width:?}");
+            } else {
+                let mut video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();
+                let pixels = Pixels::read(&gpu, &video.frame(0.0).unwrap().texture);
+                assert_eq!(pixels.at(0.5, 0.999)[3], 255, "{written_width:?}");
+            }
+        }
+    }
+}
+
 /// What stands still takes no bytes after the first frame.
 #[test]
 fn a_gif_holds_only_what_changed_and_loops() {

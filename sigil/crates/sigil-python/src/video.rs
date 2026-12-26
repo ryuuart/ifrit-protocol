@@ -263,8 +263,9 @@ fn finished() -> PyErr {
 #[pymethods]
 impl VideoWriter {
     /// Begins a video at `path`, whose name says what kind of file it is,
-    /// of frames `width` by `height` pixels, `frames` of them to every
-    /// `seconds` seconds. In the file they are `written_width` pixels wide
+    /// of pictures `width` by `height` pixels, `frames` of them to every
+    /// `seconds` seconds. Where a side is no whole number each is given in as
+    /// many pixels as hold it, and the file has those that it fills. In the file they are `written_width` pixels wide
     /// where that is said. Of a clip, a WebP or a GIF, `quality` says how
     /// good it is, from 0 to 1, and `most_bytes` how many it may have.
     #[new]
@@ -273,8 +274,8 @@ impl VideoWriter {
     fn new(
         py: Python<'_>,
         path: PathBuf,
-        width: u32,
-        height: u32,
+        width: f64,
+        height: f64,
         frames: u32,
         seconds: u32,
         written_width: Option<u32>,
