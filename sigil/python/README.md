@@ -7493,9 +7493,10 @@ Its limits:
 - An element whose `paint` has a step that paints what it holds in its own way, as
   `kit.ticker` does, is refused, since the colours in it are not seen. Such a tree is
   given one finish.
-- A face that leans and a film that thickens do so over the box of an element and over the
-  whole of a drawing, not letter by letter, and leaf lies the same way in every element
-  of one finish. A path has its own.
+- A face that leans and a film that thickens do so over the box of an element, over all the
+  letters of a span and over the whole of a drawing, not letter by letter, and leaf lies the
+  same way in every element of one finish. A path has its own, and so has an initial that is
+  a span.
 - A height is over the sheet and not over what is there: a panel pushed down inside one
   pushed up goes down past the sheet.
 

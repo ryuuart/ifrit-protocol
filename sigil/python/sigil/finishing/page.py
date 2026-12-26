@@ -25,7 +25,7 @@ from sigil.elements.placed import Placed
 from sigil.elements.span import flat
 from sigil.elements.tree import Tree
 from sigil.signals import owner as owners
-from .amounts import Over
+from .amounts import Bounds, Over
 from .finish import OWN
 
 __all__ = ["Swatch", "print_page", "swatch"]
@@ -223,7 +223,8 @@ def _text(pen: _Pen, placed: Placed) -> None:
     source = placed if shown is None or shown[0].source is None else shown[0].source
     # The lines handed to the text are spans over all of it, before its own, and state no colour.
     unsaid = (None,) * len(source.inherited.get(AROUND, ()))
-    inks = [style.get("color") for _, _, style in flat(source.shows)[1]]
+    stretches = flat(source.shows)[1]
+    inks = [style.get("color") for _, _, style in stretches]
     laid: dict[Swatch, object] = {}
     filled: list = []
     for each in inks:
@@ -235,6 +236,7 @@ def _text(pen: _Pen, placed: Placed) -> None:
             laid[found], paint = paint, None
         filled.append(None if each is None else _NOTHING if paint is None else paint)
     lettering.draw(pen, source, set_text._with_span_colors([*unsaid, *filled]) if any(inks) else set_text, x, y)
+    whole = pen.over
     for found, paint in laid.items():
         through = [None if each is None else "black" if swatch(each) == found else _NOTHING for each in inks]
         with pen.state(), pen.layer():
@@ -243,7 +245,23 @@ def _text(pen: _Pen, placed: Placed) -> None:
                 lettering.draw(pen, source, set_text._with_span_colors([*unsaid, *through]), x, y)
             finally:
                 pen.paints = paints
-            pen.over_all(paint)
+            with pen.state():
+                pen.translate(x, y)
+                pen.over = _reached(set_text, stretches, found) or whole
+                pen.over_all(paint)
+        pen.over = whole
+
+
+def _reached(set_text, stretches, found: Swatch) -> Bounds | None:
+    """The box round the letters that spans have in one colour, from the corner of the text: what runs from side to side
+    runs over them, so that an initial leans as a letter and not as the part of a paragraph it is."""
+    letters = Path()
+    for glyph in set_text.glyphs:
+        inks = [style["color"] for start, end, style in stretches if start <= glyph.character < end and "color" in style]
+        if inks and swatch(inks[-1]) == found:
+            letters.extend(set_text.outline(glyph).transformed((1, 0, 0, 1, glyph.x, glyph.y)))
+    bounds = letters.bounds()
+    return bounds if bounds[2] > 0 and bounds[3] > 0 else None
 
 
 #: The steps of an element's painting that are printed here in place of the ones by the same names.

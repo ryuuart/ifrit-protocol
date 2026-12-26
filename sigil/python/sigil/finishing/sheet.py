@@ -280,8 +280,11 @@ class _Press:
             return self.plate(lambda finish: None if read(finish) is None else grey(0.5 + read(finish) / self.range), grey(0.5))
 
         def lean(across: int, down: int) -> _Plate:
-            return self.plate(lambda finish: None if bowed(finish) is None
-                              else leaning(bowed(finish), across, down, self.steepest), grey(0.5))
+            def slope(finish: Finish) -> Paint:
+                leans = bowed(finish)
+                return grey(0.5) if leans == 0 else None if leans is None else leaning(leans, across, down, self.steepest)
+
+            return self.plate(slope, grey(0.5))
 
         return self.worn(shader(
             _FACING, self.grain, stack(layer(level(raised), blur=0.95)),

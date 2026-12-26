@@ -175,6 +175,23 @@ def test_a_colour_is_inherited_and_a_span_has_its_own(needs_device):
     assert abs(faces[:28, :, :2] - 128).max() <= 6 and abs(faces[32:, :, :2] - 128).max() > 6
 
 
+def test_the_face_of_a_span_leans_from_side_to_side_of_its_own_letters(needs_device):
+    block = Finish(GOLD, metallic=1, bowed=0.3, pressed=1)
+    page = on_a_page(text(span("\u2588", color=GOLD), "\u2588\u2588", font_size=30, line_height=1.6), color="#204080")
+    letter = metal((page, {GOLD: block}))[24] > 0.5
+    first, last = numpy.flatnonzero(letter)[[0, -1]]
+    lean = worn(sheet((page, {GOLD: block}), stock=FLAT), "normal_texture")[24, [first + 2, last - 2], 0] - 127.5
+    assert last < 0.6 * SIZE and lean[0] < -15 and lean[1] > 15
+
+
+def test_an_ink_of_no_finish_is_printed_beside_a_varnish(needs_device):
+    page = on_a_page(box(width=SIZE, height=24, background="#204080"), box(width=SIZE, height=24, background=GOLD))
+    made = sheet((page, {GOLD: VARNISH}), stock=FLAT)
+    gloss = worn(made, "clearcoat_texture")[..., 0]
+    assert (gloss[:24] == 0).all() and (gloss[24:48] == 255).all()
+    assert abs(worn(made, "clearcoat_normal_texture")[12, 32, :2] - 127.5).max() <= 6  # it lies as flat as the sheet
+
+
 def test_a_canvas_is_finished_by_the_colours_it_is_drawn_in(needs_device):
     def ornament(pen):
         pen.no_stroke()
