@@ -7,26 +7,22 @@ fn stars(at: vec2<f32>, cells: f32, seed: f32) -> vec3<f32> {
     let cell = floor(p);
     let spot = vec2<f32>(chance(cell + seed), chance(cell + seed + 17.0)) * 0.7 + 0.15;
     // Faint stars are many and bright ones few.
-    let bright = pow(chance(cell + seed + 31.0), 9.0);
-    let pixel = cells / frame.resolution.y;
-    let wide = pixel * (0.55 + 0.75 * bright);
+    let bright = pow(chance(cell + seed + 31.0), 11.0);
+    let wide = cells / frame.resolution.y * (0.75 + 1.15 * bright);
     let away = distance(p - cell, spot);
-    let warmth = chance(cell + seed + 47.0);
-    let color = mix(vec3<f32>(0.62, 0.76, 1.0), vec3<f32>(1.0, 0.86, 0.66), warmth * warmth);
-    return color * exp(-away * away / (wide * wide)) * (0.09 + 1.6 * bright);
+    // The nearer to white, the more of its light has filled every colour of the film. The faint keep their blue.
+    let color = mix(vec3<f32>(0.20, 0.38, 1.0), vec3<f32>(0.80, 0.90, 1.0), smoothstep(0.10, 0.9, bright));
+    return color * exp(-away * away / (wide * wide)) * (0.17 + 1.2 * bright);
 }
 
 fn view(uv: vec2<f32>, time: f32) -> vec3<f32> {
     let p = vec2<f32>((uv.x - 0.5) * params.aspect, uv.y - 0.5) - vec2<f32>(-0.62, -0.38);
     let angle = params.turn * time;
     let q = vec2<f32>(cos(angle) * p.x + sin(angle) * p.y, cos(angle) * p.y - sin(angle) * p.x) + 20.0;
-    var light = stars(q, 26.0, 3.0) + stars(q + 0.37, 44.0, 5.0) * 0.8 + stars(q + 0.71, 85.0, 7.0) * 0.42;
-    // The river of stars too far off to tell apart, with the dust that lies before it.
-    let band = (q.x - 20.0) * 0.45 - (q.y - 20.0) * 0.89 + 0.18;
-    let clouds = noise(q * 7.0) * 0.55 + noise(q * 16.0) * 0.30 + noise(q * 37.0) * 0.15;
-    let river = exp(-band * band / 0.028) * smoothstep(0.30, 0.75, clouds) * (0.35 + 0.65 * smoothstep(0.02, 0.10, abs(band + 0.10 * (clouds - 0.5))));
-    light += vec3<f32>(0.075, 0.072, 0.092) * river;
-    return light;
+    var light = stars(q, 17.0, 3.0) + stars(q + 0.37, 31.0, 5.0) * 0.9 + stars(q + 0.71, 56.0, 7.0) * 0.6;
+    // The river of stars too far off to tell apart lies low.
+    let river = noise(q * 7.0) * 0.55 + noise(q * 16.0) * 0.30 + noise(q * 37.0) * 0.15;
+    return light + vec3<f32>(0.020, 0.036, 0.085) * river * smoothstep(0.2, 0.9, uv.y);
 }
 
 fn shade(uv: vec2<f32>) -> vec4<f32> {
@@ -35,8 +31,10 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     // The last second runs into the second before the first, so the film has no end.
     let over = smoothstep(params.length - 1.0, params.length, time);
     if over > 0.0 { color = mix(color, view(uv, time - params.length), over); }
-    // Low down the air is thicker, and glows.
-    color = color * (1.0 - 0.5 * uv.y * uv.y) + vec3<f32>(0.004, 0.007, 0.016) + vec3<f32>(0.022, 0.016, 0.010) * pow(uv.y, 4.0);
+    color += mix(params.zenith.rgb, params.low.rgb, uv.y);
     let tree = sample(input0, uv);
-    return vec4<f32>(tree.rgb + color * (1.0 - tree.a), 1.0);
+    color = tree.rgb + color * (1.0 - tree.a);
+    // A lens as wide as this one is, wide open, gives its corners half of what its middle gets.
+    let off = length((uv - 0.5) * vec2<f32>(1.6, 1.5));
+    return vec4<f32>(color * mix(1.0, 0.50, smoothstep(0.35, 1.05, off)), 1.0);
 }
