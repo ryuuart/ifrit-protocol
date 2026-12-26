@@ -16,8 +16,13 @@ from sigil.text import Flow
 
 __all__ = ["Frame", "Keep", "keep", "set_in"]
 
-# Added to a length that lines whose own lengths add up to it are to reach.
+# Added to a length that lines whose own lengths add up to it are to reach:
+# more than a single is rounded by, and less than anyone sees.
 SLACK = 0.01
+
+# How far apart frames stand where they are set to tell which holds a line:
+# more than twice what a line reaches out of its own.
+_APART = 65536.0
 
 
 class Keep(NamedTuple):
@@ -62,43 +67,42 @@ class Frame(NamedTuple):
                 flow.exclude(path.transformed([1.0, 0.0, 0.0, 1.0, area.x - self.x, area.y]), area.standoff.margin)
         return flow
 
-    def holds(self, line) -> bool:
-        return (self.x - 1.0 <= line.left <= self.x + self.width + 1.0
-                and self.y - 1.0 <= line.top and (self.height is None or line.top <= self.y + self.height))
-
 
 def set_in(paragraph, frames: list[Frame], kept: Keep):
     """A paragraph set into frames one after another."""
-    def setting():
-        return paragraph.layout(flow=Flow.frames([(frame.flow(), frame.x, frame.y) for frame in frames]))
-
-    made = setting()
-    if kept.orphans <= 1 and kept.widows <= 1 or len(frames) == 1:
-        return made
-    for index in range(len(frames) - 1):
-        height = _shorter(made, frames, index, kept)
-        if height is not None:
-            frames = [*frames[:index], frames[index]._replace(height=height), *frames[index + 1:]]
-            made = setting()
-    return made
+    if len(frames) > 1 and (kept.orphans > 1 or kept.widows > 1):
+        apart = None
+        for index in range(len(frames) - 1):
+            apart = apart or _apart(paragraph, frames)
+            height = _shorter(*apart, index, kept)
+            if height is not None:
+                frames = [*frames[:index], frames[index]._replace(height=height), *frames[index + 1:]]
+                apart = None
+    return paragraph.layout(flow=Flow.frames([(frame.flow(), frame.x, frame.y) for frame in frames]))
 
 
-def _rows(made, frames: list[Frame]) -> list[list[tuple[int, float]]]:
-    """The rows of lines each frame holds, each as the character it starts at and its top."""
+def _apart(paragraph, frames: list[Frame]):
+    """The paragraph set into the frames far from one another, and the rows of lines each holds.
+
+    Where a frame stands changes nothing of what is set in it. A line does
+    not say which one it is in, and may start outside it, as one with a mark
+    that hangs, an indent below nothing or a right-to-left word too long for
+    it does, so between frames that are near its place alone would not tell.
+    Each row is the character it starts at and how far down its frame it is.
+    """
+    made = paragraph.layout(flow=Flow.frames([(frame.flow(), index * _APART, 0.0)
+                                              for index, frame in enumerate(frames)]))
     rows: list[list[tuple[int, float]]] = [[] for _ in frames]
-    index = 0
     for line in made.lines:
-        while index < len(frames) - 1 and not frames[index].holds(line):
-            index += 1
+        held = rows[round(line.left / _APART)]
         # Lines on either side of what stands in the frame are one row.
-        if not rows[index] or line.top > rows[index][-1][1]:
-            rows[index].append((line.start, line.top))
-    return rows
+        if not held or line.top > held[-1][1]:
+            held.append((line.start, line.top))
+    return made, rows
 
 
-def _shorter(made, frames: list[Frame], index: int, kept: Keep) -> float | None:
+def _shorter(made, rows: list[list[tuple[int, float]]], index: int, kept: Keep) -> float | None:
     """How tall a frame is to be for its foot to keep, and to send on, as many lines as are asked; ``None`` as it is."""
-    rows = _rows(made, frames)
     here, after = rows[index], [start for later in rows[index + 1:] for start, _ in later]
     if not here or not after:
         return None
@@ -115,4 +119,4 @@ def _shorter(made, frames: list[Frame], index: int, kept: Keep) -> float | None:
         given = before
     if given == 0 or given >= len(here):
         return None
-    return here[len(here) - given][1] - frames[index].y
+    return here[len(here) - given][1]

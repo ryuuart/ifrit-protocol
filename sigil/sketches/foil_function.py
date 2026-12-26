@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from math import atan, cos, degrees, pi, radians, sin, tau
 
-from sigil import Gradient, Graphics, Path, kit, paths, sketch, use_time
+from sigil import Gradient, Graphics, Path, kit, motion, paths, sketch, use_time
 from sigil.elements import box, canvas, grid, image, rule, text
 from sigil.finishing import (
     BLIND_EMBOSS, BURNISHED_LEAF, CLAY, COTTON, DEBOSS, FILMED_FOIL, FOIL, INK, LAID, MATT_LEAF, METALLIC_INK, RAISED_FOIL,
@@ -435,11 +435,7 @@ def figure(index: int, heading: str, word: str, says: list[str], finishes: list[
 def in_the_press(pen: Graphics):
     """A sheet between the die that pushes it and the counter that lets it."""
     def profile(lift: float) -> list[tuple[float, float]]:
-        def rise(x: float) -> float:
-            share = min(max((abs(x - 74) - 34) / 16, 0), 1)
-            return 1 - share * share * (3 - 2 * share)
-
-        return [(x, lift - 26 * rise(x)) for x in range(8, 141, 2)]
+        return [(x, lift - 26 * (1 - motion.smoothstep(34, 50, abs(x - 74)))) for x in range(8, 141, 2)]
 
     pen.no_stroke()
     pen.fill(kit.PALETTE.figure)

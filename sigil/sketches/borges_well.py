@@ -43,7 +43,7 @@ from borges_well import cases, lettering, people, shroud, sounding, storey, volu
 from borges_well.falling import Way
 from borges_well.sight import CORNERS, SIXTHS, UP, Fall, Sight, level
 
-from sigil import Graphics, color, sketch, use_time
+from sigil import Graphics, color, motion, sketch, use_time
 from sigil.compositor import shader
 from sigil.elements import Tree, box, canvas
 from sigil.signals import computed
@@ -109,11 +109,6 @@ def share(time, hours):
     return min(max((time - hours[0]) / (hours[1] - hours[0]), 0.0), 1.0)
 
 
-def smooth(part):
-    """The same, begun and ended slowly."""
-    return part * part * (3 - 2 * part)
-
-
 @sketch(size=(WIDTH, HEIGHT), pixel_ratio=2, capture_at=10.62, tags=("Studies/Literature",))
 def borges_well():
     time = use_time()
@@ -129,14 +124,14 @@ def borges_well():
     stands = lambda floor: BUILT[0] + (BUILT[1] - BUILT[0]) * (1 - sight.below(1) / sight.below(floor + 0.0)) / (1 - sight.below(1) / sight.below(SINGLE)) * 0.86
     # They go dark from the lowest up. The one that the eye has come down to stays till all begins anew.
     goes = lambda floor: DARK + 1.1 * sight.below(0) / sight.below(floor) if floor > 1 else CYCLE
-    lit = computed(lambda: smooth(share(now(), (0, 0.6))) * (1 - smooth(share(now(), (CYCLE - 0.6, CYCLE)))))
+    lit = computed(lambda: motion.smoothstep(0, 0.6, now()) * (1 - motion.smoothstep(CYCLE - 0.6, CYCLE, now())))
 
     @cache
     def shown(floor, after=0.0):
         floor = min(floor, SINGLE)
         return computed(lambda: float(stands(floor)) + after < now() < goes(floor))
 
-    went = computed(lambda: of.storey * smooth(share(now(), DOWN)))
+    went = computed(lambda: of.storey * motion.smoothstep(*DOWN, now()))
     parts = building(of, sight, shown, went, lit, weight, starts, page, line + 1)
     folk = [people.at_rails(of, CAST, lambda floor: shown(floor, 0.7)), people.walker(of, *WALKS, time, shown(WALKS[0], 0.7))]
     library = group(parts, folk, position=computed(lambda: (0, went(), 0)))

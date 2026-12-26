@@ -87,7 +87,7 @@ to.
 | `Composed { node, width, height, density }` | another composition | the one it states in units | those of whatever reads it, times `density` |
 
 **`Draw`** is how a library that makes textures joins a frame without the
-compositor knowing it. It answers seven things:
+compositor knowing it. It answers eight things:
 
 | | |
 | --- | --- |
@@ -96,6 +96,7 @@ compositor knowing it. It answers seven things:
 | `extent` | the size in units it is drawn at, when it has one of its own in units and none in pixels: it is then drawn at the pixels a unit of whatever reads it, as a composition is, once for each scale it is read at |
 | `reads_regions` | the names of those it reads of which it samples only the `Region` it is handed, none unless it says so |
 | `version` | a `Version` that stays the same only while what it draws does, when it can tell |
+| `copies` | the surfaces it has a copy of its own of from a frame before, each with the number the copy was made from, none unless it says so |
 | `draws_parts` | whether it can draw a part of itself with the pixels the whole has there, which it cannot unless it says so |
 | `draw` | the drawing itself, into the target of a **`Pass`** |
 
@@ -116,7 +117,8 @@ the same device is another.
 `Compositor::render(node, frame, target, encoder)` records the whole
 frame into `encoder`, and the caller submits it, after a refusal as after
 a frame: what was made before the refusal is recorded there and kept for
-the frames after.
+the frames after. A caller that makes frame after frame then says
+`Gpu::end_frame`, after a refusal too.
 
 A frame with a `part`, a rectangle of its pixels, has that part alone
 rendered, into a target as large as the part, with the pixels the whole
@@ -165,6 +167,13 @@ cannot tell, and are made every frame along with whatever reads them. A
 kept surface is let go eight renders after the last one that read it, and
 `retained()` says how many are kept.
 
+**A surface whose reader has a copy of it is kept once.** A 3D renderer copies
+what its materials wear into textures of its own, with their smaller levels, and
+draws from those. It says so with `copies`, and while such a surface goes by the
+number its copy was made from it is not made for that reader, nor is anything it
+is made from. Where nothing else reads them they are let go as any other is,
+and are made anew for the frame in which one of them has changed.
+
 **Small ones lie side by side.** A drawing that can tell, has a size in
 units and covers no more than an eighth of a page is copied, once drawn,
 to a place on a **page**, a texture 2048 by 1024 pixels, for a reader
@@ -199,7 +208,13 @@ device commands and answers an error with the device's own words where it
 refuses any of them, and `read` is watched so; a device that is lost, which
 draws nothing from then on, says so to both and to `standing`. What was made on
 it is of no use to another device, so a program that goes on opens another
-`Gpu` and makes everything anew. A device is
+`Gpu` and makes everything anew. `end_frame`, said after each frame was handed to
+the device whole and before the next is begun, waits until the device is done
+with the frame before that one. So it has two at most, one that it draws and one that
+it goes on with: what waits to be drawn, and the memory that takes, does not
+grow where frames are heavier than the time between them, and a frame that finds
+the one before it done waits for nothing. It counts whatever was handed over
+on the queue, by whichever renderer, and copies of a `Gpu` count together. A device is
 lost when it is handed too many passes at once, so a frame of many is
 submitted as it is recorded, in its order.
 

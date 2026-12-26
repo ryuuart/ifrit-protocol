@@ -6930,7 +6930,7 @@ swinging between -1 and 1 or the two numbers given. The rate is a
 a swell that begins and ends at rest is `sine(time, 0, 1, phase=-0.25)`.
 `envelope` begins at time 0 and is let go at its duration; hand it the
 time since something happened. `smoothstep(low, high, value)` is the
-shaders' function of that name.
+shaders' function of that name, a smooth S from 0 to 1.
 
 `random(index, low, high)`, `random_item(index, items)` and `noise(time)`
 keep nothing: the same seed and index give the same value in every
@@ -6943,8 +6943,8 @@ in, `random(step_index(time, frequency=3))`. A tuple is a place:
 moves.
 `falloff` is a number of 0 or more. For a sequence drawn once in `setup`,
 Python's `random.Random(seed)` serves as well. The waves, `noise`, `random`,
-`hold`, `step_index` and `decay` take a NumPy array and give one back, and
-so may each part of a place be one.
+`hold`, `step_index`, `decay` and the value of `smoothstep` take a NumPy array
+and give one back, and so may each part of a place be one.
 
 ## Points under forces: `sigil.physics`
 
@@ -8199,6 +8199,18 @@ an interrupt or an exit stops the loop. Frames are due a period of `fps`
 apart, so a frame that ends late shortens the wait for the next rather
 than putting every later one back.
 
+**A sketch that is heavier than the graphics device keeps up with is shown at the
+pace of the device.** The device is given a frame only once it is done with the one before
+the last, so it has two at most, one that it draws and one that it goes on with. Such a sketch
+shows fewer frames a second than its `fps`. What waits to be drawn takes no more memory
+the longer it runs, and an interrupt waits for those two frames and no more. The clock goes
+on by the time that passed, so what moves is where it is due and is seen in fewer places on
+its way; only where a frame takes longer than `sigil.live.CATCH_UP` does it move slower.
+All of this holds as well while its frames are refused, for what such a frame
+shows before the refusal is drawn all the same.
+A sketch whose frames are done within their time waits for none of them. A lower
+`--pixel-ratio` has fewer pixels to draw, and so more frames a second.
+
 **In a sketch that is a function a save changes what was edited, and nothing
 else; a restart begins everything over.** What becomes of a save goes by what was
 edited:
@@ -8481,14 +8493,16 @@ the sketch's own lines, and the command answers 2.
   out alone, but is reported once and no more, and the functions of that row are called all the
   same. It was meant to be told of for as long as it is left out, as on a page. A test should
   assert that ten frames later the status of the host names the row still.
-- A live sketch whose frames take the graphics device longer than `fps` gives them
-  hands it frame after frame and waits for none, unless its pixels are read back, so what the
-  device has still to do grows for as long as the sketch runs: `sketches/borges_well.py`
-  comes to many gigabytes in seconds, and a sketch that is interrupted then goes on
-  until the device has done it all. It was meant to wait before a frame until
-  the device is at most a frame or two behind. A test should assert that after a
-  hundred steps of a `Live` whose frame takes longer than its period, the frames that were handed over and are not done are
-  no more than two. Until then give such a sketch fewer `fps`, or `--pixel-ratio 1`.
+- A pattern or a shader that a drawing paints with is made on the graphics device as large
+  as the whole drawing, however small the shape it fills, and all of those of one drawing
+  are there at once. The boards that the scene of `sketches/borges_well.py` wears are painted
+  with some sixty, so the first frame of it at its own `pixel_ratio` takes many gigabytes,
+  which may be more than the machine has; eight frames later, when the scene has its copy of the
+  boards, they are let go of. Each should be made no larger than what is painted with it.
+  A test should assert that the textures made for the first frame of a drawing with
+  thirty small squares, each filled with a `turbulence` of a seed of its own, have together no more
+  pixels than the drawing and those squares. Until then give such a sketch a lower
+  `--pixel-ratio`.
 - A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
   whose elements are values and hear nothing, and nothing is said. It was meant to be
   refused there with what to write. A test should assert that the first picture of a
@@ -8722,15 +8736,6 @@ the sketch's own lines, and the command answers 2.
   CSS they divide its height, and `flow_into` refuses one. A test should assert
   that a vertical text 100 tall with `column_count=2` and no gap has a second row
   of columns 50 down.
-- Where the columns of a text are a unit apart or less, one line of a paragraph may
-  stand alone at a break between two of them: paragraphs of three, four and two
-  lines in `column_count=2`, `column_gap=1`, `column_fill="auto"` and a height of six
-  lines leave six in the first column, so the last of the second paragraph goes on by
-  itself. Which column a line is in is
-  told with a unit to spare on either side, so the first line of the next counts as one
-  of the column before it. `orphans` and `widows` were meant to be kept at every
-  `column_gap`. A test should assert that the first column holds five lines there at a
-  gap of 0, of 1 and of 10. Until then keep the columns 2 or more apart.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - `sigil.route.through` refuses a stop that is a row of a NumPy array, or an

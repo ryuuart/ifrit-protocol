@@ -9,8 +9,8 @@ use std::hash::{Hash, Hasher};
 use super::pages::Placed;
 use super::pipeline::Mode;
 use super::pool::Target;
-use super::{Compositor, Made, Room, Size};
-use crate::{FORMAT, Region, Shader, Version};
+use super::{Compositor, Made, Room, Size, composed_in, drawn_in};
+use crate::{FORMAT, Frame, Region, Shader, Surface, Version};
 
 /// A finished composition kept for the next frame of its run to read.
 #[derive(Debug)]
@@ -57,6 +57,42 @@ impl Compositor {
     pub(super) fn reads_clock(&mut self, shader: &Shader) -> bool {
         self.pipeline(&shader.wgsl, shader.inputs.len(), &shader.uniforms, Mode::Replace, FORMAT)
             .map_or(true, |pipeline| pipeline.clocked)
+    }
+
+    /// The number a surface goes by where it is made for a reader, told
+    /// without making it or anything it reads: `None` when it cannot tell, and
+    /// when it cannot be made, which whoever then has it made hears of.
+    pub(super) fn tell(&mut self, name: &str, reader: Room, frame: &mut Frame<'_>, made: &mut Made) -> Option<u64> {
+        let asked = (name.to_owned(), reader.size, reader.scale.to_bits());
+        if let Some(told) = made.told.get(&asked) {
+            return *told;
+        }
+        // It is out of the frame meanwhile, so that one read in making itself
+        // is not asked again without end.
+        let surface = frame.surfaces.remove(name)?;
+        let number = match &surface {
+            Surface::Texture { version, .. } => version.map(held),
+            Surface::Drawn(drawing) => drawing.version().and_then(|own| {
+                let (_, room) = drawn_in(name, &**drawing, reader).ok()?;
+                let reads = drawing.reads();
+                told(own, room, &reads, &self.tell_each(&reads, room, frame, made))
+            }),
+            Surface::Composed { node, width, height, density } => {
+                node.version(frame.time, &mut |shader| self.reads_clock(shader)).and_then(|own| {
+                    let (_, room) = composed_in(name, *width, *height, *density, reader).ok()?;
+                    let reads = node.sources();
+                    told(own, room, &reads, &self.tell_each(&reads, room, frame, made))
+                })
+            }
+        };
+        let _ = frame.surfaces.insert(name.to_owned(), surface);
+        let _ = made.told.insert(asked, number);
+        number
+    }
+
+    /// The numbers of those surfaces of `names` that can tell theirs.
+    fn tell_each(&mut self, names: &[String], reader: Room, frame: &mut Frame<'_>, made: &mut Made) -> HashMap<String, u64> {
+        names.iter().filter_map(|name| Some((name.clone(), self.tell(name, reader, frame, made)?))).collect()
     }
 
     /// The surface kept at a place, when it was made from `version` at

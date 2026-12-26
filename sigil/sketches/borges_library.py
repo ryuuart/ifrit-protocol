@@ -59,7 +59,7 @@ from borges_library.traveller import Moving, Way
 from sigil.compositor import shader
 from sigil.elements import box, canvas
 
-from sigil import Path, sketch, use_time
+from sigil import Path, motion, sketch, use_time
 
 SOUGHT, START, PLACE = ("babel", "orden", "libro"), 1941, (2, 4, 20)
 LEAF, PAGE, LUMENS = 0.0002, (0.235, 0.315), 220
@@ -182,7 +182,7 @@ def borges_library():
         let_go = [gone - 1.2 - index * way.period if gone > 0 else -1.0 for index in range(len(givers))]
         if taken:                                            # the next sheet lies under this one
             drawn(pen, number + 1, 0.0, None, let_go)
-            pull = taken * taken * (3 - 2 * taken)
+            pull = motion.smoothstep(0, 1, taken)
             pen.translate(-1.12 * WIDTH * pull, 60 * pull)
             pen.rotate(-0.10 * pull)
             with pen.layer(shadow=(6, 8, 24, "#2a1c1070")):

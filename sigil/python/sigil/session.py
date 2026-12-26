@@ -274,7 +274,9 @@ class ComposedFrame:
         On the device every surface is made there in the order it is
         read, a drawing sampling the compositions it shows as textures
         and a world wearing what it wears as textures, and the finished
-        frame stays there, a texture, until its pixels are asked for.
+        frame stays there, a texture, until its pixels are asked for. This
+        returns once the device is done with the frame drawn before, so
+        that frames drawn one after another come at the pace it can keep.
 
         A frame drawn ``live`` on the device tells its session so, and
         the session's next frames are painted live at ``pixel_ratio``: an
