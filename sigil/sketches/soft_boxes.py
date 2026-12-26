@@ -5,10 +5,15 @@ bulb and a round panel are told apart by their marks alone. A rough one spreads
 the mark, until all that is left of a light is where it stands and its colour.
 The large room has four lights over a row of balls from mirror to matte, with a
 coat of lacquer at the end, and one of the lights glides and turns. Under it the
-same calls stand as rows and columns, each cell measured from its own pixels.
+same calls stand as rows and columns, each measured from the pixels of the ball
+with that light alone on it.
 Every light is handed to ``visible``, which gives it back with a panel or a ball
 of its own shape, size and colour, so the light you see, the one that is
 mirrored and the one that shades are one word.
+
+Round them is a dim studio: two white boards, a sheet of paper that curves up
+into a wall, and a polished ground. It is what a mirror shows between the lights,
+so that a ball is seen whole and a mark is seen on it.
 
 EDIT THESE FIRST, a word or a number each
   LIGHTS: a call each. Make ``rect_light`` a ``disk_light`` with a ``radius``, and what is seen, mirrored and shaded follows.
@@ -18,23 +23,27 @@ EDIT THESE FIRST, a word or a number each
   FORMS, FORM: what the surfaces are worn by, and which of them stands in the room. WORN: which surface the others are shown in.
   MOVES: which light moves, by its name. GLIDE, SWING, LOOP: how far, how many degrees it turns, and the seconds of a round.
   BODY: how a light's own body is shown: ``flat``, in its colour, ``bright``, as bright as its face is, or ``None``.
-  GROUND: any material. AMBIENT, EXPOSURE, TONEMAP: the light from all round, and how the picture is taken.
+  GROUND: any material. BOARDS: what a mirror sees beside the lights, each where it stands, how large and how bright. ``{}`` is
+    the bare room. CEILING, WALL: that room. PAPER, HIGH_UP, ON_THE_WALL: the wall behind and its light.
+  EXPOSURE, TONEMAP: how the picture is taken.
   EYE: where the camera stands, what it looks at and how wide it sees.
 """
 
 from collections.abc import Callable
-from math import asin, atan2, hypot, pi, radians, sin, tan, tau
+from math import asin, atan2, cos, hypot, pi, radians, sin, tan, tau
 
 import numpy as np
 
-from sigil import Frame, Graphics, Path, Session, kit, shapes, sketch, solids, use_frame, use_time
+from sigil import Frame, Gradient, Graphics, Path, Session, kit, on_mount, shapes, sketch, solids, use_frame, use_time
 from sigil.elements import box, canvas, column, row, rule, text
+from sigil.kit import LightPanel
 from sigil.plot import line
 from sigil.scales import log
 from sigil.signals import computed, signal
 from sigil.text import layout
 from sigil.world import (
-    camera, cuboid, disk_light, group, material, model, plane, point_light, rect_light, scene, sphere, torus,
+    camera, cuboid, disk_light, group, lumens, material, model, parametric, plane, point_light, rect_light, scene, sphere,
+    torus,
 )
 
 
@@ -87,11 +96,11 @@ def visible(light, face: float | None = None, body: Callable | None = BODY):
 
 LIGHTS = {
     "Softbox": (6, lambda: rect_light((0, 470, -620), (0, 0, -29), width=460, height=240, color="#fff3e4", shadows=True)),
-    "Strip": (9, lambda: rect_light((-780, 200, 480), (0, 200, 1068), width=34, height=520, color="#bcd4ff")),
-    "Bulb": (87, lambda: point_light((600, 110, 300), radius=26, color="#ffb070")),
-    "Disc": (16.5, lambda: disk_light((-520, 440, -300), (-520, 0, 30), radius=70, color="#d8ffe8")),
+    "Strip": (9, lambda: rect_light((-780, 200, 480), (0, 200, 1068), width=34, height=520, color="#bcd4ff", shadows=True)),
+    "Bulb": (87, lambda: point_light((600, 110, 300), radius=26, color="#ffb070", shadows=True)),
+    "Disc": (16.5, lambda: disk_light((-520, 440, -300), (-520, 0, 30), radius=70, color="#d8ffe8", shadows=True)),
 }
-NO_SIZE = {"No size": (None, lambda: point_light(color="#ffffff", intensity=2_300_000))}
+NO_SIZE = {"No size": (None, lambda: point_light(color="#ffffff", intensity=2_300_000, shadows=True))}
 
 SURFACES = {
     "Mirror": lambda: material("#d4d6dc", metallic=1, roughness=0.02),
@@ -127,28 +136,78 @@ FORMS = {
 }
 FORM, WORN = "Ball", "Satin"
 
+# The studio round the lights: two white boards beside the eye, which give back a little of what falls on them, and the pale wall
+# behind the row. All three are mirrored and none is a lamp, so that whatever is as bright as a light in a mirror is one.
+
+BOARDS = {
+    "Left": LightPanel("-62deg", "14deg", 6, 5.0, 5.5, "#f2eee8", 0.30),
+    "Right": LightPanel("56deg", "10deg", 6, 3.0, 5.0, "#f2eee8", 0.10),
+    "The wall": LightPanel("180deg", "6deg", 6, 16, 3.4, "#f2eee8", 0.36),
+}
+CEILING, WALL = "#1b1a19", "#393735"
+PAPER, HIGH_UP = "#8c8984", "#4d4a47"           # the wall, at its foot and high up
+ON_THE_WALL = lambda: rect_light((0, 260, -640), (0, 200, -1150), width=3000, height=260,        # turned from the row
+                                 intensity=lumens(2.4, 510, width=3000, height=260))
+
 MOVES, GLIDE, SWING, LOOP = "Softbox", 330, 18, 8.0
-AMBIENT, EXPOSURE, TONEMAP = 0.03, 0.9, "neutral"
+EXPOSURE, TONEMAP = 0.9, "neutral"
 EYE = {"position": (0, 640, 1800), "target": (0, 80, 0), "fov": "35deg"}
 PITCH = 200                                     # from body to body
 BENCH = (-150, 210, 330)                        # where every light of the crossing stands, turned to the middle of the body
 UNIT = 998                                      # the exposure at which a light that delivers 1 shows on white as a part in pi
 WIDE, HIGH = 1360, 690                          # the large picture
-NIGHT, ROOM = "#07080a", kit.DARK
+ROOM = kit.DARK
 
 
 def shown(*things, **given):
-    """A scene in the dark, taken as the head of the file says."""
-    return scene(*things, **{"exposure": UNIT * EXPOSURE, "tonemap": TONEMAP, "ambient_intensity": AMBIENT,
-                             "ambient_color": "#9fb0c8", "background": NIGHT, **given})
+    """A scene among the boards of the studio, taken as the head of the file says."""
+    around = kit.studio_surroundings(BOARDS, ground="#6c6a67", ceiling=CEILING, wall=WALL, white=2.6, diffuse=1)
+    return scene(*things, **{"exposure": UNIT * EXPOSURE, "tonemap": TONEMAP, "background": WALL, "environment": around, **given})
 
 
-def bench(light, surface: Callable, form: str = FORM, **given):
-    """One light over one surface: a cell of the crossing. The light stands where every other does, out of the picture."""
+def stand(ground: Callable, *bodies, back: float = -1150, curl: float = 520):
+    """What bodies stand on: a sheet of paper that curves up into the wall, the light on that, and before it the ground.
+
+    It lies as high as the lowest of them reaches, and 80 under the middle of the scene where it is given none.
+    """
+    high, bend, long = 1300, curl * pi / 2, 3400
+
+    def at(u: float, v: float) -> tuple[float, float, float]:
+        along, x = v * (high + bend + long), 11000 * (u - 0.5)
+        if along < high:
+            return x, curl + high - along, back
+        turned = min(along - high, bend) / curl
+        return x, curl * (1 - sin(turned)), back + curl * (1 - cos(turned)) + max(along - high - bend, 0)
+
+    near, graded = back + curl, Graphics(16, 512)
+    graded.no_stroke()
+    graded.fill(Gradient.linear(0, 0, 0, 512, [(HIGH_UP, 0.18), (PAPER, 0.32)]))
+    graded.rect(0, 0, 16, 512)
+    floor = group(
+        ON_THE_WALL(),
+        parametric(at, width_segments=2, height_segments=160, material=material(color_texture=graded, roughness=1, specular=0)),
+        plane(11000, long, position=(0, 1, near + long / 2), rotation=(-pi / 2, 0, 0), material=ground()), position=(0, -81, 0))
+
+    @on_mount
+    def lay():
+        floor.position.y = min((body.bounds.min[1] for body in bodies), default=-80) - 1
+
+    return floor
+
+
+def bench(light, surface: Callable, form: str = FORM, bare: bool = False, **given):
+    """One light over one surface: a cell of the crossing. The light stands where every other does, out of the picture.
+
+    ``bare`` leaves out what they stand on, and the shadows with it, for a picture to measure.
+    """
     face, call = light
-    rig = visible(call(), face, None)
+    lamp = call()
+    if bare:
+        lamp.shadows = False                    # there is nothing for one to fall on
+    rig = visible(lamp, face, None)
     rig.position, rig.rotation = BENCH, facing(BENCH, (0, 0, 0))
-    return shown(rig, FORMS[form](surface()), camera((0, 0, 600), (0, 0, 0), fov="18deg"), **given)
+    body = FORMS[form](surface())
+    return shown(rig, body, None if bare else stand(GROUND, body), camera((0, 0, 600), (0, 0, 0), fov="18deg"), **given)
 
 
 def measured(lights: list, surfaces: list, side: int = 144) -> list[list[tuple[float, float]]]:
@@ -160,9 +219,9 @@ def measured(lights: list, surfaces: list, side: int = 144) -> list[list[tuple[f
     @sketch(size=(side * len(surfaces), side * len(lights)))
     def sheet():
         time = use_time()
-        taken = {"exposure": computed(lambda: UNIT * 4 / 16 ** time()), "tonemap": "none", "ambient_intensity": 0,
+        taken = {"exposure": computed(lambda: UNIT * 4 / 16 ** time()), "tonemap": "none", "environment": None, "ambient_intensity": 0,
                  "background": "black", "width": side, "height": side, "samples": 4}
-        return column(row(bench(light, surface, "Ball", **taken) for surface in surfaces) for light in lights)
+        return column(row(bench(light, surface, "Ball", bare=True, **taken) for surface in surfaces) for light in lights)
 
     session = Session(sheet)
     shots = [np.frombuffer(session.frame(at).draw("device", pixel_ratio=1).image().rgba8(), np.uint8)
@@ -190,11 +249,8 @@ def soft_boxes():
             x, turned = rig.position.x, rig.rotation.y
             rig.position.x = computed(lambda: x + GLIDE * sway())
             rig.rotation.y = computed(lambda: turned + radians(SWING) * sway())
-        return shown(
-            *rigs.values(),
-            *(group(FORMS[form](call()), position=(x, 0, 0)) for call, x in zip(surfaces.values(), across(surfaces))),
-            plane(9000, 2400, position=(0, -80, 0), rotation=(-pi / 2, 0, 0), material=ground()),
-            camera(**eye, near=40), **given), rigs
+        bodies = [group(FORMS[form](call()), position=(x, 0, 0)) for call, x in zip(surfaces.values(), across(surfaces))]
+        return shown(*rigs.values(), *bodies, stand(ground, *bodies), camera(**eye, near=40), **given), rigs
 
     space, rigs = room(position="absolute", inset=0)
     names = [(text(name, classes=["name", {"live": name == MOVES}]), lambda rig=rig: top(rig.bounds)) for name, rig in rigs.items()]
@@ -253,8 +309,8 @@ def soft_boxes():
                 *(box(bench(light, surface, height=132), text(spelled(share, longer), classes="caption"), gap=5)
                   for surface, (share, longer) in zip(SURFACES.values(), spread)))),
             classes="crossing", grid_template_columns=f"216px repeat({len(SURFACES) + 1}, 1fr)"),
-            note="Each light stands at one place. Under a cell is how much of the ball is at least half as bright as its brightest "
-                 "place, and how long that part is to its width."),
+            note="Each light stands at one place. Under a cell is how much of the ball, with that light alone, is at least half as "
+                 "bright as its brightest place, and how long that part is to its width."),
         kit.columns(
             kit.section("The shape goes, the colour stays", 
                 kit.well(spreading(every, spreads, 1, (0.9, 14), {1: "1", 2: "2", 5: "5", 10: "10"}), **dark),
@@ -289,8 +345,9 @@ def soft_boxes():
             note="The same room, made again by the same call."),
         title="Any light, any surface",
         subtitle="A smooth surface shows the shape of a light. A rough one spreads it, until only its place and its colour are left.",
-        footer="A surface mirrors the lights and never the other bodies. A light without shadows=True shines through what stands "
-               "before it. A ball of light is mirrored dimmer than its face is, the more so the larger it is.",
+        footer="A surface mirrors the lights and the studio round them, two dim boards and a pale wall, and never the other bodies. "
+               "A light without shadows=True shines through what stands before it. A ball of light is mirrored dimmer than its face "
+               "is, the more so the larger it is.",
         stylesheet=[
             kit.STYLESHEET,
             rule(".room", position="relative", flex_shrink=0, overflow="hidden", color=ROOM.foreground),
@@ -333,9 +390,9 @@ def over_a_ground(light, body: Callable | None, **placed):
     """A light over a polished ground, which mirrors it whatever is seen of it."""
     face, call = light
     rig = visible(call(), face, body)
-    rig.position, rig.rotation = (0, 190, -260), facing((0, 190, -260), (0, -20, 200))
-    return shown(rig, plane(3000, 1600, rotation=(-pi / 2, 0, 0), material=material("#8a8c90", roughness=0.06)),
-                 camera((0, 300, 900), (0, 80, 0), fov="32deg"), **placed)
+    rig.position, rig.rotation = (0, 110, -260), facing((0, 110, -260), (0, -100, 200))
+    return shown(rig, stand(lambda: material("#8a8c90", roughness=0.06)),
+                 camera((0, 220, 900), (0, 0, 0), fov="32deg"), **placed)
 
 
 def alone(light, body: Callable | None = BODY, **placed):
