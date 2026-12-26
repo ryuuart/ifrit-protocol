@@ -442,6 +442,80 @@ def test_a_prompt_runs_between_frames_in_the_sketchs_own_names(tmp_path, capsys)
     assert not live.playback.playing and live.playback.time == 3.0
 
 
+def test_a_picture_another_program_has_open_stays_until_the_newest_frame_can_take_its_place(tmp_path, monkeypatch):
+    from sigil import io
+    from sigil.session import Drawn
+
+    def drawn(*color):
+        return Drawn(image=Image.from_rgba8(2, 2, bytes([*color, 255]) * 4))
+
+    replace, held = os.replace, False
+
+    def on_windows(source, target):
+        if held:
+            raise PermissionError(13, "Access is denied", source, 5, target)
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", on_windows)
+    out = tmp_path / "latest.png"
+    host = File(out)
+    host.show(drawn(255, 0, 0), {})
+    held = True
+    for shade in (100, 200):
+        host.show(drawn(0, 0, shade), {})
+        assert host.events() == [] and io.image(out).pixel(1, 1) == (255, 0, 0, 255)
+    # No frame comes after, and the last one is put in its place all the same.
+    held = False
+    assert host.events() == [] and io.image(out).pixel(1, 1) == (0, 0, 200, 255)
+    assert os.listdir(tmp_path) == ["latest.png"]
+    host.close()
+
+    # One that is held to the end is told of, with where the last frame is.
+    host = File(out)
+    held = True
+    host.show(drawn(0, 255, 0), {})
+    with pytest.warns(UserWarning, match="shows an earlier frame.*the last one is in .*latest.png.partial"):
+        host.close()
+    assert io.image(out).pixel(1, 1) == (0, 0, 200, 255) and io.image(tmp_path / "latest.png.partial").pixel(1, 1) == (0, 255, 0, 255)
+
+
+@pytest.mark.parametrize("problem, tracebacks", [
+    (ConnectionAbortedError, 0), (ConnectionResetError, 0), (BrokenPipeError, 0), (ZeroDivisionError, 3)])
+def test_a_viewer_that_goes_before_its_answer_is_no_error_and_a_fault_of_the_preview_is_one(problem, tracebacks, capsys):
+    import http.client
+    import urllib.request
+
+    from sigil.host.preview import Preview
+
+    def refuse(self, code, *arguments):
+        raise problem("the answer could not be sent")
+
+    preview = Preview(0)
+    try:
+        preview._server.RequestHandlerClass.send_response = refuse
+        # So that closing it waits for each request to be let go of.
+        preview._server.daemon_threads = False
+        for asked in ("", "frame?after=-1&pixels=none", "nowhere"):
+            with pytest.raises((http.client.RemoteDisconnected, ConnectionError)):
+                urllib.request.urlopen(preview.url + asked)
+    finally:
+        preview.close()
+    assert capsys.readouterr().err.count("Traceback") == tracebacks
+
+
+def test_a_preview_is_refused_a_port_that_another_listens_on():
+    from sigil.host.preview import Preview
+
+    first = Preview(0)
+    try:
+        with pytest.raises(OSError):
+            Preview(first.port)
+    finally:
+        first.close()
+    # A port is free again as soon as its preview has ended.
+    Preview(first.port).close()
+
+
 def test_the_preview_serves_a_frame_as_a_png_or_as_pixels_and_takes_input():
     import json
     import urllib.parse
