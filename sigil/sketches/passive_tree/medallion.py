@@ -97,15 +97,20 @@ def night_sea(x, y):
     return np.clip(1.22 * color ** 0.88, 0, 1)
 
 
+# How large the strokes of each pass are, as a share of half the painting, how many are tried, and how strong they are.
+BRUSHES = (0.120, 1500, 0.95), (0.060, 5000, 0.78), (0.030, 15000, 0.68), (0.014, 42000, 0.74), (0.0075, 60000, 0.85)
+
+
 @cache
-def painting():
-    """The scene laid on in strokes. Fine ones go only where there is something to draw."""
-    pen, chance = Graphics(4000, 4000), np.random.default_rng(7)
+def laid(passes):
+    """The scene after so many passes of the brush, and how many strokes were laid by then. Fine ones go only where there is
+    something to draw."""
+    pen, chance, count_laid = Graphics(4000, 4000), np.random.default_rng(7), 0
     bristles = Path.from_svg("M-1-.17C-.6-.36.5-.34 .94-.15L.84 .0L1 .13C.5 .34-.6 .36-1 .17L-.86 0Z")
     pen.no_stroke()
     pen.fill("#0b151d")
     pen.circle(0, 0, PAINTED + 6)
-    for size, count, strength in ((0.120, 1500, 0.95), (0.060, 5000, 0.78), (0.030, 15000, 0.68), (0.014, 42000, 0.74), (0.0075, 60000, 0.85)):
+    for size, count, strength in BRUSHES[:passes]:
         reach, turn = np.sqrt(chance.random(count)), chance.random(count) * tau
         if size < 0.02:
             # Half of the fine ones are laid about the tower, its rock and its light on the water.
@@ -121,13 +126,18 @@ def painting():
         edge = np.hypot(*steep)
         along = np.where(edge > 0.10, np.arctan2(steep[1], steep[0]) + pi / 2, 0) + chance.normal(0, 0.16, len(at))
         keep = edge > (0.05 if size < 0.01 else 0.035) if size < 0.02 else np.ones(len(at), bool)
+        count_laid += int(keep.sum())
         color = np.clip(color * chance.normal(1, 0.16 if size > 0.02 else 0.11, (len(at), 1)) + chance.normal(0, 0.006, color.shape), 0, 1)
         pen.instances(bristles, at[keep] * PAINTED, rotate=along[keep], scale=size * PAINTED * 0.62,
                       fill=np.column_stack([color, np.full(len(at), strength)])[keep])
     # The dark that a picture has under its frame.
     pen.fill(Gradient.radial(0, 0, PAINTED + 6, [(with_alpha("#04060a", 0), 0.66), (with_alpha("#04060a", 0.42), 0.88), (with_alpha("#04060a", 0.92), 1)]))
     pen.circle(0, 0, PAINTED + 6)
-    return pen
+    return pen, count_laid
+
+
+def painting():
+    return laid(len(BRUSHES))[0]
 
 
 def polar(reach, degrees):
@@ -168,38 +178,54 @@ THROUGH = {line for gate_at in GATES for small, line in JOINED[gate_at].items()}
     {line for gate_at in GATES for small in JOINED[gate_at] for line in JOINED[small].values()}
 
 
-def medallion(cold, stands, hour, line_of):
+# The plait: three strands that swing to either side of the middle of the ring, a third of a swing behind one another.
+STRANDS, SWING, REPEAT, ENDS, STRAND = 3, 66, 9.6, 14.5, 41  # how many, how far to a side, degrees to a swing, how far off the gates, how wide
+
+
+def plait(between):
+    """The strands between one gate and the next."""
+    turns, middle = np.linspace(60 * between + ENDS, 60 * between + 60 - ENDS, 110), (INNER + OUTER) / 2
+    return [shapes.curve([polar(middle + away, turn) for away, turn in
+                          zip(SWING * np.sin(np.radians((turns - 60 * between) * 360 / REPEAT + 360 / STRANDS * strand)), turns)]) for strand in range(STRANDS)]
+
+
+def thorns():
+    """The thorns outside the ring. They lean the way the slots go round, longest half way between two gates and gone before
+    they come to one."""
+    for turn in range(0, 360, 4):
+        long = float(smoothstep(17.0, 30.0, near_gate(turn)))
+        if long >= 0.05:
+            yield Path.polygon([polar(OUTER + 12, turn - 1.2), polar(OUTER + 30 + (62 if turn % 8 else 44) * long, turn + 0.8), polar(OUTER + 12, turn + 1.2)])
+
+
+FLUTES = 288
+# The bosses of a gate, by how far out each stands, its bearing from the middle of the gate and its size: one on the inner bar
+# for the beginning to stand on, and one at each corner of the opening.
+BOSSES = (INNER - 74, 0, 104), (OUTER, -18.6, 40), (OUTER, 18.6, 40), (INNER + 6, -9.4, 34), (INNER + 6, 9.4, 34)
+
+
+def medallion(cold, stands, hour, line_of, painted=True):
     """The painting and the ring round it into a drawing of colours and one of heights. ``line_of`` draws the ways through the
     gates, which run over the floors and under the bars."""
-    cold.draw(painting())
+    if painted:
+        cold.draw(painting())
     band(cold, hour, mix(BRONZE, "#000000", 0.35), mix(GILT, "#000000", 0.35), INNER - 20, OUTER + 20)
     stands.no_fill()
     stands.stroke(height(0.06))
     stands.stroke_width(OUTER - INNER)
     stands.circle(0, 0, (INNER + OUTER) / 2)
-    # Thorns lean the way the slots go round, longest half way between two gates and gone before they come to one.
-    for turn in range(0, 360, 4):
-        long = float(smoothstep(17.0, 30.0, near_gate(turn)))
-        if long < 0.05:
-            continue
-        thorn = Path.polygon([polar(OUTER + 12, turn - 1.2), polar(OUTER + 30 + (62 if turn % 8 else 44) * long, turn + 0.8), polar(OUTER + 12, turn + 1.2)])
+    for thorn in thorns():
         cold.fill(mix(BRONZE, "#000000", 0.2))
         cold.path(thorn)
         stands.no_stroke()
         for inset in (0, 9, 18):
             stands.fill(height(0.2 + inset / 60))
             stands.path(paths.offset(thorn, -inset) if inset else thorn)
-    # Three strands plaited in the ring between each two gates.
-    strands, middle = [], (INNER + OUTER) / 2
-    for between in range(6):
-        turns = np.linspace(60 * between + 14.5, 60 * between + 45.5, 110)
-        for strand in range(3):
-            swing = 66 * np.sin(np.radians((turns - 60 * between) * 360 / 9.6 + 120 * strand))
-            strands.append(shapes.curve([polar(middle + away, turn) for away, turn in zip(swing, turns)]))
+    strands = [strand for between in range(6) for strand in plait(between)]
     shares = [0.12, 0.35, 0.55, 0.72, 0.87, 1.0]
-    paths.weave(stands, strands, [(height(0.12 + 0.36 * sqrt(1.02 - share * share)), 41 * share) for share in shares] + [(height(0.03), 56)])
+    paths.weave(stands, strands, [(height(0.12 + 0.36 * sqrt(1.02 - share * share)), STRAND * share) for share in shares] + [(height(0.03), STRAND + 15)])
     # The margins on either side of the plait are fluted, a flute to a slot of the finest orbit.
-    around = np.arange(288) * tau / 288
+    around = np.arange(FLUTES) * tau / FLUTES
     for reach, long in ((INNER + 62, 34), (OUTER - 66, 38)):
         ends = np.column_stack([np.sin(around) * (reach - long / 2), -np.cos(around) * (reach - long / 2),
                                 np.sin(around) * (reach + long / 2), -np.cos(around) * (reach + long / 2)])
@@ -246,8 +272,7 @@ def medallion(cold, stands, hour, line_of):
         cold.stroke_width(34)
         cold.path(opening)
         bar(stands, opening, 34, 0.12, 0.74, 8)
-        # A boss on the inner bar for the beginning to stand on, and one at each corner of the opening.
-        for reach, turn, size in ((INNER - 74, 0, 104), (OUTER, -18.6, 40), (OUTER, 18.6, 40), (INNER + 6, -9.4, 34), (INNER + 6, 9.4, 34)):
+        for reach, turn, size in BOSSES:
             x, y = polar(reach, 60 * at + turn)
             cold.no_stroke()
             cold.fill(GILT if mine else BRONZE)
@@ -256,5 +281,3 @@ def medallion(cold, stands, hour, line_of):
             for share in (1, 0.86, 0.7, 0.5, 0.25):
                 stands.fill(height(0.16 + 0.62 * sqrt(1.02 - share * share)))
                 stands.circle(x, y, size * share)
-
-

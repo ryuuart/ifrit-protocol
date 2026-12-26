@@ -1,15 +1,16 @@
 """How a skill comes by a picture of its own: two of the named and two pillars made step by step, and a tray of others."""
 
 from sigil.elements import box, canvas
+from sigil.signals import computed
 
 from .metal import FRAMES, reach_of, struck
 from .page import NOTE, Bench, cells, figure, say, within
 from .pictures import ALL, PILLARS, picture, put, seen_of, toward_middle
-from .tree import GREATER, NAMED, PILLAR, SKILLS, SUBJECTS
+from .tree import GREATER, MAIN, NAMED, PILLAR, SKILLS, SUBJECTS
 
-ROOM = cells(0, 5, 1, 2)
-HEADS = ("colour", "its ground", "behind it", "before it", "struck")
-ROW, DISC, LAST = 74, 25, 106  # from row to row, a picture being made, and the column of those that are struck
+ROOM = cells(0, 12, 1, 4)
+HEADS = ("colour", "ground", "behind", "before", "struck")
+ROW, DISC, LAST = 79, 27, 112  # from row to row, a picture being made, and the column of those that are struck
 
 
 def of_their_own(play, visible, first):
@@ -52,37 +53,46 @@ def picturing(number_of, showing, first, visible):
     place_of = lambda at: (at + 0.5) * step if at < len(HEADS) - 1 else width - LAST / 2 + 6
     bench = Bench(width, height)
     for down, one in enumerate(made):
-        skill, y = SKILLS[one], 22 + ROW * down + DISC + 2
+        skill, y = SKILLS[one], 24 + ROW * down + DISC + 1
         light, shown = toward_middle(skill.at), None if skill.kind == PILLAR else tuple(skill.picture)
         for at in range(1, ALL + 1):
             with bench.cold.state():
                 bench.cold.translate((at - 0.5) * step, y)
                 bench.cold.scale(DISC / (FRAMES[skill.kind][0] + 2))
                 picture(bench.cold, skill.kind, skill.subject, skill.name, shown, light, True, at)
-        # Struck, they stand at their true size to one another.
-        with bench.at(place_of(ALL), y, 0.22) as (cold, stands, dress, _):
-            stands.draw(struck(skill.kind, "raised"))
-            cold.instances(struck(skill.kind, "flat"), [(0, 0)], tint=[colors.taken])
-            dress.instances(struck(skill.kind, "flat"), [(0, 0)], tint=[colors.taken if skill.kind != PILLAR else colors.way])
-            put(dress, seen_of(skill, True), skill.kind, [(0, 0)])
-    across = 11
-    foot = 22 + ROW * len(made) + 4
-    for at, one in enumerate(tray[:across * ((height - foot) // 32 > 1 and 2 or 1)]):
-        with bench.at((at % across + 0.5) * width / across, foot + 16 + 32 * (at // across), 28 / 2 / reach_of(NAMED)) as (cold, stands, dress, _):
+    across, foot = 11, 24 + ROW * len(made)
+    for at, one in enumerate(tray[:across]):
+        with bench.at((at + 0.5) * width / across, (foot + height) / 2 + 2, 30 / 2 / reach_of(NAMED)) as (cold, stands, dress, _):
             stands.draw(struck(NAMED, "raised"))
             cold.instances(struck(NAMED, "flat"), [(0, 0)], tint=[colors.reach])
             put(dress, seen_of(SKILLS[one], True), NAMED, [(0, 0)])
-    scenes = {(skill.subject, tuple(skill.picture or [skill.name]), toward_middle(skill.at)) for skill in SKILLS
-              if skill.kind in (NAMED, PILLAR, GREATER)}
-    many = sum(skill.kind in (NAMED, PILLAR, GREATER) for skill in SKILLS)
+    stood = computed(lambda: tuple(showing.color_of(one, showing.now(), showing.way(), colors.iron) for one in made))
+
+    def as_they_stand():
+        """The last column: struck, at their true size to one another, each in the frame that it has on the screen just now."""
+        last = Bench(LAST, ROW * len(made))
+        for down, (one, color) in enumerate(zip(made, stood())):
+            kind, awake = SKILLS[one].kind, color != colors.iron
+            with last.at(LAST / 2 + 6, ROW * down + DISC + 1, 0.22) as (cold, stands, dress, _):
+                stands.draw(struck(kind, "raised"))
+                cold.instances(struck(kind, "flat"), [(0, 0)], tint=[color])
+                if awake:
+                    dress.instances(struck(kind, "flat"), [(0, 0)], tint=[color])
+                put(dress if awake else cold, seen_of(SKILLS[one], awake), kind, [(0, 0)])
+        return last.shown()
+
+    scenes = {(skill.subject, tuple(skill.picture or [skill.name]), toward_middle(skill.at)) for skill in SKILLS[:len(MAIN)]
+              if skill.kind in (NAMED, PILLAR)}
+    many = sum(SKILLS[one].kind in (NAMED, PILLAR) for one in MAIN)
 
     def labels(pen):
         for at, head in enumerate(HEADS):
-            say(pen, head, place_of(at), 13, colors.ash, NOTE, "center")
+            say(pen, head, place_of(at), 14, colors.ash, NOTE, "center")
         for down, one in enumerate(made):
             for at, cause in enumerate(causes(one)):
-                say(pen, cause, place_of(at), 22 + ROW * down + 2 * DISC + 15, colors.cream if at == ALL else colors.struck, NOTE, "center")
+                say(pen, cause, place_of(at), 24 + ROW * down + 2 * DISC + 16, colors.cream if at == ALL else colors.struck, NOTE, "center")
 
-    return figure(number_of, "A picture of its own", "the words of the name say what is in it", ROOM, colors,
-                  box(position="absolute", inset=0, background=bench.shown()), canvas(labels, position="absolute", inset=0),
+    return figure(number_of, "A picture of its own", "step by step, and what each is of", ROOM, colors,
+                  box(position="absolute", inset=0, background=bench.shown()),
+                  box(position="absolute", left=width - LAST, top=24, width=LAST, height=ROW * len(made), background=computed(as_they_stand)), canvas(labels, position="absolute", inset=0),
                   count=f"{many:,}, no two alike" if len(scenes) == many else f"{len(scenes):,} for {many:,}")

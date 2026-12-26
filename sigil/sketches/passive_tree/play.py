@@ -12,6 +12,7 @@ from .tree import (
     GATES,
     GREATER,
     JOINED,
+    LESSER,
     NAMED,
     PILLAR,
     SETTING,
@@ -21,6 +22,7 @@ from .tree import (
     spread,
 )
 
+HANDS = ("common", "calling", "first", "second")
 KINDS = {"setting": (SETTING,), "pillar": (PILLAR,), "named": (NAMED, GREATER)}
 CALLED = {skill.name: one for one, skill in enumerate(SKILLS) if skill.kind in (NAMED, PILLAR, GREATER)}
 
@@ -46,10 +48,9 @@ class Play:
         self.taken_at, self.given_at, self.asked_at, self.aims = {}, {}, {}, []
         self.asks, last = asks, len(build)
         for place, (wanted, hand) in enumerate([*build, (aim, "common")]):
-            # A set of its own grows from what is common, and nothing grows from it but itself.
-            roots = [one for one, of in self.hands.items() if of == hand or (of == "common" and hand in ("first", "second"))]
-            # What another purse has paid for is no way through.
-            closed = self.hands.keys() - set(roots)
+            if hand not in HANDS:
+                raise ValueError(f"{wanted!r} is to be paid for by {hand!r}, which is none of {', '.join(map(repr, HANDS))}")
+            roots, closed = self.standing(self.hands, hand)
             goal = self.find(wanted, roots, closed)
             if hand in ("first", "second") and SKILLS[goal].kind in (SETTING, PILLAR):
                 raise ValueError(f"{SKILLS[goal].name!r} is a setting or a pillar, which belongs to both sets of weapons: pay for it with 'common'")
@@ -78,6 +79,21 @@ class Play:
                                *(took + 0.65 for took in self.taken_at.values()),
                                *(asked + self.asking(one) for one, asked in self.asked_at.items())})
         self.chosen = self.choices()
+
+    def standing(self, taken, hand):
+        """From which of the skills that are taken a point of ``hand`` may go on, and which it may not go through. A set of
+        its own grows from what is common, and nothing grows from it but itself; what another purse has paid for is no way
+        through."""
+        roots = [one for one in taken if self.hands[one] == hand or (self.hands[one] == "common" and hand in ("first", "second"))]
+        return roots, set(taken) - set(roots)
+
+    def way_to(self, taken, one):
+        """The nearest way to a skill that a pointer is on, for the points that are both sets': the way that is drawn, that its
+        card counts, and that the search is shown finding. A skill of the calling is asked for with the points of that."""
+        if one in taken:
+            return []
+        roots, closed = self.standing(taken, "calling" if SKILLS[one].kind >= LESSER else "common")
+        return nearest_way(roots, one, closed)
 
     def find(self, wanted, roots, closed):
         """The skill that is gone for, by its name or as the nearest of a subject or a kind."""
@@ -131,11 +147,14 @@ class Play:
         aim = next((aim for aim in reversed(self.aims) if aim.begins <= time), None)
         return aim if aim and (aim is not self.aims[-1] or time < self.taken_at[aim.goal] + 1.2) else None
 
+    def last(self, time):
+        """What was gone for last, whether or not it is taken by now; before anything is, what will be first."""
+        return next((aim for aim in reversed(self.aims) if aim.begins <= time), self.aims[0])
+
     def way(self, time, now, hovered=None):
-        """The way that is looked at, from the last skill of it that is taken to the one the pointer is on."""
+        """The way that is looked at, from a skill that is taken to the one the pointer is on."""
         if hovered is not None:
-            return nearest_way([one for one in now if self.hands[one] != "calling"] if hovered not in now else [hovered], hovered) \
-                or nearest_way([CENTRE], hovered)
+            return self.way_to(now, hovered)
         aim = self.aim(time)
         return aim.way if aim and aim.goal not in now else []
 
@@ -146,6 +165,7 @@ class Play:
             return time
         return self.changes[bisect_right(self.changes, time) - 1]
 
-    def next_to(self, now):
-        """The skills that the next point may be spent on: whatever is joined to one that is taken."""
-        return {beside for one in now for beside in JOINED[one] if beside not in now and beside not in GATES}
+    def next_to(self, now, left):
+        """The skills that the next point may be spent on: whatever is joined to what the same purse has paid for, of the
+        purses that have a point ``left``."""
+        return {beside for one in now if left.get(self.hands[one], 0) > 0 for beside in JOINED[one] if beside not in now and beside not in GATES}

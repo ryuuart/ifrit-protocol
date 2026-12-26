@@ -70,16 +70,20 @@ for line in LINES:
 
 GATES = [one for one, skill in enumerate(SKILLS) if skill.kind == GATE]
 CENTRE = next(one for one, skill in enumerate(SKILLS) if skill.kind == MARK)
+# The tree that is counted: all of it but the little one of the calling, which has points of its own and came last.
+MAIN, CALLINGS = range(TREE["stages"][-2]["skills"]), range(TREE["stages"][-2]["skills"], len(SKILLS))
+MAIN_LINES = LINES[:TREE["stages"][-2]["lines"]]
 
 
 # `route` draws a wire from one place to another past nothing but the two of them. Which skills a way goes by is a search over
 # the lines of the tree.
 def spread(starts, goal=None, closed=()):
-    """How many points off each skill is and which it is come to from, step by step outward, as far as ``goal``.
+    """How many points off each skill is and which it is come to from, step by step outward. With a ``goal`` it goes on until all
+    that is as near as that is come to.
 
     No way goes through the gate of another beginning, nor through what is ``closed``."""
     came, far, waiting = dict.fromkeys(starts), dict.fromkeys(starts, 0), deque(starts)
-    while waiting and goal not in came:
+    while waiting and (goal not in far or far[waiting[0]] < far[goal]):
         here = waiting.popleft()
         for beside in JOINED[here]:
             if beside not in came and beside not in closed and SKILLS[beside].kind != GATE:
