@@ -8355,6 +8355,12 @@ the sketch's own lines, and the command answers 2.
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
   `crates/sigil-world`.
+- A gradient that repeats over no length at all is its last colour: a
+  `repeating-radial-gradient(0px, red, blue)`, or one whose stops all stand at
+  one place. It was meant to be the mean of its colours, as CSS has it, which
+  is what ever narrower rings come to. A test should assert that the first is
+  `(128, 0, 128)` everywhere. Until then keep a size that a signal moves above
+  zero.
 - A `border_radius` under way from a length to a percentage changes at once,
   as every length and percentage neither of which is zero does: from 8 to
   `"50%"` a box is round in one step. It was meant to pass through both added
