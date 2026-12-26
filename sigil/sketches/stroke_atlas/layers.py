@@ -29,8 +29,7 @@ class Line:
     dash: Sequence[float] = ()
     dash_offset: float | None = None
     cap: str = "butt"
-    corners: float | None = None    # how far either side of each corner it is drawn, and nowhere else
-    sides: float | None = None      # how far from each corner it keeps
+    over: Callable[[Path], Sequence[tuple[float, float]]] | None = None    # the stretches it is drawn on, not all of it
     glow: float = 0                 # how far its light spreads, which is added to the light beneath
 
     def lay(self, pen, line: Path):
@@ -46,10 +45,8 @@ class Line:
 
     def dashes(self, line: Path):
         whole = line.length()
-        if self.corners is not None:
-            return drawn_over(paths.around_corners(line, self.corners), whole)
-        if self.sides is not None:
-            return drawn_over([(start + self.sides, end - self.sides) for start, end in sides(line)], whole)
+        if self.over is not None:
+            return drawn_over(self.over(line), whole)
         if not self.dash:
             return None, 0
         if len(self.dash) == 2 and line.is_closed() and self.dash_offset is None:
@@ -69,20 +66,20 @@ class Line:
 @dataclass(frozen=True)
 class Band:
     """The line as an area, as wide as ``widths`` say from its start to its end."""
-    widths: object = 8              # a run of widths, or a function of the line that answers one
+    widths: object = 8              # a run of widths, or a nib that answers one for the line
     paint: object = INK
-    glow = 0
+    glow: float = 0
 
     def lay(self, pen, line: Path):
         pen.no_stroke()
         pen.fill(self.paint)
-        pen.path(brush.ribbon(line, self.widths(line) if callable(self.widths) else self.widths))
+        pen.path(brush.ribbon(line, self.widths.along(line) if isinstance(self.widths, Nib) else self.widths))
 
     def repeat(self) -> None:
         return None
 
     def reach(self) -> float:
-        return 6 if callable(self.widths) else max(self.widths) / 2
+        return (self.widths.width if isinstance(self.widths, Nib) else max(self.widths)) / 2
 
 
 @dataclass(frozen=True)
@@ -96,7 +93,7 @@ class Marks:
     bisects: bool = False           # at a corner, faces out of it and not on along the outline
     clear: float = 0                # how far from every corner a run of marks keeps
     stray: float = 0                # how far a mark may stand off the line, and be turned and shrunk with it
-    glow = 0
+    glow: float = 0
 
     def lay(self, pen, line: Path):
         if self.outline:
@@ -147,19 +144,19 @@ def lay(pen, line: Path, stroke: Layer | Sequence[Layer], share: float = 1):
     reach = 2 * max(layer.reach() for layer in layers) + 8
     with pen.layer():
         for place, layer in enumerate(reversed(layers)):
-            along = share * len(layers) - place
-            if along <= 0:
+            made = share * len(layers) - place
+            if made <= 0:
                 return
             blend = "destination-out" if layer.paint == CUT else "plus-lighter" if layer.glow else "normal"
             with pen.layer(blend_mode=blend, blur=layer.glow or None):
                 (replace(layer, paint="black") if layer.paint == CUT else layer).lay(pen, line)
-                if along < 1:
+                if made < 1:
                     # What lies along the first part of the line is kept: one dash, as broad as the whole stroke.
                     with pen.layer(blend_mode="destination-in"):
                         pen.no_fill()
                         pen.stroke("black")
                         pen.stroke_width(reach)
-                        pen.stroke_dasharray((along * line.length(), 2 * line.length()))
+                        pen.stroke_dasharray((made * line.length(), 2 * line.length()))
                         pen.path(line)
                         pen.stroke_dasharray(None)
 
@@ -180,9 +177,9 @@ class Swing:
 
         def across(distance: float) -> float:
             for start, end in runs:
-                for along in (distance, distance + whole):
-                    if start <= along <= end:
-                        return self.swing * self.form((along - start) / fitted(end - start, self.every))
+                for place in (distance, distance + whole):
+                    if start <= place <= end:
+                        return self.swing * self.form((place - start) / fitted(end - start, self.every))
             return 0
 
         return across
@@ -233,6 +230,16 @@ def sides(line: Path) -> list[tuple[float, float]]:
     return list(pairwise([*found, found[0] + whole])) if found else [(0, whole)]
 
 
+def near_corners(reach: float) -> Callable[[Path], list[tuple[float, float]]]:
+    """The stretches of an outline within ``reach`` of a corner."""
+    return lambda line: paths.around_corners(line, reach)
+
+
+def clear_of_corners(distance: float) -> Callable[[Path], list[tuple[float, float]]]:
+    """What is left of every side when each of its ends is cut back by ``distance``."""
+    return lambda line: [(start + distance, end - distance) for start, end in sides(line)]
+
+
 def dealt(line: Path, every: float, clear: float = 0) -> list[float]:
     """How far along every repeat stands: from end to end of a line, once round an outline, and evenly on its sides."""
     runs = [(start + clear, end - clear) for start, end in sides(line)]
@@ -258,15 +265,19 @@ def drawn_over(stretches: Sequence[tuple[float, float]], whole: float) -> tuple[
 # How wide, and of what colour.
 
 
-def nib(width: float, angle: float, thin: float) -> Callable[[Path], list[float]]:
-    """What a broad pen held at one angle leaves: its whole breadth across its edge, ``thin`` of it along."""
-    def widths(line: Path) -> list[float]:
-        whole = line.length()
-        return [width * max(thin, abs(sin(line.point_at_length(whole * step / 60)[2] - angle))) for step in range(61)]
-    return widths
+@dataclass(frozen=True)
+class Nib:
+    """A broad pen held at one angle: it leaves its whole ``width`` across its edge, and ``thin`` of that along it."""
+    width: float
+    angle: float
+    thin: float
+
+    def along(self, line: Path) -> list[float]:
+        headings = [line.point_at_length(line.length() * step / 60)[2] for step in range(61)]
+        return [self.width * max(self.thin, abs(sin(heading - self.angle))) for heading in headings]
 
 
-def along(*colors) -> Callable[[Path], Gradient]:
+def graded(*colors) -> Callable[[Path], Gradient]:
     """Colours from one end of a straight line to the other."""
     def gradient(line: Path) -> Gradient:
         start, end = line.points()[0], line.points()[-1]
