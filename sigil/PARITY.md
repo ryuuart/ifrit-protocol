@@ -193,12 +193,10 @@ are counted in none of the tables above, and a sketch whose cells under
 takes its row away.
 
 A fault of a library is no missing word and stands under the limits of the
-README beside its code. The size of a radial gradient is told there too,
-since it is what a word that is there was meant to take.
+README beside its code.
 
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |
-| A radial gradient of a stated size, past the four words from `closest-side` to `farthest-corner` | CSS's `radial-gradient(60% 40% at 50% 46%, ...)`, and `size=("60%", "40%")` of `sigil.elements.radial_gradient`; a radius across and another down of `sigil.Gradient.radial` | `aero_desktop`, `astral_tome`, `lain_navi`, `matrix_rain`, `nostromo_monitor`, `y2k_chrome` |
 | A bloom of what is bright alone, which each writes as a program that keeps the bright part and a few blurs of it | `bloom(drawing, radius=, strength=, threshold=, knee=)` in `sigil.filters` | `andromeda_optical_lab`, `bloom_specimen`, `eva_magi_deliberation`, `nostromo_monitor`, `stargate_slit_scan` |
 | Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for three of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
 | A sign that no named family has, looked for in the machine's other fonts. The sketch names a face that has it | no new word: `font_family` as CSS matches it, in `sigil.text` | `aero_desktop`, `cosmati`, `ksp_mapview`, `twoadvanced_equipment` |

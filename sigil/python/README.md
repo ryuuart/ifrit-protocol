@@ -2965,7 +2965,10 @@ as long as it takes for the first and last colours to reach the corners.
 `radial_gradient` spreads from `at`, a point written as `transform_origin` is
 but with no em or rem, since a fill has no type, as
 an `"ellipse"` of the box's proportions or a `"circle"`, out to the
-`closest-side`, `farthest-side`, `closest-corner` or `farthest-corner`.
+`closest-side`, `farthest-side`, `closest-corner` or `farthest-corner`, or
+as far as `size` says: one length is a circle's, `size="28px"`, and two are
+an ellipse's, across then down, each a length or a percentage of the box,
+`size=("60%", "40%")`.
 `conic_gradient` turns round `at` from `start`. A place may be a length too,
 such as `"12px"`, and on a `conic_gradient` an angle. `spread_method` is
 what lies before the first stop and past the last: `"pad"`, their colours
@@ -2974,6 +2977,7 @@ CSS's own text states the same fills, repeating ones among them:
 
 ```python
 box(background="repeating-linear-gradient(45deg, #ff5a4e 0 8px, #101820 8px 16px)")
+box(background="radial-gradient(60% 40% at 50% 46%, #ff5a4e, #101820)")
 box(background=linear_gradient("45deg", "#ff5a4e", ("#101820", "16px"), spread_method="repeat"))
 ```
 
@@ -8244,16 +8248,6 @@ the sketch's own lines, and the command answers 2.
   of columns 50 down.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
-- A radial gradient of an element takes no size but `closest-side`,
-  `farthest-side`, `closest-corner` and `farthest-corner`: the CSS text
-  `"radial-gradient(circle 749px at 50% 46%, red, blue)"` is refused, and so
-  are `"radial-gradient(60% 40%, red, blue)"` and
-  `radial_gradient("red", "blue", size="28px")`. CSS's one length of a circle
-  and two lengths or percentages of an ellipse were meant to be taken, as the
-  rest of its text is. A test should assert that in a box 100 by 100
-  `"radial-gradient(circle 20px, red, blue)"` is blue 20 from the middle, and
-  that `size=("60%", "40%")` says the text of those two. Until then lay the
-  stops by lengths, or fill with a `Gradient.radial` in units.
 - `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
   array of two numbers: `route.through(numpy.array([[0, 0], [10, 10]]))` is
   told that its `stops` is a rectangle. A stop is a point or a rectangle, and
