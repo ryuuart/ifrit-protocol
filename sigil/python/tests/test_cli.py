@@ -306,6 +306,8 @@ def test_what_a_clip_gave_up_for_its_size_is_said_beside_its_name(tmp_path, writ
 @pytest.fixture
 def start():
     """Starts a program at the head of a session of its own, and ends all that is left of each once the test is over."""
+    if os.name != "posix":
+        pytest.skip("this system has no sessions of programs to start one in, and no wait on what one says")
     started = []
 
     def begin(command, **more):
@@ -328,6 +330,8 @@ def start():
 
 def program(path, script="exit 0"):
     """Writes a program that can be run and answers its path."""
+    if os.name != "posix":
+        pytest.skip("this system runs no file by the shell that its first line names")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
     path.chmod(0o755)
@@ -482,17 +486,21 @@ def test_where_no_window_program_is_found_the_address_is_followed_by_how_to_get_
     assert watched("--target", "cpu") == [ADDRESS]
 
 
-def test_a_window_program_that_cannot_be_run_leaves_the_sketch_at_its_address(watched, tmp_path, monkeypatch):
+@pytest.mark.parametrize("named, reason", [
+    pytest.param("./no-program", "Exec format error",
+                 marks=pytest.mark.skipif(os.name != "posix", reason="this system tells a program by its name, not by a mark on the file")),
+    ("gone", "SIGIL_WINDOW names 'gone'")])
+def test_a_window_program_that_cannot_be_run_leaves_the_sketch_at_its_address(watched, tmp_path, monkeypatch, named, reason):
     no_program = tmp_path / "no-program"
     no_program.write_bytes(b"\0")
     no_program.chmod(0o755)
-    for named, reason in ((str(no_program), "Exec format error"), ("gone", "SIGIL_WINDOW names 'gone'")):
-        monkeypatch.setenv("SIGIL_WINDOW", named)
-        *_, address, told = watched("--target", "cpu")
-        assert address == ADDRESS
-        assert told.startswith("no window could be opened, so open that address in a browser: ") and reason in told and named in told
-        *_, refused = watched("--window", answers=2)
-        assert refused.startswith("sigil: ") and reason in refused
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SIGIL_WINDOW", named)
+    *_, address, told = watched("--target", "cpu")
+    assert address == ADDRESS
+    assert told.startswith("no window could be opened, so open that address in a browser: ") and reason in told and named in told
+    *_, refused = watched("--window", answers=2)
+    assert refused.startswith("sigil: ") and reason in refused
 
 
 def test_a_program_that_calls_the_command_for_a_window_goes_on_when_the_window_is_closed(written, tmp_path, monkeypatch):

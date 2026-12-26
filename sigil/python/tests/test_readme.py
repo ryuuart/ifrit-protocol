@@ -1,6 +1,7 @@
 import importlib
 import pathlib
 import re
+import shutil
 
 import pytest
 
@@ -93,8 +94,9 @@ def run(where: str, source: str) -> dict:
 def test_every_program_a_readme_shows_runs_as_written(tmp_path, monkeypatch, needs_device, needs_page_engine):
     found = programs()
     assert len(found) >= 8
-    # A program reads the sketches from where the tree keeps them and writes beside itself.
-    (tmp_path / "sketches").symlink_to(SIGIL / "sketches")
+    # A program reads the sketches from a folder beside it and writes there as well.
+    # They are copied, since a link to them is one that Windows makes only for who may.
+    shutil.copytree(SIGIL / "sketches", tmp_path / "sketches", ignore=shutil.ignore_patterns("__pycache__"))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "sketchbook"))
     failures = {}

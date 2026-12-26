@@ -465,6 +465,7 @@ def test_in_a_test_every_frame_waits_for_the_frame_of_the_video_at_its_time_each
         assert videos[-1].asked and all(waits for _, waits in videos[-1].asked)
 
 
+@pytest.mark.skipif(not os.path.isdir("/dev/fd"), reason="this system lists no open files of a process in a folder")
 def test_what_was_mounted_has_closed_its_video_as_the_block_ends(clip, needs_device):
     def files():
         """How many files this process has open."""
