@@ -2669,7 +2669,7 @@ outline's, a stroke's and a `text_stroke`'s lengths;
 `blur`; `translate_x`, `translate_y` and `transform_origin`; and the lengths
 of a `Shadow`. A layout of a sketch's own is given its settings as written.
 A percentage is taken in CSS's box properties, in `border_radius`, in `translate_x`,
-`translate_y` and `transform_origin`, in a gradient's `at` and stops, in
+`translate_y` and `transform_origin`, in a gradient's `at`, stops and `size`, in
 `text_decoration_thickness`, `text_underline_offset` and `vertical_align`,
 and nowhere else. `line_height` is a multiple of the size, a number, a
 length as text, such as `"22px"` or `"1.5em"`, or `"normal"`, as tall as the
