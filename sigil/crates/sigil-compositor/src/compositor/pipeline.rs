@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sigil_core::{Error, Result};
 
 use super::{Compositor, Scope};
-use crate::shader::{Kind, assemble, meant_a_list, pack, reads_clock};
+use crate::shader::{Kind, assemble, meant, pack, reads_clock};
 use crate::{Blend, Uniform};
 
 /// How a pass's colour meets what its target holds. The colour of every
@@ -227,7 +227,8 @@ impl Compositor {
             cache: None,
         });
         if let Some(problem) = pollster::block_on(scope.pop()) {
-            let meant = meant_a_list(body, uniforms).map_or(String::new(), |meant| format!("{meant}. "));
+            let problem = problem.to_string();
+            let meant = meant(body, uniforms, &problem).map_or(String::new(), |meant| format!("{meant}. "));
             return Err(Error::new(format!("{meant}the device refused a shader pass: {problem}")));
         }
 

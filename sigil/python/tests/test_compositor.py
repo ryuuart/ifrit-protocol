@@ -230,6 +230,21 @@ def test_a_program_that_counts_the_rows_of_plain_numbers_is_told_how_a_list_of_t
         sigil.device().render(shader(ROWS, rows=[0.2, 0.5, 1.0])._native(), {}, 4, 1)
 
 
+def test_a_program_calls_chance_noise_and_cloud_without_writing_them(needs_device):
+    program = """
+    fn shade(uv: vec2<f32>) -> vec4<f32> {
+        let cell = floor(uv * 32.0);
+        return vec4<f32>(chance(cell), noise(cell / 8.0), cloud(cell / 8.0, 3), 1.0);
+    }
+    """
+    image = sigil.device().render(shader(program)._native(), {}, 32, 32).image()
+    pixels = numpy.frombuffer(image.rgba8(), numpy.uint8).reshape(32, 32, 4)[..., :3] / 255.0
+    steps = numpy.abs(numpy.diff(pixels, axis=1)).mean(axis=(0, 1))
+    assert steps[0] > 0.25, "chance is unlike from one square to the next"
+    assert steps[1] < steps[2] < 0.15, "noise goes smoothly, and a cloud has finer parts"
+    assert (pixels.max(axis=(0, 1)) - pixels.min(axis=(0, 1)) > 0.4).all()
+
+
 # The left half of whatever it fills is red and the right half blue, and
 # the green channel is how many pixels wide it was made.
 HALVES = """

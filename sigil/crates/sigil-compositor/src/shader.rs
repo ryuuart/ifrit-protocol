@@ -6,6 +6,8 @@ use sigil_core::{Error, Result};
 
 use crate::Uniform;
 
+mod library;
+
 /// The vertex stage and the declarations every pass shares.
 const PRELUDE: &str = "\
 struct Frame { resolution: vec2<f32>, time: f32, pixel_ratio: f32, }
@@ -111,13 +113,22 @@ pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N,
         );
     }
     source.push_str(body);
+    // After the author's own, so that the lines of a refusal are the same with
+    // them as without.
+    source.push_str(&library::called_by(body));
     source.push_str(FRAGMENT);
     Ok(source)
 }
 
-/// What a program that the device refused evidently meant, where it reads how
-/// many rows a uniform has that is one value.
-pub(crate) fn meant_a_list<N: AsRef<str>>(body: &str, uniforms: &[(N, Uniform)]) -> Option<String> {
+/// What a program evidently meant that the device refused in the words of
+/// `refusal`, where that is known.
+pub(crate) fn meant<N: AsRef<str>>(body: &str, uniforms: &[(N, Uniform)], refusal: &str) -> Option<String> {
+    meant_a_list(body, uniforms).or_else(|| library::laid_over_its_own(body, refusal))
+}
+
+/// What is meant by a program that reads how many rows a uniform has that is
+/// one value.
+fn meant_a_list<N: AsRef<str>>(body: &str, uniforms: &[(N, Uniform)]) -> Option<String> {
     uniforms.iter().find_map(|(name, uniform)| {
         let (name, kind) = (name.as_ref(), Kind::of(uniform));
         let counted = matches!(kind, Kind::Numbers(_)) && body.contains(&format!("params.{name}_count"));

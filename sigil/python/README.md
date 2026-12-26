@@ -6081,6 +6081,36 @@ no longer than a device's uniform buffer, which holds how many there are and
 every other uniform too: where it is the usual 64 KiB, 4095 rows and nothing
 else, or 3839 beside others.
 
+**A program calls `chance`, `noise` and `cloud` without writing them**:
+
+```python
+PAPER = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let p = uv * params.size;
+    let tooth = noise(p * 0.8) - 0.5;
+    let stain = smoothstep(0.55, 0.75, cloud(p / 90.0, 4));
+    let fleck = step(0.997, chance(floor(p / 2.0)));
+    let color = params.paper.rgb * (1.0 + 0.06 * tooth - 0.08 * stain - 0.3 * fleck);
+    return vec4<f32>(color, 1.0);
+}
+"""
+paper = shader(PAPER, size=(640, 360), paper="#eae2d0")
+```
+
+| Function | What it answers, an `f32` for a place `at`, a `vec2<f32>` | From |
+| --- | --- | --- |
+| `chance(at)` | a number by chance, the same for the same place and unlike that of any beside it. The `floor` of a place gives one to each square, and `chance(cell + 17.0)` is a second number for the same one | 0 up to but not 1 |
+| `noise(at)` | `chance` at whole places and a smooth way between them, so `noise(p / 40.0)` rises and falls over about 40 units | 0 to 1 |
+| `cloud(at, octaves)` | the mean of so many layers of `noise`, each a little more than twice as fine as the one before and half as strong | 0 to 1 |
+
+All three stay about 0.5. The same place has the same `chance` on every device;
+`noise` and `cloud` may differ there in their last bits, and so may a place
+that a program works out by a sine or a division. A function that a program
+writes under one of these names is its own, whatever it takes, and the others
+are laid over it: a program that writes `fn chance(at: vec2<f32>) -> f32` has
+`noise` and `cloud` over that one. A program that calls none of them is compiled
+as it is written. A seed is a place far off: `noise(p / 40.0 + params.seed * 97.0)`.
+
 A uniform is a value and refuses a signal. An element's shader that follows one
 is a computed that reads it, made again when it is another:
 `background=computed(lambda: shader(FIELD, size=(640, 360), balls=balls(), inks=INKS))`.
