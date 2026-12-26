@@ -23,9 +23,8 @@ from phone_sky.room import HEIGHT, WIDTH, Hand, Room
 from phone_sky.wall import shown, wall
 
 ACROSS, DOWN = 375, 780                         # the page, in its own pixels
-FINE = 8                                        # a solid's round corners are cut into straight sides by its own units, so it is made large
-BODY = solids.extrude(Path.rounded_rect(-39.5 * FINE, -80 * FINE, 79 * FINE, 160 * FINE, 13 * FINE), 8 * FINE, bevel_size=1.8 * FINE)
-GLASS = solids.extrude(Path.rounded_rect(-37.5 * FINE, -78 * FINE, 75 * FINE, 156 * FINE, 11 * FINE), 0.4 * FINE, parts="front")
+BODY = solids.extrude(Path.rounded_rect(-39.5, -80, 79, 160, 13), 8, bevel_size=1.8, tolerance=0.01)
+GLASS = solids.extrude(Path.rounded_rect(-37.5, -78, 75, 156, 11), 0.4, parts="front", tolerance=0.01)
 
 
 def buttons(page: File) -> list[dict]:
@@ -142,13 +141,13 @@ def table(handsets: list[Handset], room: Room, time: Callable[[], float], said: 
         if event.point is None or pane is None:
             return
         x, y, _ = pane.to_local(event.point)
-        says = handsets[1].pressed((x / FINE + 37.5) / 75 * ACROSS, (78 - y / FINE) / 156 * DOWN, event.type != "pointer_up", first)
+        says = handsets[1].pressed((x + 37.5) / 75 * ACROSS, (78 - y) / 156 * DOWN, event.type != "pointer_up", first)
         if says:
             said(says)
 
     def held(place: int, handset: Handset):
         nonlocal pane
-        glass = model(GLASS, position=(0, 0, 4.1 * FINE), material=material(
+        glass = model(GLASS, position=(0, 0, 4.1), material=material(
             "#050507", emissive_texture=handset.page, emissive_strength=1.0, roughness=0.06, clearcoat=0.6, clearcoat_roughness=0.02),
             **({"on_pointer_down": lambda event: met(event, True), "on_pointer_up": lambda event: met(event, False),
                 "on_pointer_move": lambda event: event.pressed and met(event, False)} if place == 1 else {}))
@@ -156,7 +155,7 @@ def table(handsets: list[Handset], room: Room, time: Callable[[], float], said: 
             pane = glass
         side = place - 1
         return group(model(BODY, material=material("#3a3b44", metallic=1, roughness=0.28)), glass,
-                     position=(1.5 * side, 0.004, 0.16 * (1 - abs(side))), rotation=(-0.13, -0.3 * side, 0), scale=0.0126 / FINE)
+                     position=(1.5 * side, 0.004, 0.16 * (1 - abs(side))), rotation=(-0.13, -0.3 * side, 0), scale=0.0126)
 
     glow = shown(room.sky())
     return scene(
