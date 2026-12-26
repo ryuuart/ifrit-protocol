@@ -49,6 +49,7 @@ from .declarations import (
     Rooms,
     Sequence,
     Several,
+    Shade,
     Shadows,
     Shape,
     Shares,
@@ -146,6 +147,7 @@ class TypeDeclarations(TypedDict, total=False):
 class SpanDeclarations(TypeDeclarations, total=False):
     """What a span may state."""
 
+    background: Shade | object
     initial_letter: Live[Literal['normal'] | float | str] | object
     vertical_align: Live[Literal['baseline', 'sub', 'super', 'text-top', 'text-bottom', 'middle', 'top', 'bottom'] | float | str] | object
 

@@ -862,6 +862,7 @@ class Graphics:
         top = y - {"alphabetic": set_text.baseline, "top": 0.0, "middle": set_text.height / 2,
                    "bottom": set_text.height}[text_baseline]
         placed = self._state.transform @ Transform.translate(left, top)
+        set_text._draw_backgrounds(self.picture, placed)
         first, state = len(self.picture), self._state
         if state.fill is not None:
             set_text._draw(self.picture, placed, self._paint_of(state.fill))

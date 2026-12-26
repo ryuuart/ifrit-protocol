@@ -415,13 +415,19 @@ class TextLayout:
         """
         return TextLayout(self._native.with_span_colors(list(colors)), self.text)
 
+    def _draw_backgrounds(self, picture, transform: Transform | Sequence[float] | None = None) -> None:
+        """Records what is behind the words of its spans, which is beneath all else of the text and is in no paint of its."""
+        self._native.draw_backgrounds(picture, coefficients(transform))
+
     def _draw(self, picture, transform: Transform | Sequence[float] | None = None, paint=None,
               stroke: _Stroke | None = None, over_spans: bool = False) -> None:
         """Records the layout into a picture with its top left corner at the transform's origin.
 
         ``paint`` is what the text is painted in, but for a span that
         stated a colour, which keeps it unless ``over_spans``. With a
-        ``stroke`` the letters are drawn in outline.
+        ``stroke`` the letters are drawn in outline. What is behind the
+        words of a span is not drawn: :meth:`_draw_backgrounds` lays it down
+        before.
         """
         if stroke is None:
             self._native.draw(picture, coefficients(transform), paint, over_spans)
@@ -1110,6 +1116,12 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     length or a percentage of the height of its line. Its letters are as
     large as they were: a ``font_size`` beside it makes them smaller.
 
+    A span's ``background`` is a colour behind its words, on every line they
+    are on: from the first of them there to the last, as tall as the
+    span's face reaches above and below the baseline, whatever the height of
+    the line, beneath all that is drawn of the text. That of a span within
+    another is over the other's.
+
     ``ruby`` is what is set small beside parts of the text, how a word is
     read or what it means, each ``(start, end, annotation)`` over a range of
     characters as a span's is, its base, or ``(start, end, annotation, style)``, in half the size
@@ -1264,8 +1276,8 @@ def layout(text: str, *, spans: Iterable[tuple[int, int, dict]] | None = None, t
     and refused in a span: the characters kept from a line's edges, the marks
     that hang, the ``mojikumi``, the room about the lines and their step, the indents, the tab
     stops, the direction, the limits of justifying, and how many lines break
-    a word and for how much room. A ``vertical_align`` and an
-    ``initial_letter`` are a span's alone.
+    a word and for how much room. A ``vertical_align``, an
+    ``initial_letter`` and a ``background`` are a span's alone.
     """
     paragraph = Paragraph(text, spans=spans, text_align=text_align, text_wrap=text_wrap,
                           max_lines=max_lines, text_overflow=text_overflow, writing_mode=writing_mode,
@@ -1368,15 +1380,22 @@ class _Part(TextLayout):
     def _with_span_colors(self, colors: Sequence) -> "_Part":
         return _Part(self._whole._with_span_colors(colors), self._top, self._bottom)
 
+    def _draw_backgrounds(self, picture, transform=None) -> None:
+        self._cut(picture, transform, lambda: super(_Part, self)._draw_backgrounds(picture, transform))
+
     def _draw(self, picture, transform=None, paint=None, stroke=None, over_spans=False) -> None:
+        self._cut(picture, transform, lambda: super(_Part, self)._draw(picture, transform, paint, stroke, over_spans))
+
+    def _cut(self, picture, transform, draw) -> None:
+        """Has ``draw`` record the whole text, of which these lines alone are shown."""
         if self._first == self._last:
             return
         if self._last - self._first == len(self._whole.lines):
-            super()._draw(picture, transform, paint, stroke, over_spans)
+            draw()
             return
         # The other lines stand far above and below these, so the cut goes through none.
         reach = 1.0e5
         room = Path.rect(-reach, self._top, 2.0 * reach, min(self._bottom, reach) - self._top)
         picture.push(room, coefficients(transform))
-        super()._draw(picture, transform, paint, stroke, over_spans)
+        draw()
         picture.pop()

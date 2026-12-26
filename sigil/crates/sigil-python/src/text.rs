@@ -773,6 +773,14 @@ impl TextLayout {
         self.inner.rooms()
     }
 
+    /// Records what is behind the words of the spans that state a
+    /// `background` into a picture, which `draw` leaves out: whoever paints
+    /// the text lays it down first, and once however often the text is painted.
+    #[pyo3(signature = (picture, transform=None))]
+    fn draw_backgrounds(&self, picture: &mut Picture, transform: Option<[f64; 6]>) {
+        self.inner.draw_backgrounds(&mut picture.inner, affine(transform));
+    }
+
     /// Records the whole layout into a picture: the lines under the letters,
     /// the letters, the lines through them, then what is set beside them. With `paint` all of it takes
     /// that paint, whose coordinates are the layout's own, but a run or a line

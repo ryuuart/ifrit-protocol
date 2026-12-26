@@ -155,7 +155,7 @@ def test_an_editor_completes_the_names_a_line_may_go_on_with(server, line, among
 
 @pytest.mark.parametrize("line, others", [
     ("text('One', |)", ["object_fit=", "vertical_align="]), ("box(|)", ["column_count=", "object_fit=", "max_lines="]),
-    ("span('One', |)", ["width=", "background="]),
+    ("span('One', |)", ["width=", "padding="]),
 ])
 def test_an_editor_offers_a_call_no_keyword_of_another_kind(server, line, others):
     assert not {*others} & {*server.offered(line)}

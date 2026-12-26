@@ -8,7 +8,7 @@ import numpy
 import pytest
 
 from sigil import glyphs
-from sigil.elements import PAINT, Element, Kind, Shadow, Span, Tree, box, row, rule, span, text, var
+from sigil.elements import PAINT, Element, Kind, Shadow, Span, Tree, box, linear_gradient, row, rule, ruby, span, text, var
 from sigil.signals import signal
 from sigil.elements.span import flat
 from sigil.elements import ink
@@ -111,8 +111,8 @@ def test_a_text_sets_its_spans_apart_as_one_paragraph(instrument):
     placed.set(content=span("ab", span("c", font_weight=700)))
     assert placed.text.text == "abc" and isinstance(placed.element.content, Span)
 
-    with pytest.raises(TypeError, match="a span states type and its colour, and 'background' is neither"):
-        span("a", background="#ff0000")
+    with pytest.raises(TypeError, match="a span states type and its colour, and 'object_fit' is neither"):
+        span("a", object_fit="cover")
     with pytest.raises(TypeError, match="a span's 'color' takes a colour, not 3"):
         span("a", color=3)
     with pytest.raises(TypeError, match="a part of a text is a string, a number or a span"):
@@ -721,6 +721,36 @@ def test_a_line_margin_in_ems_is_times_the_type_that_states_it_as_other_lengths_
                  box(text("a", key="states", font_size=30, line_margin=("1em", 0))),
                  text("a", key="rem", font_size=30, line_margin="1rem")])
     assert [tree.bounds(key)[3] for key in ("inherits", "states", "rem")] == [40, 60, 40]
+
+
+def test_the_background_of_a_span_is_what_the_text_and_all_it_casts_lie_on_and_stays_where_its_pieces_move(instrument):
+    def drawn(**declared):
+        tree = Tree(200, 60)
+        tree.render(text("ab ", span("cd", background="#ffcc33"), font_family=instrument, font_size=20, **declared))
+        return tree.paint().transcript().splitlines()
+
+    still = drawn()
+    ground = [line for line in still if "#ffcc33" in line]
+    assert len(ground) == 1 and ground[0].startswith("fill rect")
+    for declared in (dict(text_shadow=Shadow(2, 2, color="#ff0000")), dict(text_stroke="2px #ff0000"),
+                     dict(move=lambda piece: glyphs.Move((0, 8)))):
+        lines = drawn(**declared)
+        assert [line for line in lines if "#ffcc33" in line] == ground, declared
+        assert next(line for line in lines if line.startswith(("fill", "stroke", "glyphs"))) == ground[0], declared
+
+
+def test_the_background_of_a_span_is_a_colour_and_the_rest_of_a_box_is_refused_saying_what_widens_it():
+    assert span("a", background="#fff").style == {"background": "#fff"}
+    assert span("a", background=None).style == {}
+    with pytest.raises(TypeError, match="a span's 'background' takes a colour, not LinearGradient"):
+        span("a", background=linear_gradient("#fff", "#000"))
+    with pytest.raises(ValueError, match="a span's 'background' takes a colour, not 'gould'"):
+        span("a", background="gould")
+    for name in ("padding", "padding_left", "border_radius", "box_shadow"):
+        with pytest.raises(TypeError, match=f"'{name}' is of an element's box, and a span has none: .* a no-break space"):
+            span("a", **{name: 4})
+    with pytest.raises(TypeError, match="'background' is not of the annotation of a ruby"):
+        ruby("a", "b", background="#fff")
 
 
 def test_what_is_of_the_lines_of_a_whole_text_is_refused_of_a_span():

@@ -1168,6 +1168,12 @@ class TextLayout:
         it or down a column, in the order of `glyphs`.
         """
 
+    def draw_backgrounds(self, picture: Picture, transform: _Transform | None = None) -> None:
+        """Records what is behind the words of the spans that state a
+        `background` into a picture, which `draw` leaves out: whoever paints
+        the text lays it down first, and once however often the text is painted.
+        """
+
     def draw(self, picture: Picture, transform: _Transform | None = None, paint: _Paint | None = None,
              over_spans: bool = False, stroke_width: float | None = None, linecap: str = "butt",
              linejoin: str = "miter", miterlimit: float = 4.0, dasharray: Sequence[float] | None = None,

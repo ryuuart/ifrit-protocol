@@ -259,6 +259,16 @@ lies on its side from end to end (`TextOrientation::Sideways`) has them where a
 line across does, turned with it, or past what its face reaches where a side is
 named.
 
+`Partial::background` is a colour behind the words of a span, as CSS paints an
+inline box, and is held among the decorations as `DecorationLine::Background`:
+one for each stretch of a line the span is on, from the ascent to the descent
+of the face its style asks for in its size, raised where the span is. It ends as a line under the
+text does, but for running on behind a box in the line and under a
+no-break space, so that such a space at either end widens it. The span of an outer background
+is before one within it. `Layout::draw` paints them beneath all the rest, and
+`Layout::draw_in` leaves them to `Layout::draw_backgrounds`, because a text that
+is painted in several passes, or casts a shadow, lies on one ground.
+
 ## Ruby
 
 `Paragraph::ruby` sets short texts small beside parts of the text, as HTML's
@@ -980,7 +990,9 @@ crate's `src/installed.rs`.
   runs in another direction
   is a layout placed with `Layout::along`.
 - Decorations are drawn with whole lines only: glyphs placed one by one
-  carry no underline.
+  carry no underline and no background.
+- A span's background is a colour. It has no padding, which would be room in the line,
+  and no rounded corners, and CSS's `box-decoration-break` is `slice` always.
 - Annotations and marks are drawn with their whole layout only: glyphs placed
   one by one, or along a curve, have none.
 - Two pairs side by side are aligned each by itself. The CSS `ruby-merge`,

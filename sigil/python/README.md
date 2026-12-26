@@ -1896,6 +1896,17 @@ A layout keeps what setting found, for an author to use:
   or a percentage of the height of its line. Its letters stay as large as they
   were, so an exponent made this way states a `font_size` too, and a span in a raised span is
   raised from there. A whole text and an element refuse it.
+- **Behind the words.** A span's `background=` is a colour behind its words, as
+  CSS paints an inline box: `text("read ", span("this", background="#ffd84d"), " first")`.
+  There is one stretch for each line the words are on, from the first of them
+  there to the last, as tall as the span's face reaches above and below its
+  baseline however far apart the lines are, and behind an initial as the face reaches in the
+  initial's size. The letters of a larger span within it stand out of it, and that
+  span's own `background` lies over it. It is beneath the lines, the
+  letters and what they cast, a gradient on the text leaves it be, and it stays
+  where the words were set when a `move` draws them elsewhere. It is a colour and
+  no paint, and the rest of a box, `padding` and `border_radius` among it,
+  is refused: a no-break space, `"\u00a0"`, at either end of the words widens it.
 - **Ruby.** `ruby=` sets a short text small beside a part of the text, as
   HTML's `<ruby>` and `<rt>` do: how a word is read, or what it means. It is a
   list of `(start, end, annotation)`, over a range of characters that is its
@@ -3120,7 +3131,7 @@ where it stands. `placed.transform` is what they come to, as a
 A text shows strings and spans, in the order they read:
 `text("Signal ", span("lost", font_weight=700, color="#ff5a4e"))`. A
 `sigil.elements.span(*parts, **style)` states the type and colour of its
-stretch: `color`, a colour, and any style property of `sigil.text.layout` but
+stretch: `color`, a colour, `background`, another behind its words, and any style property of `sigil.text.layout` but
 those of the lines of a whole text, such as `text_indent`, `tab_stops` and
 `direction`, which are refused there, as the words of alignment, `text_stroke`
 and `paint_order` are. What it does not state is

@@ -47,8 +47,8 @@ def test_what_is_written_out_is_the_same_where_the_file_is_missing():
 
 
 def test_the_table_has_every_declaration_an_element_may_state_and_no_other():
-    named = [name for part in TABLE.values() for name in part]
-    assert len(named) == len(set(named)), "a declaration is in one part of the table"
+    named = [name for part, names in TABLE.items() for name in names if part != "OfSpans" or name not in TABLE["OfElements"]]
+    assert len(named) == len(set(named)), "a declaration is in one part of the table, but for one a span has a type of its own for"
     stated = {*SPAN_STYLE, *PAINT, *style.INHERITED, *LAYOUT, *transition.NAMES, *shorthand.NAMES, *_TEXT_ONLY,
               *text().kind.declares, *image(Graphics(4, 4)).kind.declares}
     assert set(named) == stated, (

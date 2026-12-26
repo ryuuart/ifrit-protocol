@@ -56,7 +56,7 @@ operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 4 with something by
 hand and 1 with something absent.
 
-139 of the 216 are [written here](#written-here). 49 of the sketches that
+139 of the 216 are [written here](#written-here). 48 of the sketches that
 draw them want a word that no row above counts, told under
 [what the ports found](#what-the-ports-found).
 
@@ -206,7 +206,7 @@ meant to take.
 | A recording of a feed played by the sketch's clock in the place of its address, so that a still needs no sender and opens no port | `Feed(url, replay=path)` in `sigil.feed` | `channel_bind`, `cue_deck`, `feed_events`, `python_market_tape` |
 | How many messages a feed let go because nobody heard them, and how many it could not decode, as numbers to show. The first of either is warned of | `Feed.dropped` and `Feed.undecodable` in `sigil.feed` | `channel_bind`, `cue_deck`, `feed_events` |
 | Whether the sketch is shown live or drawn as a still | `context.live` in `sigil.context` | `cue_deck`, `python_market_tape`, `tile_map` |
-| An element placed by a phrase or a letter of a text, or by another element with a second place where the first has no room | CSS's `anchor_name` on a `span` or an element, `position_anchor` and `position_try_fallbacks`, in `sigil.elements` | `axis_ripple`, `bousen`, `operator_dial` |
+| An element placed by a phrase or a letter of a text, or by another element with a second place where the first has no room. A thing of a function sketch has `thing.text_rects(start, end)` to place it by | CSS's `anchor_name` on a `span` or an element, `position_anchor` and `position_try_fallbacks`, in `sigil.elements` | `axis_ripple`, `bousen`, `operator_dial` |
 | What a tree is doing: whether anything in it still changes, how long its last render and paint took, how many recordings it holds, how one element's pixels were kept | `Tree.animating`, as a `Page` has it; times and a number held now beside `Tree.counts`; a reading on `Placed` | `composer_queries`, `motion_engine`, `tile_map` |
 | CSS's own spellings that a box refuses: a `border_radius` in percent, the `flex` shorthand, `display="contents"` and a `subgrid`, which would stand the captions of a `kit.comparison` level | the same words, in `sigil.elements` | `lain_navi`, `mesh_codecs`, `scene_surfaces` |
 | The turn that faces a point, for a body or for an array of places | `look_at(position, target)` in `sigil.world`, after three.js's `lookAt` | `first_light`, `glow_trail` |
@@ -216,11 +216,9 @@ meant to take.
 | The nearest pixel of an image that is a mark of `instances` | `image_rendering="pixelated"` of `graphics.instances` | `pixfont_dotsprite` |
 | Many places along a path or a curve answered as arrays | an array of distances taken by `Path.point_at_length`; a form of `curves.along` whose places are arrays | `blend_options`, `first_light` |
 | A list of readings with a remark after each or a line between them, and a feed's own state as a piece | a note for a reading and `ruled=` of `kit.output`; `kit.connection(feed)` | `channel_bind`, `feed_events` |
-| A ground behind the words of a span | `background` of a `span` | `bousen`, `chevreul_circle` |
 | A blend for whatever the pen draws next, and one for each dab of a brush over those before it | `graphics.blend_mode(...)`, p5's `blendMode`, in `sigil.draw`; `dab_blend_mode` of a `Brush` | `p5_liquid_layers`, `p5_refractive_metaballs` |
 | Small light type on a dark ground as heavy as the catalogue draws it | a contrast for the edges of glyphs, in `sigil.text` | `cue_deck`, `tile_map` |
 | A shader as an element's background made at the size of the element's box | no new word: `background=shader(...)` as CSS sizes a background, in `sigil.elements` | `chrome_type` |
-| Where a range of characters stands, a rectangle for each line, in a text the pen or a class sets. A thing of a function sketch answers it by `thing.text_rects(start, end)` | `TextLayout.rects(start, end)`, after the DOM's `Range.getClientRects`, in `sigil.text` | `bousen` |
 | Paragraphs of one text with an indent and a space after of their own, and an ellipsis that takes the place of whole words | `text_indent` and `margin_bottom` of a paragraph within `text(...)`; CSS's `block-ellipsis` | `threaded_story` |
 | An element's shadows following the silhouette of what it drew, and that silhouette as an outline | a word for it beside `border_shape` in `sigil.elements`; a trace of a drawing to a `Path` in `sigil.paths` | `coverage_boundary` |
 | An element hit by its outline and not by its box, one never hit, and one that asks how it is kept | `Tree.hit_test` by `border_shape` and `border_radius`, as `thing.elements_from_point` has it; `pointer_events` read by both, as the handlers of a sketch that is a function read it; CSS's `will_change`, in `sigil.elements` | `composer_queries` |

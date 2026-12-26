@@ -384,6 +384,8 @@ fn exact_span(span: &Span) -> impl Hash + Eq + '_ {
         // An initial is another text, set beside this one.
         initial_letter_wrap: _,
         initial_letter: _,
+        // It is painted under text that is set already.
+        background: _,
         vertical_align,
     } = &span.style;
     (
