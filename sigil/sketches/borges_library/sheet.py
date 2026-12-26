@@ -22,17 +22,11 @@ INKED, WASHED = 92, 232                                      # how far to the le
 LEFT = 1276                                                  # where the lettering is aligned
 SIGHTS = (WASHED / 2, 640.0, 1060.0)                         # the uprights of the sheet to which the plan has a line of sight
 
-NOISE = """
+CHANCE = """
 fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
-    return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-               mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
 """
 
-SHOWN = NOISE + """
+SHOWN = CHANCE + """
 // How high the paper stands: a felt of fibres pressed between blankets, with no ribs in it.
 fn tooth(p: vec2<f32>) -> f32 { return 0.5 * noise(p * 0.62) + 0.3 * noise(p.yx * 1.25 + 40.0) + 0.2 * noise(p * 2.3); }
 

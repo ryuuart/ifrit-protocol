@@ -464,18 +464,12 @@ def draw_margins(plates):
 
 # --------------------------------------------------------------------------------------------------- the printing
 
-NOISE = """
-fn hash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p) * fract(p) * (3.0 - 2.0 * fract(p));
-    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), f.x),
-               mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
-}
+CHANCE = """
+fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
 """
 
 # How light the horn is: a bell of twelve sheets of metal that narrows to a dark throat off its middle, in a rolled rim.
-BELL = NOISE + """
+BELL = CHANCE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let v = uv * frame.resolution / frame.pixel_ratio - params.middle;
     let tilt = params.tilt;
@@ -499,7 +493,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     light -= 0.22 * pow(max(0.0, cos(turn - 1.25)), 40.0);
     // Each sheet takes the light a little otherwise, and laps the next in a dark line beside a bright one.
     let sheet = (turn / 6.28318 + 0.5) * 12.0;
-    light += 0.07 * (hash(vec2<f32>(floor(sheet), 3.0)) - 0.5);
+    light += 0.07 * (chance(vec2<f32>(floor(sheet), 3.0)) - 0.5);
     let lap = (fract(sheet) - 0.5) * 0.5236 * (0.19 + 0.81 * out) * 190.0;
     light -= 0.34 * exp(-lap * lap / 2.6) - 0.20 * exp(-(lap - 3.4) * (lap - 3.4) / 3.0);
     light *= smoothstep(-0.02, 0.26, out);
@@ -518,7 +512,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 # The two inks laid on the stock: input0 is the line plate, input1 the tone and input2 the red.
-PRESS = NOISE + """
+PRESS = CHANCE + """
 fn screened(shadow: f32, p: vec2<f32>) -> f32 {
     let cell = vec2<f32>(p.x + p.y, p.y - p.x) * 0.7071 / params.pitch;
     let soft = 0.5 / (params.pitch * frame.pixel_ratio);
