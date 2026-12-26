@@ -49,10 +49,8 @@ def test_a_composition_takes_makers_and_reads_as_text_once_painted():
     assert not plain.needs_device and not plain.feeds_back
     with pytest.raises(ValueError, match="'dodge' is not a layer blend"):
         layer(canvas, blend_mode="dodge")
-    with pytest.raises(TypeError, match="a stack takes makers, nodes, images, layers and lists of them, not 'canvas'"):
-        stack("canvas")
-    for written in (object(), 3, b"ab", [square("#f00"), object()]):
-        with pytest.raises(TypeError, match="a stack takes makers, nodes, layers and lists of them, not "):
+    for written in ("canvas", object(), 3, b"ab", [square("#f00"), object()]):
+        with pytest.raises(TypeError, match="a stack takes makers, nodes, images, layers and lists of them, not "):
             stack(written)
     assert len(stack([square("#f00"), (square("#0f0"), None)], square("#00f")).layers) == 3
 
