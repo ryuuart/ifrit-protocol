@@ -1,9 +1,12 @@
 """What the reader does with the book, and when: he lays its quires, carries the stone to a word, reads and turns the leaf."""
 
+from functools import partial
 from math import atan2, cos, radians, tan
 
 import numpy as np
 from borges_library.numbering import PAGES
+
+from sigil import motion
 
 from .lying import LEAVES, along_leaf
 from .pages import QUIRE
@@ -14,11 +17,8 @@ STEEP = radians(15)                                          # a stone slides of
 TYPES = 24                                                   # how many keys are struck in a second
 REST = (30.5, 0.5)                                           # where the stone lies when it is not wanted
 
-
-def eased(share):
-    """A part of a stretch of time, begun and ended slowly."""
-    share = min(max(share, 0.0), 1.0)
-    return share * share * (3 - 2 * share)
+#: A part of a stretch of time, begun and ended slowly.
+eased = partial(motion.smoothstep, 0, 1)
 
 
 def quires(since, page):

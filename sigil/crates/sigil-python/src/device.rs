@@ -367,6 +367,10 @@ impl Draw for Staging<'_> {
         Some(Version::of("world", self.world.version()))
     }
 
+    fn copies(&self) -> HashMap<String, u64> {
+        self.world.copies()
+    }
+
     fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
         // The world's renderer hands its own commands to the device, so
         // what the frame has recorded so far, the surfaces the world wears
@@ -467,7 +471,10 @@ impl Device {
 
     /// Renders one frame on the device and returns it as the texture it
     /// was drawn into. Nothing is read back until the frame's pixels are
-    /// asked for.
+    /// asked for. It returns once the device is done with the frame before,
+    /// or at once where it is, so whoever renders frame after frame goes at
+    /// the pace the device can keep; other threads run while it waits. A frame
+    /// that is refused is waited for so too, before the refusal is raised.
     ///
     /// `sources` maps each name the frame reads to what it stands for: a
     /// `Picture`, rasterised into a texture the size of the composition
@@ -497,6 +504,35 @@ impl Device {
     #[pyo3(signature = (node, sources, width, height, scale=1.0, time=0.0, stream=0, region=None))]
     #[allow(clippy::too_many_arguments)]
     fn render(
+        slf: &Bound<'_, Self>,
+        node: &Node,
+        sources: &Bound<'_, PyDict>,
+        width: f64,
+        height: f64,
+        scale: f64,
+        time: f32,
+        stream: u64,
+        region: Option<[f64; 4]>,
+    ) -> PyResult<Texture> {
+        // The device is let go of before the wait, for a thread that runs
+        // meanwhile and asks it for something.
+        let (gpu, drawn) = {
+            let mut device = slf.try_borrow_mut()?;
+            (device.gpu.clone(), device.draw(node, sources, width, height, scale, time, stream, region))
+        };
+        // A frame that is refused is ended too, since what was made of it before
+        // the refusal was handed over and takes the device as long as in any other.
+        let ended = slf.py().detach(|| gpu.end_frame());
+        let frame = drawn?;
+        ended.map_err(failed)?;
+        Ok(frame)
+    }
+}
+
+impl Device {
+    /// Hands the device the commands of one frame, as `render` takes it.
+    #[allow(clippy::too_many_arguments)]
+    fn draw(
         &mut self,
         node: &Node,
         sources: &Bound<'_, PyDict>,

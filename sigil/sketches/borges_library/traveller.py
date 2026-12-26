@@ -6,12 +6,13 @@ of the building stands before him is taken out of that board again.
 """
 
 from collections import namedtuple
+from functools import partial
 from itertools import pairwise
 from math import atan2, cos, cosh, log, radians, tanh
 
 import numpy as np
 
-from sigil import Path, shapes
+from sigil import Path, motion, shapes
 
 from .board import Board, board_edge
 from .bodies import DOES, Dress, between, brick, walking
@@ -30,10 +31,8 @@ TERMINAL, GRAVITY = 24.0, 9.81                               # a volume that fal
 #: is turned.
 Moment = namedtuple("Moment", "n place heading pose along copies done turned")
 
-
-def eased(share):
-    share = min(max(share, 0.0), 1.0)
-    return share * share * (3 - 2 * share)
+#: A share of a way, begun and ended slowly.
+eased = partial(motion.smoothstep, 0, 1)
 
 
 def turned_to(one, other, share):

@@ -1,8 +1,14 @@
 """Colours, shares and chance, each for one number or for an array of them."""
 
+from functools import partial
+
 import numpy as np
 
+from sigil import motion
 from sigil.color import rgba
+
+#: A share of a way, begun and ended slowly.
+eased = partial(motion.smoothstep, 0, 1)
 
 
 def colour(text):
@@ -17,12 +23,6 @@ def light_of(shown):
 
 def shown_as(light):
     return np.clip(light, 0, 1) ** (1 / 2.2)
-
-
-def eased(share):
-    """``sigil.motion.smoothstep`` from 0 to 1, which is for one number, for an array too."""
-    share = np.clip(share, 0, 1)
-    return share * share * (3 - 2 * share)
 
 
 @np.errstate(over="ignore")

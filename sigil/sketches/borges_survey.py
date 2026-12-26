@@ -41,7 +41,7 @@ EDIT THESE FIRST
   ROOM, WALKS, AGAIN: how many seconds he takes to a room of the first walk, to all the walks between, and to a room of the last.
 """
 
-from functools import lru_cache
+from functools import lru_cache, partial
 
 import numpy as np
 from borges_library.building import Library
@@ -55,7 +55,7 @@ from borges_survey.sheet import GAP, HEIGHT, SHOWN, WIDTH
 from sigil.compositor import shader
 from sigil.elements import canvas
 
-from sigil import Graphics, sketch, use_time
+from sigil import Graphics, motion, sketch, use_time
 
 START, READS, ROWS_OUT = 1941, 20, 2
 WORDS = "fin", "dios", "babel", "infinito", "biblioteca"
@@ -68,13 +68,13 @@ BETWEEN = 0.72 * WIDTH                                       # from a map that g
 FOLDED, AWAY = 3.6, 1.1                                      # seconds to fold or open a map, and to put it away and bring the next
 
 
+#: A share of a piece of work, begun and ended slowly.
+eased = partial(motion.smoothstep, 0, 1)
+
+
 def part(time, begun, lasts):
     """How much of a piece of work is done."""
     return min(max((time - begun) / lasts, 0.0), 1.0)
-
-
-def eased(share):
-    return share * share * (3 - 2 * share)
 
 
 @sketch(size=(WIDTH, HEIGHT), pixel_ratio=2, capture_at=38.6, tags=("Studies/Literature", "Diagrams/Maps"))

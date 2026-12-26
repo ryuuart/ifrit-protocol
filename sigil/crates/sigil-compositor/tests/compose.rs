@@ -759,6 +759,86 @@ fn a_kept_texture_is_let_go_eight_renders_after_the_last_that_read_it() {
     assert_eq!(bench.compositor.retained(), 0);
 }
 
+/// Draws from a copy it makes of the surface it reads, another drawing in every frame.
+struct Wears {
+    copy: Option<(u64, wgpu::Texture)>,
+    frames: u64,
+    /// How often it was handed the surface.
+    handed: std::rc::Rc<std::cell::Cell<usize>>,
+}
+
+impl Draw for Wears {
+    fn reads(&self) -> Vec<String> {
+        vec!["through".to_owned()]
+    }
+
+    fn copies(&self) -> HashMap<String, u64> {
+        self.copy.iter().map(|(version, _)| ("through".to_owned(), *version)).collect()
+    }
+
+    fn version(&self) -> Option<Version> {
+        Some(Version::of("wears", self.frames))
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
+        self.frames += 1;
+        let version = pass.version("through").expect("what it reads can tell");
+        if let Some(region) = pass.surfaces.get("through") {
+            self.handed.set(self.handed.get() + 1);
+            let from = region.view.texture();
+            let copy = pass.gpu().texture(from.width(), from.height(), "a copy")?;
+            pass.encoder().copy_texture_to_texture(from.as_image_copy(), copy.as_image_copy(), from.size());
+            self.copy = Some((version, copy));
+        }
+        let (held, copy) = self.copy.as_ref().expect("it was handed the surface once");
+        assert_eq!(*held, version);
+        let target = pass.target.texture().as_image_copy();
+        pass.encoder().copy_texture_to_texture(copy.as_image_copy(), target, copy.size());
+        Ok(())
+    }
+}
+
+#[test]
+fn what_only_a_drawing_with_a_copy_of_it_reads_is_let_go_and_made_again_once_it_changes() {
+    let Some(mut bench) = Bench::new(4, 4) else { return };
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let handed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let flood = |color, number| Flood { version: Some(Version::of("flood", number)), ..Flood::new(color, &asked) };
+    bench.drawn("flood", flood(wgpu::Color::RED, 1));
+    bench.composed("through", Node::source("flood"), 4, 4);
+    bench.drawn("wears", Wears { copy: None, frames: 0, handed: handed.clone() });
+    let node = Node::source("wears");
+    for _ in 0..20 {
+        assert_eq!(bench.render(&node).at(2, 2), RED);
+    }
+    // The composition it reads was made once, of a drawing that was drawn once, and neither is kept.
+    assert_eq!((asked.borrow().len(), handed.get(), bench.compositor.retained()), (1, 1, 1));
+    // What lies two surfaces under the copy has changed.
+    bench.drawn("flood", flood(wgpu::Color::BLUE, 2));
+    for _ in 0..3 {
+        assert_eq!(bench.render(&node).at(2, 2), BLUE);
+    }
+    assert_eq!((asked.borrow().len(), handed.get()), (2, 2));
+    // Another reader has no copy, so what it reads is made for it and kept.
+    let both = Node::Stack(vec![Layer::new(node), Layer::new(Node::source("through"))]);
+    for _ in 0..20 {
+        assert_eq!(bench.render(&both).at(2, 2), BLUE);
+    }
+    assert_eq!((handed.get(), bench.compositor.retained()), (2, 3));
+}
+
+#[test]
+fn a_copy_of_what_is_shown_inside_itself_or_is_not_there_does_not_hide_the_refusal() {
+    let Some(mut bench) = Bench::new(4, 4) else { return };
+    let node = Node::source("wears");
+    let copy = bench.gpu.texture(4, 4, "a copy").unwrap();
+    bench.drawn("wears", Wears { copy: Some((1, copy)), frames: 0, handed: Default::default() });
+    let refusal = |bench: &mut Bench| bench.render_at(&node, 0.0).err().expect("it cannot be made").to_string();
+    assert!(refusal(&mut bench).contains("a source named 'through'"));
+    bench.composed("through", Node::source("wears"), 4, 4);
+    assert!(refusal(&mut bench).contains("shown inside itself"));
+}
+
 #[test]
 fn each_composition_that_reads_the_frame_before_reads_its_own() {
     let Some(mut bench) = Bench::new(8, 8) else { return };

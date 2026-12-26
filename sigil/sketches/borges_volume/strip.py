@@ -12,7 +12,7 @@ from math import cos, pi, sin, sqrt
 import numpy as np
 from borges_library.numbering import LETTERS, SYMBOLS
 
-from sigil import Gradient, Graphics, color, fills
+from sigil import Gradient, Graphics, color, fills, motion
 from sigil.solids import lathe
 from sigil.world import group, material, model, texture
 
@@ -95,7 +95,7 @@ class Strip:
         heading = np.array([cos(off), 0, -sin(off)])
         first = np.array([falls[0], 0.06, falls[1]])
         share = np.linspace(0, 1, 60)[:, None]
-        smooth = share * share * (3 - 2 * share)
+        smooth = motion.smoothstep(0, 1, share)
         run = (2 * share**3 - 3 * share**2 + 1) * leaves + (share**3 - 2 * share**2 + share) * heading * 15 + (3 * share**2 - 2 * share**3) * first + (share**3 - share**2) * np.array([0, 0, 14.0])
         # It is still wound to a bend, and turns over as it falls.
         run = run + up * np.sin(np.pi * share) * 0.9

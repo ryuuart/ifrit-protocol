@@ -146,10 +146,28 @@ impl World {
         self.worn.iter().map(|(_, surface, _)| surface.clone()).collect()
     }
 
+    /// The surfaces the readied scene wears that it need not be handed again,
+    /// each with the number it went by when every texture filled from it last
+    /// was.
+    pub(crate) fn copies(&self) -> HashMap<String, u64> {
+        let Ok(world) = self.inner.get() else { return HashMap::new() };
+        let mut copies: HashMap<&str, Option<u64>> = HashMap::with_capacity(self.worn.len());
+        for (name, surface, texel) in &self.worn {
+            let filled = self.filled.get(name).filter(|(_, read_as)| read_as == texel && world.has_texture(name));
+            let number = filled.map(|(version, _)| *version);
+            let every = copies.entry(surface).or_insert(number);
+            if *every != number {
+                *every = None;
+            }
+        }
+        copies.into_iter().filter_map(|(surface, number)| Some((surface.to_owned(), number?))).collect()
+    }
+
     /// Renders the scene the world was readied with into a texture of the
     /// device it shares, wearing `surfaces` under the names it reads them
     /// by. A surface that goes by the number it went by when its texture
-    /// was last filled holds the same pixels, and is not read again.
+    /// was last filled holds the same pixels, and is not read again, so it need
+    /// not be among them.
     pub(crate) fn render_into(
         &mut self,
         target: &wgpu::TextureView,
@@ -161,15 +179,15 @@ impl World {
         };
         let world = self.inner.get_mut()?;
         for (name, surface, texel) in &self.worn {
+            let now = versions.get(surface).map(|version| (*version, *texel));
+            if now.is_some() && self.filled.get(name) == now.as_ref() && world.has_texture(name) {
+                continue;
+            }
             let Some(made) = surfaces.get(surface) else {
                 return Err(sigil_core::Error::new(format!(
                     "the texture '{name}' is the surface '{surface}', which the frame did not make"
                 )));
             };
-            let now = versions.get(surface).map(|version| (*version, *texel));
-            if now.is_some() && self.filled.get(name) == now.as_ref() && world.has_texture(name) {
-                continue;
-            }
             world.set_texture_from(name, &made.view, *texel);
             match now {
                 Some(now) => self.filled.insert(name.clone(), now),

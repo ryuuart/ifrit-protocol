@@ -567,6 +567,38 @@ def test_one_drawing_may_be_a_colour_and_the_way_a_surface_faces(needs_device):
         assert seen(normal_texture=level, **look) == pytest.approx(plain, abs=2)
 
 
+def test_a_drawing_a_scene_wears_is_kept_once_and_changes_still(needs_device):
+    from sigil.elements import box
+    from sigil.live import Live
+    from sigil.session import device
+    from sigil.sketch import as_sketch
+
+    def kept(worn):
+        pen = Graphics(16, 16)
+        pen.clear("#00ff00")
+
+        def page():
+            return box(scene(plane(1, 1, material=material(color_texture=pen if worn else None, unlit=True)),
+                             camera((0, 0, 2), (0, 0, 0)), tonemap="none", width=32, height=32))
+
+        live = Live(sketch=as_sketch(sketch(size=(32, 32))(page)), target="device")
+        # What the scene has a copy of, and what an earlier sketch kept, is let go of after eight frames.
+        for _ in range(20):
+            live.touch()
+            live.step(1 / 60)
+        assert live.error is None
+        surfaces = device()._kept()["surfaces"]
+        if worn:
+            assert live.image.pixel(16, 16) == (0, 255, 0, 255)
+            pen.clear("#ff00ff")
+            live.touch()
+            live.step(1 / 60)
+            assert live.image.pixel(16, 16) == (255, 0, 255, 255)
+        return surfaces
+
+    assert kept(worn=True) == kept(worn=False)
+
+
 def test_what_a_world_wears_is_read_on_the_device_it_renders_on(needs_device):
     worn = Graphics(16, 16)
     worn.clear("#00ff00")
