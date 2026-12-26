@@ -56,7 +56,7 @@ operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 4 with something by
 hand and 1 with something absent.
 
-139 of the 216 are [written here](#written-here). 42 of the sketches that
+149 of the 216 are [written here](#written-here). 61 of the sketches that
 draw them want a word that no row above counts, told under
 [what the ports found](#what-the-ports-found).
 
@@ -189,20 +189,33 @@ are drawn without them: the sketch says in several lines, or in a roundabout
 way, what one word would, or a small part of it is worded otherwise or left
 out. The rest of the catalogue has not been searched for these words, so they
 are counted in none of the tables above, and a sketch whose cells under
-[each sketch](#each-sketch) are empty may stand here. A word that is added
-takes its row away.
+[each sketch](#each-sketch) are empty may stand here. So may a sketch that
+draws none of the catalogue's, which [the whole](#the-whole) does not count.
+A word that is added takes its row away.
 
 A fault of a library is no missing word and stands under the limits of the
 README beside its code.
 
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |
+| A noise and a number by chance that the program of a `shader` calls, where each of these carries its own | `noise(at)` and `hash(at)` beside `sample`, after the words of three.js's shading language, in `sigil.compositor` | `andromeda_optical_lab`, `book_of_hours`, `command_of_hand`, `constructivist_radio`, `cosmati`, `ds2_bench`, `ember_decode`, `engine_turning`, `eva_magi_defense`, `eva_magi_deliberation`, `fallout2_charsheet`, `fludd_monochord`, `foil_function`, `genesis_fire`, `material_children`, `nostromo_monitor`, `penrose_paving`, `persona_menu`, `stargate_slit_scan`, `text_paints`, `zellige` |
+| A flat drawing lit by its own relief: metal that is cut, a leaf of gold on its cushion, a coat of paint, glazed clay. Each reads a drawing of heights in a program of its own; `surface.normal` makes such a map for a body of a scene alone | `diffuse_lighting(heights, ...)` and `specular_lighting(heights, ...)`, after SVG's `feDiffuseLighting` and `feSpecularLighting`, in `sigil.filters` | `book_of_hours`, `chaucer_astrolabe`, `engine_turning`, `fallout2_charsheet`, `zellige` |
 | Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for three of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
 | A recording of a feed played by the sketch's clock in the place of its address, so that a still needs no sender and opens no port | `Feed(url, replay=path)` in `sigil.feed` | `channel_bind`, `cue_deck`, `feed_events`, `python_market_tape` |
+| The part of a path between two distances as a path of its own, for a line that is still being drawn. A dash of the whole stands in | `paths.trim(path, start, end)` in `sigil.paths` | `chaucer_astrolabe`, `contour_poses`, `flourish`, `nightingale_coxcomb` |
+| A line that grows from a place by its heading and by how it bends in each part of its way, as a stem or a tendril does. `arrange.turtle` walks equal steps, and `shapes.spiral` starts from a middle | a line of a heading, a length and its bends, in `sigil.shapes` | `book_of_hours`, `chaucer_astrolabe`, `flourish` |
+| The area that a nib held at one angle covers, as an outline or in pieces that each take their own ink. `brush.nib` lays marks of one paint | the slope of a nib for `brush.ribbon`, which answers a path, and that path in pieces, in `sigil.brush` | `book_of_hours`, `chaucer_astrolabe`, `command_of_hand` |
+| Letters as the strokes a hand makes, in their order | a font of single lines whose layout answers its strokes, in `sigil.text` | `book_of_hours`, `command_of_hand`, `engine_turning` |
+| Type placed by the edges of its ink, and type grown or drawn together until it fills a width | CSS's `text_fit` in `sigil.elements`, and the bounds of the ink of a `TextLayout` in `sigil.text` | `eva_magi_defense`, `fallout2_charsheet`, `tonhalle_posters` |
+| A `shader` whose uniforms are signals. The whole program is wrapped in a `computed` that reads them | a signal for a uniform of `shader`, as an element's declaration takes one, in `sigil.compositor` | `ds2_bench`, `fallout2_charsheet`, `genesis_fire` |
+| A band with mitred corners, of one width, of one that steps at stated distances or of one that swells. `brush.ribbon` goes round a corner in an arc | `at=` in distances, a step and `linejoin="miter"` of `brush.ribbon` | `engine_turning`, `minard_1869`, `zellige` |
 | Whether the sketch is shown live or drawn as a still | `context.live` in `sigil.context` | `cue_deck`, `python_market_tape` |
 | An element placed by a phrase or a letter of a text, or by another element with a second place where the first has no room | CSS's `anchor_name` on a `span` or an element, `position_anchor` and `position_try_fallbacks`, in `sigil.elements` | `axis_ripple`, `bousen`, `operator_dial` |
 | Where a range of characters stands, a rectangle for each line, in a text the pen or a class sets. A thing of a function sketch answers it by `thing.text_rects(start, end)` | `TextLayout.rects(start, end)`, after the DOM's `Range.getClientRects`, in `sigil.text` | `bousen` |
 | What a tree is doing: whether anything in it still changes, how long its last render and paint took, how many recordings it holds, how one element's pixels were kept | `Tree.animating`, as a `Page` has it; times and a number held now beside `Tree.counts`; a reading on `Placed` | `composer_queries`, `motion_engine`, `tile_map` |
+| A picture broken into dots whose size is its shade, as through the screen of a printer | `halftone(drawing, pitch, angle=)` in `sigil.filters` | `constructivist_radio`, `tonhalle_posters` |
+| A piece repeated over an area by a rule of places, turns and mirrors | a lattice whose places carry a turn and a mirror, in `sigil.arrange` | `flourish`, `zellige` |
+| Letters along a path that are outlined. `graphics.text_on_path` fills them and leaves the pen's stroke out | the pen's stroke on `graphics.text_on_path`, in `sigil.draw` | `chaucer_astrolabe`, `nightingale_coxcomb` |
 | Two of CSS's own spellings that a box refuses: `display="contents"` and a `subgrid`, which would stand the captions of a `kit.comparison` level | the same words, in `sigil.elements` | `mesh_codecs`, `live_settling`, `resource_hub`, `routers_straight` |
 | The turn that faces a point, for a body or for an array of places | `look_at(position, target)` in `sigil.world`, after three.js's `lookAt` | `first_light`, `glow_trail` |
 | A key, a fill and a back light that are lamps and fall off with distance. `kit.three_point` answers directional lights | `distance=` of `sigil.kit.three_point` | `dart_flight`, `scene_surfaces` |
@@ -216,13 +229,12 @@ README beside its code.
 | Paragraphs of one text with an indent and a space after of their own, and an ellipsis that takes the place of whole words | `text_indent` and `margin_bottom` of a paragraph within `text(...)`; CSS's `block-ellipsis` | `threaded_story` |
 | An element's shadows following the silhouette of what it drew, and that silhouette as an outline | a word for it beside `border_shape` in `sigil.elements`; a trace of a drawing to a `Path` in `sigil.paths` | `coverage_boundary` |
 | An element that asks how it is kept | CSS's `will_change`, in `sigil.elements` | `composer_queries` |
-| The part of a path between two distances as a path of its own, which is drawn as a dash of the whole; and how far an outline turns at a point for `stroke_corners` to take it for a corner | `paths.trim(path, start, end)` in `sigil.paths`; `threshold_angle` beside `stroke_corners`, as `paths.corners` has it | `contour_poses` |
+| How far an outline turns at a point for `stroke_corners` to take it for a corner | `threshold_angle` beside `stroke_corners`, as `paths.corners` has it | `contour_poses` |
 | One outline turned into another | `paths.interpolate(start, end, amount)` in `sigil.paths` | `blend_options` |
 | The hull of a set of points. This sketch's stand on a ring, where joining them is enough | `paths.hull(points)` in `sigil.paths` | `operator_dial` |
 | Strands woven with a dash in their line | a dash beside the paint and width of a stroke of `paths.weave` | `cosmati` |
 | A text along a path that is an element, whose letters fade and `move`, and one brought to a length by its size | a path for `text(...)` in `sigil.elements`; `opacity` of a `PlacedGlyph`; a `length_adjust` that changes the size | `cosmati` |
 | A character for each of many places, given as arrays, and one scale across and down for every mark | a run of glyphs over arrays in `sigil.draw`; `scale=(across, down)` of `graphics.instances` | `matrix_rain` |
-| A band whose width steps at stated distances, with mitred corners | `at=` in distances, a step and `linejoin="miter"` of `brush.ribbon` | `minard_1869` |
 | Feedback kept finer than 256 levels, layers added and graded as light, and a world's picture as light before its tone curve | `color_type="float16"` and a linear `color_space` of a composition and of a `World`; SVG's component transfer in `sigil.filters` | `glow_trail` |
 | An even bright edge where a surface turns from the eye | a rim among the words of `sigil.world.material` | `glow_trail` |
 | A blur whose deviation a map says | `blur(drawing, 6, by=depth)` in `sigil.filters`, as `displacement_map` takes its map | `andromeda_optical_lab` |
@@ -239,6 +251,12 @@ README beside its code.
 | A scroll bar with arrows at its ends | arrows for `kit.scrollbar` | `twoadvanced_equipment` |
 | The corners of a plotted line left sharp | `stroke_linejoin` of `sigil.plot.line` | `motion_engine` |
 | A frame of angles and radii as a value: its centre, its unit, where zero points and which way it turns; and a run over part of a turn that stops a step short of the end | a polar frame in `sigil.arrange`; `endpoint=False` of `arrange.ring`, as NumPy's `linspace` has it | `frame_grid` |
+| A curve through places that states which way it goes at them | a heading for a place of `sigil.shapes.curve`, as METAFONT has it | `command_of_hand` |
+| What room is left on a page for one more thing | an index of what is placed, asked whether a shape is free, in `sigil.arrange` | `book_of_hours` |
+| The specks and the pieces too short to be seen that joining and cutting outlines leaves | a clearing of them by size, in `sigil.paths` | `flourish` |
+| Which of many places lie within an outline, and lines ruled wherever a rule of the sketch's own says | `Path.contains` over arrays; a function for the region of `sigil.brush.hatch` | `engine_turning` |
+| A frame whose name breaks its top line | HTML's `fieldset` and `legend` as a piece of `sigil.kit` | `genesis_fire` |
+| Heights of several drawings, each with a depth and an edge of its own, added up in one normal map | several drawings with a `depth` each for `sigil.surface.normal` | `foil_function` |
 
 ## What is not weighed
 
@@ -569,9 +587,12 @@ host, Grimoire.
 | `astral_tome.py` | `astral_tome` |
 | `axis_ripple.py` | `axis_ripple` |
 | `blend_options.py` | `blend_options` |
+| `borges_library.py` | `borges_library` |
 | `bound_lane.py` | `bound_lane` |
 | `bousen.py` | `bousen` |
+| `cde_motif.py` | `cde_motif` |
 | `channel_bind.py` | `channel_bind` |
+| `chaucer_astrolabe.py` | `chaucer_astrolabe` |
 | `chevreul_circle.py` | `chevreul_circle` |
 | `chrome_type.py` | `chrome_type` |
 | `composer_queries.py` | `composer_queries` |
@@ -582,14 +603,19 @@ host, Grimoire.
 | `crt_bloom.py` | `crt_bloom` |
 | `cue_deck.py` | `cue_deck` |
 | `dart_flight.py` | `dart_flight` |
+| `ds2_bench.py` | `ds2_bench` |
 | `dunhuang_star_chart.py` | `dunhuang_star_chart` |
 | `ember_decode.py` | `ember_decode` |
+| `eva_magi_defense.py` | `eva_magi_defense` |
 | `eva_magi_deliberation.py` | `eva_magi_deliberation` |
+| `fallout2_charsheet.py` | `fallout2_charsheet` |
 | `feed_events.py` | `feed_events` |
 | `first_light.py` | `first_light` |
+| `flourish.py` | `flourish` |
 | `fludd_monochord.py` | `fludd_monochord` |
 | `form_system.py` | `form_system` |
 | `frame_grid.py` | `frame_grid` |
+| `genesis_fire.py` | `genesis_fire` |
 | `gif_frames.py` | `gif_frames` |
 | `glow_trail.py` | `glow_trail` |
 | `guest_body.py` | `guest_body` |
@@ -603,6 +629,7 @@ host, Grimoire.
 | `mesh_generators.py` | `mesh_generators` |
 | `minard_1869.py` | `minard_1869` |
 | `motion_engine.py` | `motion_engine` |
+| `nightingale_coxcomb.py` | `nightingale_coxcomb` |
 | `nostromo_monitor.py` | `nostromo_monitor` |
 | `observable_reaction_diffusion.py` | `observable_reaction_diffusion` |
 | `operator_dial.py` | `operator_dial` |
@@ -620,6 +647,7 @@ host, Grimoire.
 | `thaumonomicon.py` | `thaumonomicon` |
 | `threaded_story.py` | `threaded_story` |
 | `tile_map.py` | `tile_map` |
+| `tonhalle_posters.py` | `tonhalle_posters` |
 | `twoadvanced_equipment.py` | `twoadvanced_equipment` |
 | `vagrant_story_target.py` | `vagrant_story_target` |
 | `vertigo_titles.py` | `vertigo_titles` |

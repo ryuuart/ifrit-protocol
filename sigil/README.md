@@ -58,6 +58,10 @@ below is listed under *What does not follow the rules yet*.
   `apps/grimoire/sketches` draws against what this tree says: which of
   its words are said here, which a sketch reaches by hand, and which are
   absent, with the sketches each one stands in the way of.
+- **`TRADITIONS.md`** is the record of the made things outside the screen
+  that sketches construct, a tiled wall, a book of hours, an astrolabe:
+  for each the rule it is built by, its tools and its material, and how
+  its sketch says it.
 
 ## Build and test
 

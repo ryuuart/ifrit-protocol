@@ -27,6 +27,9 @@ changing anything in that tree:
   what its sketches draw and whether `sigil/` says it, reaches it by hand
   or lacks it. A change to what can be drawn updates it in the same
   commit.
+- `sigil/TRADITIONS.md` is the record of the made things outside the
+  screen that sketches construct, such as a tiled wall or an astrolabe:
+  each with its rule, its material and its sketch.
 - A README is written for someone with no prior context and is checked
   against the code. Read the one beside the code before changing it, and
   do not infer a library's rules from another's.
