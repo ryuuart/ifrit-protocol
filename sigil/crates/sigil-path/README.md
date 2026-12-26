@@ -27,6 +27,13 @@ It also keeps to itself the library that finds where outlines meet,
   the tip of a curve that turns back on itself, and the inner
   ones are cut off where they meet, or at the point of the mitre where the
   distance changes so fast that they do not. It answers straight lines.
+- **`transformed`** moves the places of a path by a rule, a function of the
+  caller's that is handed all of them in one slice. Lines and curves are cut
+  first into pieces of a length, no longer than the `step` given or a 64th of
+  the larger side of the bounds, and the line that closes a subpath with them.
+  So a straight side bends, in short lines, and a curve stays a curve, whose
+  control points are moved as its ends are. An affine map needs none of this:
+  that is kurbo's `Affine`.
 - **`crossings`** finds every place where strands pass one another, a
   strand being one subpath of one of the paths. `widths` is how wide the
   widest line of each path is drawn, one for each or one for all, and any
@@ -97,6 +104,9 @@ or how anything is drawn.
 - `displace` spreads distances along the whole of a path, so a wave that comes
   round whole on one of several closed subpaths need not on another, and there a
   short straight line joins the end to the beginning.
+- `transformed` goes by the length of a piece and not by how far the answer
+  stands from the true one, which only asking the rule again would tell. A rule
+  that bends the plane within less than a `step` is followed coarsely.
 - A curve is followed to a hundred thousandth of its length. Two curves that
   pass and pass back nearer than that only touch.
 - Where many strands run along one line, or several double back along a

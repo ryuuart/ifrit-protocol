@@ -47,8 +47,8 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 215 sketches | |
 | --- | ---: |
-| every word is said | 164 |
-| nothing is absent, and something is by hand | 44 |
+| every word is said | 165 |
+| nothing is absent, and something is by hand | 43 |
 | something is absent | 7 |
 
 For each of the 7, one thing is absent. Point
@@ -95,7 +95,6 @@ counted as lacking it.
 | Messages sent back, a WebSocket served, MIDI, Art-Net and shared memory | `Connection::send`, `reply`, `ws://:`, `midi:`, `artnet:`, `shm:` | 5 | a Python library of the sketch's choosing; a region of shared memory is looked at by a thread of the sketch's own, which `Feed(source)` starts, and Python's `multiprocessing.shared_memory` is the region (`feed_sky`) |
 | Effects that reach inside a glyph: an axis of a variable font swept glyph by glyph, a program over a line that knows each glyph's box, a glyph changed without the text being set again | `variableAxisSweep`, `textFx::pass` | 5 | `font_variation_settings` of `Piece.draw`, and so of what a `move=` answers, in a text set once, or a `span` a letter where the room is to follow the axis (`axis_ripple`, `kinetic_card`); the text set again for any other change of a glyph; a `shader` handed the boxes `sigil.glyphs.split` answers, painted as a second drawing (`ember_decode`); one `graphics.instances` for each character, its mark the letter's outline (`matrix_rain`) |
 | Edges of a box stroked with its corners left open | `edges` | 3 | a paint step that strokes the four lines; for any outline, dashes of the lengths that leave its corners out (`stroke_atlas`) |
-| Outlines roughened, zigzagged, puckered or twirled | `Roughen`, `Zigzag`, `PuckerBloat`, `Twirl` | 3 | `sigil.paths.displace` moves an outline sideways by a function of the way along it, a sine for a zigzag or `motion.noise` for a roughened edge; puckered and twirled, the points of `Path.points` moved by a function of the sketch's own, and a path made of them, or `shapes.curve` through places along the outline that are moved so (`shapeworks_lab`); all four by one function of the sketch's own that goes contour by contour, so that a hole and a second piece are bent too (`path_booleans`); an edge cut to teeth may be in the `shader` that fills the shape (`black_watch`) |
 | A light seen as a panel | `kit::visibleLight` | 3 | an `unlit` sheet of the light's size and colour where the light stands; for any light, a function that reads its shape, size and colour once and answers a group of it and such a body (`soft_boxes`), which tells one kind from another by the words it has, since `sigil.world` gives their classes no public name. The word would be `visible_light(light)`, in `sigil.kit` |
 | Surfaces that add their light: flames with a soft foot, a pane that only adds its reflection, heat haze | `PlusLighter`, `depthFade`, `depthWrite`, `distortion` | 3 | the flames in a second world over black, the bodies before them `unlit` and black, laid over the first with `blend_mode="plus-lighter"`; or, over a dark ground, a sheet of `alpha_mode="blend"` that wears how much the flame covers and gives its light off as `emissive_texture`, its foot faded in the picture it wears (`flipbook_fire`, `python_flipbook_fire`); a pane is a sheet with `transmission=1` and no thickness, which shows its reflection over what is behind it; a haze is the thinnest glass, `transmission=1` with an `ior` near 1, a `thickness` and a `normal_texture` of noise, turned to face the eye, since it shifts what is behind it as a pane does the farther it is turned away, and with no `thickness` its normals move nothing (`glass_forms`). The words would be `alpha_mode="add"`, after Bevy's `AlphaMode::Add`, and a `distortion` of what is behind, of a `material` |
 | Points scattered inside a region by chance or evenly | `path::sample`, `path::distribution` | 2 | points drawn by chance over the bounds and kept where `Path.contains` says they are inside, and for even ones where no point kept before is too near |
@@ -104,11 +103,11 @@ counted as lacking it.
 | Notes set in two small lines within a line | `warichuSplit` | 1 | an `InlineBox` keeps the room in a layout of `sigil.text`, and the note is a layout of its own, drawn where the box is, of two lines by `text_wrap="balance"`, or set at the narrowest measure at which it comes to no more lines than are asked for, which is looked for by halving (`warichu_placeholder`); the room is one word that does not break, so a note too long for what is left of its line goes to the next whole, or is cut in two by hand |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element (`threaded_story`) |
 
-Of the 208 sketches for which nothing is absent, 164 have every word. With
-generated fills past the stock ones said there are 170; with effects that
-reach inside a glyph as well, 175; with messages sent back and served as
-well, 180; and with washes that bleed and lines bent by a field as well,
-185.
+Of the 208 sketches for which nothing is absent, 165 have every word. With
+generated fills past the stock ones said there are 172; with effects that
+reach inside a glyph as well, 177; with messages sent back and served as
+well, 182; and with washes that bleed and lines bent by a field as well,
+187.
 
 ## What is said
 
@@ -175,6 +174,7 @@ well, 180; and with washes that bleed and lines bent by a field as well,
 | Particles, flocking and constrained bodies | `physics::` | 4 | `sigil.physics`: `Points` moved on by `step` on a fixed `time_step`, under `gravity`, `drag`, `attract`, `wind`, `flock` or any function of positions and velocities; an `Emitter` bears points and a lifetime retires them; `connect` and `pinned` hold them, with `rope` and `cloth` made so. Weights per point, and mouths that are tilted or round, are NumPy by hand |
 | Another program's picture, read as the texture it is | `sketch::Guest`, Syphon | 3 | `sigil.guest.Guest`, a maker shown by whatever shows one; a sketch's own frames go out with `watch --syphon` |
 | Wires through a run of stops: at any angle, at 45 degrees, round a centre | `routers::polyline`, `octilinear`, `orbit` | 3 | `sigil.route.through(stops)`: a wire through a run of stops at any angle with a `corner_radius`, in runs at 45 degrees, or round a centre |
+| Outlines roughened, zigzagged, puckered or twirled | `Roughen`, `Zigzag`, `PuckerBloat`, `Twirl` | 3 | `Path.transformed` by a function of all the x and all the y of an outline's places: `motion.noise` of the place for a roughened edge, and a line or two for a bloat, a pucker, a twirl or a bend, the holes and the other pieces with it; `sigil.paths.displace` moves an outline sideways by a function of the way along it, a sine for a wave or a zigzag; an edge cut to teeth may be in the `shader` that fills the shape (`black_watch`) |
 | Video | `media::Video`, `deviceImage` | 2 | `sigil.video.Video`, a file whose frame at the sketch's time is shown by whatever shows a maker, in the words of HTML's video element, and `Video.frame` for the frame of a stated time; the frames stay on the device, and a still has exactly the one of its time. A sketch goes out as one with `sigil render -o` a name ending in `.mp4`, `.mov` or `.webm`, or `sigil.render_video`, and as a clip to share where the name ends in `.webp` or `.gif`, small unless told otherwise, as wide as `width=` says and no larger than `max_size=`; `region=` writes one part of it alone, of a still too. Not said: sound |
 | A texture that plays through a sheet of frames | `flipbook` | 2 | `sigil.fills.frame(sheet, index, columns=, rows=)` is one picture of a sheet of equal ones, counted row by row and round again, so the frame worked out from the time plays it; `sigil.fills.Spritesheet(image, description)` reads the JSON of TexturePacker or Aseprite, and answers pictures and runs of them by name |
 | Kerning measured from the outlines of a pair | `opticalKerning` | 1 | `font_kerning="optical"` |
@@ -217,7 +217,7 @@ README beside its code.
 | A picture broken into dots whose size is its shade, as through the screen of a printer. Of a gradient it is the halftone that swells along a ramp | `halftone(drawing, pitch, angle=)` in `sigil.filters` | `constructivist_radio`, `field_shelf`, `stock_materials`, `tonhalle_posters` |
 | More of chance in the program of a `shader`, which calls `chance` and `noise` of a place in the plane: a noise of three coordinates (`genesis_fire`), three numbers for one place (`genesis_fire`, `chevreul_circle`) and the nearest of points strewn one to a cell (`book_of_hours`, `chevreul_circle`, `surface_lab`) | a `noise` of a `vec3<f32>`, and a function for each of the others, in the program given to `sigil.compositor.shader` | `book_of_hours`, `chevreul_circle`, `genesis_fire`, `surface_lab` |
 | The piece of a texture that a body wears: a strip the part of the plank that it was sawn from (`kumiko_asanoha`), a spark one cell of a sheet of flames (`flipbook_fire`, `python_flipbook_fire`), a band that is still being drawn the part of its pattern that it has come to, while the pattern runs along it (`shapeworks_lab`). A texture covers the front of a `solids.extrude` from edge to edge and a `curves.ribbon` from its `start` to its `end`, and every copy of `instances` wears the same of it. So the strips and the sparks are put together from their corners, each told where on the texture it is, every kind of strip up to four times, or the sparks are a call of `instances` for each cell of the sheet, and the pattern of the band is drawn again in every frame | `texture_offset=` and `texture_scale=` of a material, after glTF's `KHR_texture_transform`, and an array of offsets for `instances`, in `sigil.world` | `flipbook_fire`, `kumiko_asanoha`, `python_flipbook_fire`, `shapeworks_lab` |
-| An outline whose places are moved by a rule, each contour by itself, and closed again: roughened, waved, puckered, blown out and twirled (`path_booleans`, `shapeworks_lab`), or with every step of it turned by what a field answers there (`brush_engine_atlas`, `brush_live_tutorial`). `paths.displace` goes by the distance along a path alone. So each of these walks the outline, moves its places and draws a path through them, and `path_booleans` has besides to share a wave out so that it comes round whole, and to take out the loops that a hollow corner makes when it is moved past itself | `paths.warp(path, function, step=)` in `sigil.paths`, after the warp of vector editors, whose function is handed the places of a contour as arrays, with the way each heads and how far round it is; a roughened edge, a zigzag, a bloat and a twirl are then a line each | `brush_engine_atlas`, `brush_live_tutorial`, `path_booleans`, `shapeworks_lab` |
+| An outline whose places are moved by a rule that goes by the way it heads there, or that shares a wave out so that it comes round whole on each of its contours: the edge of a wash whose every step is turned by what a field answers there (`brush_engine_atlas`, `brush_live_tutorial`), and a hole waved with what holds it (`path_booleans`), which has besides to take out the loops that a hollow corner makes when it is moved past itself. The function of `Path.transformed` is told where a place is and not how the path runs through it, and `paths.displace` spreads one wave over every contour, end to end | the way each place heads and how far round its contour it is, handed to a function that asks for them, in `sigil.paths` | `brush_engine_atlas`, `brush_live_tutorial`, `path_booleans` |
 | How finely a stock body is cut. A `torus` seen close shows the flats of its ring and its tube, and one is a `solids.lathe` of a circle instead (`surface_lab`); a ball with more sides than a `sphere` has is a `solids.superellipsoid` of exponent 2 (`environment_maps`, `surface_lab`) | `radial_segments` and `tubular_segments` of `sigil.world.torus`, `width_segments` and `height_segments` of `sigil.world.sphere`, after three.js's `TorusGeometry` and `SphereGeometry` | `dart_flight`, `environment_maps`, `surface_lab`, `vagrant_story_target` |
 | A line that grows from a place by its heading and by how it bends in each part of its way, as a stem or a tendril does. `arrange.turtle` walks equal steps, and `shapes.spiral` starts from a middle | a line of a heading, a length and its bends, in `sigil.shapes` | `book_of_hours`, `chaucer_astrolabe`, `flourish` |
 | Type placed by the edges of its ink, and type grown or drawn together until it fills a width | CSS's `text_fit` in `sigil.elements`, and the bounds of the ink of a `TextLayout` in `sigil.text` | `eva_magi_defense`, `fallout2_charsheet`, `tonhalle_posters` |
@@ -479,6 +479,7 @@ type and the program of their screen, and holds no sketch.
 | `thunder_fulu` |  |  |  |
 | `minard_1869` |  |  |  |
 | `world_hud` |  |  |  |
+| `path_booleans` |  |  |  |
 | `threaded_story` |  | paragraph breaks |  |
 | `shipping_forecast` |  | glyph passes |  |
 | `control_surfaces` |  | sending and serving |  |
@@ -499,12 +500,11 @@ type and the program of their screen, and holds no sketch.
 | `brush_botanical_study` |  | bleeding washes |  |
 | `brush_live_tutorial` |  | bleeding washes |  |
 | `brush_engine_atlas` |  | bleeding washes |  |
-| `path_booleans` |  | bent outlines |  |
 | `chladni_tab1` |  | scattered points |  |
 | `passive_tree` |  | open corners |  |
 | `psx_doom_fire` |  | fills past the stock ones |  |
 | `shahnameh_folio` |  | fills past the stock ones, bleeding washes |  |
-| `black_watch` |  | fills past the stock ones, bent outlines |  |
+| `black_watch` |  | fills past the stock ones |  |
 | `spell_circle` |  | fills past the stock ones, sending and serving |  |
 | `stroke_atlas` |  | fills past the stock ones, open corners, motifs along an outline |  |
 | `metroid_scan_visor` | depth |  |  |
@@ -551,7 +551,7 @@ type and the program of their screen, and holds no sketch.
 | `compute_variant` | compute |  | points |
 | `flipbook_fire` |  | light that adds | points |
 | `metal_linework` |  | painted surroundings, lights seen | points |
-| `shapeworks_lab` |  | bent outlines, painted surroundings | points |
+| `shapeworks_lab` |  | painted surroundings | points |
 
 ## Written here
 

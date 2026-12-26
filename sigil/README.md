@@ -16,7 +16,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            │
            ├─ sigil-picture     a drawing as a value; CPU and GPU rasterisers
            ├─ sigil-text        fonts and text set into positioned glyphs
-           ├─ sigil-path        paths united, cut, offset and moved sideways, and where they cross
+           ├─ sigil-path        paths united, cut, offset and moved, and where they cross
            ├─ sigil-brush       the dabs a natural-media brush lays along a path, bands and hatching
            ├─ sigil-layout      boxes laid out by Taffy: styles in, rectangles out
            ├─ sigil-elements    what a tree of elements keeps: the texts in its boxes, and what is painted for each

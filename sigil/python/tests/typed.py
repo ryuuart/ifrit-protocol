@@ -16,7 +16,7 @@ from math import sin
 from typing import Any, Unpack, assert_type
 
 import sigil
-from sigil import Context, Frame, Graphics, Path, effect, on_cleanup, on_mount, sketch, use_bounds, use_frame, use_time
+from sigil import Context, Frame, Graphics, Path, Transform, effect, on_cleanup, on_mount, sketch, use_bounds, use_frame, use_time
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Placed, Shadow, Tree, box, canvas, rule, ruby, span, text
 from sigil.elements.computed_style import ComputedStyle
@@ -234,6 +234,9 @@ def moving() -> Element:
     use_frame(lambda frame: None)
     use_frame(lambda: None)  # pyright: ignore[reportArgumentType]
     use_frame(time_step="fast")  # pyright: ignore[reportArgumentType]
+    assert_type(dot.shape.transformed(lambda x, y: (x + y / 2, 0), step=2), Path)
+    dot.shape.transformed(Transform.rotate(1)).transformed((1, 0, 0, 1, 5, 5))
+    dot.shape.transformed(lambda x: x)  # pyright: ignore[reportArgumentType]
     return dot
 
 

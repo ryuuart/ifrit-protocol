@@ -1703,6 +1703,32 @@ fills, by `fill_rule="nonzero"` or `"evenodd"`, and `path.nearest(x, y)`
 answers `(x, y, distance, gap)`: the place on it nearest a point, how far
 along the path that is and how far from the point.
 
+`path.transformed(transform)` is the path moved, by a `sigil.Transform`, by the
+six numbers of one, or by a rule of your own: a function that says where each
+place of the page goes, so that an outline is blown out, puckered, twirled or
+bent. It is handed all the x and all the y of the path's places as two arrays
+of NumPy's and answers two:
+
+```python
+import numpy
+from sigil import Graphics, shapes
+
+def twirled(x, y):
+    turn = 1.2 * (1 - numpy.hypot(x, y) / 90)         # all of it in the middle, none at the points
+    return x * numpy.cos(turn) - y * numpy.sin(turn), x * numpy.sin(turn) + y * numpy.cos(turn)
+
+graphics = Graphics(200, 200)
+graphics.translate(100, 100)
+graphics.path(shapes.star(7, radius=90).transformed(twirled))
+```
+
+Sides and curves are cut first into pieces no longer than `step=`, a 64th of
+the larger side of the path's bounds until given, so a straight side bends. Give
+a shorter one to a rule that swings within less than that. A curve stays a curve,
+a corner stays where the rule puts it, and a closed path stays closed. To move
+a line by a distance along it and not across the page, see
+`sigil.paths.displace`.
+
 The values every module shares, `sigil.Path`, `sigil.Picture`,
 `sigil.Gradient` and `sigil.Image`, are imported from the package
 itself, not from the module that uses them.
@@ -7312,7 +7338,9 @@ graphics.path(badge)
   wave along an outline. The outer side of a corner goes round in an arc, as
   it does round the tip of a curve that turns back on itself, and
   the inner one is cut off. What it answers is straight lines, and it
-  crosses itself where the path bends more tightly than it is moved
+  crosses itself where the path bends more tightly than it is moved. An
+  outline whose places go by where on the page they are is
+  `path.transformed(function)`
 
 **Corners.** `sigil.paths.corners(path)` answers where a path turns, and
 `sigil.paths.around_corners(path, reach)` the stretches of it within `reach` of a
@@ -8779,12 +8807,6 @@ the sketch's own lines, and the command answers 2.
   any run of two or of four numbers was meant to be one, as the points of
   `graphics.polygon` are. A test should assert that the path is the one of
   `route.through([(0, 0), (10, 10)])`. Until then give `stops.tolist()`.
-- `Path.transformed` takes six numbers and refuses a
-  `sigil.geometry.Transform`, which the pen's `apply` takes, with a
-  `TypeError` that it is no `Sequence`. It was meant to take either. A test
-  should assert that `path.transformed(Transform.translate(3, 4))` is the path
-  of `path.transformed((1, 0, 0, 1, 3, 4))`. Until then give
-  `transform.coefficients`.
 - `motion.loop` does not allow for rounding where a period begins, as
   `hold` and `step_index` do: `loop(0.6, 0.2)` is a hair below 1 where
   `step_index(0.6, period=0.2)` is 3 already, so the two disagree for a

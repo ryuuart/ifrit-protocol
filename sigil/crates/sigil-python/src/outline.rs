@@ -3,10 +3,12 @@ use std::f64::consts::FRAC_PI_2;
 use kurbo::{BezPath, Circle, Line, PathEl, Point, Rect, Shape, Vec2};
 use peniko::Fill;
 use pyo3::buffer::{Element, PyBuffer};
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::{PyImportError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyTuple;
+use pyo3::types::{PyByteArray, PyTuple};
 use sigil_picture::outline_tolerance;
+
+use crate::convert::refused;
 
 /// An outline: straight and curved segments, open or closed.
 #[pyclass(module = "sigil._native", from_py_object)]
@@ -187,11 +189,40 @@ impl Path {
         (bounds.x0, bounds.y0, bounds.width(), bounds.height())
     }
 
-    fn transformed(&self, transform: [f64; 6]) -> PyResult<Self> {
-        finite(transform.map(|coefficient| ("transform", coefficient)))?;
-        Ok(Self {
-            inner: kurbo::Affine::new(transform) * &self.inner,
-        })
+    /// The path moved by `transform`: a `sigil.Transform`, or the six
+    /// numbers of one, or a function that says where each place of the page
+    /// goes::
+    ///
+    ///     outline.transformed(lambda x, y: (x + 8 * numpy.sin(y / 20), y))
+    ///
+    /// The function is called once, with two arrays of NumPy's, all the x
+    /// and all the y of the places the path is written with, and answers two
+    /// as long, or one number for all of either. The sides and curves of the path are cut
+    /// first into pieces no longer than `step`, a 64th of the larger side of
+    /// its bounds until given, so a straight side bends, in short lines. A
+    /// curve stays one, its control points moved as its ends are, and a
+    /// closed path stays closed.
+    #[pyo3(signature = (transform, *, step=None))]
+    fn transformed(&self, py: Python<'_>, transform: &Bound<'_, PyAny>, step: Option<f64>) -> PyResult<Self> {
+        let coefficients = match transform.getattr_opt("coefficients")? {
+            Some(coefficients) => row::<6>(&coefficients),
+            None => row(transform),
+        };
+        match coefficients {
+            Ok(_) if step.is_some() => Err(PyValueError::new_err(
+                "'step' is how long the pieces are that a function moves, and 'transform' is none",
+            )),
+            Ok(coefficients) => {
+                finite(coefficients.map(|coefficient| ("transform", coefficient)))?;
+                Ok(Self {
+                    inner: kurbo::Affine::new(coefficients) * &self.inner,
+                })
+            }
+            Err(_) if transform.is_callable() => self.moved_by(py, &transform.clone().unbind(), step),
+            Err(_) => Err(PyTypeError::new_err(
+                "'transform' is a sigil.Transform, six numbers, or a function of all the x and all the y of a path's places",
+            )),
+        }
     }
 
     /// The path with every subpath run the other way round. Under the
@@ -321,6 +352,20 @@ impl Path {
         }
     }
 
+    /// The path with its places moved by a function of Python's.
+    fn moved_by(&self, py: Python<'_>, function: &Py<PyAny>, step: Option<f64>) -> PyResult<Self> {
+        let mut raised = None;
+        let moved = py.detach(|| {
+            sigil_path::transformed(&self.inner, step, |places| {
+                raised = Python::attach(|py| answered(function.bind(py), places)).err();
+            })
+        });
+        match raised {
+            Some(error) => Err(error),
+            None => Ok(Self { inner: moved.map_err(refused)? }),
+        }
+    }
+
     fn started(&self) -> PyResult<()> {
         if self.inner.elements().is_empty() {
             return Err(PyValueError::new_err(
@@ -329,6 +374,43 @@ impl Path {
         }
         Ok(())
     }
+}
+
+/// Moves `places` to where `function` answers, handed all the x and all the
+/// y of them as arrays.
+fn answered(function: &Bound<'_, PyAny>, places: &mut [Point]) -> PyResult<()> {
+    let py = function.py();
+    let numpy = py.import("numpy").map_err(|problem| {
+        if problem.is_instance_of::<PyImportError>(py) {
+            PyImportError::new_err("a path moved by a function needs NumPy: install it with `pip install numpy`")
+        } else {
+            problem
+        }
+    })?;
+    let array = |read: fn(&Point) -> f64| {
+        let bytes: Vec<u8> = places.iter().flat_map(|place| read(place).to_ne_bytes()).collect();
+        numpy.call_method1("frombuffer", (PyByteArray::new(py, &bytes), "d"))
+    };
+    let answer = function.call1((array(|place| place.x)?, array(|place| place.y)?))?;
+    let count = places.len();
+    let refused = || {
+        PyValueError::new_err(format!(
+            "the function answers two arrays, all the x and all the y, each of {count} numbers as it was handed, or one number for all"
+        ))
+    };
+    let answer: Vec<_> = answer.try_iter().map_err(|_| refused())?.collect::<PyResult<_>>()?;
+    let [x, y] = &answer[..] else {
+        return Err(refused());
+    };
+    let read = |numbers: &Bound<'_, PyAny>| {
+        let whole = numpy.call_method1("asarray", (numbers, "d")).and_then(|numbers| numpy.call_method1("broadcast_to", (numbers, (count,))));
+        let (_, read) = self::numbers::<f64>(&whole.map_err(|_| refused())?, |number| number).ok_or_else(refused)??;
+        Ok::<_, PyErr>(read)
+    };
+    for ((place, x), y) in places.iter_mut().zip(read(x)?).zip(read(y)?) {
+        *place = Point::new(x, y);
+    }
+    Ok(())
 }
 
 /// Adds the sides between `corners` to a path, as a subpath.
