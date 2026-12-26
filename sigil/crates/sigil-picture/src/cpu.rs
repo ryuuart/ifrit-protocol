@@ -411,9 +411,6 @@ mod tests {
         assert!(render(&picture, 1.0, past, &Options::default()).is_err());
     }
 
-    /// No number a picture can hold keeps the rest of it from being drawn,
-    /// and what of an outline comes near the target is drawn however far
-    /// the rest of it runs.
     #[test]
     fn a_part_has_the_pixels_of_the_whole() {
         use crate::test_sharing::{HEIGHT, WIDTH, assert_parts_are_of_the_whole};
@@ -422,6 +419,9 @@ mod tests {
         });
     }
 
+    /// No number a picture can hold keeps the rest of it from being drawn,
+    /// and what of an outline comes near the target is drawn however far
+    /// the rest of it runs.
     #[test]
     fn a_picture_of_numbers_past_what_a_rasteriser_holds_is_drawn() {
         use crate::test_extremes::{extremes, unseen};
