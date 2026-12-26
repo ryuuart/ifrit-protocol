@@ -1,38 +1,50 @@
 """The Great Pavement at Westminster, laid in cut stone, glass and brass while you watch, with a ledger slab beside it.
 
-One band loops five roundels and crosses itself between them, a quincunx,
-on a square turned on its point. Four great roundels fill the corners the
-square leaves, and a border runs twenty more round the whole, five to a
-corner, held by bands of their own. Every piece is an outline of its own,
-cut to fit its field, with a joint of mortar round it: a tessera of a
-tiling, a length of fillet, a square of the band, a lozenge of a roundel, a
-slab of the Purbeck between them, a letter.
+Courses of grey Purbeck, two rails with a strip of small stones let in between
+them, are the only line there is. One band of it loops five roundels and passes
+over and under itself between them, a quincunx, inside a square turned on its
+point. The square is a band as well: half way along each side it leaves the
+straight, goes round a great roundel and comes back over its own end. A frame of
+brass letters holds that, and a border runs twenty roundels more round the
+whole, five to a corner, held by bands of their own, with a panel between: three
+are cut small from edge to edge in a margin of pale giallo, and one is white
+marble with discs and squares let in and a band looped about them. A strip is
+cut to another pattern each time its band comes out from under. Every piece is
+an outline of its own, cut to fit its field, with a joint of lime round it, and
+three of the fields have been broken and laid again with what stones there were.
 
 It goes down in an order that such a floor could be laid in. The lines are
-struck on the bare mortar with cord and compass. The Purbeck slabs are set
-round them, then the roundels from the middle outward, the small stones
-likewise, the band once round, and the brass letters one at a time: the date
-and the makers round the edge, the age of the world round the turned square,
-and round the onyx what the floor claims to be. Last it is rubbed down and
-polished, and then it is walked on, and loses a stone here and there, more of
-them near the middle. From then on the light of a window goes over it every
-eight seconds, and each stone, set a hair out of true, breaks it its own way.
+struck on the bare mortar with cord and compass. The Purbeck is set round them,
+then the roundels from the middle outward, the small stones likewise, the strips
+along their bands, and the brass letters one at a time: the date and the makers
+round the frame, the age of the world round the four roundels, a quarter of it
+to each, and round the onyx what the floor claims to be. Last it is rubbed down
+and polished, and then it is walked on, and loses a stone here and there, more
+of them near the middle, whose beds are mostly filled with grey mortar. From
+then on the light of a window goes over it every eight seconds, and each stone,
+set a hair out of true, breaks it its own way.
 
-The ledger shows the same lines with what each comes to, a piece of every
-quarry with how many the floor took of it and how many are gone, and the sum
-its letters hold. The order of the work, which tiling fills which field, where
-the verses of the age of the world stand and the letters themselves, which are
-constructed here, are the sketch's own; the plan, the stones and the words are
-those of the floor of 1268. Beside this file, `pavement.json` holds the
-quarries with their two tones, and the words.
+The ledger shows the same lines with what each comes to, a piece of every quarry
+with how many the floor took of it and how many are gone, and the sum its
+letters hold. The plan, the stones and the words are those of the floor of 1268;
+its measures are read from photographs of it, but for the length of its side.
+The order of the work, which tiling fills which field, how each of the border's
+roundels is cut, where the verses divide between the four roundels and the
+letters themselves, which are constructed here, are the sketch's own. Beside
+this file, `pavement.json` holds the names and sources of the quarries, the
+tones of the glass and of what is written, and the words.
 
 EDIT THESE FIRST
-  cosmati/pavement.json: the tones of a quarry in `quarries`, the brass letters in `inscription`.
-  QUADRANTS, CORNERS, PANELS: the tiling of every field, its size and its stones.
-  ORBITING, GREAT, ROSETTES: how the roundels round the middle, in the corners and in the border are cut.
+  cosmati/pavement.json: the brass letters in `inscription`, the names of the stones in `quarries`.
+  BANDS, BORDER_BANDS: how the strips are cut, one after another along a band.
+  QUADRANTS, CORNERS, PANELS, SPANDRELS: the tiling of every field, its size and its stones.
+  MENDED: which fields were laid again, and how much of each.
+  ORBITING, GREAT, ROUNDELS: how the roundels round the middle, in the corners and in the border are cut.
+  RAIL, STRIP: how wide the Purbeck of a band is, and the small stones between.
   LAYING: when each part of the floor goes down, in seconds.
   WORN: how many of a hundred small stones are gone, far from the middle and close to it.
-  JOINT, TILT, EVENNESS: how wide the mortar is, how far a stone lies out of true and how alike two of one quarry are.
+  JOINT, BY_EYE, TILT, EVENNESS: how wide the lime is, how far a small stone is off its shape, how far one lies out of
+    true and how alike two of one quarry are.
   LIGHT_EVERY, THROW: how long the light takes to cross, and how far aside a leaning stone sends it.
 """
 
@@ -54,29 +66,31 @@ BOOK = "'Plantagenet Cherokee', Palatino, serif"
 WIDTH, HEIGHT, MARGIN = 1240, 800, 40
 # The setting-out, in units from the pavement's corner.
 SIDE, MIDDLE = 720, 360
-STRIP, BORDER = 30, 100  # how far in the strip of letters ends, and the border
-LANE = (STRIP + BORDER) / 2  # the line the border's roundels and panels stand on
-FILLET, GAP = 2.5, 12  # the marble edge of every field, and the Purbeck left between two of them
-PANEL, PANEL_DEPTH, BORDER_ROUNDEL, BORDER_LOOP = 176, 50, 24, 28.5
-PITCH = (MIDDLE - PANEL / 2 - LANE + 25) / 3
-ONYX, RING, LOOP = 50, 68, 76  # the roundel in the middle, its lettered ring, and the band's loop round both
-ORBIT, SATELLITE, SATELLITE_LOOP = 150, 34, 42
-BAND, BORDER_BAND = 13, 6
-GREAT_ROUNDEL = 54
-NEAR = BORDER + (MIDDLE - BORDER) * (2 - 2 ** 0.5) / 2  # a great roundel touches all three sides of its corner alike
-REACH = MIDDLE - BORDER - GAP * 2 ** 0.5  # from the middle to a point of the turned square
+KERB, BORDER, FRAME = 5, 108, 17  # the edge, how far in the border ends, and the frame of letters inside it
+HALF = MIDDLE - BORDER - FRAME  # half the square that the frame holds
+RAIL, STRIP, BORDER_RAIL, BORDER_STRIP = 11.5, 10.5, 8, 8.5  # the Purbeck beside a band, and its small stones
+LANE, PITCH, BORDER_LOOP = (KERB + BORDER) / 2, 78, 37  # the line the border's roundels stand on, how far apart, a loop
+PANEL = 190
+ONYX, LOOP = 29, 70  # the roundel in the middle, and the band's loop round it
+ORBIT, SATELLITE_LOOP = 115.5, 39
+VERSE = 4.6  # how much of a turn about each of the four its words take
+# A great roundel touches the frame on two sides, and its loop runs into the band of the turned square.
+GREAT_LOOP = ((HALF - RAIL - STRIP / 2) * 2 ** 0.5 - HALF / 2 ** 0.5 + RAIL + STRIP / 2) / (2 ** 0.5 + 1)
+NEAR = BORDER + FRAME + GREAT_LOOP + RAIL + STRIP / 2
 
-JOINT, TILT, EVENNESS = 0.75, 0.13, 0.8
-WORN = 1.0, 6.0
+JOINT, BY_EYE, TILT, EVENNESS = 0.5, 0.1, 0.13, 0.8
+WORN = 0.6, 3.0
 THROW = 260  # how far aside, in units, a stone that leans as far as one can throws the light
-LAYING = dict(struck=(0, 1.0), slabs=(0.75, 1.25), roundels=(1.1, 2.4), fields=(1.9, 3.1), band=(2.5, 4.2),
+LAYING = dict(struck=(0, 1.0), slabs=(0.75, 1.9), roundels=(1.3, 2.6), fields=(1.9, 3.3), band=(2.5, 4.2),
               letters=(3.7, 5.3), rubbed=(4.7, 5.8), worn=(5.6, 5.95))
 LIGHT_EVERY, LIGHT_FROM = 8, 2.4
 CLOCK = 6.4  # what a setting-time of 1 stands for, in seconds
-STONES = [*QUARRIES, "touch", "brass"]
-TONES = {**{name: (told["hi"], told["lo"]) for name, told in QUARRIES.items()},
+# Two of these are giallo too: from where its bed was broken and healed, and from where it is nearly white.
+STONES = [*QUARRIES, "touch", "brass", "breccia", "cream"]
+TONES = {**{name: (told["hi"], told["lo"]) for name, told in QUARRIES.items() if "hi" in told},
          "touch": ("#33312c", "#1c1b18"), "brass": ("#dcc07a", "#8f7338")}
-OCHRE, LIME, SUN = "#8e3b22", "#ddd3bb", "#ffeccb"
+ODD = ["porphyry", "purbeck", "marble", "breccia", "serpentine", "giallo"]  # what a mender had by him
+OCHRE, LIME, SUN, JOINTS = "#8e3b22", "#ddd3bb", "#ffeccb", "#7f7566"
 
 
 CHANCE = """
@@ -106,6 +120,21 @@ fn crystal(p: vec2<f32>, size: f32, share: f32, slender: f32) -> vec2<f32> {
     let long = size * (0.14 + 0.26 * chance(cell + 7.0));
     let away = max(lying.x - long, lying.y - long / slender);
     return vec2<f32>(select(0.0, 1.0 - smoothstep(-0.2, 0.3, away), chance(cell) < share), kept);
+}
+// A bed that broke and healed: a number for the fragment a point is in, and how far it is from the next one.
+fn flake(p: vec2<f32>) -> vec2<f32> {
+    let cell = floor(p);
+    var nearest = vec2<f32>(9.0);
+    var kept = 0.0;
+    for (var beside = 0; beside < 9; beside++) {
+        let there = cell + vec2<f32>(f32(beside % 3) - 1.0, f32(beside / 3) - 1.0);
+        let away = distance(p, there + vec2<f32>(chance(there + 11.0), chance(there + 23.0)));
+        if away < nearest.x {
+            nearest = vec2<f32>(away, nearest.x);
+            kept = chance(there + 5.0);
+        } else if away < nearest.y { nearest.y = away; }
+    }
+    return vec2<f32>(kept, nearest.y - nearest.x);
 }
 // Long crystals grown across one another, three to a star.
 fn star(p: vec2<f32>, size: f32, share: f32) -> f32 {
@@ -156,48 +185,82 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let dark = params.shade[kind].rgb;
     var color = mix(dark, light, 0.5);
     var polish = 0.5;
-    if kind == 0 {  // porphyry: a deep purple paste, peppered with small pale crystals
-        color = mix(dark, light, 0.05 + 0.4 * cloud(q * 0.12)) * vec3<f32>(0.90, 0.74, 0.92);
-        let small = max(crystal(q, 1.15, 0.75, 1.6).x, crystal(q + 70.3, 1.4, 0.5, 1.3).x);
-        let large = crystal(q + 40.0, 2.3, 0.26, 1.5).x;
-        color = mix(color, vec3<f32>(0.60, 0.46, 0.45), max(small * 0.55, large * 0.75));
-        color *= 1.0 - 0.5 * crystal(q + 90.0, 1.5, 0.3, 1.2).x;
+    // How pale the block is that it was sawn from, and how much paler or darker it runs.
+    let block = 0.7 * piece.g + 0.3 * cloud(q * 0.2);
+    if kind == 0 {  // porphyry: a paste of dried purple, its crystals too small to tell apart from where one stands
+        color = mix(vec3<f32>(0.265, 0.125, 0.160), vec3<f32>(0.365, 0.180, 0.200), block);
+        color = mix(color, vec3<f32>(0.62, 0.48, 0.48), 0.42 * crystal(q, 0.85, 0.40, 1.5).x);
+        color *= 1.0 - 0.35 * crystal(q + 90.0, 1.1, 0.25, 1.2).x;
         polish = 1.0;
     } else if kind == 1 {  // green porphyry: long pale crystals that lie across one another
-        color = mix(dark, light, 0.05 + 0.4 * cloud(q * 0.15)) * vec3<f32>(0.86, 0.98, 0.86);
-        let laths = max(max(star(q, 4.6, 0.8), star(q + 31.7, 5.6, 0.7)), 0.8 * star(q * 1.03 + 83.0, 3.2, 0.7));
-        color = mix(color, vec3<f32>(0.66, 0.74, 0.56), laths * 0.62);
+        color = mix(vec3<f32>(0.098, 0.152, 0.128), vec3<f32>(0.178, 0.245, 0.202), block);
+        let laths = max(star(q, 3.3, 0.30), star(q + 31.7, 4.6, 0.22));
+        color = mix(color, vec3<f32>(0.42, 0.50, 0.40), laths * 0.45);
         polish = 1.0;
-    } else if kind == 2 {  // giallo antico: yellow, cut through by veins of a redder earth
-        color = mix(dark, light, 0.35 + 0.85 * cloud(q * 0.09));
-        color = mix(color, vec3<f32>(0.56, 0.36, 0.20), 0.5 * vein(q * 0.05, 9.0) + 0.2 * vein(q * 0.16 + 9.0, 12.0));
-        color = mix(color, vec3<f32>(0.95, 0.87, 0.66), 0.35 * smoothstep(0.62, 0.8, cloud(q * 0.13 + 30.0)));
+    } else if kind == 2 {  // giallo antico: straw to cream, a vein of redder earth now and then
+        color = mix(vec3<f32>(0.720, 0.590, 0.420), vec3<f32>(0.875, 0.775, 0.610), 0.95 * block);
+        color = mix(color, vec3<f32>(0.62, 0.38, 0.24), 0.30 * vein(q * 0.05, 12.0));
         polish = 0.75;
-    } else if kind == 3 {  // white marble: sugar-grained, a grey vein now and then
-        color = mix(dark, light, 0.45 + 0.45 * cloud(q * 0.2));
-        color = mix(color, vec3<f32>(0.50, 0.50, 0.50), 0.42 * vein(q * vec2<f32>(0.03, 0.075), 8.0));
-        color *= 0.98 + 0.05 * chance(floor(q * 1.6));
+    } else if kind == 3 {  // white marble, gone the colour of old ivory: sugar-grained, a grey vein now and then
+        color = mix(vec3<f32>(0.720, 0.690, 0.630), vec3<f32>(0.890, 0.855, 0.775), block);
+        color = mix(color, vec3<f32>(0.50, 0.51, 0.52), 0.42 * vein(q * vec2<f32>(0.03, 0.075), 8.0));
+        color *= mix(vec3<f32>(1.0), vec3<f32>(0.86, 0.79, 0.67), 0.8 * smoothstep(0.40, 0.75, cloud(p * 0.045 + 13.0)));
         polish = 0.6;
-    } else if kind == 4 {  // onyx: laid down in waves about a hollow, honey and cream by turns, lit from within
-        let from_middle = (p - params.hollow) * vec2<f32>(1.0, 1.2);
-        let warp = vec2<f32>(noise(p * 0.028), noise(p * 0.028 + 50.0)) - 0.5;
-        let far = length(from_middle + warp * 46.0) + 5.0 * noise(p * 0.09);
-        let band = far * 0.052;
-        let wave = 0.5 + 0.5 * sin(band * 6.283);
-        let fine = 0.5 + 0.5 * sin(band * 47.0 + 1.6 * noise(p * 0.12));
-        color = mix(vec3<f32>(0.56, 0.37, 0.19), light, smoothstep(0.0, 0.7, wave + 0.25 * (fine - 0.5)));
-        color = mix(color, vec3<f32>(0.88, 0.80, 0.62), 0.6 * smoothstep(0.6, 1.0, wave) + 0.12 * fine);
-        color = mix(color, vec3<f32>(0.45, 0.24, 0.12), 0.6 * vein(p * 0.026 + 14.0, 22.0));
-        color *= 0.86 + 0.26 * exp(-far * far / 1500.0) + 0.1 * (cloud(p * 0.16) - 0.5);
+    } else if kind == 4 {  // onyx: beds of cream, flesh and smoke, each let down on the ragged edge of the last
+        let lying = turned(p - params.hollow, 0.35);
+        let ragged = 6.0 * abs(2.0 * noise(p * 0.085) - 1.0) + 2.6 * abs(2.0 * noise(p * 0.30 + 9.0) - 1.0)
+                     + 1.2 * noise(p * 0.9);
+        let bed = (lying.y + ragged + 26.0 * (cloud(p * 0.031 + 5.0) - 0.5)) * 0.105 + 8.35;
+        let which = floor(bed);
+        let within = bed - which;
+        let kind_of = chance(vec2<f32>(which, 8.0));
+        let cream = vec3<f32>(0.870, 0.760, 0.610);
+        color = mix(cream, vec3<f32>(0.795, 0.590, 0.490), smoothstep(0.30, 0.60, kind_of));
+        color = mix(color, vec3<f32>(0.640, 0.590, 0.570), smoothstep(0.75, 0.85, kind_of));
+        color = mix(color, cream, 0.30 * smoothstep(0.35, 0.65, within + 0.4 * noise(p * 0.3)));
+        color *= 0.985 + 0.03 * sin(bed * 31.0 + 5.0 * noise(p * 0.14));
+        let rusty = 1.0 - smoothstep(0.0, 0.10 + 0.35 * noise(p * 0.12 + 3.0), within);
+        color = mix(color, vec3<f32>(0.500, 0.235, 0.190), (0.25 + 0.6 * noise(p * 0.10 + 60.0)) * rusty);
+        // Where the water stood in a hollow it left knots of red.
+        let knot = smoothstep(0.60, 0.68, cloud(p * 0.062 + 21.0)) * step(which, 7.5);
+        color = mix(color, mix(vec3<f32>(0.700, 0.390, 0.330), vec3<f32>(0.800, 0.540, 0.450), noise(p * 0.55)), knot);
+        color *= 0.93 + 0.16 * cloud(p * 0.2);
         polish = 0.95;
-    } else if kind == 5 {  // Purbeck marble: no marble but a limestone, packed with pond snails, thicker in some beds
-        let packed = 0.62 + 0.38 * chance(vec2<f32>(piece.g * 97.0, 4.0));
-        color = mix(dark, light, 0.62 + 0.24 * (cloud(q * 0.35) - 0.5)) * vec3<f32>(1.03, 1.0, 0.94);
-        var shells = snail(q, 3.3, packed);
-        let beside = snail(q + 91.3, 2.5, packed);
+    } else if kind == 5 {  // Purbeck marble: no marble but a limestone packed with pond snails, of brown beds and blue
+        let bed = chance(vec2<f32>(piece.g * 97.0, 4.0));
+        // The snails lie as they were swept together: one slab is full of them, the next has a drift, many have none.
+        let drift = smoothstep(0.42, 0.72, cloud(q * 0.055 + 3.0) + 0.55 * (chance(vec2<f32>(piece.g * 43.0, 6.0)) - 0.5));
+        let trodden = smoothstep(0.55, 0.95, chance(vec2<f32>(piece.g * 71.0, 2.0)));
+        color = mix(vec3<f32>(0.375, 0.342, 0.302), vec3<f32>(0.385, 0.375, 0.362), smoothstep(0.05, 0.6, bed));
+        color = mix(color, vec3<f32>(0.440, 0.340, 0.260), 0.55 * smoothstep(0.93, 0.97, bed));
+        color = mix(color, vec3<f32>(0.470, 0.455, 0.425), 0.45 * trodden);
+        color *= 0.90 + 0.20 * chance(vec2<f32>(piece.g * 61.0, 9.0)) + 0.34 * (cloud(q * 0.09) - 0.5);
+        var shells = snail(q, 2.9, 0.55 * drift);
+        let beside = snail(q + 91.3, 1.8, 0.7 * drift);
         if abs(beside) > abs(shells) { shells = beside; }
-        color *= 1.0 + 0.30 * max(shells, 0.0) + 0.26 * min(shells, 0.0);
+        color *= 1.0 + (0.17 - 0.09 * trodden) * shells;
+        // Where a shell fell out, or a chair was dragged, it is scarred.
+        let pit = smoothstep(0.80, 0.90, noise(q * 0.42 + 17.0)) * (0.5 + 0.5 * noise(q * 1.9));
+        color *= 1.0 - 0.28 * pit - 0.16 * crystal(q * 0.5 + 53.0, 9.0, 0.10, 14.0).x;
+        color *= 1.0 + 0.10 * (noise(q * 1.7) - 0.5);
         polish = 0.34;
+    } else if kind == 11 {  // giallo that broke in its bed: flakes of cream and flesh in a red paste
+        let large = flake(q * 0.21 + 0.8 * noise(q * 0.35));
+        let little = flake(q * 0.85 + 40.0 + 0.6 * noise(q * 0.9));
+        let piece_of = select(large, little, large.x > 0.45);
+        let paste = vec3<f32>(0.690, 0.475, 0.385);
+        let fleshy = chance(vec2<f32>(piece_of.x * 91.0, 2.0));
+        color = mix(vec3<f32>(0.850, 0.715, 0.545), vec3<f32>(0.745, 0.565, 0.450), fleshy);
+        color = mix(paste, color, 0.35 + 0.55 * smoothstep(0.0, 0.3, piece_of.y));
+        color = mix(color, paste, 0.5 * smoothstep(0.5, 0.75, cloud(q * 0.11)));
+        color = mix(color, vec3<f32>(0.90, 0.82, 0.69), 0.45 * vein(q * 0.07, 14.0));
+        polish = 0.85;
+    } else if kind == 12 {  // giallo nearly white: clouded with ochre, stained and cracked where it was trodden
+        color = mix(vec3<f32>(0.800, 0.690, 0.500), vec3<f32>(0.900, 0.830, 0.680), smoothstep(0.25, 0.75, cloud(q * 0.05)));
+        color = mix(color, vec3<f32>(0.770, 0.560, 0.330), 0.55 * smoothstep(0.52, 0.80, cloud(q * 0.085 + 30.0)));
+        color *= 0.90 + 0.16 * piece.g + 0.10 * (noise(q * 0.9) - 0.5);
+        color = mix(color, vec3<f32>(0.50, 0.40, 0.29), 0.5 * vein(q * 0.030 + 11.0, 40.0));
+        polish = 0.7;
     } else if kind < 9 {  // glass: opaque, poured on a slab, with a stream in it and the pits of its bubbles
         let hue = light / max(light.r, max(light.g, light.b));
         color = mix(dark, light, 0.35 + 0.8 * noise(q * vec2<f32>(0.07, 0.6))) * mix(vec3<f32>(1.0), hue, 0.3) * 1.02;
@@ -257,7 +320,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     var color = params.mortar.rgb * (1.25 + 0.42 * board) * (0.86 + grit);
     // The joints are floated full when the stones are rubbed, and that hides the lines.
     let floated = smoothstep(params.rubbed.x, params.rubbed.y, time);
-    color *= 1.0 - 0.36 * floated;
+    color = mix(color, params.lime.rgb * (0.80 + 0.35 * cloud(p * 0.4)), floated);
     let lines = sample(input2, uv);
     if !outside { color = color * (1.0 - lines.a * (1.0 - floated)) + lines.rgb * (1.0 - floated); }
 
@@ -289,7 +352,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         let rubbed = select(smoothstep(0.0, 0.25, work * 1.25 - far), 1.0, outside);
         let grey = dot(stone.rgb, vec3<f32>(0.3, 0.55, 0.15));
         let dusty = mix(stone.rgb, vec3<f32>(grey), 0.22) * 0.92 + 0.06;
-        let deep = pow(max(mix(vec3<f32>(grey), stone.rgb, 1.2), vec3<f32>(0.0)), vec3<f32>(1.14)) * 1.08;
+        let deep = pow(max(mix(vec3<f32>(grey), stone.rgb, 1.06), vec3<f32>(0.0)), vec3<f32>(1.10)) * 1.10;
         var laid = mix(dusty, deep, rubbed) * (1.0 + 0.22 * dot(lean, vec2<f32>(-0.6, -0.8)));
 
         // The window over the floor, thrown long by a low light. The floor has settled a little, and no two stones lie
@@ -303,16 +366,19 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         let glow = exp(-dot(thrown, thrown * vec2<f32>(0.32, 0.055)));
         let gloss = stone.a * mix(0.25, 1.0, rubbed);
         let tint = mix(vec3<f32>(1.0), params.sun.rgb, glow);
-        let gain = (1.0 + glow * 0.24) * (1.0 + 0.95 * shone * (0.25 + 0.75 * gloss)) * tint;
+        let gain = (1.0 + glow * 0.24) * (1.0 + 0.75 * shone * (0.45 + 0.55 * gloss)) * tint;
         laid = laid * gain / (1.0 + laid * max(gain - 1.0, vec3<f32>(0.0)) * 0.8);
         laid += (1.0 - laid) * params.sun.rgb * shone * 0.10 * gloss * gloss;
         color = mix(color, laid, smoothstep(0.1, 1.0, lies.a));
-        // Where a stone is gone its bed shows, a stone's depth down, dark under the edge that stands toward the light.
+        // Where a stone is gone its bed was mostly filled with grey mortar, level with the floor and trodden smooth. A few
+        // stand open, a stone's depth down, dark under the edge that is toward the light.
         if stone.a < 0.02 && time > mix(params.worn.x, params.worn.y, chance(lies.rg / lies.a)) {
             let edge = vec2<f32>(1.5, 1.9) * frame.pixel_ratio / frame.resolution;
             let under = max(step(0.02, sample(input0, uv - edge).a), step(0.02, sample(input0, uv - edge * 0.5).a));
-            let lime = vec3<f32>(0.62, 0.585, 0.51) * (1.0 + 0.4 * (cloud(p * 0.5) - 0.5)) * (0.9 + 0.3 * chance(floor(p * 1.6)));
-            color = lime * (1.0 - 0.6 * under) * (0.85 + 0.3 * glow);
+            let sand = (0.8 + 0.4 * cloud(p * 0.5)) * (0.9 + 0.3 * chance(floor(p * 1.6)));
+            let filled = step(chance(lies.gr / lies.a + 3.0), 0.8);
+            let bed = mix(vec3<f32>(0.62, 0.585, 0.51), vec3<f32>(0.445, 0.430, 0.395), filled) * sand;
+            color = bed * (1.0 - 0.6 * under * (1.0 - filled)) * (0.85 + 0.3 * glow);
         }
     }
     if outside { color = color * (1.0 - lines.a) + lines.rgb; }
@@ -333,15 +399,33 @@ def shrunk(piece, joint=JOINT):
     return np.array(paths.offset(Path.polygon(piece), -joint / 2, miterlimit=20).points())
 
 
-def trimmed(pieces, region, inside=True, least=1.6):
-    """The pieces cut to what a region covers, or to what it leaves, with the splinters thrown away."""
-    whole, crossed = [], []
-    for piece in pieces:
-        around = (*piece, *(piece + np.roll(piece, 1, 0)) / 2)  # its corners, and the middles of its sides
-        untouched = all(region.contains(x, y) is inside for x, y in around)
-        (whole if untouched else crossed).append(piece)
-    if crossed:
-        cut = (paths.intersect if inside else paths.subtract)(Path.polygons(crossed), region)
+def covered(region, places):
+    """Which of several places a region holds: about which of them its outline winds."""
+    edges = []
+    for part in region.subpaths():
+        outline = np.array(part.points())
+        edges.append(np.stack([outline, np.roll(outline, -1, 0)], 1))
+    edges, places = np.concatenate(edges), np.asarray(places)
+    # Only an edge some place lies level with can wind about any.
+    level = (edges[:, :, 1].max(1) > places[:, 1].min()) & (edges[:, :, 1].min(1) <= places[:, 1].max())
+    (x, y), (end_x, end_y) = edges[level].transpose(1, 2, 0)
+    across, down = places[:, :, None].transpose(1, 0, 2)
+    rises, falls = (y <= down) & (end_y > down), (end_y <= down) & (y > down)
+    side = (end_x - x) * (down - y) - (across - x) * (end_y - y)
+    return ((rises & (side > 0)).sum(1) - (falls & (side < 0)).sum(1)) != 0
+
+
+def trimmed(pieces, region, inside=True, least=0.6):
+    """The pieces, all of as many corners, cut to what a region covers, or to what it leaves, with the splinters thrown
+    away."""
+    if not len(pieces):
+        return []
+    pieces = np.asarray(pieces, float)
+    around = np.concatenate([pieces, (pieces + np.roll(pieces, 1, 1)) / 2], 1)  # the corners, and the sides' middles
+    held = covered(region, around.reshape(-1, 2)).reshape(around.shape[:2])
+    whole, crossed = list(pieces[(held == inside).all(1)]), pieces[held.any(1) & ~held.all(1)]
+    if len(crossed):
+        cut = (paths.intersect if inside else paths.subtract)(Path.polygons(list(crossed)), region)
         whole += [np.array(piece.points()) for piece in cut.subpaths() if abs(piece.area()) > least]
     return whole
 
@@ -351,7 +435,7 @@ def turned(corners, angle):
 
 
 def frame(corners, width, length=38):
-    """A fillet along the inside of a straight-sided field, mitred at its corners and cut to lengths."""
+    """A course of slabs along the inside of a straight-sided field, mitred at its corners and cut to lengths."""
     corners = np.asarray(corners, float)
     inner = np.array(paths.offset(Path.polygon(corners), -width, miterlimit=20).points())
     inner = np.array([min(inner, key=lambda point: hypot(*(point - corner))) for corner in corners])
@@ -369,18 +453,18 @@ def frame(corners, width, length=38):
 
 
 class Course:
-    """A closed line that pieces are laid along: a place on it is how far along, and how far across to its left."""
+    """A line that pieces are laid along: a place on it is how far along, and how far across to its left."""
 
-    def __init__(self, points):
-        self.points = np.asarray(points, float)
-        closed = np.vstack([self.points, self.points[:1]])
-        steps = np.diff(closed, axis=0)
+    def __init__(self, points, closed=True):
+        self.points, self.closed = np.asarray(points, float), closed
+        run = np.vstack([self.points, self.points[:1]]) if closed else self.points
+        steps = np.diff(run, axis=0)
         self.reached = np.concatenate([[0], np.cumsum(np.hypot(*steps.T))])
-        self.length, self.closed = self.reached[-1], closed
-        ways = steps / np.hypot(*steps.T)[:, None]
-        ways = ways + np.roll(ways, 1, 0)
-        self.ways = np.vstack([ways, ways[:1]]) / np.hypot(*ways.T).mean()
-        self.path = Path.polygon(self.points)
+        self.length, self.run = self.reached[-1], run
+        steps = steps / np.hypot(*steps.T)[:, None]
+        before = np.vstack([steps[-1:] if closed else steps[:1], steps])
+        self.ways = before + np.vstack([steps, steps[:1] if closed else steps[-1:]])
+        self.path = Path.polygon(self.points, closed=closed)
 
     @classmethod
     def ring(cls, x, y, radius):
@@ -388,25 +472,33 @@ class Course:
         return cls(np.column_stack([x + radius * np.cos(angles), y + radius * np.sin(angles)]))
 
     def at(self, along, across):
-        along, across = np.broadcast_arrays(np.asarray(along, float) % self.length, across)
-        place = [np.interp(along, self.reached, self.closed[:, axis]) for axis in (0, 1)]
+        along, across = np.broadcast_arrays(np.asarray(along, float), across)
+        if self.closed:
+            along = along % self.length
+        place = [np.interp(along, self.reached, self.run[:, axis]) for axis in (0, 1)]
         way = [np.interp(along, self.reached, self.ways[:, axis]) for axis in (0, 1)]
         size = np.hypot(*way)
         return np.stack([place[0] + across * way[1] / size, place[1] - across * way[0] / size], -1)
 
-    def lengths(self, low, high, length, samples=4):
-        """A strip of the band, between two distances across it, in equal lengths that bend with the line."""
-        parts = max(3, round(self.length / length))
-        starts = np.arange(parts)[:, None] * self.length / parts
+    def lengths(self, low, high, length, samples=6, first=0.0):
+        """A strip of the band, between two distances across it, in equal lengths that bend with the line; and how far
+        along each begins."""
+        parts = max(1, round(self.length / length))
+        starts = np.arange(parts)[:, None] * self.length / parts + (first if self.closed else 0)
         along = starts + np.linspace(JOINT / 2, self.length / parts - JOINT / 2, samples)
         return np.concatenate([self.at(along, low), self.at(along[:, ::-1], high)], 1), starts[:, 0]
 
-    def repeated(self, corners, step):
-        """One small piece, its corners in shares of a step along and in units across, at every step."""
-        parts = max(3, round(self.length / step))
-        starts = np.arange(parts)[:, None] * self.length / parts
-        corners = np.asarray(corners, float)
-        return self.at(starts + corners[:, 0] * self.length / parts, corners[:, 1]), starts[:, 0]
+    def inlaid(self, pattern, wide, middle=0.0, start=0.0, stop=None):
+        """A strip of small stones from one place on the line to another: for each piece of the pattern its stone, that
+        piece all along, and how far along each stands."""
+        length, pieces = pattern
+        stop = self.length if stop is None else stop
+        parts = max(1, round((stop - start) / (length * wide)))
+        step = (stop - start) / parts
+        starts = start + np.arange(parts)[:, None] * step
+        for corners, stone in pieces:
+            corners = shrunk(np.multiply(corners, (step / length, wide)))
+            yield stone, self.at(starts + corners[:, 0], middle + corners[:, 1]), starts[:, 0] + corners[:, 0].mean()
 
 
 def belt(circles):
@@ -424,6 +516,137 @@ def belt(circles):
     return Course(np.column_stack([points.real, points.imag]))
 
 
+# Ways to cut a triangle, a leaf and what leaves leave, which the tilings and the bands below are made of.
+
+
+def quartered_triangle(corners, ground, middle):
+    """A triangle with one a quarter its size set in its middle, the other way up."""
+    corners = np.asarray(corners, float)
+    halves = (corners + np.roll(corners, -1, 0)) / 2
+    return [(halves, middle), *(([corners[at], halves[at], halves[at - 1]], ground) for at in range(3))]
+
+
+def bowed(start, end, depth, count=5):
+    """The places from one corner to another along an arc that stands off the straight way by a depth."""
+    start, end = np.asarray(start, float), np.asarray(end, float)
+    share = np.linspace(0, 1, count)[:, None]
+    aside = np.array([(end - start)[1], -(end - start)[0]]) / hypot(*(end - start))
+    return start + (end - start) * share + aside * depth * 4 * share * (1 - share)
+
+
+def leaf(start, end, depth):
+    return np.concatenate([bowed(start, end, depth)[:-1], bowed(end, start, depth)[:-1]])
+
+
+def between_leaves(corners, depth, ground, middle, inner=0.5):
+    """What the leaves along the sides of a field leave of it: a stone in the middle, the rest cut from tip to tip."""
+    corners = np.asarray(corners, float)
+    count, center = len(corners), corners.mean(0)
+    halves = [bowed(corners[at], corners[(at + 1) % count], -depth, 3)[1] for at in range(count)]
+    stone = [center + (half - center) * inner * 1.3 for half in halves]
+    sides = [bowed(corners[at], corners[(at + 1) % count], -depth, 5) for at in range(count)]
+    return [(stone, middle), *(([*sides[at - 1][2:], *sides[at][1:3], stone[at], stone[at - 1]], ground)
+                               for at in range(count))]
+
+
+# Bands: how the strip between two rails is cut. A pattern is how long it is before it repeats, and what stands in that,
+# in shares of the width of the strip, which lies from -0.5 to 0.5.
+
+
+def on_points(first, second, ground, small=None):
+    """Squares on their points, two stones by turns, a triangle in every gap, quartered where the strip has room."""
+    pieces = []
+    for turn, stone in enumerate((first, second)):
+        pieces.append(([(turn, 0), (turn + 0.5, -0.5), (turn + 1, 0), (turn + 0.5, 0.5)], stone))
+        for edge in (-0.5, 0.5):
+            gap = [(turn + 0.5, edge), (turn + 1.5, edge), (turn + 1, 0)]
+            pieces += quartered_triangle(gap, ground, small) if small else [(gap, ground)]
+    return 2, pieces
+
+
+def netted(first, second, ground):
+    """Two rows of squares on their points, half the width each, small triangles along both edges."""
+    pieces = []
+    for turn in range(4):
+        x = turn / 2
+        pieces.append(([(x, -0.25), (x + 0.25, -0.5), (x + 0.5, -0.25), (x + 0.25, 0)], (first, second)[turn % 2]))
+        pieces.append(([(x, 0.25), (x + 0.25, 0), (x + 0.5, 0.25), (x + 0.25, 0.5)], (second, first)[turn % 2]))
+        pieces.append(([(x + 0.5, -0.25), (x + 0.75, 0), (x + 0.5, 0.25), (x + 0.25, 0)], ground))
+        pieces += [([(x + 0.25, edge), (x + 0.75, edge), (x + 0.5, edge / 2)], ground) for edge in (-0.5, 0.5)]
+    return 2, pieces
+
+
+def toothed(first, second, ground, small=None):
+    """Triangles as high as the strip, two stones by turns, and others upside down between them, whole or quartered."""
+    side = 2 / sqrt(3)
+    pieces = []
+    for turn, stone in enumerate((first, second)):
+        x = turn * side
+        pieces.append(([(x, 0.5), (x + side / 2, -0.5), (x + side, 0.5)], stone))
+        gap = [(x + side / 2, -0.5), (x + 1.5 * side, -0.5), (x + side, 0.5)]
+        pieces += quartered_triangle(gap, ground, small) if small else [(gap, ground)]
+    return 2 * side, pieces
+
+
+def leaved(first, second, ground, small):
+    """Leaves four to a flower, corner to corner across the strip, two stones by turns."""
+    pieces = []
+    for turn, stone in enumerate((first, second)):
+        middle = (turn + 0.5, 0)
+        pieces += [(leaf(middle, (turn + x, y), 0.13), stone) for x in (0, 1) for y in (-0.5, 0.5)]
+        pieces += between_leaves([middle, (turn + 1, -0.5), (turn + 1.5, 0), (turn + 1, 0.5)], 0.13, ground, small)
+        for edge in (-0.5, 0.5):
+            inward = -0.26 * edge
+            sides = *bowed((turn, edge), middle, inward), *bowed(middle, (turn + 1, edge), inward)[1:]
+            pieces.append((sides, ground))
+    return 2, pieces
+
+
+def in_rows(first, second, plain, ground):
+    """Three rows of small squares, whole ones by turns with squares cut corner to corner."""
+    third, pieces = 1 / 3, []
+    for column in range(4):
+        for row in range(3):
+            x, y = column * third, row * third - 0.5
+            corners = [(x, y), (x + third, y), (x + third, y + third), (x, y + third)]
+            if (column + row) % 2:
+                pieces.append((corners, plain if row == 1 else (first, second)[column // 2 % 2]))
+            else:
+                middle = (x + third / 2, y + third / 2)
+                small = (second, first)[row % 2]
+                pieces += [([corners[at], corners[(at + 1) % 4], middle], ground if at % 2 else small)
+                           for at in range(4)]
+    return 4 * third, pieces
+
+
+def ruled(first, second, ground, wide=0.62):
+    """Small upright lozenges on a ground of triangles."""
+    pieces = []
+    for turn, stone in enumerate((first, second)):
+        x = turn * wide
+        pieces.append(([(x + wide / 2, -0.5), (x + wide, 0), (x + wide / 2, 0.5), (x, 0)], stone))
+        pieces += [([(x + wide / 2, edge), (x + 1.5 * wide, edge), (x + wide, 0)], ground) for edge in (-0.5, 0.5)]
+    return 2 * wide, pieces
+
+
+def coursed(first, second):
+    """Squares side by side, two stones by turns."""
+    return 2, [([(turn, -0.5), (turn + 1, -0.5), (turn + 1, 0.5), (turn, 0.5)], stone)
+               for turn, stone in enumerate((first, second))]
+
+
+# Those of the great band and of the turned square, and those of the border's, which are too narrow to be cut so small.
+BANDS = [on_points("serpentine", "porphyry", "giallo", "serpentine"), leaved("serpentine", "porphyry", "giallo", "red"),
+         in_rows("porphyry", "serpentine", "giallo", "marble"), toothed("porphyry", "serpentine", "giallo", "porphyry"),
+         netted("serpentine", "porphyry", "marble"), on_points("porphyry", "giallo", "marble", "serpentine"),
+         toothed("serpentine", "serpentine", "marble", "porphyry"),
+         in_rows("serpentine", "serpentine", "porphyry", "giallo")]
+BORDER_BANDS = [on_points("serpentine", "porphyry", "giallo"), netted("porphyry", "serpentine", "marble"),
+                leaved("serpentine", "porphyry", "giallo", "giallo"), toothed("porphyry", "serpentine", "giallo"),
+                ruled("porphyry", "serpentine", "marble", 0.7), netted("serpentine", "serpentine", "giallo"),
+                on_points("porphyry", "porphyry", "giallo"), toothed("serpentine", "serpentine", "marble")]
+
+
 # Tilings: the two steps one is repeated by, and what stands at every step, each piece with its stone.
 
 
@@ -436,6 +659,11 @@ def triangle(x, y, side, up=True):
     if up:
         return [(x, y + rise), (x + side / 2, y), (x + side, y + rise)]
     return [(x, y), (x + side, y), (x + side / 2, y + rise)]
+
+
+def hexagon(x, y, side, start=0.0):
+    angles = start + np.arange(6) * tau / 6
+    return np.column_stack([x + side * np.cos(angles), y + side * np.sin(angles)])
 
 
 def triangles(side, colored, ground):
@@ -463,8 +691,8 @@ def sieve(side, first, second, ground):
 def wheels(side, first, second, ground):
     """Hexagons cut into six triangles, two stones by turns, and a triangle of a third between them."""
     rise = side * 0.75 ** 0.5
-    round_about = [(cos(turn * tau / 6) * side, sin(turn * tau / 6) * side) for turn in range(7)]
-    cut = [([(0, 0), *round_about[turn:turn + 2]], second if turn % 2 else first) for turn in range(6)]
+    rim = hexagon(0, 0, side)
+    cut = [([(0, 0), rim[turn], rim[(turn + 1) % 6]], second if turn % 2 else first) for turn in range(6)]
     between = [(np.add(triangle(0, 0, side, up=up), shift), ground)
                for up, shift in ((True, (side / 2, 0)), (False, (side / 2, -rise)))]
     return tile([(2 * side, 0), (side, 2 * rise)], *cut, *between)
@@ -472,7 +700,7 @@ def wheels(side, first, second, ground):
 
 def lozenged(side, *stones):
     """Hexagons cut into three lozenges, a stone for each way they lie."""
-    corner = [(cos(turn * tau / 6 + pi / 6) * side, sin(turn * tau / 6 + pi / 6) * side) for turn in range(6)]
+    corner = hexagon(0, 0, side, pi / 6)
     cut = [([(0, 0), corner[turn], corner[turn + 1], corner[(turn + 2) % 6]], stone)
            for turn, stone in zip((0, 2, 4), stones)]
     return tile([(side * sqrt(3), 0), (side * sqrt(3) / 2, side * 1.5)], *cut)
@@ -522,13 +750,116 @@ def hourglasses(side, first, second):
     return tile([(2 * side, 0), (0, 2 * side)], *pieces)
 
 
-# The turned square from its upper right side round, the corners from the upper left, and the panels from the top.
-QUADRANTS = [sieve(34, "porphyry", "giallo", "marble"), triangles(13, ("porphyry", "serpentine", "giallo"), "marble"),
-             wheels(12.5, "serpentine", "giallo", "marble"), lozenged(9.6, "porphyry", "marble", "serpentine")]
-CORNERS = [chequer(7, "serpentine", "marble"), quartered(12.5, "porphyry", "giallo", "marble"),
-           octagons(10.5, "serpentine", "giallo", "red", "marble"), hourglasses(14.5, "porphyry", "marble")]
-PANELS = [chequer(5.6, "porphyry", "giallo"), hourglasses(12.5, "serpentine", "giallo"),
-          lozenged(7.2, "porphyry", "giallo", "marble"), quartered(10, "porphyry", "red", "giallo")]
+def circles(side, leaves, ground, small):
+    """Circles that run through one another, which leaves a leaf along every side of a square and a stone in it."""
+    pieces = []
+    for column, line in (0, 0), (1, 0), (0, 1), (1, 1):
+        x, y = column * side, line * side
+        pieces += [(leaf((x, y), (x + side, y), side * 0.16), leaves),
+                   (leaf((x, y), (x, y + side), side * 0.16), leaves)]
+        pieces += between_leaves([(x, y), (x + side, y), (x + side, y + side), (x, y + side)], side * 0.16, ground,
+                                 small[(column + line) % 2])
+    return tile([(2 * side, 0), (0, 2 * side)], *pieces)
+
+
+def flowers(side, along, across, ground, small):
+    """Leaves six to a flower, on every side of equal triangles, with a small stone in each of these."""
+    rise = side * 0.75 ** 0.5
+    pieces = [(leaf((0, rise), (side, rise), side * 0.13), along),
+              (leaf((0, rise), (side / 2, 0), side * 0.13), across),
+              (leaf((side / 2, 0), (side, rise), side * 0.13), across)]
+    for up, stone in zip((True, False), small):
+        corners = triangle(0 if up else side / 2, 0, side, up)
+        pieces += between_leaves(corners, side * 0.13, ground, stone)
+    return tile([(side, 0), (side / 2, rise)], *pieces)
+
+
+def barred(side, bars, ground, small):
+    """Bars along every side of equal triangles, three stones for their three ways, and a quartered triangle in each."""
+    rise, half = side * 0.75 ** 0.5, side * 0.075
+    ends = [(0, rise), (side / 2, 0), (side, rise)]
+    pieces = [(hexagon(0, rise, half * 2, 0), "marble")]
+    for (start, end), stone in zip(((ends[0], ends[2]), (ends[0], ends[1]), (ends[1], ends[2])), bars):
+        start, end = np.array(start), np.array(end)
+        way = (end - start) / side
+        out = np.array((-way[1], way[0])) * half
+        start, end = start + way * half * 1.75, end - way * half * 1.75
+        pieces.append(([start + out, end + out, end - out, start - out], stone))
+    for up in (True, False):
+        corners = np.array(triangle(0 if up else side / 2, 0, side, up))
+        middle = corners.mean(0)
+        pieces += quartered_triangle(middle + (corners - middle) * (1 - half * 2 * sqrt(3) / side), ground, small)
+    return tile([(side, 0), (side / 2, rise)], *pieces)
+
+
+def stars(side, first, second, ground, small):
+    """Stars of six lozenges, two stones by turns, point to point, and a star of the ground in the hexagons between,
+    with small stones by turns in its dents."""
+    pieces = []
+    tips = hexagon(0, 0, side, pi / 6)
+    for turn in range(6):
+        near, far = tips[turn], tips[(turn + 1) % 6]
+        pieces.append(([(0, 0), near, near + far, far], (first, second)[turn % 2]))
+    step = 2 * sqrt(3) * side
+    for angle in (pi / 6, pi / 2):
+        middle = np.array((cos(angle), sin(angle))) * 2 * side
+        rim = hexagon(*middle, side, pi / 6)
+        dents = [middle + (rim[turn] + rim[(turn + 1) % 6] - 2 * middle) / 2 * 0.62 for turn in range(6)]
+        pieces.append(([corner for pair in zip(rim, dents) for corner in pair], ground))
+        pieces += [([rim[turn], rim[(turn + 1) % 6], dents[turn]], small[turn % len(small)]) for turn in range(6)]
+    return tile([(step, 0), (step / 2, step * 0.75 ** 0.5)], *pieces)
+
+
+def latticed(side, cells, first, second, ground, small, knot):
+    """Large squares, two stones by turns, in a lattice of small squares by turns whole and cut corner to corner."""
+    gap = side / cells
+    pitch, pieces = side + gap, []
+
+    def little(x, y, whole):
+        corners = [(x, y), (x + gap, y), (x + gap, y + gap), (x, y + gap)]
+        if whole:
+            pieces.append((corners, ground))
+        else:
+            middle = (x + gap / 2, y + gap / 2)
+            pieces.extend(([corners[at], corners[(at + 1) % 4], middle], ground if at % 2 else small)
+                          for at in range(4))
+
+    for column, line in (0, 0), (1, 0), (0, 1), (1, 1):
+        x, y = column * pitch, line * pitch
+        pieces.append(([(x + gap, y + gap), (x + pitch, y + gap), (x + pitch, y + pitch), (x + gap, y + pitch)],
+                       (first, second)[(column + line) % 2]))
+        pieces.append(([(x, y), (x + gap, y), (x + gap, y + gap), (x, y + gap)], knot))
+        for cell in range(cells):
+            little(x + gap * (cell + 1), y, cell % 2)
+            little(x, y + gap * (cell + 1), cell % 2)
+    return tile([(2 * pitch, 0), (0, 2 * pitch)], *pieces)
+
+
+# The turned square's quarters from the upper right round, and its four points. The corners from the upper left, each cut
+# in three by its great roundel: what lies in the corner itself, and what lies on either side. The panels from the top,
+# and what lies between the roundels of the border, two to a corner from the upper left.
+QUADRANTS = [flowers(8.6, "porphyry", "serpentine", "marble", ("red", "serpentine")),
+             barred(10.5, ("porphyry", "serpentine", "serpentine"), "marble", "porphyry"),
+             sieve(22, "porphyry", "serpentine", "marble"), lozenged(5.2, "porphyry", "marble", "serpentine")]
+POINTS = triangles(5, ("porphyry", "serpentine", "giallo"), "marble")
+CORNERS = [(chequer(2.7, "serpentine", "giallo"), circles(7.4, "serpentine", "marble", ("porphyry", "red")),
+            latticed(7.4, 3, "porphyry", "porphyry", "giallo", "serpentine", "red")),
+           (hourglasses(5, "serpentine", "marble"), quartered(5, "porphyry", "giallo", "marble"),
+            octagons(4.6, "serpentine", "giallo", "red", "marble")),
+           (quartered(4.6, "serpentine", "porphyry", "giallo"), chequer(2.9, "porphyry", "marble"),
+            wheels(5.6, "serpentine", "giallo", "marble")),
+           (triangles(4.8, ("porphyry", "serpentine", "porphyry"), "giallo"), hourglasses(5.6, "porphyry", "giallo"),
+            circles(7, "porphyry", "giallo", ("serpentine", "marble")))]
+# The panel on the right is no tiling; `medallions` below lays it.
+PANELS = [latticed(9.6, 3, "porphyry", "serpentine", "giallo", "serpentine", "marble"), None,
+          sieve(25, "serpentine", "porphyry", "giallo"),
+          stars(9.4, "serpentine", "porphyry", "marble", ("turquoise", "red"))]
+SPANDRELS = [triangles(5, ("porphyry", "serpentine", "serpentine"), "giallo"), chequer(2.7, "porphyry", "giallo"),
+             quartered(4.2, "serpentine", "giallo", "porphyry"), chequer(2.7, "serpentine", "giallo"),
+             hourglasses(5, "porphyry", "giallo"), triangles(5, ("serpentine",) * 3, "marble"),
+             chequer(2.8, "serpentine", "marble"), quartered(4.2, "porphyry", "serpentine", "giallo")]
+# Fields that broke up and were laid again with what there was: how much of each, by its tiling.
+MENDED = {id(QUADRANTS[3]): 0.55, id(QUADRANTS[2]): 0.40, id(CORNERS[2][1]): 0.30}
 
 
 # Outlines of what is set into a roundel, as shares of its radius.
@@ -546,17 +877,20 @@ def rays(count, eye, notch, outer, start=0.0):
     return around(count, [(eye, -half), (notch, -half), (outer, 0), (notch, half), (eye, half)], start)
 
 
-def teeth(count, inner, outer, start=0.0):
-    """A ring of triangles that stand on the inner edge."""
-    return around(count, [(inner, -pi / count), (outer, 0), (inner, pi / count)], start)
-
-
 def petals(count, inner, outer, start=0.0, width=0.9):
     """A ring of leaves, pointed at both ends."""
     share = np.linspace(0, 1, 9)
     bow = pi / count * width * np.sin(share * pi)
     side = np.column_stack([inner + (outer - inner) * share, bow])
     return around(count, [*side, *(side[-2:0:-1] * (1, -1))], start)
+
+
+def blades(count, inner, outer, swept=0.9):
+    """The sails of a windmill: each keeps half its share of the ring and leans over as it goes out."""
+    share = np.linspace(0, 1, 7)
+    radius, lean = inner + (outer - inner) * share, swept * share ** 1.3
+    wide = pi / count * (0.4 + 0.75 * share)
+    return around(count, [*zip(radius, lean), *zip(radius[::-1], (lean + wide)[::-1])], 0)
 
 
 def around(count, corners, start):
@@ -571,24 +905,145 @@ def disc(radius=1.0, sides=0):
     return [np.column_stack([radius * np.cos(turns), radius * np.sin(turns)])]
 
 
-# Round the middle: how many sides, 0 for a circle, and the stones of the roundel, its ring of lozenges and its eye.
-ORBITING = [(0, "porphyry", "giallo", "turquoise"), (6, "serpentine", "marble", "red"),
-            (7, "porphyry", "marble", "cobalt"), (8, "serpentine", "giallo", "red")]
-# In the corners: a roundel's stone, and each set of pieces let into it with its stone.
-GREAT = [
-    ("porphyry", (rays(8, 0.31, 0.45, 0.80), "giallo"), (disc(0.27), "red")),
-    ("serpentine", (lozenges(10, 0.36, 0.80), "marble"), (disc(0.32), "porphyry")),
-    ("porphyry", (rays(6, 0.32, 0.46, 0.80, -pi / 2), "serpentine"), (disc(0.27, 6), "giallo")),
-    ("serpentine", (lozenges(16, 0.55, 0.82, width=0.7), "giallo"), (lozenges(8, 0.16, 0.5, 0.39), "turquoise")),
+# How a roundel is cut. Each answers what is laid in it in turn, about its middle: pieces, their stone, and whether they
+# are let into what was laid before them.
+
+
+def rimmed(radius, pattern, wide):
+    """A ring of small stones at the edge."""
+    ring = Course.ring(0, 0, radius - wide / 2)
+    return [(list(pieces), stone, False) for stone, pieces, _ in ring.inlaid(pattern, wide)]
+
+
+def slabbed(stone, pattern, wide=5.0):
+    """One round slab in a ring of small stones."""
+    return lambda radius: [*rimmed(radius, pattern, wide), (disc(radius - wide - JOINT), stone, False)]
+
+
+def sided(sides, center, segments, pattern, wide=4.2, eye=None, turn=0.0):
+    """A field with straight sides, one slab or a tiling, with a segment of another stone on each side to make it round,
+    in a ring of small stones."""
+    def cut(radius):
+        inside = radius - wide - JOINT / 2
+        outline = turned(disc(inside * 0.96, sides)[0], turn)
+        rim = paths.subtract(Path.polygon(disc(inside)[0]), Path.polygon(outline))
+        # A segment runs from one corner's line to the next.
+        spokes = [Path.polygon([(0, 0), 2 * start, 2 * end]) for start, end in zip(outline, np.roll(outline, -1, 0))]
+        parts = [np.array(paths.intersect(rim, spoke).points()) for spoke in spokes]
+        laid = rimmed(radius, pattern, wide)
+        if isinstance(center, str):
+            laid.append(([shrunk(outline)], center, False))
+        else:
+            field = paths.offset(Path.polygon(outline), -JOINT / 2)
+            laid += [(pieces, stone, False) for pieces, stone in covering(field, center, turn=turn)]
+        for at, part in enumerate(parts):
+            laid.append(([shrunk(part)], segments[at % len(segments)], False))
+        return [*laid, *([(disc(radius * 0.16), eye, True)] if eye else [])]
+    return cut
+
+
+def crossed(stone, bars, ends, segments, pattern, wide=4.2):
+    """A square slab between four bars, a small square at each corner, and a segment beyond each bar."""
+    def cut(radius):
+        inside = radius - wide - JOINT / 2
+        half, bar = inside * 0.50, inside * 0.24
+        far = half + bar
+        round_edge = Path.polygon(disc(inside)[0])
+        square = np.array([(-half, -half), (half, -half), (half, half), (-half, half)])
+        laid = [*rimmed(radius, pattern, wide), ([shrunk(square)], stone, False)]
+        for turn in range(4):
+            pieces = (([(-half, -far), (half, -far), (half, -half), (-half, -half)], bars),
+                      ([(half, -far), (far, -far), (far, -half), (half, -half)], ends),
+                      ([(-far, -inside), (far, -inside), (far, -far), (-far, -far)], segments))
+            for corners, each in pieces:
+                laid.append((trimmed([shrunk(turned(corners, turn * pi / 2))], round_edge), each, False))
+        return [([turned(piece, pi / 4) for piece in pieces], each, sunk) for pieces, each, sunk in laid]
+    return cut
+
+
+def filled(tiling, pattern, wide=4.2, turn=0.0):
+    """The whole roundel cut small, one tiling from edge to edge, in a ring of small stones."""
+    def cut(radius):
+        edge = Path.polygon(disc(radius - wide - JOINT / 2)[0])
+        return [*rimmed(radius, pattern, wide),
+                *((pieces, stone, False) for pieces, stone in covering(edge, tiling, turn=turn))]
+    return cut
+
+
+def pierced(outlines, tiling, pattern, stone="purbeck", wide=4.2):
+    """A slab with openings cut in it, each filled with small stones."""
+    def cut(radius):
+        inside = radius - wide - JOINT
+        laid = [*rimmed(radius, pattern, wide), (disc(inside), stone, False)]
+        openings = [piece * inside for piece in outlines]
+        laid.append((openings, None, True))
+        for opening in openings:
+            bed = paths.offset(Path.polygon(opening), -JOINT / 2)
+            laid += [(pieces, each, False) for pieces, each in covering(bed, tiling)]
+        return laid
+    return cut
+
+
+def inset(stone, *sets, pattern, wide=4.2):
+    """A round slab with stones let into it, in a ring of small ones."""
+    def cut(radius):
+        inside = radius - wide - JOINT
+        return [*rimmed(radius, pattern, wide), (disc(inside), stone, False),
+                *(([piece * inside for piece in pieces], each, True) for pieces, each in sets)]
+    return cut
+
+
+def covering(region, tiling, origin=(0.0, 0.0), turn=0.0):
+    """A region covered with a tiling from an origin, each piece cut to fit: for each piece of the tiling all of it and
+    its stone."""
+    steps, pieces = tiling
+    left, top, width, height = region.bounds()
+    box = np.array([(left, top), (left + width, top), (left, top + height), (left + width, top + height)])
+    reached = turned(box - origin, -turn) @ np.linalg.inv(steps)
+    (first, up), (last, down) = np.floor(reached.min(0)) - 2, np.ceil(reached.max(0)) + 3
+    places = np.stack(np.mgrid[first:last, up:down], -1).reshape(-1, 2) @ steps
+    for corners, stone in pieces:
+        set_down = turned(places[:, None] + corners, turn) + origin
+        low, high = set_down.min(1), set_down.max(1)
+        near = np.all((high > (left, top)) & (low < (left + width, top + height)), 1)
+        cut = trimmed(set_down[near], region)
+        if cut:
+            yield cut, stone
+
+
+RIM = ruled("serpentine", "porphyry", "giallo", 0.75)
+PALE = ruled("porphyry", "porphyry", "marble", 0.9)
+DARK = coursed("serpentine", "giallo")
+FINE = triangles(3.5, ("porphyry", "serpentine", "porphyry"), "marble")
+# Round the middle, from the top: a circle, a hexagon, a heptagon and an octagon.
+ORBITING = [slabbed("porphyry", on_points("serpentine", "porphyry", "marble", "serpentine"), 7),
+            sided(6, "breccia", ("porphyry", "serpentine"), RIM), sided(7, "breccia", ("porphyry",), PALE),
+            sided(8, "serpentine", ("giallo",), PALE, eye="giallo")]
+# In the corners: a hexagon of small stones in a round of giallo.
+GREAT = [sided(6, stars(7.6, "porphyry", "serpentine", "giallo", ("serpentine",)), ("giallo",), BANDS[1], 7.4),
+         sided(6, barred(13.7, ("serpentine", "porphyry", "porphyry"), "giallo", "porphyry"), ("giallo",), BANDS[4], 7.4),
+         sided(6, stars(4.6, "serpentine", "porphyry", "giallo", ("porphyry",)), ("giallo",), BANDS[0], 7.4, turn=pi / 6),
+         sided(6, wheels(8, "porphyry", "giallo", "serpentine"), ("giallo",), BANDS[6], 7.4)]
+# In the border, five to a corner from the upper left.
+ROUNDELS = [
+    slabbed("breccia", RIM), inset("porphyry", (rays(8, 0.24, 0.40, 0.92), "giallo"), (disc(0.2), "red"), pattern=PALE),
+    crossed("breccia", "serpentine", "marble", "porphyry", RIM),
+    sided(7, "porphyry", ("giallo", "serpentine"), DARK), sided(6, "breccia", ("marble",), RIM),
+
+    filled(wheels(5.4, "porphyry", "giallo", "marble"), RIM), pierced(petals(4, 0.02, 1.0, pi / 4, 0.68), FINE, DARK),
+    filled(stars(3.5, "serpentine", "porphyry", "marble", ("porphyry",)), PALE),
+    inset("serpentine", (lozenges(10, 0.34, 0.92), "marble"), (disc(0.27), "porphyry"), pattern=RIM),
+    slabbed("serpentine", PALE),
+
+    slabbed("breccia", DARK, 4.2), crossed("serpentine", "giallo", "porphyry", "marble", PALE),
+    pierced(petals(8, 0.14, 0.94, 0, 0.8), FINE, RIM), filled(lozenged(4.6, "porphyry", "giallo", "serpentine"), DARK),
+    pierced(rays(6, 0.0, 0.46, 0.96, -pi / 2), FINE, RIM, "serpentine"),
+
+    filled(triangles(5.6, ("porphyry", "serpentine", "red"), "giallo"), PALE), pierced(blades(6, 0.10, 0.97), FINE, RIM),
+    sided(8, "giallo", ("porphyry", "marble"), RIM),
+    inset("porphyry", (petals(12, 0.30, 0.92), "giallo"), (disc(0.24), "turquoise"), pattern=RIM),
+    slabbed("porphyry", RIM),
 ]
-# In the border: five ways to cut a roundel, each at four counts, so that no two of the twenty are alike.
-ROSETTES = [lambda count: [(lozenges(count, 0.42, 0.84), 0), (disc(0.30), 1)],
-            lambda count: [(teeth(count, 0.60, 0.86), 0), (teeth(count, 0.52, 0.30, pi / count), 0), (disc(0.22), 1)],
-            lambda count: [(rays(count, 0.30, 0.44, 0.86), 0), (disc(0.24), 1)],
-            lambda count: [(petals(count, 0.24, 0.86), 0), (disc(0.16), 1)],
-            lambda count: [(teeth(count, 0.42, 0.62), 0), (lozenges(count, 0.66, 0.90, pi / count, 0.6), 0),
-                           (disc(0.32), 1)]]
-COUNTS = (8, 6, 10, 12)
 
 
 # The floor: every piece drawn twice, once as what it is cut from and once as how it lies and when it is set.
@@ -610,16 +1065,19 @@ class Floor:
     def lay(self, pieces, stone, when, tilt=TILT, gone=None):
         """Sets pieces of a stone, each from its own place in the quarry, at one moment or at one for each.
 
-        ``gone`` is how likely it is of each that the floor loses it again.
+        ``gone`` is how likely it is of each that the floor loses it again. Only small stones are lost, and only they
+        are chipped to shape by eye.
         """
         pieces = list(pieces)
         moments = np.broadcast_to(when, len(pieces))
         slabs = self.chance.uniform(0, 1, len(pieces))
         tones = np.minimum(self.chance.beta(2, 2, len(pieces)), 0.95)
+        quarry = "giallo" if stone in ("breccia", "cream") else stone
         if gone is not None:
             lost = self.chance.uniform(0, 1, len(pieces)) < gone
             tones[lost] = 1
-            self.lost[stone] += int(lost.sum())
+            self.lost[quarry] += int(lost.sum())
+            pieces = [piece + self.chance.normal(0, BY_EYE, piece.shape) for piece in pieces]
         leans = np.clip(0.5 + self.chance.normal(0, tilt, (len(pieces), 2)) / 2, 0, 1)
         for piece, moment, slab, tone, lean in zip(pieces, moments, slabs, tones, leans):
             outline = piece if isinstance(piece, Path) else Path.polygon(piece)
@@ -628,8 +1086,8 @@ class Floor:
                 pen.fill(numbers)
                 pen.path(outline)
         if pieces:
-            self.counted[stone] += len(pieces)
-            self.first[stone] = min(self.first[stone], float(moments.min()))
+            self.counted[quarry] += len(pieces)
+            self.first[quarry] = min(self.first[quarry], float(moments.min()))
 
     def sink(self, *outlines, grown=0.0):
         """Cuts beds down to the mortar, for what is to be set in them."""
@@ -644,23 +1102,40 @@ class Floor:
                 pen.no_stroke()
 
     def field(self, region, tiling, origin, turn=0.0):
-        """Covers a region with a tiling from an origin, each piece cut to fit, from the middle of the floor outward."""
-        steps, pieces = tiling
+        """Covers a region with a tiling, from the middle of the floor outward. Where it was mended a patch or two has
+        another tiling, coarser and askew, and about them odd stones stand among its own."""
+        mended = MENDED.get(id(tiling), 0)
         left, top, width, height = region.bounds()
-        box = np.array([(left, top), (left + width, top), (left, top + height), (left + width, top + height)])
-        reached = turned(box - origin, -turn) @ np.linalg.inv(steps)
-        (first, up), (last, down) = np.floor(reached.min(0)) - 2, np.ceil(reached.max(0)) + 3
-        places = np.stack(np.mgrid[first:last, up:down], -1).reshape(-1, 2) @ steps
-        for corners, stone in pieces:
-            set_down = turned(places[:, None] + corners, turn) + origin
-            low, high = set_down.min(1), set_down.max(1)
-            near = np.all((high > (left, top)) & (low < (left + width, top + height)), 1)
-            cut = trimmed(set_down[near], region)
-            if cut:
+        patches = []
+        while mended and len(patches) < 2:
+            middle = self.chance.uniform((left, top), (left + width, top + height))
+            if region.contains(*middle):
+                corners = np.sort(self.chance.uniform(0, tau, 7))
+                out = np.column_stack([np.cos(corners), np.sin(corners)]) * self.chance.uniform(8, 15, (7, 1))
+                patches.append(middle + out)
+        parts = [(region, tiling, turn)]
+        for patch, other in zip(patches, (triangles(8.4, ("marble", "purbeck", "breccia"), "porphyry"),
+                                          hourglasses(8, "breccia", "serpentine"))):
+            parts.append((paths.intersect(parts[0][0], Path.polygon(patch)), other, self.chance.uniform(0, tau)))
+            parts[0] = paths.subtract(parts[0][0], Path.polygon(patch)), tiling, turn
+        for part, cut_as, lying in parts:
+            for cut, stone in covering(part, cut_as, origin, lying):
                 middles = np.array([piece.mean(0) for piece in cut])
-                far, close = WORN
-                near = np.exp(-np.hypot(*(middles - MIDDLE).T) / 90)
-                self.lay(cut, stone, outward(middles, *LAYING["fields"]), gone=(far + (close - far) * near) / 100)
+                odd = np.zeros(len(cut), int)
+                for patch in patches:
+                    near = np.exp(-np.hypot(*(middles - patch.mean(0)).T) / 22) * 2 * mended
+                    chosen = self.chance.integers(1, len(ODD) + 1, len(cut))
+                    odd = np.where(self.chance.uniform(0, 1, len(cut)) < near, chosen, odd)
+                for which in np.unique(odd):
+                    chosen = np.flatnonzero(odd == which)
+                    self.lay([cut[at] for at in chosen], ODD[which - 1] if which else stone,
+                             outward(middles[chosen], *LAYING["fields"]), gone=worn(middles[chosen]))
+
+
+def worn(places):
+    """How likely it is that the floor loses a small stone at each of several places."""
+    far, close = WORN
+    return (far + (close - far) * np.exp(-np.hypot(*(np.asarray(places) - MIDDLE).T) / 90)) / 100
 
 
 def outward(places, start, stop):
@@ -680,116 +1155,76 @@ def circle(x, y, radius):
     return Path.polygon(disc(radius)[0] + (x, y))
 
 
-# The parts of the pavement, each from the middle outward.
+def parted(region, taken):
+    """The several parts that something laid on a region leaves of it, but for slivers."""
+    return [part for part in paths.subtract(region, taken).subpaths() if abs(part.area()) > 8]
 
 
-def slabs(floor):
-    """The Purbeck everything is set into, cut into slabs that part where the figure lets them."""
-    # The border parts between its second roundel and its third, and beside the panel.
-    beyond = [LANE + 1.5 * PITCH, MIDDLE - PANEL / 2 - 8]
-    border = [0, STRIP, *beyond, *(SIDE - line for line in reversed(beyond)), SIDE - STRIP, SIDE]
-    rows = [0, STRIP, BORDER, MIDDLE - 97, MIDDLE + 97, SIDE - BORDER, SIDE - STRIP, SIDE]
-    pieces = []
-    # The slab in the middle is left out, for the band and what it holds take all of it.
-    for top, bottom in zip(rows, rows[1:]):
-        across = rows if BORDER <= top < SIDE - BORDER else border
-        pieces += [shrunk([(left, top), (right, top), (right, bottom), (left, bottom)], 0.9)
-                   for left, right in zip(across, across[1:])
-                   if not (left < MIDDLE < right and top < MIDDLE < bottom)]
-    floor.lay(pieces, "purbeck", outward([piece.mean(0) for piece in pieces], *LAYING["slabs"]), tilt=TILT / 2)
-    for inset in (STRIP, BORDER):
-        edge = np.array([(inset, inset), (SIDE - inset, inset), (SIDE - inset, SIDE - inset), (inset, SIDE - inset)])
-        inner = edge + np.sign(MIDDLE - edge) * FILLET
-        floor.sink(paths.subtract(Path.polygon(edge), Path.polygon(inner)))
-        floor.lay(frame(edge, FILLET, 46), "marble", LAYING["slabs"][1])
+def box(left, top, right, bottom):
+    return np.array([(left, top), (right, top), (right, bottom), (left, bottom)], float)
 
 
-def fields(floor, band):
-    """The small stones: four tilings in the turned square, four in the corners, and a panel to each side."""
-    at = LAYING["fields"][0]
-    figure = paths.offset(band.path, (BAND + JOINT) / 2, linejoin="round")
-    # The turned square comes to a point on each axis, where a fillet parts one tiling from the next.
-    points = [(MIDDLE, MIDDLE - REACH), (MIDDLE + REACH, MIDDLE), (MIDDLE, MIDDLE + REACH), (MIDDLE - REACH, MIDDLE)]
-    floor.sink(paths.subtract(Path.polygon(points), figure))
-    floor.lay(frame(points, FILLET), "marble", at)
-    inner = REACH - FILLET * sqrt(2)
-    for index, tiling in enumerate(QUADRANTS):
-        right, foot = MIDDLE + 1.6, MIDDLE - 1.6
-        quarter = turned_about(index, [(right, foot - inner + 3.2), (right + inner - 3.2, foot), (right, foot)])
-        floor.field(paths.subtract(Path.polygon(quarter), figure), tiling, origin=(MIDDLE, MIDDLE))
-        spine = turned_about(index, [(MIDDLE - 1.2, MIDDLE - inner + 3), (MIDDLE + 1.2, MIDDLE - inner + 3),
-                                     (MIDDLE + 1.2, MIDDLE - ORBIT), (MIDDLE - 1.2, MIDDLE - ORBIT)])
-        floor.lay(trimmed([spine], figure, inside=False), "marble", at)
-    # Inside each loop of the band, where it narrows to the crossing, are the smallest triangles.
-    lobes = paths.offset(paths.union(band.path), -(BAND + JOINT) / 2)
-    fours = [circle(*turned_about(side, (MIDDLE, MIDDLE - ORBIT)), SATELLITE_LOOP - BAND / 2) for side in range(4)]
-    wedges = paths.subtract(lobes, circle(MIDDLE, MIDDLE, LOOP - BAND / 2), *fours)
-    floor.sink(wedges)
-    floor.field(wedges, triangles(7, ("red", "porphyry", "serpentine"), "marble"), origin=(MIDDLE, MIDDLE))
-    near, reach = BORDER + GAP, MIDDLE - BORDER - 2 * GAP - GAP * 2 ** 0.5
-    for index, tiling in enumerate(CORNERS):
-        corner = turned_about(index, [(near, near), (near + reach, near), (near, near + reach)])
-        great = circle(*turned_about(index, (NEAR, NEAR)), GREAT_ROUNDEL + JOINT)
-        floor.sink(Path.polygon(corner))
-        floor.lay(trimmed(frame(corner, FILLET), great, inside=False), "marble", at)
-        region = paths.subtract(paths.offset(Path.polygon(corner), -FILLET - JOINT / 2, miterlimit=20), great)
-        floor.field(region, tiling, origin=tuple(turned_about(index, (NEAR, NEAR))), turn=index * pi / 2)
-    for index, tiling in enumerate(PANELS):
-        left, top = MIDDLE - PANEL / 2, LANE - PANEL_DEPTH / 2
-        right, bottom = left + PANEL, top + PANEL_DEPTH
-        panel = turned_about(index, [(left, top), (right, top), (right, bottom), (left, bottom)])
-        floor.sink(Path.polygon(panel))
-        floor.lay(frame(panel, FILLET), "marble", at)
-        floor.field(paths.offset(Path.polygon(panel), -FILLET - JOINT / 2, miterlimit=20), tiling,
-                    origin=tuple(turned_about(index, (MIDDLE, LANE))), turn=index * pi / 2)
+# The bands. Each is a strip of small stones let into a course of Purbeck, a rail on either side of it.
 
 
-def roundel(floor, x, y, radius, stone, *sets, when, sides=0, teethed=None):
-    """A disc or a polygon in a marble rim, with pieces let into it, and small triangles round it in two stones."""
-    outline = disc(radius, sides)[0] + (x, y)
-    floor.sink(Path.polygon(outline), grown=JOINT / 2)
-    if sides:
-        floor.lay(frame(outline, FILLET * 0.8, 99), "marble", when)
-    else:
-        floor.lay(Course.ring(x, y, radius).lengths(0, -FILLET, 15)[0], "marble", when)
-    inside = radius - FILLET - JOINT / 2
-    if teethed:
-        deep = 6.5
-        ring = Course.ring(x, y, inside)
-        inward, out = [(0.06, 0), (0.94, 0), (0.5, 0.6 - deep)], [(0.56, -deep), (1.44, -deep), (1, -0.6)]
-        for corners, each in zip((inward, out), teethed):
-            floor.lay(ring.repeated(corners, 9.4)[0], each, when)
-        inside -= deep + JOINT
-    floor.lay([outline_of * inside + (x, y) for outline_of in disc(1, sides)], stone, when, tilt=TILT / 2)
-    for pieces, each in sets:
-        placed = [piece * inside + (x, y) for piece in pieces]
-        floor.sink(Path.polygons(placed), grown=JOINT * 0.6)
-        floor.lay(placed, each, when)
+def lay_band(floor, line, rail, strip, runs, cuts=(), keep=None):
+    """A band along a line, all strip where its rails are 0 wide. ``runs`` gives how the strip is cut from each place on,
+    ``(start, stop, pattern)``; ``cuts`` where another band goes over it, ``(start, stop, that band)``; ``keep`` the only
+    part of the floor it may cover."""
+    def cut(pieces, along):
+        """The pieces of a course where nothing goes over them, and how far along the line each of them is."""
+        for piece, place in zip(pieces, along):
+            left = [piece]
+            for start, stop, over in cuts:
+                if (place - start) % line.length <= (stop - start):
+                    left = [part for each in left for part in trimmed([each], over, inside=False)]
+            if keep is not None:
+                left = [part for each in left for part in trimmed([each], keep)]
+            yield from ((part, place) for part in left)
+
+    half = strip / 2
+    for low, high, first in ((half, half + rail, 0), (-half - rail, -half, 14)) if rail else ():
+        pieces, along = line.lengths(low + JOINT / 2, high, 27, 8, first)
+        stones = [part for part, _ in cut(pieces, along + 13)]
+        floor.lay(stones, "purbeck", outward([stone.mean(0) for stone in stones], *LAYING["slabs"]), tilt=TILT / 2)
+    begins, ends = LAYING["band"]
+    for start, stop, pattern in runs:
+        for stone, pieces, along in line.inlaid(pattern, strip - JOINT, 0, start, stop):
+            stones = list(cut(pieces, along))
+            if stones:
+                parts, places = zip(*stones)
+                floor.lay(parts, stone, begins + (ends - begins) * np.mod(places, line.length) / line.length,
+                          gone=worn([part.mean(0) for part in parts]))
 
 
-def roundels(floor):
-    """From the middle outward: the onyx, the four about it, the four great ones and the border's twenty."""
-    start, stop = LAYING["roundels"]
-    floor.sink(circle(MIDDLE, MIDDLE, RING))
-    ring = Course.ring(MIDDLE, MIDDLE, RING - 0.4)
-    floor.lay(ring.lengths(0, ONYX - RING + 1.6, 74)[0], "purbeck", start, tilt=TILT / 2)
-    floor.lay(disc(ONYX) + np.array((MIDDLE, MIDDLE)), "onyx", start, tilt=0)
-    for index, (sides, stone, course, eye) in enumerate(ORBITING):
-        x, y = turned_about(index, (MIDDLE, MIDDLE - ORBIT))
-        ring = lozenges(sides or 12, 0.38, 0.86, -pi / 2)
-        roundel(floor, x, y, SATELLITE, stone, (ring, course), (disc(0.30, sides), eye), sides=sides,
-                when=start + 0.2 + 0.1 * index)
-    for index, (stone, *sets) in enumerate(GREAT):
-        x, y = turned_about(index, (NEAR, NEAR))
-        rim = ("marble", "porphyry") if stone == "serpentine" else ("marble", "serpentine")
-        roundel(floor, x, y, GREAT_ROUNDEL, stone, *sets, when=start + 0.6 + 0.1 * index, teethed=rim)
-    for index in range(20):
-        x, y = border_places(index // 5)[index % 5]
-        stone = ("porphyry", "serpentine")[index % 2]
-        sets = ROSETTES[index % 5](COUNTS[(index // 5 + index % 5) % 4])
-        inlaid = ("marble", "giallo")[index % 2], ("turquoise", "red", "cobalt")[index % 3]
-        roundel(floor, x, y, BORDER_ROUNDEL, stone, *((pieces, inlaid[which]) for pieces, which in sets),
-                when=start + 1 + 0.015 * index)
+def lay_woven(floor, line, loops, rail, strip, patterns, first, reach):
+    """A closed band that passes over and under itself by turns, cut anew each time it comes out from under. ``loops``
+    are the circles it goes round, ``(x, y, radius)``."""
+    wide = 2 * rail + strip
+    under_it = brush.ribbon(line.path, wide + JOINT)
+    # Where it turns away from a crossing it leaves a corner to be filled.
+    corners = paths.subtract(paths.union(*(circle(*loop) for loop in loops)), under_it,
+                             *(circle(x, y, radius - wide / 2 + JOINT) for x, y, radius in loops))
+    floor.lay([np.array(part.points()) for part in corners.subpaths() if abs(part.area()) > 4], "purbeck",
+              LAYING["slabs"][1])
+    floor.sink(under_it)
+    crossed = sorted(paths.crossings(line.path, width=wide), key=lambda crossing: crossing.under.distance)
+    begins = [crossing.under.distance for crossing in crossed]
+    cuts = [(place - reach, place + reach, brush.ribbon(crossing.over.patch, wide + JOINT))
+            for place, crossing in zip(begins, crossed)]
+    runs = [(start, stop, patterns[(first + 3 * at) % len(patterns)])
+            for at, (start, stop) in enumerate(zip(begins, [*begins[1:], begins[0] + line.length]))]
+    lay_band(floor, line, rail, strip, runs, cuts)
+
+
+# The great band's loops: round the middle, and round each of the four about it.
+MIDDLE_LOOPS = [(MIDDLE, MIDDLE, LOOP), *((MIDDLE + ORBIT * x, MIDDLE + ORBIT * y, SATELLITE_LOOP)
+                                          for x, y in ((0, -1), (1, 0), (0, 1), (-1, 0)))]
+
+
+def quincunx():
+    """The one line of the great band: round the middle and out to each of the four, over and back."""
+    return belt([loop for each in MIDDLE_LOOPS[:0:-1] for loop in ((*MIDDLE_LOOPS[0], -1), (*each, 1))])
 
 
 def border_places(corner):
@@ -798,44 +1233,206 @@ def border_places(corner):
     return turned_about(corner, [(LANE, second), (LANE, first), (LANE, LANE), (first, LANE), (second, LANE)])
 
 
-def quincunx():
-    """The one line of the great band: round the middle and out to each of the four, over and back."""
-    return belt([circle for side in range(4) for circle in
-                 ((MIDDLE, MIDDLE, LOOP, 1), (*turned_about(side, (MIDDLE, MIDDLE - ORBIT)), SATELLITE_LOOP, -1))])
-
-
 def chain(corner):
     """The line of a corner's band: along its five roundels by turns on either side, and back."""
     places = border_places(corner)
-    return belt([(*places[index], BORDER_LOOP, 1 - 2 * (index % 2)) for index in (0, 1, 2, 3, 4, 3, 2, 1)])
+    return belt([(*places[index], BORDER_LOOP, 2 * (index % 2) - 1) for index in (0, 1, 2, 3, 4, 3, 2, 1)])
 
 
-def lay_band(floor, line, wide, stones, start, stop):
-    """A band of two fillets with squares on their points between, laid once along, over and under itself by turns."""
-    # `paths.weave` draws a band in strokes. Here each of its pieces is an outline, so those that go under are cut.
-    ground, square, edge = stones
-    lean = wide * 0.14
-    half, inside = wide / 2, wide / 2 - lean - JOINT * 0.6
-    tall = JOINT * 0.45
-    step = 2 * inside
-    courses = [(line.lengths(half, half - lean, 5 * wide / 6), edge),
-               (line.lengths(lean - half, -half, 5 * wide / 6), edge),
-               (line.repeated([(0.07, 0), (0.5, inside), (0.93, 0), (0.5, -inside)], step), square),
-               (line.repeated([(0.57, inside), (1.43, inside), (1, tall)], step), ground),
-               (line.repeated([(0.57, -inside), (1, -tall), (1.43, -inside)], step), ground)]
-    floor.sink(brush.ribbon(line.path, wide + JOINT))
-    crossed = paths.crossings(line.path, width=wide)
-    for (pieces, along), stone in courses:
-        moments, kept, when = start + (stop - start) * along / line.length, [], []
-        for piece, place, moment in zip(pieces, along, moments):
-            left = [piece]
-            for crossing in crossed:
-                away = abs((place - crossing.under.distance + line.length / 2) % line.length - line.length / 2)
-                if away < 2.5 * wide:
-                    left = trimmed(left, brush.ribbon(crossing.over.patch, wide + 1.6 * JOINT), inside=False)
-            kept += left
-            when += [moment] * len(left)
-        floor.lay(kept, stone, when)
+def turned_square(floor):
+    """The band of the turned square. Half way along each side it leaves the straight, goes once round a great roundel
+    and comes back to where it was, over the end it came from."""
+    wide, meets = 2 * RAIL + STRIP, NEAR + GREAT_LOOP / sqrt(2)
+    angles = pi / 4 - np.linspace(0, tau, 200)
+    ring = NEAR + GREAT_LOOP * np.column_stack([np.cos(angles), np.sin(angles)])
+    for side in range(4):
+        def course(points):
+            return Course(turned_about(side, points), closed=False)
+        comes = course([(meets - HALF / 2, meets + HALF / 2), (meets, meets)])
+        goes = course([(meets, meets), (meets + HALF / 2, meets - HALF / 2)])
+        whole = course([*ring[:-1], (meets, meets), (meets + HALF / 2, meets - HALF / 2)])
+        round_it, onward = (brush.ribbon(each.path, wide + JOINT) for each in (course(ring), goes))
+        # At the points of the square two of its sides meet in a mitre.
+        quarter = Path.polygon(turned_about(side, box(-SIDE, -SIDE, MIDDLE - JOINT / 2, MIDDLE - JOINT / 2)))
+        floor.sink(paths.intersect(paths.union(round_it, onward, brush.ribbon(comes.path, wide + JOINT)), quarter))
+        lay_band(floor, comes, RAIL, STRIP, [(0, comes.length, BANDS[(2 * side + 3) % 8])],
+                 [(0, comes.length, round_it)], quarter)
+        lay_band(floor, whole, RAIL, STRIP, [(0, whole.length, BANDS[(2 * side + 2) % 8])],
+                 [(0, 1.8 * GREAT_LOOP, onward)], quarter)
+
+
+# The parts of the pavement, each from the middle outward.
+
+
+def slabs(floor):
+    """The long courses of Purbeck: the kerb, and the square frame that holds the letters."""
+    for corners, wide, length in ((box(0, 0, SIDE, SIDE), KERB, 90),
+                                  (box(BORDER, BORDER, SIDE - BORDER, SIDE - BORDER), FRAME, 74)):
+        stones = list(frame(corners, wide, length))
+        floor.lay(stones, "purbeck", outward([stone.mean(0) for stone in stones], *LAYING["slabs"]), tilt=TILT / 2)
+
+
+def fields(floor):
+    """The small stones: in and round the turned square, between the roundels of the border, and a panel to each side."""
+    wide = 2 * RAIL + STRIP
+    figure = paths.union(brush.ribbon(quincunx().path, wide + JOINT), *(circle(*loop) for loop in MIDDLE_LOOPS))
+    point = HALF - wide * sqrt(2)
+    inner = [turned_about(side, (MIDDLE, MIDDLE - point)) for side in range(4)]
+    for part in parted(paths.offset(Path.polygon(inner), -JOINT / 2), figure):
+        x, y = np.array(part.points()).mean(0) - MIDDLE
+        if min(abs(x), abs(y)) < 12:
+            floor.field(part, POINTS, (MIDDLE, MIDDLE), round(np.arctan2(x, -y) / (pi / 2)) * pi / 2)
+        else:
+            # From the upper right side round.
+            floor.field(part, QUADRANTS[int(y > 0) if x > 0 else 3 - int(y > 0)], (MIDDLE, MIDDLE))
+    for index, tilings in enumerate(CORNERS):
+        edge = MIDDLE - HALF + JOINT / 2
+        corner = Path.polygon(turned_about(index, [(edge, edge), (MIDDLE, edge), (edge, MIDDLE)]))
+        great = circle(*turned_about(index, (NEAR, NEAR)), GREAT_LOOP + wide / 2 + JOINT / 2)
+        for part in parted(corner, great):
+            x, y = turned_about(-index, np.array(part.points())).mean(0)
+            tiling = tilings[0 if x + y < 2 * NEAR - GREAT_LOOP else 1 if x > y else 2]
+            floor.field(part, tiling, tuple(turned_about(index, (edge, edge))), index * pi / 2)
+    left, right = MIDDLE - PANEL / 2, MIDDLE + PANEL / 2
+    for index in range(4):
+        line = chain(index)
+        held = paths.union(brush.ribbon(line.path, 2 * BORDER_RAIL + BORDER_STRIP + JOINT),
+                           *(circle(*place, BORDER_LOOP) for place in border_places(index)))
+        near, far, end = KERB + JOINT / 2, BORDER - JOINT / 2, left - JOINT / 2
+        # The two arms part at the corner, and each has a tiling of its own.
+        for arm, corners in enumerate(([(near, near), (end, near), (end, far), (far, far)],
+                                       [(near, near), (far, far), (far, end), (near, end)])):
+            region = paths.subtract(Path.polygon(turned_about(index, corners)), held)
+            floor.field(region, SPANDRELS[2 * index + arm], tuple(turned_about(index, (near, near))), index * pi / 2)
+    for index, tiling in enumerate(PANELS):
+        def ring(inset):
+            return turned_about(index, box(left + inset, KERB + inset, right - inset, BORDER - inset))
+        strip = paths.subtract(paths.offset(Path.polygon(ring(0)), -JOINT / 2), Path.polygon(ring(5.4)))
+        floor.field(strip, chequer(2.7, ("serpentine", "porphyry")[index % 2], "giallo"),
+                    tuple(turned_about(index, (left + 2.7, KERB + 2.7))), index * pi / 2)
+        stones = list(frame(ring(5.4), 9.6, 48))
+        floor.lay(stones, "purbeck", outward([stone.mean(0) for stone in stones], *LAYING["slabs"]), tilt=TILT / 2)
+        if tiling is None:
+            medallions(floor, index)
+            continue
+        margin = (8.6, None, 4.6, 5.6)[index]
+        floor.lay(butted(floor, ring(15), margin), "cream", LAYING["fields"][0], tilt=TILT / 2)
+        floor.field(paths.offset(Path.polygon(ring(15 + margin)), -JOINT / 2, miterlimit=20), tiling,
+                    tuple(turned_about(index, (MIDDLE, (KERB + BORDER) / 2))),
+                    index * pi / 2 + (pi / 4 if index == 0 else 0))
+
+
+def butted(floor, corners, width):
+    """Slabs along the inside of a rectangle, no two of a length, the long sides from end to end and the short ones
+    between them; now and then one that has cracked across."""
+    corners, chance = np.asarray(corners, float), floor.chance
+    for side in range(4):
+        start, end = corners[side], corners[(side + 1) % 4]
+        inward = corners[side - 1] - start
+        inward = inward / hypot(*inward)
+        way = (end - start) / hypot(*(end - start))
+        if side % 2:
+            start, end = start + way * width, end - way * width
+        length = hypot(*(end - start))
+        cuts = np.cumsum(chance.uniform(0.6, 1.5, max(2, round(length / 34))))
+        cuts = np.concatenate([[0], cuts / cuts[-1] * length])
+        for near, far in zip(cuts, cuts[1:]):
+            joints = [(near, near), (far, far)]
+            if chance.uniform() < 0.35:
+                middle, slant = near + (far - near) * chance.uniform(0.25, 0.75), chance.uniform(-4, 4)
+                joints.insert(1, (middle - slant, middle + slant))
+            for (outer, inner), (next_outer, next_inner) in zip(joints, joints[1:]):
+                yield shrunk([start + way * outer, start + way * next_outer, start + way * next_inner + inward * width,
+                              start + way * inner + inward * width])
+
+
+def medallions(floor, side):
+    """A panel that is no tiling: slabs of white marble with one band of small stones let in, which loops a disc between
+    two squares, and little discs in the room it leaves."""
+    when, across, length = LAYING["fields"][0], (BORDER - KERB) / 2 - 15, PANEL / 2 - 15
+
+    def placed(corners):
+        return turned_about(side, np.asarray(corners) + (MIDDLE, (KERB + BORDER) / 2))
+
+    cuts = [-length, -0.52 * length, -0.08 * length, 0.44 * length, length]
+    floor.lay([shrunk(placed(box(start, -across, end, across))) for start, end in zip(cuts, cuts[1:])], "marble", when,
+              tilt=TILT / 2)
+    edge = paths.subtract(Path.polygon(placed(box(-length, -across, length, across))),
+                          Path.polygon(placed(box(4.4 - length, 4.4 - across, length - 4.4, across - 4.4))))
+    floor.sink(edge)
+    floor.field(edge, chequer(2.2, "giallo", "porphyry"), tuple(placed((-length, -across))), side * pi / 2)
+    apart, loop, wide = 45, 16.5, 4.4
+    line = belt([(at, 0, loop, sense) for at, sense in ((-apart, 1), (0, -1), (apart, 1), (0, -1))])
+    line = Course(placed(line.points))
+    bed = brush.ribbon(line.path, wide + JOINT)
+    floor.sink(bed)
+    crossed = sorted(paths.crossings(line.path, width=wide), key=lambda crossing: crossing.under.distance)
+    cuts = [(crossing.under.distance - 12, crossing.under.distance + 12, brush.ribbon(crossing.over.patch, wide + JOINT))
+            for crossing in crossed]
+    lay_band(floor, line, 0, wide, [(0, line.length, toothed("serpentine", "porphyry", "giallo"))], cuts)
+
+    def let_in(x, y, radius, cut):
+        x, y = placed((x, y))
+        floor.sink(circle(x, y, radius))
+        roundel(floor, x, y, cut(radius - JOINT), when + 0.2)
+
+    ring = coursed("serpentine", "giallo")
+    let_in(0, 0, 12.4, slabbed("breccia", coursed("porphyry", "marble"), 2.4))
+    for at, stone, border in (-apart, "serpentine", "porphyry"), (apart, "porphyry", "serpentine"):
+        outer, inner = placed(turned(disc(13, 4)[0], pi / 4) + (at, 0)), placed(turned(disc(9.4, 4)[0], pi / 4) + (at, 0))
+        floor.sink(Path.polygon(outer))
+        floor.field(paths.subtract(Path.polygon(outer), Path.polygon(inner)), chequer(1.27, border, "giallo"),
+                    tuple(outer[0]), side * pi / 2)
+        floor.lay([shrunk(inner)], stone, when + 0.2, tilt=TILT / 2)
+    for index, (x, y) in enumerate((x, y) for x in (-apart * 1.5, -apart / 2, apart / 2, apart * 1.5) for y in (-1, 1)):
+        stone = ("red", "serpentine", "porphyry", "turquoise", "serpentine", "red", "cobalt", "porphyry")[index]
+        let_in(x, y * 21.4, 7.4, slabbed(stone, ring, 2.0))
+    for index, (x, y) in enumerate((x, y) for x in (-apart, 0, apart) for y in (-1, 1)):
+        let_in(x, y * 25, 3.6, slabbed(("porphyry", "serpentine", "giallo")[index % 3], coursed("giallo", "red"), 1.1))
+
+
+def roundel(floor, x, y, laid, when):
+    """What is laid in a roundel, set down about its middle."""
+    for pieces, stone, sunk in laid:
+        placed = [piece + (x, y) for piece in pieces]
+        if sunk:
+            floor.sink(Path.polygons(placed), grown=JOINT * 0.7 if stone else 0)
+        if stone and placed:
+            small = max(abs(Path.polygon(piece).area()) for piece in placed) < 40
+            floor.lay(placed, stone, when, tilt=TILT if small else TILT / 2,
+                      gone=worn([piece.mean(0) for piece in placed]) if small else None)
+
+
+def roundels(floor):
+    """From the middle outward: the onyx, the four about it, the four great ones and the border's twenty."""
+    start, stop = LAYING["roundels"]
+    wide = 2 * RAIL + STRIP
+    core = LOOP - wide / 2 - JOINT / 2
+    roundel(floor, MIDDLE, MIDDLE, rimmed(core, ruled("serpentine", "porphyry", "marble", 0.62), 8), start)
+    ring = Course.ring(MIDDLE, MIDDLE, core - 8 - JOINT)
+    floor.lay(ring.lengths(0, -5, 34)[0], "giallo", start, tilt=TILT / 2)
+    floor.lay(ring.lengths(-5 - JOINT, ONYX + JOINT - ring.length / tau, 50)[0], "marble", start, tilt=TILT / 2)
+    # Small stars of glass are let into the marble next to the onyx, in two rows.
+    room = ring.length / tau - 5 - ONYX
+    for row, count in enumerate((22, 26)):
+        for turn in range(count):
+            angle, away = (turn + row / 2) * tau / count, ONYX + room * (0.29 + 0.46 * row)
+            star = rays(6, 0, 0.42, 1, angle)
+            outline = np.concatenate([ray[[1, 2]] for ray in star]) * 2.1
+            place = outline + MIDDLE + (away * cos(angle), away * sin(angle))
+            floor.sink(Path.polygon(place), grown=0.25)
+            floor.lay([place], ("cobalt", "turquoise", "cobalt", "red")[(turn + 2 * row) % 4], start + 0.1)
+    floor.lay(disc(ONYX) + np.array((MIDDLE, MIDDLE)), "onyx", start, tilt=0)
+    for index, cut in enumerate(ORBITING):
+        roundel(floor, *MIDDLE_LOOPS[1 + index][:2], cut(SATELLITE_LOOP - wide / 2 - JOINT / 2),
+                start + 0.2 + 0.1 * index)
+    for index, cut in enumerate(GREAT):
+        roundel(floor, *turned_about(index, (NEAR, NEAR)), cut(GREAT_LOOP - wide / 2 - JOINT / 2),
+                start + 0.6 + 0.1 * index)
+    for index, cut in enumerate(ROUNDELS):
+        x, y = border_places(index // 5)[index % 5]
+        core = BORDER_LOOP - BORDER_RAIL - BORDER_STRIP / 2 - JOINT / 2
+        roundel(floor, x, y, cut(core), start + 1 + 0.015 * index)
 
 
 # The brass letters. They are Lombardic capitals, made of what a cutter of plate saws them from: a stem drawn in at its
@@ -850,7 +1447,7 @@ def stem(x, top=-100, foot=0, wide=23):
     return Path.polygon([*zip(x - half, down), *zip((x + half)[::-1], down[::-1])])
 
 
-def bow(x, y, across, down, wide=25, side=0, hair=6):
+def ring_between(x, y, across, down, wide, side, hair):
     """The ring between two ellipses: thick to the left of it at -1, to the right at 1, on both at 0."""
     inner = across - (wide if side == 0 else (wide + hair) / 2)
     return paths.subtract(Path.ellipse(x, y, across, down),
@@ -866,7 +1463,7 @@ def leg(x, top, wide=22):
     return Path.polygon([*zip(left, down), *zip(right[::-1], down[::-1])])
 
 
-def bar(x, y, end_x, end_y, wide=7, end_wide=None):
+def tapered(x, y, end_x, end_y, wide, end_wide=None):
     way = np.array((end_x - x, end_y - y)) / hypot(end_x - x, end_y - y)
     out = np.array((-way[1], way[0])) / 2
     start, end = out * wide, out * (end_wide or wide)
@@ -882,8 +1479,14 @@ def kept(path, left=-50, top=-150, right=200, foot=50):
 
 
 @cache
-def alphabet():
-    """Every letter the floor has, by its name."""
+def alphabet(hair=1.0):
+    """Every letter the floor has, by its name. Small ones are sawn with a heavier ``hair``."""
+    def bar(x, y, end_x, end_y, wide, end_wide=None):
+        return tapered(x, y, end_x, end_y, hair * wide if wide < 12 else wide, end_wide and max(end_wide, 6 * hair))
+
+    def bow(x, y, across, down, wide=25, side=0):
+        return ring_between(x, y, across, down, wide, side, 6 * hair)
+
     c = [kept(bow(44, -50, 42, 50, 26, -1), right=62), wedge((56, -100), (78, -92), (74, -62), (64, -84)),
          wedge((56, 0), (80, -10), (76, -34), (62, -12))]
     p = [stem(14), kept(bow(24, -71, 46, 29, 23, 1), left=14)]
@@ -925,7 +1528,7 @@ def alphabet():
         "Y": [bar(14, -98, 44, -44, 26, 18), bar(78, -98, 48, -44, 8, 10), stem(46, -52), bar(-2, -97, 31, -97, 6),
               bar(64, -97, 92, -97, 6)],
         "-": [wedge((0, -46), (18, -58), (36, -46), (18, -34))],
-        "·": [wedge((0, -46), (12, -60), (24, -46), (12, -32))],
+        "·": [wedge((0, -62), (22, -48), (0, -34))],
         "✠": [Path.polygon(turned([(6, 0), (14, 30), (22, 44), (0, 40), (-22, 44), (-14, 30), (-6, 0)], turn * pi / 2)
                            + (44, -48)) for turn in range(4)] + [Path.circle(44, -48, 10)],
     }
@@ -935,13 +1538,13 @@ def alphabet():
             for letter, pieces in parts.items()}
 
 
-def spelled(words, size, line, start=None, spacing=16.0, narrow=1.0, fill=None):
+def spelled(words, size, line, start=None, spacing=16.0, narrow=1.0, fill=None, hair=1.0):
     """The outlines of words along a line, their letters ``size`` high, from a start or about the middle of the line.
 
     With ``fill`` the room between the letters is what makes the words that share of the line long.
     """
     scale, space = size / 100, 44
-    boxes = [None if letter == " " else alphabet()[letter].bounds() for letter in words]
+    boxes = [None if letter == " " else alphabet(hair)[letter].bounds() for letter in words]
     wide = [(space if box is None else box[2]) * scale * narrow for box in boxes]
     between = (fill * line.length() - sum(wide)) / (len(words) - 1) if fill else spacing * scale
     along = (line.length() - sum(wide) - between * (len(words) - 1)) / 2 if start is None else start
@@ -951,7 +1554,7 @@ def spelled(words, size, line, start=None, spacing=16.0, narrow=1.0, fill=None):
             x, y, turn = line.point_at_length(along + width / 2)
             across, down = cos(turn), sin(turn)
             middle = box[0] + box[2] / 2
-            outlines.append(alphabet()[letter].transformed(
+            outlines.append(alphabet(hair)[letter].transformed(
                 (scale * narrow * across, scale * narrow * down, -scale * down, scale * across,
                  x - middle * scale * narrow * across, y - middle * scale * narrow * down)))
         along += width + between
@@ -964,7 +1567,8 @@ def letters(floor, outlines, start, stop, bed=0.55):
     floor.lay(outlines, "brass", np.linspace(start, stop, len(outlines)), tilt=TILT * 1.6)
 
 
-# The verses round the turned square give the age of the world: each of nine lives three times as long as the last.
+# The verses give the age of the world: each of nine lives three times as long as the last. They run on from one to the
+# next of the four roundels about the middle, a quarter of them to each.
 VERSES = ["SI LECTOR POSITA PRVDENTER CVNCTA REVOLVAT HIC FINEM",
           "PRIMI MOBILIS INVENIET SEPES TRINA CANES ET EQVOS",
           "HOMINESQVE SVBADDAS CERVOS ET CORVOS AQVILAS IMMANIA",
@@ -974,23 +1578,26 @@ LIVES = ["sepes hedge", "canis dog", "equus horse", "homo man", "cervus stag", "
 
 
 def inscriptions(floor):
-    """The three texts in brass: round the edge, round the turned square and round the onyx."""
+    """The three texts in brass: round the frame, round each of the four roundels, and round the middle."""
     start, stop = LAYING["letters"]
     third = (stop - start) / 3
     for side in range(4):
         begins = side * third / 4
-        edge = Path.polygon(turned_about(side, [(0, 21.5), (SIDE, 21.5)]), closed=False)
-        letters(floor, spelled(WORDS["inscription"]["sides"][side], 13, edge, spacing=30), start + begins,
-                start + begins + third / 2)
-        # The channel runs between the fillet of the turned square and that of the corner; the letters stand in its
-        # middle.
-        out = REACH + GAP * sqrt(2) - 5.6
-        run = Path.polygon(turned_about(side, [(MIDDLE - out, MIDDLE), (MIDDLE, MIDDLE - out)]), closed=False)
-        letters(floor, spelled(VERSES[side], 8.6, run, narrow=0.86, fill=0.93), start + third + begins,
-                start + third + begins + third / 2, bed=0.4)
+        low = BORDER + FRAME / 2 + 5.3
+        edge = Path.polygon(turned_about(side, [(BORDER, low), (SIDE - BORDER, low)]), closed=False)
+        letters(floor, spelled(WORDS["inscription"]["sides"][side], 10.6, edge, fill=0.93), start + begins,
+                start + begins + third / 2, bed=0.4)
+        # What a roundel has of them has the rail outside a roundel from where the band comes to it to where it leaves.
+        x, y = turned_about(side, (MIDDLE, MIDDLE - ORBIT))
+        way = (side - 1) * pi / 2
+        run = shapes.sector(start=way - VERSE / 2, end=way + VERSE / 2, inner_radius=1, x=x, y=y,
+                            radius=SATELLITE_LOOP + (STRIP + RAIL) / 2 - 3.45)
+        letters(floor, spelled(VERSES[side], 6.9, run, narrow=0.62, fill=0.99, hair=2.5), start + third + begins,
+                start + third + begins + third / 2, bed=0.3)
     # The ring stops a little short of where its reading begins, at twelve o'clock.
-    ring = shapes.sector(start=-pi / 2, end=1.5 * pi, inner_radius=1, radius=ONYX + 5.6, x=MIDDLE, y=MIDDLE)
-    letters(floor, spelled(WORDS["inscription"]["ring"].strip(), 7.2, ring, start=1, narrow=0.86, fill=0.985),
+    ring = shapes.sector(start=-pi / 2, end=1.5 * pi, inner_radius=1, radius=LOOP - (STRIP + RAIL) / 2 - 3.8, x=MIDDLE,
+                         y=MIDDLE)
+    letters(floor, spelled(WORDS["inscription"]["ring"].strip(), 7.6, ring, start=1, narrow=0.86, fill=0.985, hair=1.4),
             start + 2 * third, stop, bed=0.4)
 
 
@@ -1002,18 +1609,19 @@ def struck():
     square = [(0, 0), (SIDE, 0), (SIDE, SIDE), (0, SIDE)]
     yield Path.polygon(square)
     yield Path.lines([(0, 0, SIDE, SIDE), (SIDE, 0, 0, SIDE), (MIDDLE, 0, MIDDLE, SIDE), (0, MIDDLE, SIDE, MIDDLE)])
-    for inset in (STRIP, BORDER):
+    for inset in (KERB, BORDER, BORDER + FRAME):
         yield Path.rect(inset, inset, SIDE - 2 * inset, SIDE - 2 * inset)
-    yield shapes.regular_polygon(4, radius=REACH, x=MIDDLE, y=MIDDLE)
+    yield shapes.regular_polygon(4, radius=HALF - (RAIL + STRIP / 2) * sqrt(2), x=MIDDLE, y=MIDDLE)
     for radius in (ONYX, LOOP, ORBIT):
         yield Path.circle(MIDDLE, MIDDLE, radius)
     for side in range(4):
-        for radius in (SATELLITE, SATELLITE_LOOP):
-            yield Path.circle(*turned_about(side, (MIDDLE, MIDDLE - ORBIT)), radius)
-        yield Path.circle(*turned_about(side, (NEAR, NEAR)), GREAT_ROUNDEL)
+        for loop, place in (SATELLITE_LOOP, (MIDDLE, MIDDLE - ORBIT)), (GREAT_LOOP, (NEAR, NEAR)):
+            for radius in (loop, loop - RAIL - STRIP / 2):
+                yield Path.circle(*turned_about(side, place), radius)
     for side in range(4):
+        yield Path.polygon(turned_about(side, box(MIDDLE - PANEL / 2, KERB, MIDDLE + PANEL / 2, BORDER)))
         for place in border_places(side):
-            for radius in (BORDER_ROUNDEL, BORDER_LOOP):
+            for radius in (BORDER_LOOP - BORDER_RAIL - BORDER_STRIP / 2, BORDER_LOOP):
                 yield Path.circle(*place, radius)
 
 
@@ -1097,9 +1705,10 @@ def ledger(floor, pen):
     drawn, beside = heading(words["settingOut"], foot), LEFT + DRAWN + UNIT
     write(pen, words["settingOutNote"], beside, drawn - 3, 10.8, RIGHT - beside, line_height="13px", text_wrap="balance")
     figures = [("the side, in parts", f"{SIDE}"), ("one part, on the floor itself", f"{FLOOR_SIDE / SIDE:.2f} in"),
-               ("the border, across", f"{BORDER}"), ("the turned square, a side", f"{REACH * sqrt(2):.0f}"),
-               ("the great roundels, radius", f"{GREAT_ROUNDEL}"), ("the circle of the four, radius", f"{ORBIT}"),
-               ("the loops of the band, radius", f"{LOOP}, {SATELLITE_LOOP}"),
+               ("the border, across", f"{BORDER}"), ("the turned square, a side", f"{HALF * sqrt(2):.0f}"),
+               ("the loops of the great four, radius", f"{GREAT_LOOP:.0f}"),
+               ("the circle of the middle four, radius", f"{ORBIT}"),
+               ("the loops about the middle, radius", f"{LOOP}, {SATELLITE_LOOP}"),
                ("where it leaves a loop", f"{degrees(acos((LOOP + SATELLITE_LOOP) / ORBIT)):.1f}°")]
     for index, (name, figure) in enumerate(figures):
         line = drawn + DRAWN + 2.6 - 14 * (len(figures) - index)
@@ -1142,17 +1751,18 @@ class Cosmati:
         self.lines, self.reached = list(struck()), None
         self.bed = Graphics(WIDTH, HEIGHT)
         ground(self.floor)
-        band = quincunx()
         slabs(self.floor)
-        fields(self.floor, band)
-        roundels(self.floor)
-        lay_band(self.floor, band, BAND, ("porphyry", "giallo", "marble"), *LAYING["band"])
+        fields(self.floor)
+        turned_square(self.floor)
+        lay_woven(self.floor, quincunx(), MIDDLE_LOOPS, RAIL, STRIP, BANDS, 0, 48)
         for corner in range(4):
-            lay_band(self.floor, chain(corner), BORDER_BAND, ("serpentine", "giallo", "marble"), *LAYING["band"])
+            loops = [(*place, BORDER_LOOP) for place in border_places(corner)]
+            lay_woven(self.floor, chain(corner), loops, BORDER_RAIL, BORDER_STRIP, BORDER_BANDS, 2 * corner, 36)
+        roundels(self.floor)
         inscriptions(self.floor)
         self.words.translate(MARGIN, MARGIN)
         self.drawn = ledger(self.floor, self.words)
-        lit, shade = zip(*(TONES[stone] for stone in STONES))
+        lit, shade = zip(*(TONES.get(stone, ("black", "black")) for stone in STONES))
         self.stone = shader(STONE, self.floor.cut_from, lit=lit, shade=shade, evenness=EVENNESS,
                             hollow=(MARGIN + MIDDLE - 9, MARGIN + MIDDLE + 6),
                             written=(MARGIN + LEFT - UNIT, MARGIN, MARGIN + RIGHT + UNIT, MARGIN + SIDE))
@@ -1172,7 +1782,7 @@ class Cosmati:
             self.bed.stroke(INK["rule"])
             self.bed.stroke_width(0.7 * SIDE / DRAWN)
             strike(self.bed, self.lines, reached)
-        return shader(LIGHT, self.stone, self.floor.lies, self.bed, self.words, mortar=INK["mortar"], sun=SUN,
+        return shader(LIGHT, self.stone, self.floor.lies, self.bed, self.words, mortar=INK["mortar"], lime=JOINTS, sun=SUN,
                       middle=(MARGIN + MIDDLE, MARGIN + MIDDLE), margin=MARGIN, clock=CLOCK, drop=0.16,
                       finished=LAYING["letters"][1] + 0.3, rubbed=LAYING["rubbed"], worn=LAYING["worn"],
                       light_from=LIGHT_FROM, light_every=LIGHT_EVERY, aside=THROW)
