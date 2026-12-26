@@ -2989,6 +2989,16 @@ an ellipse's, across then down, each a length or a percentage of the box,
 such as `"12px"`, and on a `conic_gradient` an angle. `spread_method` is
 what lies before the first stop and past the last: `"pad"`, their colours
 carried on, `"repeat"`, the stops again, or `"reflect"`, back and forth.
+
+**The box a fill is laid against is the element's whole box, its border
+with it**: percentages, `closest-side`, the ends of a line and the corner a
+drawing or a tile starts from are all of that, and the border is painted
+over it. That is CSS's `background-origin: border-box`. CSS that says
+nothing of it starts a background inside the border and repeats it beneath,
+so round a border that is wide the same gradient comes out larger here. For
+CSS's, state the border on one element and the background on one inside it,
+with `width="100%"` and `height="100%"`.
+
 CSS's own text states the same fills, repeating ones among them:
 
 ```python
@@ -6105,7 +6115,7 @@ window onto the one composition. A maker given to `fill` paints as the
 composition that shows it.
 
 **As an element's `background` or `stroke`, a composition or a maker is made
-at the size of the element's box**, as CSS sizes a background, so the `uv`
+at the size of the element's box**, its border with it, so the `uv`
 of a program is `(0, 0)` in one corner of the box and `(1, 1)` in the
 opposite one: `box(background=shader(MARBLE, low="#12382f", high="#7fd1b0"),
 border_radius=12)`. `paint.fill` and `paint.stroke` lay one in the same way,

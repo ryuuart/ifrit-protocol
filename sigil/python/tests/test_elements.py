@@ -1040,6 +1040,25 @@ def test_a_composition_that_is_a_background_is_made_at_the_size_of_the_box_where
             assert nearly(drawn.pixel(left + width // 2, top), (128, 0, 0, 255)), name
 
 
+def test_a_fill_is_laid_against_the_whole_box_and_a_border_over_it(needs_device):
+    from sigil.compositor import shader
+
+    fills = {"a gradient": "radial-gradient(50% 50%, #ff0000 0 98%, #0000ff)", "a composition": shader(PLACE)}
+    for name, fill in fills.items():
+        bare, bordered = Tree(100, 60), Tree(100, 60)
+        bare.render(box(width=100, height=60, background=fill))
+        bordered.render(box(width=100, height=60, background=fill, border="10px solid transparent"))
+        assert composed(bare) == composed(bordered), name
+        # Inside the border the fill is the size of the room there, as CSS has it unasked.
+        inside, alone = Tree(100, 60), Tree(80, 40)
+        inside.render(box(box(width="100%", height="100%", background=fill), width=100, height=60,
+                          border="10px solid transparent"))
+        alone.render(box(width=80, height=40, background=fill))
+        shown, room = composed(inside), composed(alone)
+        assert [shown.pixel(10 + x, 10 + y) for x in range(0, 80, 9) for y in range(0, 40, 9)] == [
+            room.pixel(x, y) for x in range(0, 80, 9) for y in range(0, 40, 9)], name
+
+
 def test_tiles_that_are_a_background_are_fitted_to_the_box(needs_device):
     from sigil import Graphics
     from sigil.fills import tile

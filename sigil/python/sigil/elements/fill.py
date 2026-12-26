@@ -3,7 +3,9 @@
 A colour, a :class:`sigil.Gradient` or an image fills a box in the
 surface's units, measured from the box's top left corner. A fill made here
 is laid against the box itself: it is worked out when the box is painted,
-from the size layout gave it, the way CSS lays a gradient::
+from the size layout gave it, the way CSS lays a gradient. The box is the
+whole of it, its border with it, which in CSS is what ``background-origin:
+border-box`` says::
 
     box(background=linear_gradient("#ff5a4e", "#5ad1ff"))                    # down the box
     box(background=linear_gradient("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
