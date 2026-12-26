@@ -10,8 +10,8 @@ from random import Random
 from sigil import color as colors
 from sigil import fills
 from sigil._checked import number
-from sigil._drawn import Drawing, node
 from sigil.color import Color
+from sigil.compositor import Drawing, _node
 from sigil.draw import Graphics
 from .amounts import grey
 
@@ -85,4 +85,4 @@ def _generated(tooth: float, fibres: float, wires: bool, wide: float, high: floa
 
 def grain(stock: Stock, wide: float, high: float) -> Drawing:
     """The heights of a sheet of a stock, white at its peaks, to be laid over all of it."""
-    return _generated(stock.tooth, stock.fibres, stock.wires, wide, high) if stock.grain is None else node(stock.grain)
+    return _generated(stock.tooth, stock.fibres, stock.wires, wide, high) if stock.grain is None else _node(stock.grain)

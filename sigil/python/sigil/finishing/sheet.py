@@ -16,10 +16,9 @@ from typing import Any, TypeAlias
 
 from sigil import paths
 from sigil._checked import number
-from sigil._drawn import Drawing
 from sigil._native import Path
 from sigil.color import Color
-from sigil.compositor import Node, layer, shader, stack
+from sigil.compositor import Drawing, Node, layer, shader, stack
 from sigil.draw import Graphics
 from sigil.elements.element import Element
 from sigil.elements.tree import Tree
