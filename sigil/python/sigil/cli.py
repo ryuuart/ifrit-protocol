@@ -243,12 +243,14 @@ class _Hosts:
 def _live(options) -> int:
     import time
 
-    from . import loader, sketchbook
+    from . import _leaving, loader, sketchbook
     from .host.file import File
     from .host.preview import Preview
     from .live import Live, run
     from .prompt import Prompt, vocabulary
 
+    # Ahead of reading the sketch, which may take long.
+    ended = _leaving.with_input() if getattr(options, "until_eof", False) else None
     if options.sketch:
         path = sketchbook.find(options.sketch)
         try:
@@ -304,23 +306,6 @@ def _live(options) -> int:
                                      "Ctrl-D leaves.")
         prompt.start()
     deadline = None if options.duration is None else time.monotonic() + options.duration
-    ended = None
-    if getattr(options, "until_eof", False):
-        import threading
-
-        # Whoever started this process holds the other end of its input: the
-        # input ending means that program is gone, however it went.
-        ended = threading.Event()
-
-        def wait() -> None:
-            try:
-                while sys.stdin.buffer.read(4096):
-                    pass
-            except (OSError, ValueError):
-                pass
-            ended.set()
-
-        threading.Thread(target=wait, name="sigil input end", daemon=True).start()
     try:
         run(live, host, prompt=prompt,
             until=lambda: (prompt is not None and prompt.closed)

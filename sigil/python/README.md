@@ -8294,7 +8294,10 @@ the program built from `hosts/window`, is such a program, and shows a
 sketch in a window of its own, reading its frames as textures where the
 sketch publishes them and the window can read them. `watch --until-eof` stops when its
 standard input ends, which is how a program that started it takes it
-along when it goes.
+along when it goes, however it goes. The sketch leaves by itself where it can.
+One that is still being read, or is in a frame that takes long, is ended after a
+second by a small process that is started beside it to keep watch and that
+goes when it does.
 
 ## The sketchbook: `sigil.sketchbook`
 
@@ -8444,6 +8447,14 @@ the sketch's own lines, and the command answers 2.
   out alone, but is reported once and no more, and the functions of that row are called all the
   same. It was meant to be told of for as long as it is left out, as on a page. A test should
   assert that ten frames later the status of the host names the row still.
+- A live sketch whose frames take the graphics device longer than `fps` gives them
+  hands it frame after frame and waits for none, unless its pixels are read back, so what the
+  device has still to do grows for as long as the sketch runs: `sketches/borges_well.py`
+  comes to many gigabytes in seconds, and a sketch that is interrupted then goes on
+  until the device has done it all. It was meant to wait before a frame until
+  the device is at most a frame or two behind. A test should assert that after a
+  hundred steps of a `Live` whose frame takes longer than its period, the frames that were handed over and are not done are
+  no more than two. Until then give such a sketch fewer `fps`, or `--pixel-ratio 1`.
 - A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
   whose elements are values and hear nothing, and nothing is said. It was meant to be
   refused there with what to write. A test should assert that the first picture of a

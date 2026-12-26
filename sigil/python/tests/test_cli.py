@@ -1,3 +1,7 @@
+import os
+import signal
+import subprocess
+import sys
 import textwrap
 
 import pytest
@@ -295,3 +299,41 @@ def test_what_a_clip_gave_up_for_its_size_is_said_beside_its_name(tmp_path, writ
     assert told.err == f"32 by 24 pixels, 0.3 seconds, 3 frames at 10 a second, quality 0.75, {out.stat().st_size} bytes\n"
     assert cli.main(["render", written(FILMED), "-o", str(out), "--max-size", "20B"]) == 2
     assert "the smallest it came to is" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="this system starts no process that keeps watch")
+def test_a_sketch_ends_with_the_program_that_started_it_whatever_it_is_doing(written):
+    # The sum is worked out within one call, in which no other thread of the interpreter runs.
+    busy = {
+        "read": "import time\nprint('busy', flush=True)\ntime.sleep(60)\n",
+        "drawn": """
+            from sigil import sketch
+
+            @sketch(size=(16, 12))
+            class Drawn:
+                def draw(self):
+                    print("busy", flush=True)
+                    sum(range(10 ** 13))
+        """,
+    }
+    watch = [sys.executable, "-m", "sigil", "watch"]
+    running = [subprocess.Popen([*watch, written(source, f"{name}.py"), "--port", "0", "--target", "cpu", "--until-eof"],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE) for name, source in busy.items()]
+    for process in running:
+        with process:
+            try:
+                assert process.stdout.readline() == b"busy\n"
+                process.stdin.close()
+                assert process.wait(timeout=20) == -signal.SIGKILL
+                # Whoever kept watch over it had the same output, and is gone too.
+                assert process.stdout.read() == b""
+            finally:
+                process.kill()
+
+
+def test_nothing_keeps_watch_over_a_sketch_that_has_ended(written):
+    with subprocess.Popen([sys.executable, "-m", "sigil", "watch", written(COUNTS), "--port", "0", "--target", "cpu", "--until-eof",
+                           "--duration", "0.1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        # Its output ends once nobody is left to write to it, while its input is held open still.
+        assert process.stdout.read() == b""
+        assert process.wait(timeout=20) == 0
