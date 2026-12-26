@@ -606,6 +606,7 @@ world holds it and returns it.
 | `elastic_type.py` | two elastic moves run letter by letter and on the whole word, over plots of their keyframes |
 | `karaoke_wipe.py` | a sung line whose colour crosses letter by letter while a ball hops word by word |
 | `zellige.py` | a dado of cut and glazed tile: three panels of woven eight-fold strapwork, each built from one contact angle that its frieze says and a drawing under it sets out, laid again piece by piece every few seconds |
+| `borges_well.py` | the endless library of a tale by Jorge Luis Borges, straight down its well: painted iron floors that stand up one by one on rings ruled to the point under the eye, with a volume and one of the dead falling past a red line that measures them, and on the boards the rule and what it comes to |
 | `rota_draconis.py` | a dragon on a turning paper wheel above a town that darkens at eclipse. Click a phase in the illuminated margin, drag the Moon, press E or L for an eclipse, or press S to turn the wheel over and pick one of 223 new moons. The blackletter font travels in the adjacent `rota_draconis/` folder |
 | `penrose_paving.py` | a Penrose paving cut generation by generation in limestone and slate, under a sun that crosses, with its matching rules over it |
 | `lantern_room.py` | pale bodies on a dark plinth under four coloured lanterns, a spot overhead and a faint sun |

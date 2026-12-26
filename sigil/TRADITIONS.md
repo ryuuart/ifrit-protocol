@@ -42,6 +42,7 @@ How to read it:
 | [Engraved cosmological diagram](#the-divine-monochord) | Oppenheim, from 1617 | One string stopped at 8/9 for a tone and 243/256 for a semitone, and the world hung on its notes | `fludd_monochord.py` |
 | [Polar area diagram](#polar-area-diagram) | London, 1858 | Twelve sectors of 30 degrees whose radius is the square root of a rate, so that area is the rate | `nightingale_coxcomb.py` |
 | [Washed section in perspective](#washed-section-in-perspective) | France, from the late 17th century; a popular drawing again in the 1960s | A building opened by one plane, what the plane cuts washed red, and all behind it drawn to the points where its lines meet | `borges_library.py` |
+| [Iron book stack and lead line](#iron-book-stack-and-lead-line) | France and the United States, 1860s and 1870s; the lead line is far older | Every floor one casting repeated, open in the middle for the light, and a line let down it whose marks a hand can tell in the dark | `borges_well.py` |
 | [Constructivist poster](#constructivist-poster) | Soviet Russia, 1919 to the early 1930s | One climbing slope for the title, the bars and the street, in two flat inks that make a third where they lie over each other | `constructivist_radio.py` |
 | [Swiss concert poster](#swiss-concert-poster) | Zürich 1955, Basel in the 1970s | Rings that double in width, cut on thirty-seconds of a circle; then dots, films and strips on eight verticals | `tonhalle_posters.py` |
 
@@ -1239,6 +1240,114 @@ After three rooms the sheet is taken away and the next is begun.
 - A drawing of very many edges that keeps its fineness. Beyond a number of
   them every second column of pixels is shown twice, so the sketch divides the
   building into several drawings by distance.
+
+## Iron book stack and lead line
+
+`sketches/borges_well.py`: the endless library of a tale by Jorge Luis Borges,
+looked at from the rail straight down its well. The building is the one of
+`borges_library.py` and is taken from there. What the sketch is made of is in
+the folder of the same name beside it.
+
+### The tradition
+
+From the middle of the nineteenth century libraries kept their books in stacks
+of cast iron, floor over floor, with openings that let light down. Henri
+Labrouste's stacks for the imperial library in Paris, finished in 1868, have
+floors of iron grating. The Peabody library in Baltimore, opened in 1878, has
+five tiers of cast balconies round one open hall. Iron suits it because a
+pattern is made once and cast as often as there are floors.
+
+A lead line measures a depth of water by hand. Its marks are told by touch and
+by colour: strips of leather at two and at three fathoms, white rag at five and
+fifteen, red at seven and seventeen, leather again at ten, blue at thirteen.
+
+A hexagonal well, a storey of 2.195 metres, letters cast in the edge and a lead
+line used in a building are the sketch's own.
+
+### Its rule
+
+1. Lay the sheet level. Each floor is then parallel to it and is drawn in its
+   true shape: what is B wide and D below the eye is `FOCAL` x B / D wide.
+2. The floors lie a storey apart and the eye 1.55 metres over the first, so
+   the rings are to each other as 1 over n + 0.71. All of them, without end,
+   go into one point, straight under the eye.
+3. Put the eye out over the well, 0.58 metres from its axis. Every ring then
+   sits off the middle of the one before, and one wall of each floor is seen
+   where the opposite one is hidden.
+4. Hang the lamps over the well. Over the boards each floor would hide the
+   lamps of the next.
+5. Light comes up as the inverse square of how far it is, and in every metre
+   dust keeps back a share of what is left. The first floor down gives most of
+   all the light that an endless number of them sends up.
+6. A glass is so much brighter than what it lights that it stays white long
+   after its floor has gone dark, so the lamps make two rows down to the point.
+7. What falls is held back by air as the square of its speed, and has a speed
+   that it never passes. There is no floor that it comes to.
+
+### Its material, and the cause of each mark
+
+- **Green.** Oil paint against rust, laid on by hand. Where it has chipped,
+  red lead or rust shows.
+- **Bright iron.** The top of the rail and what is cast to stand up of the
+  edge, where hands and sleeves lie. The title is read because it is bare.
+- **Lozenges.** On the plates where nothing is written, so that a foot does
+  not slip.
+- **Pale track.** The boards are worn where all feet go, between rail and
+  shelves, and dark at the foot of the shelves, where no broom reaches.
+- **Glow about a lamp.** Dust, which sends on the light that comes to it.
+- **Blue-green in the dark.** In little light an eye sees by its rods, which
+  tell no colours and are most awake to that one.
+- **Red.** The line that measures, and what is ruled before the building
+  stands.
+- **Linen.** One of the dead, drawn into pleats at the five places where he is
+  tied.
+
+### In the sketch
+
+| Step | In the sketch | In the library |
+| --- | --- | --- |
+| The eye and its one rule | `Sight` | `sigil.world.camera` |
+| Light through dust | `Sight.clear`, `Sight.sent_up`, `light` | `point_light` |
+| Falling through air | `Fall` | |
+| One floor, many times | `on_floors` | `sigil.world.instances` |
+| Cast letters and bolts | `kerb`, `cast` | `material(relief=...)` |
+| Books, shelves | `volumes`, `backs`, `cases` | `Mesh.triangles` |
+| Eyes in little light | `SEEING` | `sigil.compositor.shader` |
+| The line and its marks | `sounding`, `RAGS` | |
+
+### What an author changes, and what follows
+
+- **`EYE_UP`, `LEAN`, `FOCAL`, `NADIR`.** The rings, the table and what is
+  painted on the boards follow. It refuses a `LEAN` that is not over the well.
+- **`DUST`.** At 0 the light is lost by distance alone. At twice as much the
+  lamps are gone within half as many floors.
+- **`LEAF`, `PAGE`.** The building grows or shrinks as in the section.
+- **`SOUGHT`, `ROOM`, `PLACE`.** Another book falls, open where most of the
+  word stands.
+- **`CAST`, `LYING`.** Who stands at the rails, and what lies on the boards.
+
+### How its making is shown
+
+The rings are ruled in red from the corners of the well to the point under the
+eye. The floors stand up on them from the top, the iron first, then shelves,
+books and lamps. A volume is let go and one of the dead falls by, and a mark on
+the line reads off how deep each is and how fast. Then the eye goes down a
+floor and has the same before it, down to the table, which is painted on every
+floor.
+
+### What the library lacked
+
+- A fall of light with distance in a scene. The sketch makes the lamps of each
+  floor weaker by what the dust keeps back, which is right only while no lamp
+  lights a floor other than its own.
+- A camera whose axis is not in the middle of its picture. The scene is made
+  larger than the sheet and hung aside, and what is beyond the edge is drawn
+  for nothing.
+- Light brighter than white between a scene and the shader over it. The scene
+  is taken darker than it is, and the shader brings it back.
+- A drawing over a scene that the bodies in it can hide. The ruled rings lie
+  over everything, and so they go before anything comes in front of them.
+- Lines of text set to an edge that slopes.
 
 # Poster
 
