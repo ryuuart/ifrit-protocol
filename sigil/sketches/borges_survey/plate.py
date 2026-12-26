@@ -8,12 +8,12 @@ solid, between whose lines the printer drags a film of ink.
 
 from functools import cached_property
 from itertools import pairwise
-from math import atan2, cos, log, pi, radians, sin
+from math import atan2, cos, pi, radians, sin
 
 import numpy as np
 from borges_library.numbering import SYMBOLS, grouped
 
-from sigil import Graphics, Path, paths
+from sigil import Graphics, Path, brush, paths
 
 from .floor import CORNERS, FACING, ONE_BETWEEN, TOUCHING, TREADS, around_ring, moved, turned
 from .journey import closing_error, stations
@@ -21,10 +21,11 @@ from .journey import closing_error, stations
 SCALE, REDUCED = 48, 40                                      # units of the sheet to a metre of the floor, and how many times smaller the sheet is
 ACROSS, DOWN, OWN = 5, 5, 1                                  # rooms and rows to a print, and which row from its head is his
 PANELS = (4, 3)                                              # the squares the print is cut in
-SHEET = (1640, 1290)
+SHEET = (1640, 1326)
 SQUARE = (SHEET[0] / PANELS[0], SHEET[1] / PANELS[1])
 TOP, BAND = 42, 104                                          # where the plan begins, and how high the title's ground is
-SMALL = 9.0                                                  # units to a metre in the small plans
+SHORES = 2.5, 0.05                                           # how far the first line of the ruling is from the wall, and by how much each step is wider
+SMALL = 8.5                                                  # units to a metre in the small plans
 STAGES = {"walls": (0.0, 0.22), "shores": (0.16, 0.74), "books": (0.28, 0.6), "wells": (0.5, 0.86), "halls": (0.62, 0.9), "words": (0.8, 1.0)}
 ITALIC = {"font_family": "Bodoni 72, Didot, serif", "font_style": "italic"}
 ROMAN = {"font_family": "Bodoni 72 Oldstyle, Bodoni 72, Didot, serif"}
@@ -62,12 +63,14 @@ class Plate:
         if self.left < 40 or SHEET[1] - self.foot < 180:
             raise ValueError(f"five rows of five rooms are {self.wide / SCALE:.1f} m by {self.high / SCALE:.1f} m, more than the sheet holds: "
                              "take a thinner LEAF or a smaller PAGE")
-        self.middle = (self.foot + SHEET[1] - 26) / 2
+        self.middle = self.foot + 69
         rooms, back = around_ring(TOUCHING, floor.of.pitch)
         others, back_too = around_ring(ONE_BETWEEN, floor.of.pitch)
         assert back and back_too and not around_ring(FACING, floor.of.pitch)[1]
         self.rings = [(TOUCHING, self.ringed(rooms, self.left + 58, self.middle), rooms), (ONE_BETWEEN, self.ringed(others, self.left + 452, self.middle), others)]
-        self.row_from = self.left + 838
+        self.facing = np.array([self.left + 856 + floor.of.reach * SMALL, self.middle]), [(place * floor.of.pitch, 0.0, 0.0) for place in range(3)]
+        self.level = SHEET[1] - 54                           # of the line that all his rooms lie on
+        self.tenfold = self.decade()
         self.engraved, self.solid = self.cut(), self.shaded()
 
     # Where things are on the sheet.
@@ -97,7 +100,7 @@ class Plate:
         pen = Graphics(10, 10)
         pen.no_fill()
         pen.stroke_linejoin("round")
-        shores = self.floor.shores(26, 2.5, 0.05)
+        shores = self.floor.shores(26, *SHORES)
         for index, runs in enumerate(shores):
             pen.stroke((stage("shores", index / len(shores)), 1.0, 0.0))
             pen.stroke_width(self.weight(index))
@@ -122,8 +125,14 @@ class Plate:
                 for words in self.open_words:
                     pen.path(words)
             self.word_ink(pen)
-            for words in self.said:
+            for words, tablet in zip(self.said, self.open_words, strict=True):
+                self.word_ink(pen)
                 pen.path(words)
+                self.line_ink(pen, 1.5)                      # a tablet has a line of its own round it, on which the ruling ends
+                pen.path(tablet)
+                x, y, wide, high = tablet.bounds()
+                self.line_ink(pen, 0.5)
+                pen.rect(x + 2.6, y + 2.6, wide - 5.2, high - 5.2)
             pen.instances(self.floor.engraved(stage), spots, tint=tint)
             self.dimensions(pen)
         self.title(pen)
@@ -166,13 +175,17 @@ class Plate:
             layout = pen.text_layout(words, font_size=15.5, letter_spacing=2.6, font_family="Bodoni 72, Didot, serif", font_weight=600)
             x, y = self.room(OWN, place)
             x += self.floor.reach + (self.floor.hall - self.floor.closet) / 2 - layout.width / 2
+            for seam in range(1, PANELS[0]):                 # a word that a fold would go through stands to that side of it which is nearer
+                cloth, over = seam * SQUARE[0], x + layout.width / 2 - seam * SQUARE[0]
+                if abs(over) < layout.width / 2 + 13:
+                    x = cloth + 13 if over > 0 else cloth - 13 - layout.width
             found.append(moved(layout.outline(), x, y + self.floor.door + 0.78 * SCALE))
         return found
 
     @cached_property
     def open_words(self):
-        """What is left of the ground round those words, without a notch between two letters."""
-        return [paths.offset(paths.offset(words, 11, linejoin="round"), -6.5, linejoin="round") for words in self.said]
+        """The tablets that are left of the ground round those words."""
+        return [Path.rect(x - 8, y - 7, wide + 16, high + 14) for words in self.said for x, y, wide, high in [words.bounds()]]
 
     def title(self, pen):
         """The title is let into the same ground as the rooms: its letters are what is left open."""
@@ -187,7 +200,7 @@ class Plate:
             pen.no_fill()
             away = 0.0
             for index in range(44):
-                away += 2.5 + 0.05 * index
+                away += SHORES[0] + SHORES[1] * index
                 grown = paths.offset(letters, away, linejoin="round")
                 pen.stroke((stage("shores", 0.3 + index / 63), 0.9, 0.0))
                 pen.stroke_width(self.weight(index))
@@ -280,20 +293,30 @@ class Plate:
             pen.lines(np.hstack([np.tile(middle, (TREADS, 1)), middle + floor.stair * share * np.column_stack([np.cos(spokes), np.sin(spokes)])]))
 
     def along_row(self, rooms):
-        """Where a room of his row stands in the small plan of it that has room for them all: the first three as large as in the plans
-        beside it, and from there every step the shorter the more rooms went before, as on a slide rule."""
-        rooms, step, straight = np.asarray(rooms, float), self.floor.of.pitch * SMALL, 3
-        longest = max(number_of(word) for word in self.words) * 1.4
-        room = self.left + self.wide - self.row_from - straight * step
-        near = 1.0
-        for _ in range(60):                                  # so that the step after the third room is as long as the one before it
-            near = room / (step * log(1 + longest / near))
-        past = np.log(1 + np.maximum(rooms - straight, 0) / near) / log(1 + longest / near)
-        return self.row_from + np.minimum(rooms, straight) * step + room * past
+        """Where a room of his row stands on the line under the plans, by how many rooms on it is, on which every tenfold is as long as the
+        last, as on a slide rule."""
+        return self.left + self.tenfold * np.log10(np.asarray(rooms, float))
+
+    def decade(self):
+        """How long a tenfold is on that line, so that it holds the farthest word and no word stands where the sheet is cut."""
+        words = np.log10([number_of(word) - self.start for word in self.words])
+        seams = np.arange(1, PANELS[0]) * SQUARE[0] - self.left
+        most = self.wide / (words.max() + 0.35)
+        return next(long for long in np.arange(most, 0, -0.5) if abs(np.subtract.outer(words * long, seams)).min() > 8)
+
+    def noted(self, pen, lines, x):
+        for line, words in enumerate(lines):
+            self.label(pen, words, x, self.middle - 8 + 19 * line, 15)
+
+    def never(self, pen, x, y):
+        """The sign for a number that has no end, drawn with the broad edge that the figures beside it have."""
+        turn = np.linspace(0, 2 * pi, 121)
+        across, down = 50 * np.cos(turn) / (1 + np.sin(turn) ** 2), 56 * np.sin(turn) * np.cos(turn) / (1 + np.sin(turn) ** 2)
+        brush.paint(pen, Path.polygon(np.column_stack([x + across, y + down])), brush.nib, size=10.5, color=(stage("words", 0.8), 0.5, 0.0))
 
     def figures(self, pen):
         """How two free sides can lie in rooms that are all alike, walked by the program till it is back or has given up: round three
-        rooms, round six, and along a row that never ends, on which the words stand that are also rooms."""
+        rooms, round six, or along a row that never ends; and that row, on which the words stand that are also rooms."""
         for (turn_by, (x, y), rooms), lead in zip(self.rings, ("Free sides that touch:", "A wall between them:"), strict=True):
             self.small_plan(pen, rooms, turn_by, x, y)
             error = 1000 * closing_error(rooms, turn_by, self.survey.reads)
@@ -301,10 +324,30 @@ class Plate:
             spots = np.array([each[:2] for each in rooms]) * SMALL + (x, y)
             right = spots.max(0)[0] + self.floor.of.side * SMALL + 14
             self.label(pen, str(len(rooms)), right, self.middle + 28, 84, face=ITALIC | {"font_style": "normal"})
-            for line, words in enumerate((lead, "he is back after so many,", f"and out by {error:.1f} mm.")):
-                self.label(pen, words, right + 46, self.middle - 8 + 19 * line, 15)
-        ends = self.along_row(np.arange(0, 400))
-        level = self.middle + 2
+            self.noted(pen, (lead, "he is back after so many,", f"and out by {error:.1f} mm."), right + 46)
+        (x, y), rooms = self.facing
+        self.small_plan(pen, rooms, FACING, x, y)
+        right = x + (rooms[-1][0] + self.floor.of.reach + self.floor.of.hall) * SMALL
+        self.never(pen, right + 76, self.middle + 1)
+        self.word_ink(pen, 0.8)
+        self.noted(pen, ("Free sides that face each other:", "he never comes back, and he", "cannot tell how far he is out."), 3 * SQUARE[0] + 12)
+        self.row_of_words(pen)
+
+        for panel, high, words in ((0, TOP - 18, "Red is what his figures say. Blue is what he cannot know."),
+                                   (1, TOP - 18, f"After {self.survey.lost_after()} rooms his line is as likely out of his row as in it."),
+                                   (2, TOP - 18, "One print serves for every five rooms, since all are alike."),
+                                   (0, SHEET[1] - 15, "After the tale by Jorge Luis Borges, 1941"),
+                                   (1, SHEET[1] - 15, f"One floor, measured.  1 to {REDUCED}, a step of the frame to the metre"),
+                                   (2, SHEET[1] - 15, f"Rooms on from room {self.start}. Every long tick is ten times as far as the last.")):
+            self.word_ink(pen, 1.0)
+            begins = max(panel * SQUARE[0] + 14, self.left)
+            if begins + pen.text_layout(words, font_size=13.5, **ITALIC).width > (panel + 1) * SQUARE[0] - 4:
+                raise ValueError(f"{words!r} is longer than a square of the sheet")
+            self.label(pen, words, begins, high, 13.5)
+        pen.no_stroke()
+
+    def row_of_words(self, pen):
+        level, ends = self.level, self.along_row(np.arange(1, 400))
         for here, after in pairwise(ends):
             unit = (after - here) / self.floor.of.pitch
             if unit < 0.5:                                   # from here a room is no wider than the line
@@ -312,24 +355,31 @@ class Plate:
             self.small_plan(pen, [(0, 0, 0)], FACING, here + self.floor.of.reach * unit, level, unit)
         self.line_ink(pen, 1.3, 0.9)
         pen.line(here, level, self.left + self.wide, level)
-        self.word_ink(pen, 0.9)
-        self.label(pen, f"They face each other, as here: he never comes back. After {self.survey.lost_after()} rooms his line is as likely out of his row as in it.", self.row_from, self.foot + 12, 15)
-        for index, word in enumerate(self.words):
-            x, below = float(self.along_row(number_of(word) - self.start)), index % 2
-            self.line_ink(pen, 0.6, 0.9)
-            pen.line(x, level - 5, x, level + 5)
-            pen.line(x, level, x, level + (20 if below else -14))
+        powers = np.arange(int(self.wide / self.tenfold) + 1)
+        for power in powers:
+            for step in range(1, 10):
+                x, long = float(self.along_row(step * 10.0**power)), {1: 11, 5: 7}.get(step, 4.5)
+                if (power or step > 5) and x < self.left + self.wide:
+                    self.line_ink(pen, 1.2 if step == 1 else 0.6, 0.9)
+                    pen.line(x, level, x, level + long)
+            if power:
+                x = float(self.along_row(10.0**power))
+                self.word_ink(pen, 0.9)
+                if power < 5:
+                    self.label(pen, grouped(10**int(power)), x, level + 22, 11.5, "center")
+                else:
+                    self.label(pen, "10", x - 7, level + 22, 11.5)
+                    self.label(pen, str(power), x + 5, level + 18, 8.5)
+        for word in self.words:
+            away = number_of(word) - self.start
+            x, far = float(self.along_row(away)), how_far(away * self.floor.of.pitch)
+            self.line_ink(pen, 0.8, 0.9)
+            pen.line(x, level, x, level - 30)
             self.word_ink(pen, 0.9)
-            align = "right" if index == len(self.words) - 1 else "center"
-            x += 6 if align == "right" else 0
-            self.label(pen, word, x, level + (34 if below else -30), 19, align)
-            self.label(pen, how_far((number_of(word) - self.start) * self.floor.of.pitch), x, level + (47 if below else -18), 11.5, align)
-        base = SHEET[1] - 17
-        self.word_ink(pen, 1.0)
-        self.label(pen, "After the tale by Jorge Luis Borges, 1941", self.left, base, 12.5)
-        self.label(pen, f"One floor, measured.  1 to {REDUCED}, a step of the frame to the metre", self.left + 452 - 73, base, 12.5)
-        self.label(pen, "The rooms are all alike, so one print serves for every five: at its right edge he goes on from its left.", self.left + self.wide, base, 12.5, "right")
-        pen.no_stroke()
+            wide = max(pen.text_layout(word, font_size=20, **ITALIC).width, pen.text_layout(far, font_size=12, **ITALIC).width)
+            cut = any(x < seam * SQUARE[0] < x + wide + 10 for seam in (*range(1, PANELS[0]), (self.left + self.wide) / SQUARE[0]))
+            self.label(pen, word, x + (-5 if cut else 5), level - 21, 20, "right" if cut else "left")
+            self.label(pen, far, x + (-5 if cut else 5), level - 4.5, 12, "right" if cut else "left")
 
     # What was scribed on the copper before anything was cut.
 
@@ -383,9 +433,11 @@ class Plate:
     def walked_small(self):
         """The ways round the small plans, for his red."""
         found = [np.vstack([run, run[:1]]) for turn_by, spot, rooms in self.rings for run in [stations(rooms, turn_by) * SMALL + spot]]
-        ends = self.along_row(np.arange(0, 60))
-        row = []
+        (x, y), rooms = self.facing
+        way = stations(rooms, FACING) * SMALL + (x, y)
+        found.append(np.vstack([way, way[-1] + (self.floor.of.hall * SMALL + 6, 0)]))
+        ends, row = self.along_row(np.arange(1, 60)), []
         for here, after in pairwise(ends):
             unit = (after - here) / self.floor.of.pitch
-            row.append(stations([(0, 0, 0)], FACING) * unit + (here + self.floor.of.reach * unit, self.middle + 2))
-        return [*found, np.vstack([*row, [(self.left + self.wide, self.middle + 2)]])]
+            row.append(stations([(0, 0, 0)], FACING) * unit + (here + self.floor.of.reach * unit, self.level))
+        return [*found, np.vstack([*row, [(self.left + self.wide, self.level)]])]

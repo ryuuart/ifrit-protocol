@@ -11,7 +11,8 @@ from sigil import Graphics, Path, paths
 from sigil.io import image
 
 from .floor import CORNERS, moved
-from .plate import PANELS, ROMAN, SHEET, SQUARE
+from .plate import PANELS, ROMAN, SHEET, SHORES, SQUARE
+from .script import Pen
 
 GAP, ROUND = 3.2, 27                                         # the linen between two squares, and the table about the sheet
 OPEN = tuple(SHEET[axis] + (PANELS[axis] - 1) * GAP for axis in (0, 1))
@@ -43,11 +44,55 @@ fn rounded(p: vec2<f32>, low: vec2<f32>, high: vec2<f32>, corner: f32) -> f32 {
     return corner - length(max(away, vec2<f32>(0.0))) - min(max(away.x, away.y), 0.0);
 }
 
+// Boards of oak, planed and oiled, each from another place of the tree. The grain goes round a knot as water round a stone.
 fn table(p: vec2<f32>) -> vec3<f32> {
-    let along = p.x + 30.0 * noise(p * vec2<f32>(0.002, 0.012));
-    let grain = noise(vec2<f32>(along * 0.006, p.y * 0.42)) * 0.6 + noise(vec2<f32>(along * 0.02, p.y * 1.5)) * 0.4;
-    let pores = smoothstep(0.80, 0.95, noise(vec2<f32>(along * 0.05, p.y * 2.2)));
-    return params.wood.rgb * (0.62 + 0.72 * grain) * (1.0 - 0.35 * pores);
+    let broad = 236.0;
+    let board = floor((p.y + 74.0) / broad);
+    let inward = p.y + 74.0 - board * broad;
+    let own = chance(vec2<f32>(board, 5.0));
+    var push = 0.0;
+    var heart = 0.0;
+    for (var i = 0; i < 2; i++) {
+        let one = f32(i);
+        let middle = vec2<f32>((0.12 + 0.36 * one + 0.4 * chance(vec2<f32>(board, one + 1.0))) * params.picture.x, (0.2 + 0.6 * chance(vec2<f32>(board, one + 7.0))) * broad);
+        let size = 7.0 + 9.0 * chance(vec2<f32>(board, one + 3.0));
+        let from_it = (vec2<f32>(p.x, inward) - middle) * vec2<f32>(0.38, 1.0);
+        let far = length(from_it) / size;
+        push += from_it.y * 1.5 * exp(-far * far / 7.0);
+        heart = max(heart, smoothstep(1.35, 0.4, far + 0.25 * noise(p * 0.15)));
+    }
+    let along = p.x + own * 2300.0;
+    let grain_y = p.y - push + 34.0 * noise(vec2<f32>(along * 0.0016, board * 3.0));
+    let years = 0.5 + 0.5 * sin(grain_y * mix(0.10, 0.22, own) + 15.0 * noise(vec2<f32>(along * 0.0009, inward * 0.020 + board * 4.0)));
+    let fibre = noise(vec2<f32>(along * 0.010, grain_y * 0.55)) * 0.55 + noise(vec2<f32>(along * 0.03, grain_y * 1.7)) * 0.45;
+    let pores = smoothstep(0.80, 0.95, noise(vec2<f32>(along * 0.05, grain_y * 2.2)));
+    var color = params.wood.rgb * mix(vec3<f32>(0.86, 0.84, 0.82), vec3<f32>(1.22, 1.16, 1.06), own) * (0.70 + 0.36 * fibre + 0.20 * years) * (1.0 - 0.30 * pores);
+    color = mix(color, params.wood.rgb * 0.34, 0.8 * heart);
+    // He has cut his prints into squares here, and the knife went through into the wood.
+    let q = p - params.round;
+    for (var i = 0; i < 5; i++) {
+        let one = f32(i);
+        let off = 5.0 * (chance(vec2<f32>(one, 21.0)) - 0.5);
+        let lean = 0.010 * (chance(vec2<f32>(one, 22.0)) - 0.5);
+        let grid = params.square + 1.6;
+        let near = abs(q - round(q / grid) * grid - off - lean * q.yx);
+        let went = vec2<f32>(noise(vec2<f32>(q.y * 0.011, one * 7.0 + 40.0)), noise(vec2<f32>(q.x * 0.011, one * 7.0 + 60.0)));
+        let cuts = (1.0 - smoothstep(vec2<f32>(0.25), vec2<f32>(0.75), near)) * smoothstep(vec2<f32>(0.64), vec2<f32>(0.76), went) * step(vec2<f32>(0.5), round(q / grid));
+        color = mix(color, params.wood.rgb * 1.9, 0.42 * max(cuts.x, cuts.y));
+    }
+    // A bottle of ink has stood on it, and been put down again beside where it stood.
+    for (var i = 0; i < 2; i++) {
+        let from_it = length(p - vec2<f32>(1392.0 + 23.0 * f32(i), 250.0 - 15.0 * f32(i)));
+        let ring = exp(-pow((from_it - 39.0) / 2.2, 2.0)) * smoothstep(0.30, 0.65, noise(p * 0.03 + f32(i) * 9.0)) + 0.16 * smoothstep(40.0, 34.0, from_it) * noise(p * 0.05);
+        color *= 1.0 - vec3<f32>(0.62, 0.60, 0.42) * clamp(ring, 0.0, 1.0);
+    }
+    // The boards have shrunk apart, and years of sleeves have rounded their edges, which shine.
+    let joint = min(inward, broad - inward);
+    color *= 1.0 - 0.82 * smoothstep(1.7, 0.6, joint);
+    let toward = (p - params.lamp) / vec2<f32>(560.0, 330.0);
+    let sheen = exp(-dot(toward, toward)) * (0.45 + 0.55 * fibre + 0.35 * years) * (1.0 - 0.6 * pores);
+    color += vec3<f32>(0.155, 0.112, 0.070) * (sheen + 0.5 * exp(-pow((inward - 3.4) / 1.5, 2.0)));
+    return color;
 }
 
 // Of a line that is cut, how much is there by now.
@@ -128,12 +173,16 @@ fn printed(at: vec2<f32>, square: vec2<f32>, local: vec2<f32>) -> vec3<f32> {
     // A cloth drawn once more over the plate pulls a little ink out of lines that lie close, so that what is solid is grey between them.
     // Where two shores meet the lines stand wider apart, and there he leaves more of it, so that the tone is even from afar.
     let solid = sample(input1, spot).r;
+    var print = sample(input0, spot).a;
     if (solid > 0.0) {
         var held = 0.0;
         for (var i = 0; i < 8; i++) {
             let turn = f32(i) * 0.7854 + 0.4;
             held += sample(input0, spot + (1.7 + 1.5 * f32(i % 2)) * vec2<f32>(cos(turn), sin(turn)) / params.picture).a / 8.0;
         }
+        // Lines that come nearer than two pixels of what is drawn would beat with them, so there the ruling goes over to the grey it makes.
+        let apart = params.ruled * frame.resolution.x / params.picture.x;
+        print = mix(print, held, solid * smoothstep(2.4, 1.6, apart));
         let film = 0.54 + 0.55 * clamp(0.42 - held, -0.15, 0.42) + 0.16 * (noise(at * vec2<f32>(0.012, 0.03)) - 0.5) + 0.10 * (0.5 - height);
         color = mix(color, params.film.rgb, solid * film);
     }
@@ -172,18 +221,20 @@ fn printed(at: vec2<f32>, square: vec2<f32>, local: vec2<f32>) -> vec3<f32> {
     }
 
     // Printer's ink stands on the sheet as it was drawn out of the line; the hand's ink goes into it.
-    let print = sample(input0, spot).a;
     color = mix(color, params.ink.rgb * (0.95 + 0.45 * noise(at * 0.6)), print * (0.92 + 0.08 * height));
     let hand = sample(input5, spot);
     if (hand.a > 0.004) { color = mix(color, color * 0.10 + hand.rgb / hand.a * 0.90, min(1.0, hand.a * 1.1) * (0.92 + 0.08 * noise(at * 0.5))); }
     return color;
 }
 
-fn linen(q: vec2<f32>) -> vec3<f32> {
+// Light that comes along it, ``raking``, finds every thread.
+fn linen(q: vec2<f32>, raking: f32) -> vec3<f32> {
     let warp = sin(q.x * 3.3 + 0.7 * noise(q * vec2<f32>(0.2, 0.02)));
     let weft = sin(q.y * 3.3 + 0.7 * noise(q * vec2<f32>(0.02, 0.2)));
     let slubs = noise(q * vec2<f32>(0.03, 1.1)) * 0.5 + noise(q * vec2<f32>(1.1, 0.03)) * 0.5;
-    return params.cloth.rgb * (0.93 + 0.045 * warp * weft + 0.13 * (slubs - 0.5) + 0.07 * (noise(q * 0.01) - 0.5));
+    let thick = noise(vec2<f32>(q.x * 0.008, q.y * 0.34)) + noise(vec2<f32>(q.x * 0.34, q.y * 0.008)) - 1.0;
+    let rough = 0.045 * warp * weft + 0.13 * (slubs - 0.5) + 0.06 * thick;
+    return params.cloth.rgb * (0.93 + rough * (1.0 + 1.7 * raking) + 0.07 * (noise(q * 0.01) - 0.5));
 }
 
 // The map opened out, by a place of it with the cloth between its squares.
@@ -194,20 +245,20 @@ fn face(q: vec2<f32>) -> vec3<f32> {
     if (within(local, vec2<f32>(0.0), params.square) < 0.0) {
         let past = local - params.square;                    // the paper has thickness, and keeps the light from the cloth beside it
         let lee = min(select(9.0, past.x, past.x > 0.0), select(9.0, past.y, past.y > 0.0));
-        return linen(q) * mix(0.62, 0.98, smoothstep(0.0, 2.0, lee));
+        return linen(q, 0.0) * mix(0.62, 0.98, smoothstep(0.0, 2.0, lee));
     }
     return printed(square * params.square + local, square, local);
 }
 
 // The back of it: cloth, creased where the squares end. On the first square a label is pasted, to be read when all is folded.
-fn back(q: vec2<f32>) -> vec3<f32> {
+fn back(q: vec2<f32>, raking: f32, which: f32) -> vec3<f32> {
     let step = params.square + params.gap;
     let square = clamp(floor(q / step), vec2<f32>(0.0), params.cut - 1.0);
     let near = within(q - square * step, vec2<f32>(0.0), params.square);
-    var color = linen(q) * (1.0 - 0.13 * exp(-max(near, 0.0) / 3.0)) * (1.0 - 0.10 * smoothstep(0.5, -1.0, near));
+    var color = linen(q, raking) * (1.0 - 0.13 * exp(-max(near, 0.0) / 3.0)) * (1.0 - 0.10 * smoothstep(0.5, -1.0, near));
     if (square.x < 0.5 && square.y < 0.5) {
         let at = vec2<f32>(q.x, params.square.y - q.y);
-        let label = sample(input6, at / params.picture);
+        let label = mix(sample(input6, at / params.picture), sample(input7, at / params.picture), which);
         let about = within(at - vec2<f32>(3.0, 4.0), params.label.xy, params.label.xy + params.label.zw);
         color *= 1.0 - 0.35 * smoothstep(-4.0, 1.0, about) * (1.0 - label.a);
         color = mix(color, label.rgb / max(label.a, 0.01) * (0.97 + 0.05 * tooth(q)), label.a);
@@ -215,15 +266,37 @@ fn back(q: vec2<f32>) -> vec3<f32> {
     return color;
 }
 
-fn slanted(angle_sine: f32, angle_cosine: f32, upright: bool) -> f32 {
-    // How much light a flap takes from over the left shoulder, against one that lies flat.
-    let toward = vec3<f32>(-0.42, -0.40, 0.81);
+// How much light a flap takes from the lamp, which stands over the table a little way off, against what lies flat under it.
+fn slanted(p: vec2<f32>, angle_sine: f32, angle_cosine: f32, face: f32, upright: bool) -> vec3<f32> {
+    let toward = normalize(vec3<f32>(params.lamp - p, 620.0));
     let sideways = select(toward.y, toward.x, upright);
-    return clamp(abs(-angle_sine * sideways + angle_cosine * toward.z) / 0.81 * 0.62 + 0.38, 0.52, 1.12);
+    let light = 0.5 + 0.5 * face * (angle_cosine * toward.z - angle_sine * sideways);
+    let flat = 0.5 + 0.5 * toward.z;
+    // What the lamp does not reach has its light from the table, which is brown.
+    let share = clamp(light / flat, 0.0, 1.12);
+    return mix(vec3<f32>(0.62, 0.47, 0.37), vec3<f32>(1.0), smoothstep(0.25, 1.0, share)) * (0.66 + 0.34 * share);
+}
+
+// The two sides of the pile that can be seen: to the right the creases, where cloth goes round cloth, and at the foot those and the cut
+// edges of the head, paper on cloth.
+fn piled(q: vec2<f32>, low: vec2<f32>, high: vec2<f32>, layers: f32, below: vec3<f32>) -> vec3<f32> {
+    let lean = vec2<f32>(1.15, 1.60) * layers;
+    let past = (q - high) / lean;
+    let depth = max(past.x, past.y);
+    if (depth <= 0.0 || depth >= 1.0 || within(q - lean * depth, low, high) < -0.01) { return below; }
+    let right = past.x > past.y;
+    let along = select(q.x, q.y, right);
+    let slack = 0.5 * (noise(vec2<f32>(along * 0.012, 3.0 * f32(right))) - 0.5) + 0.22 * (noise(vec2<f32>(along * 0.05, 9.0)) - 0.5);
+    let leaf = depth * layers + slack;
+    let cut_edge = !right && leaf > layers * 0.34 && leaf < layers * 0.68;
+    let share = fract(select(leaf * 0.5, leaf, cut_edge));
+    var color = params.cloth.rgb * (0.30 + 0.80 * sin(share * 3.14159265)) * (0.92 + 0.16 * noise(vec2<f32>(along * 0.9, leaf)));
+    if (cut_edge) { color = mix(params.cloth.rgb * 0.42, params.paper.rgb * 0.98, smoothstep(0.25, 0.42, share) * smoothstep(0.98, 0.80, share)); }
+    return color * select(0.60, 0.78, right) * (1.0 - 0.40 * depth);
 }
 
 // The map as it is folded, four folds in all: its right half over its left, that once more, its foot up and its head down.
-fn folded(p: vec2<f32>, below: vec3<f32>) -> vec3<f32> {
+fn folded(p: vec2<f32>, below: vec3<f32>, folds_done: f32, slid: f32, which: f32) -> vec3<f32> {
     let whole = params.square * params.cut + params.gap * (params.cut - 1.0);
     let half = params.gap * 0.5;
     let folds = array<vec4<f32>, 4>(                         // where the crease is, how long the flap, on which side it is, and whether it is upright
@@ -231,10 +304,11 @@ fn folded(p: vec2<f32>, below: vec3<f32>) -> vec3<f32> {
         vec4<f32>(params.square.x + half, params.square.x + params.gap, 1.0, 1.0),
         vec4<f32>(params.square.y * 2.0 + params.gap + half, params.square.y + half, 1.0, 0.0),
         vec4<f32>(params.square.y + half, params.square.y + half, -1.0, 0.0));
-    let fold = min(i32(floor(params.fold)), 3);
-    let share = clamp(params.fold - f32(fold), 0.0, 1.0);
-    let goes = smoothstep(0.0, 4.0, params.fold);
-    let moved = vec2<f32>((whole.x - params.square.x) * 0.5 * goes, 0.0) + params.slid;
+    let layered = array<f32, 5>(1.0, 2.0, 4.0, 8.0, 12.0);
+    let fold = min(i32(floor(folds_done)), 3);
+    let share = clamp(folds_done - f32(fold), 0.0, 1.0);
+    let goes = smoothstep(0.0, 4.0, folds_done);
+    let moved = vec2<f32>((whole.x - params.square.x) * 0.5 * goes + slid, 0.0);
     let q = p - params.round - moved;
     let eye = (params.sheet * 0.5 + params.gap) - moved;
     var low = vec2<f32>(0.0);
@@ -250,24 +324,28 @@ fn folded(p: vec2<f32>, below: vec3<f32>) -> vec3<f32> {
     let far = 3400.0;
     var color = below;
 
-    // What lies still, and its shadow on the table.
+    // What lies still, and its shadow on the table: dark and sharp where it touches, wide and soft for how high it is.
     var still_low = low;
     var still_high = high;
     if (share > 0.0) {
         if (upright) { still_high.x = one.x; } else if (one.z > 0.0) { still_high.y = one.x; } else { still_low.y = one.x; }
     }
-    let thick = 1.0 + 2.2 * goes;
-    let under = within(q - vec2<f32>(3.0, 4.0) * thick, still_low, still_high);
-    color *= 1.0 - 0.72 * smoothstep(-11.0 * thick, 2.0, under);
+    let layers = mix(layered[fold], layered[fold + 1], smoothstep(0.5, 1.0, share));
+    let foot = select(vec2<f32>(0.0), vec2<f32>(1.15, 1.60) * layers, layers > 1.5);
+    let near = within(q - vec2<f32>(1.5, 2.0) - foot * 0.5, still_low, still_high + foot * 0.5);
+    let wide = within(q - vec2<f32>(3.0, 4.0) - foot * 1.6, still_low, still_high + foot * 0.6);
+    color *= 1.0 - 0.60 * smoothstep(-5.0 - 0.5 * layers, 1.0, near);
+    color *= 1.0 - 0.66 * smoothstep(-12.0 - 3.6 * layers, 6.0, wide);
+    if (layers > 1.5) { color = piled(q, still_low, still_high, layers, color); }
     let axis = select(q.y, q.x, upright);
     let toward = one.z * (axis - one.x);
     if (within(q, still_low, still_high) >= 0.0) {
         var seen = vec3<f32>(0.0);
         if (fold == 0) { seen = face(q); }
-        else if (fold == 1) { seen = back(vec2<f32>(2.0 * folds[0].x - q.x, q.y)); }
-        else if (fold == 2) { seen = back(vec2<f32>(2.0 * folds[1].x - q.x, q.y)); }
-        else if (q.y > folds[3].x) { seen = back(vec2<f32>(q.x, 2.0 * folds[2].x - q.y)); }
-        else { seen = back(vec2<f32>(2.0 * folds[1].x - q.x, q.y)); }
+        else if (fold == 1) { seen = back(vec2<f32>(2.0 * folds[0].x - q.x, q.y), 0.0, which); }
+        else if (fold == 2) { seen = back(vec2<f32>(2.0 * folds[1].x - q.x, q.y), 0.0, which); }
+        else if (q.y > folds[3].x) { seen = back(vec2<f32>(q.x, 2.0 * folds[2].x - q.y), 0.0, which); }
+        else { seen = back(vec2<f32>(2.0 * folds[1].x - q.x, q.y), 0.0, which); }
         if (share > 0.0 && share < 1.0) {                    // the flap keeps the light off what it is coming down on
             let covers = max(-c, 0.0) * one.y;
             seen *= 1.0 - 0.55 * smoothstep(covers + 190.0 * s, covers - 10.0, -toward) * smoothstep(0.0, 0.25, share);
@@ -289,11 +367,17 @@ fn folded(p: vec2<f32>, below: vec3<f32>) -> vec3<f32> {
         if (slope * sign(c + 1e-6) > 0.0 && out > 0.0 && out < one.y && ends > 0.0 && abs(c) > 0.004) {
             if (c > 0.0) {
                 if (fold == 0) { color = face(on_flap); }
-                else if (fold == 1) { color = back(vec2<f32>(2.0 * folds[0].x - on_flap.x, on_flap.y)); }
-                else if (fold == 2) { color = back(vec2<f32>(2.0 * folds[1].x - on_flap.x, on_flap.y)); }
-                else { color = back(vec2<f32>(2.0 * folds[1].x - on_flap.x, on_flap.y)); }
-            } else { color = back(on_flap); }
-            color *= slanted(one.z * s, c, upright);
+                else if (fold == 1) { color = back(vec2<f32>(2.0 * folds[0].x - on_flap.x, on_flap.y), s, which); }
+                else { color = back(vec2<f32>(2.0 * folds[1].x - on_flap.x, on_flap.y), s, which); }
+            } else { color = back(on_flap, s, which); }
+            // It is stiff paper hinged in cloth: it hangs back at the crease and curls over at its free edge, and each square bends by itself.
+            let square = select(params.square.y, params.square.x, upright) + params.gap;
+            let along = out / one.y;
+            let bent = angle + s * (1.15 * along - 0.62 + 0.20 * cos(6.2831853 * out / square) + 0.10 * (noise(on_flap * 0.012) - 0.5));
+            color *= slanted(p, one.z * sin(bent), cos(bent), sign(c), upright);
+            // The thickness of what is turned over shows along its free edges.
+            let edge = min(one.y - out, min(place - select(low.x, low.y, upright), select(high.x, high.y, upright) - place));
+            color = mix(color, mix(params.cloth.rgb * 0.45, params.paper.rgb, step(1.1, edge)), 0.85 * smoothstep(2.6, 2.0, edge) * smoothstep(0.0, 0.3, s));
         }
     }
     return color;
@@ -327,7 +411,7 @@ fn turned_over(p: vec2<f32>, below: vec3<f32>) -> vec3<f32> {
             let square = clamp(floor(at / params.square), vec2<f32>(0.0), params.cut - 1.0);
             color = printed(at, square, at - square * params.square);
         }
-        color *= slanted(s * sign(c), abs(c), true);
+        color *= slanted(p, s * sign(c), abs(c), 1.0, true);
     }
     return color;
 }
@@ -342,7 +426,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         if (edge > 0.0) { color = mix(color, copper(q), clamp(edge * 2.0, 0.0, 1.0)); }
         if (params.over.x > 0.0) { color = turned_over(p, color); }
     } else {
-        color = folded(p, color);
+        color = folded(p, color, params.fold.x, params.slid.x, 0.0);
+        if (params.slid.x != 0.0) { color = folded(p, color, params.fold.y, params.slid.y, 1.0); }
     }
     // One lamp, which he moves to where he works. What is far from it goes brown before it goes dark, and the table is lost.
     let away = length((p - params.lamp) * vec2<f32>(0.80, 1.0)) / params.sheet.y;
@@ -413,8 +498,7 @@ def label(number):
     pen.text("LA BIBLIOTECA", middle, y + 54, font_size=22, letter_spacing=1.6, **ROMAN)
     pen.text("DE BABEL", middle, y + 80, font_size=22, letter_spacing=1.6, **ROMAN)
     pen.text("one floor", middle, y + 108, font_size=15, font_family="Bodoni 72, Didot, serif", font_style="italic")
-    pen.fill("#a8281c")
-    pen.text(f"print {number}", middle, y + 145, font_size=19, font_family="Baskerville, Georgia, serif", font_style="italic")
+    Pen(pen, number).write(f"print {number}", middle, y + 146, 10.5, "#a8281c", "center")
     return pen
 
 
@@ -424,4 +508,4 @@ def program(plate, row_begins):
     x, y, _, _ = plate.floor.laid_box
     return dict(sheet=SHEET, picture=(WIDTH, HEIGHT), square=SQUARE, cut=PANELS, round=(ROUND, ROUND), rooms=(plate.left, plate.floor.pitch, y, 0.0), longest=LONGEST, label=LABEL,
                 rows=[(plate.room(row, 0)[1], begun, lasts, 0.0) for row, begun, lasts in row_begins],
-                paper="#f1e8d4", ink="#1b181b", film="#6f675e", wood="#3a2a20", cloth="#d8c9a8", dirt="#8d7a5c")
+                ruled=SHORES[0], paper="#f1e8d4", ink="#1b181b", film="#6f675e", wood="#3a2a20", cloth="#d8c9a8", dirt="#8d7a5c")

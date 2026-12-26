@@ -1406,10 +1406,23 @@ sum of what went wrong. A chain that does not close tells nothing.
 - **Wash.** It follows the brush: floors first, then along the walls, then
   the books, the wells and the lamps. It wanders a little from the engraved
   line, is pale where the brush ran dry, and dries with a rim.
-- **Red.** What his figures say. Where he letters over old lines he has
-  scraped them out.
+- **Red.** What his figures say. The ink is a dye and goes with the light,
+  most of it soon, so a walk is the fainter the longer ago it was. Every tenth
+  he draws over and names in the margin. Where he letters over old lines he
+  has scraped them out.
+- **His hand.** A nib cut broad and held at one angle: a stroke across it is
+  broad, one along it a hair. Letters run on from each other where the pen
+  need not be lifted, and none is made twice alike, as the engraver's italic
+  beside it is.
+- **A ring.** Where his line first goes through a case, a wall and a well,
+  with the number of the room. No man could have gone there.
 - **Blue on the last walk.** What he cannot know: where he stands.
 - **Lamplight.** It stands where he works. The rest of the sheet is dim.
+- **The packet.** Each fold comes up out of the light and down into it, and
+  the squares belly a little by themselves. What is folded shows at two sides,
+  creases of cloth at one and at the other cut edges of paper on cloth.
+- **The table.** Boards with a grain each, knots that push it aside, a ring
+  where ink stood, and cuts along the edges where squares were cut.
 
 ### In the sketch
 
@@ -1420,7 +1433,10 @@ sum of what went wrong. A chain that does not close tells nothing.
 | The line and its errors | `Survey`, `measured`, `closing_error` | `numpy` |
 | Copper, print, wash, linen and folds | `SHOWN` | `sigil.compositor.shader` |
 | Which place is coloured when | `Floor.laid`, `hours_table` | `sigil.io.image` |
-| What he adds by hand | `Added`, `Pen` | `Graphics.glyphs`, `Graphics.layer` |
+| His handwriting | `script.LETTERS`, `Pen` | `brush.nib`, `brush.paint` |
+| Where he can write | `Bare`, `Places`, which refuses what has no room | `numpy` |
+| His lines, faded and scraped out | `Added` | `Graphics.layer` |
+| How far off a word's room is | `Plate.row_of_words`, ruled as a slide rule is, ten times as far at each long tick | `Graphics.line`, `Graphics.text` |
 
 ### What an author changes, and what follows
 
@@ -1445,6 +1461,15 @@ where he goes on from the room he had come to.
 Chance can lead a line up, down or back again. The errors on each print are
 those of the first seeds that take him down two rows without a turn; the 275
 rooms are worked out over all errors, not from these.
+
+### Limits
+
+- The lines of the ground are nearer to each other than two dots of a small
+  picture. The sketch goes over to their mean grey when it is itself drawn
+  small. A picture that is made smaller afterwards it cannot know of, and
+  there the lines may beat against the dots.
+- The hand has the letters that names and notes need, small ones and figures,
+  and no capitals.
 
 ### What the library lacked
 
