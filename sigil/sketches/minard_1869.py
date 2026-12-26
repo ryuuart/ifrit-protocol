@@ -8,8 +8,8 @@ going up, swinging a t at the end of a word out along the line, and an s at
 the end of a line round in a loop; the places in small, light, wide italic;
 the numbers of men in figures smaller still, that stand upright across the
 band and just off its edge, or within it where there is no room; and the
-readings of the cold in bold, with the ends of the months raised. The other stone carries the red and nothing else: one
-flat tint with no line round it.
+readings of the cold in bold, with the ends of the months raised. The other
+stone carries the red and nothing else: one flat tint with no line round it.
 
 The band is set out as a draughtsman does it: a pencil runs ahead from
 station to station and marks across each the width of the men there, one
@@ -406,7 +406,8 @@ def penned(word, height, slope, place=0, ends_line=False):
     another place is written another way.
     """
     chance = np.random.default_rng(zlib.crc32(f"{word}{place}".encode()))
-    nib = np.array((math.cos(HELD), -math.sin(HELD))) * NIB * min(height, 8 + 0.42 * height)  # large words keep nearly the same pen
+    # Large words are written with nearly the same pen as small ones.
+    nib = np.array((math.cos(HELD), -math.sin(HELD))) * NIB * min(height, 8 + 0.42 * height)
     areas, along = [], 0.0
     low = height < 10 and word[0].isdigit()           # small figures stand as letters do, some hanging and some not
     for index, name in enumerate(word):
