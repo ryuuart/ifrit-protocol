@@ -27,6 +27,20 @@ def over(*drawings):
     return shader(f"fn shade(uv: vec2<f32>) -> vec4<f32> {{\n    var laid = vec4<f32>(0.0);\n{laid}    return laid;\n}}", *drawings)
 
 
+def stroked(pen, path, paint, wide):
+    """The line round a path, by a pen that then draws no lines again."""
+    pen.no_fill()
+    pen.stroke(paint)
+    pen.stroke_width(wide)
+    pen.path(path)
+    pen.no_stroke()
+
+
+def board_edge(x, y, inked=92):
+    """How far a place of the sheet is to the right of where ink stops."""
+    return x - inked - 0.05 * y - 0.62 * np.maximum(y - 600, 0)
+
+
 class View:
     """An eye before a sheet. With a ``mirror``, a plane across the row, it sees what the glass there gives back: every place is
     where it stands behind the glass."""
@@ -168,7 +182,7 @@ class Board:
 
     def past(self, flat):
         """How far places of the sheet are to the right of where ink stops."""
-        return flat[..., 0] - self.inked - 0.05 * flat[..., 1] - 0.62 * np.maximum(flat[..., 1] - 600, 0)
+        return board_edge(flat[..., 0], flat[..., 1], self.inked)
 
     def run(self, places, weight, dark=1.0):
         """A line through places in space, as a curved ruler guides it."""

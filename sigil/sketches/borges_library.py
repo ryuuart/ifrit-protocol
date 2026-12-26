@@ -20,8 +20,13 @@ HOW THE SHEET IS MADE. Set out in lead, from the plan and the eye to the two poi
 where a form ends against depth, a hair within a form; then washed. A coat of ink keeps back a part of the light. How many coats a
 place of a wall has is how few lux the two lamps leave it, worked out for one room and laid in all, so that a coat ends where a
 line of equal light runs. One coat more for every floor down is no light that fails, for all floors are lit alike: it is the
-draughtsman's convention for depth. Lamps, and the pools under them, stay paper to the last floor. What the plane cuts is
-carmine, thinly. One man is blue, and what he has walked is the one red line.
+draughtsman's convention for depth. Lamps, and the pools under them, stay paper to the last floor, and round a lamp there is one
+coat of thin yellow, led out with water. What the plane cuts is carmine, thinly. One man is blue, and what he has walked is the
+one red line.
+
+WHO IS IN IT. A body is what is tailored round its joints; its hair, its collar, its hands and its face are so much of a surface
+as is turned to the eye. A face has a brow, a nose and a mouth and the shade under each, laid with the brush first, and hair has
+lines only on the side that the lamp leaves dark.
 
 A BOOK IS ITS PLACE. Room, wall, shelf and volume are one number; written in base twenty-five it is as long as a book, and a
 shuffle that can be undone makes the text of it. The traveller opens in every room the volume at the same place, finds where most
@@ -44,6 +49,7 @@ from math import exp, radians
 
 import numpy as np
 from borges_library import notebook
+from borges_library.bodies import Dress
 from borges_library.board import BARE, HEIGHT, WIDTH, Board, View, over
 from borges_library.building import COATS, TREADS, Library, Mason
 from borges_library.numbering import Search
@@ -72,24 +78,27 @@ def cast(of):
     lane, rail, shelf = of.ring * 3**0.5 / 2, of.well + 0.27, of.reach - of.deep - 0.34
     at = lambda turn, far: (far * np.cos(radians(turn)), far * np.sin(radians(turn)))
     tread = 0.24                                             # the turn of the stair at the middle of its first tread
+    smock, cap, clerk = Dress("thin", coat="pale", belt=False, stout=1.12), Dress("cropped", True, "slate", 1.12), Dress("parted", coat="umber", long=0.62, belt=False)
+    scholar = Dress("cropped", coat="slate", long=1.1)
+    old, porter, dust = Dress("grey", coat="slate", long=1.22, collar="up"), Dress("cropped", True, "brown", 0.55, belt=False, stout=1.1), Dress("parted")
     return {
-        (0, 0): [Person("sleeps", (-0.62, -of.reach - 0.37), radians(82))],
-        (0, -1): [Person("reaches", at(204, shelf), radians(-118)), Person("sits", at(152, shelf + 0.02), radians(42))],
-        (0, -2): [Person("lets go", at(207, rail), radians(62))],
-        (0, -3): [Person("reads", at(236, lane), radians(110))],
-        (0, -4): [Person("crouches", at(205, shelf - 0.05), radians(-118))],
-        (0, -5): [Person("carries", at(246, lane), radians(-30))],
-        (0, -7): [Person("leans", at(212, rail + 0.10), radians(62))],
-        (1, 0): [Person("climbs", (of.shaft[0] + 0.36 * np.cos(tread), of.shaft[1] - 0.36 * np.sin(tread)), radians(-150), up=of.storey / TREADS)],
-        (1, -1): [Person("lets go", at(245, rail), radians(25))],
-        (1, -2): [Person("leans", at(247, rail + 0.10), radians(23))],
-        (1, -3): [Person("reads", at(262, lane), radians(-10))],
-        (1, -5): [Person("carries", at(240, lane), radians(100))],
-        (2, -1): [Person("lets go", at(256, rail), radians(14))],
-        (2, -2): [Person("sits", at(262, lane + 0.05), radians(75))],
-        (2, -4): [Person("reads", at(262, lane), radians(35))],
-        (3, 0): [Person("reaches", at(212, shelf), radians(-120))],
-        (3, -1): [Person("stands", at(262, lane), radians(40))],
+        (0, 0): [Person("sleeps", (-0.62, -of.reach - 0.37), radians(82), dust)],
+        (0, -1): [Person("reaches", at(210, shelf + 0.02), radians(-120), scholar), Person("sits", at(152, shelf + 0.02), radians(42), clerk)],
+        (0, -2): [Person("lets go", at(207, rail), radians(62), smock)],
+        (0, -3): [Person("reads", at(236, lane), radians(110), porter)],
+        (0, -4): [Person("crouches", at(205, shelf - 0.05), radians(-118), clerk)],
+        (0, -5): [Person("carries", at(246, lane), radians(-30), old)],
+        (0, -7): [Person("leans", at(212, rail + 0.10), radians(62), smock)],
+        (1, 0): [Person("climbs", (of.shaft[0] + 0.36 * np.cos(tread), of.shaft[1] - 0.36 * np.sin(tread)), radians(-150), clerk, up=of.storey / TREADS)],
+        (1, -1): [Person("lets go", at(245, rail), radians(25), cap)],
+        (1, -2): [Person("leans", at(247, rail + 0.10), radians(23), dust)],
+        (1, -3): [Person("reads", at(262, lane), radians(-10), old)],
+        (1, -5): [Person("carries", at(240, lane), radians(100), porter)],
+        (2, -1): [Person("lets go", at(256, rail), radians(14), smock)],
+        (2, -2): [Person("sits", at(262, lane + 0.05), radians(75), clerk)],
+        (2, -4): [Person("reads", at(262, lane), radians(35), dust)],
+        (3, 0): [Person("reaches", at(212, shelf), radians(-120), porter)],
+        (3, -1): [Person("stands", at(262, lane), radians(40), cap)],
     }
 
 
@@ -120,11 +129,17 @@ def borges_library():
     mason = Mason(of, finished, people, way)
     mason.build()
     sheet = Sheet(view, of)
-    for index, (x, y) in enumerate(sheet.trials()):
-        finished.lay(Path.rect(x, y, 25, 17), BARE, index)
+    light, depth = sheet.trials()
+    for x, y, coats in light:
+        finished.lay(Path.rect(x, y, 19, 14), BARE, coats)
+    for x, y, floors in depth:                               # on one coat of the light, as a floor has it that the lamps do not reach
+        finished.floors = floors
+        finished.lay(Path.rect(x, y, 19, 14), BARE, 1)
+    finished.floors = 0
     drawings = finished.drawings()
     program = sheet.program((4.6, 0.2, 0.2, 0.1))
-    lead = sheet.lead(mason.points())
+    lamps = np.array([(x, y, wide) for place, x, y, wide in mason.lamps if of.reached(view, place)[0]])
+    lead = sheet.lead(mason.points(), lamps)
     counted = *mason.counted, seen_of(of, view, people)
     # One volume is let go in each room that he comes to.
     givers = [(room, each) for room, who in people.items() for each in who if each.does == "lets go"]
@@ -159,7 +174,7 @@ def borges_library():
         walked = here.along + 6 * (1 - part(made, MAN)) if here is not None and made > MAN[0] else -1e6
         inked = part(made, INK)
         pen.image(shader(SHOWN, *layers, lead, words(number), **program, coats=(COATS * part(made, LIGHT), part(made, DEPTH)), red=part(made, RED),
-                         walked=walked if made > MAN[0] else 1e6, lead=(2300 * part(made, LEAD), 0.8, 0.5), ruled=2.6 * exp(6.2 * inked) if inked < 1 else 1e9,
+                         walked=walked if made > MAN[0] else 1e6, lead=(2300 * part(made, LEAD), 0.8, 0.5), ruled=2.6 * exp(6.2 * inked) if inked < 1 else 1e9, edge=2.6 * inked - 1.6,
                          lettered=(100 * 60 * HEIGHT / 100 * part(made, (1.2, 2.6)), 60 * (400 + 300 * part(made, WORDS)) if made > WORDS[0] else 0.0)), 0, 0, WIDTH, HEIGHT)
 
     def show(pen):

@@ -58,9 +58,14 @@ for letter, plain in zip("ÁÉÍÓÚ", "AEIOU", strict=True):
     GUIDE[letter] = (GUIDE[plain][0], [*GUIDE[plain][1], [(GUIDE[plain][0] / 2 - .02, 1.14), (GUIDE[plain][0] / 2 + .12, 1.32)]])
 
 
+def width_of(words, high, apart=.20):
+    """How long words come to with the guide."""
+    return (sum(GUIDE[letter][0] + apart for letter in words) - apart) * high
+
+
 def lettered(pen, words, x, y, high, weight=None, apart=.20, align="left", ink="black"):
     """Words with the guide, all of one weight and round at the ends as its pen is, with a bead of ink where it was set down."""
-    long = (sum(GUIDE[letter][0] + apart for letter in words) - apart) * high
+    long = width_of(words, high, apart)
     x -= {"left": 0, "center": long / 2, "right": long}[align]
     weight = weight or high * .095
     pen.no_fill()

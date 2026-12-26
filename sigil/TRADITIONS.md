@@ -1168,6 +1168,11 @@ the plane itself runs away. That is the sketch's own.
    of equal light.
 8. Lay one coat more for every floor down. It is a sign for depth, and no
    light that fails.
+9. Try each coat on the edge of the sheet first: seven for the light, with the
+   lux each is for, and apart from them three for the depth.
+10. Let rooms go on only through opposite sides. Sides that touch bring whoever
+   crosses them back after three rooms, sides with one wall between after six;
+   the sheet has a small figure of each, walked out by the program.
 
 ### Its material, and the cause of each mark
 
@@ -1175,12 +1180,15 @@ the plane itself runs away. That is the sketch's own.
   drawn on past the building. It catches on what stands up in the paper and
   stays under the ink.
 - **Ink.** Lines stop at the left where the pen was lifted, no two at one
-  place, and all are left off along one upright.
+  place, and lower down each floor is left off along an upright of its own. One
+  line is ruled from V1 to V2, and against it the wash dries dark.
 - **Wash.** Each coat takes a share of the light that the ones before it left,
   settles in the hollows of the paper and is darker at the edge where it
   dried. Where a floor was begun the brush was nearly dry and leaves streaks.
 - **Bare paper.** The lamps, the pools under them, the backs of the books, and
   a rim about each person.
+- **Thin yellow.** One coat round each lamp, begun at the globe and drawn out
+  with water until nothing is left of it.
 - **Carmine.** Thin over the floors that are cut, with the ends of the joists
   crossed as sawn timber is.
 - **Blue and red.** One man, and the way he has walked.

@@ -4,18 +4,21 @@ A coat, a sleeve, a skull are surfaces, and are drawn as the building is: an out
 wash where the two lamps leave less than so many lux.
 """
 
+from collections import namedtuple
 from math import cos, sin
 
 import numpy as np
 
 from sigil import Path
 
-from .board import BARE
-from .bodies import DOES, body
+from .board import BARE, stroked
+from .bodies import DOES, Dress, body
 
 SHADES = ((5.3, 1), (2.2, 3), (0.5, 5))                      # under so many lux, so many coats; a body has fewer than a wall
-COAT, CLOTH, SKIN, HAIR, SHOE = (0.12, 0.10, 0), (0.42, 0, 0), (0.10, 0.16, 0), (0.60, 0, 0), (0.9, 0, 0)
-CALF, LEAF = (0.35, 0.6, 0), BARE
+#: What each thing is painted with, and how many coats it has before the light is laid on it. The first five are cloths of coats.
+STUFFS = {"dust": ((0.12, 0.10, 0), 1), "brown": ((0.50, 0.06, 0), 2), "slate": (BARE, 4), "pale": (BARE, 0), "umber": ((0.75, 0, 0), 4),
+          "cloth": ((0.42, 0, 0), 3), "skin": ((0.10, 0.20, 0), 1), "throat": ((0.10, 0.20, 0), 3), "hair": ((0.60, 0, 0), 4), "grey": (BARE, 2),
+          "felt": ((0.30, 0, 0), 5), "shoe": ((0.9, 0, 0), 4), "calf": ((0.35, 0.6, 0), 2), "leaf": (BARE, 0)}
 
 
 def around_what_is_left():
@@ -59,16 +62,21 @@ def corners(net):
 class Person:
     """Somebody in a room of the library, who does one thing there. The ``place`` is across the row and along it."""
 
-    def __init__(self, does, place, heading, up=0.0, blue=0.0):
-        self.does, self.place, self.heading, self.up, self.blue = does, place, heading, up, blue
+    def __init__(self, does, place, heading, dress=Dress(), up=0.0, blue=0.0):
+        self.does, self.place, self.heading, self.dress, self.up, self.blue = does, place, heading, dress, up, blue
         self.shown = True
 
     def draw(self, board, at, of, hall=False):
         if self.shown:
-            draw(board, DOES[self.does], at, self.place, self.heading, of, up=self.up, hall=hall, blue=self.blue)
+            draw(board, DOES[self.does], at, self.place, self.heading, of, dress=self.dress, up=self.up, hall=hall, blue=self.blue)
 
 
-def draw(board, pose, at, place, heading, of, up=0.0, hall=False, blue=0.0, fine=None, shadow=True, line=1.0):
+#: A part of a body as the eye has it: the part, how it faces at each place, its places on the sheet, how much of it can be seen,
+#: the pieces of the sheet that it covers, and its outline there.
+Laid = namedtuple("Laid", "part normal flat front rings edges")
+
+
+def draw(board, pose, at, place, heading, of, dress=Dress(), up=0.0, hall=False, blue=0.0, fine=None, shadow=True, line=1.0):
     """Draws a body on a board. ``at`` is where its room is and ``place`` and ``heading`` where in that it stands and which way it faces."""
     view = board.view
     foot = np.array([place[0], up, place[1]], float)
@@ -80,86 +88,140 @@ def draw(board, pose, at, place, heading, of, up=0.0, hall=False, blue=0.0, fine
     eye = view.stands() - at
     weight = float(np.clip(0.52 * (scale / 110)**0.5, 0.16, 0.62))
     ink = float(np.clip(0.35 + scale / 130, 0.35, 1)) * line
-    parts = []
-    for net, stuff, group, kept, lines in body(pose, fine):
-        net = net @ turn + foot
+    groups = {}
+    for part in body(pose, fine, dress, (eye - foot) @ turn.T):
+        net = part.net @ turn + foot
         along, round_ = np.gradient(net, axis=0), np.gradient(net, axis=1)
         if np.allclose(net[:, 0], net[:, -1]):
             round_[:, 0] = round_[:, -1] = net[:, 1] - net[:, -2]
         normal = np.cross(along, round_)
         normal /= np.maximum(np.linalg.norm(normal, axis=-1, keepdims=True), 1e-9)
-        if stuff not in ("leaf",) and ((net - net.mean((0, 1))) * normal).sum() < 0:
+        if part.stuff != "leaf" and ((net - net.mean((0, 1))) * normal).sum() < 0:
             normal = -normal
         away = eye - net
         distance = np.linalg.norm(away, axis=-1)
         facing = (away * normal).sum(-1) / distance
-        if stuff == "leaf":
+        if part.stuff == "leaf":
             facing = np.abs(facing) + 0.01
             normal = np.where(normal[..., 1:2] < 0, -normal, normal)
+        front = facing if part.kept is None else np.minimum(facing, part.kept)
         flat, deep = view.seen(net + at)
         if deep.min() < 0.3:
             return
-        parts.append((net, stuff, group, facing if kept is None else np.minimum(facing, kept), lines, normal, flat, float(distance.mean())))
+        down = np.repeat(np.linspace(0, 1, len(flat))[:, None], flat.shape[1], 1)
+        rings, edges = clipped(corners(np.concatenate([flat, down[..., None]], -1)), corners(front))
+        sleeve = part.group.startswith("arm") and part.stuff == "coat"
+        edges = edges[edges[..., 2].min(1) > (0.16 if sleeve else -1)][..., :2]
+        groups.setdefault(part.group, []).append((float(distance.mean()), Laid(part._replace(net=net), normal, flat, front, rings[..., :2], edges)))
     # A limb, a head, a coat are drawn whole, the farther first; what one of them is made of keeps its order.
-    groups = {}
-    for part in parts:
-        groups.setdefault(part[2], []).append(part)
-    order = sorted(groups.values(), key=lambda group: -np.mean([part[-1] for part in group]))
-    drawn = []
-    for group in order:
-        for net, stuff, group_name, front, lines, normal, flat, _ in group:
-            down = np.repeat(np.linspace(0, 1, len(flat))[:, None], flat.shape[1], 1)
-            rings, edges = clipped(corners(np.concatenate([flat, down[..., None]], -1)), corners(front))
-            rings, edges = rings[..., :2], edges[edges[..., 2].min(1) > (0.16 if group_name.startswith("arm") and stuff == "coat" else -1)][..., :2]
-            if len(rings):
-                drawn.append((net, stuff, front, lines, normal, flat, rings, edges, group_name != "body" or stuff == "skin"))
+    order = sorted(groups.values(), key=lambda group: -np.mean([far for far, _ in group]))
+    drawn = [laid for group in order for _, laid in group if len(laid.rings)]
     if not drawn:
         return
     if shadow:
         cast(board, drawn, at, foot, of)
-    whole = Path.polygons(np.concatenate([oriented(rings) for *_, rings, _, _ in drawn]))
+    whole = Path.polygons(np.concatenate([oriented(laid.rings) for laid in drawn]))
     # The brush stops short of a figure, so that round it there is a rim of bare paper.
     for pen, paint in ((board.pigment, "black"), (board.coat, (0, min(board.floors, 64) / 64, 0)), (board.line, "white")):
-        pen.no_fill()
-        pen.stroke(paint)
-        pen.stroke_width(float(np.clip(scale * 0.016, 0.7, 1.9)))
-        pen.path(whole)
-        pen.no_stroke()
-    pigments = {"coat": COAT, "cloth": CLOTH, "skin": SKIN, "hair": HAIR, "shoe": SHOE, "calf": CALF, "leaf": LEAF}
-    under = {"coat": 1, "cloth": 3, "skin": 1, "hair": 3, "shoe": 4, "calf": 2, "leaf": 0}
-    for net, stuff, front, lines, normal, flat, rings, edges, joined in drawn:
-        tint = blue * {"coat": 0.8, "cloth": 1.0}.get(stuff, 0)
-        pigment = BARE if tint else pigments[stuff]
-        board.lay(Path.polygons(oriented(rings)), pigment, under[stuff], tint)
-        light = of.lux(net, normal, hall) + 0.02
-        for bound, coats in SHADES[:3 if scale > 40 else 2]:
-            dark, _ = clipped(corners(np.concatenate([flat, front[..., None]], -1)), np.minimum(corners(bound - light), corners(front) * 40))
+        stroked(pen, whole, paint, float(np.clip(scale * 0.016, 0.7, 1.9)))
+    index = 0
+    while index < len(drawn):
+        # What has one outline with what is beside it, as the fingers of a hand have, is first ruled round, all of it, and then laid,
+        # so that of the lines only those stay that nothing of it covers.
+        last = index + 1
+        while drawn[index].part.one and last < len(drawn) and drawn[last].part.one and drawn[last].part.group == drawn[index].part.group:
+            last += 1
+        together, index = drawn[index:last], last
+        if together[0].part.one:
+            stroked(board.line, Path.polygons(np.concatenate([oriented(laid.rings) for laid in together])), board.shade(ink), weight * 1.7)
+        for laid in together:
+            lay(board, laid, of, dress, hall, blue, scale)
+        if not together[0].part.one:
+            outline(board, together[0], ink, weight, scale)
+        for laid in together:
+            marked(board, laid, turn, foot, at, of, hall, blue, ink, weight, scale)
+
+
+def lay(board, laid, of, dress, hall, blue, scale):
+    """The washes of one part: its own colour, and a coat or more wherever less light falls than so many lux."""
+    part = laid.part
+    pigment, under = STUFFS[dress.coat if part.stuff == "coat" else part.stuff]
+    tint = blue * {"coat": 0.8, "cloth": 1.0}.get(part.stuff, 0)
+    if tint:
+        pigment, under = BARE, {"coat": 1}.get(part.stuff, 3)
+    board.lay(Path.polygons(oriented(laid.rings)), pigment, under, tint)
+    light = of.lux(part.net, laid.normal, hall) + 0.02
+    for bound, coats in SHADES[:3 if scale > 40 else 2]:
+        dark, _ = clipped(corners(np.concatenate([laid.flat, laid.front[..., None]], -1)), np.minimum(corners(bound - light), corners(laid.front) * 40))
+        if len(dark):
+            board.lay(Path.polygons(oriented(dark[..., :2])), pigment, min(under + coats, 4 if part.stuff == "skin" else 7), tint, covers=False)
+
+
+def outline(board, laid, ink, weight, scale):
+    """Where a part turns from the eye, where it stops at a hem or a cuff, and what is sewn in it."""
+    (net, stuff, group, _, lines, _, _), _, flat, front, _, edges = laid
+    joined = group != "body" or stuff == "throat"
+    segments = [edges]
+    for row in (0, -1):
+        open_ = (front[row, :-1] > 0) & (front[row, 1:] > 0)
+        if stuff not in ("hair", "grey") and open_.any() and not (row == 0 and joined):
+            segments.append(np.stack([flat[row, :-1][open_], flat[row, 1:][open_]], 1))
+    if stuff == "leaf" or not np.allclose(net[:, 0], net[:, -1]):
+        for column in (0, -1):
+            open_ = (front[:-1, column] > 0) & (front[1:, column] > 0)
+            segments.append(np.stack([flat[:-1, column][open_], flat[1:, column][open_]], 1))
+    board.line.stroke(board.shade(ink * (0.6 if stuff in ("hair", "grey") else 1)))
+    board.line.stroke_width(weight * (1.15 if stuff in ("coat", "hair") else 0.8))
+    board.line.lines(np.concatenate(segments).reshape(-1, 4))
+    if lines and scale > 45:
+        within = []
+        for places in lines:
+            rows, columns = np.array(places).T
+            seen = front[rows, columns] > 0.04
+            both = seen[:-1] & seen[1:]
+            within.append(np.stack([flat[rows[:-1], columns[:-1]][both], flat[rows[1:], columns[1:]][both]], 1))
+        board.line.stroke(board.shade(ink * 0.8))
+        board.line.stroke_width(weight * 0.55)
+        board.line.lines(np.concatenate(within).reshape(-1, 4))
+    board.line.no_stroke()
+
+
+def marked(board, laid, turn, foot, at, of, hall, blue, ink, weight, scale):
+    """What is drawn on a part once it is laid: the features of a face, the way hair goes, the lines between fingers. Of the strokes of
+    the hair only those are made that lie where least light falls, and the nose is ruled and washed on the side that has less."""
+    if scale < 45 or not laid.part.marks:
+        return
+    found = []
+    for mark in laid.part.marks:
+        places, normals = mark.places @ turn + foot, mark.normals @ turn
+        away = board.view.stands() - at - places
+        front = np.minimum((away * normals).sum(-1) / np.linalg.norm(away, axis=-1), mark.kept)
+        found.append((mark, board.view.seen(places + at)[0], front, float(of.lux(places, normals, hall).mean())))
+    strands = sorted(light for mark, _, front, light in found if mark.kind == "strand" and (front > 0.05).sum() > 2)
+    dim = strands[max(int(len(strands) * 0.55), 3) - 1] if len(strands) > 3 else 1e9
+    sides = [light for mark, *_, light in found if mark.kind == "nose"]
+    pens = {"line": (0.85, 0.95), "ridge": (0.75, 0.9), "strand": (0.85, 0.6), "finger": (0.55, 0.8)}
+    ends = {kind: [] for kind in pens}
+    for mark, flat, front, light in found:
+        if mark.kind in ("nose", "ridge") and len(sides) > 1 and light > np.mean(sides):
+            continue
+        if mark.kind in ("nose", "shade"):
+            middle = np.concatenate([flat.mean(0), [front.mean()]])
+            ring = np.column_stack([flat, front])
+            fan = np.stack([np.repeat(middle[None], len(ring) - 1, 0), ring[:-1], ring[1:]], 1)
+            dark, _ = clipped(fan[..., :2], fan[..., 2])
             if len(dark):
-                board.lay(Path.polygons(oriented(dark[..., :2])), pigment, min(under[stuff] + coats, 7), tint, covers=False)
-        heavy = weight * (1.15 if stuff in ("coat", "hair") else 0.8)
-        segments = [edges]
-        # Where a surface stops at an edge of its own, at a hem or a cuff, there is a line as well.
-        for row in (0, -1):
-            open_ = (front[row, :-1] > 0) & (front[row, 1:] > 0)
-            if stuff != "hair" and open_.any() and not (row == 0 and joined):
-                segments.append(np.stack([flat[row, :-1][open_], flat[row, 1:][open_]], 1))
-        if stuff == "leaf":
-            for column in (0, -1):
-                segments.append(np.stack([flat[:-1, column], flat[1:, column]], 1))
-        board.line.stroke(board.shade(ink * (0.6 if stuff == "hair" else 1)))
-        board.line.stroke_width(heavy)
-        board.line.lines(np.concatenate(segments).reshape(-1, 4))
-        if lines and scale > 45:
-            within = []
-            for places in lines:
-                rows, columns = np.array(places).T
-                seen = front[rows, columns] > 0.04
-                both = seen[:-1] & seen[1:]
-                within.append(np.stack([flat[rows[:-1], columns[:-1]][both], flat[rows[1:], columns[1:]][both]], 1))
-            board.line.stroke(board.shade(ink * 0.8))
-            board.line.stroke_width(weight * 0.55)
-            board.line.lines(np.concatenate(within).reshape(-1, 4))
-        board.line.no_stroke()
+                pigment = BARE if blue and laid.part.stuff == "coat" else STUFFS["skin"][0]
+                board.lay(Path.polygons(oriented(dark)), pigment, 3 + mark.coats, blue * 0.8 * (laid.part.stuff == "coat"), covers=False)
+        elif (mark.kind != "strand" or light <= dim) and (mark.kind != "finger" or scale > 70):
+            both = (front[:-1] > 0.05) & (front[1:] > 0.05)
+            ends[mark.kind].append(np.stack([flat[:-1][both], flat[1:][both]], 1))
+    for kind, (wide, dark) in pens.items():
+        if ends[kind] and len(lines := np.concatenate(ends[kind])):
+            board.line.stroke(board.shade(ink * dark))
+            board.line.stroke_width(weight * wide)
+            board.line.lines(lines.reshape(-1, 4))
+    board.line.no_stroke()
 
 
 def oriented(rings):
@@ -181,9 +243,10 @@ def cast(board, drawn, at, foot, of):
     lamps = of.lamps if inside else [lamp - (0, 0, of.pitch if lamp[2] > 0 else 0) for lamp in of.lamps]
     for lamp in lamps:
         flats = []
-        for net, stuff, *_ in drawn:
-            if stuff in ("leaf", "skin", "hair"):
+        for laid in drawn:
+            if laid.part.stuff not in ("coat", "cloth", "shoe", "calf"):
                 continue
+            net = laid.part.net
             net = net[:: max(len(net) // 6, 1), :: max(net.shape[1] // 8, 1)]
             low = np.minimum(net[..., 1], lamp[1] - 0.25)
             share = (lamp[1] - foot[1]) / (lamp[1] - low)

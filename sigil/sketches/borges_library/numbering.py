@@ -7,6 +7,7 @@ where any text stands.
 
 from functools import cache
 from hashlib import shake_256
+from math import expm1, log1p
 
 import numpy as np
 
@@ -107,6 +108,12 @@ class Search:
         page, place = divmod(book.index(word[:matched]), LINES * COLUMNS)
         leaf = book[page * LINES * COLUMNS:(page + 1) * LINES * COLUMNS]
         return word, page + 1, leaf, matched, divmod(place, COLUMNS), turn + (matched == len(word)), address_of(book)
+
+
+def holds(long):
+    """In one book of how many a given word of so many letters stands, on the average: it can begin at nearly every letter of a book, and
+    each time chance has to give all of it."""
+    return 1 / -expm1((LETTERS - long + 1) * log1p(-len(SYMBOLS)**-long))
 
 
 def grouped(number):

@@ -1,13 +1,23 @@
 """The bodies of the people, tailored in metres.
 
 A body is its joints: hips, a back that bends, a head that nods, and hands and feet that are where they have something to do, so
-that elbows and knees follow. A coat, a sleeve, a skull are surfaces round those.
+that elbows and knees follow. A coat, a sleeve, a hand are surfaces round those, and no two of the nearest wear the same.
 """
 
-from functools import lru_cache
+from collections import namedtuple
 from math import cos, pi, sin, tau
 
 import numpy as np
+
+from .heads import Mark, cap, drawn_on, seen_past, skull
+
+#: What somebody wears: his hair, whether a cap is on it, the cloth of the coat, how far that reaches under the hips against the
+#: coat of most, whether the collar stands up or lies down, whether there is a belt, and how stout he is.
+Dress = namedtuple("Dress", "hair cap coat long collar belt stout", defaults=("cropped", False, "dust", 1.0, "down", True, 1.0))
+
+#: A surface of a body: a net of places, what it is of, with what it is drawn whole, how much of it there is, the lines sewn or
+#: folded in it, what is drawn on it when it is laid, and whether it and those like it beside it have one outline together.
+Part = namedtuple("Part", "net stuff group kept lines marks one", defaults=(None, (), (), False))
 
 
 def bent(root, end, first, second, toward):
@@ -27,7 +37,8 @@ def tube(places, radii, around=16, flat=1.0, across=(1, 0, 0), crease=0.0):
     places, radii = np.asarray(places, float), np.asarray(radii, float)
     known, along = np.linspace(0, 1, len(places)), np.linspace(0, 1, 3 * len(places))
     line = np.column_stack([np.interp(along, known, places[:, part]) for part in range(3)])
-    line[1:-1] = (line[:-2] + 2 * line[1:-1] + line[2:]) / 4
+    for _ in range(3):                                       # a joint in cloth is round
+        line[1:-1] = (line[:-2] + 2 * line[1:-1] + line[2:]) / 4
     wide = np.interp(along, known, radii) * (1 + crease * np.cos(along * 34) * np.exp(-((along - 0.52) / 0.2)**2))
     way = np.gradient(line, axis=0)
     way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
@@ -40,21 +51,22 @@ def tube(places, radii, around=16, flat=1.0, across=(1, 0, 0), crease=0.0):
 
 #: How a body stands when it does nothing: every measure in metres and every turn in radians, z being the way that it faces.
 STANDS = dict(hip=(0, 0.915, 0), lean=0.03, aside=0.0, twist=0.0, nod=0.1, look=0.0, left=(-0.24, 0.80, 0.05), right=(0.24, 0.80, 0.05),
-              left_foot=(-0.09, 0, 0.02), right_foot=(0.09, 0, -0.03), heels=(0, 0), skirt=0.44, elbows=(0.55, -0.6, -0.6), book=0.0)
+              left_foot=(-0.09, 0, 0.02), right_foot=(0.09, 0, -0.03), heels=(0, 0), skirt=0.44, elbows=(0.55, -0.6, -0.6), book=0.0, pile=0.0, draws=0.0, asleep=0.0)
 
 #: What people do here, each by what of the body is elsewhere for it.
 DOES = {
     "stands": {},
     "writes": dict(lean=0.05, nod=0.52, left=(-0.10, 1.13, 0.27), right=(0.045, 1.17, 0.26), book=0.9),
+    "looks": dict(lean=0.0, nod=-0.02, look=0.35, left=(-0.10, 1.10, 0.27), right=(0.06, 1.12, 0.26), book=0.9),
     "reads": dict(lean=0.02, nod=0.50, left=(-0.10, 1.16, 0.30), right=(0.10, 1.16, 0.30), right_foot=(0.11, 0, 0.07), book=1.0),
-    "reaches": dict(hip=(0.03, 0.95, 0.05), lean=0.02, aside=-0.10, nod=-0.35, right=(0.17, 1.80, 0.30), left=(-0.22, 1.10, 0.33), heels=(0.05, 0.08), elbows=(0.6, -0.3, -0.5)),
-    "sleeps": dict(lean=-0.08, aside=0.10, nod=0.62, look=0.3, left=(-0.03, 0.83, 0.17), right=(0.04, 0.85, 0.18), right_foot=(0.14, 0, 0.12), left_foot=(-0.10, 0, 0.09)),
+    "reaches": dict(hip=(0.03, 0.95, 0.05), lean=0.02, aside=-0.10, nod=-0.10, right=(0.52, 1.57, 0.15), left=(-0.27, 0.82, 0.03), heels=(0, 0.03), elbows=(0.0, -0.35, -1.0), draws=1.0),
+    "sleeps": dict(lean=-0.08, aside=0.10, nod=0.62, look=0.3, left=(-0.03, 0.83, 0.17), right=(0.04, 0.85, 0.18), right_foot=(0.14, 0, 0.12), left_foot=(-0.10, 0, 0.09), asleep=1.0),
     "leans": dict(hip=(0, 0.50, -0.02), lean=0.62, nod=0.75, left=(-0.27, 0.45, 0.48), right=(0.24, 0.45, 0.50), left_foot=(-0.10, 0.03, -0.42), right_foot=(0.11, 0.03, -0.40), skirt=0.30, heels=(0.06, 0.06)),
     "lets go": dict(hip=(0, 0.90, -0.10), lean=0.38, nod=0.62, left=(-0.13, 0.98, 0.62), right=(0.13, 0.98, 0.62), left_foot=(-0.10, 0, 0.0), right_foot=(0.12, 0, -0.24), elbows=(0.8, -0.5, -0.2)),
     "sits": dict(hip=(0, 0.13, -0.10), lean=0.16, nod=0.66, left=(-0.11, 0.50, 0.27), right=(0.11, 0.50, 0.27), left_foot=(-0.11, 0, 0.47), right_foot=(0.12, 0, 0.55), skirt=0.10, book=1.0),
     "climbs": dict(hip=(0, 0.98, 0.04), lean=0.16, nod=-0.12, left=(-0.36, 1.06, 0.30), right=(0.24, 0.92, -0.06), left_foot=(-0.08, 0.17, 0.26), right_foot=(0.08, 0, -0.10), heels=(0, 0.04)),
     "crouches": dict(hip=(0, 0.36, -0.12), lean=0.42, nod=0.35, left=(-0.12, 0.38, 0.45), right=(0.14, 0.30, 0.42), left_foot=(-0.12, 0, 0.06), right_foot=(0.13, 0, -0.12), heels=(0.04, 0.09), skirt=0.26),
-    "carries": dict(lean=-0.04, nod=0.12, left=(-0.12, 0.98, 0.26), right=(0.12, 0.98, 0.26), right_foot=(0.10, 0, 0.16), book=3.0),
+    "carries": dict(lean=-0.04, nod=0.12, left=(-0.12, 0.98, 0.26), right=(0.12, 0.98, 0.26), right_foot=(0.10, 0, 0.16), pile=3.0),
 }
 
 
@@ -92,55 +104,62 @@ BACK = np.array([(0, .178, .128, 0), (.08, .172, .122, .0), (.16, .163, .114, .0
                  (.505, .176, .090, -.012), (.535, .118, .076, -.010), (.56, .066, .062, -.004), (.59, .061, .061, .004), (.612, .070, .068, .006)])
 
 
-@lru_cache(maxsize=64)
-def skull(fine):
-    """A head about its middle: a skull, a jaw that is narrower and stands forward, a brow, a nose; and the hair as a shell over
-    it, with how far each place of that is from the line where hair stops."""
-    down, round_ = np.meshgrid(np.linspace(0.02, pi - 0.12, fine), np.linspace(0, tau, 2 * fine + 1), indexing="ij")
-    x, y, z = np.sin(down) * np.sin(round_), np.cos(down), np.sin(down) * np.cos(round_)
-    low = np.clip(-y, 0, 1)
-    front = np.clip(z, 0, 1)
-    wide = 0.074 * (1 - 0.30 * low**1.2) * (1 + 0.04 * (y > 0) * y)
-    deep = np.where(z > 0, 0.088 * (1 + 0.06 * low - 0.10 * np.exp(-((y - 0.12) / 0.10)**2)), 0.100 * (1 - 0.32 * low))
-    nose = 0.021 * np.exp(-((y + 0.18) / 0.16)**2 - (round_ - np.round(round_ / tau) * tau)**2 / 0.045)
-    chin = 0.010 * np.exp(-((y + 0.82) / 0.16)**2) * front**2
-    face = np.stack([x * wide, y * 0.118, z * deep + nose + chin], -1)
-    parting = np.exp(-((np.arctan2(x, y) - 0.45) / 0.10)**2) * (y > 0.3) * (z > -0.55)
-    hair = np.stack([x * wide * 1.06, y * 0.118 * 1.06, z * deep * np.where(z > 0, 1.03, 1.08)], -1)
-    hair = hair * (1 - 0.05 * parting[..., None])
-    # Hair ends over the brow, before the ear and at the nape.
-    kept = y - np.interp(np.abs(np.arctan2(x, z)), (0, 0.7, 1.05, 1.35, 1.75, 2.2, pi), (0.60, 0.44, 0.40, 0.00, 0.12, -0.52, -0.72)) + 0.02 * np.sin(5 * round_ + 1)
-    return face, hair, kept
+def hand_of(wrist, way, inward, side, curl, fine):
+    """A hand: its palm, four fingers that bend together toward the side it holds with, and a thumb, which stands forward when the arm
+    hangs. ``way`` is that of the forearm, and ``inward`` that which the palm is turned."""
+    inward = np.asarray(inward, float) - way * np.dot(inward, way)
+    inward /= max(np.linalg.norm(inward), 1e-6)
+    across = np.cross(way, inward)
+    leans = lambda turn: way * cos(turn) + inward * sin(turn)
+    made = [tube([wrist - way * 0.03, wrist + way * 0.012, wrist + way * 0.045, wrist + leans(curl * 0.3) * 0.086], [0.021, 0.026, 0.037, 0.036], 10, 0.42, across)]
+    for index, long in enumerate((0.058, 0.074, 0.080, 0.070)):
+        root = wrist + leans(curl * 0.3) * 0.080 + across * (index - 1.5) * 0.0178 * side
+        middle = root + leans(curl * 0.8) * long * 0.52
+        made.append(tube([root, middle, middle + leans(curl * 1.7) * long * 0.48], [0.0105, 0.0098, 0.0060], 6 if fine < 0.8 else 8))
+    root = wrist + way * 0.022 - across * side * 0.026
+    middle = root + (way * 0.75 - across * side * 0.62 + inward * 0.35 * curl) * 0.042
+    made.append(tube([root, middle, middle + (way * 0.9 - across * side * 0.1 + inward * (0.2 + 0.4 * curl)) * 0.034], [0.0145, 0.0125, 0.0070], 7))
+    # Between the fingers there is a line, on the back of the hand and on its palm.
+    lines = []
+    for index in (0.5, 1.5, 2.5):
+        for turn in (1, -1):
+            places = np.array([wrist + leans(curl * 0.3) * 0.088, wrist + leans(curl * 0.3) * 0.080 + leans(curl * 0.8) * 0.034, wrist + leans(curl * 0.3) * 0.080 + leans(curl * 0.9) * 0.062])
+            lines.append(Mark("finger", places + across * (index - 1.5) * 0.0178 * side * 1.02 + inward * turn * 0.006, np.repeat(inward[None] * turn, 3, 0), np.ones(3)))
+    return made, lines
 
 
-def body(pose, fine=1.0):
-    """The surfaces of a body that does something: each as a net of places, with what it is of, how much of it there is, and the
-    lines that are sewn or folded in it."""
+def body(pose, fine=1.0, dress=Dress(), eye=(0, 1, 9)):
+    """The surfaces of a body that does something, seen by an eye, which says what of a head is behind the rest of it."""
     pose = STANDS | pose
     around = max(int(30 * fine), 10)
     hip = np.asarray(pose["hip"], float)
     lean, aside, twist = float(pose["lean"]), float(pose["aside"]), float(pose["twist"])
     made = []
 
-    def part(net, of, group, kept=None, lines=()):
-        made.append((net, of, group, kept, lines))
+    def part(net, stuff, group, kept=None, lines=(), marks=(), one=False):
+        made.append(Part(net, stuff, group, kept, lines, marks, one))
 
     # The coat: over the hips it bends as the back does, each part of it by its share; under them it hangs, and reaches round the knees.
     turn = np.linspace(0, tau, around + 1)
     up = np.linspace(0, 0.635, max(int(16 * fine), 7))
     wide, deep, back = (np.interp(up, BACK[:, 0], BACK[:, index]) for index in (1, 2, 3))
+    girth = 1 + (dress.stout - 1) * np.clip(1.4 - up / 0.40, 0, 1)
+    wide, deep, back = wide * girth, deep * girth * girth, back + (girth - 1) * 0.05
+    if dress.collar == "down":                               # the band of the collar is hidden under the part that is turned over
+        wide, deep = np.where(up > 0.55, wide * 0.94, wide), np.where(up > 0.55, deep * 0.94, deep)
+        up = np.minimum(up, 0.60)
     upper = np.stack([wide[:, None] * np.sin(turn), np.repeat(up[:, None], around + 1, 1), back[:, None] + deep[:, None] * np.cos(turn)], -1) + hip
     share = np.clip(up / 0.45, 0, 1)[:, None] * 0.75 + 0.25
     upper = turned(upper, lean * share, aside * share, twist * share, hip)
-    skirt = float(pose["skirt"])
+    skirt = float(pose["skirt"]) * dress.long
     fall = np.linspace(1, 0, max(int(12 * fine), 5))[:-1]
     feet = np.asarray(pose["left_foot"], float), np.asarray(pose["right_foot"], float)
     spread = np.clip((feet[0][2] - feet[1][2]) * 0.5, -0.2, 0.2)
     middle = (feet[0] + feet[1]) / 2
     fold = 1 + (0.05 + 0.05 * fall[:, None]) * fall[:, None] * np.cos(7 * turn + 0.9 * np.sin(3 * turn))
     if hip[1] > 0.6:
-        lower = np.stack([hip[0] + (middle[0] - hip[0]) * 0.4 * fall[:, None] + (0.178 + 0.035 * fall[:, None]) * np.sin(turn) * fold, np.repeat((hip[1] - skirt * fall)[:, None], around + 1, 1),
-                          hip[2] + (middle[2] - hip[2]) * 0.5 * fall[:, None] + (0.128 + (0.045 + 0.55 * abs(spread)) * fall[:, None]) * np.cos(turn) * fold], -1)
+        lower = np.stack([hip[0] + (middle[0] - hip[0]) * 0.4 * fall[:, None] + (0.178 * dress.stout + 0.035 * fall[:, None]) * np.sin(turn) * fold, np.repeat((hip[1] - skirt * fall)[:, None], around + 1, 1),
+                          hip[2] + (middle[2] - hip[2]) * 0.5 * fall[:, None] + (0.128 * dress.stout**2 + (0.045 + 0.55 * abs(spread)) * fall[:, None]) * np.cos(turn) * fold], -1)
     else:                                                    # of one that sits or kneels the coat lies on the thighs
         lower = np.stack([hip[0] + (0.178 + 0.05 * fall[:, None]) * np.sin(turn) * fold, np.maximum(hip[1] - skirt * fall[:, None] * (1 - 0.35 * np.cos(turn)), 0.02), hip[2] + (0.128 + 0.12 * fall[:, None]) * np.cos(turn) * fold], -1)
     coat = np.vstack([lower, upper])
@@ -148,39 +167,74 @@ def body(pose, fine=1.0):
     rows, columns = len(coat), around
     half = columns // 2
     folds = [[(row, column % columns) for row in range(int(0.1 * len(lower)), waist - 1)] for column in (int(columns * 0.21), int(columns * 0.36), int(columns * 0.64), int(columns * 0.79))]
-    sewn = [[(row, half) for row in range(rows - 2)], [(waist, column) for column in range(columns + 1)], [(waist + 1, column) for column in range(int(columns * 0.36), int(columns * 0.64) + 1)],
-            [(row, 0) for row in range(rows - 2)], *folds]
+    # The seam of the back is open from the hips down where the coat is long, and what closes in front has a facing beside its edge.
+    sewn = [[(row, half) for row in range(rows - 2)], [(row, 0) for row in range(rows - 2)], *folds]
+    if dress.belt:
+        sewn += [[(waist, column) for column in range(columns + 1)], [(waist + 1, column) for column in range(int(columns * 0.36), int(columns * 0.64) + 1)]]
+    else:
+        sewn += [[(row, max(columns // 14, 1)) for row in range(rows - 5)]]
+    chest = lambda places: turned(np.asarray(places, float) + hip, lean, aside, twist, hip)
+    # The shadow of the jaw lies on the breast under it.
+    bib = np.array([(-0.075, 0.515, 0.060), (0.0, 0.47, 0.100), (0.075, 0.515, 0.060), (0.055, 0.565, 0.060), (0, 0.565, 0.074), (-0.055, 0.565, 0.060), (-0.075, 0.515, 0.060)])
+    ahead_of_it = turned(np.repeat([(0.0, 0.35, 0.94)], len(bib), 0), lean, aside, twist, np.zeros(3))
+    shade = Mark("shade", chest(bib + (0, 0, 0.012)), ahead_of_it, np.ones(len(bib)), 2)
     made.append(None)                                        # the neck, which stands in the collar, is laid before the coat
-    part(coat, "coat", "body", lines=sewn)
-
-    chest = lambda place: turned(np.asarray(place, float) + hip, lean, aside, twist, hip)
+    part(coat, "coat", "body", lines=sewn, marks=(shade,))
+    if dress.collar == "down":
+        open_ = np.linspace(0.30, tau - 0.30, max(int(18 * fine), 8))
+        front = np.clip(np.cos(open_), 0, 1)**2              # the collar is longest at its two points
+        part(chest(np.stack([np.stack([wide_ * np.sin(open_), up_ - fall_ * front, back_ + deep_ * np.cos(open_)], -1) for wide_, up_, back_, deep_, fall_ in
+                             ((0.054, 0.596, 0.004, 0.056, 0.02), (0.074, 0.604, 0.002, 0.073, 0.03), (0.100, 0.566, -0.006, 0.086, 0.05), (0.126, 0.540, -0.012, 0.094, 0.07))])), "coat", "body")
     root = chest((0, 0.57, 0))
     # The head sits on a neck that is bent with the back, and nods and looks from there.
     nod, look = float(pose["nod"]) + lean * 0.55, float(pose["look"])
     head_at = root + turned(np.array([0, 0.112, 0.028]), nod * 0.7, aside, 0, np.zeros(3))
-    made[0] = tube([root - (0, 0.05, 0), head_at - (0, 0.045, 0.012)], [0.052, 0.046], around // 2), "skin", "body", None, ()
-    face, hair, kept = skull(max(int(22 * fine), 9))
-    settle = lambda net: turned(net, nod, aside * 0.6, look + twist, np.zeros(3)) + head_at
-    part(settle(face), "skin", "head")
+    made[0] = Part(tube([root - (0, 0.05, 0), head_at - (0, 0.045, 0.012)], [0.052, 0.046], around // 2), "throat", "body")
+    face, hair, kept = skull(max(int(24 * fine), 10), dress.hair)
+    way = lambda places: turned(places, nod, aside * 0.6, look + twist, np.zeros(3))
+    settle = lambda net: way(net) + head_at
+    settled = lambda mark: mark._replace(places=settle(mark.places), normals=way(mark.normals))
+    from_head = (np.asarray(eye, float) - head_at) @ way(np.eye(3)).T
+    on_face, on_hair = drawn_on(dress.hair, bool(pose["asleep"]))
+    # Of what comes in pairs the half on the far side of the nose is not drawn once the face is seen from the side.
+    near = [settled(mark) for side, mark in on_face if side * from_head[0] > -0.55 * from_head[2] or side == 0]
+    ears = []
     for side in (-1, 1):
-        ear = np.array([(side * 0.077, 0.022, -0.010), (side * 0.083, 0.004, -0.014), (side * 0.077, -0.022, -0.004)])
-        part(tube(settle(ear), [0.009, 0.015, 0.006], 8, 0.5, (0, 0, 1)), "skin", "head")
-    strands = [[(row, column) for row in range(1, len(hair) * 2 // 3)] for column in range(0, hair.shape[1] - 1, max(hair.shape[1] // 22, 1))]
-    part(settle(hair), "hair", "head", kept, strands)
+        ear = tube([(side * 0.074, 0.030, -0.004), (side * 0.083, 0.018, -0.014), (side * 0.084, -0.002, -0.014), (side * 0.077, -0.028, -0.002)], [0.009, 0.017, 0.015, 0.007], 9, 0.42, (0, 0, 1))
+        past = seen_past(ear, from_head)
+        if past.max() > 0:                                   # an ear on the side that is turned away is behind the head
+            ears.append((side * from_head[0] > 0, settle(ear), past))
+    for before, ear, past in ears:
+        if not before:
+            part(ear, "skin", "head", past)
+    part(settle(face), "skin", "head", marks=near)
+    part(settle(hair), dress.hair if dress.hair == "grey" else "hair", "head", kept, marks=() if dress.cap else [settled(mark) for mark in on_hair])
+    for before, ear, past in ears:
+        if before:
+            part(ear, "skin", "head", past)
+    if dress.cap:
+        crown, peak = cap(max(int(26 * fine), 10))
+        part(settle(peak), "felt", "head")
+        part(settle(crown), "felt", "head", lines=[[(3, column) for column in range(crown.shape[1])]])
 
     for name, foot, side, heel in (("left", feet[0], -1, float(pose["heels"][0])), ("right", feet[1], 1, float(pose["heels"][1]))):
         shoulder = chest((side * 0.170, 0.468, -0.008))
         hand = np.asarray(pose[name], float)
         elbow, wrist = bent(shoulder, hand, 0.29, 0.255, np.asarray(pose["elbows"], float) * (side, 1, 1))
         inner = shoulder + (elbow - shoulder) * 0.12
-        part(tube([shoulder - (side * 0.03, -0.005, 0), inner, (inner + elbow) / 2, elbow, (elbow + wrist) / 2, wrist], [0.052, 0.066, 0.057, 0.052, 0.047, 0.043], around // 2, crease=0.10), "coat", f"arm{side}")
         way = (wrist - elbow) / max(np.linalg.norm(wrist - elbow), 1e-6)
-        grip = way * 0.6 + np.array([-side * 0.55, 0.12, 0.35]) * (0.8 if hand[1] > hip[1] + 0.05 else 0.1) + (0, -0.25, 0)
-        grip /= np.linalg.norm(grip)
-        knuckles = wrist + way * 0.055
-        part(tube([wrist - way * 0.02, wrist + way * 0.02, knuckles, knuckles + grip * 0.045, knuckles + grip * 0.085], [0.024, 0.031, 0.037, 0.031, 0.012], 10, 0.55, np.cross(way, (0.1, 0.3, 1))), "skin", f"arm{side}")
-        thumb = wrist + way * 0.025 + np.array([-side * 0.026, 0.012, 0.012])
-        part(tube([thumb, thumb + way * 0.035 + (-side * 0.012, 0.008, 0.010), thumb + grip * 0.065], [0.014, 0.013, 0.006], 7), "skin", f"arm{side}")
+        sleeve = Part(tube([shoulder - (side * 0.03, -0.005, 0), inner, (inner + elbow) / 2, elbow, (elbow + wrist) / 2, wrist], [0.052, 0.066, 0.057, 0.052, 0.047, 0.043], around // 2, crease=0.10), "coat", f"arm{side}")
+        # A palm is turned to the wall it reaches for, up under what it holds, and to the thigh when the arm hangs.
+        if hand[1] > hip[1] + 0.35:
+            inward, curl = (-side * 0.15, -1.0, 0.5), 0.45
+        elif hand[1] > hip[1] + 0.05 or hand[2] > 0.2:
+            inward, curl = (-side * 0.62, 0.70, 0.10), 0.80 if pose["book"] + pose["pile"] > 0.05 else 0.40
+        else:
+            inward, curl = (-side, 0.0, 0.15), 0.45
+        palm, between_them = hand_of(wrist, way, inward, side, curl, fine)
+        palm = [Part(net, "skin", f"arm{side}", marks=between_them if net is palm[-1] else (), one=True) for net in palm]
+        # Where the arm points away from the eye the cuff is before the hand.
+        made += [*palm, sleeve] if (np.asarray(eye) - wrist) @ way < 0 else [sleeve, *palm]
         ankle = foot + (0, 0.075 + heel, -0.045 + heel * 0.3)
         top = hip + turned(np.array([side * 0.085, -0.03, 0]), 0, 0, twist * 0.5, np.zeros(3))
         knee, ankle = bent(top, ankle, 0.42, 0.42, (side * 0.12, 0.25, 1))
@@ -190,19 +244,20 @@ def body(pose, fine=1.0):
         flat = -min(heel * 6, 0.6)
         ahead = np.array([side * 0.10, flat, 1.0])
         ahead /= np.linalg.norm(ahead)
-        part(tube([ankle - (0, 0.03, 0.03), ankle + (0, -0.044, 0) + ahead * 0.05, ankle + (0, -0.052, 0) + ahead * 0.14, ankle + (0, -0.056, 0) + ahead * 0.20, ankle + (0, -0.057, 0) + ahead * 0.212], [0.036, 0.042, 0.039, 0.022, 0.003], 9, 0.75), "shoe", f"leg{side}")
+        # A shoe is closed at the heel as it is at the toe, or its sole would be a hole.
+        part(tube([ankle - (0, 0.052, 0.050), ankle - (0, 0.044, 0.046), ankle - (0, 0.03, 0.03), ankle + (0, -0.044, 0) + ahead * 0.05, ankle + (0, -0.052, 0) + ahead * 0.14, ankle + (0, -0.056, 0) + ahead * 0.20, ankle + (0, -0.057, 0) + ahead * 0.212], [0.002, 0.026, 0.038, 0.042, 0.039, 0.022, 0.003], 11, 0.75), "shoe", f"leg{side}")
 
-    if (book := float(pose["book"])) > 0.05:                 # leaves between two boards, open on both hands, or a pile of them shut
-        held = (np.asarray(pose["left"], float) + np.asarray(pose["right"], float)) / 2 + (0, 0.035, 0.055)
-        if book < 1.5:
-            wide, long = (0.235, 0.315) if book > 0.95 else (0.15, 0.20)
-            for side in (-1, 1):
-                sheet = np.array([[(0, 0, 0), (0, long * 0.7, long * 0.55)], [(side * wide * 0.5, 0.045, 0), (side * wide * 0.5, 0.045 + long * 0.7, long * 0.55)],
-                                  [(side * wide, 0.05, 0), (side * wide, 0.05 + long * 0.7, long * 0.55)]]) * (min(book, 1.0),) * 1
-                part((sheet - (0, long * 0.35, long * 0.2) + held)[::side], "leaf", "book")
-        else:
-            for level in range(int(book)):
-                part(brick(held + (0, -0.02 + level * 0.052, 0.03), (0.30, 0.049, 0.225)), "calf", "book")
+    held = (np.asarray(pose["left"], float) + np.asarray(pose["right"], float)) / 2 + (0, 0.035, 0.055)
+    if (book := float(pose["book"])) > 0.05:                 # leaves between two boards, open on both hands
+        wide, long = (0.235, 0.315) if book > 0.95 else (0.15, 0.20)
+        for side in (-1, 1):
+            sheet = np.array([[(0, 0, 0), (0, long * 0.7, long * 0.55)], [(side * wide * 0.5, 0.045, 0), (side * wide * 0.5, 0.045 + long * 0.7, long * 0.55)],
+                              [(side * wide, 0.05, 0), (side * wide, 0.05 + long * 0.7, long * 0.55)]]) * min(book, 1.0)
+            part((sheet - (0, long * 0.35, long * 0.2) + held)[::side], "leaf", "book")
+    for level in range(int(pose["pile"])):                   # or some of them shut, one on the other
+        part(brick(held + (0, -0.02 + level * 0.052, 0.03), (0.30, 0.049, 0.225)), "calf", "book")
+    if pose["draws"] > 0.5:                                  # or one that he tips out of the shelf by its head
+        part(turned(brick((0, 0, 0), (0.050, 0.315, 0.17)), 0.24, 0, 0, np.zeros(3)) + pose["right"] + (0.005, -0.175, 0.13), "calf", "book")
     return made
 
 

@@ -11,7 +11,7 @@ from sigil.compositor import shader
 from sigil import Gradient, Graphics, Path
 
 from .hands import JOINS, WRITTEN, Hand
-from .numbering import COLUMNS, LETTERS, LINES, SYMBOLS, grouped, spelled
+from .numbering import COLUMNS, LETTERS, LINES, SYMBOLS, grouped, holds, spelled
 from .sheet import NOISE
 
 ACROSS, DOWN = 6.7, 8.4                                      # a square: a letter fits it with what it has over the line and under
@@ -111,6 +111,9 @@ def letter_marks():
                 for corner in ring[1:]:
                     path.line_to(*corner)
                 path.close()
+            if letter in "ij":                               # over the line and round, where a full stop is on it
+                x = np.mean(strokes[1], 0)[0]
+                path.extend(Path.circle(float((x - wide / 2) * 1.06 + 0.06 + chance.normal(0, .03)), -1.44, 0.125))
             marks[letter, turn] = path
     return marks
 
@@ -143,10 +146,11 @@ def noted(search, room):
     before, after = Graphics(WIDE, HIGH), Graphics(WIDE, HIGH)
     hand, late = Hand(before, room), Hand(after, room + 1)
     wall, shelf, volume = search.place
-    hand.write(f"Room {grouped(room)}, which they write {spelled(room)}. Wall {wall}, shelf {shelf}, volume {volume}, page {page}.", LEFT, TOP - 26, 8.6)
-    at = hand.write(f"I look for {word}.", LEFT, TOP - 9, 7.4, ink=(0, 1))
+    hand.write(f"Room {grouped(room)}, which they write {spelled(room)}. Wall {wall}, shelf {shelf}, volume {volume}, page {page}.", LEFT, TOP - 3 * DOWN, 7.7)
+    at = hand.write(f"I look for {word}.", LEFT, TOP - DOWN, 6.7, ink=(0, 1))
     whole = matched == len(word)
-    late.write("Here it is, whole." if whole else f"It has {word[:matched]} and no more.", at + 14, TOP - 9, 7.4, ink=(0, 1))
+    at = late.write("Here it is, whole." if whole else f"It has {word[:matched]} and no more.", at + 12, TOP - DOWN, 6.7, ink=(0, 1))
+    late.write(f"One book in {holds(len(word)):.1f} would have it.", at + 12, TOP - DOWN, 6.7)
     # A coat of thin red over the word, two lines in the gap under it, and a stroke in the margin to find it by.
     left, right, over = LEFT + place * ACROSS, LEFT + (place + matched) * ACROSS, TOP + line * DOWN
     with after.layer(blend_mode="plus-lighter"):
@@ -155,13 +159,12 @@ def noted(search, room):
     for drop in (0, 1.6)[:1 + whole]:
         late.line([(left - 1.5, over + DOWN + 0.5 + drop), (right + 1.5, over + DOWN + 0.4 + drop)], ink=(0, 1), width=.75)
     late.line([(LEFT - 17, over + DOWN * 0.55), (LEFT - 9, over + DOWN * 0.5)], ink=(0, 1), width=1.5)
-    foot = TOP + LINES * DOWN + 15
+    foot = TOP + (LINES + 1.9) * DOWN                         # on the ruled rows, with one free between
     at = late.write("Till now: ", LEFT, foot, 6.6)
     for earlier in range(max(search.start, room - 3), room + 1):
         sought, found, _, got, *_ = search.opened(earlier)
         at = late.write(f"{earlier} {sought[:got]} p. {found}   ", at, foot, 6.6, ink=(0, 1) if got == len(sought) else (1, 0))
-    late.write(f"How many books? In their letters it is a, and then {grouped(LETTERS)} spaces: one longer than any book.", LEFT, foot + 15, 6.6)
-    late.write("Worked back from its text the book is in room {}, wall {}, shelf {}, volume {}, and in no other place.".format(grouped(back[0]), *back[1:]), LEFT, foot + 29, 6.6)
+    late.write(f"Its text leads back to room {grouped(back[0])} and no other. All the books, as they write it: a, then {grouped(LETTERS)} spaces.", LEFT, foot + 2 * DOWN, 6.6)
     return before, after
 
 

@@ -17,7 +17,7 @@ import numpy as np
 
 from sigil import Path, paths
 
-from .board import BARE, CARMINE, HEIGHT, PALE_WOOD, WIDTH, WOOD
+from .board import BARE, CARMINE, HEIGHT, PALE_WOOD, WIDTH, WOOD, stroked
 from .numbering import BOOKS, PAGES, SHELVES
 
 PERSON = 1.70
@@ -253,6 +253,7 @@ class Mason:
     def __init__(self, library, board, people, way):
         self.of, self.board, self.people = library, board, people
         self.ribbon, self.in_room = way.ribbon()
+        self.lamps = []                                      # each lamp drawn: where it is, where on the sheet, and how large
 
     def build(self):
         """The whole of it, what is farther first."""
@@ -267,7 +268,13 @@ class Mason:
             for along in columns:
                 here = (n == along) & (far >= least) & (far < most)
                 if least and here.any():
-                    self.column(along, m[here])
+                    # Where the look goes down through one well after another each floor is laid by itself, the lowest first;
+                    # elsewhere what is alike on all floors is laid at once.
+                    steep = here & (np.abs(n * of.pitch + board.view.eye[2]) < np.minimum(0.45 * -m * of.storey, 40 - 0.035 * far))
+                    if (here & ~steep).any():
+                        self.column(along, m[here & ~steep])
+                    for storey in m[steep].tolist():
+                        self.column(along, np.array([storey]))
                 elif not least:
                     for storey, away in zip(m[here].tolist(), far[here].tolist(), strict=True):
                         self.cell(along, storey, 2 if away < NEAR else 1)
@@ -482,18 +489,45 @@ class Mason:
             self.lamp(lamp)
 
     def lamp(self, place):
-        """A lamp is paper that no coat has touched, and the cord it hangs on."""
+        """A lamp is paper that no coat has touched, under a cap of brass on the stem it hangs by. Round the globe the coats are led
+        only up to a little way from it, each stopping farther off than the one before, so that light seems to come from it."""
         of, board = self.of, self.board
-        self.rule([(place + (0, 0.17, 0), place + (0, of.globe, 0))], self.within * 1.5)
         flat, deep = board.view.seen(place + self.at)
-        if deep > 0.3:
-            disc = Path.circle(*flat.tolist(), max(board.view.focal * of.globe / float(deep), 0.7))
-            board.lay(disc, BARE, 0)
-            board.line.no_fill()
-            board.line.stroke(board.shade(self.ink * 0.8))
-            board.line.stroke_width(self.form * 0.8)
-            board.line.path(disc)
-            board.line.no_stroke()
+        if deep < 0.3 or (board.inked is not None and board.past(flat) < 0):
+            return
+        wide = max(board.view.focal * of.globe / float(deep), 0.7)
+        if self.scale > 20:
+            with board.coat.layer(blend_mode="darken"):      # of two numbers of coats the smaller stays
+                for coats, far in ((3, 3.6), (2, 2.9), (1, 2.2), (0, 1.55)):
+                    board.coat.fill((coats / 10, 1, 1))
+                    board.coat.path(Path.circle(*flat.tolist(), wide * far))
+            if board.view.mirror is None:
+                self.lamps.append((place + self.at, *flat.tolist(), wide))
+        # What the eye has of a globe is a disc across its look, which comes longer on the sheet the farther it is from the middle.
+        look = (place + self.at - board.view.stands()) / np.linalg.norm(place + self.at - board.view.stands())
+        level = np.cross(look, (0, 1, 0)) / np.linalg.norm(np.cross(look, (0, 1, 0)))
+        turn = np.linspace(0, tau, 40, endpoint=False)[:, None]
+        disc = Path.polygon(board.view.seen(place + self.at + of.globe * (np.cos(turn) * level + np.sin(turn) * np.cross(level, look)))[0]) if self.scale > 40 else Path.circle(*flat.tolist(), wide)
+        board.lay(disc, BARE, 0)
+        stem = np.array([place + (0, of.high - place[1], 0), place + (0, of.globe * 1.5, 0)])
+        if self.scale > 40:
+            board.bar(stem + self.at, 0.013, WOOD, 4, self.within, self.ink)
+        else:
+            self.rule(stem[None], self.within * 1.5)
+        board.line.no_fill()
+        board.line.stroke(board.shade(self.ink * 0.8))
+        board.line.stroke_width(self.form * 0.8)
+        board.line.path(disc)
+        board.line.no_stroke()
+        if self.scale > 40:                                  # the cap, turned of brass: rings one over the other, with one outline
+            turn = np.linspace(0, tau, 17)
+            rings = [place + np.column_stack([np.cos(turn) * out, 0 * turn + up, np.sin(turn) * out]) * of.globe for up, out in ((0.66, 0.80), (0.98, 0.66), (1.18, 0.30), (1.6, 0.24))]
+            pieces = [np.vstack([one[index:index + 2], other[index:index + 2][::-1]]) for one, other in pairwise(rings) for index in range(16)]
+            flats = [board.view.seen(piece + self.at)[0] for piece in (*pieces, rings[-1][:-1], rings[1][:-1])]
+            flats = [ring if (ring[:, 0] * np.roll(ring[:, 1], -1) - ring[:, 1] * np.roll(ring[:, 0], -1)).sum() > 0 else ring[::-1] for ring in flats]
+            whole = Path.polygons(flats)
+            stroked(board.line, whole, board.shade(self.ink), self.form * 1.6)
+            board.lay(whole, (0.25, 0.9, 0), 4)
 
     def boards(self, rim):
         """The boards of the floor: along the row, from the foot of the cases to the edge of the well, and where each ends."""
@@ -590,7 +624,15 @@ class Mason:
         here = chance.uniform(size=len(x)) > 0.025           # some are out
         tall = of.page[1] + chance.uniform(-0.004, 0.004, len(x))
         left, right = x - of.run / BOOKS / 2 + 0.002, x + of.run / BOOKS / 2 - 0.002
-        backs = put(np.stack([np.stack([left, foot], -1), np.stack([right, foot], -1), np.stack([right, foot + tall], -1), np.stack([left, foot + tall], -1)], 1))
+        # A volume beside one that is out leans into its place, as far as that leaves it room.
+        leans = np.zeros(len(x))
+        for index in np.flatnonzero(here[:-1] & ~here[1:] & (shelf[1:] == shelf[:-1])):
+            leans[index] = 0.92 * of.thick * chance.uniform(0.6, 1)
+        tall = tall * np.sqrt(1 - (leans / of.page[1])**2)
+        across = np.stack([left, right, right + leans, left + leans], 1)
+        up = np.stack([foot, foot, foot + tall, foot + tall], 1)
+        backs = put(np.stack([across, up], -1))
+        on_back = lambda share, inset=0.0: put(np.stack([np.stack([left + inset, right - inset], 1) + (leans * share)[:, None], np.repeat((foot + tall * share)[:, None], 2, 1)], -1))
         for lot in np.unique(lots):
             for index, pigment in enumerate(((0.0, 0.3, 0), (0.0, 0.6, 0), (0.18, 0.7, 0), (0.6, 0.5, 0))):
                 some = (lots == lot) & (kind == index) & here
@@ -598,22 +640,36 @@ class Mason:
                     self.wash(list(backs[some]), pigment, int(lot))
         self.rule(np.stack([backs[here, 1], backs[here, 2]], 1), self.within, 0.85)
         self.rule(np.stack([backs[here, 2], backs[here, 3]], 1), self.within, 0.9)
-        if self.scale > 95:                                  # two cords, and the label between the upper of them
-            marks = [put(np.stack([np.stack([left + 0.005, foot + up * of.page[1]], -1), np.stack([right - 0.005, foot + up * of.page[1]], -1)], 1))[here] for up in (0.27, 0.62, 0.8)]
-            self.rule(np.concatenate(marks), self.within * 0.8, 0.5)
+        if self.scale > 60:                                  # the cords that it is sewn on, and between the upper two of them the label
+            low, high = on_back(0.70, 0.007), on_back(0.83, 0.007)
+            labels = np.stack([low[:, 0], low[:, 1], high[:, 1], high[:, 0]], 1)
+            bound = np.searchsorted(np.cumsum(chance.integers(2, 9, len(x))), np.arange(len(x)), "right") % 5  # what was bound together has one kind of label
+            for kinds, pigment, coats in (((0,), (0.75, 0.8, 0), 4), ((1, 3), (0.35, 1.0, 0), 2)):
+                some = here & np.isin(bound, kinds) & (chance.uniform(size=len(x)) < 0.85)
+                if some.any():                               # and some have lost it
+                    self.wash(list(labels[some]), pigment, coats)
+            self.rule(np.concatenate([on_back(share, 0.003)[here] for share in (0.10, 0.30, 0.50, 0.68, 0.85)]), self.within * 0.7, 0.42)
 
     def points(self):
-        """Where the pools of light come that lie beyond the last floor that is drawn: of each there is a point of bare paper, and of
-        those that would run together one."""
+        """Where the pools of light come that lie beyond the last floor that is drawn and that the eye has before it, with no floor
+        between: of each there is a point of bare paper, smaller and fainter the farther it is, and of those that would run
+        together one. Where they are, how large and how bright."""
         of, view = self.of, self.board.view
-        n, m = (each.ravel() for each in np.mgrid[0:int(2600 / of.pitch), -int(2600 / of.storey):1])
-        flat, deep = view.seen(np.column_stack([0 * n - 0.3, m * of.storey, -n * of.pitch + of.lamps[1, 2]]))
-        beyond = (deep > 170) & (flat > 0).all(1) & (flat < (WIDTH, HEIGHT)).all(1)
+        n, m = (each.ravel() for each in np.mgrid[0:int(2200 / of.pitch), -int(2200 / of.storey):1])
+        places = np.column_stack([0 * n - 0.3, m * of.storey, -n * of.pitch + of.lamps[1, 2]])
+        flat, deep = view.seen(places)
+        beyond = (deep > 170) & of.reached(view, places + (0, 0.02, 0))
         flat, deep = flat[beyond], deep[beyond]
-        _, first = np.unique((flat / 3.1).astype(int) @ (1, 10000), return_index=True)
-        chance = np.random.default_rng(2)
-        first = first[chance.uniform(size=len(first)) < np.clip(700 / deep[first], 0, 1)]
-        return np.column_stack([flat[first], np.clip(view.focal * 0.6 / deep[first], 0.25, 0.62)])
+        free = np.clip(2.6 + deep / 260, 3.0, 8.0)           # so far from each other
+        taken, kept = {}, []
+        for index in np.random.default_rng(2).permutation(len(flat)).tolist():
+            (x, y), room = flat[index], free[index]
+            column, row = int(x // 8), int(y // 8)
+            if all((x - a)**2 + (y - b)**2 > room**2 for i in (-1, 0, 1) for j in (-1, 0, 1) for a, b in taken.get((column + i, row + j), ())):
+                taken.setdefault((column, row), []).append((x, y))
+                kept.append(index)
+        hand = np.random.default_rng(3).uniform(0.55, 1.15, len(kept))  # a brush that goes round a point leaves none like the next
+        return np.column_stack([flat[kept], hand * np.clip(view.focal * 0.38 / deep[kept], 0.2, 0.65), hand * np.clip(1.0 - deep[kept] / 900, 0.10, 1)])
 
     def column(self, n, storeys):
         """The rooms of one column that are too far to be drawn one by one: their floors with the light on them, their walls, and the

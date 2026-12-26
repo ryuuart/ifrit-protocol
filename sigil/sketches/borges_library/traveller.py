@@ -13,15 +13,16 @@ import numpy as np
 
 from sigil import Path, shapes
 
-from .board import BARE, Board
-from .bodies import DOES, between, brick, walking
+from .board import Board, board_edge
+from .bodies import DOES, Dress, between, brick, walking
 from .building import on_floor
-from .hands import lettered
+from .hands import lettered, width_of
 from .numbering import BOOKS
 from .people import draw
 
 PACE, STRIDE = 1.15, 1.32                                    # metres a second, and metres to two steps
 READS, LOOKS, TAKES = 9.0, 2.4, 0.5                          # seconds that he copies, stands before the glass, and turns in
+WEARS = Dress("parted", collar="up")
 TERMINAL, GRAVITY = 24.0, 9.81                               # a volume that falls gains on the air no more at so many metres a second
 
 #: Where he is at a moment: in which room of the row and where on the floor of it, which way he faces, how he holds himself, how far
@@ -83,14 +84,14 @@ class Way:
     def moment(self, n, time, done=1.0):
         """Room ``n`` of a sheet, ``time`` seconds after he turned from the glass before it."""
         walk = lambda far: walking(far / STRIDE % 1)
-        at_glass = radians(-104)
+        at_glass = radians(-78)
         reads = atan2(*-self.facing) + 0.55
         begins, ends = self.to_volume, self.to_volume + READS
         if time < begins:
             far = self.stop * time / begins
             place, heading = self.at(far)
             start, stop = eased(1 - time / TAKES), eased((time - begins + TAKES) / TAKES)
-            pose = between(between(walk(far), DOES["writes"], start), DOES["reaches"], stop)
+            pose = between(between(walk(far), DOES["looks"], start), DOES["reaches"], stop)
             heading = turned_to(turned_to(heading, at_glass, start), atan2(*-self.facing), stop)
         elif time < ends:
             far, since = self.stop, time - begins
@@ -103,12 +104,12 @@ class Way:
             far = self.stop + (self.long - self.stop) * part
             place, heading = self.at(far)
             start, stop = eased(1 - (time - ends) / TAKES), eased((time - ends - self.to_glass + TAKES) / TAKES)
-            pose = between(between(walk(far), DOES["reaches"], start), DOES["writes"], stop)
+            pose = between(between(walk(far), DOES["reaches"], start), DOES["looks"], stop)
             heading = turned_to(turned_to(heading, atan2(*-self.facing), start), at_glass, stop)
         else:
             far = self.long
             place, heading = self.at(far)[0], at_glass
-            pose = DOES["writes"]
+            pose = DOES["looks"]
         copied = min(max((time - begins - 1.0) / (READS - 1.6), 0.0), 1.0)
         return Moment(n, place, heading, pose, -n * self.of.pitch + place[1], n if time >= begins else n - 1, copied if time >= begins else done, min((time - begins) / 0.8, 1.0) if time >= begins else 1.0)
 
@@ -156,8 +157,8 @@ class Moving:
         if abs(middle[2] - pane[:, 2].mean()) < 1.6 and middle[0] > pane[0, 0]:
             flat, _ = self.view.seen(pane)
             with board.glass(pane[0, 0], Path.polygon(flat)):
-                draw(board, pose, at, moment.place, moment.heading, of, hall=hall, blue=tint * 0.8, fine=0.45, shadow=False, line=inked)
-        draw(board, pose, at, moment.place, moment.heading, of, hall=hall, blue=tint, fine=0.7, shadow=washed > 0.5, line=inked)
+                draw(board, pose, at, moment.place, moment.heading, of, dress=WEARS, hall=hall, blue=tint * 0.8, fine=0.45, shadow=False, line=inked)
+        draw(board, pose, at, moment.place, moment.heading, of, dress=WEARS, hall=hall, blue=tint, fine=0.7, shadow=washed > 0.5, line=inked)
         self.hidden(board, at, moment.place)
 
     def hidden(self, board, at, place):
@@ -213,11 +214,22 @@ class Moving:
                 board.line.path(Path.polygon(face))
                 board.line.no_stroke()
         board.floors = 0
-        if since > 0.35:                                     # how deep it is, and how fast it goes
-            x, y = self.view.seen(place)[0]
-            high = float(np.clip(scale * 0.11, 3.6, 6.5))
+        high = 7.0
+        if since > 0.35 and scale * 0.30 > high:             # how deep it is and how fast it goes, for as long as it is larger than a letter
+            # A line along the row through the volume runs to the same point as the floors, and is drawn on past them to where the
+            # paper is bare; the words stand on it there, as the depths of the floors do on theirs.
+            (x, y), (far, level) = self.view.seen(place)[0], self.view.vanishing((0, 0, -1))
+            slope = float((level - y) / (far - x))
+            line = lambda along: float(y + slope * (along - x))
+            end = next(along for along in np.arange(float(x), 0, -4) if board_edge(along, line(along)) < -26)
             words = f"{fall:.0f} M  {speed:.0f} M/S"
-            left = float(x) + scale * 0.2 + 3
-            wide = len(words) * high * 0.70
-            board.lay(Path.rect(left - 2, float(y) - high * 1.2, wide, high * 2.1), BARE, 0)
-            lettered(board.line, words, left, float(y) + high / 2, high, ink="black")
+            long = width_of(words, high)
+            left = end - long * cos(atan2(slope, 1))
+            board.line.stroke(board.shade(0.9))
+            board.line.stroke_width(0.4)
+            board.line.line(left - 4, line(left - 4), float(x) - scale * 0.19, line(float(x) - scale * 0.19))
+            board.line.no_stroke()
+            with board.line.state():
+                board.line.translate(left, line(left) - 3.5)
+                board.line.rotate(atan2(slope, 1))
+                lettered(board.line, words, 0, 0, high, ink="black")
