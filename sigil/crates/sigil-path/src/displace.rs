@@ -1,7 +1,8 @@
 use std::f64::consts::PI;
 
-use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathSeg, Point, Vec2};
+use kurbo::{BezPath, Line, ParamCurve, ParamCurveNearest, PathSeg, Point, Vec2};
 use sigil_core::{Error, Result};
+use sigil_picture::{segment_length, segment_parameter};
 
 use crate::combine::check_finite;
 
@@ -29,6 +30,18 @@ const SAME: f64 = 1e-9;
 /// at for where they cross.
 const BESIDE: usize = 512;
 
+/// How many times further than it was moved a place may stand from the other
+/// side of a corner to be cut off there. Where the distance is one number,
+/// what a corner cuts off is no further than that from the other side.
+const ROOM: f64 = 1.5;
+
+/// How many places of what a corner would cut off are looked at.
+const LOOKED: usize = 16;
+
+/// How far a coordinate may stand from where it was meant for rounding alone,
+/// as a share of it.
+const ROUNDING: f64 = 1e-15;
+
 /// `path` with every point of it moved sideways, by a distance that may
 /// change along the way.
 ///
@@ -54,14 +67,17 @@ pub fn displace(path: &BezPath, across: &[f64]) -> Result<BezPath> {
     }
     let bounds = path.control_box();
     let size = bounds.width().max(bounds.height());
+    // Nothing is told apart nearer than the coordinates themselves are.
+    let farthest = [bounds.x0, bounds.y0, bounds.x1, bounds.y1].iter().fold(0.0_f64, |farthest, edge| farthest.max(edge.abs()));
+    let accuracy = (size * SAME).max(farthest * ROUNDING);
     let subpaths = sigil_picture::subpaths(path);
     let mut length = 0.0;
     let mut measured: Vec<Vec<Piece>> = Vec::new();
     for subpath in &subpaths {
         let mut pieces = Vec::new();
-        let accuracy = size * SAME;
-        for segment in subpath.segments().flat_map(|segment| parted(segment, accuracy)) {
-            let piece = Piece { segment, start: length, length: segment.arclen(accuracy), accuracy };
+        let goes = |segment: &PathSeg| control_length(*segment) > accuracy;
+        for segment in subpath.segments().filter(goes).flat_map(|segment| parted(segment, accuracy)) {
+            let piece = Piece { segment, start: length, length: segment_length(segment, accuracy), accuracy };
             if piece.length > accuracy {
                 length += piece.length;
                 pieces.push(piece);
@@ -73,7 +89,7 @@ pub fn displace(path: &BezPath, across: &[f64]) -> Result<BezPath> {
     let mut moved = BezPath::new();
     for (subpath, pieces) in subpaths.iter().zip(&measured) {
         let closed = sigil_picture::is_closed(subpath);
-        let points = straightened(sides_joined(pieces, &sway, closed), size * SAME, closed);
+        let points = straightened(sides_joined(pieces, &sway, closed), accuracy, closed);
         if let [first, rest @ ..] = &points[..] {
             moved.move_to(*first);
             rest.iter().for_each(|point| moved.line_to(*point));
@@ -140,10 +156,11 @@ impl Piece {
             } else if straight {
                 along / self.length
             } else {
-                self.segment.inv_arclen(along, self.accuracy)
+                segment_parameter(self.segment, along, self.accuracy)
             };
-            let sideways = left(sigil_picture::heading(self.segment, share)) * sway.at(self.start + along);
-            (self.start + along, self.segment.eval(share) + sideways)
+            let across = sway.at(self.start + along);
+            let from = self.segment.eval(share);
+            Place { distance: self.start + along, from, across, point: from + left(sigil_picture::heading(self.segment, share)) * across }
         };
         let mut points = vec![place(0.0)];
         let mut last = 0.0;
@@ -163,7 +180,7 @@ impl Piece {
     /// Tells the places between two of the segment that it bends too tightly
     /// from the one to the other to be left without.
     fn bend(&self, from: f64, to: f64, tell: &mut impl FnMut(f64)) {
-        let way = |along: f64| sigil_picture::heading(self.segment, self.segment.inv_arclen(along, self.accuracy));
+        let way = |along: f64| sigil_picture::heading(self.segment, segment_parameter(self.segment, along, self.accuracy));
         let middle = f64::midpoint(from, to);
         if to - from > self.accuracy && least_turn(way(to) - way(from)).abs() > ARC {
             self.bend(from, middle, tell);
@@ -197,8 +214,22 @@ fn parted(segment: PathSeg, near: f64) -> Vec<PathSeg> {
     vec![segment]
 }
 
-/// How far along the path a point is, and where it was moved to.
-type Place = (f64, Point);
+/// The length of the lines from each point a segment is written with to the
+/// next, which it is no longer than.
+fn control_length(segment: PathSeg) -> f64 {
+    let cubic = segment.to_cubic();
+    (cubic.p1 - cubic.p0).hypot() + (cubic.p2 - cubic.p1).hypot() + (cubic.p3 - cubic.p2).hypot()
+}
+
+/// A place on the path: how far along it is, where, how far it was moved to
+/// the left, and where to.
+#[derive(Clone, Copy)]
+struct Place {
+    distance: f64,
+    from: Point,
+    across: f64,
+    point: Point,
+}
 
 /// One unit to the left of a way, where the y axis points down.
 fn left(heading: f64) -> Vec2 {
@@ -248,7 +279,7 @@ fn sides_joined(pieces: &[Piece], sway: &Sway, closed: bool) -> Vec<Point> {
     if smooth && let [first, .., last] = &mut sides[..] {
         begins = last.places.len();
         let round = end.start + end.length - start.start;
-        last.places.extend(first.places.iter().map(|(distance, point)| (distance + round, *point)));
+        last.places.extend(first.places.iter().map(|place| Place { distance: place.distance + round, ..*place }));
         (first.places, first.first) = (std::mem::take(&mut last.places), last.first);
         sides.pop();
     }
@@ -257,6 +288,7 @@ fn sides_joined(pieces: &[Piece], sway: &Sway, closed: bool) -> Vec<Point> {
     // What of each side is left between the cuts at its ends.
     let mut left_of: Vec<(usize, usize)> = sides.iter().map(|side| (0, side.places.len())).collect();
     let mut arcs: Vec<Vec<Point>> = vec![Vec::new(); count];
+    let mut cut_off = vec![false; count];
     for index in 0..corners {
         let next = (index + 1) % count;
         let (before, after) = (&pieces[sides[index].last], &pieces[sides[next].first]);
@@ -274,25 +306,40 @@ fn sides_joined(pieces: &[Piece], sway: &Sway, closed: bool) -> Vec<Point> {
             continue;
         }
         let (one, other) = (&sides[index].places, &sides[next].places);
-        let cut = meet(one, other, index == next).or_else(|| {
+        // Two sides that meet at both their ends are cut no further than half way to the other.
+        let share = if closed && count <= 2 { 0.5 } else { 1.0 };
+        let most = [one, other].map(|places| (places[places.len() - 1].distance - places[0].distance) * share);
+        let cut = meet(one, other, index == next, most).or_else(|| {
             let across = f64::midpoint(leaves, enters);
             let back = across.abs() * (turned / 2.0).abs().tan();
-            let (end, start) = (one[one.len() - 1].0, other[0].0);
+            let (end, start) = (one[one.len() - 1].distance, other[0].distance);
             // A side shorter than that has nothing left to join to.
-            let kept = one.iter().rposition(|(distance, _)| end - distance >= back)?;
-            let dropped = other.iter().position(|(distance, _)| distance - start >= back)?;
+            let kept = one.iter().rposition(|place| end - place.distance >= back)?;
+            let dropped = other.iter().position(|place| place.distance - start >= back)?;
             let mitre = left(before.heading(true) + turned / 2.0) * (across / (turned / 2.0).cos());
             Some(Cut { kept: kept + 1, dropped, point: after.segment.start() + mitre })
         });
         if let Some(Cut { kept, dropped, point }) = cut {
             (left_of[index].1, left_of[next].0) = (kept, dropped);
             arcs[index].push(point);
+            cut_off[index] = true;
         }
     }
-    let mut points = Vec::new();
-    for ((side, (from, to)), arc) in sides.iter().zip(&left_of).zip(arcs) {
-        points.extend(side.places[*from.min(to)..*to].iter().map(|(_, point)| *point));
-        points.extend(arc);
+    let outline = |left_of: &[(usize, usize)], arcs: &[Vec<Point>]| {
+        let mut points: Vec<Point> = Vec::new();
+        for ((side, (from, to)), arc) in sides.iter().zip(left_of).zip(arcs) {
+            points.extend(side.places[*from.min(to)..*to].iter().map(|place| place.point));
+            points.extend(arc);
+        }
+        points
+    };
+    let mut points = outline(&left_of, &arcs);
+    let near = pieces[0].accuracy;
+    // Corners that between them cut off all there is are not cut.
+    if points.iter().all(|point| (*point - points[0]).hypot() <= near) {
+        left_of = sides.iter().map(|side| (0, side.places.len())).collect();
+        arcs.iter_mut().zip(&cut_off).filter(|(_, cut)| **cut).for_each(|(arc, _)| arc.clear());
+        points = outline(&left_of, &arcs);
     }
     // The subpath begins where it began, part of the way along its first side.
     if let Some((from, to)) = left_of.first() {
@@ -314,7 +361,12 @@ fn least_turn(turned: f64) -> f64 {
 /// The cut where the end of one side first crosses the beginning of the
 /// next, going out from the corner between them. `alone` says that the two
 /// are one side, whose lines are then not looked at beside themselves.
-fn meet(before: &[Place], after: &[Place], alone: bool) -> Option<Cut> {
+///
+/// Sides may cross again far from the corner, where they come to another one
+/// or the path crosses itself, and cut off there would leave out all that lies
+/// between. So neither is cut further from the corner than `most` says of it,
+/// nor where that would leave out what the other side does not reach.
+fn meet(before: &[Place], after: &[Place], alone: bool, most: [f64; 2]) -> Option<Cut> {
     let (one, other) = ((before.len() - 1).min(BESIDE), (after.len() - 1).min(BESIDE));
     for out in 0..(one + other).saturating_sub(1) {
         for on in out.saturating_sub(one - 1)..=out.min(other - 1) {
@@ -322,16 +374,36 @@ fn meet(before: &[Place], after: &[Place], alone: bool) -> Option<Cut> {
             if alone && back <= on + 1 {
                 break;
             }
-            let ((start, end), (other_start, other_end)) = ((before[back].1, before[back + 1].1), (after[on].1, after[on + 1].1));
+            let (line, other_line) = ([before[back], before[back + 1]], [after[on], after[on + 1]]);
+            let ([start, end], [other_start, other_end]) = (line.map(|place| place.point), other_line.map(|place| place.point));
             let (ahead, across) = (end - start, other_end - other_start);
             let between = ahead.cross(across);
             let (share, other_share) = ((other_start - start).cross(across) / between, (other_start - start).cross(ahead) / between);
-            if (0.0..=1.0).contains(&share) && (0.0..=1.0).contains(&other_share) {
+            if !(0.0..=1.0).contains(&share) || !(0.0..=1.0).contains(&other_share) {
+                continue;
+            }
+            let along = |line: [Place; 2], share: f64| line[0].distance + (line[1].distance - line[0].distance) * share;
+            let gone = [before[before.len() - 1].distance - along(line, share), along(other_line, other_share) - after[0].distance];
+            let (cut_off, other_cut_off) = (&before[back + 1..], &after[..=on]);
+            let covered = || covers(&after[..=on + 1], cut_off) && covers(&before[back..], other_cut_off);
+            if gone[0] <= most[0] && gone[1] <= most[1] && covered() {
                 return Some(Cut { kept: back + 1, dropped: on + 1, point: start.lerp(end, share) });
             }
         }
     }
     None
+}
+
+/// Whether every one of the places `moved` stands no further from the line
+/// that `side` was moved from than the two were moved, with some [`ROOM`].
+fn covers(side: &[Place], moved: &[Place]) -> bool {
+    let far = side.iter().chain(moved).fold(0.0_f64, |far, place| far.max(place.across.abs()));
+    moved.iter().step_by(moved.len().div_ceil(LOOKED)).all(|place| {
+        side.windows(2).any(|line| {
+            let line = Line::new(line[0].from, line[1].from);
+            line.nearest(place.point, 0.0).distance_sq <= (ROOM * far).powi(2)
+        })
+    })
 }
 
 /// `points` without those that lie on the line between their neighbours or
@@ -369,7 +441,7 @@ fn on_the_way(from: Point, point: Point, to: Point, near: f64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use kurbo::{Join, ParamCurveNearest, Shape};
+    use kurbo::{Join, Shape};
     use peniko::Fill;
 
     use super::*;
@@ -597,6 +669,59 @@ mod tests {
             let moved = displace(&path, &across).unwrap();
             assert!(moved.is_finite());
             assert_eq!(sigil_picture::subpaths(&moved).len(), sigil_picture::subpaths(&path).len(), "round {round}: {}", path.to_svg());
+        }
+    }
+
+    #[test]
+    fn an_outline_of_two_corners_is_kept_whatever_way_its_distance_changes() {
+        // Each corner is one of the same two sides, which cross at both. The last has a corner that hardly turns.
+        for data in ["M0 0 Q50 -80 100 0 Q50 80 0 0 Z", "M0 0 Q50 -60 100 0 Z", "M0 0 C40 -60 90 -50 100 0 C90.2 50 40 60 0 0 Z"] {
+            let drop = svg(data);
+            let long = sigil_picture::length(&drop);
+            let mut runs = vec![vec![-0.01, -0.01, 0.0], wave(2.0, 10.0), wave(4.0, 16.0)];
+            let whole = || (-3..=3).map(|far| f64::from(2 * far));
+            runs.extend(whole().flat_map(|one| whole().flat_map(move |two| whole().map(move |three| vec![one, two, three]))));
+            for across in runs {
+                let left = sigil_picture::length(&displace(&drop, &across).unwrap()) / long;
+                assert!(left > 0.5, "{left} of {data} moved {:?}", &across[..3]);
+            }
+        }
+    }
+
+    #[test]
+    fn corners_that_cut_off_all_there_is_are_not_cut() {
+        // Moved in by as far as its middle is from its sides, each has nothing left between its cuts.
+        for (path, across) in [(square(0.0, 0.0, 10.0), -5.0), (svg("M0 0 L30 0 L0 40 Z"), 10.0), (svg("M0 0 L30 0 L0 40 Z"), -10.0)] {
+            let moved = displace(&path, &[across]).unwrap();
+            assert!(sigil_picture::length(&moved) > 0.5 * sigil_picture::length(&path), "{}", moved.to_svg());
+        }
+    }
+
+    #[test]
+    fn a_corner_does_not_cut_off_the_loop_of_a_line_that_crosses_itself() {
+        // Curves that meet in sharp corners and cross one another far from them.
+        let path = svg("M16.8 49 C6 2.2 44.8 40.8 70.3 5.1 C40.3 39.7 2.7 96.6 21.9 9.4 C47.5 16.5 62.2 34.6 12.4 5.2 C72.8 27.5 78.8 46.5 93.3 30.1 Z \
+             M200 0 L260 80 C320 160 360 20 260 10 L205 90");
+        for across in [1.6, -1.6] {
+            let moved = displace(&path, &[across]).unwrap();
+            for (given, moved) in sigil_picture::subpaths(&path).iter().zip(sigil_picture::subpaths(&moved)) {
+                // The points of its sharpest corners are long, and go.
+                near(sigil_picture::length(&moved) / sigil_picture::length(given), 1.0, 0.2);
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_all_in_one_place_goes_nowhere_and_is_not_measured() {
+        // Two thousand curves, any of which would be halved a million times to be measured.
+        for place in [Point::ORIGIN, Point::new(5.0, 5.0)] {
+            let mut path = svg("M0 0");
+            (0..2000).for_each(|_| path.curve_to((0.0, 0.0), (0.0, 0.0), (0.0, 0.0)));
+            path.close_path();
+            let path = kurbo::Affine::translate(place.to_vec2()) * path;
+            assert_eq!(displace(&path, &[1.0, -1.0, 2.0]).unwrap(), BezPath::new());
+            // Parted by no more than rounding.
+            assert_eq!(displace(&ellipse(place.x, place.y, place.x * 1e-17), &[1.0]).unwrap(), BezPath::new());
         }
     }
 

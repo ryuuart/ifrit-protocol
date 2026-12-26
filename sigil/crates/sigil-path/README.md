@@ -27,7 +27,9 @@ It also keeps to itself the library that finds where outlines meet,
   outline. The outer side of a corner goes round in an arc, as it does round
   the tip of a curve that turns back on itself, and the inner
   ones are cut off where they meet, or at the point of the mitre where the
-  distance changes so fast that they do not. It answers straight lines.
+  distance changes so fast that they do not. Where the two sides cross again
+  far from their corner is no part of it, and corners that between them would
+  cut off a whole subpath do not. It answers straight lines.
 - **`transformed`** moves the places of a path by a rule, a function of the
   caller's that is handed all of them in one slice. Lines and curves are cut
   first into pieces of a length, no longer than the `step` given or a 64th of
