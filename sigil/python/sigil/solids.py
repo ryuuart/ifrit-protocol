@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import bisect
 import json
 import math
 import os
@@ -29,7 +30,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path as File
-from typing import Any, Literal, TypeAlias
+from typing import Any, Literal, NamedTuple, TypeAlias
 from urllib.parse import unquote
 
 from . import _files
@@ -58,8 +59,11 @@ def extrude(path: Path, depth: float, *, bevel_size: float = 0.0, bevel_thicknes
     A bevel turns the edges of both faces: the faces stand in from the
     outline by ``bevel_size`` and the turn takes ``bevel_thickness`` of the
     depth, as much as its size until said and never past the middle. It is
-    round in ``bevel_segments`` steps, and one step is a chamfer. The
-    outline and the depth stay what they were.
+    round in ``bevel_segments`` steps, and one step is a chamfer. A
+    ``bevel_size`` that would close a face up or part it is made as large
+    as fits, the same all over, down to none where nothing does; a neck
+    too narrow to see, as between petals that meet at a point, does not
+    count. The outline and the depth stay what they were.
 
     What is inside is what a graphics fills: an outline inside another is
     a hole where it runs the other way round, as ``path.reversed()`` does,
@@ -75,15 +79,14 @@ def extrude(path: Path, depth: float, *, bevel_size: float = 0.0, bevel_thicknes
     if not isinstance(path, Path):
         raise TypeError(f"what is extruded is a Path, not {path!r}")
     depth, bevel_size = _from_zero("depth", depth), _from_zero("bevel_size", bevel_size)
-    thickness = bevel_size if bevel_thickness is None else _from_zero("bevel_thickness", bevel_thickness)
+    thickness = None if bevel_thickness is None else _from_zero("bevel_thickness", bevel_thickness)
     if fill_rule not in ("evenodd", "nonzero"):
         raise ValueError(f"{fill_rule!r} is not a fill rule: use evenodd or nonzero")
     wanted = (parts,) if isinstance(parts, str) else tuple(parts)
     if not wanted or any(part not in PARTS for part in wanted):
         raise ValueError(f"the parts of an extrusion are {', '.join(PARTS)}, not {parts!r}")
-    return _extruded(path.to_svg(), depth, bevel_size, min(thickness, depth / 2.0), count("bevel_segments",
-                     bevel_segments, least=1), fill_rule, frozenset(wanted), angle("crease_angle", crease_angle),
-                     _tolerance(tolerance))
+    return _extruded(path.to_svg(), depth, bevel_size, thickness, count("bevel_segments", bevel_segments, least=1),
+                     fill_rule, frozenset(wanted), angle("crease_angle", crease_angle), _tolerance(tolerance))
 
 
 def lathe(profile: Path | Iterable[Sequence[float]], *, segments: int = 64, start: float | str = "-180deg",
@@ -208,19 +211,34 @@ TURN = math.radians(15.0)
 LINES = 1000
 
 
-def _contours(written: str, tolerance: float | None) -> list[tuple[numpy.ndarray, bool]]:
-    """Each subpath of a path's SVG text as its points, y up, and whether it is closed."""
+class _Contour(NamedTuple):
+    """A subpath as straight lines."""
+
+    #: Its points, y up.
+    points: numpy.ndarray
+    closed: bool
+    #: How far its lines may stand from the curves they are for, and 0 where it was drawn in straight lines.
+    strays: float
+
+
+def _contours(written: str, tolerance: float | None) -> list[_Contour]:
+    """Each subpath of a path's SVG text."""
     contours = []
     for subpath in Path.from_svg(written).subpaths():
         closed = subpath.is_closed()
         steps = [list(zip(numbers[::2], numbers[1::2])) for _, numbers in subpath.segments() if numbers]
-        across, down = zip(*(point for given in steps for point in given))
-        near = tolerance or max(max(across) - min(across), max(down) - min(down), 1e-12) / 1000.0
+        near = tolerance or _near(numpy.array([point for given in steps for point in given]))
         points = [*steps[0]]
         for given in steps[1:]:
             points += _lines([points[-1], *given], near)
-        contours.append((numpy.array(points) * (1.0, -1.0), closed))
+        curved = any(len(given) > 1 for given in steps[1:])
+        contours.append(_Contour(numpy.array(points) * (1.0, -1.0), closed, near if curved else 0.0))
     return contours
+
+
+def _near(points: numpy.ndarray) -> float:
+    """How far lines may stand from the curve they are for until it is said: a thousandth of its size."""
+    return max(float(numpy.ptp(points, axis=0).max()), 1e-12) / 1000.0
 
 
 def _lines(hull: list[tuple[float, float]], tolerance: float) -> list[tuple[float, float]]:
@@ -253,21 +271,24 @@ def _lines(hull: list[tuple[float, float]], tolerance: float) -> list[tuple[floa
 ROWS = 512
 #: The steps a path's size is divided in: points closer than one are one point.
 LATTICE = 1e9
+#: How many times as far as lines stray from their curves the crumbs between them may be across.
+CRUMB = 3.0
 
 
 def _cross(a: numpy.ndarray, b: numpy.ndarray) -> numpy.ndarray:
     return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
 
 
-def _bodies(contours: Iterable[numpy.ndarray], fill_rule: str) -> list[list[numpy.ndarray]]:
+def _bodies(contours: Iterable[_Contour], fill_rule: str) -> list[list[numpy.ndarray]]:
     """The rings round what outlines enclose, those of outlines that are near each other together.
 
     Outlines whose bounds stand apart have nothing to do with each other,
     so a line of text is as many small bodies as it has letters.
     """
-    groups: list[tuple[numpy.ndarray, numpy.ndarray, list[numpy.ndarray]]] = []
-    for contour in sorted((contour for contour in contours if len(contour) > 2), key=lambda each: each[:, 0].min()):
-        low, high, members = contour.min(axis=0), contour.max(axis=0), [contour]
+    groups: list[tuple[numpy.ndarray, numpy.ndarray, list[_Contour]]] = []
+    for contour in sorted((contour for contour in contours if len(contour.points) > 2),
+                          key=lambda each: each.points[:, 0].min()):
+        low, high, members = contour.points.min(axis=0), contour.points.max(axis=0), [contour]
         while True:
             near = [group for group in groups if (group[0] <= high).all() and (low <= group[1]).all()]
             if not near:
@@ -277,16 +298,23 @@ def _bodies(contours: Iterable[numpy.ndarray], fill_rule: str) -> list[list[nump
             high = numpy.max([high, *(group[1] for group in near)], axis=0)
             members = [member for group in near for member in group[2]] + members
         groups.append((low, high, members))
-    return [rings for *_, members in groups if (rings := _rings(members, fill_rule))]
+    bodies = [_rings([member.points for member in members], fill_rule, max(member.strays for member in members))
+              for *_, members in groups]
+    return [rings for rings in bodies if rings]
 
 
-def _rings(contours: list[numpy.ndarray], fill_rule: str) -> list[numpy.ndarray]:
+def _rings(contours: list[numpy.ndarray], fill_rule: str, strays: float = 0.0) -> list[numpy.ndarray]:
     """The edges of what outlines enclose, as rings that never cross and have the inside on their left.
 
     So a ring round a part runs anticlockwise and a ring round a hole
     clockwise, whichever way the outlines were drawn. Outlines are cut
     where they cross or touch, and a piece is an edge where one side of it
     is inside and the other is not.
+
+    Where curves cross at one point, the lines that stand for them, each up
+    to ``strays`` from its curve, cross near it and enclose a crumb that
+    the curves do not. A ring is one where it lies between such crossings
+    and is no larger than a few times ``strays`` each way.
     """
     every = numpy.concatenate(contours)
     corner = every.min(axis=0)
@@ -298,15 +326,18 @@ def _rings(contours: list[numpy.ndarray], fill_rule: str) -> list[numpy.ndarray]
     starts, ends = starts[moves], ends[moves]
     if not len(starts):
         return []
+    drawn = set(map(tuple, starts.tolist()))
     first, last = _pieces(starts, ends)
     # A piece run over twice is one piece, by how many more times it is run one way than the other.
     ways = numpy.where((first[:, 0] < last[:, 0]) | ((first[:, 0] == last[:, 0]) & (first[:, 1] < last[:, 1])), 1, -1)
     low, high = (numpy.where((ways == way)[:, None], first, last) for way in (1, -1))
     kept, which = _same(numpy.concatenate([low, high], axis=1))
-    first, last, runs = low[kept], high[kept], numpy.bincount(which, ways)
-    along = last - first
-    aside = numpy.stack([-along[:, 1], along[:, 0]], axis=1) / numpy.hypot(along[:, 0], along[:, 1])[:, None]
-    left = _winding((first + last) / 2.0 + aside * 4.0, starts, ends)
+    first, last, runs = low[kept], high[kept], numpy.bincount(which, ways).astype(int)
+    # The two sides of a piece are told apart by the piece itself and by no step aside, since another may run beside
+    # it nearer than any step. What goes round its middle but for the piece is what goes round its right side when it
+    # climbs, and its left when it does not.
+    middle = _winding((first + last) / 2.0, first, last, runs)
+    left = numpy.where(first[:, 1] < last[:, 1], middle + runs, middle)
     right = left - runs
     if fill_rule == "evenodd":
         left, right = left % 2, right % 2
@@ -314,27 +345,47 @@ def _rings(contours: list[numpy.ndarray], fill_rule: str) -> list[numpy.ndarray]
     edges = inside != outside
     first, last, inside = first[edges], last[edges], inside[edges][:, None]
     first, last = numpy.where(inside, first, last), numpy.where(inside, last, first)
-    return [ring * step + corner for ring in _chained(first, last)]
+    rings = _chained(first, last)
+    areas = [abs(_area(ring)) * step * step for ring in rings]
+    crumb = min((CRUMB * strays) ** 2, max(areas, default=0.0) / 1000.0)
+    return [ring * step + corner for ring, area in zip(rings, areas)
+            if area > crumb or sum(tuple(point) not in drawn for point in ring.tolist()) < 2]
 
 
 def _pieces(starts: numpy.ndarray, ends: numpy.ndarray) -> tuple[numpy.ndarray, numpy.ndarray]:
-    """Edges cut where another crosses them or has its corner on them."""
-    edges, places = _meetings(starts, ends)
-    if not len(edges):
-        return starts, ends
-    edge = numpy.concatenate([numpy.arange(len(starts)), edges])
-    point = numpy.concatenate([starts, numpy.rint(places)])
-    distance = numpy.hypot(*(point - starts[edge]).T)
-    order = numpy.lexsort((distance, edge))
-    edge, point = edge[order], point[order]
-    follows = numpy.append(edge[1:] == edge[:-1], False)
-    until = numpy.where(follows[:, None], numpy.roll(point, -1, axis=0), ends[edge])
-    moves = (point != until).any(axis=1)
-    return point[moves], until[moves]
+    """Edges on a lattice whose step is 1, cut until they meet only at their ends.
+
+    A place where two cross goes to the nearest point of the lattice, which
+    bends both of them there, so what is cut is looked at again.
+    """
+    near = 1.0
+    while True:
+        edges, places = _meetings(starts, ends, near, 0.0)
+        # Nearer from here on than two points of the lattice are to each other, or edges would go on pulling each
+        # other over.
+        near = 0.5
+        places = numpy.rint(places)
+        inside = (places != starts[edges]).any(axis=1) & (places != ends[edges]).any(axis=1)
+        if not inside.any():
+            return starts, ends
+        edge = numpy.concatenate([numpy.arange(len(starts)), edges[inside]])
+        point = numpy.concatenate([starts, places[inside]])
+        distance = numpy.hypot(*(point - starts[edge]).T)
+        order = numpy.lexsort((distance, edge))
+        edge, point = edge[order], point[order]
+        follows = numpy.append(edge[1:] == edge[:-1], False)
+        until = numpy.where(follows[:, None], numpy.roll(point, -1, axis=0), ends[edge])
+        moves = (point != until).any(axis=1)
+        starts, ends = point[moves], until[moves]
 
 
-def _meetings(starts: numpy.ndarray, ends: numpy.ndarray) -> tuple[numpy.ndarray, numpy.ndarray]:
-    """Where edges meet inside one of them, on a lattice whose step is 1: which edge it is inside, and the place."""
+def _meetings(starts: numpy.ndarray, ends: numpy.ndarray, near: float,
+              margin: float) -> tuple[numpy.ndarray, numpy.ndarray]:
+    """Where edges meet inside one of them, on a lattice whose step is 1: which edge it is inside, and the place.
+
+    A corner is on an edge it stands within ``near`` of, and inside is
+    further than ``margin`` from both ends.
+    """
     low, high = numpy.minimum(starts, ends) - 1.0, numpy.maximum(starts, ends) + 1.0
     along = ends - starts
     length = numpy.hypot(along[:, 0], along[:, 1])
@@ -342,15 +393,15 @@ def _meetings(starts: numpy.ndarray, ends: numpy.ndarray) -> tuple[numpy.ndarray
     edges, places = [numpy.empty(0, int)], [numpy.empty((0, 2))]
     for first in range(0, len(starts), ROWS):
         rows = slice(first, first + ROWS)
-        near = (low[rows, None, 0] <= high[:, 0]) & (low[:, 0] <= high[rows, None, 0])
-        near &= (low[rows, None, 1] <= high[:, 1]) & (low[:, 1] <= high[rows, None, 1])
-        one, other = numpy.nonzero(near)
+        beside = (low[rows, None, 0] <= high[:, 0]) & (low[:, 0] <= high[rows, None, 0])
+        beside &= (low[rows, None, 1] <= high[:, 1]) & (low[:, 1] <= high[rows, None, 1])
+        one, other = numpy.nonzero(beside)
         one += first
         apart = one != other
         one, other = one[apart], other[apart]
         between = starts[other] - starts[one]
         reach = (between * along[one]).sum(axis=1)
-        on = (numpy.abs(_cross(along[one], between)) <= 1.0) & (reach > 1.0) & (reach < length[one] - 1.0)
+        on = (numpy.abs(_cross(along[one], between)) <= near) & (reach > margin) & (reach < length[one] - margin)
         edges.append(one[on])
         places.append(starts[other[on]])
         once = one < other
@@ -359,15 +410,21 @@ def _meetings(starts: numpy.ndarray, ends: numpy.ndarray) -> tuple[numpy.ndarray
         level = numpy.abs(slant) < 1e-12
         slant = numpy.where(level, 1.0, slant)
         here, there = _cross(between, along[other]) / slant, _cross(between, along[one]) / slant
-        crossed = ~level & (here > 1.0) & (here < length[one] - 1.0) & (there > 1.0) & (there < length[other] - 1.0)
+        crossed = ~level & (here > margin) & (here < length[one] - margin)
+        crossed &= (there > margin) & (there < length[other] - margin)
         place = starts[one[crossed]] + along[one[crossed]] * here[crossed][:, None]
         edges += [one[crossed], other[crossed]]
         places += [place, place]
     return numpy.concatenate(edges), numpy.concatenate(places)
 
 
-def _winding(points: numpy.ndarray, starts: numpy.ndarray, ends: numpy.ndarray) -> numpy.ndarray:
-    """How many times the edges go round each point, anticlockwise less clockwise."""
+def _winding(points: numpy.ndarray, starts: numpy.ndarray, ends: numpy.ndarray,
+             runs: numpy.ndarray | None = None) -> numpy.ndarray:
+    """How many times the edges go round each point, anticlockwise less clockwise.
+
+    Given how many times each edge is run, the points are the edges' own
+    middles, and each is told without the edge it is on.
+    """
     winding = numpy.zeros(len(points), int)
     for first in range(0, len(points), ROWS):
         height = points[first:first + ROWS, 1][:, None]
@@ -375,8 +432,10 @@ def _winding(points: numpy.ndarray, starts: numpy.ndarray, ends: numpy.ndarray) 
         point, edge = numpy.nonzero(begins != stops)
         side = _cross(ends[edge] - starts[edge], points[first + point] - starts[edge])
         climbs = begins[point, edge]
-        winding += numpy.bincount(first + point, numpy.where(climbs, side > 0.0, -1.0 * (side < 0.0)),
-                                  len(points)).astype(int)
+        turns = numpy.where(climbs, side > 0.0, -1.0 * (side < 0.0))
+        if runs is not None:
+            turns *= runs[edge] * (edge != first + point)
+        winding += numpy.bincount(first + point, turns, len(points)).astype(int)
     return winding
 
 
@@ -407,9 +466,10 @@ def _chained(starts: numpy.ndarray, ends: numpy.ndarray) -> list[numpy.ndarray]:
 
 
 def _turning(came: tuple[float, float], start: tuple[float, float], end: tuple[float, float]) -> float:
-    """How far left of the way a ring came the edge from ``start`` to ``end`` turns."""
+    """How far left of the way a ring came the edge from ``start`` to ``end`` turns: straight back is the least."""
     across, down = end[0] - start[0], end[1] - start[1]
-    return math.atan2(came[0] * down - came[1] * across, came[0] * across + came[1] * down)
+    turn = math.atan2(came[0] * down - came[1] * across, came[0] * across + came[1] * down)
+    return -math.pi if turn == math.pi else turn
 
 
 # -- triangles that fill rings -----------------------------------------------
@@ -424,6 +484,8 @@ def _parents(rings: list[numpy.ndarray]) -> list[int]:
     """For each ring, itself, or for one round a hole the ring round the part the hole is in, and -1 for none."""
     areas = [_area(ring) for ring in rings]
     outer = sorted((index for index, area in enumerate(areas) if area > 0.0), key=lambda index: areas[index])
+    low = numpy.array([rings[index].min(axis=0) for index in outer]).reshape(-1, 2)
+    high = numpy.array([rings[index].max(axis=0) for index in outer]).reshape(-1, 2)
     parents = []
     for index, ring in enumerate(rings):
         if areas[index] > 0.0:
@@ -435,7 +497,8 @@ def _parents(rings: list[numpy.ndarray]) -> list[int]:
         longest = int(lengths.argmax())
         aside = numpy.array([-along[longest, 1], along[longest, 0]]) * 1e-6
         beside = (ring[longest] + along[longest] / 2.0 + aside)[None]
-        parents.append(next((each for each in outer
+        around = numpy.flatnonzero(((low <= beside) & (beside <= high)).all(axis=1))
+        parents.append(next((each for each in (outer[at] for at in around)
                              if _winding(beside, rings[each], numpy.roll(rings[each], -1, axis=0))[0]), -1))
     return parents
 
@@ -533,23 +596,34 @@ def _ears(points: numpy.ndarray, ring: list[int]) -> list[tuple[int, int, int]]:
 # -- rings drawn in ----------------------------------------------------------
 
 
-def _drawn_in(ring: numpy.ndarray, sizes: Sequence[float]) -> list[numpy.ndarray] | None:
-    """A ring moved toward its inside by each of ``sizes``, rising, a point for each of its own.
+def _drawn_in(ring: numpy.ndarray, sizes: Sequence[float]) -> list[numpy.ndarray]:
+    """A ring moved toward its inside by each of ``sizes``, rising, a point for each of its own."""
+    return _drawn_through(ring, sizes)[0]
+
+
+#: For a corner of a ring, how far the ring was drawn in at each turn the corner took on its way, and where that was.
+_Bends: TypeAlias = "dict[int, list[tuple[float, tuple[float, float]]]]"
+
+
+def _drawn_through(ring: numpy.ndarray, sizes: Sequence[float]) -> tuple[list[numpy.ndarray], _Bends]:
+    """A ring moved toward its inside by each of ``sizes``, and where its corners turn between them.
 
     Every edge moves square to itself. One that has shrunk to nothing is
-    gone, and its two corners go on as one: so a corner rounder than the
-    move ends sharp. ``None`` when nothing of the ring is left.
+    gone, and its two corners go on as one, another way than either came:
+    so a corner rounder than the move ends sharp. The rows end before the
+    first size that leaves nothing of the ring.
     """
     place = ring.copy()
     along = numpy.roll(ring, -1, axis=0) - ring
     along = along / numpy.hypot(along[:, 0], along[:, 1])[:, None]
     owner = numpy.arange(len(ring))
-    moved, rows = 0.0, []
+    # Which of the ring's own edges each one left is, and which of them are gone.
+    left, gone = numpy.arange(len(ring)), numpy.zeros(len(ring), bool)
+    moved, rows, bends = 0.0, [], {}
     for size in sizes:
         while True:
             earlier = numpy.roll(along, 1, axis=0)
-            inward = numpy.stack([-along[:, 1] - earlier[:, 1], along[:, 0] + earlier[:, 0]], axis=1)
-            speed = inward / numpy.maximum(1.0 + (along * earlier).sum(axis=1), 1e-9)[:, None]
+            speed = _speeds(along, earlier)
             length = ((numpy.roll(place, -1, axis=0) - place) * along).sum(axis=1)
             shrinks = -((numpy.roll(speed, -1, axis=0) - speed) * along).sum(axis=1)
             lasts = numpy.where(shrinks > 1e-12, numpy.maximum(length, 0.0) / numpy.maximum(shrinks, 1e-12),
@@ -561,22 +635,230 @@ def _drawn_in(ring: numpy.ndarray, sizes: Sequence[float]) -> list[numpy.ndarray
             moved += soonest
             stays = lasts > soonest + 1e-12 * max(size, 1e-300)
             if stays.sum() < 3:
-                return None
+                return rows, bends
+            # A corner with an edge of the ring's own beside it that was still there turns with it.
+            turns = (~stays | numpy.roll(~stays, 1))[owner] & ~(gone & numpy.roll(gone, 1))
+            gone[left[~stays]] = True
             # The corner after an edge that is gone is the corner before it.
             keeps = numpy.roll(stays, 1)
             named = numpy.cumsum(keeps) - 1
             owner = named[owner] % keeps.sum()
             # And the edge it goes on with is the first after it that is not.
             edges = numpy.flatnonzero(stays)
-            place, along = place[keeps], along[edges[numpy.searchsorted(edges, numpy.flatnonzero(keeps)) % len(edges)]]
+            goes_on = edges[numpy.searchsorted(edges, numpy.flatnonzero(keeps)) % len(edges)]
+            place, along, left = place[keeps], along[goes_on], left[goes_on]
+            for corner, point in zip(numpy.flatnonzero(turns).tolist(), map(tuple, place[owner[turns]].tolist())):
+                bends.setdefault(corner, []).append((moved, point))
         place = place + speed * (size - moved)
         moved = size
         rows.append(place[owner])
-    return rows
+    return rows, bends
+
+
+def _speeds(along: numpy.ndarray, earlier: numpy.ndarray) -> numpy.ndarray:
+    """How a corner between two sides moves as both move toward the inside at a speed of 1."""
+    inward = numpy.stack([-along[:, 1] - earlier[:, 1], along[:, 0] + earlier[:, 0]], axis=1)
+    return inward / numpy.maximum(1.0 + (along * earlier).sum(axis=1), 1e-9)[:, None]
+
+
+#: Shares of an outline's size: the longest line a neck is cut along, how little such a neck has to be drawn in by to
+#: close, how little a hole has to be to be none, and how near one corner is to the next to be the same.
+NECK, CLOSES, SPECK, SAME = 1.0 / 200.0, 1.0 / 1000.0, 1.0 / 10000.0, 1.0 / 20000.0
+
+
+class _Cut(NamedTuple):
+    """A line across a neck: from a corner to a place on the side it runs into as rings are drawn in."""
+
+    side: int
+    corner: tuple[float, float]
+    place: tuple[float, float]
+
+
+def _parted(rings: list[numpy.ndarray]) -> list[numpy.ndarray]:
+    """Rings cut in two at every neck so narrow that it holds the parts beside it to next to nothing.
+
+    Petals that meet at one point overlap there by what lines stray from
+    curves and curves from each other, and one size for every ring would be
+    the overlap's. Each part is a ring by itself, with a side along the
+    cut, and the outline stays where it is. What is left between two cuts
+    and is itself no more than a neck is left out.
+    """
+    size = float(numpy.ptp(numpy.concatenate(rings), axis=0).max())
+    narrow = size * CLOSES
+    done: list[numpy.ndarray] = []
+    waiting = [[_spaced(ring, size * SAME) for ring in rings
+                if not _crumb(ring if _area(ring) > 0.0 else ring[::-1], size, size * SPECK)]]
+    while waiting:
+        body = waiting.pop()
+        parents = _parents(body)
+        for part in dict.fromkeys(parents):
+            group = [ring for ring, holder in zip(body, parents) if holder == part]
+            drawn = [row for ring in group for row in _drawn_in(ring, [narrow])]
+            cuts = [] if len(drawn) == len(group) and _room(group, list(map(_corners, drawn))) else _cuts(group, size)
+            if cuts:
+                ends = _dead_ends(_cut(group, cuts), cuts, narrow)
+                cuts = [cut for cut in cuts if cut not in ends]
+            if cuts:
+                waiting.append([ring for ring in _cut(group, cuts)
+                                if _area(ring) < 0.0 or not _crumb(ring, size, narrow)])
+            else:
+                done += group
+    # An outline that is no more than necks and crumbs all over stays what it is.
+    whole = numpy.concatenate(rings)
+    left = numpy.concatenate(done or [whole[:1]])
+    apart = numpy.abs([left.min(axis=0) - whole.min(axis=0), left.max(axis=0) - whole.max(axis=0)]).max()
+    return done if apart <= narrow else rings
+
+
+def _cut(rings: list[numpy.ndarray], cuts: list[_Cut]) -> list[numpy.ndarray]:
+    """Rings with a side along each cut, one for the part to either side of it."""
+    starts = [tuple(point) for ring in rings for point in ring.tolist()]
+    ends = [tuple(point) for ring in rings for point in numpy.roll(ring, -1, axis=0).tolist()]
+    places: dict[int, set[tuple[float, float]]] = {}
+    for side, _, place in cuts:
+        places.setdefault(side, set()).add(place)
+    lines = []
+    for side, (start, end) in enumerate(zip(starts, ends)):
+        between = sorted(places.get(side, set()) - {start, end}, key=lambda place: math.dist(start, place))
+        lines += zip([start, *between], [*between, end])
+    for _, corner, place in cuts:
+        lines += [(corner, place), (place, corner)]
+    begin, stop = numpy.array(lines).transpose(1, 0, 2)
+    return [ring for ring in _chained(begin, stop) if len(ring) > 2]
+
+
+def _dead_ends(pieces: list[numpy.ndarray], cuts: list[_Cut], narrow: float) -> set[_Cut]:
+    """The cuts that do no more than take off a tip: as it is drawn in it is gone before its two sides meet.
+
+    What is no longer than ``narrow`` is no tip, and its cut stays.
+    """
+    ways = {way: cut for cut in cuts for way in ((cut.corner, cut.place), (cut.place, cut.corner))}
+    beside: dict[_Cut, list[int]] = {cut: [] for cut in cuts}
+    held: list[set[_Cut]] = []
+    for index, piece in enumerate(pieces):
+        points = [tuple(point) for point in piece.tolist()]
+        held.append({ways[way] for way in zip(points, [*points[1:], points[0]]) if way in ways})
+        for cut in held[-1]:
+            beside[cut].append(index)
+    thin = [bool(_area(piece) > 0.0 and numpy.ptp(piece, axis=0).max() > narrow)
+            and not any(_area(inner) > 0.0 for inner in _drawn_in(piece, [narrow])) for piece in pieces]
+    ends: set[_Cut] = set()
+    tips = [index for index, cuts_held in enumerate(held) if thin[index] and len(cuts_held) == 1]
+    while tips:
+        for cut in held[tips.pop()] - ends:
+            ends.add(cut)
+            # What the tip is given back to may be the rest of a longer one.
+            tips += [index for index in beside[cut] if thin[index] and len(held[index] - ends) == 1]
+    return ends
+
+
+def _crumb(ring: numpy.ndarray, size: float, narrow: float) -> bool:
+    """Whether a ring round a part is no longer than a neck and has nothing left of it drawn in by ``narrow``."""
+    return bool(numpy.ptp(ring, axis=0).max() <= 2.0 * size * NECK) and not any(
+        _area(inner) > 0.0 for inner in _drawn_in(ring, [narrow]))
+
+
+def _spaced(ring: numpy.ndarray, apart: float) -> numpy.ndarray:
+    """A ring without the corners that stand nearer than ``apart`` to the one before."""
+    if (numpy.hypot(*(ring - numpy.roll(ring, 1, axis=0)).T) > apart).all():
+        return ring
+    kept = [ring[0]]
+    for corner in ring[1:]:
+        if math.dist(corner, kept[-1]) > apart:
+            kept.append(corner)
+    if len(kept) > 1 and math.dist(kept[-1], kept[0]) <= apart:
+        kept.pop()
+    return numpy.array(kept) if len(kept) > 2 else ring
+
+
+def _cuts(rings: list[numpy.ndarray], size: float) -> list[_Cut]:
+    """Where corners of rings drawn in run into a side across a neck, each where it does first."""
+    starts = numpy.concatenate(rings)
+    ends = numpy.concatenate([numpy.roll(ring, -1, axis=0) for ring in rings])
+    before = numpy.concatenate([numpy.roll(numpy.arange(len(ring)), 1) for ring in rings])
+    first = numpy.repeat(numpy.cumsum([0, *(len(ring) for ring in rings[:-1])]), [len(ring) for ring in rings])
+    before += first
+    after = numpy.empty_like(before)
+    after[before] = numpy.arange(len(before))
+    along = _unit(ends - starts)
+    length = numpy.hypot(*(ends - starts).T)
+    inward = numpy.stack([-along[:, 1], along[:, 0]], axis=1)
+    speed = _speeds(along, along[before])
+    dents = numpy.flatnonzero(_cross(along[before], along) < -1e-9)
+    found: list[tuple[float, int, int, tuple[float, float]]] = []
+    for at in range(0, len(dents), ROWS):
+        corner = dents[at:at + ROWS]
+        between = starts[corner][:, None] - starts
+        away = _cross(along, between)
+        closing = 1.0 - speed[corner] @ inward.T
+        time = away / numpy.where(closing > 1e-9, closing, 1.0)
+        near = (closing > 1e-9) & (away >= 0.0) & (time <= size * CLOSES)
+        near &= (starts != starts[corner][:, None]).any(axis=2) & (ends != starts[corner][:, None]).any(axis=2)
+        row, edge = numpy.nonzero(near)
+        corner, time = corner[row], time[row, edge]
+        reach = ((starts[corner] + speed[corner] * time[:, None] - starts[edge]) * along[edge]).sum(axis=1)
+        begins = (speed[edge] * along[edge]).sum(axis=1) * time
+        stops = length[edge] + (speed[after[edge]] * along[edge]).sum(axis=1) * time
+        slack = size * SAME
+        hits = (reach >= begins - slack) & (reach <= stops + slack)
+        for each, side, when, far in zip(*(lane[hits].tolist() for lane in (corner, edge, time, reach))):
+            place = (starts[side] if far <= slack else ends[side] if far >= length[side] - slack
+                     else starts[side] + along[side] * far)
+            if math.dist(place, starts[each]) <= size * NECK:
+                found.append((when, side, each, tuple(place.tolist())))
+    # A side that is there already, as one along an earlier cut to a hole is, is no cut.
+    sides = {(tuple(start), tuple(end)) for start, end in zip(starts.tolist(), ends.tolist())}
+    cuts: list[_Cut] = []
+    for _, side, each, place in sorted(found):
+        here = tuple(starts[each].tolist())
+        if any(cut.corner == here for cut in cuts) or not sides.isdisjoint(((here, place), (place, here))):
+            continue
+        lines = numpy.array([[cut.corner, cut.place] for cut in cuts]).reshape(-1, 2, 2)
+        if not (_through(here, place, starts, ends) or _through(here, place, lines[:, 0], lines[:, 1])):
+            sides.add((here, place))
+            cuts.append(_Cut(side, here, place))
+    return cuts
+
+
+def _through(start: tuple[float, float], end: tuple[float, float], starts: numpy.ndarray, ends: numpy.ndarray) -> bool:
+    """Whether a line goes through any of others, and not only from one."""
+    a, b = numpy.array(start), numpy.array(end)
+    one, other = _cross(b - a, starts - a), _cross(b - a, ends - a)
+    here, there = _cross(ends - starts, a - starts), _cross(ends - starts, b - starts)
+    return bool(((one * other < 0.0) & (here * there < 0.0)).any())
+
+
+def _fitting(bodies: list[list[numpy.ndarray]], size: float) -> float:
+    """The most that every ring can be drawn in by, up to ``size``: within a thousandth of it, and 0 for none."""
+    def fitting(sizes: Sequence[float]) -> int:
+        """How many of ``sizes``, rising, there is room for."""
+        drawn = [[_drawn_in(ring, sizes) for ring in rings] for rings in bodies]
+        whole = min(len(rows) for body in drawn for rows in body)
+        return bisect.bisect_left(range(whole), True, key=lambda row: not all(
+            _room(rings, [_corners(rows[row]) for rows in body]) for rings, body in zip(bodies, drawn)))
+
+    # A ring drawn in by half the way across it has nothing left.
+    across = min(float(numpy.ptp(ring, axis=0).min()) for rings in bodies for ring in rings if _area(ring) > 0.0) / 2.0
+    if size < across and fitting([size]):
+        return size
+    size = min(size, across)
+    least, most = 0.0, size
+    while most - least > max(least / 1000.0, size / 1e6):
+        sizes = numpy.linspace(least, most, 17).tolist()
+        found = fitting(sizes[1:-1])
+        least, most = sizes[found], sizes[found + 1]
+    return least
+
+
+def _corners(ring: numpy.ndarray) -> numpy.ndarray:
+    """A ring whose corners that have become one are one."""
+    return ring[(ring != numpy.roll(ring, 1, axis=0)).any(axis=1)]
 
 
 def _room(rings: list[numpy.ndarray], drawn: list[numpy.ndarray]) -> bool:
     """Whether rings drawn in still go round the same parts and holes, and nowhere cross."""
+    if any(len(inner) < 3 for inner in drawn):
+        return False
     if any(_area(ring) * _area(inner) <= 0.0 for ring, inner in zip(rings, drawn)):
         return False
     if _parents(rings) != _parents(drawn):
@@ -585,7 +867,7 @@ def _room(rings: list[numpy.ndarray], drawn: list[numpy.ndarray]) -> bool:
     starts = numpy.concatenate(drawn) / step
     ends = numpy.concatenate([numpy.roll(ring, -1, axis=0) for ring in drawn]) / step
     moves = numpy.hypot(*(ends - starts).T) > 2.0
-    return not len(_meetings(starts[moves], ends[moves])[0])
+    return not len(_meetings(starts[moves], ends[moves], 1.0, 1.0)[0])
 
 
 # -- light on a line's two sides ---------------------------------------------
@@ -618,11 +900,16 @@ def _unit(vectors: numpy.ndarray) -> numpy.ndarray:
 
 
 @lru_cache(maxsize=64)
-def _extruded(written: str, depth: float, size: float, thickness: float, segments: int, fill_rule: str,
+def _extruded(written: str, depth: float, size: float, thickness: float | None, segments: int, fill_rule: str,
               parts: frozenset[str], crease: float, tolerance: float | None) -> Mesh:
-    bodies = _bodies([contour for contour, _ in _contours(written, tolerance)], fill_rule)
+    bodies = _bodies(_contours(written, tolerance), fill_rule)
     if not bodies:
         raise ValueError("a path that is extruded encloses something, and this one encloses nothing")
+    if size > 0.0:
+        bodies = [_parted(rings) for rings in bodies]
+        size = _fitting(bodies, size)
+    # Faces that do not stand in from the outline have no turn between them and the walls to take any of the depth.
+    thickness = min(size if thickness is None else thickness, depth / 2.0) if size > 0.0 else 0.0
     steps = [math.pi / 2.0 * step / segments for step in range(segments + 1)] if size > 0.0 else [math.pi / 2.0]
     insets = [size * (1.0 - math.sin(step)) for step in steps]
     every = numpy.concatenate([ring for rings in bodies for ring in rings])
@@ -630,14 +917,10 @@ def _extruded(written: str, depth: float, size: float, thickness: float, segment
     width, height = every.max(axis=0) - (left, bottom)
     drawn, flats = [], []
     for rings in bodies:
-        rows = [_drawn_in(ring, insets[::-1]) if size > 0.0 else [ring] for ring in rings]
-        # Corners that have become one are one corner of the face.
-        faces = [row[-1][(row[-1] != numpy.roll(row[-1], 1, axis=0)).any(axis=1)] for row in rows if row]
-        if len(faces) < len(rings) or (size > 0.0 and not _room(rings, faces)):
-            raise ValueError(f"a bevel_size of {size:g} is more than this outline has room for: "
-                             "its faces would close up or cross")
-        drawn += zip(rings, rows)
+        ways = [_drawn_through(ring, insets[::-1]) if size > 0.0 else ([ring], {}) for ring in rings]
+        drawn += zip(rings, ways)
         if "front" in parts or "back" in parts:
+            faces = [_corners(rows[-1]) for rows, _ in ways]
             flats.append(numpy.concatenate(faces)[_filled(faces)])
     made: list[Corners] = []
     if flats:
@@ -652,20 +935,100 @@ def _extruded(written: str, depth: float, size: float, thickness: float, segment
                              texture[:, ::way]))
     if "sides" in parts and depth > 0.0:
         lanes = _lanes(steps, size, thickness, depth)
-        for ring, rows in drawn:
+        for ring, (rows, bends) in drawn:
             begins, ends = _facing(ring, True, crease)
             lengths = numpy.hypot(*(numpy.roll(ring, -1, axis=0) - ring).T)
             around = numpy.concatenate([[0.0], numpy.cumsum(lengths)]) / lengths.sum()
+            bands = _bent(ring, rows, bends, insets[::-1])
             for front, back in lanes:
+                bent, straight = bands.get(len(rows) - 1 - max(front[0], back[0]), (None, slice(None)))
+                if bent is not None and front[0] != back[0]:
+                    made.append(_turned(bent, (begins, ends), around, front, back))
+                else:
+                    straight = slice(None)
                 (a, d), (b, c) = (
                     [(_beside(points, z), _beside(facing * out, forward), _beside(u[:, None], v))
                      for points, facing, u in ((rows[-1 - row], begins, around[:-1]),
                                                (numpy.roll(rows[-1 - row], -1, axis=0), ends, around[1:]))]
                     for row, z, out, forward, v in (front, back))
-                made += _halves(a, b, c, d)
+                made += _halves(*([lane[straight] for lane in corner] for corner in (a, b, c, d)))
     if not made:
         raise ValueError("an extrusion with no depth has no sides")
     return _made(made)
+
+
+class _Bent(NamedTuple):
+    """Triangles of a bevel's band, anticlockwise as the front sees them: a row a corner, three rows a triangle."""
+
+    #: The edge of the ring the face is on, and 0 at the start of the edge and 1 at its end.
+    edge: numpy.ndarray
+    end: numpy.ndarray
+    #: How far each is from the outer side of the band to the inner one, and where it is.
+    share: numpy.ndarray
+    points: numpy.ndarray
+
+
+def _bent(ring: numpy.ndarray, rows: list[numpy.ndarray], bends: _Bends,
+          sizes: Sequence[float]) -> dict[int, tuple[_Bent, numpy.ndarray]]:
+    """The faces between two rows that have a corner turning on its way, by the outer row, and which edges have none.
+
+    Such a face has more than four corners, or three where its edge is gone
+    on the way. A line straight from one row to the next would leave the
+    slope there and fold the bevel over.
+    """
+    count = len(ring)
+    along = _unit(numpy.roll(ring, -1, axis=0) - ring)
+    turned = sorted({edge % count for corner in bends for edge in (corner - 1, corner)})
+    bands = {}
+    for row, (low, high) in enumerate(zip(sizes[:len(rows)], sizes[1:len(rows)])):
+        found, straight = [], numpy.ones(count, bool)
+        for edge in turned:
+            ways = [bends.get(corner, []) for corner in (edge, (edge + 1) % count)]
+            both = set(ways[0]) & set(ways[1])
+            closes = min((size for size, _ in both), default=math.inf)
+            if closes <= low or not any(low < size < high for way in ways for size, _ in way):
+                continue
+            straight[edge] = False
+            sides = []
+            for end, way in enumerate(ways):
+                corner = (edge + end) % count
+                side = [(end, (size - low) / (high - low), point) for size, point in way
+                        if low < size < min(high, closes)]
+                side.insert(0, (end, 0.0, tuple(rows[row][corner].tolist())))
+                if closes > high:
+                    side.append((end, 1.0, tuple(rows[row + 1][corner].tolist())))
+                sides.append(side)
+            if closes <= high:
+                sides[1] += [(1, (closes - low) / (high - low), point) for size, point in ways[1] if size == closes][:1]
+            face = [*sides[1], *reversed(sides[0])]
+            face = [each for each, before in zip(face, [face[-1], *face]) if each[2] != before[2]]
+            if len(face) < 3:
+                continue
+            places = numpy.array([point for *_, point in face])
+            seen = numpy.stack([(places - ring[edge]) @ along[edge], [share for _, share, _ in face]], axis=1)
+            triangles = _ears(seen, list(range(len(face)))) if len(face) > 3 else [(0, 1, 2)]
+            if len(triangles) < len(face) - 2:
+                # All that is left is on one line, and closes the face all the same.
+                triangles = [(0, middle, middle + 1) for middle in range(1, len(face) - 1)]
+            found += [(edge, *face[corner]) for triangle in triangles for corner in triangle]
+        if found:
+            edges, ends, shares, points = zip(*found)
+            bands[row] = (_Bent(*map(numpy.array, (edges, ends, shares, points))), straight)
+    return bands
+
+
+def _turned(bent: _Bent, facing: tuple[numpy.ndarray, numpy.ndarray], around: numpy.ndarray, front: Rim,
+            back: Rim) -> Corners:
+    """Faces with turning corners set in a band of wall, which goes from its front edge to its back one."""
+    inner, outer = (front, back) if front[0] < back[0] else (back, front)
+    share = bent.share[:, None]
+    z, out, forward, v = (share * numpy.array(near) + (1.0 - share) * numpy.array(far)
+                          for near, far in zip(inner[1:], outer[1:]))
+    outward = numpy.where(bent.end[:, None] == 0, facing[0][bent.edge], facing[1][bent.edge])
+    lanes = (numpy.concatenate([bent.points, z], axis=1), _unit(numpy.concatenate([outward * out, forward], axis=1)),
+             numpy.concatenate([around[bent.edge + bent.end][:, None], v], axis=1))
+    # On the back they are seen from the other side.
+    return tuple(lane.reshape(-1, 3, lane.shape[1])[:, ::1 if inner is front else -1] for lane in lanes)
 
 
 def _beside(rows: numpy.ndarray, value: float) -> numpy.ndarray:
@@ -684,13 +1047,16 @@ def _lanes(steps: list[float], size: float, thickness: float, depth: float) -> l
     # The bevel's section, front to outline: how far in it stands, its z and the way it faces.
     section = [(index, size * (1.0 - math.sin(step)), half - thickness * (1.0 - math.cos(step)),
                 math.sin(step) * thickness, math.cos(step) * size) for index, step in enumerate(steps)]
+    # The turn ends where the wall begins to the last digit, so that two turns that meet in the middle share their edge.
+    index, inset, _, *facing = section[-1]
+    section[-1] = (index, inset, half - thickness, *facing)
     bands = []
     for (first, inset, z, *facing), (second, outer, below, *faces) in zip(section, section[1:]):
         if len(steps) == 2:
             facing = faces = [thickness, size]
         bands.append(((first, z, *facing), (second, below, *faces), math.hypot(outer - inset, below - z)))
     last = len(steps) - 1
-    wall = section[-1][2]
+    wall = half - thickness
     if wall > 0.0:
         bands.append(((last, wall, 1.0, 0.0), (last, -wall, 1.0, 0.0), 2.0 * wall))
     bands += [((below[0], -below[1], below[2], -below[3]), (above[0], -above[1], above[2], -above[3]), length)
@@ -715,7 +1081,7 @@ def _lathed(profile: str | tuple[tuple[float, float], ...], segments: int, start
             tolerance: float | None) -> Mesh:
     if isinstance(profile, str):
         contours = _contours(profile, tolerance)
-        line, closed = contours[0] if contours else (numpy.empty((0, 2)), False)
+        line, closed, _ = contours[0] if contours else (numpy.empty((0, 2)), False, 0.0)
     else:
         line, closed = numpy.array(profile, float).reshape(-1, 2), False
     if len(line) > 3 and (line[0] == line[-1]).all():
