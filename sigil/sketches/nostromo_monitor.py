@@ -103,14 +103,6 @@ const DEPTH = 29.0;
 
 fn chance(at: vec2<f32>) -> f32 { return fract(sin(dot(at, vec2<f32>(127.1, 311.7))) * 43758.5453); }
 
-fn noise(at: vec2<f32>) -> f32 {
-    let cell = floor(at);
-    let part = fract(at);
-    let eased = part * part * (3.0 - 2.0 * part);
-    return mix(mix(chance(cell), chance(cell + vec2<f32>(1.0, 0.0)), eased.x),
-               mix(chance(cell + vec2<f32>(0.0, 1.0)), chance(cell + vec2<f32>(1.0, 1.0)), eased.x), eased.y);
-}
-
 fn height(at: vec2<f32>) -> f32 {
     let uv = at * frame.pixel_ratio / frame.resolution;
     let inside = all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0));

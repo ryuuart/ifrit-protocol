@@ -63,14 +63,6 @@ fn chance(cell: vec2<f32>) -> f32 {
     return f32((1103515245u * (mixed.x ^ (mixed.y >> 3u))) >> 8u) / 16777216.0;
 }
 
-fn noise(at: vec2<f32>) -> f32 {
-    let cell = floor(at);
-    let part = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), at - cell);
-    let above = mix(chance(cell), chance(cell + vec2<f32>(1.0, 0.0)), part.x);
-    let below = mix(chance(cell + vec2<f32>(0.0, 1.0)), chance(cell + vec2<f32>(1.0, 1.0)), part.x);
-    return mix(above, below, part.y);
-}
-
 fn patches(at: vec2<f32>, drift: vec2<f32>, scale: f32, apart: f32) -> f32 {
     let moved = at - drift * params.time;
     return step(apart, abs(noise(moved * scale) - noise((moved + 0.5) * scale)));
