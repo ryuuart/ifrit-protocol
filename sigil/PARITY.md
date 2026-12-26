@@ -56,7 +56,7 @@ operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 4 with something by
 hand and 1 with something absent.
 
-139 of the 216 are [written here](#written-here). 56 of the sketches that
+139 of the 216 are [written here](#written-here). 44 of the sketches that
 draw them want a word that no row above counts, told under
 [what the ports found](#what-the-ports-found).
 
@@ -124,7 +124,7 @@ well, 181; and with washes that bleed and lines bent by a field as well,
 | Opacity and blend modes | `opacity`, `BlendMode` | 86 | `opacity` and `mix_blend_mode`, and `background_blend_mode` among an element's own fills; a layer of the pen's and of `sigil.compositor` takes a 2D canvas's compositing names besides, to erase and to mask |
 | Rounded corners, and clipping to them | `borderRadius`, `overflow` | 84 | `border_radius`, `overflow` |
 | Immediate drawing with a pen | `draw::Pen` | 72 | `sigil.draw.Graphics`, and `canvas` for a pen inside a tree, which starts in the colour and type of its element |
-| Gradient fills | `linearGradient`, `radialGradient` | 68 | `linear_gradient`, `radial_gradient`, `conic_gradient`, laid against the box, with stops before 0 or past 1 standing where they are written, one or a list with the first on top; a function of the box's size for any other, such as a `Gradient.radial` with its `focus` off the centre or a `Gradient.conic` from any angle to any other |
+| Gradient fills | `linearGradient`, `radialGradient` | 68 | `linear_gradient`, `radial_gradient`, `conic_gradient`, laid against the box, with stops before 0 or past 1 standing where they are written, one or a list with the first on top, a radial one as large as its `size=` says; a function of the box's size for any other, such as a `Gradient.radial` with its `focus` off the centre or a `Gradient.conic` from any angle to any other |
 | Fills that are generated: fields, patterns, noise, distance fields, shader programs | `field::grain`, `field::noise`, `pattern::stripes`, `checker`, `speckle`, `sdf::`, `material::shader`, `material::grained` | 66 | `sigil.fills`: `stripes`, `rings`, `rays`, `checker`, `dots`, `turbulence` with SVG's words for noise, `grain`, either of which may be drawn out along an `angle`, and the `distance` field of a path, each the paint `shader` answers, so it fills shapes, outlines, text and elements, stated in units, the same at any scale and enlarged whole by `scale`; a sketch's own program is still a `shader`. They are drawn on a graphics device only. Not said: cellular noise, a halftone that swells along a ramp, a stipple, and a uniform that is a table of numbers, which goes in as an image painted into a graphics |
 | Strokes on an element's outline: caps, joins, dashes, a part of the way round, inside or outside the edge | `stroke(...)` in `stroke`, `foreground`, `background`; `spans::upTo`, `by::spans`, `corners`, `edges`; `StrokePosition`; `decorationOutline` | 64 | `border` by side in CSS's widths, colours and styles (`solid`, `dashed`, `dotted`, `double`), `outline` with `outline_offset`, and `stroke` or a list of `Stroke` in SVG's words (`stroke_linecap`, `stroke_linejoin`, `stroke_dasharray`, `stroke_dashoffset`), with `stroke_align` inside, on or outside the outline, `stroke_start` and `stroke_end` for a part of the way round, and `stroke_corners` for the corners alone. Not said: edges drawn with open corners |
 | An element whose outline is a shape, not its box | `shape(...)` | 59 | `border_shape` on an element: a path stretched over its box, or a function of the box's size; its background, border, shadows and what it cuts off follow it |
@@ -150,7 +150,7 @@ well, 181; and with washes that bleed and lines bent by a field as well,
 | Text along a path | `textOnPath` | 13 | the pen's `text_on_path` and `TextLayout.on_path`, in SVG's words: `start_offset`, `text_anchor`, `side`, `baseline_shift`, `text_length` with `length_adjust`, and `offset_rotate` for how each letter is turned; in a tree, inside a `canvas` |
 | The letters of a text outlined and dressed by their own shape | `decorationOutline` | 13 | `text_stroke` on an element, a width and a colour or a `Stroke` with its join, cap and dashes, over the fill or under it by `paint_order`; `Piece.draw(stroke=)` and the pen's `stroke` for letters a sketch draws. What a picture shows, letters or any other silhouette, is outlined, bevelled and lit by `sigil.filters` and an element's `filter`. Not said: a stroke or a `color` laid against the box, and a line of its own for one span |
 | Glow | `Filter::glow` | 13 | `sigil.filters.glow(drawing, radius=, strength=, color=)`, the drawing over its own light |
-| Bloom | `Filter::bloom`, `world::bloom` | 12 | a scene's `bloom`; a blurred layer added back in `sigil.compositor` |
+| Bloom | `Filter::bloom`, `world::bloom` | 12 | a scene's `bloom`; of a drawing, `sigil.filters.bloom`, and `bright_pass` for the bright part by itself |
 | Text flowing round its siblings and on from frame to frame | `contentFlowAround`, `textThreadTo`, `Story` | 12 | `float` with `shape_outside` and `shape_margin`, `wrap_flow` round an element out of the flow, `column_count` and `column_width` on a text, and `flow_into` and `flow_from` for one text continued through a chain of elements, `orphans` and `widows` kept; vertical text round the same floats and shapes, or round any path in a `Flow` of `sigil.text` made with its `writing_mode`. Not said: a break forced before a given paragraph |
 | Text standing in columns | `WritingMode` | 11 | `writing_mode`, with `text_orientation` for which way characters stand and `text_combine_upright` for a few set across the column in the room of one |
 | Strokes laid by a brush: a tip put down many times along a path, by pressure, tilt, speed and chance | `brush::Tool`, `brush::Scatter`; `marker`, `line`, `spline` of a brush | 11 | `sigil.brush.paint(graphics, path, brush)`, with `pencil`, `ink`, `nib`, `marker`, `charcoal`, `pastel`, `crayon`, `dry_brush`, `watercolor` and `spray`, any setting of which may be changed and driven by the hand, its speed worked out from `time` where that is what is known; dabs are spaced by a share or in units, jittered, laid several at a place, scattered over a radius or an area and set off the way the pen leans; the tip may be a path, an image or a drawing. Not said: pigment gathered along the edge of a wet stroke, and a stroke of more than one colour |
@@ -198,10 +198,9 @@ README beside its code.
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |
 | Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for three of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
-| A sign that no named family has, looked for in the machine's other fonts. The sketch names a face that has it | no new word: `font_family` as CSS matches it, in `sigil.text` | `aero_desktop`, `cosmati`, `ksp_mapview`, `twoadvanced_equipment` |
-| A uniform of a shader that is a list | `shader(wgsl, balls=[(x, y, radius), ...])`, read as `params.balls[index]`, in `sigil.compositor` | `ember_decode`, `liquid_glass`, `material_children`, `p5_refractive_metaballs` |
+| A uniform of a shader that is a list | `shader(wgsl, balls=[(x, y, radius), ...])`, read as `params.balls[index]`, in `sigil.compositor` | `liquid_glass`, `material_children`, `p5_refractive_metaballs` |
 | A recording of a feed played by the sketch's clock in the place of its address, so that a still needs no sender and opens no port | `Feed(url, replay=path)` in `sigil.feed` | `channel_bind`, `cue_deck`, `feed_events`, `python_market_tape` |
-| Whether the sketch is shown live or drawn as a still | `context.live` in `sigil.context` | `cue_deck`, `python_market_tape`, `tile_map` |
+| Whether the sketch is shown live or drawn as a still | `context.live` in `sigil.context` | `cue_deck`, `python_market_tape` |
 | An element placed by a phrase or a letter of a text, or by another element with a second place where the first has no room | CSS's `anchor_name` on a `span` or an element, `position_anchor` and `position_try_fallbacks`, in `sigil.elements` | `axis_ripple`, `bousen`, `operator_dial` |
 | What a tree is doing: whether anything in it still changes, how long its last render and paint took, how many recordings it holds, how one element's pixels were kept | `Tree.animating`, as a `Page` has it; times and a number held now beside `Tree.counts`; a reading on `Placed` | `composer_queries`, `motion_engine`, `tile_map` |
 | Two of CSS's own spellings that a box refuses: `display="contents"` and a `subgrid`, which would stand the captions of a `kit.comparison` level | the same words, in `sigil.elements` | `mesh_codecs`, `live_settling`, `resource_hub`, `routers_straight` |
@@ -209,11 +208,11 @@ README beside its code.
 | A key, a fill and a back light that are lamps and fall off with distance. `kit.three_point` answers directional lights | `distance=` of `sigil.kit.three_point` | `dart_flight`, `scene_surfaces` |
 | How many sides a torus has round its ring and round its tube | `radial_segments` and `tubular_segments` of `sigil.world.torus`, after three.js's `TorusGeometry` | `dart_flight`, `vagrant_story_target` |
 | A shadow within the silhouette of what is drawn, and a spread for one that follows a shape other than the box | `inner_shadow(drawing, ...)` and `spread=` of `drop_shadow` and `glow` in `sigil.filters`; `spread=` of a `Shadow` under a `border_shape` and of `paint.bevel` | `chrome_type`, `coverage_boundary` |
-| An image as an input of a shader. It is drawn into a graphics first | `shader(wgsl, image)` in `sigil.compositor` | `fludd_monochord`, `material_children` |
-| The nearest pixel of an image that is a mark of `instances` or an input of a shader | `image_rendering="pixelated"` of `graphics.instances` and of an input | `material_children`, `pixfont_dotsprite` |
-| Many places along a path or a curve answered as arrays | an array of distances taken by `Path.point_at_length`; a form of `curves.along` whose places are arrays | `blend_options`, `first_light` |
+| An image as an input of a shader by itself. `fills.tile(image, size="100%")` stands for it there, and with `image_rendering="pixelated"` is read by its nearest pixel | `shader(wgsl, image)` in `sigil.compositor` | `material_children` |
+| The nearest pixel of an image that is a mark of `instances`. It is drawn into a graphics first | `image_rendering="pixelated"` of `graphics.instances` | `pixfont_dotsprite` |
+| Many places along a curve in space answered as arrays | a form of `curves.along` whose places are arrays | `first_light` |
 | A list of readings with a remark after each or a line between them, and a feed's own state as a piece | a note for a reading and `ruled=` of `kit.output`; `kit.connection(feed)` | `channel_bind`, `feed_events` |
-| A ground behind the words of a span | `background` of a `span` | `bousen`, `chevreul_circle` |
+| A ground behind the words of a span, as tall as their face. An underline as thick as the letters, raised by its offset, is one, on a page and in a column | `background` of a `span` | `bousen` |
 | A blend for whatever the pen draws next, and one for each dab of a brush over those before it | `graphics.blend_mode(...)`, p5's `blendMode`, in `sigil.draw`; `dab_blend_mode` of a `Brush` | `p5_liquid_layers`, `p5_refractive_metaballs` |
 | Small light type on a dark ground as heavy as the catalogue draws it | a contrast for the edges of glyphs, in `sigil.text` | `cue_deck`, `tile_map` |
 | Where a range of characters stands, a rectangle for each line, in a text the pen or a class sets. A thing of a function sketch answers it by `thing.text_rects(start, end)` | `TextLayout.rects(start, end)`, after the DOM's `Range.getClientRects`, in `sigil.text` | `bousen` |
@@ -231,7 +230,6 @@ README beside its code.
 | An even bright edge where a surface turns from the eye | a rim among the words of `sigil.world.material` | `glow_trail` |
 | A blur whose deviation a map says | `blur(drawing, 6, by=depth)` in `sigil.filters`, as `displacement_map` takes its map | `andromeda_optical_lab` |
 | Grain summed over several octaves | `num_octaves` of `sigil.fills.grain`, as `turbulence` has it | `form_system` |
-| A drawing kept from frame to frame, onto which each frame lays what is new | a graphics that is not cleared, in `sigil.draw` | `vertigo_titles` |
 | A harmonograph that builds up from rest | a rise beside the `damping` of `sigil.shapes.harmonograph` | `vertigo_titles` |
 | One point as a camera sees it | `project(point, width, height)` of a camera, after three.js's `Vector3.project`, in `sigil.world` | `yarn_marquee` |
 | A uniform Catmull-Rom curve in space, where `curves.curve` is centripetal | `curve_type="catmullrom"` of `sigil.curves.curve`, after three.js | `mesh_generators` |
@@ -241,7 +239,7 @@ README beside its code.
 | A page scrolled, told of the pointer, or changed by a script | `Page.scroll_to(x, y)`, `Page.hit_test(x, y)` and a way to hand it the pointer; its scripts are none on purpose | `web_panel` |
 | An event loop turned once a step and closed with the sketch | `context.loop`, an `asyncio` loop, in `sigil.context` | `python_market_tape` |
 | Delays bent by an easing, and the schedule of a run drawn under its text | `easing=` of `motion.stagger` and `motion.beat`; a piece of `sigil.kit` that takes the beats | `kinetic_card` |
-| A scroll bar that a signal moves, with arrows at its ends | `at=` a signal, of `kit.scrollbar` | `twoadvanced_equipment` |
+| A scroll bar with arrows at its ends | arrows for `kit.scrollbar` | `twoadvanced_equipment` |
 | The corners of a plotted line left sharp | `stroke_linejoin` of `sigil.plot.line` | `motion_engine` |
 | A frame of angles and radii as a value: its centre, its unit, where zero points and which way it turns; and a run over part of a turn that stops a step short of the end | a polar frame in `sigil.arrange`; `endpoint=False` of `arrange.ring`, as NumPy's `linspace` has it | `frame_grid` |
 
