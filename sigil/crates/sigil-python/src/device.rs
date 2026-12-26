@@ -79,7 +79,8 @@ impl Node {
     }
 
     /// A WGSL fragment pass over `inputs`. Each uniform is `(name, value)`
-    /// with the value a number or two, three or four numbers.
+    /// with the value a number, two, three or four numbers, or a sequence
+    /// of rows of one to four numbers.
     #[staticmethod]
     fn shader(wgsl: &str, inputs: Vec<Node>, uniforms: Vec<(String, Bound<'_, PyAny>)>) -> PyResult<Self> {
         let mut read = Vec::with_capacity(uniforms.len());
@@ -92,9 +93,12 @@ impl Node {
                 Uniform::Vec3(values)
             } else if let Ok(values) = value.extract::<[f32; 4]>() {
                 Uniform::Vec4(values)
+            } else if let Ok(rows) = value.extract::<Vec<Vec<f32>>>() {
+                Uniform::list(&rows)
+                    .map_err(|error| PyValueError::new_err(format!("the uniform '{name}': {}", error.message())))?
             } else {
                 return Err(PyTypeError::new_err(format!(
-                    "the uniform '{name}' is neither a number nor two, three or four numbers"
+                    "the uniform '{name}' is neither a number, nor two, three or four numbers, nor rows of them"
                 )));
             };
             read.push((name, uniform));

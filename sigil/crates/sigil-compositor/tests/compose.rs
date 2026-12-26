@@ -207,6 +207,44 @@ fn a_shader_pass_reads_its_inputs_its_uniforms_and_the_clock() {
 }
 
 #[test]
+fn a_program_reads_the_rows_of_a_list_by_their_index_and_how_many_there_are() {
+    let Some(mut bench) = Bench::new(4, 1) else { return };
+    // Each pixel is the row of its own place, and green beyond the last.
+    let rows = |bench: &mut Bench, rows: Uniform| {
+        let node = Node::Shader(Shader {
+            wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> {
+                       let index = u32(uv.x * 4.0);
+                       if index >= params.inks_count { return vec4<f32>(0.0, 1.0, 0.0, 1.0); }
+                       return vec4<f32>(params.inks[index].rgb, params.alpha);
+                   }"
+            .to_owned(),
+            inputs: vec![],
+            uniforms: vec![("inks".to_owned(), rows), ("alpha".to_owned(), Uniform::Float(1.0))],
+        });
+        let pixels = bench.render(&node);
+        [0, 1, 2, 3].map(|x| pixels.at(x, 0))
+    };
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    let three = Uniform::list(&[[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]]).unwrap();
+    assert_eq!(rows(&mut bench, three), [RED, BLUE, WHITE, GREEN]);
+    assert_eq!(rows(&mut bench, Uniform::list(&[[1.0]]).unwrap()), [RED, GREEN, GREEN, GREEN]);
+    assert_eq!(rows(&mut bench, Uniform::List(vec![])), [GREEN; 4]);
+}
+
+#[test]
+fn a_list_longer_than_the_device_hands_a_program_is_refused_with_what_to_give_instead() {
+    let Some(mut bench) = Bench::new(4, 1) else { return };
+    let rows = bench.gpu.device.limits().max_uniform_buffer_binding_size as usize / 16;
+    let long = Shader {
+        wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> { return params.rows[0]; }".to_owned(),
+        inputs: vec![],
+        uniforms: vec![("rows".to_owned(), Uniform::List(vec![[0.0; 4]; rows]))],
+    };
+    let refused = bench.render_at(&Node::Shader(long), 0.0).err().expect("one row too many, with the count");
+    assert!(refused.message().contains("give a list as long as that as an input"), "{refused}");
+}
+
+#[test]
 fn a_shader_the_device_refuses_is_an_error_and_the_next_pass_still_runs() {
     let Some(mut bench) = Bench::new(4, 4) else { return };
     let broken = Shader {

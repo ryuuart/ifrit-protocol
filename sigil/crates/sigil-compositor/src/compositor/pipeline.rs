@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sigil_core::{Error, Result};
 
 use super::{Compositor, Scope};
-use crate::shader::{assemble, reads_clock, wgsl_type};
+use crate::shader::{Kind, assemble, pack, reads_clock};
 use crate::{Blend, Uniform};
 
 /// How a pass's colour meets what its target holds. The colour of every
@@ -54,7 +54,7 @@ pub(super) struct Pipeline {
     /// hashes alike.
     body: String,
     inputs: usize,
-    uniforms: Vec<(String, &'static str)>,
+    uniforms: Vec<(String, Kind)>,
     mode: Mode,
     format: wgpu::TextureFormat,
 }
@@ -77,7 +77,7 @@ impl Pipeline {
                 .uniforms
                 .iter()
                 .zip(uniforms)
-                .all(|((name, kind), (given, uniform))| name == given.as_ref() && *kind == wgsl_type(uniform))
+                .all(|((name, kind), (given, uniform))| name == given.as_ref() && *kind == Kind::of(uniform))
     }
 }
 
@@ -113,7 +113,7 @@ fn signature<N: AsRef<str>>(
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (body, inputs, mode, format).hash(&mut hasher);
     for (name, uniform) in uniforms {
-        (name.as_ref(), wgsl_type(uniform)).hash(&mut hasher);
+        (name.as_ref(), Kind::of(uniform)).hash(&mut hasher);
     }
     hasher.finish()
 }
@@ -140,6 +140,13 @@ impl Compositor {
 
         let source = assemble(body, inputs, uniforms)?;
         let device = &self.gpu.device;
+        let (taken, room) = (pack(uniforms).len() as u64, device.limits().max_uniform_buffer_binding_size);
+        if taken > room {
+            return Err(Error::new(format!(
+                "the uniforms of a shader come to {taken} bytes, and this device hands a program {room}: \
+                 give a list as long as that as an input, an image with a pixel for each row, read by textureLoad"
+            )));
+        }
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sigil pass"),
@@ -223,7 +230,7 @@ impl Compositor {
             inputs,
             uniforms: uniforms
                 .iter()
-                .map(|(name, uniform)| (name.as_ref().to_owned(), wgsl_type(uniform)))
+                .map(|(name, uniform)| (name.as_ref().to_owned(), Kind::of(uniform)))
                 .collect(),
             mode,
             format,

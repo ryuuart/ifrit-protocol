@@ -1,6 +1,6 @@
 //! WGSL assembled around an author's `shade` function.
 
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 
 use sigil_core::{Error, Result};
 
@@ -33,6 +33,39 @@ const FRAGMENT: &str = "
 }
 ";
 
+/// What a uniform is declared as, which a program is compiled for: two
+/// lists of different lengths are two programs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Kind {
+    Numbers(usize),
+    /// An array of this many rows. WGSL has no array of none, so an empty
+    /// list is one row of zeros and its count says so.
+    List(usize),
+}
+
+impl Kind {
+    pub(crate) fn of(uniform: &Uniform) -> Kind {
+        match uniform {
+            Uniform::Float(_) => Kind::Numbers(1),
+            Uniform::Vec2(_) => Kind::Numbers(2),
+            Uniform::Vec3(_) => Kind::Numbers(3),
+            Uniform::Vec4(_) => Kind::Numbers(4),
+            Uniform::List(rows) => Kind::List(rows.len().max(1)),
+        }
+    }
+}
+
+/// The WGSL type.
+impl fmt::Display for Kind {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Kind::Numbers(1) => out.write_str("f32"),
+            Kind::Numbers(numbers) => write!(out, "vec{numbers}<f32>"),
+            Kind::List(rows) => write!(out, "array<vec4<f32>, {rows}>"),
+        }
+    }
+}
+
 /// The whole module for a pass with `inputs` textures and these uniforms.
 pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N, Uniform)]) -> Result<String> {
     let mut source = String::from(PRELUDE);
@@ -48,7 +81,16 @@ pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N,
                  starting with a letter"
             )));
         }
-        let _ = writeln!(source, "    {name}: {},", wgsl_type(uniform));
+        let _ = writeln!(source, "    {name}: {},", Kind::of(uniform));
+        if matches!(uniform, Uniform::List(_)) {
+            let count = format!("{name}_count");
+            if uniforms.iter().any(|(other, _)| other.as_ref() == count) {
+                return Err(Error::new(format!(
+                    "'{count}' is how many rows the list '{name}' has: give the uniform '{count}' another name"
+                )));
+            }
+            let _ = writeln!(source, "    {count}: u32,");
+        }
     }
     source.push_str("}\n@group(0) @binding(2) var<uniform> params: Params;\n");
     for index in 0..inputs {
@@ -105,16 +147,6 @@ fn is_identifier(name: &str) -> bool {
         && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
-/// The WGSL type a uniform is declared with.
-pub(crate) fn wgsl_type(uniform: &Uniform) -> &'static str {
-    match uniform {
-        Uniform::Float(_) => "f32",
-        Uniform::Vec2(_) => "vec2<f32>",
-        Uniform::Vec3(_) => "vec3<f32>",
-        Uniform::Vec4(_) => "vec4<f32>",
-    }
-}
-
 /// The bytes of a `Params` struct holding these uniforms, laid out as WGSL
 /// lays out a struct in a uniform buffer: each member on its alignment, the
 /// whole rounded up to sixteen bytes.
@@ -126,10 +158,15 @@ pub(crate) fn pack<N>(uniforms: &[(N, Uniform)]) -> Vec<u8> {
             Uniform::Vec2(values) => (values, 8),
             Uniform::Vec3(values) => (values, 16),
             Uniform::Vec4(values) => (values, 16),
+            Uniform::List(rows) if rows.is_empty() => (&[0.0; 4], 16),
+            Uniform::List(rows) => (rows.as_flattened(), 16),
         };
         bytes.resize(bytes.len().next_multiple_of(alignment), 0);
         for value in values {
             bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        if let Uniform::List(rows) = uniform {
+            bytes.extend_from_slice(&(rows.len() as u32).to_le_bytes());
         }
     }
     bytes.resize(bytes.len().next_multiple_of(16).max(16), 0);
@@ -160,6 +197,46 @@ mod tests {
             [1.0, 0.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0]
         );
         assert_eq!(pack::<&str>(&[]).len(), 16);
+    }
+
+    #[test]
+    fn a_list_is_an_array_of_rows_of_four_and_its_count_and_an_empty_one_is_a_row_of_zeros() {
+        let uniforms = vec![
+            ("size".to_owned(), Uniform::Float(9.0)),
+            ("balls".to_owned(), Uniform::list(&[[1.0, 2.0], [3.0, 4.0]]).unwrap()),
+            ("none".to_owned(), Uniform::List(vec![])),
+            ("last".to_owned(), Uniform::Float(5.0)),
+        ];
+        let source = assemble("", 0, &uniforms).unwrap();
+        assert!(source.contains("    balls: array<vec4<f32>, 2>,\n    balls_count: u32,\n"), "{source}");
+        assert!(source.contains("    none: array<vec4<f32>, 1>,\n    none_count: u32,\n"), "{source}");
+        let words: Vec<u32> = pack(&uniforms)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| u32::from_le_bytes(*bytes))
+            .collect();
+        let numbers = |values: [f32; 4]| values.map(f32::to_bits);
+        let expected = [
+            numbers([9.0, 0.0, 0.0, 0.0]),
+            numbers([1.0, 2.0, 0.0, 0.0]),
+            numbers([3.0, 4.0, 0.0, 0.0]),
+            [2, 0, 0, 0],
+            [0; 4],
+            [0, 5.0_f32.to_bits(), 0, 0],
+        ];
+        assert_eq!(words, expected.concat());
+    }
+
+    #[test]
+    fn a_list_whose_rows_are_not_alike_or_whose_count_is_taken_is_refused() {
+        let refused = |rows: &[&[f32]]| Uniform::list(rows).unwrap_err().message().to_owned();
+        assert!(refused(&[&[1.0], &[1.0, 2.0]]).contains("row 1 holds 2 numbers where the first holds 1"));
+        assert!(refused(&[&[0.0; 5]]).contains("row 0 holds 5"));
+        assert!(refused(&[&[]]).contains("row 0 holds 0"));
+        let taken = [("ball", Uniform::List(vec![])), ("ball_count", Uniform::Float(1.0))];
+        let refused = assemble("", 0, &taken).unwrap_err();
+        assert!(refused.message().contains("give the uniform 'ball_count' another name"), "{refused}");
     }
 
     #[test]

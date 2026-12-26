@@ -363,7 +363,9 @@ class Shader(Node):
     ``frame.pixel_ratio`` (pixels a unit, for a measure given in units) and
     ``frame.time`` (seconds), samples its inputs with
     ``sample(input0, uv)``, ``sample(input1, uv)`` and so on, and reads
-    each uniform as ``params.<name>``.
+    each uniform as ``params.<name>``: a list as ``params.<name>[index]``,
+    a ``vec4<f32>``, with ``params.<name>_count``, a ``u32``, for how many
+    rows it has.
     """
 
     wgsl: str
@@ -446,6 +448,8 @@ def _hex(color: Sequence[float]) -> str:
 def _uniform_text(value) -> str:
     if isinstance(value, (int, float)):
         return f"{value:g}"
+    if _is_rows(value):
+        return "[" + ", ".join(_uniform_text(row) for row in value) + "]"
     return "(" + ", ".join(f"{part:g}" for part in value) + ")"
 
 
@@ -453,6 +457,45 @@ def _premultiplied(color: Color) -> tuple[float, float, float, float]:
     """A colour as a surface holds it and a program reads it: each channel times the alpha."""
     red, green, blue, alpha = rgba(color)
     return (red * alpha, green * alpha, blue * alpha, alpha)
+
+
+def _is_rows(parts: tuple) -> bool:
+    """Whether a uniform is a list of rows, which an empty one is, and not one row of numbers."""
+    return not parts or any(hasattr(part, "__len__") for part in parts)
+
+
+def _uniform(name: str, value) -> float | tuple:
+    """A uniform as a program is given it: a number, two to four of them, or a tuple of rows of one to four."""
+    if isinstance(value, str):
+        return _premultiplied(value)
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        parts = tuple(value)
+    except TypeError:
+        raise TypeError(f"the uniform '{name}' is a number, two to four numbers, a colour as CSS text, or a list of "
+                        f"such rows, not {value!r}") from None
+    if not _is_rows(parts):
+        if 2 <= len(parts) <= 4:
+            return tuple(float(part) for part in parts)
+        raise ValueError(f"the uniform '{name}' is a number or two to four numbers, and {len(parts)} were given: for a "
+                         f"list write each as a row, {name}=[(first,), (second,), ...], and read "
+                         f"params.{name}[index].x")
+    rows = []
+    for index, part in enumerate(parts):
+        try:
+            row = _premultiplied(part) if isinstance(part, str) else tuple(float(number) for number in part)
+        except TypeError:
+            raise TypeError(f"row {index} of the uniform '{name}' is one to four numbers, or a colour as CSS text, "
+                            f"not {part!r}") from None
+        if not 1 <= len(row) <= 4:
+            raise ValueError(f"row {index} of the uniform '{name}' is one to four numbers, and {len(row)} were given: "
+                             "give a longer row as two lists, read at one index")
+        if rows and len(row) != len(rows[0]):
+            raise ValueError(f"the rows of the uniform '{name}' are alike, and row {index} has {len(row)} numbers where "
+                             f"the first has {len(rows[0])}: write a 0 for each one it lacks")
+        rows.append(row)
+    return tuple(rows)
 
 
 def solid(color: Color) -> Solid:
@@ -499,20 +542,13 @@ def shader(wgsl: str, *inputs, **uniforms) -> Shader:
     """A WGSL fragment pass over ``inputs``, makers or nodes, with each keyword a uniform.
 
     A uniform is a number, two to four numbers, or a colour as CSS text,
-    which reaches the shader premultiplied.
+    which reaches the shader premultiplied. A list of such rows, however
+    many, is an array: ``balls=[(x, y, radius), ...]`` is read as
+    ``params.balls[index]``, a ``vec4<f32>`` with zeros after the numbers
+    given, and ``params.balls_count``, a ``u32``, is how many there are.
     """
-    read = []
-    for name, value in uniforms.items():
-        if isinstance(value, str):
-            value = _premultiplied(value)
-        elif isinstance(value, (int, float)):
-            value = float(value)
-        else:
-            value = tuple(float(part) for part in value)
-            if not 2 <= len(value) <= 4:
-                raise ValueError(f"the uniform '{name}' is a number or two to four numbers")
-        read.append((name, value))
-    return Shader(wgsl, tuple(_node(item) for item in inputs), tuple(read))
+    read = tuple((name, _uniform(name, value)) for name, value in uniforms.items())
+    return Shader(wgsl, tuple(_node(item) for item in inputs), read)
 
 
 def previous() -> Previous:

@@ -5997,6 +5997,34 @@ moves it that much of the way to a colour, or to nothing, `previous()` is
 the last finished frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
 `fn shade(uv: vec2<f32>) -> vec4<f32>` over its inputs (`input0`,
 `input1`, read with `sample(input0, uv)`) and uniforms (`params.name`).
+
+A uniform is a number, two to four numbers, or a colour as CSS text, which
+reaches the program premultiplied. **A list of such rows is an array**,
+however many there are:
+
+```python
+FIELD = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let at = uv * params.size;
+    var pull = 0.0;
+    for (var index = 0u; index < params.balls_count; index++) {
+        let ball = params.balls[index];
+        pull += ball.z * ball.z / max(1.0, dot(at - ball.xy, at - ball.xy));
+    }
+    return mix(params.inks[0], params.inks[1], smoothstep(0.9, 1.1, pull));
+}
+"""
+field = shader(FIELD, size=(640, 360), balls=[(200, 180, 60), (420, 160, 90)], inks=["#0b0e14", "#7fd1b0"])
+```
+
+`params.balls[index]` is a `vec4<f32>` whatever a row holds, with zeros
+after the numbers given, and `params.balls_count` is a `u32`. The rows of a
+list are alike, a list may be empty, and a NumPy array of rows is one. A
+plain run of two to four numbers is one value and no list, so a list of
+single numbers is written `[(0.2,), (0.5,)]` and read with `.x`. A list is
+no longer than a device's uniform buffer, 4096 rows where that is the usual
+64 KiB; a longer table goes in as an input whose pixels are the rows.
+
 The blends `normal`, `plus-lighter`, `multiply` and `screen` are each as the
 W3C compositing rules give it: the blend applies where a layer and what is
 beneath it are both present, and each shows alone where the other is
@@ -8279,10 +8307,8 @@ the sketch's own lines, and the command answers 2.
   five thousand of either are drawn over such a fill. Until then draw them in
   several calls, each of marks that lie clear of one another, or in layers of
   their own.
-- A uniform of a `shader` is a number or two to four of them, never a
-  longer run, and an input is a maker or a composition, never an `Image`. A
-  table goes in as a graphics one unit high that an image of one row,
-  `sigil.io.image` of an array, is painted into, which the program samples.
+- An input of a `shader` is a maker or a composition, never an `Image`,
+  which is painted into a graphics first.
 - In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in

@@ -1,5 +1,5 @@
 use kurbo::Affine;
-use sigil_core::Color;
+use sigil_core::{Color, Error, Result};
 
 /// How a composition is put together. A node is a value: it compares, and
 /// the same node renders the same frame from the same textures.
@@ -94,6 +94,12 @@ impl Node {
                             Uniform::Vec2(values) => values.map(f32::to_bits).hash(into),
                             Uniform::Vec3(values) => values.map(f32::to_bits).hash(into),
                             Uniform::Vec4(values) => values.map(f32::to_bits).hash(into),
+                            Uniform::List(rows) => {
+                                rows.len().hash(into);
+                                for row in rows {
+                                    row.map(f32::to_bits).hash(into);
+                                }
+                            }
                         }
                     }
                     return shader.inputs.iter().all(|input| walk(input, time, clocked, into));
@@ -182,7 +188,9 @@ pub enum Blend {
 ///   units, and `frame.time`, the caller's clock in seconds;
 /// - `input0`, `input1`, … one texture for each of `inputs`, and
 ///   `sample(input0, uv)` to read one;
-/// - `params.<name>` for each of `uniforms`.
+/// - `params.<name>` for each of `uniforms`, and for one that is a list
+///   `params.<name>[index]`, a `vec4<f32>`, with `params.<name>_count`, a
+///   `u32`, for how many rows were given.
 ///
 /// A program that does not read `frame.time` is taken not to move with
 /// the clock, so what it makes of inputs that stand is kept between
@@ -195,12 +203,46 @@ pub struct Shader {
 }
 
 /// A value handed to a shader pass.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Uniform {
     Float(f32),
     Vec2([f32; 2]),
     Vec3([f32; 3]),
     Vec4([f32; 4]),
+    /// Rows of four numbers, however many. A uniform buffer lays the
+    /// items of an array sixteen bytes apart, which four numbers fill.
+    List(Vec<[f32; 4]>),
+}
+
+impl Uniform {
+    /// A list of rows of one to four numbers, each widened to four by
+    /// zeros. Every row holds as many as the first, so that a number is
+    /// never taken for one that was left out.
+    pub fn list<R: AsRef<[f32]>>(rows: &[R]) -> Result<Uniform> {
+        let first = rows.first().map_or(1, |row| row.as_ref().len());
+        let mut widened = Vec::with_capacity(rows.len());
+        for (index, row) in rows.iter().enumerate() {
+            let row = row.as_ref();
+            if !(1..=4).contains(&row.len()) {
+                return Err(Error::new(format!(
+                    "a row of a list is one to four numbers, and row {index} holds {}: give what is \
+                     longer as several lists, read at one index",
+                    row.len()
+                )));
+            }
+            if row.len() != first {
+                return Err(Error::new(format!(
+                    "the rows of a list are alike, and row {index} holds {} numbers where the first \
+                     holds {first}: write a 0 for each number it lacks",
+                    row.len()
+                )));
+            }
+            let mut wide = [0.0; 4];
+            wide[..row.len()].copy_from_slice(row);
+            widened.push(wide);
+        }
+        Ok(Uniform::List(widened))
+    }
 }
 
 impl From<f32> for Uniform {

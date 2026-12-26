@@ -213,9 +213,11 @@ class Node:
         """
 
     @staticmethod
-    def shader(wgsl: str, inputs: Sequence[Node], uniforms: Sequence[tuple[str, float | Sequence[float]]]) -> Node:
+    def shader(wgsl: str, inputs: Sequence[Node],
+               uniforms: Sequence[tuple[str, float | Sequence[float] | Sequence[Sequence[float]]]]) -> Node:
         """A WGSL fragment pass over `inputs`. Each uniform is `(name, value)`
-        with the value a number or two, three or four numbers.
+        with the value a number, two, three or four numbers, or a sequence
+        of rows of one to four numbers.
         """
 
     @staticmethod

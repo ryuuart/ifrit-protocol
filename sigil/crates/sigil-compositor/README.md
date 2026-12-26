@@ -20,6 +20,16 @@ on the way.
 | `Blur` | a Gaussian blur of its input |
 | `Previous` | what the same composition was the frame before |
 
+A **`Uniform`** is a number, two to four numbers, or a `List` of rows of
+four, which `Uniform::list` makes of rows of one to four by widening each
+with zeros. A list named `balls` is `params.balls`, an
+`array<vec4<f32>, N>` in the uniform struct every program has, and
+`params.balls_count`, a `u32`, how many rows were given: WGSL's
+`arrayLength` answers only for an array sized at run time, which a uniform
+struct cannot hold. An empty list is one row of zeros and a count of 0,
+since WGSL has no array of none. The number of rows is part of what a
+program is compiled for.
+
 Every texture it touches holds premultiplied colour in sRGB encoding, and
 every node evaluates to a texture the size of what is being composed: the
 frame, or the size a composed surface states.
