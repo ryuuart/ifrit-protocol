@@ -547,6 +547,22 @@ def test_a_sketch_ends_with_the_program_that_started_it_whatever_it_is_doing(wri
         assert process.returncode == -signal.SIGKILL
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows synchronous input pipes")
+def test_a_sketch_can_import_numpy_while_the_window_holds_input_open(written, tmp_path):
+    pytest.importorskip("numpy")
+    path = written("import numpy\n" + textwrap.dedent(COUNTS))
+    output = tmp_path / "frame.png"
+    command = [sys.executable, "-m", "sigil", "watch", path, "--until-eof", "--no-preview",
+               "--out", str(output), "--target", "cpu", "--duration", "0.2"]
+    with subprocess.Popen(command, stdin=subprocess.PIPE) as process:
+        try:
+            assert process.wait(timeout=15) == 0
+        finally:
+            if process.poll() is None:
+                process.kill()
+    assert output.is_file()
+
+
 def test_nothing_keeps_watch_over_a_sketch_that_has_ended(written, start):
     process = start([sys.executable, "-m", "sigil", "watch", written(COUNTS), "--port", "0", "--target", "cpu", "--until-eof",
                      "--duration", "0.1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

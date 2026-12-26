@@ -1,4 +1,4 @@
-"""Curves through points in space: places along one, a tube or a ribbon that follows it, and its line in a picture.
+"""Curves through points in space: places along one, a body that follows it, and its line in a picture.
 
 :func:`curve` is the smooth curve through a run of points. :func:`along`
 deals places along it and :func:`on_curve` answers one, each a
@@ -8,8 +8,9 @@ deals places along it and :func:`on_curve` answers one, each a
     wire = curves.curve([(-2, 0, 0), (0, 1, 1), (2, 0, -1)])
     beads = [sphere(0.1, position=place.position) for place in curves.along(wire, 12)]
 
-:func:`tube` and :func:`ribbon` sweep the curve into a
-:class:`sigil.world.Mesh`, and :func:`project` is the curve as a camera
+:func:`tube` and :func:`ribbon` follow the curve with a round section and
+a flat one, and :func:`sweep` with any outline, each a
+:class:`sigil.world.Mesh`. :func:`project` is the curve as a camera
 sees it, a :class:`sigil.Path` to draw over the world's picture.
 
 A frame turns about the curve no more than the curve makes it, so nothing
@@ -32,7 +33,7 @@ import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import NamedTuple
+from typing import NamedTuple, TypeAlias
 
 from ._checked import Vector, _vector, count
 from ._mesh import Mesh
@@ -40,11 +41,11 @@ from ._native import Path
 from ._numpy import numpy
 from .arrange import _SAME, _dealt, _units, _whole_turns
 from ._angle import read as read_angle
-from .solids import _from_zero, _unit
+from .solids import CREASE, _bodies, _contours, _facing, _filled, _from_zero, _unit
 from .world.values import Quaternion
 from .world.view import Camera
 
-__all__ = ["Curve", "Frame", "along", "curve", "on_curve", "project", "ribbon", "tube"]
+__all__ = ["Curve", "Frame", "along", "curve", "on_curve", "project", "ribbon", "sweep", "tube"]
 
 #: How many steps the way from one point to the next is measured in.
 STEPS = 48
@@ -190,6 +191,32 @@ def ribbon(curve: Curve, width: float, *, roll: float | str = 0.0, segments: int
     """
     return _ribbon(curve, _from_zero("width", width), read_angle("roll", roll), count("segments", segments, least=1),
                    *_part(curve, start, end))
+
+
+def sweep(curve: Curve, outline: Path, *, start: float | str = 0.0, end: float | str = "100%",
+          segments: int = 12) -> Mesh:
+    """What an outline encloses set along a curve, or along the part of it from ``start`` to ``end``, its holes kept.
+
+    The curve goes through (0, 0) of the outline, whose top is along the
+    curve's up. It reads as it is drawn to one who looks along the curve
+    from its start. What is inside is what a graphics fills: an outline
+    inside another is a hole where it runs the other way round, as
+    ``path.reversed()`` does, and there is no other fill rule here. There
+    are ``segments`` rings from each point of the curve to the next. Each
+    end is closed by a flat face, and a whole closed curve has none. Where
+    a curve turns straight back on itself the body ends, and another
+    begins there.
+
+    A texture runs along the curve from left to right and is wrapped once
+    round each outline as it is round a :func:`tube`, its seam at the
+    outline's left; it covers the face at an end edge to edge. Walls that
+    turn by no more than 30 degrees are lit as one curve. Where the curve
+    bends more tightly than the outline is wide, the inside of the bend
+    folds over itself.
+    """
+    if not isinstance(outline, Path):
+        raise TypeError(f"what is swept along a curve is a Path, not {outline!r}")
+    return _swept(curve, outline.to_svg(), count("segments", segments, least=1), *_part(curve, start, end))
 
 
 def project(curve: Curve, camera: Camera, width: float, height: float) -> Path:
@@ -517,9 +544,14 @@ def _tube(curve: Curve, radius: float, sides: int, segments: int, first: float, 
     facing = numpy.cos(around) * rings.ups[:, None] + numpy.sin(around) * numpy.cross(rings.forward, rings.ups)[:, None]
     points = rings.points[:, None] + radius * rings.reach(facing)
     points[:, -1] = points[:, 0]
-    if open_ended or rings.whole:
-        return _woven(points, facing, rings.shares)
-    return _woven(points, facing, rings.shares, (-rings.planes[0], rings.planes[-1]))
+    down = numpy.linspace(0.0, 1.0, sides + 1)
+    sheets = [_woven(points, facing, rings.shares, down)]
+    if not (open_ended or rings.whole):
+        fan = numpy.arange(1, sides - 1)
+        fan = numpy.stack([numpy.zeros_like(fan), fan + 1, fan], axis=1)
+        sheets += [_flat(points[0], -rings.planes[0], _beside(rings.shares[0], down), fan),
+                   _flat(points[-1], rings.planes[-1], _beside(rings.shares[-1], down), fan[:, [0, 2, 1]])]
+    return _joined(sheets)
 
 
 @lru_cache(maxsize=32)
@@ -529,30 +561,100 @@ def _ribbon(curve: Curve, width: float, roll: float, segments: int, first: float
     ups = math.cos(roll) * rings.ups + math.sin(roll) * sides
     edges = rings.reach(numpy.stack([ups, -ups], axis=1))
     facing = numpy.repeat(numpy.cross(rings.forward, ups)[:, None], 2, axis=1)
-    return _woven(rings.points[:, None] + width / 2.0 * edges, facing, rings.shares)
+    return _joined([_woven(rings.points[:, None] + width / 2.0 * edges, facing, rings.shares, numpy.array([0.0, 1.0]))])
 
 
-def _woven(points: numpy.ndarray, normals: numpy.ndarray, shares: numpy.ndarray,
-           ends: tuple[numpy.ndarray, numpy.ndarray] | None = None) -> Mesh:
-    """A surface through rows of points, a row a ring from its top down, and a flat face over each end."""
+class _Section(NamedTuple):
+    """What an outline encloses as it is set across a curve, x to the right of the curve and y up."""
+
+    #: Each edge line of it once round, the way a texture runs down: its corners, the way each faces and how far round
+    #: it is, from 0 to 1. A corner that is an edge to the light is there twice.
+    walls: list[tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]]
+    #: The corners of its face, where each is on a texture and the triangles between them, anticlockwise.
+    corners: numpy.ndarray
+    texture: numpy.ndarray
+    triangles: numpy.ndarray
+
+
+@lru_cache(maxsize=32)
+def _section(written: str) -> _Section:
+    bodies = _bodies(_contours(written, None), "nonzero")
+    if not bodies:
+        raise ValueError("a path that is swept along a curve encloses something, and this one encloses nothing")
+    walls, triangles, passed = [], [], 0
+    for rings in bodies:
+        triangles.append(_filled(rings) + passed)
+        passed += sum(len(ring) for ring in rings)
+        for ring in rings:
+            # From the left over the top, which is the way round a tube goes, and so with the outside on the left.
+            ring = ring[::-1]
+            ring = numpy.roll(ring, -int(numpy.lexsort((ring[:, 1], ring[:, 0]))[0]), axis=0)
+            after = numpy.roll(ring, -1, axis=0)
+            begins, ends = _facing(ring, True, read_angle("crease", CREASE))
+            lengths = numpy.concatenate([[0.0], numpy.cumsum(numpy.linalg.norm(after - ring, axis=1))])
+            around = lengths[:, None] / lengths[-1]
+            edges = numpy.stack([numpy.concatenate([ring, -begins, around[:-1]], axis=1),
+                                 numpy.concatenate([after, -ends, around[1:]], axis=1)], axis=1).reshape(-1, 5)
+            edges = edges[numpy.append(True, (edges[1:] != edges[:-1]).any(axis=1))]
+            walls.append((edges[:, :2], edges[:, 2:4], edges[:, 4]))
+    corners = numpy.concatenate([ring for rings in bodies for ring in rings])
+    low, high = corners.min(axis=0), corners.max(axis=0)
+    texture = (corners - (low[0], high[1])) / (high - low) * (1.0, -1.0)
+    return _Section(walls, corners, texture, numpy.concatenate(triangles))
+
+
+@lru_cache(maxsize=32)
+def _swept(curve: Curve, written: str, segments: int, first: float, last: float) -> Mesh:
+    section, rings = _section(written), _rings(curve, segments, first, last)
+    axes = numpy.stack([numpy.cross(rings.forward, rings.ups), rings.ups], axis=1)
+    sheets = [_woven(rings.points[:, None] + rings.reach(corners @ axes), facing @ axes, rings.shares, around)
+              for corners, facing, around in section.walls]
+    mirrored = section.texture * (-1.0, 1.0) + (1.0, 0.0)
+    # The body ends and begins again where the curve turns straight back: up is kept there, so right and left change
+    # places, and the walls that come do not meet the ones that go.
+    back = (rings.forward * numpy.roll(rings.forward, 1, axis=0)).sum(axis=1) < 1e-9 - 1.0
+    back &= numpy.append(rings.whole, numpy.diff(rings.shares) <= 0.0)
+    begins = numpy.flatnonzero(back) if rings.whole else [0, *numpy.flatnonzero(back)]
+    for ring in begins:
+        # One before the first ring is the last.
+        sheets += [_flat(rings.points[ring] + section.corners @ axes[ring], -rings.forward[ring], section.texture,
+                         section.triangles),
+                   _flat(rings.points[ring - 1] + section.corners @ axes[ring - 1], rings.forward[ring - 1], mirrored,
+                         section.triangles[:, ::-1])]
+    return _joined(sheets)
+
+
+#: Part of a body: points, the way each faces, where on a texture it is, and triangles between them, a row each.
+_Sheet: TypeAlias = "tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]"
+
+
+def _woven(points: numpy.ndarray, normals: numpy.ndarray, shares: numpy.ndarray, down: numpy.ndarray) -> _Sheet:
+    """A surface through rows of points, a row a ring from its top down.
+
+    ``shares`` and ``down`` are where on a texture each row and each column
+    is. Two that are at one place have nothing between them.
+    """
     rows, columns = points.shape[:2]
-    corner = numpy.arange((rows - 1) * columns).reshape(-1, columns)[:, :-1].ravel()
-    # Two rings on one point have nothing between them.
-    corner = corner[numpy.repeat(numpy.diff(shares) > 0.0, columns - 1)]
+    corner = numpy.arange(rows * columns).reshape(rows, columns)[:-1, :-1]
+    corner = corner[(numpy.diff(shares) > 0.0)[:, None] & (numpy.diff(down) > 0.0)]
     after = corner + columns
-    indices = [numpy.stack([corner, corner + 1, after, after, corner + 1, after + 1], axis=1).ravel()]
-    down = numpy.linspace(0.0, 1.0, columns)
+    triangles = numpy.stack([corner, corner + 1, after, after, corner + 1, after + 1], axis=1)
     uvs = numpy.stack(numpy.broadcast_arrays(shares[:, None], down), axis=2)
-    lanes = [[points.reshape(-1, 3)], [normals.reshape(-1, 3)], [uvs.reshape(-1, 2)]]
-    if ends is not None:
-        fan = numpy.arange(1, columns - 2)
-        for at, facing in zip((0, -1), ends):
-            first = sum(len(each) for each in lanes[0])
-            lanes[0].append(points[at])
-            lanes[1].append(numpy.broadcast_to(facing, (columns, 3)))
-            lanes[2].append(uvs[at])
-            # Seen from its own side, the face at the start goes round the other way.
-            pair = (fan + 1, fan) if at == 0 else (fan, fan + 1)
-            indices.append(numpy.stack([numpy.zeros_like(fan), *pair], axis=1).ravel() + first)
-    placed, facing, worn = (numpy.concatenate(lane).tolist() for lane in lanes)
-    return Mesh.triangles(placed, numpy.concatenate(indices).tolist(), facing, worn)
+    return points.reshape(-1, 3), normals.reshape(-1, 3), uvs.reshape(-1, 2), triangles.reshape(-1, 3)
+
+
+def _flat(points: numpy.ndarray, facing: numpy.ndarray, uvs: numpy.ndarray, triangles: numpy.ndarray) -> _Sheet:
+    """A flat face that looks one way."""
+    return points, numpy.broadcast_to(facing, points.shape), uvs, triangles
+
+
+def _beside(share: float, down: numpy.ndarray) -> numpy.ndarray:
+    """The places on a texture down one line of it."""
+    return numpy.stack([numpy.full_like(down, share), down], axis=1)
+
+
+def _joined(sheets: list[_Sheet]) -> Mesh:
+    starts = numpy.cumsum([0, *(len(points) for points, *_ in sheets)])
+    triangles = numpy.concatenate([sheet[3] + start for sheet, start in zip(sheets, starts)])
+    placed, facing, worn = (numpy.concatenate(lane).tolist() for lane in list(zip(*sheets))[:3])
+    return Mesh.triangles(placed, triangles.ravel().tolist(), facing, worn)

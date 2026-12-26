@@ -6,7 +6,7 @@ from collections import Counter
 
 import pytest
 
-from sigil import Path, shapes, solids, text
+from sigil import Path, motion, paths, shapes, solids, text
 from sigil.world import Mesh
 
 numpy = pytest.importorskip("numpy")
@@ -35,11 +35,26 @@ def gaps(mesh: Mesh) -> int:
     return sum(edges[(b, a)] != count for (a, b), count in edges.items())
 
 
+def solid_at(mesh: Mesh, x: float, y: float) -> bool:
+    """Whether a mesh stands anywhere on the line through ``x`` and ``y`` toward the viewer."""
+    corners = triangles(mesh)[0][..., :2]
+    along, away = numpy.roll(corners, -1, axis=1) - corners, (x, y) - corners
+    side = along[..., 0] * away[..., 1] - along[..., 1] * away[..., 0]
+    return bool(((side > 0).all(axis=1) | (side < 0).all(axis=1)).any())
+
+
 def lit_from_outside(mesh: Mesh) -> bool:
     """Whether every normal is on the side its triangle is seen from."""
     corners, normals, _ = triangles(mesh)
     face = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
     return bool(((normals * face[:, None]).sum(axis=2) > 0).all())
+
+
+def face(mesh: Mesh) -> float:
+    """How large the flat face at the front is."""
+    corners, normals, _ = triangles(mesh)
+    flat = corners[(normals[..., 2] > 0.999).all(axis=1)]
+    return float(numpy.cross(flat[:, 1] - flat[:, 0], flat[:, 2] - flat[:, 0])[:, 2].sum()) / 2
 
 
 def bounds(mesh: Mesh):
@@ -123,18 +138,143 @@ def test_a_bevel_takes_the_edges_off_and_leaves_the_outline_and_the_depth():
     assert gaps(wide) == 0 and bounds(wide) == pytest.approx([0, -4, -0.5, 4, 0, 0.5], abs=1e-6)
 
 
-def test_a_bevel_wider_than_the_outline_has_room_for_is_refused():
+def test_a_bevel_wider_than_the_outline_has_room_for_is_made_as_large_as_fits():
+    def inset(mesh, path):
+        """How far the front face stands in from the left of the outline."""
+        corners, normals, _ = triangles(mesh)
+        return corners[normals[..., 2] > 0.999][:, 0].min() - path.bounds()[0]
+
     frame = together(shapes.xywh(0, 0, 10, 10), shapes.xywh(1, 1, 8, 8))
     dumbbell = together(shapes.xywh(0, 0, 4, 4), shapes.xywh(3, 1.8, 4, 0.4), shapes.xywh(6, 0, 4, 4))
-    refused = []
-    for name, path, rule, size in (("a disc", shapes.circle(), "evenodd", 1.2), ("a frame", frame, "evenodd", 0.6),
-                                   ("swapped", frame, "evenodd", 3), ("a neck", dumbbell, "nonzero", 0.3)):
-        try:
-            solids.extrude(path, 1, bevel_size=size, fill_rule=rule)
-        except ValueError as problem:
-            assert "more than this outline has room for" in str(problem), name
-            refused.append(name)
-    assert refused == ["a disc", "a frame", "swapped", "a neck"]
+    for name, path, rule, size, fits in (("a disc", shapes.circle(), "evenodd", 1.2, 1), ("a frame", frame, "evenodd", 0.6, 0.5),
+                                         ("swapped", frame, "evenodd", 3, 0.5), ("a neck", dumbbell, "nonzero", 0.3, 0.2)):
+        mesh = solids.extrude(path, 1, bevel_size=size, fill_rule=rule)
+        assert inset(mesh, path) == pytest.approx(fits, rel=0.01), name
+        assert (gaps(mesh), lit_from_outside(mesh)) == (0, True), name
+        assert bounds(mesh) == pytest.approx(bounds(solids.extrude(path, 1, fill_rule=rule)), abs=1e-6), name
+    # The turn takes as much of the depth as the size that was made, and as much as it was told when it was.
+    deep = [numpy.abs(triangles(solids.extrude(frame, 4, bevel_size=3, fill_rule="evenodd", **told))[0][..., 2])
+            for told in ({}, {"bevel_thickness": 1.5})]
+    assert [each[each > 0].min() for each in deep] == pytest.approx([1.5, 0.5], abs=0.01)
+
+
+def test_a_bevel_of_no_size_takes_none_of_the_depth():
+    """Told how deep the turn goes and not how wide, the faces still stand on the walls."""
+    for thickness, segments in ((3, 4), (30, 4), (3, 1)):
+        mesh = solids.extrude(shapes.star(radius=100), 20, bevel_thickness=thickness, bevel_segments=segments)
+        assert gaps(mesh) == 0
+        assert volume(mesh) == pytest.approx(volume(solids.extrude(shapes.star(radius=100), 20)))
+
+
+def test_two_bevels_that_meet_in_the_middle_leave_no_wall_between_them():
+    for path in (shapes.circle(radius=100), shapes.star(radius=100)):
+        mesh = solids.extrude(path, 20, bevel_size=10)
+        corners, _, _ = triangles(mesh)
+        across = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        assert numpy.linalg.norm(across, axis=1).min() > 1e-3
+        assert gaps(mesh) == 0
+
+
+def test_petals_and_letters_stand_bevelled_and_keep_their_holes():
+    # Every petal of a rose comes to one middle, where the lines that stand for its curve cross near it and not on it.
+    letter = text.layout("B", font_size=190).outline()
+    for name, path in (("a rose", shapes.rose(radius=100)), ("a letter", letter)):
+        plain, bevelled = solids.extrude(path, 26), solids.extrude(path, 26, bevel_size=60)
+        assert gaps(bevelled) == 0 and lit_from_outside(bevelled), name
+        assert bounds(bevelled) == pytest.approx(bounds(plain), abs=1e-3), name
+        assert volume(bevelled) < 0.99 * volume(plain), name
+    _, *holes = sorted(letter.subpaths(), key=lambda part: -abs(part.area()))
+    middles = [(left + width / 2, -top - height / 2) for left, top, width, height in (hole.bounds() for hole in holes)]
+    for mesh in (solids.extrude(letter, 26), solids.extrude(letter, 26, bevel_size=60)):
+        assert [solid_at(mesh, *middle) for middle in middles] == [False, False]
+        assert solid_at(mesh, letter.bounds()[0] + letter.bounds()[2] / 2, bounds(mesh)[4] - 1)
+
+
+def test_a_bevel_does_not_fold_over_itself_where_a_short_side_closes_up():
+    """As the face is drawn in the corners of a side come together, and go on another way than either came."""
+    burst = shapes.star(9, radius=60, x=60, y=40)
+    rough = shapes.star(7, inner_radius=0.55, radius=100)
+    torn = Path.polygon([(x + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=1), y + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=2))
+                         for x, y in (rough.point_at_length(rough.length() * place / 350)[:2] for place in range(350))])
+    for name, path, size in (("a rounded square and a burst", paths.union(shapes.superellipse(4, radius=88), burst), 20),
+                             ("a star and a burst", paths.union(rough, burst), 20), ("a torn edge", torn, 5),
+                             ("round corners", shapes.star(6, inner_radius=0.4, radius=100, corner_radius=12), 25)):
+        for segments in (1, 4):
+            mesh = solids.extrude(path, 60, bevel_size=size, bevel_segments=segments)
+            corners, normals, _ = triangles(mesh)
+            across = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+            away = ((normals * across[:, None]).sum(axis=2) < 0).any(axis=1)
+            assert numpy.linalg.norm(across[away], axis=1).sum() < 1e-6 * numpy.linalg.norm(across, axis=1).sum(), name
+            assert gaps(mesh) == 0, name
+
+
+def test_petals_that_meet_at_a_point_are_bevelled_however_many_and_however_worked():
+    """What lines stray from curves, and curves worked by an operator from each other, takes no room from a bevel."""
+    worked = {f"{petals} petals": shapes.rose(petals, radius=100) for petals in (5, 6, 12, 20, 5 / 2, 7 / 3)}
+    # paths.union panics on the one of 12 petals, before there is an outline to extrude.
+    worked |= {f"{name}, united": paths.union(path) for name, path in worked.items() if name != "12 petals"}
+    worked["bitten"] = paths.subtract(shapes.rose(5, radius=100), shapes.circle(radius=22, x=30, y=9))
+    worked["a figure, united"] = paths.union(shapes.lissajous(5, 4, radius=100))
+    for name, path in worked.items():
+        plain, bevelled = solids.extrude(path, 20), solids.extrude(path, 20, bevel_size=1)
+        assert gaps(bevelled) == 0, name
+        assert bounds(bevelled) == pytest.approx(bounds(plain), abs=0.02), name
+        # The face stands in by the whole size along every wall, where the size of what strays would leave it be.
+        corners, _, _ = triangles(solids.extrude(path, 20, parts="sides"))
+        across = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        walls = numpy.linalg.norm(across, axis=1).sum() / 2 / 20
+        assert face(plain) - face(bevelled) > 0.8 * walls, name
+
+
+def test_a_neck_too_narrow_to_see_leaves_the_parts_beside_it_their_bevel():
+    square = shapes.xywh(0, 0, 100, 100)
+    for name, path in (("corners that overlap", together(square, shapes.xywh(99.95, 99.95, 100, 100))),
+                       ("a strand", together(square, shapes.xywh(99, 50, 2, 0.1), shapes.xywh(100.3, 0, 100, 100)))):
+        plain, bevelled = solids.extrude(path, 20), solids.extrude(path, 20, bevel_size=20)
+        assert gaps(bevelled) == 0 and bounds(bevelled) == pytest.approx(bounds(plain)), name
+        assert face(bevelled) == pytest.approx(2 * 60 ** 2, rel=1e-3), name
+    # One that can be seen holds the size down, however large the size asked for is.
+    path = together(square, shapes.xywh(98, 98, 100, 100))
+    assert face(solids.extrude(path, 20, bevel_size=20)) > 2 * 95 ** 2
+    assert face(solids.extrude(square, 20, bevel_size=1e7)) < 1
+
+
+def test_what_was_drawn_stays_whatever_the_tolerance():
+    """Only what the lines that stand for curves enclose between them is left out."""
+    speck = shapes.xywh(40, 40, 1.9, 1.9).reversed()
+    three = together(*(Path.polygon([(-50, -9), (50, -9), (50, 0), (-50, 0)]).transformed(
+        (math.cos(turn), math.sin(turn), -math.sin(turn), math.cos(turn), 0.5 * math.sin(turn), -0.5 * math.cos(turn)))
+        for turn in (0, math.tau / 3, 2 * math.tau / 3)))
+    for name, path in (("a hole", together(shapes.xywh(0, 0, 100, 100), speck)),
+                       ("a round hole", together(shapes.circle(radius=50, x=40, y=40), shapes.circle(radius=0.9, x=40, y=40).reversed())),
+                       ("between straight lines", three)):
+        assert face(solids.extrude(path, 5, tolerance=1)) == pytest.approx(
+            face(solids.extrude(path, 5, tolerance=0.01)), rel=1e-4 if "round" not in name else 0.02), name
+        assert len(triangles(solids.extrude(path, 5, tolerance=1))[0]) > 0
+    mesh = solids.extrude(together(shapes.circle(radius=50), shapes.circle(radius=0.9).reversed()), 5, tolerance=1)
+    assert not solid_at(mesh, 0.1, 0.05)
+
+
+def test_a_finely_worked_outline_is_extruded():
+    """Lines pushed about by noise fold back beside themselves, nearer than can be stepped between them."""
+    worked = {}
+    for name, shape in (("star", shapes.star(7, inner_radius=0.55, radius=100)),
+                        ("superellipse", shapes.superellipse(4, radius=88)), ("blob", shapes.blob(3, radius=90))):
+        for places in (100, 350, 850):
+            points = [shape.point_at_length(shape.length() * place / places)[:2] for place in range(places)]
+            worked[name, places, "place by place"] = Path.polygon(
+                [(x + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=1), y + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=2))
+                 for x, y in points])
+            # paths.displace panics on the star of so many places, before there is an outline to extrude.
+            if (name, places) != ("star", 850):
+                worked[name, places, "as a line"] = paths.displace(
+                    Path.polygon(points), lambda along: motion.noise(along, -3.2, 3.2, frequency=1 / 9, seed=3))
+    for name, path in worked.items():
+        mesh = solids.extrude(path, 26)
+        assert gaps(mesh) == 0, name
+        assert volume(mesh) == pytest.approx(abs(paths.union(path).area()) * 26, rel=1e-3), name
+    for name in (("star", 350, "as a line"), ("superellipse", 100, "as a line"), ("blob", 100, "place by place")):
+        assert gaps(solids.extrude(worked[name], 26, bevel_size=5)) == 0, name
 
 
 def test_walls_that_turn_less_than_the_crease_are_lit_as_one_curve():

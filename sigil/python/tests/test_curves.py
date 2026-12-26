@@ -3,7 +3,7 @@ from collections import Counter
 
 import pytest
 
-from sigil import Path, curves, shapes
+from sigil import Path, curves, shapes, solids, text
 from sigil.world import World, camera, cuboid, fit_camera, material, quaternion, scene, sphere
 
 numpy = pytest.importorskip("numpy")
@@ -153,7 +153,91 @@ def test_a_ribbon_is_a_sheet_that_follows_the_curve():
     assert lit_from_outside(curves.ribbon(curves.curve(BENDS, closed=True), 0.1))
 
 
+def test_an_outline_is_swept_along_a_curve_with_its_holes():
+    loop, bends = curves.curve([(4 * math.cos(at), math.sin(2 * at), 4 * math.sin(at))
+                                for at in numpy.arange(12) * math.tau / 12], closed=True), curves.curve(BENDS)
+    letter = text.layout("B", font_size=0.4).outline()
+    left, top, width, height = letter.bounds()
+    letter = letter.transformed((1, 0, 0, 1, -left - width / 2, -top - height / 2))
+    for name, outline in (("star", shapes.star(radius=0.1)), ("letter", letter)):
+        area = solids.extrude(outline, 1)
+        for way, curve, part, share, faces in (("round", loop, {}, 1, 0), ("open", bends, {}, 1, 2),
+                                               ("a part of a loop", loop, {"start": "80%", "end": "130%"}, 0.5, 2),
+                                               ("a part", bends, {"start": "25%", "end": "50%"}, 0.25, 2)):
+            mesh = curves.sweep(curve, outline, **part)
+            points, normals, uvs, _ = lanes(mesh)
+            assert numpy.isfinite(points).all() and numpy.isfinite(normals).all(), (name, way)
+            assert numpy.linalg.norm(normals, axis=1) == pytest.approx(1), (name, way)
+            # Closed whichever way it goes, and with the holes left out of what it holds.
+            assert gaps(mesh) == 0, (name, way)
+            assert volume(mesh) == pytest.approx(volume(area) * curve.length() * share, rel=0.03), (name, way)
+            # A face at an end is the outline itself, set across the curve there.
+            shut = 0
+            for distance, facing in ((part.get("start", 0), -1), (part.get("end", "100%"), 1)):
+                place = curves.on_curve(curve, distance)
+                ahead = numpy.array(place.forward) * facing
+                flat = (abs((points - place.position) @ ahead) < 1e-6) & (normals @ ahead > 1 - 1e-6)
+                shut += bool(flat.any())
+            assert shut == faces, (name, way)
+
+
+def test_a_body_swept_along_a_curve_that_turns_straight_back_is_closed_at_the_turn():
+    # Up is kept at the turn and right becomes left, so a flag that comes and one that goes stand mirrored there.
+    flag = Path.polygon([(0, -0.3), (0.4, -0.3), (0.4, 0), (0.1, 0), (0.1, 0.3), (0, 0.3)])
+    pole = [(-3, 0, 0), (3, 0, 0)]
+    for name, path, part, long in (("sharp", curves.curve([*pole, pole[0]], tension=1), {}, 12),
+                                   ("slowing", curves.curve([*pole, pole[0]]), {}, 12),
+                                   ("round and round", curves.curve([*pole, (0, 0, 0)], tension=1, closed=True), {}, 12),
+                                   ("from the turn on", curves.curve([*pole, pole[0]], tension=1), {"start": "50%"}, 6),
+                                   ("past it", curves.curve([*pole, pole[0]], tension=1), {"start": "25%"}, 9)):
+        mesh = curves.sweep(path, flag, **part)
+        assert gaps(mesh) == 0 and lit_from_outside(mesh), name
+        assert volume(mesh) == pytest.approx(abs(flag.area()) * long, rel=1e-3), name
+
+
+def test_an_outline_swept_along_a_line_is_the_one_extruded():
+    """Seen along the curve from its start it is what is drawn, and its faces wear a texture as an extrusion's do."""
+    flag = Path.polygon([(0, -2), (3, -2), (3, -1), (1, -1), (1, 1), (0, 1)])
+    swept = curves.sweep(curves.curve([(0, 0, 2), (0, 0, -2)]), flag, segments=1)
+    extruded = solids.extrude(flag, 4)
+    assert volume(swept) == pytest.approx(volume(extruded)) and lit_from_outside(swept)
+
+    def worn(mesh, way):
+        points, normals, uvs, _ = lanes(mesh)
+        face = normals[:, 2] * way > 0.99
+        return sorted(map(tuple, numpy.concatenate([points[face], uvs[face]], axis=1).round(5).tolist()))
+
+    for way in (1, -1):
+        assert worn(swept, way) == [pytest.approx(row) for row in worn(extruded, way)]
+    # Walls that meet at an edge are lit each by itself.
+    _, normals, _, _ = lanes(swept)
+    assert numpy.abs(normals).max(axis=1) == pytest.approx(1)
+
+
+def test_a_hole_swept_along_a_curve_can_be_looked_through():
+    washer = shapes.circle(radius=0.5)
+    washer.extend(shapes.circle(radius=0.3).reversed())
+    points, normals, _, _ = lanes(curves.sweep(curves.curve([(0, 0, 0), (0, 0, -3)]), washer))
+    away = numpy.hypot(points[:, 0], points[:, 1])
+    assert away.min() == pytest.approx(0.3, rel=0.01) and away.max() == pytest.approx(0.5, rel=0.01)
+    # The wall of the hole faces the middle and the outside away from it.
+    walls = abs(normals[:, 2]) < 0.1
+    out = (normals[walls, :2] * points[walls, :2]).sum(axis=1) / away[walls]
+    assert out == pytest.approx(numpy.where(away[walls] < 0.4, -1, 1), abs=0.01)
+
+
+def test_a_texture_is_wrapped_round_a_swept_circle_as_round_a_tube():
+    bends = curves.curve(BENDS, closed=True)
+    tube, swept = (lanes(mesh) for mesh in (curves.tube(bends, 0.1, radial_segments=96),
+                                            curves.sweep(bends, shapes.circle(radius=0.1))))
+    for place, facing, uv in list(zip(*swept[:3]))[::7]:
+        same = numpy.abs(tube[2][:, 0] - uv[0]) < 1e-9
+        nearest = numpy.flatnonzero(same)[numpy.abs(tube[2][same, 1] - uv[1]).argmin()]
+        assert tube[0][nearest] == pytest.approx(place, abs=0.01) and tube[1][nearest] == pytest.approx(facing, abs=0.05)
+
+
 def test_the_same_arguments_answer_the_same_mesh():
+    assert curves.sweep(curves.curve(BENDS), shapes.star()) is curves.sweep(curves.curve(BENDS), shapes.star())
     assert curves.tube(curves.curve(BENDS), 0.1) is curves.tube(curves.curve(list(BENDS)), 0.1)
 
 
@@ -165,6 +249,7 @@ def test_what_a_curve_cannot_be_made_of_is_named():
         (lambda: curves.along(curves.curve(BENDS), spacing=0), "more than zero"),
         (lambda: curves.tube(curves.curve(BENDS), -1), "'radius'"),
         (lambda: curves.tube(curves.curve(BENDS), 1, radial_segments=2), "'radial_segments'"),
+        (lambda: curves.sweep(curves.curve(BENDS), Path.from_svg("M 0 0 L 4 0")), "encloses nothing"),
         (lambda: curves.project(curves.curve(BENDS), camera((0, 0, 0), (0, 0, 0)), 10, 10), "away from it"),
     ]
     for call, said in cases:
