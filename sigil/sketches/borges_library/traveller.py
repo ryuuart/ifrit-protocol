@@ -14,10 +14,11 @@ import numpy as np
 from sigil import Path, shapes
 
 from .board import BARE, Board
+from .bodies import DOES, between, brick, walking
 from .building import on_floor
 from .hands import lettered
 from .numbering import BOOKS
-from .people import DOES, between, brick, draw, walking
+from .people import draw
 
 PACE, STRIDE = 1.15, 1.32                                    # metres a second, and metres to two steps
 READS, LOOKS, TAKES = 9.0, 2.4, 0.5                          # seconds that he copies, stands before the glass, and turns in
