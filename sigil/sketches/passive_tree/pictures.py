@@ -21,6 +21,7 @@ from sigil.color import mix, rgba, with_alpha
 
 from sigil import Gradient, Graphics, Path, brush, paths, shapes
 
+from .engraving import drawing_of
 from .metal import FRAMES, turned
 from .tree import (
     ATTRIBUTE,
@@ -328,33 +329,31 @@ def put(pen, seen, kind, places):
 
 
 @cache
-def lines_of(name):
-    """A sign as lines: its outlines, what is cut in it, and the hatching of what it fills, its rods opened to their width."""
+def outlined(name):
+    """A sign as outlines and the lines cut in it, its rods opened to their width."""
     filled, cuts, rods = sign(name)
-    bars = [brush.ribbon(rod, max(width, 3.4) * 1.24) for rod, width in rods]
-    hatched = [brush.hatch(body, 3.1, angle="-45deg", fill_rule="evenodd") for body in filled]
-    hatched += [brush.hatch(rod, 3.1, angle="-45deg") for rod in bars]
-    return [*filled, *bars], cuts, hatched
+    return [*filled, *(brush.ribbon(rod, max(width, 3.4) * 1.24) for rod, width in rods)], cuts
 
 
 def emblem(pen, name, size, color, weight=1.0, ground=None):
-    """The line picture that lies behind a cluster, as wide as ``size``: the outline of a sign, hatched, over a soft ground.
+    """The line picture that lies behind a cluster, as wide as ``size``, over a soft ground of its own form.
 
-    ``color`` is any paint in the units of the sign, so the light in it can come from one place."""
-    outlines, cuts, hatched = lines_of(name)
+    ``color`` is any paint in the units of a square of a hundred, so the light in it can come from one place."""
     with pen.state():
         pen.scale(size / 100)
-        if ground:
-            pen.no_stroke()
-            pen.fill(ground)
-            pen.fill_rule("evenodd")
-            for body in outlines:
-                pen.path(body)
-        pen.no_fill()
-        pen.stroke(color)
         pen.stroke_linejoin("round")
         pen.stroke_linecap("round")
-        for width, drawn in ((0.95, outlines), (0.7, cuts), (0.42, hatched)):
-            pen.stroke_width(width * weight)
-            for line in drawn:
-                pen.path(line)
+        pen.fill_rule("evenodd")
+        for part, seen in drawing_of(name, outlined):
+            with pen.layer(clip=seen) if seen else nullcontext():
+                if ground and not part.open:
+                    pen.no_stroke()
+                    pen.fill(ground)
+                    for body in part.contours:
+                        pen.path(body)
+                pen.no_fill()
+                pen.stroke(color)
+                for width, drawn in ((1.15, part.contours), (0.62, part.lines), (0.42, part.shade)):
+                    pen.stroke_width(width * weight)
+                    for line in drawn:
+                        pen.path(line)
