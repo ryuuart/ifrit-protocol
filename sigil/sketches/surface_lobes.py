@@ -11,7 +11,7 @@ drawings, each in one half and left out of the other.
 
 EDIT THESE FIRST
   FINISHES: each ball's name, what its material is given, and which ball it differs from.
-  lamp_at(): how the lamp goes, over LOOP seconds.
+  LOOP: how many seconds the lamp takes to go to both sides and come back.
   page_maps(): the drawings the page wears.
 """
 
