@@ -14,11 +14,12 @@ engine already holds on the device has no way in from Python yet, and the last
 road says so.
 
 EDIT THESE FIRST: each is one word, or one line, and everything else follows.
-  MAKERS      who makes the pictures: change, add or leave out a line.
+  MAKERS      who makes the pictures: change, add or leave out a line. The sheet and the crossing make room for it.
   PAIR        the two that stand in the large scene: another name, or one name twice.
-  screen()    the surface: its slot, `unlit`, `alpha_mode`, and `plane` for another body.
-  BODIES      what the crossing puts them on.
-  SLOTS       where one of them goes when it is not the colour.
+  SLOT        where every screen takes its picture: a name in SLOTS, such as "Its light" or "Its height".
+  BODY        what every screen is: a name in BODIES, such as "Cuboid" or "Sphere", each turned so that its picture is upright.
+  SLOTS       a surface for each slot, a call each. Leave out `unlit` and the lamp of the scene is on it.
+  BODIES      what else a picture is put on, a call each. A line more is a row more.
   WORN        which of them the slots, the sizes and the see-through ones are shown with.
   DENSITIES   how many pixels a unit of a picture has; for one maker it is texture(..., density=0.1) round its call.
   TILT, APART, EYE: how the pair stands, and from where it is seen.
@@ -29,7 +30,8 @@ EDIT THESE FIRST: each is one word, or one line, and everything else follows.
 import hashlib
 import tempfile
 from collections.abc import Callable
-from math import cos, pi, radians, sin, tau
+from dataclasses import replace
+from math import ceil, cos, pi, radians, sin, tau
 from pathlib import Path as File
 from typing import NamedTuple
 
@@ -42,18 +44,20 @@ from sigil.guest import Guest
 from sigil.page import Page
 from sigil.signals import computed
 from sigil.video import Video, save
-from sigil.world import (camera, cuboid, curved_plane, directional_light, group, lathe, material, model, plane, scene,
+from sigil.world import (camera, cuboid, curved_plane, directional_light, environment, group, lathe, material, model, plane, scene,
                          sphere, texture, torus)
 
 SIZE = 512                                  # units a side, which all ten are laid out in
 RATIO = 2                                   # pixels a unit of the sheet
 GUEST = "Sigil"
+WIDE = 200                                  # units of a scene that a screen is wide
 TILT, APART, EYE = 17, 250, (0, 90, 470)
-CELL = 88                                   # how large each body of the crossing is shown
+CELL = 88                                   # how large each body of the crossing is shown, where there is room
 STEP = 1.6                                  # seconds that one body wears each maker for
 DENSITIES = (1 / 16, 1 / 8, 1 / 4)
 PAPER, INK, GREY, RED = "#f4f2ed", "#141411", "#c9c4b8", "#e4002b"
 NAME = {"font_family": kit.SANS, "font_size": 108, "font_weight": 700, "letter_spacing": -5}
+SAID = {"font_size": 21, "line_height": 1.25}
 
 
 # What each of them draws: its own name, and under it what it is good at.
@@ -75,23 +79,26 @@ def bars(tree: Tree) -> Tree:
     crest = computed(lambda: max(range(18), key=lambda at: heights[at]()))
     tree.render(box(
         text("Tree", line_height=1, **NAME),
+        text("A tree of elements, painting into a surface of its own. It is the tree that the slot holds.", **SAID),
         row(*(box(flex_grow=1, height=computed(lambda at=at: f"{8 + 92 * heights[at]():.2f}%"),
                   background=computed(lambda at=at: RED if at == crest() else INK)) for at in range(18)),
             flex_grow=1, gap=8, align_items="flex-end"),
-        width=SIZE, height=SIZE, padding=(26, 34, 34, 34), gap=22, background=PAPER, color=INK))
+        width=SIZE, height=SIZE, padding=(26, 34, 34, 34), gap=14, background=PAPER, color=INK,
+        font_family=kit.SANS))
     return tree
 
 
 HTML = """<!doctype html><style>
   body { margin: 0; padding: 26px 34px; background: #f4f2ed; color: #141411; font-family: Helvetica Neue, sans-serif }
-  h1   { margin: 0 0 22px; font-size: 108px; line-height: 1; letter-spacing: -5px }
-  main { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 97px; gap: 12px }
+  h1   { margin: 0 0 14px; font-size: 108px; line-height: 1; letter-spacing: -5px }
+  p    { margin: 0 0 16px; font-size: 21px; line-height: 1.25 }
+  main { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 78px; gap: 12px }
   i    { background: #141411; animation: turn 6s infinite; animation-timing-function: step-end }
   i:nth-child(1) { grid-column: span 2; grid-row: span 2 }
   i:nth-child(4) { grid-column: span 2 }
   i:nth-child(6) { grid-column: span 3 }
   @keyframes turn { 0% { background: #e4002b } 16.67% { background: #141411 } }
-</style><h1>Page</h1><main>""" + "".join(f'<i style="animation-delay: {at - 6}s"></i>' for at in range(6)) + "</main>"
+</style><h1>Page</h1><p>A page of HTML, laid out by the engine of a browser. It is the page that the slot holds.</p><main>""" + "".join(f'<i style="animation-delay: {at - 6}s"></i>' for at in range(6)) + "</main>"
 
 
 def chords(pen: Graphics) -> Graphics:
@@ -252,61 +259,88 @@ MAKERS = [
 ]
 PAIR = "Tree", "Page"
 WORN = "Tree"
+SLOT, BODY = "Its colour", "Plane"
 
 VASE = solids.lathe(shapes.curve([(0, -1), (0.42, -0.98), (0.34, -0.66), (0.88, 0), (0.52, 0.94), (0, 1)]))
 # A picture goes round each as the body has it. The back of a cuboid has it upright and its front does not, so it is turned.
-BODIES = [
-    ("Curved plane", lambda worn: curved_plane(0.84, 0.84, "150deg", material=worn)),
-    ("Sphere", lambda worn: sphere(0.42, rotation=(-pi / 2, 0, 0), material=worn)),
-    ("Cuboid", lambda worn: cuboid(0.64, 0.64, 0.64, radius=0.05, rotation=(0, pi, 0), material=worn)),
-    ("Torus", lambda worn: torus(0.29, 0.13, rotation=(1.1, 0, 0), material=worn)),
-    ("Any mesh", lambda worn: model(VASE, scale=0.43, material=worn)),
-]
+BODIES = {
+    "Plane": lambda worn: plane(0.84, 0.84, material=worn),
+    "Curved plane": lambda worn: curved_plane(0.84, 0.84, "150deg", material=worn),
+    "Sphere": lambda worn: sphere(0.42, rotation=(-pi / 2, 0, 0), material=worn),
+    "Cuboid": lambda worn: cuboid(0.64, 0.64, 0.64, radius=0.05, rotation=(0, pi, 0), material=worn),
+    "Torus": lambda worn: torus(0.29, 0.13, rotation=(1.1, 0, 0), material=worn),
+    "Any mesh": lambda worn: model(VASE, scale=0.43, material=worn),
+}
 
-SLOTS = [
-    ("Its light", lambda worn: material("black", emissive_texture=worn)),
-    ("Its roughness", lambda worn: material(metallic=1, roughness_texture=worn)),
-    ("Its metal", lambda worn: material(roughness=0.3, metallic_texture=worn)),
-    ("Its height", lambda worn: material(relief=worn, relief_depth=9, relief_shoulder=5)),
-    ("Its sheen", lambda worn: material("#1b1b18", roughness=1, sheen_color_texture=worn)),
-    ("What it lets through", lambda worn: material(roughness=0.05, transmission_texture=worn)),
-]
+SLOTS = {
+    "Its colour": lambda worn: material(color_texture=worn, unlit=True),
+    "Its light": lambda worn: material("black", emissive_texture=worn),
+    "Its roughness": lambda worn: material(metallic=1, roughness_texture=worn),
+    "Its metal": lambda worn: material(roughness=0.3, metallic_texture=worn),
+    "Its height": lambda worn: material(relief=worn, relief_depth=9, relief_shoulder=5),
+    "Its sheen": lambda worn: material("#1b1b18", roughness=1, sheen_color_texture=worn),
+    "What it lets through": lambda worn: material(roughness=0.05, transmission_texture=worn),
+}
 
 
 def screen(source, turn=0, **placed):
-    worn = material(color_texture=source, unlit=True)
-    return plane(200, 200, rotation=(0, radians(turn), 0),
-                 material=worn, **placed)
+    worn = SLOTS[SLOT](source)
+    return group(BODIES[BODY](worn), scale=WIDE / 0.84, rotation=(0, radians(turn), 0), **placed)
 
 
 # How they are shown.
+
+def written(call: Callable, marked: str) -> object:
+    """The lines a function is written in. One too long for its column goes on under its own margin and a little in."""
+    lines, letter = kit.source(call).splitlines(), 0.602       # ems, as wide as every letter of the face
+    margins = [len(line) - len(line.lstrip()) + 4 for line in lines]
+    return column(kit.listing(line.lstrip(), marked=marked, font_size=10.5, white_space="pre-wrap",
+                              padding_left=f"{margin * letter}em", text_indent=f"{-4 * letter}em") for line, margin in zip(lines, margins))
+
 
 def dark_well(space, height: float):
     return kit.well(space, dark=True, height=height, padding=0, place="stretch")
 
 
+def room():
+    """What is round every screen, for a surface that is lit or that mirrors: dark, with one tall window."""
+    pen = Graphics(512, 256)
+    pen.clear("#2b2b2b")
+    pen.no_stroke()
+    pen.fill("white")
+    pen.rect(330, 40, 70, 130)
+    return environment(pen, intensity=900)
+
+
+def lit(*things, **stated):
+    """A scene with one lamp and a room round it. A screen that is unlit looks as it would without them."""
+    return scene(*things, directional_light((-0.5, -0.6, -1), intensity=2300),
+                 **{"environment": room(), "tonemap": "none"} | stated)
+
+
 def pair_of(sources) -> object:
     """However many screens there are, turned in toward whoever stands before the middle of them."""
     middle, far = (len(sources) - 1) / 2, max(1, (len(sources) + 0.6) / 2.6)
-    return scene(
+    return lit(
         *(screen(source, turn=TILT * (middle - at) / max(middle, 1 / 2), position=(APART * (at - middle), 10, 0))
           for at, source in enumerate(sources)),
         plane(900 * far, 700 * far, position=(0, -118, 0), rotation=(-pi / 2, 0, 0), material=material("#4c4a44", roughness=1)),
-        directional_light((-0.4, -0.8, -0.4), intensity=2300),
-        camera([far * part for part in EYE], (0, 0, 0), fov="40deg"), ambient_intensity=70)
+        camera([far * part for part in EYE], (0, 0, 0), fov="40deg"))
 
 
-def crossing(sources):
-    """Every source on every body: a column is one material, and a row is one shape."""
+def crossing(sources, bodies, wide: float, high: float):
+    """Every source on every body: a column is one material, and a row is one shape.
+
+    A row is a unit high, and a column as wide as there is room for, up to that.
+    """
     time = use_time()
-    worn = [material(color_texture=source, roughness=0.7, specular=0.4) for source in sources]
-    across, down = (len(sources) - 1) / 2, (len(BODIES) - 1) / 2
+    worn = [replace(SLOTS[SLOT](source), unlit=False) for source in sources]
+    across, down, cell = (len(sources) - 1) / 2, (len(bodies) - 1) / 2, min(1, wide / CELL / (len(sources) + 0.3))
     sway = computed(lambda: 0.7 * sin(0.8 * time()))
-    return scene(
-        *(group(make(each), position=(at - across, down - low, 0), rotation=(0.2, sway, 0))
-          for low, (_, make) in enumerate(BODIES) for at, each in enumerate(worn)),
-        directional_light((-0.6, -0.5, -1), intensity=2.5), camera((0, 0, 10), orthographic=len(BODIES) + 0.3),
-        ambient_intensity=0.2, exposure=998, tonemap="none")
+    return lit(
+        *(group(make(each), position=((at - across) * cell, down - low, 0), rotation=(0.2, sway, 0), scale=cell)
+          for low, make in enumerate(bodies) for at, each in enumerate(worn)),
+        camera((0, 0, 10), orthographic=high / CELL))
 
 
 def slab(made, sway):
@@ -318,7 +352,7 @@ def slab(made, sway):
 
 def close(source, density: float):
     """A screen that fills what is seen, at so many pixels a unit."""
-    return scene(screen(texture(source, density=density)), camera((0, 0, 300), orthographic=212))
+    return lit(screen(texture(source, density=density)), camera((0, 0, 300), orthographic=212))
 
 
 CLEAR = """fn shade(uv: vec2<f32>) -> vec4<f32> {
@@ -371,6 +405,8 @@ def roads():
             pen.text(road, 0, y - 3, font_size=13, font_weight=700)
             pen.text(remark, 836, y + 4)
             pen.fill(kit.PALETTE.ash)
+            if len(names) > 7:
+                names[6:] = [f"and {len(names) - 6} more"]
             pen.text(", ".join(names) if at < len(lines) - 1 else "A texture that a game or a capture holds", 0, y + 13)
             for start, end, weight in legs:
                 level = y if len(legs) < 3 else y - 9 if end < start else y + 9
@@ -393,9 +429,14 @@ def roads():
 SHEET = [kit.STYLESHEET, rule(".content", gap=30), rule(".well", border_radius=0),
          rule(".code", font_size=10.5, overflow_wrap="anywhere"),
          rule(".body", height=CELL, justify_content="center", gap=5)]
+SHAPES = {name: make for name, make in BODIES.items() if name != BODY}
+OTHERS = {name: make for name, make in SLOTS.items() if name != SLOT}
+IN_A_ROW = 5
+CROSSED = CELL * (len(SHAPES) + 0.3)
+HEIGHT = round(1840 + 285 * ceil(len(MAKERS) / IN_A_ROW) + CROSSED)
 
 
-@sketch(size=(1200, 2842), pixel_ratio=RATIO, capture_at=3.4)
+@sketch(size=(1200, HEIGHT), pixel_ratio=RATIO, capture_at=3.4)
 def import_native():
     time = use_time()
     made = {maker.name: maker.make() for maker in MAKERS}
@@ -409,7 +450,7 @@ def import_native():
         kit.comparison(kit.figure(label=maker.name, code=kit.source(maker.make), caption=maker.remark)
                        for name in PAIR for maker in MAKERS if maker.name == name), gap=12)
     by_turns = kit.figure(
-        dark_well(scene(screen(computed(lambda: pictures[turn()]), turn=-TILT), camera((0, 0, 560), fov=0.4)), 322),
+        dark_well(lit(screen(computed(lambda: pictures[turn()]), turn=-TILT), camera((0, 0, 560), fov=0.4)), 322),
         code=computed(lambda: f"screen({MAKERS[turn()].name.lower()})"),
         caption="One body and one material. Only what is handed over changes.")
 
@@ -417,23 +458,26 @@ def import_native():
         kit.columns(
             kit.section("Makers side by side", pair, index=1, note="They wear one material, and it knows none of them."),
             kit.section("One surface, any maker", by_turns,
-                        kit.listing(kit.source(screen), marked="source", font_size=10, white_space="pre-wrap"), index=2),
+                        written(screen, marked="source"),
+                        kit.table([("SLOT", SLOT, text(kit.source(SLOTS[SLOT]), classes="code")),
+                                   ("BODY", BODY, text(kit.source(BODIES[BODY]), classes="code"))],
+                                  left=(1, 2), grid_template_columns="auto auto 1fr"), index=2),
             spans=(8, 4)),
         kit.section("Each maker by itself", kit.comparison(
-            (kit.figure(dark_well(scene(screen(source, turn=(-1) ** at * TILT), camera((0, 0, 560), fov=0.4)), 200),
+            (kit.figure(dark_well(lit(screen(source, turn=(-1) ** at * TILT), camera((0, 0, 560), fov=0.4)), 200),
                         label=maker.name, code=kit.source(maker.make), caption=maker.remark)
-             for at, (maker, source) in enumerate(zip(MAKERS, pictures))), columns=5), index=3,
+             for at, (maker, source) in enumerate(zip(MAKERS, pictures))), columns=IN_A_ROW), index=3,
             note="Each is handed over as itself. What it moves by the clock is red."),
         kit.section("By which road", roads(), index=4, note="Where the pixels are made, and what has to be carried."),
-        kit.section("Every maker on every body", row(
+        kit.section("Every maker on every other body", row(
             column(*(column(text(name, classes="label"), text(kit.source(make), classes="code"), classes="body")
-                     for name, make in BODIES), width=198, justify_content="center"),
-            box(dark_well(crossing(pictures), CELL * (len(BODIES) + 0.3)), flex_grow=1), gap=14), index=5,
+                     for name, make in SHAPES.items()), width=198, justify_content="center"),
+            box(dark_well(crossing(pictures, SHAPES.values(), 908, CROSSED), CROSSED), flex_grow=1), gap=14), index=5,
             note="A column is one material, lit here. A row is one word changed."),
         kit.section("Every other slot", kit.comparison(
             kit.figure(kit.well(slab(make(worn), sway), height=170, padding=0, place="stretch"),
                        label=label, code=kit.source(make))
-            for label, make in SLOTS), index=6,
+            for label, make in OTHERS.items()), index=6,
             note=f"The {WORN.lower()} is handed over as before. In each slot white is all of it, and black is none."),
         kit.columns(
             kit.section("How many pixels", kit.comparison(
