@@ -992,18 +992,19 @@ class VideoWriter:
     """A video file being written, frame after frame. Let go before it is
     finished it leaves no file.
     """
-    def __new__(cls, path: str | PathLike[str], width: int, height: int, frames: int, seconds: int, *,
+    def __new__(cls, path: str | PathLike[str], width: float, height: float, frames: int, seconds: int, *,
                 written_width: int | None = None, quality: float | None = None,
-                most_bytes: int | None = None) -> VideoWriter: ...
+                most_bytes: int | None = None, expected_frames: int | None = None) -> VideoWriter: ...
     @staticmethod
     def knows(path: str | PathLike[str]) -> bool:
         """Whether the name of `path` says a kind of video that is written."""
 
     @staticmethod
-    def usual_step(path: str | PathLike[str], frames: int, seconds: int) -> int:
-        """Of how many frames of a run of `frames` every `seconds` seconds one is
-        to be given for a file at `path`, where nobody has said how many it
-        is to have a second.
+    def usual(path: str | PathLike[str], frames: int, seconds: int) -> tuple[int, int | None, float | None]:
+        """What is to be given of a run of `frames` every `seconds` seconds for a
+        file at `path` where nobody has said: one of how many frames, how many
+        pixels wide it is at most, and how many seconds it has of a run that
+        does not say how long it is. The last two are `None` for a video.
         """
 
     def write_image(self, image: Image) -> None:
@@ -1014,8 +1015,12 @@ class VideoWriter:
         device where the coding takes them there.
         """
 
-    def finish(self) -> Written:
-        """Closes the file, which is then at its path, and says what it is."""
+    def finish(self, attempt_callback: Callable[[int], object] | None = None) -> Written:
+        """Closes the file, which is then at its path, and says what it is. A
+        clip that is to be small may take several attempts, and each is told
+        to `attempt_callback` as it begins, the first as 1. What that raises
+        gives the clip up.
+        """
 
 @final
 class Flow:

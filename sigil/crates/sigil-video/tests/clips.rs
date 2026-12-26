@@ -4,6 +4,7 @@
 mod common;
 
 use std::fs;
+use std::ops::ControlFlow;
 use std::path::Path;
 
 use common::{Clip, Coding, File, Pixels, device_and_ffmpeg, near};
@@ -352,10 +353,35 @@ fn a_clip_given_up_leaves_nothing() {
     }
 }
 
-/// A clip of a sketch that runs at sixty frames a second has every other
-/// one, and a video has them all.
+/// A clip that is made over and over says each time, and is given up, with
+/// nothing left, where it is told to be.
 #[test]
-fn a_clip_has_no_more_frames_than_it_needs() {
+fn every_attempt_at_a_small_clip_is_told() {
+    let file = File::new("told.webp");
+    let attempts = |most_bytes, last| {
+        let mut writer = Writer::create(file.path(), &Settings { most_bytes, ..settings(30) }).unwrap();
+        noisy(5, false).for_each(|frame| writer.write_pixels(&frame).unwrap());
+        let mut told = Vec::new();
+        let written = writer.finish_with(|attempt| {
+            told.push(attempt);
+            if attempt == last { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+        });
+        (told, written)
+    };
+    let (told, problem) = attempts(Some(9000), 2);
+    assert_eq!(told, [1, 2]);
+    assert!(problem.unwrap_err().to_string().contains("it was given up"));
+    assert_eq!(files_beside(&file.path().with_file_name("any")), 0);
+    let (told, written) = attempts(Some(9000), 0);
+    assert!(told.len() > 4 && told.iter().copied().eq(1..=told.len() as u32), "{told:?}");
+    assert!(written.unwrap().bytes <= 9000);
+    assert_eq!(attempts(None, 0).0, []);
+}
+
+/// A clip of a sketch that runs at sixty frames a second has every other
+/// one, is no wider than it is shown and has an end, and a video has it all.
+#[test]
+fn a_clip_has_no_more_than_it_needs() {
     for (name, rate, step) in [
         ("a.webp", (60, 1), 2),
         ("a.gif", (60, 1), 2),
@@ -365,7 +391,10 @@ fn a_clip_has_no_more_frames_than_it_needs() {
         ("a.webp", (12, 1), 1),
         ("a.mp4", (120, 1), 1),
     ] {
-        assert_eq!(Writer::usual_step(name, rate).unwrap(), step, "{name} at {rate:?}");
+        assert_eq!(Writer::usual(name, rate).unwrap().step, step, "{name} at {rate:?}");
     }
-    assert!(matches!(Writer::usual_step("a.png", (60, 1)), Err(Error::UnknownExtension { .. })));
+    let [clip, video] = ["a.gif", "a.mov"].map(|name| Writer::usual(name, (60, 1)).unwrap());
+    assert_eq!((clip.most_width, clip.duration), (Some(640), Some(4.0)));
+    assert_eq!((video.most_width, video.duration), (None, None));
+    assert!(matches!(Writer::usual("a.png", (60, 1)), Err(Error::UnknownExtension { .. })));
 }

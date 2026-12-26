@@ -49,10 +49,12 @@ def main(arguments: list[str] | None = None) -> int:
                                                    "0 for the first of several frames")
     render.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
     render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
-    render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock; for a video "
-                                                   "as many as the sketch's duration holds when left out")
+    render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
+    render.add_argument("--duration", type=float, help="how many seconds of the sketch a video or a clip shows; as long as the "
+                                                       "sketch says it runs when left out, or 4 of a clip where it does not say")
     render.add_argument("--fps", type=float, help="frames a second; the sketch's own when left out, and of a clip at most 30")
-    render.add_argument("--width", type=int, help="how many pixels wide a video or a clip is, in place of --pixel-ratio")
+    render.add_argument("--width", type=int, help="how many pixels wide a video or a clip is, in place of --pixel-ratio; "
+                                                  "of a clip at most 640 when both are left out")
     render.add_argument("--quality", type=float, help="how good a clip is, from 0, the smallest file, to 1; 0.75 when left out")
     render.add_argument("--max-size", metavar="SIZE", help="how large the file of a clip may be, such as 2MB; it is made less good, "
                                                            "then of fewer frames, then narrower until it is no larger")
@@ -156,7 +158,7 @@ def _render(options) -> int:
     sketch = loader.load(sketchbook.find(options.sketch))
     if options.out and _native.VideoWriter.knows(options.out) and not options.transcript:
         return _render_video(sketch, options)
-    if refused := [f"--{word}" for word in ("width", "quality", "max-size") if getattr(options, word.replace("-", "_")) is not None]:
+    if refused := [f"--{word}" for word in ("duration", "width", "quality", "max-size") if getattr(options, word.replace("-", "_")) is not None]:
         raise ValueError(f"{' and '.join(refused)} can be said of a video or a clip, and '{options.out or sketch.name + '.png'}' is a still")
     if options.fps:
         sketch = sketch.replace(fps=options.fps)
@@ -183,20 +185,24 @@ def _render_video(sketch, options) -> int:
     def progress(written: int, total: int) -> None:
         print(f"\rframe {written} of {total}", end="", file=sys.stderr, flush=True)
 
+    def attempt(number: int) -> None:
+        doing = "making the clip" if number == 1 else f"making it smaller, attempt {number}"
+        print(f"\r\033[K{doing}", end="", file=sys.stderr, flush=True)
+
     shown = sys.stderr.isatty()
     try:
-        written = render_video(sketch, options.out, options.time or 0.0, frames=options.frames, fps=options.fps,
-                               to=options.target, pixel_ratio=options.pixel_ratio, width=options.width,
+        written = render_video(sketch, options.out, options.time or 0.0, frames=options.frames, duration=options.duration,
+                               fps=options.fps, to=options.target, pixel_ratio=options.pixel_ratio, width=options.width,
                                quality=options.quality, max_size=options.max_size,
-                               progress_callback=progress if shown else None)
+                               progress_callback=progress if shown else None, attempt_callback=attempt if shown else None)
     finally:
         if shown:
             # The line is wiped, so that what is said next stands alone.
             print("\r\033[K", end="", file=sys.stderr, flush=True)
-    if options.max_size is not None:
-        # What was given up for the sake of the size is said beside the name.
-        print(f"{written.width} by {written.height} pixels, {written.frames} frames at {written.fps:.4g} a second, "
-              f"quality {written.quality:.2f}, {written.bytes} bytes", file=sys.stderr)
+    # What it came to is said beside the name, where a program that reads the name does not find it.
+    quality = "" if written.quality is None else f"quality {written.quality:.2f}, "
+    print(f"{written.width} by {written.height} pixels, {written.duration:.3g} seconds, {written.frames} frames at "
+          f"{written.fps:.4g} a second, {quality}{written.bytes} bytes", file=sys.stderr)
     print(options.out)
     return 0
 

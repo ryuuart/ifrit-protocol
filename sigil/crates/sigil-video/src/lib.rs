@@ -59,7 +59,7 @@ mod unfinished;
 mod video;
 mod writer;
 
-pub use coding::Coding;
+pub use coding::{Coding, Usual};
 pub use error::Error;
 pub use moments::Moments;
 pub use playback::Playback;

@@ -696,7 +696,8 @@ def test_a_save_says_what_it_wrote(tmp_path):
 def test_a_clip_is_no_larger_than_it_may_be(tmp_path):
     path = tmp_path / "clip.webp"
     whole = save(noise(12), path, fps=24)
-    for allowed, most in ((whole.bytes // 2, whole.bytes // 2), ("40KB", 40_000), (" 0.02 MB ", 20_000), ("30 kib", 30_720)):
+    for allowed, most in ((whole.bytes // 2, whole.bytes // 2), ("40KB", 40_000), (" 0.02 MB ", 20_000), ("30 kib", 30_720),
+                          ("25000", 25_000), ("40k", 40_000)):
         written = save(noise(12), path, fps=24, max_size=allowed)
         assert path.stat().st_size == written.bytes <= most and written.quality < whole.quality, allowed
         assert written.duration == pytest.approx(0.5)

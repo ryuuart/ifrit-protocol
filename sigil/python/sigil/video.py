@@ -29,10 +29,11 @@ share, a WebP or a GIF, and answers what it wrote as a :class:`Written`.
 
 from __future__ import annotations
 
+import operator
 import os
 import re
 import weakref
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Protocol
@@ -282,17 +283,18 @@ class _Drawn(Protocol):
 
 
 # How many bytes each unit of a file's size is, as those who sell disks and those who limit uploads count them.
-_UNITS = {"b": 1, "kb": 10**3, "mb": 10**6, "gb": 10**9, "kib": 2**10, "mib": 2**20, "gib": 2**30}
+_UNITS = {"": 1, "b": 1, "k": 10**3, "kb": 10**3, "m": 10**6, "mb": 10**6, "g": 10**9, "gb": 10**9,
+          "kib": 2**10, "mib": 2**20, "gib": 2**30}
 
 
 def _byte_count(name: str, value: object) -> int:
     """A size of a file, as a number of bytes or written with its unit, such as ``"2MB"``."""
     if not isinstance(value, str):
         return count(name, value, least=1, most=2**63)
-    written = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([a-z]+)\s*", value, re.IGNORECASE)
+    written = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([a-z]*)\s*", value, re.IGNORECASE)
     unit = written and _UNITS.get(written[2].lower())
     if not written or not unit:
-        raise ValueError(f"'{name}' takes a number of bytes, or one with its unit, as in '2MB' or '500KB', not {value!r}")
+        raise ValueError(f"'{name}' takes a number of bytes, alone or with a unit, as in '2MB' or '500KB', not {value!r}")
     return count(name, int(float(written[1]) * unit), least=1, most=2**63)
 
 
@@ -305,14 +307,18 @@ def _rate(fps: object) -> Fraction:
     return rate
 
 
-def _usual_step(path: str | os.PathLike[str], fps: float) -> int:
-    """Of how many frames of a sketch that runs at ``fps`` one is in a file at ``path`` where nothing is said."""
+def _usual(path: str | os.PathLike[str], fps: float) -> tuple[int, int | None, float | None]:
+    """What a file at ``path`` has, where nothing is said, of a sketch that runs at ``fps``.
+
+    It is one of how many frames, how many pixels wide it is at most, and how
+    many seconds it has where the sketch does not say how long it runs.
+    """
     rate = _rate(fps)
-    return _native.VideoWriter.usual_step(path, rate.numerator, rate.denominator)
+    return _native.VideoWriter.usual(path, rate.numerator, rate.denominator)
 
 
 def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str | os.PathLike[str], *,
-         fps: float = 60.0, size: tuple[int, int] | None = None, width: int | None = None,
+         fps: float = 60.0, size: tuple[float, float] | None = None, width: int | None = None,
          quality: float | None = None, max_size: int | str | None = None) -> Written:
     """Writes frames, one after another, as the video file ``path``, ``fps`` of them a second, and says what it wrote.
 
@@ -325,9 +331,11 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
 
     :func:`sigil.render_video` does that for a sketch. ``size``, in pixels,
     says ahead how large the frames are, so that what cannot be written is
-    refused before the first is asked for. ``width`` is how many pixels
-    wide they are in the file, which makes them smaller and keeps their
-    shape.
+    refused before the first is asked for; where it is no whole number, as
+    of a sketch drawn at some ``pixel_ratio``, each frame is as large as
+    holds it, and the part of a pixel that is over is not in the file.
+    ``width`` is how many pixels wide they are in the file, which makes them
+    smaller and keeps their shape.
 
     What the name ends in says the kind of file: ``.mp4`` (H.264, which
     keeps no alpha and takes a width and a height that are even), ``.mov``
@@ -345,17 +353,28 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
     ``"2MB"``. One that is larger is made less good first, down to a
     quality of 0.3, then of fewer frames a second, down to 10, and then
     narrower, down to a quarter. Where that is not enough it is a
-    ``ValueError`` that says how small it came to be.
+    ``ValueError`` that says how small it came to be. The frames of a
+    ``.gif``, and of a clip with a ``max_size``, are kept on the disk beside
+    it until it is made, four bytes a pixel, and more of them than half of
+    what is free there are a ``ValueError`` too.
     """
+    return _save(frames, path, fps, size, width, quality, max_size, operator.length_hint(frames) or None)
+
+
+def _save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str | os.PathLike[str], fps: float,
+          size: tuple[float, float] | None, width: int | None, quality: float | None, max_size: int | str | None,
+          expected: int | None, attempt_callback: Callable[[int], object] | None = None) -> Written:
+    """What :func:`save` does, for a caller that knows how many frames are to come, and hears of each attempt at a small clip."""
     rate = _rate(fps)
     path = os.fspath(path)
     wanted = {
         "written_width": None if width is None else count("width", width, least=1),
         "quality": None if quality is None else number("quality", quality, least=0.0, most=1.0),
         "most_bytes": None if max_size is None else _byte_count("max_size", max_size),
+        "expected_frames": expected,
     }
 
-    def begun(across: int, down: int) -> _native.VideoWriter:
+    def begun(across: float, down: float) -> _native.VideoWriter:
         return _native.VideoWriter(path, across, down, rate.numerator, rate.denominator, **wanted)
 
     writer = None if size is None else begun(*size)
@@ -376,4 +395,4 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
         given = True
     if writer is None or not given:
         raise ValueError(f"the video '{path}' was given no frame to save")
-    return writer.finish()
+    return writer.finish(attempt_callback)

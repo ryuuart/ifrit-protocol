@@ -55,7 +55,7 @@ let written = writer.finish()?;
   **`Coding`**, whether alpha is kept, a bit rate, and of a clip how good it
   is and how many bytes it may have; and how many frames are to come, where
   that is known. `write_frame` takes a texture, `write_pixels`
-  bytes, and `finish` closes the file and answers with a **`Written`**: how
+  bytes, and `finish`, or `finish_with`, closes the file and answers with a **`Written`**: how
   large its frames are, how many there are and at what rate, how long it
   is, how many bytes it has, how it is coded and how well, and whether it
   can be seen through.
@@ -144,12 +144,14 @@ Four things are done about that, unasked.
   all of it, and stands for those between them with a pattern that keeps its
   place. What stands still is then written once.
 - A WebP is written by Google's encoder, which codes the part of each frame
-  that changed, in its lossy or its lossless coding, whichever is smaller. It
+  that changed, in its lossy or its lossless coding, whichever is smaller. That
+  is mostly smaller than a GIF; a fine grain or line that moves over a still
+  ground can come out the other way round, as every colour of it is coded. It
   has no frame that stands alone but the first.
-- `Writer::usual_step` says of how many frames of a run one is to be given
-  where nobody says how many there are to be a second: so few that there are
-  at most 30. A video takes them all. The writer itself leaves none out
-  unasked.
+- `Writer::usual` says what is to be given of a run where nobody says, a
+  **`Usual`**: one of so many frames that there are at most 30 a second, at most
+  640 pixels across, and four seconds of what does not say how long it is. A
+  video takes it all. The writer itself leaves nothing out unasked.
 
 `quality` is from 0, the smallest file, to 1, and 0.75 where nothing is said.
 In a WebP it is the encoder's own, and at 1 every pixel is kept. In a GIF it
@@ -162,7 +164,8 @@ left; then **pixels**, down to a quarter of the width. As soon as it is small
 enough, as much quality as fits is given back. It lasts as long as before: the
 last frame stands for no more than were left for it. `Written` says what became of
 it, and where all of that is not enough `TooLarge` says how small it came to
-be, and no file is written.
+be, and no file is written. `finish_with` calls back as each attempt begins, for
+a caller that shows how far it is, and takes a word to give up.
 
 The frames of a GIF, and of any clip that has a number of bytes to keep to,
 are kept as they come, in a second hidden file beside the first, four bytes a

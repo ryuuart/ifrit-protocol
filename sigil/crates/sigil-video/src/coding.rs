@@ -21,8 +21,8 @@ pub enum Coding {
     Vp9,
     /// An animated GIF: 256 colours, each pixel of which is seen or is not.
     Gif,
-    /// An animated WebP, which is smaller than a GIF and has every colour.
-    /// It keeps alpha.
+    /// An animated WebP, which has every colour and keeps alpha. It is mostly
+    /// smaller than a GIF, and larger where a fine grain moves.
     WebP,
 }
 
@@ -42,9 +42,30 @@ impl fmt::Display for Coding {
 /// The most frames a second a clip has where nothing is said.
 const USUAL_RATE: u32 = 30;
 
+/// The most pixels across a clip has where nothing is said: type is still
+/// read at it, and it fills what a conversation shows a picture in.
+const USUAL_WIDTH: u32 = 640;
+
+/// How many seconds a clip has of what does not say how long it is.
+const USUAL_DURATION: f64 = 4.0;
+
 /// How good a clip is where nothing is said, from 0 to 1: what is lost is
 /// not seen without looking for it.
 const USUAL_QUALITY: f64 = 0.75;
+
+/// What a file is to have of a run of frames where nobody says, which
+/// [`Writer::usual`](crate::Writer::usual) answers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Usual {
+    /// Of how many frames one is given to the writer.
+    pub step: u32,
+    /// How many pixels across it has at most, or none for as many as there
+    /// are.
+    pub most_width: Option<u32>,
+    /// How many seconds it has of a run that does not say how long it is, or
+    /// none where that has to be said.
+    pub duration: Option<f64>,
+}
 
 /// The kind of file, which its name says.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,11 +103,18 @@ impl Container {
         matches!(self, Self::Gif | Self::WebP)
     }
 
-    /// Of how many frames one is written where nobody said how many there
-    /// are to be a second: a video has them all, and a clip, which takes
-    /// bytes for every one, no more than it needs to be seen as moving.
-    pub(crate) fn usual_step(self, (frames, seconds): (u32, u32)) -> u32 {
-        if self.is_clip() { frames.div_ceil(seconds.saturating_mul(USUAL_RATE).max(1)).max(1) } else { 1 }
+    /// What is taken of a run at `frame_rate` where nobody said: a video has
+    /// it all, and a clip, which takes bytes for every frame and pixel, no
+    /// more than it needs to be seen and to be seen as moving.
+    pub(crate) fn usual_of(self, (frames, seconds): (u32, u32)) -> Usual {
+        if !self.is_clip() {
+            return Usual { step: 1, most_width: None, duration: None };
+        }
+        Usual {
+            step: frames.div_ceil(seconds.saturating_mul(USUAL_RATE).max(1)).max(1),
+            most_width: Some(USUAL_WIDTH),
+            duration: Some(USUAL_DURATION),
+        }
     }
 
     /// The codings a file of this kind is written in.

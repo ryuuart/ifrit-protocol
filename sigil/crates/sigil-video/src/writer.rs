@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::ops::ControlFlow;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::thread::{self, JoinHandle};
 
 use crate::clip::Take;
@@ -10,7 +11,7 @@ use crate::deliver::Deliver;
 use crate::encoder::{Encoder, Intake, Picture};
 use crate::shrink::shrink;
 use crate::unfinished::Unfinished;
-use crate::{Coding, Error};
+use crate::{Coding, Error, Usual};
 
 /// How many frames may wait to be coded before one more waits for its turn.
 const WAITING: usize = 2;
@@ -130,6 +131,9 @@ pub struct Writer {
     /// Where pictures go to be coded, until no more are to come.
     pictures: Option<SyncSender<Picture>>,
     coding: Option<JoinHandle<Result<Option<Take>, Error>>>,
+    /// Which attempt the thread begins to make a clip as small as it is to
+    /// be. It is guarded only so that a writer may be shared.
+    attempts: Mutex<Receiver<u32>>,
     closing: Arc<Closing>,
     /// Why no more frames are taken.
     failed: Option<Error>,
@@ -143,12 +147,12 @@ impl Writer {
         Container::of(path.as_ref()).is_ok()
     }
 
-    /// Of how many frames of a run at `frame_rate` one is to be given for a
-    /// file at `path`, where nobody has said how many it is to have a
-    /// second: every one for a video, and for a clip, a GIF or a WebP, as
-    /// few as still move well.
-    pub fn usual_step(path: impl AsRef<Path>, frame_rate: (u32, u32)) -> Result<u32, Error> {
-        Container::of(path.as_ref()).map(|container| container.usual_step(frame_rate))
+    /// What is to be given of a run at `frame_rate` for a file at `path`,
+    /// where nobody has said: all of it for a video, and for a clip, a GIF or
+    /// a WebP, as much as makes one that is small. The writer itself leaves
+    /// out nothing unasked.
+    pub fn usual(path: impl AsRef<Path>, frame_rate: (u32, u32)) -> Result<Usual, Error> {
+        Container::of(path.as_ref()).map(|container| container.usual_of(frame_rate))
     }
 
     /// Begins a video at `path`, whose name says what kind of file it is:
@@ -167,6 +171,7 @@ impl Writer {
         let closing = Arc::new(Closing::default());
         let (pictures, given) = sync_channel(WAITING);
         let (answer, started) = sync_channel(1);
+        let (told, attempts) = channel();
         let coding = {
             let (path, file, closing) = (path.clone(), unfinished.path().to_owned(), Arc::clone(&closing));
             thread::Builder::new().name("sigil video writer".to_owned()).spawn(move || {
@@ -180,7 +185,7 @@ impl Writer {
                     }
                 };
                 let _ = answer.send(Ok(()));
-                write(encoder, &given, &closing)
+                write(encoder, &given, &closing, &told)
             })
         }
         .map_err(|problem| Error::Encode {
@@ -196,6 +201,7 @@ impl Writer {
             frames: 0,
             pictures: Some(pictures),
             coding: Some(coding),
+            attempts: Mutex::new(attempts),
             closing,
             failed: None,
             unfinished: Some(unfinished),
@@ -265,12 +271,26 @@ impl Writer {
     /// Waits until every frame given has been coded, puts the file at its
     /// path and says what it is. A video of no frames is refused, and
     /// nothing is written then.
-    pub fn finish(mut self) -> Result<Written, Error> {
+    pub fn finish(self) -> Result<Written, Error> {
+        self.finish_with(|_| ControlFlow::Continue(()))
+    }
+
+    /// As [`finish`](Self::finish), for a caller that waits with somebody. A
+    /// clip that has a number of bytes to keep to is coded over and over until
+    /// it does, and `attempt` is called on this thread as each time begins,
+    /// with which it is, the first being 1. Where it breaks off no file is
+    /// written, which is an [`Error::Encode`].
+    pub fn finish_with(mut self, mut attempt: impl FnMut(u32) -> ControlFlow<()>) -> Result<Written, Error> {
         self.still_writing()?;
         if self.frames == 0 {
             return Err(self.not_written("no frame was given".to_owned()));
         }
         self.pictures = None;
+        // There are no more once the thread is done.
+        let attempts = self.attempts.get_mut().unwrap_or_else(PoisonError::into_inner);
+        if attempts.iter().any(|number| attempt(number).is_break()) {
+            return Err(self.not_written("it was given up".to_owned()));
+        }
         let take = self.coded()?;
         let kept = self.unfinished.take().map_or(Ok(0), Unfinished::keep);
         let every = take.map_or(1, |take| take.every);
@@ -348,12 +368,23 @@ fn stopped(path: &Path) -> Error {
 
 /// Codes what is given until no more comes, and then closes the file, or
 /// leaves it where the writer was dropped.
-fn write(mut encoder: Encoder, given: &Receiver<Picture>, closing: &Closing) -> Result<Option<Take>, Error> {
+fn write(
+    mut encoder: Encoder,
+    given: &Receiver<Picture>,
+    closing: &Closing,
+    attempts: &Sender<u32>,
+) -> Result<Option<Take>, Error> {
     for picture in given {
         if closing.is_closed() {
             break;
         }
         encoder.write(picture)?;
     }
-    if closing.is_closed() { Ok(None) } else { encoder.finish() }
+    if closing.is_closed() {
+        return Ok(None);
+    }
+    // Nobody listens where the writer is being dropped.
+    encoder.finish(&|attempt| {
+        let _ = attempts.send(attempt);
+    })
 }

@@ -98,7 +98,10 @@ impl Encoder {
         }
     }
 
-    pub(crate) fn finish(mut self) -> Result<Take, Error> {
+    /// Codes what is still to be, and closes the file. Of a clip that is to
+    /// keep to a number of bytes each attempt is `told`, the first being 1,
+    /// before it is made.
+    pub(crate) fn finish(mut self, told: &dyn Fn(u32)) -> Result<Take, Error> {
         let asked = self.asked();
         #[cfg(feature = "webp")]
         if let Work::Coded(coder) = self.work {
@@ -120,7 +123,10 @@ impl Encoder {
         // One that is small enough takes the place of the one before, which
         // was smaller and less good.
         let trial = Unfinished::beside(&self.path, self.plan.container.extension())?;
+        let mut attempt = 0;
         fit::within(&self.path, most, asked, self.plan.frame_rate, |take| {
+            attempt += 1;
+            told(attempt);
             let bytes = job.code(kept, take, trial.path())?;
             if bytes <= most {
                 fs::rename(trial.path(), &self.unfinished).map_err(|problem| job.failed(problem.to_string()))?;

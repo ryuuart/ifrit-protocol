@@ -99,13 +99,13 @@ impl Encoder {
     }
 
     /// Codes what is still held back and closes the file, and answers how a
-    /// clip was coded.
-    pub(crate) fn finish(self) -> Result<Option<Take>, Error> {
+    /// clip was coded. The attempts that takes are `told` as they begin.
+    pub(crate) fn finish(self, told: &dyn Fn(u32)) -> Result<Option<Take>, Error> {
         match self {
             #[cfg(target_os = "macos")]
             Self::Apple(encoder) => encoder.finish().map(|()| None),
             Self::Ffmpeg(encoder) => encoder.finish().map(|()| None),
-            Self::Clip(encoder) => encoder.finish().map(Some),
+            Self::Clip(encoder) => encoder.finish(told).map(Some),
         }
     }
 }

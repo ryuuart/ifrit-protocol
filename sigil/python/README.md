@@ -6327,6 +6327,7 @@ in says which kind: `.mp4`, `.mov` with alpha, `.webm` with alpha, or a clip
 to share, `.webp` with alpha or `.gif`.
 Every frame is the size of the first; `size=(width, height)` says it ahead,
 so that what cannot be written is refused before the first frame is made.
+Unlike `render_video` it makes nothing smaller unasked.
 `width=` makes the frames that many pixels wide in the file, and `quality=`
 and `max_size=` say how good and how large a clip is, as they do to
 `render_video`. The answer is a `sigil.video.Written`: `width`, `height`,
@@ -7710,12 +7711,14 @@ sketch again within it draws on the same one.
 **A sketch as a video.** `sigil.render_video(sketch, path)`, and at the
 command line `sigil render SKETCH -o hello.mp4`, writes the sketch's own
 `duration` at its own `fps`, each frame the sketch at exactly its time
-however long it takes to draw. `frames=` says how many instead, which a
-sketch that states no `duration` needs, `fps=` how many a second, `time`
+however long it takes to draw. `duration=` says how many seconds of it
+instead, or `frames=` how many frames, and a sketch that does not say how
+long it runs needs one of them; `fps=` says how many a second, `time`
 where on the sketch's clock the first stands, and `progress_callback=` is a
 function called after each with how many are written and of how many. The
-command has the same words as flags, and on a terminal shows the count
-while it writes. What the name ends in says the kind of file:
+command has the same words as flags, on a terminal shows the count
+while it writes, and says on standard error what the file came to: its
+pixels, its length, its frames and its bytes. What the name ends in says the kind of file:
 
 | Name | Coding | Where the sketch is clear |
 | --- | --- | --- |
@@ -7734,24 +7737,33 @@ python -m sigil render shadow_play.py -o shadows.webp
 python -m sigil render shadow_play.py -o shadows.webp --width 480 --max-size 2MB
 ```
 
-A `.webp` is the smaller of the two and has every colour; a `.gif` is for
-where no other is taken. Unless told, a clip is as large as the sketch and
-has at most 30 frames a second: of a sketch that runs at 60 it has every
-second one, and the sketch still runs through them all. `fps=` says another
-rate, at which the sketch then runs. Three words make it smaller, the same as
-flags of the command:
+A clip has less than the sketch does, so that it is small. Unless told, it is at
+most 640 pixels wide; it has at most 30 frames a second, of a sketch that runs
+at 60 every second one, and the sketch still runs through them all; and of a
+sketch that does not say how long it runs it has the first 4 seconds.
+`width=`, or `pixel_ratio=1` for the sketch's own size, `fps=`, at which the
+sketch then runs, and `duration=` say otherwise.
+
+A `.webp` has every colour, soft edges where the sketch is clear, and is
+mostly the smaller of the two, by twice and more with flat colour and type.
+Where a fine grain or line moves over a still ground the `.gif` can be the
+smaller, so try the other where one comes out large. A `.gif` is taken
+everywhere. Three words make either smaller, the same
+as flags of the command:
 
 | Word | What it says |
 | --- | --- |
-| `width=480` | how many pixels wide it is, with the sketch's own shape. The sketch is drawn at that size, so nothing is blurred. It is said of every kind of video, in place of `pixel_ratio`; an `.mp4` takes an even one, and leaves out the part of a row or two at the bottom that would make its height odd |
+| `width=480` | how many pixels wide it is, with the sketch's own shape. The sketch is drawn at that size, so nothing is blurred. It is said of every kind of video, in place of `pixel_ratio`. A part of a row at the bottom is left out, and in an `.mp4`, which takes an even width, the row that would make its height odd |
 | `max_size="2MB"` | how large the file may be, in bytes or with a unit: `KB`, `MB` and `GB` are thousands, `KiB`, `MiB` and `GiB` are of 1024 |
 | `quality=0.5` | how good it is, from 0, the smallest file, to 1; 0.75 where nothing is said. At 1 a `.webp` keeps every pixel |
 
 A clip that would be larger than `max_size` gives up quality first, down to
 0.3, then frames, down to 10 a second, then pixels, down to a quarter of its
 width, also where `width` was said; and once it is small enough it is given
-back as much quality as fits. `render_video` answers with what was written, a
-`sigil.video.Written`, and the command says it beside the name:
+back as much quality as fits. It is as long as before. Each step codes the clip
+again, which can take several times as long as drawing it: the command counts
+the attempts, and `attempt_callback=` is a function called with each.
+`render_video` answers with what was written, a `sigil.video.Written`:
 
 ```python
 clip = sigil.render_video("sketches/shadow_play.py", "shadows.webp", max_size="2MB")
@@ -7762,7 +7774,12 @@ Where all of that is not enough it is a `ValueError` that says how small the
 clip came to be, and there is no file. What takes the bytes is what changes: a
 ground that stands still costs nothing after the first frame, and a grain or
 a light that moves over all of it costs a whole picture each time.
-`--frames 1` makes a `.webp` or a `.gif` a still.
+`--frames 1` makes a `.webp` or a `.gif` a still, of a clip's size.
+
+The frames of a `.gif`, and of a `.webp` with a `max_size`, are kept on the disk
+beside it until it is made, four bytes a pixel: 24 seconds at 640 by 448 are 0.8
+GB, and at 2400 by 1680 they are 11.6 GB. A clip whose frames would take more
+than half of what is free is refused before the sketch runs.
 
 A colour other than black is one the sketch draws, as its outermost
 element's `background` or with `canvas.clear(color)`. A size, a rate or a path that cannot serve, and a missing
@@ -8164,7 +8181,7 @@ numbers.
 ```
 python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]      a still, a video or a clip as OUT ends
                               [--target auto|cpu|device] [--frames N] [--fps F] [--transcript]
-                              [--width W] [--quality Q] [--max-size SIZE]      of a video or a clip
+                              [--duration S] [--width W] [--quality Q] [--max-size SIZE]      of a video or a clip
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
                               [--target T] [--pixel-ratio R] [--duration N] [--until-eof]
 python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof
@@ -8178,8 +8195,8 @@ python -m sigil info
 
 `render` writes a still, with `--frames` that many numbered ones, and where
 `OUT` ends in `.mp4`, `.mov` or `.webm` a video, or in `.webp` or `.gif` a
-clip to share. With `--max-size` it says on standard error what the clip came
-to: its size, its frames, its quality and its bytes. `SKETCH` is a file,
+clip to share. Of a video or a clip it says on standard error what it came
+to: its pixels, its length, its frames, its quality and its bytes. `SKETCH` is a file,
 a folder holding a file of its own name, or the name
 of a sketch the sketchbook keeps. `new` with no name makes one from
 today's date, and `list` gives each sketch's name, when it last changed

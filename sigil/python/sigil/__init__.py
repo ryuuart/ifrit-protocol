@@ -80,7 +80,7 @@ import os
 from collections.abc import Callable
 
 from . import _native
-from ._checked import count
+from ._checked import count, number
 
 # An engine library placed beside the extension is found there.
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
@@ -132,14 +132,15 @@ def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: 
 
 
 def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, frames: int | None = None,
-                 fps: float | None = None, to: str = "auto", pixel_ratio: float | None = None,
-                 width: int | None = None, quality: float | None = None, max_size: int | str | None = None,
-                 progress_callback: Callable[[int, int], object] | None = None) -> video.Written:
+                 duration: float | None = None, fps: float | None = None, to: str = "auto",
+                 pixel_ratio: float | None = None, width: int | None = None, quality: float | None = None,
+                 max_size: int | str | None = None, progress_callback: Callable[[int, int], object] | None = None,
+                 attempt_callback: Callable[[int], object] | None = None) -> video.Written:
     """Writes a sketch, given as :func:`render` takes one, as the video file ``path``, and says what it wrote.
 
-    The video begins at ``time`` on the sketch's clock and has as many
-    ``frames`` as the sketch's own ``duration`` holds unless told, ``fps``
-    of them a second, the sketch's own when left out. Each is the sketch
+    The video begins at ``time`` on the sketch's clock and is as long as the
+    sketch says it runs, or ``duration`` seconds, or so many ``frames``, at
+    ``fps`` of them a second, the sketch's own when left out. Each is the sketch
     at exactly its time. What the name ends in says the kind of file, as
     for :func:`sigil.video.save`: a ``.mov`` or a ``.webm`` can be seen
     through where the sketch can, and in an ``.mp4`` what the sketch
@@ -147,33 +148,48 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
     sketch runs.
 
     A clip to share is a name that ends in ``.webp``, which can be seen
-    through as well, or ``.gif``. Where ``fps`` is left out it has every
-    second frame of a sketch that runs at 60, or as many as make at most 30
-    a second. ``width`` is how many pixels wide the video is, instead of a
-    ``pixel_ratio``; the sketch is drawn at that size. ``quality``, from 0
-    to 1, and ``max_size``, such as ``"2MB"``, are said of a clip and mean
-    what they do to :func:`sigil.video.save`.
+    through as well, or ``.gif``, and is small unless told otherwise. Where
+    ``fps`` is left out it has every second frame of a sketch that runs at
+    60, or as many as make at most 30 a second; where neither ``width`` nor
+    ``pixel_ratio`` is said it is at most 640 pixels wide; and of a sketch
+    that does not say how long it runs it has 4 seconds, where any other
+    video has to be told. ``width`` is how many pixels wide the video is,
+    instead of a ``pixel_ratio``; the sketch is drawn at that size.
+    ``quality``, from 0 to 1, and ``max_size``, such as ``"2MB"``, are said
+    of a clip and mean what they do to :func:`sigil.video.save`.
 
     ``to`` is the render target, as :meth:`~sigil.session.ComposedFrame.draw` takes it, but that
     ``auto`` is the graphics device for every frame where the machine has
     one, and the frames then stay on it as far as the kind of file lets
     them. ``progress_callback`` is called after each frame with how many
-    are written and of how many.
+    are written and of how many. A clip with a ``max_size`` is then coded
+    again and again until it is small enough, which takes a while, and
+    ``attempt_callback`` is called as each time begins, with 1, 2 and so on.
     """
     chosen = as_sketch(target if declared(target) else load(target))
     if fps is not None:
         chosen = chosen.replace(fps=fps)
     settings = chosen.settings
     # Between two frames that are written the sketch runs on through those that are not, as it would live.
-    step = 1 if fps is not None else video._usual_step(path, settings.fps)
+    usual_step, most_width, usual_duration = video._usual(path, settings.fps)
+    step = 1 if fps is not None else usual_step
     if frames is None:
-        if settings.duration is None:
-            raise ValueError(f"the sketch '{chosen.name}' does not say how long it runs, so a video of it needs a number "
-                             "of frames: say how many, or state how long it runs, as in @sketch(duration=4)")
-        frames = max(round(settings.duration * settings.fps / step), 1)
+        if duration is not None and not number("duration", duration, "more than 0 seconds", least=0.0):
+            raise ValueError("'duration' takes more than 0 seconds")
+        if duration is None:
+            duration = usual_duration if settings.duration is None else settings.duration
+        if duration is None:
+            raise ValueError(f"the sketch '{chosen.name}' does not say how long it runs, so a video of it is told: with "
+                             "duration=4, which is --duration 4 at the command line, for 4 seconds, or with a number of "
+                             "frames, or in the sketch itself, as in @sketch(duration=4)")
+        frames = max(round(duration * settings.fps / step), 1)
+    elif duration is not None:
+        raise ValueError("'frames' and 'duration' both say how long a video is: give one of them")
     total = count("frames", frames, least=1)
     if to == "auto" and has_device():
         to = "device"
+    if width is None and pixel_ratio is None and most_width is not None:
+        width = most_width if settings.size[0] * settings.pixel_ratio > most_width else None
     if width is not None:
         if pixel_ratio is not None:
             raise ValueError("'width' and 'pixel_ratio' both say how large a video is: give one of them")
@@ -193,6 +209,5 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
             if progress_callback is not None:
                 progress_callback(index // step + 1, total)
 
-    # A frame is drawn as large as holds all of it, in whole pixels.
-    size = tuple(math.ceil(side * pixel_ratio) for side in settings.size)
-    return video.save(drawn(), path, fps=settings.fps / step, size=size, width=width, quality=quality, max_size=max_size)
+    across, down = (side * pixel_ratio for side in settings.size)
+    return video._save(drawn(), path, settings.fps / step, (across, down), width, quality, max_size, total, attempt_callback)

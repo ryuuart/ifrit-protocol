@@ -1,3 +1,4 @@
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -268,8 +269,10 @@ impl VideoWriter {
     /// many pixels as hold it, and the file has those that it fills. In the file they are `written_width` pixels wide
     /// where that is said. Of a clip, a WebP or a GIF, `quality` says how
     /// good it is, from 0 to 1, and `most_bytes` how many it may have.
+    /// `expected_frames` is how many are to come, where that is known.
     #[new]
-    #[pyo3(signature = (path, width, height, frames, seconds, *, written_width=None, quality=None, most_bytes=None))]
+    #[pyo3(signature = (path, width, height, frames, seconds, *, written_width=None, quality=None, most_bytes=None,
+                        expected_frames=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -281,11 +284,13 @@ impl VideoWriter {
         written_width: Option<u32>,
         quality: Option<f64>,
         most_bytes: Option<u64>,
+        expected_frames: Option<u64>,
     ) -> PyResult<Self> {
         let settings = Settings {
             written_width,
             quality,
             most_bytes,
+            expected_frames,
             ..Settings::new(width, height, (frames, seconds))
         };
         let writer = py.detach(|| sigil_video::Writer::create(&path, &settings)).map_err(raised)?;
@@ -298,12 +303,14 @@ impl VideoWriter {
         sigil_video::Writer::knows(path)
     }
 
-    /// Of how many frames of a run of `frames` every `seconds` seconds one is
-    /// to be given for a file at `path`, where nobody has said how many it
-    /// is to have a second.
+    /// What is to be given of a run of `frames` every `seconds` seconds for a
+    /// file at `path` where nobody has said: one of how many frames, how many
+    /// pixels wide it is at most, and how many seconds it has of a run that
+    /// does not say how long it is. The last two are `None` for a video.
     #[staticmethod]
-    fn usual_step(path: PathBuf, frames: u32, seconds: u32) -> PyResult<u32> {
-        sigil_video::Writer::usual_step(path, (frames, seconds)).map_err(raised)
+    fn usual(path: PathBuf, frames: u32, seconds: u32) -> PyResult<(u32, Option<u32>, Option<f64>)> {
+        let usual = sigil_video::Writer::usual(path, (frames, seconds)).map_err(raised)?;
+        Ok((usual.step, usual.most_width, usual.duration))
     }
 
     /// Writes an image as the next frame.
@@ -321,10 +328,33 @@ impl VideoWriter {
         py.detach(|| writer.write_frame(&gpu.device, &gpu.queue, texture)).map_err(raised)
     }
 
-    /// Closes the file, which is then at its path, and says what it is.
-    fn finish(&mut self, py: Python<'_>) -> PyResult<Written> {
+    /// Closes the file, which is then at its path, and says what it is. A
+    /// clip that is to be small may take several attempts, and each is told
+    /// to `attempt_callback` as it begins, the first as 1. What that raises
+    /// gives the clip up.
+    #[pyo3(signature = (attempt_callback=None))]
+    fn finish(&mut self, py: Python<'_>, attempt_callback: Option<Py<PyAny>>) -> PyResult<Written> {
         let writer = self.writer.take().ok_or_else(finished)?;
-        let written = py.detach(|| writer.finish()).map_err(raised)?;
+        let mut problem = None;
+        let written = py.detach(|| {
+            writer.finish_with(|attempt| {
+                let told = Python::attach(|py| {
+                    py.check_signals()?;
+                    attempt_callback.as_ref().map_or(Ok(()), |callback| callback.call1(py, (attempt,)).map(drop))
+                });
+                told.map_or_else(
+                    |raised| {
+                        problem = Some(raised);
+                        ControlFlow::Break(())
+                    },
+                    ControlFlow::Continue,
+                )
+            })
+        });
+        if let Some(problem) = problem {
+            return Err(problem);
+        }
+        let written = written.map_err(raised)?;
         let (frames, seconds) = written.frame_rate;
         Ok(Written {
             width: written.width,
