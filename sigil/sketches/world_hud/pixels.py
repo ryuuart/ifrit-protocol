@@ -56,10 +56,12 @@ class Plate:
         there = (rows + y >= 0) & (columns + x >= 0) & (rows + y < self.pixels.shape[0]) & (columns + x < self.pixels.shape[1])
         return self.lay(rows[there] + y, columns[there] + x, colour(color), alpha)
 
-    def write(self, words, x, y, color=INK, face="small", scale=1):
-        """Words over their own hard shadow, a pixel right and down."""
+    def write(self, words, x, y, color=INK, face="small", scale=1, edged=False):
+        """Words over their own hard shadow, a pixel right and down, or in an edge all round, for what stands over leaves."""
         mask = np.kron(letters(face, words), np.ones((scale, scale), bool))
-        return self.mark(mask, x + scale, y + scale, "#000000", 0.85).mark(mask, x, y, color)
+        for down, right in ROUND if edged else [(1, 1)]:
+            self.mark(mask, x + scale * right, y + scale * down, "#000000", 0.85)
+        return self.mark(mask, x, y, color)
 
     def icon(self, name, x, y, scale=1, tone=None, edge=None):
         """An icon, its colours its own or, but for its lights, of one tone, with an edge round it if one is given."""

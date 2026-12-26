@@ -6,6 +6,7 @@ from sigil.color import rgba
 
 
 def colour(text):
+    """The first three numbers of a colour, to be reckoned with."""
     return np.array(rgba(text)[:3])
 
 
@@ -19,6 +20,7 @@ def shown_as(light):
 
 
 def eased(share):
+    """``sigil.motion.smoothstep`` from 0 to 1, which is for one number, for an array too."""
     share = np.clip(share, 0, 1)
     return share * share * (3 - 2 * share)
 

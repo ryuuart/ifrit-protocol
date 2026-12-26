@@ -1,13 +1,15 @@
 """The status display: what it says, how it is set out, and its bars, belt, buffs and finds."""
 
+from itertools import product
 from math import pi, sin
 
 import numpy as np
 
+from sigil.color import mix
 from sigil.elements import box, image
 from sigil.signals import computed
 
-from .amounts import ROUND, colour
+from .amounts import ROUND
 from .country import CHUNK, COUNTRY, ROUNDS
 from .fight import foe_health, health, hurt
 from .pixels import DIM, GLASS, HAND, INK, SLATE, Plate, centred, letters, level_of, liquid, reading, written
@@ -41,7 +43,8 @@ def bar(top, measures, color, share, *over, ghost=None, lost=0.0):
     width, height, inner, deep = measures
     left, x, y = round(MIDDLE - width / 2), (width - inner) // 2, (height - deep) // 2
     back = Plate(width, height).rect(1, 1, width - 2, height - 2, GLASS, 0.82).frame(0, 0, width, height, notch=2)
-    back.rect(1, 1, 1, 1, SLATE).rect(width - 2, 1, 1, 1, SLATE).rect(1, height - 2, 1, 1, SLATE).rect(width - 2, height - 2, 1, 1, SLATE)
+    for corner_x, corner_y in product((1, width - 2), (1, height - 2)):  # the pixel that turns each corner
+        back.rect(corner_x, corner_y, 1, 1, SLATE)
     if lost:
         gone = round(inner * lost)
         back.rect(x + inner - gone, y, gone, deep, LOST, 0.45)
@@ -93,7 +96,7 @@ def buff(name, color, share, index):
     side = 30
     steps = [*((x, 0) for x in range(side // 2, side)), *((side - 1, y) for y in range(1, side)), *((x, side - 1) for x in range(side - 2, -1, -1)),
              *((0, y) for y in range(side - 2, -1, -1)), *((x, 0) for x in range(1, side // 2))]
-    pale = "#" + "".join(f"{round(255 * (0.65 * tone + 0.35)):02x}" for tone in colour(color))
+    pale = mix(color, "white", 0.35, space="srgb")
     left = computed(lambda: round(len(steps) * share()))
 
     def shown():
@@ -117,15 +120,12 @@ def entering(delay, away):
 
 
 def found(words, icon, color, index):
-    tone = colour(color)
-    pale = "#" + "".join(f"{round(255 * part):02x}" for part in np.clip(tone * 0.72 + 0.28, 0, 1))
+    pale, deep = mix(color, "white", 0.28, space="srgb"), mix(color, "black", 0.7, space="srgb")
     plate = Plate(168, 18)
     for x in range(168):
         plate.rect(x, 0, 1, 18, GLASS, 0.6 * float(np.clip((168 - x) / 60, 0, 1)))
     drawn = HAND["icons"][icon].split()
-    plate.rect(0, 0, 18, 18, "#" + "".join(f"{round(255 * 0.3 * part):02x}" for part in tone))
-    plate.pixels[1:17, 1:17] = Plate(16, 16).rect(0, 0, 16, 16, "#" + "".join(f"{round(255 * 0.3 * part):02x}" for part in tone)).icon(
-        icon, 8 - len(drawn[0]) // 2, 8 - len(drawn) // 2).pixels
+    plate.pixels[1:17, 1:17] = Plate(16, 16).rect(0, 0, 16, 16, deep).icon(icon, 8 - len(drawn[0]) // 2, 8 - len(drawn) // 2).pixels
     plate.frame(0, 0, 18, 18, color, notch=0).write(words, 24, 5, pale)
     return plate.element(28, 475 + 19 * index, **entering(0.09 * index, "-24 0"))
 
@@ -160,9 +160,11 @@ def told(made, faces, rectangles, land):
 
 def nameplate(time):
     """What stands over the troll's head: its name, its level and how much of it is left."""
-    return box(centred(FOE, 110, 0, face="broken", scale=1), centred(f"Lv {FOE_LEVEL}", 110, 18),
-                   Plate(170, 11).rect(1, 1, 168, 9, GLASS, 0.85).frame(0, 0, 170, 11, notch=1).element(25, 31),
-                   level_of(27, 33, 166, 7, liquid(FOE_BAR, 7), lambda: foe_health(time())), position="absolute", left=0, top=0, width=220, height=44)
+    name, level = Plate(220, 18), f"Lv {FOE_LEVEL}"
+    name.write(FOE.upper(), 110 - letters("small", FOE.upper()).shape[1], 2, scale=2, edged=True)
+    return box(name.element(0, 0), Plate(40, 12).write(level, 20 - letters("small", level).shape[1] // 2, 1, edged=True).element(90, 20),
+               Plate(170, 11).rect(1, 1, 168, 9, GLASS, 0.85).frame(0, 0, 170, 11, notch=1).element(25, 33),
+               level_of(27, 35, 166, 7, liquid(FOE_BAR, 7), lambda: foe_health(time())), position="absolute", left=0, top=0, width=220, height=46)
 
 
 def status(time):
