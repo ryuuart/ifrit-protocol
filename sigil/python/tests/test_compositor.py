@@ -204,8 +204,8 @@ def test_a_list_of_two_to_four_numbers_is_one_value_and_a_list_reads_as_text():
 
 @pytest.mark.parametrize(("value", "words"), [
     ([1, 2, 3, 4, 5], r"write each as a row, rows=\[\(first,\), \(second,\), ...\], and read params.rows\[index\].x"),
-    ([(1, 2), (1, 2, 3)], "row 1 has 3 numbers where the first has 2: write a 0"),
-    ([(1, 2, 3, 4, 5)], "row 0 .* 5 were given: give a longer row as two lists"),
+    ([(1, 2), (1, 2, 3)], "the uniform 'rows': the rows of a list are alike, and row 1 holds 3 numbers where the first holds 2: write a 0"),
+    ([(1, 2, 3, 4, 5)], "the uniform 'rows': a row of a list is one to four numbers, and row 0 holds 5: give a longer one as two lists"),
     ([(1, 2), 3], "row 1 of the uniform 'rows' is one to four numbers"),
     (None, "the uniform 'rows' is a number, two to four numbers, a colour"),
 ])

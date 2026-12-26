@@ -529,13 +529,9 @@ def _uniform(name: str, value) -> float | tuple:
         except TypeError:
             raise TypeError(f"row {index} of the uniform '{name}' is one to four numbers, or a colour as CSS text, "
                             f"not {part!r}") from None
-        if not 1 <= len(row) <= 4:
-            raise ValueError(f"row {index} of the uniform '{name}' is one to four numbers, and {len(row)} were given: "
-                             "give a longer row as two lists, read at one index")
-        if rows and len(row) != len(rows[0]):
-            raise ValueError(f"the rows of the uniform '{name}' are alike, and row {index} has {len(row)} numbers where "
-                             f"the first has {len(rows[0])}: write a 0 for each one it lacks")
         rows.append(row)
+    # What rows a program can be handed is the engine's to say, and is asked here so that the author is told at the call.
+    _native.Node.shader("", [], [(name, rows)])
     return tuple(rows)
 
 

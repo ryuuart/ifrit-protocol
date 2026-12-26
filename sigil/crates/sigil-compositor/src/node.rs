@@ -225,8 +225,8 @@ impl Uniform {
             let row = row.as_ref();
             if !(1..=4).contains(&row.len()) {
                 return Err(Error::new(format!(
-                    "a row of a list is one to four numbers, and row {index} holds {}: give what is \
-                     longer as several lists, read at one index",
+                    "a row of a list is one to four numbers, and row {index} holds {}: give a longer \
+                     one as two lists, read at one index",
                     row.len()
                 )));
             }
