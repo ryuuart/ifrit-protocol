@@ -8180,9 +8180,11 @@ renderer, and here every frame is a whole one.
 
 ## Live: `sigil.live`, `sigil.prompt`
 
-`python -m sigil watch SKETCH` shows a sketch in a browser tab and reads
+`python -m sigil watch SKETCH` shows a sketch and reads
 it again when its file, or a file it imports from beside itself, is
-saved. Saving does not start the sketch again: the running instance
+saved. Typed at a terminal it opens a window, where the program for one is
+found; everywhere else it serves the sketch at an address for a browser, which it
+prints. *Where a sketch is shown*, below, has the ways to say which. Saving does not start the sketch again: the running instance
 keeps its data and its clock and takes the new code, and `setup` does
 not run. Every class the file defines is changed in place, so instances
 of the file's helper classes take their new methods too and stay
@@ -8275,6 +8277,37 @@ writes the frame on show as a PNG. With no sketch it starts from an empty
 one. `save_sketch(name)` keeps the sketch in the sketchbook and
 `open_sketch(name)` runs a kept sketch or a sketch file in its place.
 
+### Where a sketch is shown
+
+The window is a program apart, `sigil-window`, built from `hosts/window`; the
+package does without it. `watch` looks for it in this order:
+
+1. what `SIGIL_WINDOW` names, a path or a name on the `PATH`. Nothing else is
+   looked for then, and set to nothing it says that there is to be no window;
+2. the one this source tree built, at `hosts/window/target/release`;
+3. `sigil-window` on the `PATH`.
+
+It opens for a person who typed the command: input, output and errors are all the
+terminal's, and the command is a job of its own there, as each line typed at a
+shell is, or was started by the `uv run` that is. So a line of a script opens none, though the script is run at a
+terminal, and neither does anything piped, captured or started by another program, nor a
+program that calls `sigil.cli.main` itself. A script that ends with `exec` on the command puts
+the command in its own place, and that counts as typed. Nor does one open by itself where nobody at the terminal
+would see it: on Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` set, and on a Mac or
+Windows in a session from another machine, which `SSH_CONNECTION` tells.
+A window is also not opened where something is said of the preview or of when to stop: `--open`, `--port`,
+`--no-preview`, `--duration` or `--until-eof`. `--window` asks for
+one wherever the command is run, and is refused where no program is found;
+`--no-window` has the preview and no window. `open` and `repl` never open one.
+
+`watch` then becomes the window program, which runs the sketch with this same
+Python, and `--out`, `--syphon`, `--target`, `--pixel-ratio` and `--duration` are handed on to it.
+Closing the window or interrupting the command ends both. Where a window would have opened
+and no program is found, or the one that is found or named cannot be run, the sketch is served at its address
+and one line after that says how to get a window, or what was wrong; with `--window` it is refused instead. A
+program that runs and then fails to open a window takes the command with it, and
+`--no-window` is the way round it. `python -m sigil info` says which program is found.
+
 A host is anything with `show(drawn, status)`, `events()` and `closed`.
 It is shown each frame as a `Drawn` and takes from it what it shows: a
 host that shows textures takes `drawn.texture`, a host that shows pixels
@@ -8294,7 +8327,11 @@ the program built from `hosts/window`, is such a program, and shows a
 sketch in a window of its own, reading its frames as textures where the
 sketch publishes them and the window can read them. `watch --until-eof` stops when its
 standard input ends, which is how a program that started it takes it
-along when it goes.
+along when it goes, however it goes. With a `--port` that such a program chose, `watch` does not say
+the address, which the program knows. The sketch leaves by itself where it can.
+One that is still being read, or is in a frame that takes long, is ended after a
+second by a small process that is started beside it to keep watch and that
+goes when it does.
 
 ## The sketchbook: `sigil.sketchbook`
 
@@ -8402,9 +8439,9 @@ python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]      a still
                               [--region X,Y,WIDTH,HEIGHT|SELECTOR] [--target auto|cpu|device]
                               [--frames N] [--fps F] [--transcript]
                               [--duration S] [--width W] [--quality Q] [--max-size SIZE]      of a video or a clip
-python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
+python -m sigil watch  SKETCH [--window | --no-window] [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
                               [--target T] [--pixel-ratio R] [--duration N] [--until-eof]
-python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof
+python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof and --window
 python -m sigil open   SKETCH                       watch, with the preview opened in the browser
 python -m sigil new   [NAME] [--size WxH] [--replace]
 python -m sigil save   SKETCH [NAME] [--replace]
@@ -8423,7 +8460,7 @@ of its own name, or the name of a sketch the sketchbook keeps. `new` with no
 name makes one from today's date, and `list` gives each sketch's name, when it
 last changed and the first line of its docstring. `info` also says whether the page
 engine was found, where the sketchbook is, and whether Syphon was found,
-with what is published on the machine now. A mistake in a sketch is printed by
+with what is published on the machine now, and which window program was found or that none is wanted. A mistake in a sketch is printed by
 the sketch's own lines, and the command answers 2.
 
 ## Known limits
@@ -8444,6 +8481,14 @@ the sketch's own lines, and the command answers 2.
   out alone, but is reported once and no more, and the functions of that row are called all the
   same. It was meant to be told of for as long as it is left out, as on a page. A test should
   assert that ten frames later the status of the host names the row still.
+- A live sketch whose frames take the graphics device longer than `fps` gives them
+  hands it frame after frame and waits for none, unless its pixels are read back, so what the
+  device has still to do grows for as long as the sketch runs: `sketches/borges_well.py`
+  comes to many gigabytes in seconds, and a sketch that is interrupted then goes on
+  until the device has done it all. It was meant to wait before a frame until
+  the device is at most a frame or two behind. A test should assert that after a
+  hundred steps of a `Live` whose frame takes longer than its period, the frames that were handed over and are not done are
+  no more than two. Until then give such a sketch fewer `fps`, or `--pixel-ratio 1`.
 - A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
   whose elements are values and hear nothing, and nothing is said. It was meant to be
   refused there with what to write. A test should assert that the first picture of a
