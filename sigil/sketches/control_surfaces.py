@@ -1,27 +1,32 @@
-"""An OSC desk, a MIDI pad controller and a lighting desk steer one picture, and each is answered as its kind expects.
+"""An OSC desk, a MIDI pad controller and lighting consoles steer one stage, and each is told what became of it.
 
-A wind carries six bands and a gust pushes them, eight pads light eight
-cells, and a wash with a strobe is the light it is all seen in. What each of
-these is moved by is one word of `steered`: the picture is given values, and
-never knows by which wire they came. Below it are the four ways a message is
-taken, each wire with all that came on it and what goes back, and the same
-picture with one word of `steered` changed.
+A control surface is a second place where a value stands. A fader, a ring of
+lights, a pad and a lamp each hold what they were last told, so what is hard
+about them is that one value has two holders, or five.
 
-An answer is sent when it is another than the last, since a motor, a light and
-a lamp all hold what they were told. The desk is answered as the sender of the
-message, the pads as the device that struck, and the lamps at an address of
-their own. What they are drawn as is what the devices say they hold.
+The stage is a lighting designer's model box: six silks in a wind, a wash with
+a strobe, eight footlights, a spot that follows whoever stands there. What each
+of these is moved by is one word of `steered`: the box is given values, and
+never knows by which wire they came. Before the box stand the devices, drawn as
+they say they stand, and beside it three lamps that hold what they were
+answered.
+
+Below are the ways a message is taken, what becomes of a value that two hands
+move, each wire with all that came on it and what goes back, one pad on four
+wires of which three fail, any value by any control, and the box again with one
+word of `steered` changed.
 
 The devices are another program, `control_surfaces/devices.py`, which the
 sketch starts. It has no clock of its own: every frame tells it the time and
-waits until it has sent what is due, and the next frame hears it.
+waits until what it sent has come, and the next frame hears it.
 
 EDIT THESE FIRST
-  steered: what moves each value, `wind=control(74)`, and how: state, event, gate or level, and how fast.
+  steered: what moves each value, `wind=control(74)`, and how it is taken: state, event, gate, level or latched, and how fast.
   DESK, PADS, LIGHTS, LAMPS, STAND_INS: for a device of your own, take its name out of STAND_INS and say where it is:
-    "udp://:27070" for a desk, "midi:Launchpad" for a controller, "udp://:6454" and LAMPS for lights.
-  NOTES, PATCH: the notes of the pads, and the first dimmer of the wash. The strobe is the fifth from there.
-  GUST_PUSH, SPACING, BANDS, TINTS, LIT_AT: the picture, and how bright a cell is whose pad is lit.
+    "udp://:27070" for a desk, "midi:Launchpad" for a controller, "udp://:6454" for consoles and LAMPS for the lamps they light.
+  PAGES: which values the eight faders of a desk have, page by page.
+  LIT_AT, TINTS: when a pad is told that its footlight is lit, and the number of its colour.
+  TOLD_AGAIN: the seconds after which the lamps are told again what they hold.
 """
 
 import json
@@ -31,584 +36,896 @@ from collections.abc import Callable
 from functools import partial
 from inspect import signature
 from itertools import cycle
-from math import sin
 from pathlib import Path
 from subprocess import PIPE, Popen
 from typing import NamedTuple
 
-from sigil import Frame, Gradient, Graphics, effect, kit, on_cleanup, sketch, use_frame, use_time
-from sigil.color import with_alpha
-from sigil.elements import Element, box, canvas, linear_gradient, text
-from sigil.feed import Feed, Message, OscMessage, osc
-from sigil.motion import clamp, remap, tween
-from sigil.signals import Readable, computed, signal, when
-from control_surfaces.wires import FULL, artnet, artnet_packet, midi, note_packet, osc_packet, port, send
+import numpy as np
+
+from sigil import Frame, Graphics, kit, on_cleanup, on_mount, sketch, use_frame, use_time
+from sigil.color import rgba, with_alpha
+from sigil.elements import Element, box, canvas, rule, text
+from sigil.feed import Feed, osc
+from sigil.motion import clamp, remap
+from sigil.signals import Readable, computed, signal, untrack, when
+from sigil.world import camera, group
+from control_surfaces import rig
+from control_surfaces.taking import (
+    TAKEN, Ears, Source, Value, control, dimmer, event, fader, gate, hear, latched, level, merged, note, paired, placed, state, turned,
+)
+from control_surfaces.wires import BAUD, PULSING, STEADY, Said, artnet, artnet_packet, control_packet, light_packet, midi, osc_packet, port, said_by
 
 DESK = PADS = LIGHTS = "udp://127.0.0.1:0"      # port 0 is one that the system picks, and the stand-ins are told which
-LAMPS = ""                                      # where the lights listen; the stand-in's say so themselves
-STAND_INS = ["desk", "pads", "lighting"]
+LAMPS = ""                                      # where the lamps listen; the stand-in's say so themselves
+STAND_INS = ["desk", "pads", "lighting", "trials"]
 
 NOTES = range(36, 44)
-PATCH = 1
-WASH, STROBE = range(PATCH, PATCH + 3), PATCH + 4
+SPOT = 44                           # the pad that lights the follow spot
+GUST, PALETTE = placed("/gust", 1), [placed("/palette", 1, at=part) for part in range(3)]
+CHASE = [dimmer(6), dimmer(7), dimmer(8)] * 3
+PAGE = Source(("/1", "/2"), lambda: lambda said, value: float(said.address == "/2"))
+PAGES = {
+    1: ["wind", "gust", "red", "green", "blue", "strobe", "follow", "master"],
+    2: [f"foot {place + 1}" for place in range(len(NOTES))],
+}
 
 LIT_AT = 0.35
-GUST_PUSH = 240                     # units a second that a full gust adds
-SPAN = 34                           # the wind of a fader pushed all the way
-FLASHES = 1, 14                     # a second, at the bottom of the strobe's fader and at its top
-UNLIT = 0.46, 0.64, 0.92            # the wash until a desk says one
+TINTS = [9, 37, 45]                 # the numbers a pad knows its colours by, one after another, as the footlights have theirs
+DARK, WHITE = rig.IDLE, 3
+OPEN, FLASHES = 0.36, (2, 14)       # the part of a round that the strobe is open, and the rounds a second from its foot to its top
+WARM = 0.0, 0.18, 0.74              # the wash until somebody says one, as light
+MOST, TOLD_AGAIN = 40, 0.8          # packets a second to the lamps: DMX behind them takes 44, and what stands still is said again
 
-WIDTH, HEIGHT = 1280, 720
-TOP, SPACING, SEGMENT, GAP = 64, 108, 270, 66
-BANDS = [(56, -18, 16, 1), (34, 24, 11, 0.62), (68, -11, 20, 0.86), (40, 19, 13, 0.48), (58, -26, 18, 0.74), (30, 13, 9, 0.36)]
-TINTS = [(0.42, 0.78, 0.94), (0.96, 0.58, 0.42), (0.68, 0.52, 0.95)]
-UNLIT_CELL = (0.16, 0.17, 0.25, 0.8)
-NIGHT = linear_gradient("to bottom", "#05060f", "#120f24")
-
-WINDOW = 5                          # the seconds that are kept of what came
+SPAN, LOOP = 12, 14                 # the seconds that a lane goes back, and those after which the devices begin again
+DRAWN = 12                          # times a second that the lanes are drawn
+INK, GREY, RED, PALE, HAIR, ASH = (getattr(kit.PALETTE, name) for name in ("figure", "sky", "warm", "rose", "rule", "ash"))
 
 
-class Heard(NamedTuple):
-    """One number of the messages for an address, as a share of the way from `low` to `high`."""
-    address: str
-    low: float = 0
-    high: float = 1
-    place: int = 0
-    lasting: int | None = None      # the place of the seconds it lasts, where a message says them
+class Show(NamedTuple):
+    """Every value of the stage, each with who moved it last."""
+    wind: Value
+    gust: Value
+    wash: list[Value]
+    strobe: Value
+    feet: list[Value]
+    follow: Value
+    followed: Value
+    master: Value
 
-    def share(self, number: float) -> float:
-        return clamp(remap(number, self.low, self.high, 0, 1))
-
-
-fader = Heard
-
-
-def control(number: int) -> Heard:
-    return Heard(f"/control/{number}", high=FULL["control"])
-
-
-def note(number: int) -> Heard:
-    return Heard(f"/note/{number}", high=FULL["note"])
-
-
-def dimmer(channel: int, universe: int = 0) -> Heard:
-    return Heard(f"/universe/{universe}", high=FULL["universe"], place=channel - 1)
-
-
-COLORS = [fader("/sky/palette", place=place) for place in range(3)]
-CHASE = [dimmer(6), dimmer(7), dimmer(8)]
-
-
-def numbers(message: Message) -> list[float]:
-    """The arguments of a message, in which a word counts as 0."""
-    return [each if isinstance(each, int | float) else 0 for each in message.data.arguments]
-
-
-def hear(wires: list[Feed], heard: Heard, function: Callable) -> None:
-    """Calls a function with the share a message says, and with the seconds it is to last."""
-    def arrived(message: Message):
-        address, said = message.data.address, numbers(message)
-        if address == heard.address and len(said) > heard.place:
-            timed = heard.lasting is not None and len(said) > heard.lasting
-            function(heard.share(said[heard.place]), said[heard.lasting] if timed else None)
-
-    for wire in wires:
-        wire.listen(arrived)
-
-
-def eased(wires: list[Feed], heard: Heard, start: float, way: Callable[[float], tuple[float, str]]) -> Readable[float]:
-    """A value that sets out for what it is told from wherever it is."""
-    time, move = use_time(), signal((start, start, 0, 0, "linear"))
-
-    @computed
-    def value() -> float:
-        before, to, since, duration, easing = move()
-        return tween(time(), before, to, duration, delay=since, easing=easing) if duration else to
-
-    hear(wires, heard, lambda share, _: move.set((value(), share, time(), *way(share))))
-    return value
-
-
-def state(wires: list[Feed], heard: Heard, start: float, ease: float) -> Readable[float]:
-    """What was said last holds until another is said, and is eased to."""
-    return eased(wires, heard, start, lambda share: (ease, "quad-out"))
-
-
-def gate(wires: list[Feed], heard: Heard, rise: float, fall: float) -> Readable[float]:
-    """Up while it is held, as high as it was struck, and down once it is let go."""
-    return eased(wires, heard, 0, lambda share: (rise, "quad-out") if share else (fall, "quad-in"))
-
-
-def event(wires: list[Feed], heard: Heard, rise: float, fall: float) -> Readable[float]:
-    """It rises and dies by itself, and nothing has to come for it to end."""
-    time, thrown = use_time(), signal((0, 0, fall))
-
-    def throw(share: float, seconds: float | None):
-        if share:
-            thrown.set((share, time(), seconds or fall))
-
-    @computed
-    def value() -> float:
-        strength, since, falling = thrown()
-        return strength * (tween(time(), 0, 1, rise, delay=since, easing="quad-out")
-                           - tween(time(), 0, 1, falling, delay=since + rise, easing="quad-in"))
-
-    hear(wires, heard, throw)
-    return value
-
-
-def level(wires: list[Feed], heard: Heard) -> Readable[float]:
-    """Taken as it comes."""
-    value = signal(0.0)
-    hear(wires, heard, lambda share, _: value.set(share))
-    return value
-
-
-class Sky(NamedTuple):
-    """Everything the picture is given, each a share."""
-    wind: Readable[float]
-    gust: Readable[float]
-    cells: list[Readable[float]]
-    wash: list[Readable[float]]
-    strobe: Readable[float]
-
-    def speed(self) -> float:
-        return remap(self.wind(), 0, 1, -SPAN, SPAN)
-
-    def rate(self) -> float:
-        return remap(self.strobe(), 0, 1, *FLASHES) if self.strobe() else 0
-
-    def lights(self, time: float) -> list[tuple[float, float, float]]:
-        """What each band is lit in. A strobe shuts, and does not darken."""
-        flash = 1 if time * self.rate() % 1 < 0.36 or not self.rate() else 0.14
-        return [tuple(part() * weight * flash for part in self.wash) for *_, weight in BANDS]
+    def named(self, name: str) -> Value:
+        if name.startswith("foot "):
+            return self.feet[int(name[5:]) - 1]
+        return dict(zip(("red", "green", "blue"), self.wash)).get(name) or getattr(self, name)
 
 
 def steered(
-    wires,
-    wind=fader("/sky/wind", -SPAN, SPAN),
-    gust=fader("/sky/gust", lasting=1),
-    cells=[note(number) for number in NOTES],
-    wash=[dimmer(channel) for channel in WASH],
-    strobe=dimmer(STROBE),
+    ears,
+    wind=(fader(1), turned(16)),
+    gust=GUST,
+    wash=[dimmer(1), dimmer(2), dimmer(3)],
+    strobe=dimmer(5),
+    feet=[note(number) for number in NOTES],
+    follow=paired(1),
+    followed=note(SPOT),
+    master=turned(23),
 ):
-    return Sky(
-        state(wires, wind, 0.5, ease=0.45),
-        event(wires, gust, rise=0.18, fall=1),
-        [gate(wires, pad, rise=0.05, fall=0.32) for pad in cells],
-        [state(wires, *one, ease=0.12) for one in zip(wash, UNLIT)],
-        level(wires, strobe),
+    return Show(
+        state(ears, wind, 0.5, ease=0.3),
+        event(ears, gust, rise=0.15, fall=1.2),
+        [state(ears, *part, ease=0.1) for part in zip(wash, WARM)],
+        level(ears, strobe),
+        [gate(ears, foot, rise=0.05, fall=0.35) for foot in feet],
+        state(ears, follow, 0.22, ease=0.04),
+        latched(ears, followed),
+        state(ears, master, 0.8, ease=0.1),
     )
 
 
-WIRED = {name: given.default for name, given in signature(steered).parameters.items() if name != "wires"}
+WIRED = {name: given.default for name, given in signature(steered).parameters.items() if name != "ears"}
 
 
-def reader(address: str, place: int) -> tuple[str, Heard] | None:
-    """Which value of the picture a number of a message moves, if any, and as what it is read for that."""
-    for name, heard in WIRED.items():
-        for each in heard if isinstance(heard, list) else [heard]:
-            if (each.address, each.place) == (address, place):
-                return name, each
-    return None
+def moving(show: Show) -> rig.Stage:
+    """The values as the box takes them. The wave in the silks and the round of the strobe are added up frame by frame, so
+    that another speed leaves alone how far they have come."""
+    gone, turns = signal(0.0), signal(0.0)
 
-
-def carried(sky: Sky) -> Readable[float]:
-    """How far the bands have gone. It is added up frame by frame, so another speed leaves alone where they have been."""
-    gone = signal(0.0)
+    def wind() -> float:
+        return remap(show.wind(), 0, 1, -1, 1)
 
     @use_frame
     def carry(frame: Frame):
-        gone.set(gone() + (sky.speed() + GUST_PUSH * sky.gust()) * frame.delta)
+        gone.set(gone() + 5 * abs(rig.blown(wind(), show.gust())) * frame.delta)
+        turns.set(turns() + remap(show.strobe(), 0, 1, *FLASHES) * frame.delta if show.strobe() else 0.0)
 
-    return gone
-
-
-def picture(sky: Sky, gone: Readable[float], height: float) -> Element:
-    time = use_time()
-
-    def bands(pen: Graphics):
-        for index, ((high, speed, wobble, _), light) in enumerate(zip(BANDS, sky.lights(time()))):
-            y = TOP + SPACING * index + wobble * sin(0.7 * time() + index)
-            pen.fill(Gradient.linear(0, y, 0, y + high, [(with_alpha(light, 0.95), 0), (with_alpha(light, 0.6), 1)]))
-            x = (gone() + speed * time()) % (SEGMENT + GAP)
-            for place in range(-1, WIDTH // (SEGMENT + GAP) + 1):
-                pen.rect(x + place * (SEGMENT + GAP), y, SEGMENT, high, high / 2)
-
-    def cells(pen: Graphics):
-        across, wide, tall, gap, corner = 4, 112, 80, 18, 12
-        rows = -(-len(sky.cells) // across)
-        left = (WIDTH + gap - min(across, len(sky.cells)) * (wide + gap)) / 2
-        top = (HEIGHT + gap - rows * (tall + gap)) / 2
-        for index, cell in enumerate(sky.cells):
-            x, y = left + index % across * (wide + gap), top + index // across * (tall + gap)
-            pen.fill(UNLIT_CELL)
-            pen.rect(x, y, wide, tall, corner)
-            for out in range(48, 0, -8):
-                pen.fill(with_alpha(TINTS[index % 3], 0.055 * cell()))
-                pen.rect(x - out, y - out, wide + 2 * out, tall + 2 * out, corner + out)
-            pen.fill(with_alpha(TINTS[index % 3], cell()))
-            pen.rect(x, y, wide, tall, corner)
-
-    def draw(pen: Graphics):
-        pen.scale(pen.width / WIDTH)
-        pen.no_stroke()
-        bands(pen)
-        cells(pen)
-
-    return kit.well(draw, height=height, padding=0, background=NIGHT)
+    return rig.Stage(wind, show.gust, gone, show.wash, lambda: turns() % 1 < OPEN, show.feet, show.follow, show.followed, show.master)
 
 
 class Wire:
-    """A feed with the last bytes of either way, what came on it of late and when it was answered, for the page to show."""
+    """A port, the feed that hears it, and what every device that called it holds by now.
 
-    def __init__(self, opened: Callable[[Callable], Feed]):
-        self.time, self.raw, self.sent = use_time(), signal(b""), signal((0, "", b""))
-        self.lanes, self.answers = defaultdict(lambda: deque(maxlen=200)), deque(maxlen=1000)
-        self.call, self.feed = kit.source(opened), opened(self.kept)
-        self.feed.listen(self.remember)
+    What a device was told outlives the frame it was told in. So that is kept here by who it is and by what, and
+    a packet goes only where it would be news.
+    """
 
-    def kept(self, decode: Callable) -> Callable:
-        """Reads as `decode` does, and keeps the bytes."""
-        def read(raw: bytes):
-            self.raw.set(raw)
-            return decode(raw)
+    def __init__(self, address: str, read: Callable):
+        self.time, self.raw = use_time(), b""
+        self.port = port(address)
+        self.feed = Feed(self.port.open, decode=said_by(read, self.keep), capacity=4096)
+        self.lanes = defaultdict(lambda: deque(maxlen=1500))
+        self.told, self.answers, self.last, self.count = {}, deque(maxlen=4000), (b"", ""), 0
 
-        return read
+    def keep(self, raw: bytes):
+        self.raw = raw
 
-    def remember(self, message: Message):
-        address, said = message.data.address, numbers(message) or [0]
-        for place in range(len(said)) if address.startswith("/universe") else [0]:
-            self.lanes[address, place].append((self.time(), said))
+    def remember(self, said: Said):
+        for place, number in enumerate(said.arguments or (1,)):
+            if isinstance(number, int | float):
+                self.lanes[said.address, place].append((self.time(), number))
 
-    def answer(self, raw: bytes, to: str):
-        if to:
-            send(raw, to)
-            self.sent.set((self.sent()[0] + 1, to, raw))
-            self.answers.append(self.time())
+    def hold(self, to: str, what: object, said: object, packet: Callable[[], bytes], again: float = 1e9):
+        """Tells a device something it does not hold yet, or that it was told so many seconds ago."""
+        before, at = self.told.get((to, what), (None, -1e9))
+        if to and (before != said or self.time() - at >= again):
+            raw = packet()
+            self.port.send(raw, to)
+            self.told[to, what] = said, self.time()
+            self.answers.append((self.time(), to))
+            self.last, self.count = (raw, to), self.count + 1
+
+    def forget(self, to: str):
+        self.told = {key: said for key, said in self.told.items() if key[0] != to}
 
 
-def seconds(pen: Graphics, time: float, left: float, right: float) -> Callable[[float], float]:
-    """Where each moment of the last seconds stands, with a hairline at every whole one, now at the right."""
-    def across(at: float) -> float:
-        return right - (right - left) * (time - at) / WINDOW
+# The lanes and the lines.
+
+def seconds(pen: Graphics, now: float, left: float, right: float, every: int = 2) -> Callable:
+    """Where each moment of the last seconds stands, with a hairline at every other one, now at the right."""
+    def across(at):
+        return right - (right - left) * (now - at) / SPAN
 
     pen.no_stroke()
     pen.text_style(kit.SANS, 10)
-    for second in range(max(0, int(time - WINDOW) + 1), int(time) + 1):
-        pen.fill(kit.PALETTE.rule)
-        pen.rect(across(second), 0, 1, pen.height)
-        if across(second) < right - 18:
-            pen.fill(kit.PALETTE.ash)
-            pen.text(f"{second} s", across(second) + 4, pen.height - 1)
+    for second in range(max(0, int(now - SPAN) + 1), int(now) + 1):
+        if second % every == 0:
+            pen.fill(HAIR)
+            pen.rect(across(second), 0, 1, pen.height)
+            if across(second) < right - 22:
+                pen.fill(ASH)
+                pen.text(f"{second} s", across(second) + 4, pen.height - 2)
     return across
 
 
-def unread(address: str, numbers: list[float]) -> Heard:
-    """What nobody reads, by the greatest number its wire carries, or by the least and the greatest that came."""
-    full = FULL.get(address.split("/")[1])
-    return Heard(address, high=full) if full else Heard(address, min(0, *numbers), max(1, *numbers))
+def stepped(told, now: float, across: Callable, up: Callable, left: float) -> list[tuple[float, float]]:
+    """The outline of what was told, each as long as it stood."""
+    points = []
+    for (at, number), until in zip(told, [*(at for at, _ in list(told)[1:]), now]):
+        if across(until) > left:
+            points += [(max(left, across(at)), up(number)), (across(until), up(number))]
+    return points
 
 
-def came(wire: Wire, lanes: int) -> Element:
-    """A lane for every number on the wire: what it was told, for as long as that stood, and what it moves. In red, the answers."""
-    left, right, foot = 98, 126, 40
+class Lane(NamedTuple):
+    name: str
+    told: Callable[[], list[tuple[float, float]]]
+    moves: str = ""
+    high: float = 1
+    ticks: bool = True              # a line at every message
+    ink: str = INK
+    said: Callable[[float], str] = "{:.0f}".format
+    under: tuple = ()               # what others said of the same, each with its colour
+
+
+def lanes(tick: Readable[int], now: Readable[float], rows: list[Lane], answered: dict[str, Callable[[], list[float]]], lane: float = 21) -> Element:
+    """A lane for every number on a wire: what it was told, for as long as that stood, and what it moves. In red, when it was answered."""
+    left, right = 92, 96
 
     def draw(pen: Graphics):
-        end, now = pen.width - right, wire.time()
-        across, lane = seconds(pen, now, left, end), (pen.height - foot) / max(lanes, len(wire.lanes))
-        for row, ((address, place), told) in enumerate(sorted(wire.lanes.items())):
-            ground, said = lane * (row + 1) - 3, told[-1][1]
-            moved, heard = reader(address, place) or (None, unread(address, [numbers[place] for _, numbers in told]))
-            ink = kit.PALETTE.figure if moved else kit.PALETTE.sky
-            pen.fill(kit.PALETTE.rule)
-            pen.rect(0, ground + 2, pen.width, 0.5)
-            until = now
-            for at, numbers in reversed(told):
-                high = max(1, (lane - 6) * heard.share(numbers[place]))
-                start = max(left, across(at))
-                pen.fill(with_alpha(ink, 0.2))
-                pen.rect(start, ground - high, max(0, across(until) - start), high)
-                if across(at) >= left:
-                    pen.fill(ink)
-                    pen.rect(across(at), ground - high, 1.5, high)
-                until = at
-            of_many = address.startswith("/universe")
-            pen.fill(kit.PALETTE.foreground if moved else kit.PALETTE.ash)
+        tick()
+        end, time = pen.width - right, untrack(now)
+        across, ground = seconds(pen, time, left, end), 0
+        for row in rows:
+            ground += lane
+            told = [each for each in row.told() if each[0] > time - SPAN - 1]
+            ink = row.ink if row.moves else GREY
+            pen.fill(HAIR)
+            pen.rect(0, ground, pen.width, 0.5)
+            def up(number: float) -> float:
+                return ground - max(0.8, (lane - 6) * clamp(number / row.high))
+
+            for others, color in row.under:
+                outline = stepped([each for each in others() if each[0] > time - SPAN - 1], time, across, up, left)
+                if outline:
+                    pen.fill(color)
+                    pen.polygon([(outline[0][0], ground), *outline, (outline[-1][0], ground)])
+            if told:
+                outline = stepped(told, time, across, up, left)
+                if outline and row.under:
+                    pen.no_fill()
+                    pen.stroke(ink)
+                    pen.stroke_width(1.25)
+                    pen.polygon(outline, closed=False)
+                    pen.no_stroke()
+                elif outline:
+                    pen.fill(with_alpha(ink, 0.22))
+                    pen.polygon([(outline[0][0], ground), *outline, (outline[-1][0], ground)])
+                    if row.ticks:
+                        pen.fill(ink)
+                        for at, number in told:
+                            if across(at) >= left:
+                                high = max(1, (lane - 6) * clamp(number / row.high))
+                                pen.rect(across(at), ground - high, 1, high)
+            pen.fill(kit.PALETTE.foreground if row.moves else ASH)
             pen.text_style(kit.MONO, 10)
-            pen.text(f"{address} {place + 1}" if of_many else address, 0, ground - 4)
-            pen.text(" ".join(f"{number:.3g}" for number in (said[place:place + 1] if of_many else said[:2])), end + 10, ground - 4)
+            pen.text(row.name, 0, ground - 5)
+            pen.text(row.said(told[-1][1]).replace("-", "\N{MINUS SIGN}") if told else "", end + 8, ground - 5)
             pen.text_style(kit.SANS, 11)
-            pen.text(moved or "nobody", pen.width - 38, ground - 4)
-        pen.fill(kit.PALETTE.warm)
-        for at in wire.answers:
-            if across(at) >= left:
-                pen.rect(across(at), pen.height - foot + 6, 1.5, 16)
+            pen.text(row.moves or "nobody", pen.width - 50, ground - 5)
+        pen.fill(RED)
         pen.text_style(kit.SANS, 11)
-        pen.text("answered", 0, pen.height - foot + 18)
-        pen.text(f"{wire.sent()[0]}", end + 10, pen.height - foot + 18)
+        for name, times in answered.items():
+            ground += lane
+            times = [at for at in times() if across(at) >= left]
+            pen.text(name, 0, ground - 5)
+            pen.text(f"{len(times)}", end + 8, ground - 5)
+            for at in times:
+                pen.rect(across(at), ground - lane + 6, 1, lane - 8)
 
-    return canvas(draw, height=262)
-
-
-def said(message: OscMessage) -> str:
-    return " ".join([message.address, *(f"{each:.4g}" if isinstance(each, int | float) else f"{each}" for each in message.arguments)])
-
-
-def small(words: Readable[str]) -> Element:
-    return text(words, classes="code", font_size=10, line_height=1.4)
+    return canvas(draw, height=lane * (len(rows) + len(answered)) + 16)
 
 
-def desk_drawn(pen: Graphics, wire: Wire, holds: dict):
-    """The fader where the hand has it, in outline, and where its motor stands."""
-    left, right, y = 24, pen.width - 24, 50
-    wire.raw()      # the lanes are plain data: this is what draws the hand again as it moves
-    told = wire.lanes.get(("/sky/wind", 0))
-    pen.no_stroke()
-    pen.fill(kit.DARK.rule)
-    pen.rect(left, y - 2, right - left, 4, 2)
-    pen.text_style(kit.SANS, 10)
-    pen.text_align("center")
-    for share, name in ((0, -SPAN), (0.25, ""), (0.5, 0), (0.75, ""), (1, SPAN)):
-        x = left + (right - left) * share
-        pen.fill(kit.DARK.ash)
-        pen.rect(x - 0.5, y + 20, 1, 5)
-        pen.text(f"{name}".replace("-", "\N{MINUS SIGN}"), x, y + 38)
-    if told:
-        x = remap(told[-1][1][0], -SPAN, SPAN, left, right)
-        pen.no_fill()
-        pen.stroke(kit.DARK.ash)
-        pen.rect(x - 8, y - 15, 16, 30, 3)
-        pen.no_stroke()
-        pen.fill(kit.DARK.ash)
-        pen.text("hand", x, y - 22)
-    if "/sky/state" in holds:
-        x = remap(holds["/sky/state"][0], -SPAN, SPAN, left, right)
-        pen.fill(kit.DARK.figure)
-        pen.rect(x - 8, y - 15, 16, 30, 3)
-        pen.fill(kit.DARK.warm)
-        pen.rect(x - 0.75, y - 15, 1.5, 30)
+def trace(tick: Readable[int], now: Readable[float], value: Callable[[], float], height: float) -> Element:
+    """What a value has been, over the time that a lane goes back."""
+    shown = deque(maxlen=SPAN * 30)
 
-
-def pads_drawn(pen: Graphics, wire: Wire, holds: dict):
-    pen.no_stroke()
-    wide, tall = (pen.width - 24 - 3 * 8) / 4, (pen.height - 24 - 8) / 2
-    pen.text_style(kit.MONO, 10)
-    for index, number in enumerate(NOTES):
-        x, y = 12 + index % 4 * (wide + 8), 12 + index // 4 * (tall + 8)
-        lit = holds.get(f"/note/{number}", [0])[0] > 0
-        pen.fill(kit.DARK.figure if lit else kit.DARK.rule)
-        pen.rect(x, y, wide, tall, 3)
-        pen.fill(kit.DARK.background if lit else kit.DARK.ash)
-        pen.text(f"{number}", x + 7, y + 15)
-
-
-def lamps_drawn(pen: Graphics, wire: Wire, holds: dict):
-    levels = holds.get("/universe/1", [0] * 9)
-    pen.no_stroke()
-    pen.text_style(kit.MONO, 10)
-    pen.text_align("center")
-    for lamp in range(3):
-        x, y, color = pen.width * (lamp + 0.5) / 3, 44, tuple(level / 255 for level in levels[3 * lamp:3 * lamp + 3])
-        pen.fill(Gradient.radial(x, y, 44, [(with_alpha(color, 0.5), 0.5), (with_alpha(color, 0), 1)]))
-        pen.circle(x, y, 44)
-        pen.fill(color)
-        pen.circle(x, y, 24)
-        pen.fill(kit.DARK.ash)
-        pen.text(" ".join(map(str, levels[3 * lamp:3 * lamp + 3])), x, pen.height - 10)
-
-
-def door(index: int, heading: str, note: str, wire: Wire, lanes: int, answer: Callable, drawn: Callable, caption: str,
-         holds: Readable[dict]) -> Element:
-    """A wire: how it was opened and what it says of itself, all that came on it, and what goes back."""
-    feed = wire.feed
-    return kit.section(heading, kit.columns(
-        box(
-            kit.listing(wire.call, font_size=11, line_height=1.4),
-            kit.output({
-                "listens at": feed.url,
-                "came": feed.received,
-                "could not be read": feed.undecodable,
-                "let go of unheard": feed.dropped,
-                "came last from": computed(lambda: feed.latest().origin if feed.latest() else "nobody yet"),
-            }),
-            when(feed.error, lambda: text(feed.error, classes="caption", color=kit.PALETTE.warm)),
-            small(computed(lambda: wire.raw().hex(" "))),
-            small(computed(lambda: said(feed.latest().data) if feed.latest() else "")),
-            gap=12,
-        ),
-        came(wire, lanes),
-        box(
-            kit.listing(kit.source(answer), font_size=11, line_height=1.4, marked="to"),
-            kit.output({
-                "went back": computed(lambda: wire.sent()[0]),
-                "to": computed(lambda: wire.sent()[1] or "nobody yet"),
-                "the device says it had": computed(lambda: holds().get("heard", "nothing")),
-            }),
-            small(computed(lambda: wire.sent()[2].hex(" "))),
-            kit.figure(kit.well(lambda pen: drawn(pen, wire, holds().get("holds", {})), dark=True, height=104, padding=0), caption=caption),
-            gap=12,
-        ),
-        spans=(3, 5, 4),
-    ), index=index, note=note)
-
-
-def way(name: str, taken: Callable[[], Readable[float]], wires: list[Feed], heard: Heard, caption: str) -> Element:
-    """What was said, a dot for each message, and what the value made of it."""
-    value, time, said, shown = taken(), use_time(), deque(maxlen=200), deque(maxlen=1000)
-    hear(wires, heard, lambda share, _: said.append((time(), share)))
-
-    @use_frame
+    @use_frame(time_step=1 / 30)
     def follow(frame: Frame):
         shown.append((frame.time, value()))
 
     def draw(pen: Graphics):
-        across = seconds(pen, time(), 0, pen.width - 4)
+        tick()
+        time = untrack(now)
+        if shown:
+            points = np.array(shown)
+            points = points[points[:, 0] > time - SPAN]
+            pen.fill(HAIR)
+            pen.no_stroke()
+            pen.rect(0, pen.height - 1, pen.width, 0.5)
+            pen.no_fill()
+            pen.stroke(INK)
+            pen.stroke_width(1.25)
+            pen.polygon(np.stack([pen.width * (1 - (time - points[:, 0]) / SPAN), (pen.height - 2) * (1 - points[:, 1]) + 1], 1), closed=False)
 
-        def up(share: float) -> float:
-            return remap(share, 0, 1, pen.height - 18, 6)
+    return canvas(draw, height=height)
 
-        pen.fill(kit.PALETTE.rule)
-        pen.rect(0, up(0), pen.width, 1)
-        pen.no_fill()
-        pen.stroke(kit.PALETTE.figure)
-        pen.stroke_width(2)
-        pen.polygon([(across(at), up(share)) for at, share in shown if across(at) >= 0], closed=False)
+
+class Way(NamedTuple):
+    """A way of taking a message, and the part of the devices' round that shows it."""
+    label: str
+    taken: Callable[[], Value]
+    source: Source
+    span: tuple[float, float]
+    caption: str
+    ghost: Callable[[], Value] | None = None        # what another way would make of the same
+    between: tuple[float, float] = (0, 1)
+    torn: bool = False
+
+
+def way(tick: Readable[int], ears: Ears, given: Way) -> Element:
+    """A dot for each message, and the line that the value made of them. It stands still until the devices come to that part again."""
+    now, value, ghost = use_time(), given.taken(), given.ghost and given.ghost()
+    said, shown, torn = deque(maxlen=600), deque(maxlen=1500), deque(maxlen=200)
+    hear(ears, given.source, lambda share, _: said.append((now(), share)), value)
+    if given.torn:
+        halves = {}
+
+        def half(message: Said):
+            """What stands between the two halves: the new coarse one, with the fine one of before."""
+            halves[message.address] = message.arguments[0]
+            if message.address == given.source.addresses[0] and len(halves) == 2:
+                torn.append((now(), (128 * message.arguments[0] + halves[given.source.addresses[1]]) / 16383))
+        for address in given.source.addresses:
+            ears.listen(address, half)
+
+    @use_frame
+    def follow(frame: Frame):
+        shown.append((frame.time, value(), ghost() if ghost else 0))
+
+    def draw(pen: Graphics):
+        tick()
+        start, end = given.span
+        start += LOOP * max(0, (untrack(now) - start) // LOOP)
+        end += start - given.span[0]
+        low, high = given.between
+
+        def across(at):
+            return pen.width * (at - start) / (end - start)
+
+        def up(share):
+            return pen.height - 18 - (pen.height - 26) * (clamp(share, low, high) - low) / (high - low)
+
+        def within(points) -> np.ndarray:
+            return np.array([each for each in points if start <= each[0] <= end] or [(start, low, low)])
+
         pen.no_stroke()
-        pen.fill(kit.PALETTE.sky)
+        pen.text_style(kit.SANS, 10)
+        step = 0.2 if end - start < 1 else 0.5 if end - start < 3 else 1 if end - start < 7 else 2
+        for index in range(int((end - start) / step) + 1):
+            at = (int(start / step) + 1 + index) * step
+            if at < end:
+                pen.fill(HAIR)
+                pen.rect(across(at), 0, 1, pen.height)
+                if across(at) < pen.width - 24:
+                    pen.fill(ASH)
+                    pen.text(f"{at:g} s", across(at) + 4, pen.height - 2)
+        pen.fill(HAIR)
+        pen.rect(0, up(low), pen.width, 1)
+        points = within(shown)
+        pen.no_fill()
+        if ghost:
+            pen.stroke(GREY)
+            pen.stroke_width(1.25)
+            pen.polygon(np.stack([across(points[:, 0]), [up(share) for share in points[:, 2]]], 1), closed=False)
+        pen.stroke(INK)
+        pen.stroke_width(2)
+        pen.polygon(np.stack([across(points[:, 0]), [up(share) for share in points[:, 1]]], 1), closed=False)
+        pen.no_stroke()
+        pen.fill(GREY)
         for at, share in said:
-            if across(at) >= 0:
-                pen.circle(across(at), up(share), 2.5)
+            if start <= at <= end:
+                pen.circle(across(at), up(share), 2.5 if not given.torn else 1.8)
+        pen.fill(RED)
+        for at, share in torn:
+            if start <= at <= end:
+                pen.rect(across(at) - 0.75, up(share) - 4, 1.5, 8)
 
-    return kit.figure(canvas(draw, height=120), label=name, code=kit.source(taken), caption=caption)
-
-
-def signed(number: float) -> str:
-    return f"{number:+.0f}".replace("-", "\N{MINUS SIGN}")
-
-
-def changed(wires: list[Feed], label: str, call: Callable[[list[Feed]], Sky]) -> Element:
-    """The picture with one word of `steered` another."""
-    sky = call(wires)
-    gone = carried(sky)
-    return kit.figure(picture(sky, gone, 149), label=label, code=kit.source(call),
-                      caption=computed(lambda: f"The bands have gone {signed(gone())}."))
+    return kit.figure(canvas(draw, height=124), label=given.label, code=kit.source(given.taken), caption=given.caption)
 
 
-def stand_ins(**addresses: str) -> Callable[[float], dict]:
-    """Starts the program that plays the devices, and answers what tells it the time and is told what each of them holds."""
+# Two hands on one value.
+
+FRAMES = 60
+FIRST_HAND = [(0.4, 0.3), (1.5, 0.75)]                      # one hand brings the value from here to there
+SECOND_HAND = [(2.4, None), (3.7, 0.95), (5.2, 0.45)]       # and another sets out from where its own control stands
+STOOD = 0.2                                                 # where a fader was left that has no motor
+KINDS = {"A fader": "It stands where it was left.", "A motor fader": "It was brought to the value while no finger was on it.",
+         "An endless encoder": "It has no place to be wrong."}
+RULES = {"jump": "The value goes to the hand.", "pickup": "The hand has no hold until it has been where the value stands.",
+         "scaled": "Each goes as much of the way it has left."}
+
+
+def on_the_way(points: list[tuple[float, float]], at: float) -> float:
+    for (before, start), (after, end) in zip(points, points[1:]):
+        if at < after:
+            return remap(clamp(at, before, after), before, after, start, end)
+    return points[-1][1]
+
+
+def two_hands(taken: str, kind: str) -> dict:
+    """The same two hands on one value, a frame at a time, by the very rule that `state` takes a message by."""
+    value, stood, rows = FIRST_HAND[0][1], STOOD, []
+    for frame in range(6 * FRAMES):
+        at, before = frame / FRAMES, value
+        moved = False
+        if at < 2:
+            value = on_the_way(FIRST_HAND, at)
+        elif at >= SECOND_HAND[0][0]:
+            if at - SECOND_HAND[0][0] < 1 / FRAMES:
+                stood = STOOD if kind == "A fader" else value
+                hand = [(SECOND_HAND[0][0], stood), *SECOND_HAND[1:]]
+            place = on_the_way(hand, at)
+            moved = place != stood
+            if moved:
+                share = place if kind == "An endless encoder" else TAKEN[taken](value, stood, place)
+                value = value if share is None else share
+            stood = place
+        elif kind != "A fader":
+            stood = value
+        rows.append((at, value, stood, moved and value == before, abs(value - before)))
+    return {"rows": np.array(rows, dtype=float), "step": max(row[4] for row in rows[2 * FRAMES:]), "dead": sum(row[3] for row in rows) / FRAMES}
+
+
+def hands(taken: str, kind: str) -> Element:
+    came = two_hands(taken, kind)
+    rows = came["rows"]
+
+    def draw(pen: Graphics):
+        def at(times, shares):
+            return np.stack([pen.width * times / 6, 4 + (pen.height - 8) * (1 - shares)], 1)
+
+        pen.no_stroke()
+        pen.fill(PALE)
+        for time, *_, dead, _ in rows:
+            if dead:
+                pen.rect(pen.width * time / 6, 0, pen.width / len(rows) + 0.5, pen.height)
+        pen.fill(HAIR)
+        pen.rect(0, pen.height - 4, pen.width, 0.5)
+        pen.no_fill()
+        pen.stroke(GREY)
+        pen.stroke_width(1.25)
+        shown = rows if kind != "An endless encoder" else rows[:0]
+        pen.stroke_dasharray([3, 3])
+        if len(shown):
+            pen.polygon(at(shown[:, 0], shown[:, 2]), closed=False)
+        pen.stroke_dasharray([])
+        pen.stroke(INK)
+        pen.stroke_width(2)
+        pen.polygon(at(rows[:, 0], rows[:, 1]), closed=False)
+
+    return box(canvas(draw, height=74), kit.output({"greatest step in a frame": f"{100 * came['step']:.0f} in 100",
+                                                    "the hand moved and nothing did": f"{came['dead']:.2f} s"}), gap=6)
+
+
+# A wire that fails.
+
+FAILS = {"sent": ("As it was sent", "Out of step for as long as a message and its answer take."),
+         "lost": ("One in five is lost", "The fader is right again with its next message. A lost release is a light that stays."),
+         "late": ("Up to 120 ms late, and out of order", "The fader steps back. What came last is not what was said last."),
+         "again": ("One in five is lost, and all is said twice a second", "What was lost stands wrong until it is said again, and no longer.")}
+ROUND = 5.5, 6
+
+
+def trial(tick: Readable[int], ears: Ears, wire: Wire, name: str, held: Readable[dict]) -> tuple[Element, Readable[float]]:
+    """One pad and one fader on a wire of their own: what the hand does, what the picture has, and what the light in the pad has."""
+    now, away = use_time(), signal(0.0)
+    pad, slid = level(ears, placed(f"/{name}/pad", 1)), level(ears, placed(f"/{name}/fader", 1))
+    rows = deque(maxlen=60 * ROUND[1])
+
+    @use_frame
+    def follow(frame: Frame):
+        wire.hold(pad.by(), "lamp", pad(), lambda: osc_packet(f"/{name}/lamp", pad()), again=0.5 if name == "again" else 1e9)
+        device = held().get(name)
+        if device and slid.by() and ROUND[0] <= frame.time % LOOP < sum(ROUND):
+            rows.append((frame.time % LOOP - ROUND[0], device["fader"], slid(), device["down"], pad(), device["lamp"]))
+            away.set(sum(row[3] != row[5] for row in rows) / 60)
+
+    def draw(pen: Graphics):
+        tick()
+        now.peek()
+        came, left = np.array(rows or [(0,) * 6], dtype=float), 74
+        came = came[np.argsort(came[:, 0])]
+        across = left + (pen.width - left) * came[:, 0] / ROUND[1]
+        wide = (pen.width - left) / (60 * ROUND[1]) + 0.4
+        pen.no_stroke()
+        pen.text_style(kit.SANS, 11)
+        for second in range(ROUND[1] + 1):
+            pen.fill(HAIR)
+            pen.rect(min(pen.width - 1, left + (pen.width - left) * second / ROUND[1]), 0, 1, 118)
+        for column, color in ((1, GREY), (2, INK)):
+            pen.no_fill()
+            pen.stroke(color)
+            pen.stroke_width(1.25 if column == 1 else 1.75)
+            pen.polygon(np.stack([across, 6 + 48 * (1 - came[:, column])], 1), closed=False)
+        pen.no_stroke()
+        pen.fill(kit.PALETTE.foreground)
+        for place, name in ((26, "fader"), (71, "finger"), (85, "picture"), (99, "light")):
+            pen.text(name, 0, place)
+        for column, y in ((3, 63), (4, 77), (5, 91)):
+            pen.fill(INK)
+            for x in across[came[:, column] > 0]:
+                pen.rect(x, y, wide, 9)
+        pen.fill(RED)
+        pen.text("out of step", 0, 115)
+        for x in across[came[:, 3] != came[:, 5]]:
+            pen.rect(x, 107, wide, 9)
+
+    label, caption = FAILS[name]
+    return kit.figure(canvas(draw, height=120), label=label, caption=caption), away
+
+
+# The devices, and what they hold.
+
+def stand_ins(wires: dict[str, Wire]) -> Callable[[float], dict]:
+    """Starts the program that plays the devices, and answers what tells it the time, waits for what it sent, and is told what each holds."""
     if not STAND_INS:
         return lambda time: {}
-    given = [f"--{name}={address}" for name, address in addresses.items() if name in STAND_INS]
+    given = [f"--{name}={wire.port.url}" for name, wire in wires.items() if name in STAND_INS]
     lamps = [f"--lamps={LAMPS}"] if LAMPS and "lighting" in STAND_INS else []
     devices = Popen([sys.executable, Path(__file__).with_suffix("") / "devices.py", "--told", *given, *lamps],
-                    stdin=PIPE, stdout=PIPE, text=True, bufsize=1)
+                    stdin=PIPE, stdout=PIPE, text=True, bufsize=1, encoding="utf-8")
     on_cleanup(devices.communicate)
 
     def tell(time: float) -> dict:
         devices.stdin.write(f"{time}\n")
-        return json.loads(devices.stdout.readline())
+        said = json.loads(devices.stdout.readline())
+        for wire in wires.values():
+            wire.port.wait(said["sent"].get(wire.port.url, 0))
+        return said["holds"]
 
     return tell
 
 
-@sketch(size=(1200, 2150), capture_at=4.75)
+def tagged(stage: Element, tags: list[tuple[tuple, str, Readable[str]]]) -> list[Element]:
+    """A name over what stands at a place of the scene, with a word that is live."""
+    made = [box(text(name, classes="named"), text(said, classes="said"), classes="over") for _, name, said in tags]
+
+    @on_mount
+    def put():
+        for (place, *_), tag in zip(tags, made):
+            tag.left, tag.top, _ = stage.project(place)
+    return made
+
+
+class Trip:
+    """How long the last word of a ride takes until the motor stands: through the wire, the wait for a frame, the easing and the answer."""
+
+    def __init__(self, show: Show, ears: Ears, held: Readable[dict]):
+        self.show, self.held, self.time = show, held, use_time()
+        self.legs, self.going, self.heard, self.place = signal({}), None, 0.0, None
+        ears.listen("/1/fader1", self.hear)
+        use_frame(self.follow)
+
+    def hear(self, said: Said):
+        self.heard, self.going = self.time(), {"from": self.show.wind(), "to": said.arguments[0], "heard": self.time()}
+
+    def follow(self, frame: Frame):
+        device, going = self.held().get("desk"), self.going
+        if not device or going is None:
+            return
+        value, near = self.show.wind(), 0.1 * abs(going["to"] - going["from"])
+        if "near" not in going and abs(value - going["to"]) <= near:
+            going["near"] = frame.time
+        if "rest" not in going and value == going["to"]:
+            going["rest"] = frame.time
+        if device["finger"] is None and "rest" in going and abs(device["places"][0] - value) < 6e-4:
+            self.legs.set({name: going[name] - self.heard for name in ("near", "rest")} | {"motor": frame.time - self.heard})
+            self.going = None
+
+
+@sketch(size=(1440, 5030), capture_at=11.8667, pixel_ratio=2)
 def control_surfaces():
-    time, held = use_time(), signal({})
-    desk = Wire(lambda kept: Feed(port(DESK), decode=kept(osc)))
-    pads = Wire(lambda kept: Feed(port(PADS), decode=kept(midi)))
-    lighting = Wire(lambda kept: Feed(port(LIGHTS), decode=kept(artnet)))
-    wires = [desk.feed, pads.feed, lighting.feed]
+    now, held, tick = use_time(), signal({}), signal(0)
+    desk, pads, lighting, trials = Wire(DESK, osc), Wire(PADS, midi), Wire(LIGHTS, artnet), Wire("udp://127.0.0.1:0", osc)
+    ears = Ears(desk.feed, pads.feed, lighting.feed, trials.feed)
+    merged(ears, 0)
+    use_frame(time_step=1 / DRAWN)(lambda frame: tick.set(tick() + 1))
 
-    sky = steered(wires)
-    gone = carried(sky)
+    show = steered(ears)
+    stage = moving(show)
+    values = {page: [show.named(name) for name in names] for page, names in PAGES.items()}
 
-    def reply(message: Message):
-        if message.data.address == WIRED["wind"].address:
-            wind = osc_packet("/sky/state", sky.speed())
-            desk.answer(wind, to=message.origin)
+    # Who is there, and what of theirs is not to be moved: what a finger is on.
+    pages, touched, controllers = {}, set(), {}
 
-    desk.feed.listen(reply)
+    def turned_to(page: int, said: Said):
+        pages[said.by] = page
+        desk.forget(said.by)
 
-    def light(pad: int, lit: bool):
-        if struck := pads.feed.latest():
-            packet = note_packet(NOTES[pad], 127 * lit)
-            pads.answer(packet, to=struck.origin)
+    def fingered(place: int, said: Said):
+        (touched.add if said.arguments[0] else touched.discard)((said.by, place))
+        desk.told.pop((said.by, f"/1/fader{place}"), None)
 
-    for pad, cell in enumerate(sky.cells):
-        effect(computed(lambda cell=cell: cell() >= LIT_AT), partial(light, pad), defer=True)
+    for page in PAGES:
+        ears.listen(f"/{page}", partial(turned_to, page))
+        for place in range(1, 9):
+            ears.listen(f"/{page}/fader{place}/z", partial(fingered, place))
 
-    @computed
-    def brightest() -> list[int]:
-        """The three brightest bands, as the levels of three lamps."""
-        lights = sorted(sky.lights(time()), key=lambda light: 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2])
-        return [round(255 * part) for light in lights[:-4:-1] for part in light]
+    @use_frame
+    def motors(frame: Frame):
+        for who, page in pages.items():
+            for place, value in enumerate(values[page], 1):
+                name, stands = PAGES[page][place - 1], round(value(), 3)
+                label, fader = f"/{page}/label{place}", f"/{page}/fader{place}"
+                desk.hold(who, label, name, lambda: osc_packet(label, name))
+                if (who, place) not in touched:
+                    desk.hold(who, fader, stands, lambda: osc_packet(fader, stands))
+
+    ears.listen("*", lambda said: controllers.setdefault(said.by) if said.address.startswith(("/note", "/control")) else None)
+    ears.listen("/exclusive", lambda said: pads.forget(said.by))
+
+    @use_frame
+    def lights(frame: Frame):
+        told = {pad: (tint if foot() >= LIT_AT else DARK, STEADY)
+                for pad, tint, foot in zip(NOTES, cycle(TINTS), show.feet)}
+        told[SPOT] = (WHITE, PULSING) if show.followed() else (DARK, STEADY)
+        rings = {place: round(127 * value()) for place, value in enumerate(values[1], 48)}
+        for who in controllers:
+            for pad, color in told.items():
+                pads.hold(who, pad, color, lambda: light_packet(pad, *color))
+            for ring, share in rings.items():
+                pads.hold(who, f"ring {ring}", share, lambda: control_packet(ring, share))
+
+    def levels() -> list[int]:
+        """Three lamps, each with what a third of the stage gives: the wash of its head, and the footlights under it."""
+        wash = [part() * stage.open() for part in show.wash]
+        feet = [[foot() * part ** 2.2 for part in rgba(rig.GEL[place % 3])[:3]] for place, foot in enumerate(show.feet)]
+        thirds = (feet[:3], feet[3:5], feet[5:])
+        return [round(255 * min(1, show.master() * (share * wash[part] + 0.6 * sum(foot[part] for foot in under))))
+                for share, under in zip((1, 0.8, 1), thirds) for part in range(3)]
 
     sequence = cycle(range(1, 256))
-    lamps = computed(lambda: LAMPS or held().get("lighting", {}).get("at", ""))
 
-    def universe(levels: list[int]):
-        packet = artnet_packet(1, next(sequence), levels)
-        lighting.answer(packet, to=lamps())
+    @use_frame(time_step=1 / MOST)
+    def lamps(frame: Frame):
+        to, told = LAMPS or held().get("lamps", {}).get("at"), levels()
+        packet = partial(artnet_packet, 1, next(sequence), told)
+        lighting.hold(to, 1, told, packet, again=TOLD_AGAIN)
 
-    effect(brightest, universe)
+    for wire, starts in ((desk, ("/1", "/2", "/gust", "/palette")), (pads, ("/note", "/control", "/exclusive")),
+                         (lighting, ("/universe", "/artnet"))):
+        ears.listen("*", lambda said, wire=wire, starts=starts: wire.remember(said) if said.address.startswith(starts) else None)
+    consoles = defaultdict(lambda: deque(maxlen=1500))
+    ears.listen("/artnet/0", lambda said: consoles[said.by].append((now(), said.arguments)))
 
-    tell = stand_ins(desk=desk.feed.url, pads=pads.feed.url, lighting=lighting.feed.url)
+    trip = Trip(show, ears, held)
+    failing = {name: trial(tick, ears, trials, name, held) for name in FAILS}
+    tell = stand_ins({"desk": desk, "pads": pads, "lighting": lighting, "trials": trials})
 
     @use_frame
     def play(frame: Frame):
         held.set(tell(frame.time))
 
-    def holds(name: str) -> Readable[dict]:
+    def of(name: str) -> Readable[dict]:
         return computed(lambda: held().get(name, {}))
 
-    wind, gust, (pad, *_), _, strobe = WIRED.values()
+    def told(function: Callable[[], object]) -> Readable:
+        """What is worked out as often as the lanes are drawn."""
+        def ask():
+            tick()
+            return untrack(function)
+        return computed(ask)
+
+    def who(by: str) -> str:
+        """What the page calls whoever sends from an address."""
+        return next((name for name, device in held().items() if device.get("at") == by), by or "nobody yet")
+
+    def since(made: Wire, to: str) -> Callable[[], list[float]]:
+        return lambda: [at for at, whom in made.answers if whom == held().get(to, {}).get("at")]
+
+    def heard_on(made: Wire, address: str, place: int = 0, share: Callable[[float], float] | None = None) -> Callable:
+        return lambda: [(at, share(number) if share else number) for at, number in made.lanes[address, place]]
+
+    def of_console(name: str, channel: int) -> Callable:
+        return lambda: [(at, said[channel]) for at, said in consoles[held().get(name, {}).get("at")]]
+
+    def moved_by(value: Value) -> Readable[str]:
+        return told(lambda: who(value.by()))
+
+    shutter = deque(maxlen=SPAN * 70)
+    use_frame(lambda frame: shutter.append((frame.time, float(stage.open() and show.strobe() > 0 or not show.strobe()))))
+
+    hero = rig.studio(
+        *rig.box_of(stage), *rig.tubes(computed(lambda: of("lamps")().get("levels", [0] * 9))),
+        group(*rig.motor_desk(of("desk")), position=(-1.75, 0, 1.18), rotation=(0, 0.06, 0)),
+        group(*rig.pad_controller(of("pads"), now), position=(0.12, 0, 1.18)),
+        group(*rig.lighting_desk(of("console 2")), position=(1.85, 0, 1.18), rotation=(0, -0.06, 0)),
+        camera(rig.EYE, (0, 1.06, 0), fov="29.5deg"), position="absolute", inset=0)
+
+    def percent(value: Callable[[], float]) -> str:
+        return f"{100 * value():.0f}"
+
+    over = tagged(hero, [
+        ((-2.1, 1.02, -1.2), "wind", computed(lambda: signed(100 * stage.wind()))),
+        ((-1.35, 1.02, -1.2), "wash", computed(lambda: " ".join(percent(part) for part in show.wash))),
+        ((0.2, 1.02, -1.2), "follow", computed(lambda: f"{100 * show.follow():.2f}")),
+        ((0.95, 1.02, -1.2), "strobe", computed(lambda: f"{remap(show.strobe(), 0, 1, *FLASHES):.1f} a second" if show.strobe() else "open")),
+        ((1.75, 1.02, -1.2), "footlights", computed(
+            lambda: " ".join(str(place) for place, foot in enumerate(show.feet, 1) if foot() > LIT_AT) or "none")),
+        ((-3.8, 2.12, -0.1), "answered", computed(lambda: " ".join(map(str, of("lamps")().get("levels", [])[:3])))),
+        ((3.0, 2.12, -0.1), "answered", computed(lambda: " ".join(map(str, of("lamps")().get("levels", [])[6:])))),
+    ])
+
+    def bar(value: Callable[[], float]) -> Element:
+        return kit.meter(told(lambda: clamp(value())), bar=INK, width=150, padding_top=5)
+
+    def row_of(name: str, word: str, value: Value, place: int | None = None, reading: Callable[[], str] | None = None) -> tuple:
+        wired = WIRED[word] if place is None else WIRED[word][place]
+        heard = " ".join(address for source in ((wired,) if isinstance(wired, Source) else wired) for address in source.addresses)
+        return name, text(heard, classes="code"), bar(value), told(reading or (lambda: percent(value))), moved_by(value)
+
+    values_now = kit.table([
+        row_of("wind", "wind", show.wind, reading=lambda: signed(100 * stage.wind())), row_of("gust", "gust", show.gust),
+        *(row_of(f"wash, {name}", "wash", part, place) for place, (name, part) in enumerate(zip(("red", "green", "blue"), show.wash))),
+        row_of("strobe", "strobe", show.strobe),
+        row_of("footlight 3", "feet", show.feet[2], 2), row_of("footlight 7", "feet", show.feet[6], 6),
+        row_of("follow", "follow", show.follow, reading=lambda: f"{100 * show.follow():.2f}"), row_of("master", "master", show.master),
+    ], heads=("", "hears", "", "now", "moved last by"), left=(1, 2, 4), grid_template_columns="96px minmax(0px, 1fr) auto 60px 100px")
+
+    def leg(name: str) -> Callable[[], float]:
+        return lambda: trip.legs().get(name, 0)
+
+    longest = 0.8
+    journey = kit.timeline([
+        (0, "hand"), (1 / FRAMES / longest, ""), (computed(lambda: leg("near")() / longest), "nine tenths there"),
+        (computed(lambda: leg("rest")() / longest), "at rest"), (1, f"{1000 * longest:.0f} ms"),
+    ], at=computed(lambda: leg("motor")() / longest))
+
+    wind = WIRED["wind"][0]
+    ways = [
+        Way("A state", lambda: state(ears, wind, 0.5, ease=0.3), wind, (0, 3.6),
+            "It holds until another is said. On the way it keeps the speed it has, so that a message does not start it anew."),
+        Way("An event", lambda: event(ears, GUST, rise=0.15, fall=1.2), GUST, (2.8, 5.2),
+            "One message. It rises and dies by itself, and nothing has to come for it to end."),
+        Way("A gate", lambda: gate(ears, note(40), rise=0.05, fall=0.35), note(40), (3.8, 5.0),
+            "Up while it is held. This pad was let go 8 ms after it was struck, both in one frame, and it rises all the same."),
+        Way("A level", lambda: level(ears, dimmer(5)), dimmer(5), (10.2, 11.6),
+            "Taken as it comes. A rate that is eased, in grey, goes through every rate between.",
+            ghost=lambda: state(ears, dimmer(5), 0, ease=0.3), between=(0, 0.5)),
+        Way("Latched", lambda: latched(ears, note(SPOT)), note(SPOT), (6.6, 8.6),
+            "On at one strike, off at the next. The finger, in grey, has long gone.",
+            ghost=lambda: gate(ears, note(SPOT), rise=0.01, fall=0.01)),
+        Way("Turned", lambda: state(ears, turned(23), 0.8, ease=0.1), turned(23), (0.8, 2.8),
+            "It says steps and no place. Turned past the end it stays there, and the first step back is seen.", between=(0.5, 1.02)),
+        Way("In two parts", lambda: state(ears, paired(1), 0.22, ease=0.04), paired(1), (8.88, 9.6),
+            "Two messages are one number, so that a spot does not climb stairs. In grey the first alone, in red what stands between the two.",
+            ghost=lambda: state(ears, control(1), 0.22, ease=0.001), between=(0.375, 0.425), torn=True),
+        Way("One of several", lambda: level(ears, PAGE), PAGE, (5.6, 11.4),
+            "Page 1 is out as page 2 comes on, and comes back as that goes."),
+    ]
+
+    def close(*bodies, fov: str = "32deg", height: int = 330) -> Element:
+        return rig.studio(*bodies, camera((0, 2.55, 1.18 + 1.5), (0, 0.06, 1.2), fov=fov), height=height)
+
+    def signs(step: float) -> float:
+        return 1 if step < 64 else 0.45
+
+    def aside(name: str) -> Callable[[float], str]:
+        return lambda number: name
+
+    lane_sets = {
+        "desk": lanes(tick, now, [
+            Lane("/1/fader1", heard_on(desk, "/1/fader1"), "wind", said="{:.3f}".format),
+            Lane("/1/fader1/z", heard_on(desk, "/1/fader1/z"), "touch"),
+            Lane("/gust", heard_on(desk, "/gust"), "gust", said="{:.2f}".format, ticks=True),
+            Lane("/1", heard_on(desk, "/1"), "page", said=aside("")), Lane("/2", heard_on(desk, "/2"), "page", said=aside("")),
+            Lane("/palette 3", heard_on(desk, "/palette", 2), said="{:.2f}".format),
+        ], {"the desk": since(desk, "desk"), "the tablet": since(desk, "tablet")}, lane=30),
+        "pads": lanes(tick, now, [
+            *(Lane(f"/note/{number}", heard_on(pads, f"/note/{number}"), f"foot {place + 1}", high=127) for place, number in enumerate(NOTES)),
+            Lane(f"/note/{SPOT}", heard_on(pads, f"/note/{SPOT}"), "spot", high=127),
+            Lane("/control/16", heard_on(pads, "/control/16", share=signs), "wind", said=aside("steps")),
+            Lane("/control/23", heard_on(pads, "/control/23", share=signs), "master", said=aside("steps")),
+            Lane("/control/1", heard_on(pads, "/control/1"), "follow", high=127),
+            Lane("/control/33", heard_on(pads, "/control/33"), "follow", high=127),
+            Lane("/exclusive", heard_on(pads, "/exclusive"), "back", said=aside("")),
+        ], {"answered": since(pads, "pads")}, lane=20),
+        "lighting": lanes(tick, now, [
+            *(Lane(f"/universe/0 {channel}", heard_on(lighting, "/universe/0", channel - 1), moves, high=255, ticks=False,
+                   under=((of_console("console 1", channel), "#c9c4b8"), (of_console("console 2", channel), "rgb(143 137 123 / 0.75)")))
+              for channel, moves in enumerate(("red", "green", "blue", "", "strobe", "", "", ""), 1)),
+            Lane("the shutter", lambda: shutter, "strobe", ticks=False, said=lambda is_open: "open" if is_open else "shut"),
+        ], {"the lamps": since(lighting, "lamps")}, lane=28),
+    }
+
+    def door(index: int, heading: str, note: str, made: Wire, opened: Callable, name: str, answer: Callable, seen: Element, caption: str,
+             said: dict[str, Readable], beside: Element | None = None) -> Element:
+        """A wire: how it was opened and what it says of itself, all that came on it, and what goes back."""
+        feed = made.feed
+        return kit.section(heading, kit.columns(
+            box(
+                kit.listing(kit.source(opened), font_size=11, line_height=1.4),
+                kit.output({
+                    "listens at": made.port.url, "came": told(feed.received), "could not be read": told(feed.undecodable),
+                    "let go of unheard": told(feed.dropped), **said,
+                }),
+                when(feed.error, lambda: text(feed.error, classes="caption", color=RED)),
+                box(text("the last that came", classes="caption"), text(told(lambda: made.raw[:44].hex(" ")), classes="code"), gap=3),
+                beside, gap=14,
+            ),
+            box(lane_sets[name], kit.listing(kit.source(answer), font_size=10.5, line_height=1.4, marked=("hold",)), gap=16),
+            box(
+                kit.figure(seen, caption=caption),
+                box(text(told(lambda: f"{made.count} went back, the last to {who(made.last[1])}"), classes="caption"),
+                    text(told(lambda: made.last[0][:44].hex(" ")), classes="code"), gap=3), gap=14,
+            ),
+            spans=(3, 5, 4),
+        ), index=index, note=note)
+
+    def off_by() -> str:
+        return f"{100 * abs((of('desk')().get('places') or [0])[0] - show.wind()):.1f}" if of("desk")().get("page") == 1 else "on page 2"
+
+    example = bytes((0x90, 36, 104, 0xF8, 38, 120, 36, 0))
+    def both(told_to: list[int]) -> str:
+        """Three levels as they are sent, and the numbers a screen has for as much light."""
+        shown = rgba(rig.light(*(each / 255 for each in told_to)))[:3]
+        return "   ".join(" ".join(f"{number:3.0f}" for number in row) for row in (told_to, [255 * part for part in shown]))
+
+    numbers = text(computed(lambda: "\n".join(both(of("lamps")().get("levels", [0] * 9)[place:place + 3]) for place in (0, 3, 6))),
+                   classes="code", white_space="pre")
+
+    others = [
+        ("The wind by a console", lambda ears: steered(ears, wind=dimmer(4))),
+        ("The wash by the desk", lambda ears: steered(ears, wash=PALETTE)),
+        ("The wash by three pads", lambda ears: steered(ears, wash=[note(42), note(38), note(39)])),
+        ("The footlights by a chase", lambda ears: steered(ears, feet=CHASE)),
+    ]
+
+    def changed(label: str, call: Callable) -> Element:
+        other = moving(call(ears))
+        seen = rig.studio(*rig.box_of(other), camera((0, 2.5, 7.4), (0, 1.38, 0), fov="23deg"), height=196)
+        return kit.figure(seen, label=label, code=kit.source(call), caption=told(lambda: (
+            f"The first silk leans {abs(rig.lean(other)):.0f}\N{DEGREE SIGN} to the {'right' if rig.lean(other) > 0 else 'left'}.")))
+
+    controls = "a fader", "an encoder", "a pad", "a dimmer"
+    calls = {"fader(1)": fader(1), "turned(23, steps=40)": turned(23, steps=40), "note(41)": note(41), "dimmer(4)": dimmer(4)}
+    asked = [
+        ("wind", "a state", lambda source: {"wind": source}, lambda other: other.wind, "wind={}"),
+        ("gust", "an event", lambda source: {"gust": source}, lambda other: other.gust, "gust={}"),
+        ("wash", "a state, quicker", lambda source: {"wash": [source] * 3}, lambda other: other.wash[0], "wash=[{}] * 3"),
+        ("strobe", "a level", lambda source: {"strobe": source}, lambda other: other.strobe, "strobe={}"),
+        ("footlights", "a gate", lambda source: {"feet": [source] * 8}, lambda other: other.feet[0], "feet=[{}] * 8"),
+        ("follow, lit", "latched", lambda source: {"followed": source}, lambda other: other.followed, "followed={}"),
+    ]
+    crossing = box(
+        text(""), *(text(name, classes="label") for name in controls),
+        *(part for name, how, words, picked, call in asked for part in (
+            box(text(name, classes="label"), text(how, classes="caption"), gap=2),
+            *(box(trace(tick, now, picked(steered(ears, **words(source))), 44), text(call.format(spelled), classes="code"), gap=3)
+              for spelled, source in calls.items()))),
+        classes="crossing", grid_template_columns="110px repeat(4, minmax(0px, 1fr))")
+
+    taking = box(
+        text(""), *(box(text(kind, classes="label"), text(said, classes="caption"), gap=2) for kind, said in KINDS.items()),
+        *(part for rule_of, said in RULES.items() for part in (
+            box(text(f'taken="{rule_of}"', classes="code", color=kit.PALETTE.foreground), text(said, classes="caption"), gap=4),
+            *(hands(rule_of, kind) for kind in KINDS))),
+        classes="crossing", grid_template_columns="190px repeat(3, minmax(0px, 1fr))")
+
+    figures, away = {name: made[0] for name, made in failing.items()}, {name: made[1] for name, made in failing.items()}
 
     return kit.stage(
+        box(hero, *over, classes="room", height=700),
         kit.columns(
-            picture(sky, gone, 363),
-            box(
-                kit.listing(kit.source(steered), font_size=11, line_height=1.4, marked=("state", "event", "gate", "level")),
-                kit.timeline([(0, f"\N{MINUS SIGN}{SPAN}"), (0.5, "wind"), (1, f"+{SPAN}")], at=sky.wind),
-                kit.comparison(
-                    kit.meter(sky.gust, "gust", computed(lambda: f"{sky.gust():.2f}"), bar=kit.PALETTE.figure),
-                    kit.meter(sky.strobe, "strobe", computed(lambda: f"{sky.rate():.1f} a second"), bar=kit.PALETTE.figure),
-                    kit.output({"the bands have gone": computed(lambda: signed(gone()))}),
-                    kit.output({"cells lit": computed(lambda: " ".join(
-                        str(number) for number, cell in zip(NOTES, sky.cells) if cell() >= LIT_AT) or "none")}),
-                    columns=2,
-                ),
-                gap=12,
-            ),
-            spans=(7, 5),
-        ),
-        kit.section("Four ways to take a message", kit.comparison(
-            way("A state", lambda: state(wires, wind, 0.5, ease=0.45), wires, wind,
-                "It holds until another is said, and is eased to."),
-            way("An event", lambda: event(wires, gust, rise=0.18, fall=1), wires, gust,
-                "One message. It rises and dies by itself."),
-            way("A gate", lambda: gate(wires, pad, rise=0.05, fall=0.32), wires, pad,
-                "Up while the pad is held, as high as it was struck."),
-            way("A level", lambda: level(wires, strobe), wires, strobe,
-                "Taken as it comes. A rate is no place to ease to."),
-        ), index=1, note="A dot for each message, and the line that the value made of them."),
-        door(2, "Answered to the sender", "Open Sound Control. The wind goes back to whoever moved the fader, for its motor to follow.",
-             desk, 3, reply, desk_drawn, "In outline where the hand has the fader, and solid where its motor stands.", holds("desk")),
-        door(3, "Answered to the device",
-             "MIDI. A note goes back for each cell that lights or goes dark, and the pad under the finger does so too.",
-             pads, 9, light, pads_drawn, "The lights in the pads.", holds("pads")),
-        door(4, "Answered to an address",
-             "Art-Net. The three brightest bands go out as a universe of nine dimmers, when a level is another.",
-             lighting, 8, universe, lamps_drawn, "The lamps, with their levels of red, green and blue.", holds("lighting")),
-        kit.section("One word changed", kit.comparison(
-            changed(wires, "The wind by a knob", lambda wires: steered(wires, wind=control(74))),
-            changed(wires, "The wind by the lighting desk", lambda wires: steered(wires, wind=dimmer(4))),
-            changed(wires, "The wash by the OSC desk", lambda wires: steered(wires, wash=COLORS)),
-            changed(wires, "Three cells by three dimmers", lambda wires: steered(wires, cells=CHASE)),
-        ), index=5, note="The same messages at the same time. The drawing is not told."),
+            kit.listing(kit.source(steered), font_size=11, line_height=1.42, marked=("state", "event", "gate", "level", "latched")),
+            box(values_now, box(
+                text("From the hand to the motor", classes="label"), journey,
+                text(told(lambda: f"The last word of a ride on the wind's fader. It is heard in the next frame, {1000 / FRAMES:.0f} ms after. "
+                                  f"The motor, in red, stands at {1000 * leg('motor')():.0f} ms: it was let go of on the way, and is told "
+                                  "of every step until the value is at rest."),
+                     classes="caption"), gap=8), gap=22),
+            spans=(6, 6)),
+        kit.section("Eight ways to take a message", kit.comparison(*(way(tick, ears, each) for each in ways), columns=4, row_gap=24),
+                    index=1, note="A dot for each message, and the line that the value made of them. Each is a piece of what the devices play."),
+        kit.section("Two hands on one value", taking, index=2,
+                    note="In black the value, dashed the second hand's control. One hand brings the value up. Then another takes "
+                         "a control, goes up, and comes down."),
+        door(3, "Answered to everybody but the hand",
+             "Open Sound Control. Each desk is told where every value of its page stands until that rests, but not the fader a finger is on.",
+             desk, lambda: Wire(DESK, osc), "desk", motors, close(group(*rig.motor_desk(of("desk")), position=(0, 0, 1.18))),
+             "A cap stands where its motor says it stands. Framed in red, the one that a finger is on.",
+             {"the desk's page": told(lambda: of("desk")().get("page", 1)), "its first fader is off by": told(off_by)}),
+        door(4, "Answered to the device",
+             "MIDI. A pad is told its colour by the force of a note and by its channel whether it pulses. What was unplugged is told all of it again.",
+             pads, lambda: Wire(PADS, midi), "pads", lights, close(group(*rig.pad_controller(of("pads"), now), position=(0, 0, 1.18))),
+             "The lights the pads say they have. A finger is on those that are pressed in.",
+             {"told anew, at a cable's pace": f"{(len(NOTES) + 1 + 8) * 30000 / BAUD:.0f} ms"},
+             box(text("a status is said once, a clock stands anywhere", classes="caption"), text(example.hex(" "), classes="code"),
+                 text("\n".join(f"{each.address} {each.arguments[0] if each.arguments else ''}" for each in midi(example)), classes="code"), gap=3)),
+        door(5, "Answered to an address",
+             "Art-Net. Two consoles say one universe, and each dimmer is as high as the higher has it. The lamps are told what the stage gives, as light.",
+             lighting, lambda: Wire(LIGHTS, artnet), "lighting", lamps,
+             close(group(*rig.lighting_desk(of("console 1")), position=(-0.89, 0, 1.18)),
+                   group(*rig.lighting_desk(of("console 2")), position=(0.89, 0, 1.18)), fov="42deg", height=250),
+             "Console 1 has fallen silent. What it said last is counted for ten seconds more.",
+             {"console 1": told(lambda: "says its levels" if of("console 1")().get("on") else "silent"),
+              "console 2": told(lambda: "says its levels" if of("console 2")().get("on") else "silent")},
+             box(text("each lamp, as light and as a screen has it", classes="caption"), numbers, gap=3)),
+        kit.section("When the wire fails", kit.columns(
+            box(kit.numeral(told(lambda: f"{away['lost']():.1f}"), "s", caption="of six in which the light in the pad was not what the finger did, on a wire "
+                            "that loses one message in five and one answer in five."),
+                kit.output({FAILS[name][0].split(",")[0]: told(lambda name=name: f"{away[name]():.2f} s") for name in ("sent", "late")}
+                           | {"lost, and said again": told(lambda: f"{away['again']():.2f} s")}), gap=16),
+            kit.comparison(*(figures[name] for name in FAILS), columns=2, row_gap=20), spans=(3, 9)),
+            index=6, note="The same six seconds four times, over four wires of this machine. What is lost is drawn from a seed."),
+        kit.section("Any value by any control", crossing, index=7,
+                    note="Each control is read for each value, from the same twelve seconds. What is latched takes every message for a strike, "
+                         "so a fader makes it flicker. A step of an encoder is no blow, and strikes nothing."),
+        kit.section("One word changed", kit.comparison(*(changed(*each) for each in others)), index=8,
+                    note="The same messages at the same time. The box is not told."),
         title="Three doors that answer back",
-        subtitle="An OSC desk, a pad controller and a lighting desk steer one picture, and each hears what became of it.",
-        footer="A program that the sketch starts plays the three devices, and what is drawn of each is what it says it holds. "
-               "Its pads send their MIDI messages to a UDP port. PADS = \"midi:Launchpad\" opens a controller.",
-        stylesheet=kit.STYLESHEET,
+        subtitle="An OSC desk, a pad controller and lighting consoles steer one stage, and each of them hears what became of it.",
+        footer="A program that the sketch starts plays the devices, and what is drawn of each is what it says it holds. Its pads send their MIDI "
+               "over UDP. PADS = \"midi:Launchpad\" opens a controller.",
+        stylesheet=[
+            kit.STYLESHEET,
+            rule(".room", position="relative", flex_shrink=0, overflow="hidden"),
+            rule(".crossing", display="grid", gap=(14, 20)),
+            rule(".code", font_size=10),
+            rule(".over", position="absolute", gap=1),
+            rule(".named", font_size=11, font_weight=700, color="#f4f2ed"),
+            rule(".said", font_size=11, color="#a19d92", font_variant_numeric="tabular-nums"),
+        ],
     )
+
+
+def signed(number: float) -> str:
+    return f"{number:+.0f}".replace("-", "\N{MINUS SIGN}")
