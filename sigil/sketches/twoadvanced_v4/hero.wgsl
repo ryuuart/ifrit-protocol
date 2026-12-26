@@ -77,7 +77,7 @@ fn pod(p: vec3<f32>) -> Struck {
     struck = nearer(struck, visor, 3.0);
     let fins = max(shell + 0.05, max(block(vec3(p.x, p.y + 0.86, p.z + 1.6), vec3(0.8, 0.2, 1.4), 0.02),
                                      abs(fract(p.x * 4.5) - 0.5) / 4.5 - 0.035));
-    struck = nearer(struck, max(fins, shell + 0.05), 2.0);
+    struck = nearer(struck, fins, 2.0);
     // On each side an engine on a strut, with its mouth lit.
     let engine = side - vec3(2.75, -0.32, 0.1);
     let round = length(engine.xy);
@@ -93,6 +93,49 @@ fn pod(p: vec3<f32>) -> Struck {
     let mast = p - vec3(0.0, 2.1, 1.0);
     struck = nearer(struck, block(vec3(mast.x, mast.y, mast.z - 0.35 * mast.y), vec3(0.03, 0.75, 0.07), 0.02), 2.0);
     return nearer(struck, length(mast - vec3(0.0, 0.8, 0.28)) - 0.09, 4.0);
+}
+
+// Where a pod's lamps are in its own room: the mouths of its two engines, and the lamp of its mast.
+const MOUTH = vec3(2.75, -0.32, -0.55);
+const MASTHEAD = vec3(0.0, 2.9, 1.28);
+const EMBER = vec3(1.0, 0.30, 0.13);
+
+fn out_of_pod(q: vec3<f32>, index: i32) -> vec3<f32> {
+    let at = pod_at(index);
+    let roll = 0.05 * sin(params.time * 0.9 + f32(index) * 1.7);
+    let level = vec2(q.x - roll * q.y, q.y + roll * q.x) / (1.0 + roll * roll);
+    let c = cos(at.w); let s = sin(at.w);
+    return at.xyz + vec3(c * level.x - s * q.z, level.y, s * level.x + c * q.z);
+}
+
+// How bright the lamp on a mast is: it goes out for a moment, each pod's at another time.
+fn beat(index: i32) -> f32 {
+    return 0.25 + 0.75 * smoothstep(0.0, 0.25, sin(params.time * 2.2 + f32(index) * 2.1) + 0.7);
+}
+
+// The light that a lamp throws into the damp air before it, as far as the ray goes before it meets something.
+fn halo(origin: vec3<f32>, way: vec3<f32>, reach: f32, lamp: vec3<f32>, wide: f32) -> f32 {
+    let to = lamp - origin;
+    let along = dot(to, way);
+    if (along < 0.0 || along > reach + 0.35) { return 0.0; }
+    let off = length(to - way * along) / wide;
+    return exp(-off * off * 6.0) * 0.8 + 0.16 * exp(-off * 1.7);
+}
+
+fn lamps(origin: vec3<f32>, way: vec3<f32>, reach: f32) -> vec3<f32> {
+    if (params.stage > 2.5) { return vec3(0.0); }
+    var light = 0.0;
+    for (var index = 0; index < 3; index++) {
+        let mast = out_of_pod(MASTHEAD, index);
+        light += halo(origin, way, reach, mast, 0.34) * beat(index);
+        for (var side = -1.0; side < 2.0; side += 2.0) {
+            let mouth = out_of_pod(MOUTH * vec3(side, 1.0, 1.0), index);
+            // A mouth lights what is before it and nothing behind.
+            let before = normalize(out_of_pod(MOUTH * vec3(side, 1.0, 1.0) - vec3(0.0, 0.0, 1.0), index) - mouth);
+            light += halo(origin, way, reach, mouth, 0.62) * smoothstep(0.0, 0.8, -dot(before, way));
+        }
+    }
+    return EMBER * light;
 }
 
 fn march(origin: vec3<f32>, way: vec3<f32>, steps: i32) -> vec3<f32> {
@@ -216,7 +259,17 @@ fn pod_color(p: vec3<f32>, way: vec3<f32>, normal: vec3<f32>, part: f32, index: 
     let above = 0.5 + 0.5 * normal.y;
     let key = pow(max(dot(normal, normalize(vec3(-0.35, 0.75, -0.55))), 0.0), 1.5);
     let sheen = pow(max(dot(bounced, normalize(vec3(-0.25, 0.8, -0.5))), 0.0), 40.0);
-    if (part > 3.5) { return vec3(1.0, 0.42, 0.24) * 1.6; }
+    if (part > 3.5) {
+        if (q.y > 1.0) { return mix(EMBER * 0.8, vec3(1.0, 0.85, 0.7), pow(max(dot(normal, -way), 0.0), 2.0)) * 1.5 * beat(index); }
+        // An engine's mouth: a white core in a ring of vanes that turn, and dark between them out to the rim.
+        let across = vec2(abs(q.x) - MOUTH.x, q.y - MOUTH.y);
+        let radius = length(across) / 0.3;
+        let vane = 0.35 + 0.65 * smoothstep(0.12, 0.26, abs(fract(atan2(across.y, across.x) * 1.4323945 + params.time * 1.6) - 0.5));
+        let core = exp(-radius * radius * 9.0);
+        let ring = exp(-pow((radius - 0.86) * 9.0, 2.0));
+        return EMBER * (0.30 + 0.95 * vane * smoothstep(0.25, 0.5, radius) * (1.0 - 0.6 * radius) + ring * 0.9)
+             + vec3(1.0, 0.86, 0.72) * core * 1.7;
+    }
     if (part > 2.5) {
         let line = smoothstep(0.35, 0.5, abs(fract(q.y * 9.0) - 0.5));
         let sweep = exp(-pow((q.x - 1.6 * sin(params.time * 1.1 + f32(index))) * 1.7, 2.0));
@@ -271,6 +324,7 @@ fn shot(origin: vec3<f32>, way: vec3<f32>) -> vec3<f32> {
             let q = p + bounced * mirror.x;
             seen = pod_color(q, bounced, facing(q, i32(mirror.z)), mirror.y, i32(mirror.z));
         }
+        seen += lamps(p, bounced, mirror.x);
         let glance = 0.10 + 0.90 * pow(1.0 - max(dot(-way, normal), 0.0), 3.5);
         color = vec3(0.002, 0.030, 0.036) + seen * glance * 0.92;
         color += LIGHT * 0.10 * pow(max(normal.z * 6.0, 0.0), 2.0) * exp(-abs(p.x) * 0.05);
@@ -289,6 +343,7 @@ fn shot(origin: vec3<f32>, way: vec3<f32>) -> vec3<f32> {
     } else {
         color = beyond(origin, way);
     }
+    color += lamps(origin, way, min(struck.x, water)) * 0.85;
     // The air between takes the light of the gate, whatever stands behind it.
     let toward = max(dot(way, normalize(GATE - origin)), 0.0);
     color += LIGHT * (0.055 + 0.07 * params.glow) * pow(toward, 60.0);
