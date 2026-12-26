@@ -45,3 +45,28 @@ def test_a_plate_is_missed_until_recorded_then_held_and_missed(tmp_path):
     path.write_text("raise RuntimeError('broken')")
     failed = plates.check([path])[0]
     assert failed.status == "failed" and "broken" in failed.detail
+
+
+SHADED = """
+    from sigil import sketch
+    from sigil.compositor import shader
+    @sketch(size=(30, 20), capture_at=0.1)
+    class Shaded:
+        def draw(self):
+            return shader('''{comment}
+                fn shade(uv: vec2<f32>) -> vec4<f32> {{ return vec4<f32>({red}, 0.0, params.blue, 1.0); }}''', blue={blue})
+"""
+
+
+def test_a_plate_holds_when_a_program_is_only_longer_and_not_when_it_draws_otherwise(tmp_path, needs_device):
+    path = tmp_path / "shaded.py"
+
+    def checked(update=False, **written):
+        path.write_text(textwrap.dedent(SHADED).format(**{"comment": "", "red": "0.2", "blue": 0.0} | written))
+        return plates.check([path], update=update)[0]
+
+    assert checked(update=True).status == "new"
+    assert checked(comment="// Two\n// lines of remarks.").status == "match"
+    drawn = checked(red="0.9")
+    assert drawn.status == "changed" and "pixels differ" in drawn.detail and "transcript" not in drawn.detail
+    assert "transcript line" in checked(blue=0.01).detail

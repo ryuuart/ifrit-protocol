@@ -8354,7 +8354,9 @@ A sketch that has no plate is reported `missing`, and the check fails,
 until `--update` records one; `--update` also replaces a plate that
 differs. A frame the reference rasteriser can draw is compared exactly.
 A frame that needs a device is compared within `sigil.plates.TOLERANCE`,
-its transcript exactly, and is skipped on a machine with no device.
+its transcript exactly, and is skipped on a machine with no device. How many
+lines the program of a `shader` has stands in the transcript and is not
+compared: a comment in one changes no picture, and what does is seen in the pixels.
 
 ## Data in and out: `sigil.io`
 
