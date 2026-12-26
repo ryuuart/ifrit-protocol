@@ -183,7 +183,9 @@ class Device:
                region: tuple[float, float, float, float] | None = None) -> Texture:
         """Renders one frame on the device and returns it as the texture it
         was drawn into. Nothing is read back until the frame's pixels are
-        asked for.
+        asked for. It returns once the device is done with the frame before,
+        or at once where it is, so whoever renders frame after frame goes at
+        the pace the device can keep; other threads run while it waits.
 
         `sources` maps each name the frame reads to what it stands for: a
         `Picture`, rasterised into a texture the size of the composition

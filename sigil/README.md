@@ -163,7 +163,9 @@ after the ones it reads, and composes the frame on the device. Pixels
 leave the device once, when someone asks for the finished frame. A crate
 that makes textures joins by implementing `Draw` against the device it
 is handed; it does not learn of the other makers, and the compositor
-does not learn of it.
+does not learn of it. Once all of them have handed over a frame, the
+program waits until the device is done with the frame before it, so no maker
+waits by itself and the device is never more than two frames behind.
 
 **One device, opened once, and every maker is started on it.** The
 session's device is the one the pictures are rasterised on, the one the

@@ -467,7 +467,9 @@ impl Device {
 
     /// Renders one frame on the device and returns it as the texture it
     /// was drawn into. Nothing is read back until the frame's pixels are
-    /// asked for.
+    /// asked for. It returns once the device is done with the frame before,
+    /// or at once where it is, so whoever renders frame after frame goes at
+    /// the pace the device can keep; other threads run while it waits.
     ///
     /// `sources` maps each name the frame reads to what it stands for: a
     /// `Picture`, rasterised into a texture the size of the composition
@@ -497,6 +499,28 @@ impl Device {
     #[pyo3(signature = (node, sources, width, height, scale=1.0, time=0.0, stream=0, region=None))]
     #[allow(clippy::too_many_arguments)]
     fn render(
+        slf: &Bound<'_, Self>,
+        node: &Node,
+        sources: &Bound<'_, PyDict>,
+        width: f64,
+        height: f64,
+        scale: f64,
+        time: f32,
+        stream: u64,
+        region: Option<[f64; 4]>,
+    ) -> PyResult<Texture> {
+        // The device is let go of before the wait, for a thread that runs
+        // meanwhile and asks it for something.
+        let frame = slf.try_borrow_mut()?.draw(node, sources, width, height, scale, time, stream, region)?;
+        slf.py().detach(|| frame.gpu.end_frame()).map_err(failed)?;
+        Ok(frame)
+    }
+}
+
+impl Device {
+    /// Hands the device the commands of one frame, as `render` takes it.
+    #[allow(clippy::too_many_arguments)]
+    fn draw(
         &mut self,
         node: &Node,
         sources: &Bound<'_, PyDict>,

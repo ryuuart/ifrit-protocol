@@ -8199,6 +8199,16 @@ an interrupt or an exit stops the loop. Frames are due a period of `fps`
 apart, so a frame that ends late shortens the wait for the next rather
 than putting every later one back.
 
+**A sketch that is heavier than the graphics device keeps up with is shown at the
+pace of the device.** The device is given a frame only once it is done with the one before
+the last, so it has two at most, one that it draws and one that it goes on with. Such a sketch
+shows fewer frames a second than its `fps`. What waits to be drawn takes no more memory
+the longer it runs, and an interrupt waits for those two frames and no more. The clock goes
+on by the time that passed, so what moves is where it is due and is seen in fewer places on
+its way; only where a frame takes longer than `sigil.live.CATCH_UP` does it move slower.
+A sketch whose frames are done within their time waits for none of them. A lower
+`--pixel-ratio` has fewer pixels to draw, and so more frames a second.
+
 **In a sketch that is a function a save changes what was edited, and nothing
 else; a restart begins everything over.** What becomes of a save goes by what was
 edited:
@@ -8481,14 +8491,15 @@ the sketch's own lines, and the command answers 2.
   out alone, but is reported once and no more, and the functions of that row are called all the
   same. It was meant to be told of for as long as it is left out, as on a page. A test should
   assert that ten frames later the status of the host names the row still.
-- A live sketch whose frames take the graphics device longer than `fps` gives them
-  hands it frame after frame and waits for none, unless its pixels are read back, so what the
-  device has still to do grows for as long as the sketch runs: `sketches/borges_well.py`
-  comes to many gigabytes in seconds, and a sketch that is interrupted then goes on
-  until the device has done it all. It was meant to wait before a frame until
-  the device is at most a frame or two behind. A test should assert that after a
-  hundred steps of a `Live` whose frame takes longer than its period, the frames that were handed over and are not done are
-  no more than two. Until then give such a sketch fewer `fps`, or `--pixel-ratio 1`.
+- A drawing that a scene wears stays on the graphics device three times, each at the
+  `pixel_ratio` of the frame: as it was drawn, as the composition that the material reads,
+  and as the scene's own copy with its smaller sizes, which is the only one the scene
+  is drawn with. A sketch whose scene wears many large ones, such as `sketches/borges_well.py`,
+  comes to many gigabytes in its first frame at its own `pixel_ratio`, and keeps them.
+  The first two should be let go of once the scene has its copy and nothing else shows
+  them. A test should assert that after twenty frames of a page with nothing but a scene
+  that wears one drawing, the device keeps as many surfaces as for one whose scene wears
+  none. Until then give such a sketch a lower `--pixel-ratio`.
 - A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
   whose elements are values and hear nothing, and nothing is said. It was meant to be
   refused there with what to write. A test should assert that the first picture of a
