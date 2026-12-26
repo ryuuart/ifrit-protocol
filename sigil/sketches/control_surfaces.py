@@ -502,7 +502,7 @@ def stand_ins(**addresses: str) -> Callable[[float], dict]:
     given = [f"--{name}={address}" for name, address in addresses.items() if name in STAND_INS]
     lamps = [f"--lamps={LAMPS}"] if LAMPS and "lighting" in STAND_INS else []
     devices = Popen([sys.executable, Path(__file__).with_suffix("") / "devices.py", "--told", *given, *lamps],
-                    stdin=PIPE, stdout=PIPE, text=True, bufsize=1)
+                    stdin=PIPE, stdout=PIPE, text=True, encoding="utf-8", bufsize=1)
     on_cleanup(devices.communicate)
 
     def tell(time: float) -> dict:
