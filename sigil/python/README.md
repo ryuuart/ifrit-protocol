@@ -8863,6 +8863,13 @@ the sketch's own lines, and the command answers 2.
   not seen to be in it either, so an edit of one that only the table names is put in
   place and what the body made of it stands; it was meant to have the body run again,
   as one that a decorator registers has.
+- A variable that is another at every run, such as `name = random()` in the body or at the top
+  of the file, is another while the body runs again, and takes up the value it had only after
+  that. So what the body hands it to at once, a process that it starts or a file that it
+  writes, has the new one, and a function that runs later reads the old. The two were meant to
+  be one. A test should assert that after an edit of a colour in the body, what the body wrote
+  down of such a variable is what a function under `@use_frame` reads. Until then make the
+  value of something that stays, such as `os.getpid()` or a seed.
 - What a version that failed did to an object of another package that is none of
   Python's own containers, an array or a `random.Random`, stays, as does what it drew
   on a `Graphics` or took from a generator. It was meant to be as it was before the
