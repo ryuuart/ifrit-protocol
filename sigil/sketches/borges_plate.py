@@ -47,16 +47,16 @@ TITLE, YEAR, SHELF = "LA BIBLIOTECA DE BABEL", 1941, (1941, 3, 2)
 LEAF, PAGE, LUMENS = 0.0002, (0.235, 0.315), 220
 SCALE, AWAY = 60.0, 19.0
 OVER, FOCAL = (0.17, 1.05, -0.10), 470                       # along the row, over the floor and into the room; units of the sheet to a metre at one metre
-DUST = 0.085
+DUST = 0.12
 STROKES, PRINTS = 15, 3
 
 FOLK = [
     Someone(-2, 2, 0.66, 1.0, 1.9, "stands", Dress("cropped", coat="brown")),
     Someone(2, 3, -1.15, 0.25, 1.1, "reaches", Dress("parted", coat="dust")),
-    Someone(-3, 1, 1.18, 0.0, 2.8, "carries", Dress("cropped", True, "umber")),
+    Someone(2, -2, -1.22, 0.0, 0.35, "carries", Dress("cropped", True, "umber")),
     Someone(1, 1, 1.22, 0.02, 2.7, "lets go", Dress("cropped", coat="dust", belt=False)),
     Someone(-2, 0, 1.14, -0.10, 2.9, "reads", Dress("grey", coat="pale", long=1.25)),
-    Someone(-1, -1, -1.2, 0.15, 0.3, "leans", Dress("parted", coat="slate")),
+    Someone(-1, -1, -1.2, 0.15, 0.3, "leans", Dress("parted", coat="slate"), nod=0.45),
     Someone(1, -1, 2.03, 0.95, -1.7, "sleeps", Dress("thin", coat="brown", long=1.2)),
     Someone(1, -2, 0.2, 1.28, -1.5, "crouches", Dress("grey", coat="slate")),
     Someone(-2, -2, 3.6, 0.05, 0.05, "walks", Dress("cropped", coat="umber", long=1.15)),
@@ -64,17 +64,17 @@ FOLK = [
     Someone(0, -3, -1.05, -0.05, 0.4, "writes", Dress("parted", True, "brown")),
 ]
 UNDER = [
-    Someone(0, -1, -0.5, 1.12, -1.2, "leans", Dress("thin", coat="umber")),
-    Someone(0, -2, 1.05, 0.2, 3.3, "lets go", Dress("parted", coat="dust")),
+    Someone(0, -1, 0.56, 1.05, -2.0944, "kneels", Dress("parted", coat="umber")),
+    Someone(0, -2, -0.95, 0.55, -pi / 6, "stoops", Dress("cropped", coat="dust")),
 ]
-FALLS = [((6.74, 2.02, 0.05), 0.5, 0.4)], [((0.35, -3.6, 0.1), 0.7, 0.5)]  # in the section and in the roundel: where a volume is, and how far it has turned and tumbled
+FALLS = [((6.74, 2.02, 0.05), 0.5, 0.4)], [((-0.42, -5.9, -0.58), 0.7, 0.5)]  # in the section and in the roundel: where a volume is, and how far it has turned and tumbled
 
 # The hours of the work, in seconds. Those of a print are counted from when the ink comes on.
 SCORING, LETTERED = 1.6, (10.5, 15.0)
 BITTEN, CLEANED = (WORK + 0.4, WORK + 2.0), (WORK + 2.0, WORK + 3.0)
 READY = WORK + 3.2
-INKED, WIPED, ROLLED, TURNED, HUNG = (0.0, 1.5), 1.6, (5.6, 6.8), (7.2, 9.2), 18.6
-PRINT = 19.4
+INKED, WIPED, ROLLED, TURNED, HUNG = (0.0, 2.6), 2.8, (7.0, 8.2), (8.6, 10.6), 20.0
+PRINT = 20.8
 CYCLE = READY + PRINTS * PRINT
 
 
@@ -83,7 +83,7 @@ def borges_plate():
     now = use_time()
     plate = Plate(Library(LEAF, PAGE, LUMENS), SCALE, AWAY, OVER, FOCAL, DUST, (FOLK, UNDER), FALLS)
     cuts, hours = plate.etched()
-    letters = Letters(plate, SHELF, TITLE, YEAR).pen
+    letters = Letters(plate, (cuts, hours), SHELF, TITLE, YEAR).pen
     said = dict(sheet=SHEET, middle=(*MIDDLE, RING), copper=COPPER, work=WORK, lettered=LETTERED, scored=SCORING, held=0.97, gives=0.34, wipes=(0.19, 0.42, 230.0))
 
     number = computed(lambda: 1 + int(now() / CYCLE) * PRINTS + max(int((now() % CYCLE - READY) / PRINT), 0))

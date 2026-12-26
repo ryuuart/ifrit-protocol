@@ -5,10 +5,13 @@ through, so on the plate the picture stands the wrong way round and in light on 
 the most copper shows. Acid deepens what is bare. The wax is cleaned off, ink is dabbed over everything and wiped from the face
 of the plate by hand, and what stays in the lines comes off on the paper, which is then turned over.
 
-Nothing here is uneven without a cause. The hand goes over the plate in so many strokes, each of which leaves a film as streaked
-as the palm is and pushes what it takes to its own end. The roller is held at its two ends and gives in the middle, so there it
-presses less, and the finest lines come off weaker. The paper is made on wires, and where a hollow of it lies over a line that is
-hardly pressed, no ink reaches it. And with every print the plate is worn by a little.
+Nothing here is uneven without a cause. A dabber is a ball of wool in leather, and it lays ink in round prints of its own size, row
+after row and then once more between them, a thin coat and a full one. The hand goes over the plate in so many strokes, each of
+which leaves a film as streaked as the palm is and pushes what it takes before it, to a ridge at its own end. The roller is held at
+its two ends and gives in the middle, so there it presses less, and lines come off narrower, not paler, for ink is there or it is
+not. What was scored for the setting-out holds a little ink and shows where nothing was cut through it. The paper is made on wires,
+and where a hollow of it lies over a line that is hardly pressed, no ink reaches it. And with every print the plate is worn by a
+little.
 """
 
 from math import pi, sin
@@ -24,7 +27,7 @@ fn noise(p: vec2<f32>) -> f32 {
 fn in_plate(p: vec2<f32>) -> f32 { let q = min(p - params.copper.xy, params.copper.zw - p); return min(q.x, q.y); }
 
 // What of the plate is cut at a place by now, and how long ago. Places are those of the print.
-struct Cut { deep: f32, scored: f32, fresh: f32 };
+struct Cut { deep: f32, scored: f32, fresh: f32, open: f32 };
 fn cut_at(p: vec2<f32>, now: f32) -> Cut {
     let uv = p / params.sheet;
     let lines = sample(input0, uv).rgb; let hours = sample(input1, uv).rgb * params.work; let words = sample(input2, uv);
@@ -38,27 +41,61 @@ fn cut_at(p: vec2<f32>, now: f32) -> Cut {
     let new_ = all_ * exp(-max(age, vec4(0.0)) * 5.0);
     let far = length(r) / 1150.0;
     let scored = words.r * smoothstep(far, far + 0.04, now / params.scored);
-    return Cut(deep, scored, max(max(new_.x, new_.y), max(new_.z, new_.w)));
+    return Cut(deep, scored, max(max(new_.x, new_.y), max(new_.z, new_.w)), words.b);
+}
+
+// The ink that a dabber has laid, thin the first time and full the second, and whether it has been at a place at all. ``done`` is how far
+// the work is, from the far side to the near one.
+const ROUND = 88.0;
+fn dabbed(p: vec2<f32>, done: f32) -> vec2<f32> {
+    var bare = 1.0; var been = 0.0;
+    let columns = ceil(params.sheet.x / ROUND) + 1.0; let rows = ceil(params.sheet.y / ROUND) + 1.0;
+    let ragged = 7.0 * (noise(p * 0.055) - 0.5) + 9.0 * (noise(p * 0.24 + 4.0) - 0.5);
+    let grain = vec2(p.x * 0.80 - p.y * 0.60, p.x * 0.60 + p.y * 0.80);
+    let leather = noise(grain * 0.40) * 0.40 + noise(p * 0.93 + 9.0) * 0.35 + noise(grain * 1.9 + 3.0) * 0.25;
+    for (var coat = 0; coat < 2; coat++) {
+        let shifted = p / ROUND + 0.5 * f32(coat); let cell = floor(shifted);
+        for (var y = -1.0; y <= 1.0; y += 1.0) { for (var x = -1.0; x <= 1.0; x += 1.0) {
+            let one = cell + vec2(x, y);
+            let along = select(one.x, columns - 1.0 - one.x, fract(one.y * 0.5) > 0.25);
+            let turn = (one.y * columns + along) / (rows * columns);
+            let since = done * 2.0 - f32(coat) - turn;
+            if (since < 0.0) { continue; }
+            let centre = (one + 0.5 + 0.20 * (vec2(hash(one + 3.0 * f32(coat)), hash(one.yx + 17.0 + f32(coat))) - 0.5) - 0.5 * f32(coat)) * ROUND;
+            let off = length(p - centre) - ROUND * 0.76 + ragged;
+            let within = smoothstep(1.6, -1.6, off);
+            // More is left at the rim of a print, where the leather lifts last, and at first the grain of it shows.
+            let laid = within * (select(0.36, 0.86, coat == 1) + 0.20 * smoothstep(-6.0, -1.0, off)) * select(0.35 + 0.65 * smoothstep(0.26, 0.52, leather), 1.0, coat == 1);
+            bare *= 1.0 - clamp(laid, 0.0, 1.0); been = max(been, within);
+        } }
+    }
+    return vec2(1.0 - bare, been);
 }
 
 // What a palm leaves on the plate once so many strokes have gone over it, from all the ink there was to a film; and in the second place
-// how lately a hand was there.
-fn wiped(p: vec2<f32>, now: f32) -> f32 {
-    var film = 1.0;
+// how high what it pushed stands there.
+fn wiped(p: vec2<f32>, now: f32) -> vec2<f32> {
+    var film = 1.0; var ridge = 0.0; let firm = f32(params.strokes_count) - 5.0;
     for (var k = 0u; k < params.strokes_count; k++) {
-        let stroke = params.strokes[k]; let begun = f32(k) * params.wipes.x;
+        let stroke = params.strokes[k]; let begun = f32(k) * params.wipes.x; let own = f32(k) * 7.0;
+        if (now < begun) { break; }
         let way = vec2(cos(stroke.z), sin(stroke.z)); let r = p - stroke.xy;
-        var s = dot(r, way) / stroke.w; var v = dot(r, vec2(-way.y, way.x)) + 60.0 * s * s;    // the forearm turns about the elbow
-        v = v / params.wipes.z;
-        if (abs(s) > 1.15 || abs(v) > 1.0) { continue; }
-        let gone = (now - begun) / params.wipes.y;           // the heel of the hand is behind its middle
-        let through = smoothstep(s * 0.45 + 0.5 + 0.10 * v * v, s * 0.45 + 0.56 + 0.10 * v * v, gone * 1.2) * smoothstep(-1.15, -0.95, s) * smoothstep(1.15, 1.0, s);
-        if (through <= 0.0) { continue; }
-        let palm = noise(vec2(v * 9.0 + f32(k) * 7.0, 1.0)) * 0.55 + noise(vec2(v * 34.0 + f32(k) * 3.0, s * 2.0)) * 0.45;
-        let left = 0.015 + 0.11 * palm * palm + 0.03 * smoothstep(0.5, 1.0, s);
-        film = mix(film, max(left, film * 0.10), through * smoothstep(1.0, 0.72, abs(v)));
+        let s = dot(r, way); let v = (dot(r, vec2(-way.y, way.x)) + 60.0 * (s / stroke.w) * (s / stroke.w)) / params.wipes.z;  // the forearm turns about the elbow
+        if (abs(s) > stroke.w + 60.0 || abs(v) > 1.06) { continue; }
+        // The skin is in furrows, which run the way that the hand does: ink goes through them and stays in streaks, at the front as well.
+        let furrow = noise(vec2(v * 17.0 + own, s * 0.002)) * 0.35 + noise(vec2(v * 95.0 + own, s * 0.006)) * 0.65;
+        let ends = 15.0 * (noise(vec2(v * 38.0 + own, 2.0)) - 0.5) + 9.0 * (noise(vec2(v * 6.0 + own, 3.0)) - 0.5);
+        let front = min(-stroke.w + (now - begun) / params.wipes.y * stroke.w * 2.6, stroke.w) - 26.0 * v * v + ends;  // the heel of the hand is behind its middle
+        let ahead = s - front;
+        let side = smoothstep(1.0, 0.965, abs(v) + 0.09 * (noise(vec2(s * 0.012, v * 40.0 + own)) - 0.5));
+        let through = smoothstep(2.5, -2.5, ahead) * smoothstep(-stroke.w - 8.0, -stroke.w + 8.0, s + ends) * side;
+        let left = select(0.03 + 0.42 * smoothstep(0.52, 0.86, furrow), 0.012 + 0.11 * smoothstep(0.45, 0.85, furrow), f32(k) >= firm);
+        let taken = film;
+        film = mix(film, max(left * smoothstep(0.0, 0.3, film + 0.1), film * 0.06), through); ridge = ridge * (1.0 - through);
+        let pushed = smoothstep(10.0, 4.0, ahead) * smoothstep(-2.0, 1.0, ahead) * side * smoothstep(0.02, 0.25, taken + 0.6 * smoothstep(0.35, 0.75, furrow));
+        film = max(film, pushed * select(0.85, 0.30, f32(k) >= firm)); ridge = max(ridge, pushed);
     }
-    return film;
+    return vec2(film, ridge);
 }
 
 const LIGHT = vec3<f32>(-0.55, -0.62, 0.56);
@@ -101,12 +138,17 @@ fn copper(at: vec2<f32>, state: vec4<f32>, now: f32) -> vec3<f32> {
     let clean = bare * (1.0 - 0.72 * one.deep) + bare * dot(slope, LIGHT.xy) * 0.8 - bare * 0.10 * one.scored;
     var color = mix(clean, acid, waxed);
     if (state.z > 0.0) {
-        let dab = noise(at / 46.0) * 0.55 + noise(at / 19.0 + 5.0) * 0.45;
-        let laid = smoothstep(dab * 0.75, dab * 0.75 + 0.22, state.z);
-        let film = select(1.0, wiped(p, state.w), state.w > 0.0);
-        let ink = vec3(0.034, 0.030, 0.028) + vec3(0.030) * noise(at * 0.35) * film;
-        let held = max(1.0 - exp(-film * 4.2), one.deep * params.held);
-        color = mix(color, ink, laid * held);
+        let coat = dabbed(p, state.z); let palm = select(vec2(1.0, 0.0), wiped(p, state.w), state.w > 0.0);
+        let film = coat.x * palm.x;
+        // Wet ink shines where it is turned to the window, over each line that it lies in, in the grain of the leather and on what is pushed up.
+        let around = vec2(1.5, 0.0); let peel = vec2(noise(at * 0.33) - noise(at * 0.33 + around), noise(at * 0.33 + 5.0) - noise(at * 0.33 + 5.0 + around.yx));
+        let bump = slope * 0.45 + peel * 0.30 * film + 0.55 * (noise(at * 0.16) - 0.5) * palm.y;
+        let pane = (at.x * 0.55 + at.y - 980.0) / 330.0;
+        let gleam = pow(clamp(0.52 + dot(bump, LIGHT.xy) + 0.16 * exp(-pane * pane), 0.0, 1.0), 6.0);
+        let ink = vec3(0.026, 0.023, 0.022) + vec3(0.40, 0.41, 0.42) * gleam * (0.35 + 0.65 * film);
+        // The lines are full before the face is covered, and stay so when that is wiped.
+        let held = max(pow(film, 0.7), one.deep * params.held * coat.y);
+        color = mix(color, ink, held);
     }
     color = color * glow;
     let edge = smoothstep(7.0, 0.0, inside);
@@ -144,14 +186,14 @@ fn paper(p: vec2<f32>, back: bool, pressed: f32) -> vec3<f32> {
     let share = p.y / params.sheet.y * 2.0 - 1.0;
     let hard = 1.0 - params.gives * (1.0 - share * share) + 0.10 * exp(-max(inside, 0.0) / 22.0) + 0.06 * (noise(p * 0.010 + 5.0) - 0.5);
     let one = cut_at(p, 1.0e4); let beside = cut_at(p - vec2(0.55, 0.0), 1.0e4); let beyond = cut_at(p + vec2(0.55, 0.0), 1.0e4);
-    // A narrow line holds little, and gives less of that where it is pressed less, and after many prints.
+    // A line gives a narrower print where it is pressed less, and after many prints; what is there of it is black.
     let full = (one.deep * 2.0 + beside.deep + beyond.deep) / 4.0;
-    let holds = one.deep * smoothstep(0.0, 0.62, full * hard + 0.10 - params.worn);
-    let film = wiped(p, 1.0e4);
+    let holds = smoothstep(0.0, 0.62, one.deep - 0.30 * (1.0 - hard) - params.worn);
+    let film = wiped(p, 1.0e4).x;
     let missed = smoothstep(0.02, 0.10, rough - 0.66 - 0.36 * hard * full) * (1.0 - smoothstep(0.75, 1.0, full) * 0.7);
     // Where the palm goes across a line it draws a little ink out over its edge.
     let drawn = max(beside.deep, beyond.deep) * (1.0 - one.deep) * 0.16 * smoothstep(0.03, 0.12, film);
-    let ink = clamp(holds * (0.80 + 0.22 * hard) * (1.0 - missed), 0.0, 1.0);
+    let ink = clamp(holds * (1.0 - missed) + 0.46 * one.open, 0.0, 1.0);
     let toned = clamp(film * 0.62 * hard + drawn + one.scored * 0.13, 0.0, 1.0) * within * (1.0 - 0.35 * rough);
     color = mix(color, color * vec3(0.52, 0.49, 0.44), toned);
     color = mix(color, vec3(0.066, 0.057, 0.050) + 0.030 * rough, ink * within * 0.97);

@@ -1,16 +1,19 @@
 """What is scored on the plate before anything is cut, and what is lettered on it at the last.
 
 The setting-out is that of the picture: the one point, the level and the upright through it, the row and the storeys on the plane
-of the cut, the lines from their corners to the point, and the first hexagon of the well. The letters are capitals ruled within, as
-on the foot of an engraved portrait, and round the roundel stands what is written first in each volume of one shelf, which the
-numbering gives.
+of the cut, the lines from their corners to the point, and the hexagons of the well; with the four measures that these follow from,
+each at an end of its own line. The letters are capitals ruled within, as on the foot of an engraved portrait, and round the roundel
+stands what is written first in each volume of one shelf, which the numbering gives. The number in pencil is written on the paper.
 """
 
 from math import cos, floor, hypot, log10, pi, sin
 
+import numpy as np
+from borges_library.hands import WRITTEN, smooth
 from borges_library.numbering import BOOKS, FREE, LETTERS, SHELVES, SIDES, SYMBOLS, grouped, number_of, text_of
 
 from sigil import Graphics, Path
+from sigil.compositor import shader
 
 from .plate import MIDDLE, PICTURE, RING, ROUND, SHEET
 
@@ -20,27 +23,45 @@ PERSON = 1.70                                                # metres of one lib
 
 
 def reckoned(plate):
-    """What there is on this plate and what there is in all: rooms, volumes, the figures that the number of all volumes has, and the power
-    of ten that comes nearest to how many plates it needs."""
+    """What the plate covers and what can be seen on it: rooms, their volumes, how many of those were in sight when the work
+    stopped; the figures that the number of all volumes has; and the power of ten that comes nearest to how many plates they need."""
     of = plate.of
     row = [room for room in range(-9, 10) if abs(room * of.pitch * plate.scale) - of.reach * plate.scale < (PICTURE[2] - PICTURE[0]) / 2]
     high = [floor_ for floor_ in range(-9, 10) if PICTURE[1] < MIDDLE[1] - (floor_ * of.storey + of.high / 2 - plate.level) * plate.scale < PICTURE[3]]
     rooms = len(row) * len(high)
     volumes = rooms * (SIDES - FREE) * SHELVES * BOOKS
     power = LETTERS * log10(len(SYMBOLS))
-    return rooms, volumes, floor(power) + 1, round(power - log10(volumes))
+    return rooms, volumes, plate.backs(row, high), floor(power) + 1, round(power - log10(volumes))
+
+
+#: A scored line prints where nothing was cut through it, and is lost among cut lines.
+BARE = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let words = sample(input0, uv);
+    var cut = 0.0;
+    for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+        let at = uv + vec2(f32(x), f32(y)) * 2.3 / params.sheet;
+        let lines = sample(input1, at).rgb * step(sample(input2, at).rgb, vec3(0.99));
+        cut += max(lines.r, max(lines.g, lines.b));
+    } }
+    return vec4(words.rg, words.r * smoothstep(5.5, 1.5, cut), 1.0);
+}
+"""
 
 
 class Letters:
-    """The scored lines in the red of one drawing and the cut letters in its green."""
+    """The scored lines in the red of one drawing and the cut letters in its green, and in the blue what of the scored ones
+    lies on bare plate."""
 
-    def __init__(self, plate, shelf, title, year):
+    def __init__(self, plate, etched, shelf, title, year):
         self.pen = pen = Graphics(*SHEET)
         pen.clear("black")
         pen.no_fill()
         self.set_out(plate)
         self.ring(shelf)
         self.foot(plate, shelf, title, year)
+        self.pen = Graphics(*SHEET)
+        self.pen.image(shader(BARE, pen, *etched, sheet=SHEET), 0, 0, *SHEET)
 
     def lines(self, runs, width, color=CUT):
         pen = self.pen
@@ -51,10 +72,10 @@ class Letters:
             pen.line(ax, ay, bx, by)
         pen.no_stroke()
 
-    def words(self, words, x, y, size, align="center", **style):
+    def words(self, words, x, y, size, align="center", color=CUT, **style):
         pen = self.pen
         pen.no_stroke()
-        pen.fill(CUT)
+        pen.fill(color)
         pen.text_align(align)
         return pen.text(words, x, y, font_family=FACE, font_size=size, **style)
 
@@ -79,6 +100,34 @@ class Letters:
             corners = [(of.well * cos(turn * pi / 3 + pi / 6), level * of.storey, of.well * sin(turn * pi / 3 + pi / 6)) for turn in range(6)]
             seen = [tuple(place) for place in plate.well(corners)[0]]
             self.lines(list(zip(seen, seen[1:] + seen[:1], strict=True)), 0.4, SCORED)
+        self.sizes(plate)
+
+    def sizes(self, plate):
+        """The four measures of the setting-out, in metres, where each of their lines leaves the picture."""
+        of, (x, y), (left, top, right, foot) = plate.of, MIDDLE, PICTURE
+        said = dict(color=SCORED, font_style="italic")
+        # From one room of the row to the next, and from one floor to the next: a line between two of the lines, with a stroke at each end.
+        level = top - 13
+        a, b = x - 2 * plate.scale * of.pitch, x - plate.scale * of.pitch
+        self.lines([((a, level), (a + 122, level)), ((b - 122, level), (b, level))] + [((end - 4, level + 4), (end + 4, level - 4)) for end in (a, b)] + [((end, top - 20), (end, top)) for end in (a, b)], 0.7, SCORED)
+        self.words(f"room to room {of.pitch:.2f} m", (a + b) / 2, level + 4, 14, **said)
+        one, two = (y - plate.scale * (floor_ * of.storey - plate.level) for floor_ in (3, 2))
+        side = left - 13
+        self.lines([((side, one), (side, one + 24)), ((side, two - 24), (side, two))] + [((side - 4, end + 4), (side + 4, end - 4)) for end in (one, two)] + [((left - 20, end), (left, end)) for end in (one, two)], 0.7, SCORED)
+        self.aside(f"floor {of.storey:.2f} m", side + 4, (one + two) / 2, **said)
+        # How far off the one eye is, on the level that is its own; and how high the other is over the well, on the upright.
+        self.lines([((right, y), (right + 30, y))], 0.7, SCORED)
+        self.aside(f"the eye is {plate.away:g} m before the cut", right + 17, y - 118, **said)
+        self.lines([((x, top - 30), (x, top))], 0.7, SCORED)
+        self.words(f"over the well the eye is {plate.eye[1]:.2f} m up", x + 10, level + 4, 14, "left", **said)
+
+    def aside(self, words, x, y, **style):
+        """Words that go up the sheet."""
+        self.pen.push()
+        self.pen.translate(x, y)
+        self.pen.rotate(-pi / 2)
+        self.words(words, 0, 0, 14, **style)
+        self.pen.pop()
 
     def ring(self, shelf):
         """The band: two lines on each side of it, and in the thirty-second part of each volume the signs it begins with."""
@@ -108,15 +157,15 @@ class Letters:
         self.lines([((left, foot + 9), (right, foot + 9))], 0.8)
         self.ruled(title, x, foot + 62, 41, 7)
         self.words(f"after the tale of Jorge Luis Borges, {year}", x, foot + 88, 17, font_style="italic")
-        rooms, volumes, figures, plates = reckoned(plate)
-        self.words(f"On this plate are {rooms} rooms with {grouped(volumes)} volumes.", right, foot + 32, 15, "right")
-        self.words(f"The number of all volumes has {grouped(figures)} figures,", right, foot + 51, 15, "right")
-        set_ = self.words(f"{plates}", right, foot + 63, 10, "right")
-        self.words("and they would need as many plates as 10", right - set_.width - 1, foot + 70, 15, "right")
-        self.words("In the ring: how each volume begins of", right, foot + 91, 13, "right", font_style="italic")
-        self.words(f"room {shelf[0]}, wall {shelf[1]}, shelf {shelf[2]}.", right, foot + 106, 13, "right", font_style="italic")
+        rooms, volumes, backs, figures, plates = reckoned(plate)
+        self.words(f"This plate covers {rooms} rooms, which hold {grouped(volumes)} volumes;", right, foot + 30, 15, "right")
+        self.words(f"the work stopped with {grouped(backs)} of them in sight.", right, foot + 48, 15, "right")
+        self.words(f"The number of all volumes has {grouped(figures)} figures,", right, foot + 66, 15, "right")
+        set_ = self.words(f"{plates}", right, foot + 78, 10, "right")
+        self.words("and they would need as many plates as 10", right - set_.width - 1, foot + 84, 15, "right")
+        self.words(f"In the ring: the first five signs of each volume in room {shelf[0]}, wall {shelf[1]}, shelf {shelf[2]}.", right, foot + 107, 13, "right", font_style="italic")
         self.measures(plate.scale, left + 78, foot + 46)
-        for where, align in (((left - 7, MIDDLE[1] + 5), "right"), ((right + 7, MIDDLE[1] + 5), "left"), ((x, PICTURE[1] - 9), "center")):
+        for where, align in (((left - 7, MIDDLE[1] + 22), "right"), ((right + 7, MIDDLE[1] + 22), "left"), ((x - 8, PICTURE[1] - 9), "right")):
             self.words("&c.", *where, 17, align, font_style="italic")
 
     def ruled(self, words, x, y, size, spacing):
@@ -159,9 +208,26 @@ class Letters:
 
 
 def pencilled(number):
-    """The number of a print and of how many, under the plate at its left, in the hand of the one who printed it."""
+    """The number of a print and of how many, under the plate at its left, in the hand of the one who printed it. A stroke is pressed
+    hardest where it comes down, and leaves the paper lightly; what the paper takes of it is for the press to say."""
     pen = Graphics(*SHEET)
     pen.clear("black")
-    pen.fill("white")
-    pen.text(f"{number} / \N{INFINITY}", PICTURE[0] + 6, SHEET[1] - 14, font_family="Bradley Hand, Noteworthy, cursive", font_size=22)
+    pen.no_stroke()
+    chance = np.random.default_rng(number)
+    size, slope, x, y = 13.0, 0.16, PICTURE[0] + 8.0, SHEET[1] - 15.0
+    slash = (0.86, [[(0.10, -0.24), (0.44, 0.84), (0.72, 1.86)]])
+    turn = np.linspace(0.6, 0.6 + 2 * pi * 1.03, 26)
+    endless = (1.9, [np.column_stack([0.86 + 0.80 * np.cos(turn), 0.62 + 0.62 * np.sin(turn) * np.cos(turn)]).tolist()])
+    for wide, strokes in (*(WRITTEN[figure] for figure in str(number)), slash, endless):
+        for stroke in strokes:
+            line = smooth(np.array(stroke, float) + chance.normal(0, 0.018, (len(stroke), 2)), closed=False, steps=6)
+            many = np.linspace(0, len(line) - 1, int(len(line) * 7))
+            across, up = (np.interp(many, np.arange(len(line)), line[:, axis]) for axis in (0, 1))
+            share = np.linspace(0, 1, len(many))
+            down = np.clip(-np.gradient(up) / np.maximum(np.hypot(np.gradient(across), np.gradient(up)), 1e-6), -1, 1)
+            pressed = (0.60 + 0.24 * down) * np.clip(share * 9, 0.35, 1) * np.clip((1 - share) * 5, 0.25, 1) * (1 + 0.10 * np.sin(share * 9 + chance.uniform(0, 6)))
+            for a, u, hard in zip(across, up, pressed, strict=True):
+                pen.fill((min(hard, 1.0),) * 3)
+                pen.circle(x + (a + u * slope) * size, y - u * size, 0.45 + 0.50 * hard)
+        x += wide * size
     return pen

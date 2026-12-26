@@ -1530,7 +1530,12 @@ muscle, a second set crosses it in lozenges, and a dot stands in each. In a
 portrait by Nanteuil of 1653 level and upright lines leave small white cells
 between them, the sitter is in an oval frame with his name in its band, and a
 tablet below is lettered. In a face by Mellan of 1649 a single line goes round
-and round from its middle, and is thick where it is dark.
+and round from its middle, and is thick where it is dark; the parting of the
+hair is where it stays thin.
+
+The one of Bosse's two men who draws has hair in strokes that go the way it
+falls, a face left nearly bare with a dark brow, and folds that run together
+at the bend of his arm.
 
 ### Its rule
 
@@ -1543,13 +1548,16 @@ and round from its middle, and is thick where it is dark.
    that place how much light each lamp gives it, if nothing stands between.
 4. An eye counts light by doublings. So the darkness of a place goes down by
    as much for each doubling, and the line through it is as wide a share of
-   the distance between two lines as that says.
+   the distance between two lines as that says. A line asks this of a stretch
+   of itself, so at the edge of a shadow it runs out to a point.
 5. Keep the lines at one distance on the plate. Where a floor goes back and
    they draw together, every other one thins until it is gone.
 6. Let a line follow what it is on: along boards, up a wall, round a well,
    and one to each back of a book.
 7. Cross it with a second set only where one would have to be too wide.
-8. Give each line an hour, and each place on it a later one, from the middle
+8. Draw an edge, a rail and a baluster from its two ends, with a width of its
+   own that is less farther off, and stop it where something stands before it.
+9. Give each line an hour, and each place on it a later one, from the middle
    of the plate outward. What comes after the last hour is not cut.
 
 ### Its material, and the cause of each mark
@@ -1558,15 +1566,21 @@ and round from its middle, and is thick where it is dark.
   went. A line just drawn is brighter than one drawn before.
 - **Acid.** Bubbles stand on the lines and nowhere else.
 - **A cut line.** One side of it is lit and the other dark.
-- **Ink.** The hand goes over the plate in so many strokes. Each leaves a
-  film, streaked as a palm is, and more of it at its end; this comes off on
-  the paper as a faint tone, and is another for each print.
-- **The roller.** It is held at its ends and gives in the middle, so fine
-  lines there come off weaker.
+- **Ink.** It is dabbed on in round prints of one size, row after row and then
+  once more between them. The first coat is thin and fills the lines. Wet, it
+  shines on every line that it lies in.
+- **Wiping.** The hand goes over the plate in so many strokes. The front of
+  each is streaked as a palm is and pushes a ridge before it; what film is left
+  comes off on the paper as a faint tone, and is another for each print.
+- **The roller.** It is held at its ends and gives in the middle, so lines
+  there come off narrower. None comes off grey.
 - **Paper.** It has the marks of its wires. Where a hollow of it lies over a
   line that is hardly pressed, a white speck stays. The plate's edge stays in it.
-- **Setting-out.** It is scratched and not drawn through, holds hardly any
-  ink, and can still be made out in the print.
+- **Setting-out.** It is scratched and not drawn through, so it holds little
+  ink. It can be made out in the print where nothing was cut through it, and
+  its four measures stand at the ends of the lines that they belong to.
+- **Pencil.** It is pressed hardest where a stroke comes down, and leaves the
+  hollows of the paper white.
 - **Empty corners.** The time was up.
 
 ### In the sketch
@@ -1574,6 +1588,7 @@ and round from its middle, and is thick where it is dark.
 | Step | In the sketch | In the library |
 | --- | --- | --- |
 | What a line of sight meets, and the light there | `RAYS` | `sigil.compositor.shader` |
+| Edges, rails and stairs from their ends | `OUTLINES` | `sigil.compositor.shader` |
 | Lines as wide as a place is dark, and their hours | `CUTS`, `TIMES` | `sigil.compositor.shader`, each kept in a `Graphics` |
 | People, cut by lines that go round them | `figures.engraved` | `numpy`, `sigil.io.image` |
 | The two eyes | `Plate.section`, `Plate.well` | `numpy` |
@@ -1587,13 +1602,14 @@ and round from its middle, and is thick where it is dark.
 - **`FOLK`, `UNDER`.** Who is there. Each throws a shadow.
 - **`SHELF`.** The ring is lettered with what stands first in its volumes.
 - **`SCALE`.** How many rooms the plate has, and so how many plates all the
-  volumes would need.
+  volumes would need. How many volumes are in sight is counted too.
 
 ### Limits
 
 - The shadow of a person is that of an upright rounded post as tall as he is.
-- Where two surfaces meet, the line between them is found from the dots about
-  it, so an inner corner comes out a little round.
+- How many volumes are in sight is counted by the middle of each back, and one
+  behind a baluster counts.
+- What a glass shows is ruled and has no outlines.
 - The lines are about as near to each other as a screen can show. A picture
   that is made smaller afterwards may have them beat against its dots.
 

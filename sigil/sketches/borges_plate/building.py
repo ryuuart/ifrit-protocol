@@ -1,29 +1,31 @@
 """The library as a ray goes through it: the measures of the building, and the program that follows a look, or the light of a
-lamp, from room to room until something stops it.
+lamp, from room to room until something stops it. What is thin, which is the rails, the stems of the lamps and the edges that
+surfaces have, stops nothing here: that is drawn from its two ends (``outlines``).
 
 Rooms are alike, so a ray needs one room, one hall and one stair, and to know which of them it is in. In a place of its own the
 row goes along x, y is up from the floor and z goes away from the eye, with the middle of the well at nought. The section, the
 view down the well and every shadow are asked of this one program, so that one lamp lights all three.
 """
 
-# What a ray can be stopped by. ``SOLID`` is what the section cuts through, and ``LAMP`` the glass of one.
-NAMES = ("NOTHING", "SOLID", "BOARDS", "CEILING", "EDGE", "BOOKS", "CASE", "WALL", "PASSAGE", "PASSAGE_TOP", "BACK", "GLASS", "CLOSET", "SHAFT", "TREAD", "NEWEL",
-         "RAIL", "LAMP", "FACING")
+from borges_library.numbering import BOOKS
+
+# What a ray can be stopped by. ``SOLID`` is what the section cuts through.
+NAMES = ("NOTHING", "SOLID", "BOARDS", "CEILING", "EDGE", "BOOKS", "CASE", "WALL", "PASSAGE", "PASSAGE_TOP", "BACK", "GLASS", "CLOSET", "SHAFT", "TREAD", "FACING")
+TREADS = 13                                                  # one turn of the stair to a storey
 
 
 def measures(of):
     """The building's numbers for the program, from the one place where they are worked out."""
     first, last = of.closet + 0.10, of.closet + 0.10 + 2 * of.stair
-    numbers = dict(REACH=of.reach, CASES=of.reach - of.deep, WELL=of.well, RIM=of.rim, HIGH=of.high, FLOOR=of.floor, STOREY=of.storey, PITCH=of.pitch, HALL=of.hall, DOOR=of.door,
-                   CUT=of.cut, RAILS=of.rail, STAIR=of.stair, SHAFT_AT=(first + last) / 2, CLOSET_A=0.09, CLOSET_B=of.closet + 0.01, GLASS_A=last + 0.10, GLASS_B=of.hall - 0.08,
-                   GLOBE=of.globe, RISE=of.rise, BOARD=of.board, PLINTH=of.plinth, PAGE=of.page[1], RUN=of.run, BOOK=of.run / 32, LAMP_X=of.lamps[0][2], LAMP_Y=of.lamps[0][1],
+    numbers = dict(REACH=of.reach, CASES=of.reach - of.deep, WELL=of.well, HIGH=of.high, FLOOR=of.floor, STOREY=of.storey, PITCH=of.pitch, HALL=of.hall, DOOR=of.door,
+                   CUT=of.cut, STAIR=of.stair, SHAFT_AT=(first + last) / 2, CLOSET_A=0.09, CLOSET_B=of.closet + 0.01, GLASS_A=last + 0.10, GLASS_B=of.hall - 0.08,
+                   GLOBE=of.globe, RISE=of.rise, BOARD=of.board, PLINTH=of.plinth, PAGE=of.page[1], RUN=of.run, BOOK=of.run / BOOKS, TREADS=TREADS, LAMP_X=of.lamps[0][2], LAMP_Y=of.lamps[0][1],
                    LAMP_Z=of.lamps[0][0], LUMENS=of.lumens, NARROW=of.at_cut)
     return "".join(f"const {name}: f32 = {float(value):.6f};\n" for name, value in numbers.items()) + "".join(f"const {name}: i32 = {index};\n" for index, name in enumerate(NAMES))
 
 
 RAYS = """
 const NEVER = 1.0e9;
-const TREADS = 13.0;
 const SLANT = 0.8660254;
 
 // Where a ray was stopped: how far on, by what, in which room of the row and on which floor, which part of that; the way it
@@ -43,20 +45,14 @@ fn bar(o: vec3<f32>, d: vec3<f32>, a: vec3<f32>, b: vec3<f32>, wide: f32) -> f32
     if (t > 0.0005 && y > 0.0 && y < baba) { return t; }
     return NEVER;
 }
-fn ball(o: vec3<f32>, d: vec3<f32>, c: vec3<f32>, wide: f32) -> f32 {
-    let oc = o - c; let b = dot(oc, d); let under = b * b - dot(oc, oc) + wide * wide;
-    if (under < 0.0) { return NEVER; }
-    let t = -b - sqrt(under);
-    return select(NEVER, t, t > 0.0005);
-}
 // How far out of the middle a place is, as six sides count it.
 fn six(p: vec2<f32>) -> f32 { let q = abs(p); return max(q.x, 0.5 * q.x + SLANT * q.y); }
 fn side_of(k: i32) -> vec3<f32> { let turn = f32(k) * 1.0471976; return vec3(cos(turn), 0.0, sin(turn)); }
 
-fn trace(from_: vec3<f32>, d: vec3<f32>, within: i32, limit: f32, bare: bool) -> Hit {
+fn trace(from_: vec3<f32>, d: vec3<f32>, within: i32, limit: f32) -> Hit {
     var hit = Hit(NEVER, NOTHING, vec2(0.0), 0.0, -d, vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec2(0.0));
     var i = floor((from_.x + PITCH / 2.0) / PITCH);
-    if (within == 1 && from_.x < i * PITCH) { i -= 1.0; }
+    if ((within == 1 || within == 2 || within == 4) && from_.x < i * PITCH) { i -= 1.0; }
     var j = floor(from_.y / STOREY);
     var place = within;                                      // 0 a room, 1 a hall, 2 the shaft of the stair, 3 the hole in a floor, 4 a closet
     if (within == 3) { j = ceil(from_.y / STOREY); }
@@ -78,50 +74,10 @@ fn trace(from_: vec3<f32>, d: vec3<f32>, within: i32, limit: f32, bare: bool) ->
                 if (t < next) { next = t; way = select(7, 6, d.y < 0.0); }
             }
             next = max(next, 0.0);
-            // The rail: a bar at the top, one half way, a post at each corner, and between those thin ones.
-            if (min(q.y, q.y + d.y * next) < RAILS + 0.05) {
-                let out = RIM + 0.05;
-                for (var k = 0; k < 6; k++) {
-                    let turn = (f32(k) + 0.5) * 1.0471976;
-                    let a = out * vec3(cos(turn), 0.0, sin(turn)); let b = out * vec3(cos(turn + 1.0471976), 0.0, sin(turn + 1.0471976));
-                    let top = vec3(0.0, RAILS, 0.0);
-                    let one = bar(q, d, a + top, b + top, 0.021);
-                    if (one < next) { next = one; way = 10; on = k; }
-                    let two = bar(q, d, a + top * 0.42, b + top * 0.42, 0.010);
-                    if (two < next) { next = two; way = 10; on = k; }
-                    let post = bar(q, d, a, a + top * 1.10, 0.022);
-                    if (post < next) { next = post; way = 11; on = k; }
-                    let n = side_of(k + 1); let toward = dot(n, d);
-                    if (abs(toward) > 1.0e-4) {
-                        let t = (out * SLANT - dot(n, q)) / toward; let p = q + d * t;
-                        let s = dot(p.xz, vec2(-n.z, n.x)) / 0.117;
-                        if (t > 0.0005 && t < next && p.y > 0.0 && p.y < RAILS && abs(s) < 4.4 && abs(fract(s + 0.5) - 0.5) < 0.055) { next = t; way = 12; on = k; }
-                    }
-                }
-            }
-            if (!bare) {
-                for (var k = 0; k < 2; k++) {
-                    let c = vec3(LAMP_X, LAMP_Y, LAMP_Z) * vec3(f32(2 * k - 1), 1.0, f32(2 * k - 1));
-                    let t = ball(q, d, c, GLOBE);
-                    if (t < next) { next = t; way = 13; on = k; }
-                    let stem = bar(q, d, c, vec3(c.x, HIGH, c.z), 0.007);
-                    if (stem < next) { next = stem; way = 14; on = k; }
-                }
-            }
             if (gone + next > limit) { return hit; }
             let p = q + d * next;
             gone += next;
             hit.far = gone; hit.room = vec2(i, j); hit.part = f32(way);
-            if (way >= 10) {
-                hit.part = f32(on);
-                if (way == 13) { hit.what = LAMP; hit.faces = normalize(p - vec3(LAMP_X, LAMP_Y, LAMP_Z) * vec3(f32(2 * on - 1), 1.0, f32(2 * on - 1))); return hit; }
-                hit.what = RAIL; hit.part += f32(way) * 8.0;
-                let n = side_of(on + 1);
-                hit.along = vec3(-n.z, 0.0, n.x); hit.at = vec2(dot(p, hit.along), p.y);
-                hit.faces = normalize(vec3(-d.x, 0.35, -d.z));
-                if (way != 10) { hit.along = vec3(0.0, 1.0, 0.0); hit.up = vec3(1.0, 0.0, 0.0); hit.at = p.yx; }
-                return hit;
-            }
             if (way == 6 || way == 7) {
                 if (six(p.xz) < WELL) { place = 3; j += select(1.0, 0.0, way == 6); continue; }
                 hit.what = select(CEILING, BOARDS, way == 6); hit.faces = vec3(0.0, select(-1.0, 1.0, way == 6), 0.0);
@@ -201,8 +157,6 @@ fn trace(from_: vec3<f32>, d: vec3<f32>, within: i32, limit: f32, bare: bool) ->
         if (under > 0.0) { let t = (-b + sqrt(under)) / level; if (r.z + d.z * t >= 0.0 && t < next) { next = t; way = 1; } }
         if (d.z < -1.0e-6) { let t = (-STAIR - r.z) / d.z; if (t < next) { next = t; way = 2; } }
         next = clamp(next, 0.0, 40.0);
-        let newel = bar(r, d, vec3(0.0, -60.0, 0.0), vec3(0.0, 60.0, 0.0), 0.035);
-        if (newel < next) { next = newel; way = 3; }
         let rise = STOREY / TREADS; let first = floor((min(r.y, r.y + d.y * next) - 0.95) / rise) - 1.0; let last = ceil(max(r.y, r.y + d.y * next) / rise) + 1.0;
         for (var m = first; m <= min(last, first + 26.0); m += 1.0) {
             let turn = m * 6.2831853 / TREADS; let y = (m + 1.0) * rise;
@@ -224,11 +178,6 @@ fn trace(from_: vec3<f32>, d: vec3<f32>, within: i32, limit: f32, bare: bool) ->
                 let t = (-b - sqrt(round_)) / level; let p = r + d * t;
                 if (t > 0.0005 && t < next && p.y < y && p.y > y - 0.045 && e0.x * p.z - e0.y * p.x > 0.0 && e1.x * p.z - e1.y * p.x < 0.0) { next = t; way = 6; on = i32(m); }
             }
-            let half_ = turn + 3.1415927 / TREADS; let foot = vec3(0.565 * cos(half_), y, 0.565 * sin(half_));
-            let one = bar(r, d, foot, foot + vec3(0.0, 0.82, 0.0), 0.007);
-            if (one < next) { next = one; way = 7; on = i32(m); }
-            let two = bar(r, d, foot + vec3(0.0, 0.82, 0.0), vec3(0.565 * cos(half_ + 6.2831853 / TREADS), y + 0.82 + rise, 0.565 * sin(half_ + 6.2831853 / TREADS)), 0.019);
-            if (two < next) { next = two; way = 8; on = i32(m); }
         }
         if (gone + next > limit) { return hit; }
         gone += next;
@@ -240,9 +189,8 @@ fn trace(from_: vec3<f32>, d: vec3<f32>, within: i32, limit: f32, bare: bool) ->
         hit = Hit(gone, SHAFT, vec2(i, j), 0.0, vec3(0.0, 0.0, -1.0), vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), p.xy);
         if (way == 0) { hit.faces = vec3(-sign(d.x), 0.0, 0.0); hit.along = vec3(0.0, 0.0, 1.0); hit.at.x = p.z; }
         if (way == 1) { let n = normalize(vec2(p.x, p.z)); hit.faces = vec3(-n.x, 0.0, -n.y); hit.along = vec3(-n.y, 0.0, n.x); hit.at.x = atan2(p.z, p.x) * STAIR; }
-        if (way == 3) { hit.what = NEWEL; hit.faces = normalize(vec3(p.x, 0.0, p.z)); hit.at.x = p.x; }
         if (way >= 4) {
-            hit.what = select(TREAD, RAIL, way > 6); hit.part = f32(on) + 100.0 * f32(way);
+            hit.what = TREAD; hit.part = f32(on) + 100.0 * f32(way);
             if (way < 6) { hit.faces = vec3(0.0, select(1.0, -1.0, way == 5), 0.0); hit.up = vec3(0.0, 0.0, 1.0); hit.at = p.xz; }
             else { hit.faces = normalize(vec3(p.x, 0.0, p.z - 1.2)); }
         }
@@ -279,7 +227,7 @@ fn lux(p: vec3<f32>, n: vec3<f32>, room: vec2<f32>, hall: bool) -> f32 {
         var within = select(0, 1, beside > REACH);
         if (beside > REACH && start.z > DOOR) { within = select(4, 2, beside - REACH > CLOSET_B + 0.02); }
         if (beside <= REACH && up > HIGH) { within = 3; }
-        let stopped = trace(start, d, within, far - GLOBE, true);
+        let stopped = trace(start, d, within, far - GLOBE);
         if (stopped.far < far - GLOBE - 0.01) { continue; }
         total += LUMENS / 12.566371 * slant / (far * far);
     }
