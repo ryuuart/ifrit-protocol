@@ -3,64 +3,73 @@
 A plain surface has a colour, a roughness and a share of metal. Each ball
 here adds one thing to that: a clear coat, a body light goes through, a
 shine drawn out one way, the soft shine of fibres, a shine of its own
-colour. All eight stand in one painted room, which lights them and is
-what the smooth ones mirror, in front of a striped wall that the clear
-ones show.
+colour. All eight stand on one table in one studio, before a striped wall
+that the clear ones show. The studio's panels light them and are what the
+smooth ones mirror, and swing slowly from side to side.
 
 EDIT THESE FIRST
   layers() — each ball's name, a line about it and the call that makes its material.
-  room(), wall() — the panorama the balls stand in, and what is behind them.
+  PANELS — where each panel of light stands and how large and how strong it is.
+  SWING, wall() — how far the studio turns to each side, and what is behind the balls.
 """
 
-from math import cos, radians, sin
+from dataclasses import replace
+from math import atan, radians, sin
 
 from sigil import kit, sketch
 from sigil.elements import Tree, image
+from sigil.kit import LIGHT_PANELS, LightPanel
 from sigil.page import Element, Page, div
-from sigil.world import World, environment, fit_camera, lumens, material, plane, point_light, rect_light, scene, sphere
+from sigil.world import World, camera, directional_light, material, plane, sphere
 
 PALETTE = kit.PALETTE
-PANORAMA = (1024, 512)
 WALL = (640, 480)
-
-
-def room() -> Element:
-    """A dim studio seen all the way round: a pale ceiling, a dark floor and three soft boxes behind the camera."""
-    width, height = PANORAMA
-    box = dict(position="absolute", background="#ffffff", border_radius=6)
-    return div(
-        # The edges of a panorama are what is behind a camera that looks along -z.
-        div(left=0, top=120, width=150, height=110, **box),
-        div(left=width - 210, top=70, width=120, height=190, **box),
-        div(left=300, top=20, width=420, height=40, **box),
-        position="relative", width=width, height=height,
-        background="linear-gradient(180deg, #5d6470 0%, #2c3038 46%, #0d0e11 54%, #1a1c20 100%)",
-    )
+RADIUS = 0.8
+SWING = 20
+# The kit's panels with a larger key, and a low one behind at the left, which is light for the paper to let through. It comes
+# out on the side that is away from the key, where the other balls are dark.
+PANELS = {
+    **LIGHT_PANELS,
+    "Key": LightPanel("-40deg", "34deg", 6, 2.4, 3.2, "#fff9f1", 3300, shadows=True),
+    "Back": LightPanel("-134deg", "4deg", 6, 2.4, 1.4, "#ffe0bd", 4400),
+}
 
 
 def wall() -> Element:
-    """Stripes and one coloured band, so that what a clear ball does to what is behind it can be read."""
+    """Stripes and one dark band across them, so that what a clear ball does to what is behind it can be read."""
     width, height = WALL
     return div(
-        div(position="absolute", left=0, top=height * 0.42, width=width, height=height * 0.16,
+        div(position="absolute", left=0, top=height * 0.79, width=width, height=height * 0.09,
             background=PALETTE.sky),
         position="relative", width=width, height=height,
-        background=f"repeating-linear-gradient(90deg, {PALETTE.cell} 0 20px, {PALETTE.rule} 20px 40px)",
+        background=f"repeating-linear-gradient(90deg, {PALETTE.background} 0 20px, {PALETTE.rule} 20px 40px)",
     )
+
+
+def far_off(turn: float) -> list:
+    """The lamps of the panels, turned with them, as lights from far off, each as wide as its panel is seen.
+
+    They are for brushed metal, which draws out the shine of such a light along its brushing, and not that of a
+    rectangle.
+    """
+    turned = [replace(panel, azimuth=panel.azimuth + turn) for panel in PANELS.values()]
+    return [directional_light(tuple(-part for part in panel.direction), color=panel.color, intensity=panel.illuminance,
+                              angular_size=2 * atan(min(panel.width, panel.height) / 2 / panel.distance), shadows=panel.shadows)
+            for panel in turned]
 
 
 def layers() -> list:
     """Each layer with its name, a line about it and the call that makes the material its ball is of."""
     return [
         ("Clearcoat", "A clear layer with a shine of its own, over rough paint.",
-         lambda: material(PALETTE.rose, roughness=0.7, clearcoat=1, clearcoat_roughness=0.03)),
+         lambda: material("#1f5a63", roughness=0.7, clearcoat=1, clearcoat_roughness=0.03)),
         ("Transmission", "Glass: what is behind is seen through it, bent by its body.",
          lambda: material(roughness=0, transmission=1, thickness=0.3, ior=1.5)),
         ("Attenuation", "Light takes the body's colour as it goes through, and a rough surface blurs it.",
-         lambda: material(roughness=0.3, transmission=1, thickness=1.2, attenuation_color=PALETTE.cool,
+         lambda: material(roughness=0.3, transmission=1, thickness=1.2, attenuation_color="#e39a3c",
                           attenuation_distance=0.6)),
         ("Diffuse transmission", "Paper: the light on its back comes out at its front.",
-         lambda: material(PALETTE.figure, roughness=0.9, diffuse_transmission=0.8)),
+         lambda: material("#ece4d2", roughness=0.9, diffuse_transmission=0.8)),
         ("Anisotropy", "Brushed metal: the shine is drawn out along the way the surface runs.",
          lambda: material("#c9ccd1", metallic=1, roughness=0.4, anisotropy=0.9)),
         ("Anisotropy, turned", "The same metal brushed the other way.",
@@ -76,29 +85,22 @@ def layers() -> list:
 class SurfaceLayers:
     def setup(self):
         self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
-        # The room and the wall are pages, painted once and worn by every world.
-        self.room, self.wall = Page(*PANORAMA), Page(*WALL)
-        self.room.render(room())
+        self.wall = Page(*WALL)
         self.wall.render(wall())
-        self.around = environment(self.room, intensity=1600)
-        self.behind = plane(6.4, 4.8, position=(0, 0, -2.2), key="wall",
-                            material=material(color_texture=self.wall, unlit=True))
-        self.shown = [(World(264, 300), sphere(0.8, material=make()), label, kit.source(make), caption)
+        # It casts no shadow, so that the panels behind it reach the balls.
+        self.behind = plane(6.4, 4.8, position=(0, 2.4 - RADIUS, -2.2), key="wall", cast_shadow=False,
+                            material=material(color_texture=self.wall, roughness=1, specular=0))
+        self.shown = [(World(264, 300), sphere(RADIUS, material=make()), label, kit.source(make), caption)
                       for label, caption, make in layers()]
 
     def draw(self):
-        # The soft box swings from one side of the camera to the other and back.
-        swing = radians(35) * sin(self.context.clock.time * radians(360) / 12)
-        box = (3.4 * sin(swing - radians(30)), 2.2, 3.4 * cos(swing - radians(30)))
-        lights = [
-            rect_light(box, width=1.6, height=1.0, intensity=lumens(7000, 3.9, width=1.6, height=1.0)),
-            # A lamp behind and above, which the paper lets through and the velvet catches at its edge.
-            point_light((0.6, 1.4, -1.6), color=PALETTE.warm, intensity=lumens(12000, 2.2), radius=0.1),
-        ]
+        turn = radians(SWING) * sin(self.context.clock.time * radians(360) / 12)
+        view = camera((0, 0.9, 6.2), (0, -0.02, 0), fov="23deg")
         for world, ball, *_ in self.shown:
             # A ball is made with its poles along z, and stands here with them up.
-            world.render(scene(ball.replace(rotation=(radians(-90), 0, 0)), self.behind, lights, fit_camera(2.5),
-                               environment=self.around))
+            world.render(kit.studio(ball.replace(rotation=(radians(-90), 0, 0)), self.behind, view,
+                                    panels=PANELS, reach=1, turn=turn, floor=-RADIUS,
+                                    lamps=far_off(turn) if ball.material.anisotropy else True))
         figures = [kit.figure(kit.well(image(world), height=300), label=label, code=code, caption=caption)
                    for world, _, label, code, caption in self.shown]
         self.tree.render(kit.stage(
