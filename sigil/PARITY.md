@@ -48,29 +48,29 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 | Of the 216 sketches | |
 | --- | ---: |
 | every word is said | 165 |
-| nothing is absent, and something is by hand | 43 |
-| something is absent | 8 |
+| nothing is absent, and something is by hand | 44 |
+| something is absent | 7 |
 
-For each of the 8, one thing is absent. Point
+For each of the 7, one thing is absent. Point
 operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 4 with something by
 hand and 1 with something absent.
 
-173 of the 216 are [written here](#written-here). 84 of the sketches that
+177 of the 216 are [written here](#written-here). 90 of the sketches that
 draw them want a word that no row above counts, told under
 [what the ports found](#what-the-ports-found).
 
 ## What is absent
 
 "Alone" is the sketches for which the row is the only thing absent.
-An element turned in depth leads, with 3 sketches. For 2 of the 8 everything
+An element turned in depth leads, with 3 sketches. For 2 of the 7 everything
 absent is in the scene: a material another program makes, and the textures
 another library holds. For 3 it is in the 2D picture: an element turned in depth.
 
 | What the catalogue's sketches draw | Their words | Sketches | Alone | What stands nearest |
 | --- | --- | ---: | ---: | --- |
 | One element turned in depth | `perspective`, `translateZ`, `preserve3d`; `rotateX` and `rotateY` on an element, not on a body of a scene | 3 | 3 | a transform is affine; a whole page can be what a plane in a world wears |
-| Colour transforms through OCIO | `ocio::` | 2 | 2 | none |
+| Colour transforms through OCIO, from one colour space to another or to a display's view | `ocio::convert`, `ocio::viewTransform` | 1 | 1 | none |
 | A texture another engine holds on the device, taken as it is | `importNative` | 1 | 1 | a frame takes a texture on its device as a source from a library bound in Rust, which is how another program's picture and a video's frames come in; nothing in Python makes one from another engine's |
 | Substance materials | `substance::` | 1 | 1 | none |
 | Compute passes on the device | `diligent::runtime` | 1 | 1 | a fragment program over a frame, and the last frame fed back |
@@ -89,8 +89,8 @@ counted as lacking it.
 
 | What the catalogue's sketches draw | Their words | Sketches | How a sketch gets there |
 | --- | --- | ---: | --- |
-| Generated fills past the stock ones: a halftone that swells along a ramp, cellular noise, a stipple, a woven cloth | `halftoneRamp`, `stipple`, `cellular`, `clothTile` | 11 | a `shader` of the sketch's own; a halftone may be one path of circles whose radii follow the ramp (`stroke_atlas`) |
-| Washes that bleed past the outline they fill, and lines bent by a field of directions | `fillBleed`, `bleed` and `field` of a brush engine | 5 | under a `sigil.brush.fill`, many faint copies of the outline, its points moved by chance, multiplied in one layer; a bent line is a path stepped through `motion.noise` |
+| Generated fills past the stock ones: a halftone that swells along a ramp, cellular noise, a stipple, a woven cloth | `halftoneRamp`, `stipple`, `cellular`, `clothTile` | 11 | a `shader` of the sketch's own; a halftone may be one path of circles whose radii follow the ramp (`stroke_atlas`), or a screen of soft `fills.dots` and a tone, half and half, brought to two values by `filters.contrast` (`stock_materials`) |
+| Washes that bleed past the outline they fill, and lines bent by a field of directions | `fillBleed`, `bleed` and `field` of a brush engine | 5 | under a `sigil.brush.fill`, many faint copies of the outline, its points moved by chance, multiplied in one layer; or a `shader` handed the outlines of the washes, which finds how far inside each a place is and from that where the wash bleeds, where it dries dark and how its second colour meets the first (`python_botanical_study`); a bent line is a path stepped through `motion.noise` |
 | The surroundings as a picture the sketch makes: a studio of soft boxes, a sky with a ground, six faces, two mixed, one shown blurred, one mirrored softer by every surface at once; ambient light beside them | `kit::environmentMap`, `EnvironmentMap::baked`, `fromFaces`, `fromCubeMap`, `withGround`, `crossfade`, `blur`, `roughnessBias`; `hemisphereLight` beside an environment | 12 | a page, a pen or a `shader` paints the panorama `environment` takes, with what the ambient light would add painted into it; two are mixed in the picture; a blurred one is shown on a large `unlit` ball round the scene; a panel many times brighter than the room is the white of the picture, with the room painted that much darker and the `intensity` raised to match (`surface_lobes`); what a bias adds is added to the `roughness` of each material, which widens the shine of a lamp in it too; a 2D program mirrors the same picture |
 | Messages sent back, a WebSocket served, MIDI, Art-Net and shared memory | `Connection::send`, `reply`, `ws://:`, `midi:`, `artnet:`, `shm:` | 5 | a Python library of the sketch's choosing; a region of shared memory is looked at by a thread of the sketch's own, which `Feed(source)` starts, and Python's `multiprocessing.shared_memory` is the region (`feed_sky`) |
 | Effects that reach inside a glyph: an axis of a variable font swept glyph by glyph, a program over a line that knows each glyph's box, a glyph changed without the text being set again | `variableAxisSweep`, `textFx::pass` | 5 | `font_variation_settings` of `Piece.draw`, and so of what a `move=` answers, in a text set once, or a `span` a letter where the room is to follow the axis (`axis_ripple`, `kinetic_card`); the text set again for any other change of a glyph; a `shader` handed the boxes `sigil.glyphs.split` answers, painted as a second drawing (`ember_decode`); one `graphics.instances` for each character, its mark the letter's outline (`matrix_rain`) |
@@ -99,11 +99,12 @@ counted as lacking it.
 | A light seen as a panel | `kit::visibleLight` | 3 | an `unlit` sheet of the light's size and colour where the light stands |
 | Surfaces that add their light: flames with a soft foot, a pane that only adds its reflection, heat haze | `PlusLighter`, `depthFade`, `depthWrite`, `distortion` | 3 | the flames in a second world over black, the bodies before them `unlit` and black, laid over the first with `blend_mode="plus-lighter"`; or, over a dark ground, a sheet of `alpha_mode="blend"` that wears how much the flame covers and gives its light off as `emissive_texture`, its foot faded in the picture it wears (`flipbook_fire`); a pane or a haze is a sheet with `transmission=1` and no thickness, a haze with a `normal_texture` of noise |
 | Points scattered inside a region by chance or evenly | `path::sample`, `path::distribution` | 2 | points drawn by chance over the bounds and kept where `Path.contains` says they are inside, and for even ones where no point kept before is too near |
+| The finished picture raised to a power, channel by channel | `ocio::exponent` | 2 | a `shader` over the picture that raises each channel to it, or that step in the program that draws the picture last |
 | A motif repeated along an outline, with a piece of its own at each corner | `brush::Pattern`, `CornerArt` | 1 | as many repeats as fit each side, worked out by the sketch from where `sigil.paths.corners` says that the corners are, and a drawing put by the pen at each place that `sigil.arrange.on_path` answers, another at the corners (`stroke_atlas`) |
 | Notes set in two small lines within a line | `warichuSplit` | 1 | an `InlineBox` keeps the room in a layout of `sigil.text`, and the note is a layout of its own of two lines, `text_wrap="balance"`, drawn where the box is; a note too long for its line is cut in two by hand |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element (`threaded_story`) |
 
-Of the 208 sketches for which nothing is absent, 165 have every word. With
+Of the 209 sketches for which nothing is absent, 165 have every word. With
 generated fills past the stock ones said there are 171; with effects that
 reach inside a glyph as well, 176; with messages sent back and served as
 well, 181; and with washes that bleed and lines bent by a field as well,
@@ -153,7 +154,7 @@ well, 181; and with washes that bleed and lines bent by a field as well,
 | Bloom | `Filter::bloom`, `world::bloom` | 12 | a scene's `bloom`; of a drawing, `sigil.filters.bloom`, and `bright_pass` for the bright part by itself |
 | Text flowing round its siblings and on from frame to frame | `contentFlowAround`, `textThreadTo`, `Story` | 12 | `float` with `shape_outside` and `shape_margin`, `wrap_flow` round an element out of the flow, `column_count` and `column_width` on a text, and `flow_into` and `flow_from` for one text continued through a chain of elements, `orphans` and `widows` kept; vertical text round the same floats and shapes, or round any path in a `Flow` of `sigil.text` made with its `writing_mode`. Not said: a break forced before a given paragraph |
 | Text standing in columns | `WritingMode` | 11 | `writing_mode`, with `text_orientation` for which way characters stand and `text_combine_upright` for a few set across the column in the room of one |
-| Strokes laid by a brush: a tip put down many times along a path, by pressure, tilt, speed and chance | `brush::Tool`, `brush::Scatter`; `marker`, `line`, `spline` of a brush | 11 | `sigil.brush.paint(graphics, path, brush)`, with `pencil`, `ink`, `nib`, `marker`, `charcoal`, `pastel`, `crayon`, `dry_brush`, `watercolor` and `spray`, any setting of which may be changed and driven by the hand, its speed worked out from `time` where that is what is known; dabs are spaced by a share or in units, jittered, laid several at a place, scattered over a radius or an area and set off the way the pen leans; the tip may be a path, an image or a drawing. Not said: pigment gathered along the edge of a wet stroke, and a stroke of more than one colour |
+| Strokes laid by a brush: a tip put down many times along a path, by pressure, tilt, speed and chance | `brush::Tool`, `brush::Scatter`; `marker`, `line`, `spline` of a brush | 11 | `sigil.brush.paint(graphics, path, brush)`, with `pencil`, `ink`, `nib`, `marker`, `charcoal`, `pastel`, `crayon`, `dry_brush`, `watercolor` and `spray`, any setting of which may be changed and driven by the hand, its speed worked out from `time` where that is what is known; dabs are spaced by a share or in units, jittered, laid several at a place, scattered over a radius or an area and set off the way the pen leans; the tip may be a path, an image or a drawing. Not said: pigment gathered along the edge of a wet stroke, and a stroke of more than one colour, which is laid in pieces, each a call with a colour of its own (`python_botanical_study`) |
 | Lengths that follow the type: ems of an element's size, rems of the root's, and points | `_rem`, `_em`, `weave::em`, `"0.75rem"`, CSS's `em` and `pt` | 11 | text such as `"1.5em"`, `"0.75rem"` or `"12pt"` in the box layout's settings, `font_size`, `letter_spacing`, `word_spacing`, `border_radius`, `blur`, `translate_x`, `translate_y`, `transform_origin` and a `Shadow`, made units where the tree places the element; CSS's own in `sigil.page` |
 | Masks by another drawing's alpha, luminance or edge | `mask`, `by::alpha`, `by::luma`, `by::edge` | 11 | `sigil.masks.mask(drawing, by)`, with CSS's `mode` of `alpha` or `luminance` and `invert`; an edge is a gradient given as the mask, a wipe when its stops move. By alpha it is vectors and needs no graphics device of itself; by luminance it is drawn on one. An element declares one with `mask_image` |
 | Curves through points, and frames set along one | `curve::Spline`, `Frame`, `frames`, `hangFrames`, `project`, `poseAlong` | 9 | in the plane, `sigil.shapes.curve` through the points and `sigil.arrange.along` it; in space, `sigil.curves.curve`, `curves.along` and `curves.on_curve` for frames that do not flip, `curves.tube` and `curves.ribbon` swept along it, and the path a camera sees. Not said: an outline of the sketch's own swept along a curve |
@@ -198,18 +199,21 @@ README beside its code.
 
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |
-| The light that a colour stands for, and the colour that an amount of light is shown as. Each of these writes sRGB's curve, or a power of 2.2 in its place, for one way or for both, most of them in the program of a `shader`; the package has the curve for `color.mix` and for a scene, and keeps it to itself | `linear(color)` and the way back in `sigil.color`, after three.js's `convertSRGBToLinear` and `convertLinearToSRGB`, and the two beside `noise` in the program given to `sigil.compositor.shader` | `black_watch`, `book_of_hours`, `borges_volume`, `borges_well`, `flipbook_fire`, `float_planes`, `glow_trail`, `lantern_room`, `passive_tree`, `set_stagger`, `shadow_play`, `shapeworks_lab`, `surface_lobes`, `video_compose`, `voyager_instruction_plate`, `world_hud` |
-| Layers of a noise summed in the program of a `shader`, each finer and weaker than the one before. Each of these writes three to five, in shares and at sizes of its own | one function over `noise`, in the program given to `sigil.compositor.shader` | `chladni_tab1`, `cosmati`, `fallout2_charsheet`, `flipbook_fire`, `fludd_monochord`, `kumiko_asanoha`, `material_children`, `minard_1869`, `penrose_paving`, `shahnameh_folio`, `text_paints` |
+| The light that a colour stands for, and the colour that an amount of light is shown as. Each of these writes sRGB's curve, or a power of 2 or 2.2 in its place, for one way or for both, most of them in the program of a `shader`; the package has the curve for `color.mix` and for a scene, and keeps it to itself | `linear(color)` and the way back in `sigil.color`, after three.js's `convertSRGBToLinear` and `convertLinearToSRGB`, and the two beside `noise` in the program given to `sigil.compositor.shader` | `black_watch`, `book_of_hours`, `borges_volume`, `borges_well`, `daemon_console`, `flipbook_fire`, `float_planes`, `glow_trail`, `lantern_room`, `passive_tree`, `set_stagger`, `shadow_play`, `shapeworks_lab`, `surface_lobes`, `video_compose`, `voyager_instruction_plate`, `world_hud` |
+| Layers of a noise summed in the program of a `shader`, each finer and weaker than the one before. Each of these writes three to five, in shares and at sizes of its own | one function over `noise`, in the program given to `sigil.compositor.shader` | `chladni_tab1`, `cosmati`, `fallout2_charsheet`, `flipbook_fire`, `fludd_monochord`, `kumiko_asanoha`, `material_children`, `minard_1869`, `penrose_paving`, `python_botanical_study`, `shahnameh_folio`, `text_paints` |
 | A flat drawing lit by its own relief: metal that is cut, a leaf of gold on its cushion, a coat of paint, glazed clay. Each reads a drawing of heights in a program of its own; `surface.normal` makes such a map for a body of a scene alone | `diffuse_lighting(heights, ...)` and `specular_lighting(heights, ...)`, after SVG's `feDiffuseLighting` and `feSpecularLighting`, in `sigil.filters` | `book_of_hours`, `chaucer_astrolabe`, `chladni_tab1`, `engine_turning`, `fallout2_charsheet`, `passive_tree`, `shahnameh_folio`, `voyager_instruction_plate`, `zellige` |
+| A picture of numbers finer than 256 levels and, where they are light, past white, wherever one is kept: an image from an array and the map of a material that wears it (`float_planes`), feedback, layers added and graded, a world's picture before its tone curve (`glow_trail`), and the panorama of an `environment` (`surface_lobes`). Colours are kept multiplied by their alpha, so numbers that are no colours come out coarser the lower it is: the noise that pushes a grid, whose alpha is a noise too (`field_shelf`), and the second, the pigment and the strength that each mark carries in its colour for a program to read (`python_botanical_study`). An array of fractions is cut off at 1, so a glow is given as a share of its peak with the peak as its strength, as those of `flipbook_fire` and `shapeworks_lab` are too | `color_type="float16"` of `io.image`, of a composition and of a `World`, the last two with a linear `color_space`; SVG's component transfer in `sigil.filters` | `field_shelf`, `flipbook_fire`, `float_planes`, `glow_trail`, `python_botanical_study`, `shapeworks_lab`, `surface_lobes` |
 | The part of a path between two distances as a path of its own, for a line that is still being drawn. A dash of the whole stands in | `paths.trim(path, start, end)` in `sigil.paths` | `chaucer_astrolabe`, `contour_poses`, `flourish`, `nightingale_coxcomb`, `shapeworks_lab`, `stroke_atlas` |
+| Letters as the strokes a hand or a cutter makes, in their order | a font of single lines whose layout answers its strokes, in `sigil.text` | `book_of_hours`, `command_of_hand`, `engine_turning`, `hitman_verlet`, `python_botanical_study`, `severance_macrodata` |
+| A `shader` whose uniforms are signals. The whole program is wrapped in a `computed` that reads them | a signal for a uniform of `shader`, as an element's declaration takes one, in `sigil.compositor` | `ds2_bench`, `fallout2_charsheet`, `field_shelf`, `flipbook_fire`, `genesis_fire`, `passive_tree` |
+| Letters of the sketch's own drawing as a face, which `register_font` takes as a font file alone: tables of dots for a terminal, a game or the skin of a player, and outlines made for one poster. Each keeps its letters beside the sketch and sets every line by itself, with no layout, no `span` and no effect | a font made of characters, each a picture or a path with its advance, or read from a BDF file, then named as a `font_family`, in `sigil.text` | `constructivist_radio`, `daemon_console`, `fallout2_charsheet`, `form_system`, `winamp_base`, `xcom_battlescape` |
 | Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for four of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `spacejam_1996`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
-| Letters as the strokes a hand or a cutter makes, in their order | a font of single lines whose layout answers its strokes, in `sigil.text` | `book_of_hours`, `command_of_hand`, `engine_turning`, `hitman_verlet`, `severance_macrodata` |
 | A recording of a feed played by the sketch's clock in the place of its address, so that a still needs no sender and opens no port | `Feed(url, replay=path)` in `sigil.feed` | `channel_bind`, `cue_deck`, `feed_events`, `feed_sky`, `python_market_tape` |
-| A `shader` whose uniforms are signals. The whole program is wrapped in a `computed` that reads them | a signal for a uniform of `shader`, as an element's declaration takes one, in `sigil.compositor` | `ds2_bench`, `fallout2_charsheet`, `flipbook_fire`, `genesis_fire`, `passive_tree` |
 | The turn that faces a point, for a body or for an array of places, as a card that stands for a flame or a point of light is to face the eye wherever that goes | `look_at(position, target)` in `sigil.world`, after three.js's `lookAt`; its `Sprite` faces the camera by itself | `ds2_bench`, `first_light`, `flipbook_fire`, `glow_trail`, `shapeworks_lab` |
-| A picture whose numbers are light, finer than 256 levels and past white, wherever one is kept: an image from an array and the map of a material that wears it (`float_planes`), feedback, layers added and graded, a world's picture before its tone curve (`glow_trail`), and the panorama of an `environment` (`surface_lobes`). An array of fractions is cut off at 1, so a glow is given as a share of its peak with the peak as its strength, as those of `flipbook_fire` and `shapeworks_lab` are too | `color_type="float16"` of `io.image`, of a composition and of a `World`, the last two with a linear `color_space`; SVG's component transfer in `sigil.filters` | `flipbook_fire`, `float_planes`, `glow_trail`, `shapeworks_lab`, `surface_lobes` |
+| Ink and paint that take away the more light the thicker they lie, and add up where one lies over another. `multiply` has a colour and how much of it covers, and no thickness, so each of these adds up what is taken of red, of green and of blue in a program of its own | a blend beside `multiply` whose alpha is how thick a colour lies, in `sigil.compositor` | `chevreul_circle`, `chladni_tab1`, `command_of_hand`, `minard_1869`, `python_botanical_study` |
 | Two of CSS's own spellings that a box refuses: `display="contents"` and a `subgrid`, which would stand the captions of a `kit.comparison` level | the same words, in `sigil.elements` | `mesh_codecs`, `live_settling`, `resource_hub`, `routers_straight` |
 | The area that a nib held at one angle covers, as an outline or in pieces that each take their own ink. `brush.nib` lays marks of one paint | the slope of a nib for `brush.ribbon`, which answers a path, and that path in pieces, in `sigil.brush` | `book_of_hours`, `chaucer_astrolabe`, `command_of_hand`, `stroke_atlas` |
+| A picture broken into dots whose size is its shade, as through the screen of a printer. Of a gradient it is the halftone that swells along a ramp | `halftone(drawing, pitch, angle=)` in `sigil.filters` | `constructivist_radio`, `field_shelf`, `stock_materials`, `tonhalle_posters` |
 | A line that grows from a place by its heading and by how it bends in each part of its way, as a stem or a tendril does. `arrange.turtle` walks equal steps, and `shapes.spiral` starts from a middle | a line of a heading, a length and its bends, in `sigil.shapes` | `book_of_hours`, `chaucer_astrolabe`, `flourish` |
 | More of chance in the program of a `shader`, which calls `chance` and `noise` of a place in the plane: a noise of three coordinates (`genesis_fire`), three numbers for one place (`genesis_fire`, `chevreul_circle`) and the nearest of points strewn one to a cell (`book_of_hours`, `chevreul_circle`) | a `noise` of a `vec3<f32>`, and a function for each of the others, in the program given to `sigil.compositor.shader` | `book_of_hours`, `chevreul_circle`, `genesis_fire` |
 | Type placed by the edges of its ink, and type grown or drawn together until it fills a width | CSS's `text_fit` in `sigil.elements`, and the bounds of the ink of a `TextLayout` in `sigil.text` | `eva_magi_defense`, `fallout2_charsheet`, `tonhalle_posters` |
@@ -221,7 +225,6 @@ README beside its code.
 | A list of readings with a remark after each or a line between them, and a feed's own state as a piece | a note for a reading and `ruled=` of `kit.output`; `kit.connection(feed)` | `channel_bind`, `feed_events`, `feed_sky` |
 | The piece of a texture that a body wears: a strip the part of the plank that it was sawn from (`kumiko_asanoha`), a spark one cell of a sheet of flames (`flipbook_fire`), a band that is still being drawn the part of its pattern that it has come to, while the pattern runs along it (`shapeworks_lab`). A texture covers the front of a `solids.extrude` from edge to edge and a `curves.ribbon` from its `start` to its `end`, and every copy of `instances` wears the same of it. So the strips and the sparks are put together from their corners, each told where on the texture it is, every kind of strip up to four times, and the pattern of the band is drawn again in every frame | `texture_offset=` and `texture_scale=` of a material, after glTF's `KHR_texture_transform`, and an array of offsets for `instances`, in `sigil.world` | `flipbook_fire`, `kumiko_asanoha`, `shapeworks_lab` |
 | Whether the sketch is shown live or drawn as a still | `context.live` in `sigil.context` | `cue_deck`, `python_market_tape` |
-| A picture broken into dots whose size is its shade, as through the screen of a printer | `halftone(drawing, pitch, angle=)` in `sigil.filters` | `constructivist_radio`, `tonhalle_posters` |
 | A piece repeated over an area by a rule of places, turns and mirrors | a lattice whose places carry a turn and a mirror, in `sigil.arrange` | `flourish`, `zellige` |
 | A key, a fill and a back light that are lamps and fall off with distance. `kit.three_point` answers directional lights | `distance=` of `sigil.kit.three_point` | `dart_flight`, `scene_surfaces` |
 | How many sides a torus has round its ring and round its tube | `radial_segments` and `tubular_segments` of `sigil.world.torus`, after three.js's `TorusGeometry` | `dart_flight`, `vagrant_story_target` |
@@ -239,6 +242,11 @@ README beside its code.
 | A matrix as a uniform. It is given as a list of rows, and the program puts it together again or takes each row by itself | four rows of four numbers read as a `mat4x4<f32>`, and three of three as a `mat3x3<f32>`, by `sigil.compositor.shader` | `borges_volume`, `slang_portable` |
 | Messages decoded by a FlatBuffers schema | a decoder beside `osc` and `json_lines` in `sigil.feed`, as an extra | `cue_deck`, `feed_sky` |
 | Several drawings from one program: the heights of a metal, its colour and what of it takes the gilding (`passive_tree`), the light of a flame and how much it covers (`flipbook_fire`). The program is run once for each and works out every time what they share | several outputs of one `shader`, each a drawing, as WebGL's draw buffers are, in `sigil.compositor` | `flipbook_fire`, `passive_tree` |
+| What room is left on a page for one more thing | an index of what is placed, asked whether a shape is free, in `sigil.arrange` | `book_of_hours`, `python_botanical_study` |
+| The pixels of an element, of a fill or of a composition, for a sketch that measures what it shows. `sigil.render` takes a sketch, and `render_cpu` a finished picture with no `shader` in it, so each of these declares a second sketch round its swatches, within a function, and renders that | `render(element, size=(width, height))`, and the same of a fill, in `sigil` | `field_shelf`, `stock_materials` |
+| How a blend goes from one stop to the next. It goes evenly, so a glow or a shadow laid by distance ends in a rim that is seen, and each of these works out a run of stops along a curve | an easing for the stops of `sigil.fills.distance` and of the gradients; CSS has a hint between two stops, which bends the blend | `sdf_star`, `stock_materials` |
+| Dots of which every other row stands half a step along. `fills.dots` has one to each square of a lattice, so the one draws a tile of two dots (`stock_materials`) and the other works it out in its program (`field_shelf`) | `stagger=` of `sigil.fills.dots` | `field_shelf`, `stock_materials` |
+| A picture that swings aside in a sine, down or across. `filters.displacement_map` goes by a map, so the one smears two stripes until they rise and fall as a wave (`stock_materials`), and the other has a program (`field_shelf`) | `wave(drawing, amplitude=, wavelength=, phase=, angle=)` in `sigil.filters` | `field_shelf`, `stock_materials` |
 | Where a range of characters stands, a rectangle for each line, in a text the pen or a class sets. A thing of a function sketch answers it by `thing.text_rects(start, end)` | `TextLayout.rects(start, end)`, after the DOM's `Range.getClientRects`, in `sigil.text` | `bousen` |
 | Many places along a curve in space answered as arrays | a form of `curves.along` whose places are arrays | `first_light` |
 | Paragraphs of one text with an indent and a space after of their own, and an ellipsis that takes the place of whole words | `text_indent` and `margin_bottom` of a paragraph within `text(...)`; CSS's `block-ellipsis` | `threaded_story` |
@@ -262,7 +270,6 @@ README beside its code.
 | Delays bent by an easing, and the schedule of a run drawn under its text | `easing=` of `motion.stagger` and `motion.beat`; a piece of `sigil.kit` that takes the beats | `kinetic_card` |
 | The corners of a plotted line left sharp | `stroke_linejoin` of `sigil.plot.line` | `motion_engine` |
 | A curve through places that states which way it goes at them | a heading for a place of `sigil.shapes.curve`, as METAFONT has it | `command_of_hand` |
-| What room is left on a page for one more thing | an index of what is placed, asked whether a shape is free, in `sigil.arrange` | `book_of_hours` |
 | The specks and the pieces too short to be seen that joining and cutting outlines leaves | a clearing of them by size, in `sigil.paths` | `flourish` |
 | Which of many places lie within an outline, and lines ruled wherever a rule of the sketch's own says | `Path.contains` over arrays; a function for the region of `sigil.brush.hatch` | `engine_turning` |
 | A frame whose name breaks its top line | HTML's `fieldset` and `legend` as a piece of `sigil.kit` | `genesis_fire` |
@@ -288,6 +295,7 @@ README beside its code.
 | How much light each of many bodies gives off. The `color` of `instances` is a colour and an alpha for each and no brighter than white, so sparks that cool as they rise are four bodies, each of one heat | `emissive=` of `sigil.world.instances`, a colour or a strength for each place | `flipbook_fire` |
 | A picture carried along a map of the way it goes, and mixed with a second copy that is carried while the first begins again: two cells of a flipbook blended along their motion, and the glow of coals that streams along a flow. `fills.frame` steps from one cell to the next, and `filters.displacement_map` carries one copy, so both are programs of the sketch's own | `blend=True` and `motion=` of `sigil.fills.frame`, and beside it `flow(drawing, by, strength=, time=)` | `flipbook_fire` |
 | How bright a scene's light must be to spread, and how far it does. The `bloom` of a `scene` is its strength alone | `threshold` and `radius` for the `bloom` of `sigil.world.scene`, as `sigil.filters.bloom` has them | `flipbook_fire` |
+
 
 ## What is not weighed
 
@@ -487,7 +495,7 @@ what is set aside is told beside them and counts for neither.
 | `metroid_scan_visor` | depth |  |  |
 | `soft_boxes` |  | lights seen |  |
 | `surface_lobes` |  | painted surroundings |  |
-| `ocio_view` | OCIO |  |  |
+| `ocio_view` | OCIO | a power over all |  |
 | `ruby_kenten` |  |  |  |
 | `warichu_placeholder` |  | notes in two lines |  |
 | `pop_operators` |  |  | points |
@@ -512,7 +520,7 @@ what is set aside is told beside them and counts for neither.
 | `severance_macrodata` |  |  |  |
 | `lain_navi` |  |  |  |
 | `bullets_dropcap` |  |  |  |
-| `daemon_console` | OCIO |  |  |
+| `daemon_console` |  | a power over all |  |
 | `kumiko_asanoha` |  |  |  |
 | `cosmati` |  |  |  |
 | `python_plaque` |  | painted surroundings |  |
@@ -636,6 +644,7 @@ host, Grimoire.
 | `coverage_boundary.py` | `coverage_boundary` |
 | `crt_bloom.py` | `crt_bloom` |
 | `cue_deck.py` | `cue_deck` |
+| `daemon_console.py` | `daemon_console` |
 | `dart_flight.py` | `dart_flight` |
 | `ds2_bench.py` | `ds2_bench` |
 | `dunhuang_star_chart.py` | `dunhuang_star_chart` |
@@ -645,6 +654,7 @@ host, Grimoire.
 | `fallout2_charsheet.py` | `fallout2_charsheet` |
 | `feed_events.py` | `feed_events` |
 | `feed_sky.py` | `feed_sky` |
+| `field_shelf.py` | `field_shelf` |
 | `first_light.py` | `first_light` |
 | `flipbook_fire.py` | `flipbook_fire` |
 | `float_planes.py` | `float_planes` |
@@ -679,6 +689,7 @@ host, Grimoire.
 | `pixfont_dotsprite.py` | `pixfont_dotsprite` |
 | `place_repeat_tiles.py` | `place_repeat_tiles` |
 | `python_bindings.py` | `python_bindings` |
+| `python_botanical_study.py` | `python_botanical_study` |
 | `python_bundled_type.py` | `python_bundled_type` |
 | `python_market_tape.py` | `python_market_tape` |
 | `python_type_atelier.py` | `python_type_atelier` |
@@ -693,6 +704,7 @@ host, Grimoire.
 | `spacejam_1996.py` | `spacejam_1996` |
 | `stargate_slit_scan.py` | `stargate_slit_scan` |
 | `sticker_collection.py` | `sticker_collection` |
+| `stock_materials.py` | `stock_materials` |
 | `stroke_atlas.py` | `stroke_atlas` |
 | `surface_lobes.py` | `surface_lobes` |
 | `thaumonomicon.py` | `thaumonomicon` |
