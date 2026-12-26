@@ -1,9 +1,9 @@
 //! The vocabulary every Sigil library shares.
 //!
-//! Nothing here draws. A colour, a length of time, a part of a frame, an error and the one door
-//! a library reports through are the values the other crates pass to each
-//! other, so that a description built by an author compares, hashes and
-//! prints the same way wherever it travels.
+//! Nothing here draws. A colour, a length of time, a part of a frame, an
+//! error and the one door a library reports through are the values the other
+//! crates pass to each other, so that a description built by an author
+//! compares, hashes and prints the same way wherever it travels.
 
 mod color;
 mod error;

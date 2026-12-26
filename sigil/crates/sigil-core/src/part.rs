@@ -27,20 +27,21 @@ impl Part {
     /// pixels a unit, that `region` is: its left, its top, its width and its
     /// height in units.
     ///
-    /// It begins at the pixel its corner falls in, and has as many pixels as
-    /// hold its size, as the whole has. So where an edge falls inside a pixel
-    /// that pixel is whole, and the last row and column may show a little of
-    /// what is beside the region. A region that covers nothing, or that is not
-    /// all within the whole, is refused.
+    /// It has every pixel that the region covers any of, as the whole has
+    /// it. So where an edge falls inside a pixel, the row or the column along
+    /// that edge shows a little of what is beside the region too. A region
+    /// that covers nothing, or that is not all within the whole, is refused.
     pub fn of(region: [f64; 4], (width, height): (f64, f64), scale: f64) -> Result<Self> {
         let [left, top, across, down] = region;
         let along = |from: f64, length: f64, whole: f64| {
-            // What rounding took from an edge that lies on a pixel's is given back.
+            // What rounding adds to a sum is no part outside.
             let within = from >= 0.0 && length > 0.0 && from + length <= whole * (1.0 + 1e-9);
-            let pixels = |units: f64| (units * scale).ceil();
-            let (count, most) = (pixels(length), pixels(whole));
-            (within && count >= 1.0 && most <= f64::from(u32::MAX))
-                .then(|| ((from * scale + 1e-6).floor().min(most - count).max(0.0) as u32, count as u32, most as u32))
+            let most = (whole * scale).ceil();
+            (within && length * scale > 0.0 && (1.0..=f64::from(u32::MAX)).contains(&most)).then(|| {
+                let first = first_covered(from * scale).min(most - 1.0);
+                let end = end_covered((from + length) * scale).clamp(first + 1.0, most);
+                (first as u32, (end - first) as u32, most as u32)
+            })
         };
         match (along(left, across, width), along(top, down, height)) {
             (Some((left, width, most_across)), Some((top, height, most_down))) => {
@@ -51,6 +52,42 @@ impl Part {
             ))),
         }
     }
+
+    /// The largest scale, in pixels a unit, at which the part that a region
+    /// from `left` on and `across` units wide is has `pixels` pixels across.
+    pub fn scale_for_width(left: f64, across: f64, pixels: u32) -> f64 {
+        let (right, pixels) = (left + across, f64::from(pixels));
+        let most = pixels / across;
+        let mut end = end_covered(right * most);
+        loop {
+            // The scale at which the region ends on the edge of a pixel. As
+            // that is an earlier one, the part has one pixel less, or as many
+            // where it begins one earlier too.
+            let mut scale = most.min(end / right);
+            // Of all there is, the whole has as many pixels too.
+            while (right * scale).ceil() > end {
+                scale = scale.next_down();
+            }
+            if end_covered(right * scale) - first_covered(left * scale) <= pixels {
+                return scale;
+            }
+            end -= 1.0;
+        }
+    }
+}
+
+/// How little of a pixel may be covered with none of its colour changed by it.
+/// The numbers that places are kept in are off by less.
+const UNSEEN: f64 = 1e-3;
+
+/// The first pixel covered by what begins at `from`, in pixels.
+fn first_covered(from: f64) -> f64 {
+    (from + UNSEEN).floor()
+}
+
+/// The pixel after the last one covered by what ends at `end`, in pixels.
+fn end_covered(end: f64) -> f64 {
+    (end - UNSEEN).ceil()
 }
 
 #[cfg(test)]
@@ -62,11 +99,13 @@ mod tests {
     }
 
     #[test]
-    fn a_part_begins_at_the_pixel_its_corner_is_in_and_holds_its_size() {
+    fn a_part_has_every_pixel_its_region_covers_any_of() {
         assert_eq!(part([10.0, 5.0, 30.0, 20.0], 2.0), Part { left: 20, top: 10, width: 60, height: 40, whole: (180, 80) });
-        assert_eq!(part([10.5, 5.9, 30.0, 20.2], 1.0), Part { left: 10, top: 5, width: 30, height: 21, whole: (90, 40) });
-        // An edge that rounding put a little before the pixel's own.
+        assert_eq!(part([10.5, 5.9, 30.0, 20.2], 1.0), Part { left: 10, top: 5, width: 31, height: 22, whole: (90, 40) });
+        // Edges that rounding put a little before a pixel's own, and a little after it.
         assert_eq!(part([0.3, 0.0, 9.0, 9.0], 1.0 / 0.3).left, 1);
+        let hair = part([9.99999, 5.00001, 30.00002, 20.0], 1.0);
+        assert_eq!((hair.left, hair.top, hair.width, hair.height), (10, 5, 30, 20));
         let small = part([1.0, 1.0, 0.1, 0.1], 0.5);
         assert_eq!((small.width, small.height), (1, 1), "a part smaller than a pixel is one");
     }
@@ -82,6 +121,24 @@ mod tests {
                 assert!(part.left + part.width <= most(90.0), "from {from} at {scale}: {part:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_part_is_as_many_pixels_across_as_it_is_asked_to_be() {
+        for (left, across) in [(0.0, 90.0), (40.0, 47.3), (0.3, 1.1), (88.9, 1.1), (12.5, 60.0)] {
+            for pixels in [1, 2, 45, 640, 1361] {
+                let scale = Part::scale_for_width(left, across, pixels);
+                let part = part([left, 0.0, across, 40.0], scale);
+                assert_eq!(part.width, pixels, "{across} from {left}: {part:?}");
+                let most = f64::from(pixels) / across;
+                assert!(scale <= most && scale * across > f64::from(pixels) - 2.0, "{scale} of {most}");
+            }
+        }
+        assert_eq!(Part::scale_for_width(0.0, 1440.0, 480), 480.0 / 1440.0);
+        for side in (100..1500).map(f64::from) {
+            assert_eq!((side * Part::scale_for_width(0.0, side, 48)).ceil(), 48.0, "the whole of {side}");
+        }
+        assert_eq!(Part::scale_for_width(40.0, 1360.0, 1360), 1.0);
     }
 
     #[test]

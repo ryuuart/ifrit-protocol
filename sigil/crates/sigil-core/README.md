@@ -8,8 +8,9 @@ The vocabulary every Sigil crate shares, and nothing that draws.
 - **`parse_duration`** reads a CSS time (`300ms`, `1.5s`) into seconds.
 - **`Part`** is a rectangle of whole pixels of something larger, which an
   executor or a compositor draws alone. `Part::of` works it out from a
-  region in units: it begins at the pixel the region's corner falls in and
-  has as many as hold its size, and what is no part of the whole is refused.
+  region in units: it has every pixel the region covers any of, and what is
+  no part of the whole is refused. `Part::scale_for_width` is the scale at
+  which that is a stated number of pixels across.
 - **`Error`** and **`Result`** carry one sentence a person can act on. A
   crate that refuses what a caller wrote says so in the caller's terms.
 - **`report`** and **`report_once`** are the one door a crate speaks
