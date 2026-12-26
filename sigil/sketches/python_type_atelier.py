@@ -240,7 +240,7 @@ def baseline(time):
 
     return kit.columns(
         kit.section("A different baseline", kit.well(draw, height=312),
-                    note="The words follow one cubic with their own advances. A tick marks the middle of each.",
+                    note="One cubic, and the letters by their own widths. A tick is at each middle.",
                     code="pen.text_on_path(…)"),
         kit.section("How each letter is turned", kit.figure(
             kit.chart([(at, heading(at)) for at in range(0, int(length), 6)], computed(named), height=266),
