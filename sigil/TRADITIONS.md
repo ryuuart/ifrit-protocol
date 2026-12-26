@@ -358,8 +358,8 @@ of the real one says.
 ## Penrose paving
 
 `sketches/penrose_paving.py`: a forecourt paved in two rhombs that never
-repeat, laid sett by sett from a brass pin, with a drain and a slate
-threshold.
+repeat, laid sett by sett from a brass pin, inside a drain and a kerb, with a
+slate threshold and a step at the foot.
 
 ### The tradition
 
@@ -375,12 +375,23 @@ stainless steel let into it, in a version that by its plaque Penrose designed
 in 2012. There the setts are sawn flat, with joints of about a sixtieth of a
 side and no bevel. A strip is about a ninth of a side wide, level with the
 stone, with a thin dark line along both of its edges. A slotted drain of cast
-iron runs along the side.
+iron runs along the sides and turns the corner with the paving. The outer setts
+are sawn off along it, and plain flags begin beyond. The plaque stands apart,
+so the paving itself carries no words.
+
+What bounds a court is a craft of its own. Stone steps are dished in the middle
+by feet, with a pale line along the worn edge. Names are let into paving in
+brass, level with it. Where the brass of an old floor slab is lost, its bed is
+seen: a shallow place cut to the outline, with a rough floor, a thin hard
+shadow along one wall and a pale lip on the other. Public measures of length
+have been let into walls in bronze, and on one of them every length is taken
+from a common stop.
 
 The sketch keeps the setts and the way of setting them, and has stones and
 metals of its own: limestone for the fat rhomb and slate for the thin, brass
 for one arc and steel for the other, so that the two rules are told apart by
-colour.
+colour. Its threshold joins those customs to the paving's own rule. That is
+the sketch's idea, not the custom of any court.
 
 ### Its rule
 
@@ -396,6 +407,11 @@ colour.
    steel it is the side over its cube on both. Each arc then ends where its
    like on the sett beside it begins. Brass is 8 wide and steel 7.2.
 6. Leave a joint of 2.0. Set outward from the pin.
+7. Saw the outer setts off along a drain, and set a kerb round it.
+8. At the foot lay a threshold in slabs. From one stop at its right end measure
+   back the side of a sett at each cut, and begin a slab at each mark. Each
+   slab is then 1.618 times the next, but for the last, which is the side of a
+   finished sett whole.
 
 Fat to thin comes to 1.618 in the whole figure, and to about that among the
 setts that show.
@@ -415,8 +431,20 @@ setts that show.
 - **A hard shadow in one side of a joint only.** The mortar lies below the
   face, and the sun is low.
 - **The bed is combed in long arcs**, by an arm with a toothed trowel.
-- **A letter has one pale wall and one dark.** It is cut in a V.
-- **The drain is black, and rusted at its slots**, where the wet stays.
+- **A letter in slate has one pale wall and one less so.** It is cut in a V, and
+  slate is pale where it is fresh. On York stone, which is not, a letter is
+  dark: dirt lies in the bottom of the V.
+- **An empty groove is nearly as light as the slate, not black.** The sun reaches its
+  floor, but for the shadow of one wall. The floor is rough from the chisel,
+  with lime of the bedding on it.
+- **The measure's steel mirrors little.** It is ground dull so that its figures
+  can be read.
+- **The step's edge is dished in the middle, and flaked.** Feet cross it there,
+  and a flake leaves a hollow of fresh slate. The brass is brightest there too.
+- **The drain is black, and rusted at its slots**, where the wet stays. The
+  slate beside it is stained.
+- **Dark runs on the flags** begin under a joint or a flake, where water comes
+  over the step, and end in a line where it dried.
 
 ### In the sketch
 
@@ -426,14 +454,24 @@ and `listed` make the table of setts that a shader reads, and `numbered` works
 out which of them covers each place. `DRESSED` is what each stone and each
 strip is in itself: grain, shells, cleft, rust, the hairs of the metal.
 `COURT` puts the sun on them, and works out for each strip what an eye above
-the pin sees in it. `CARVED` turns drawn letters into depth. `threshold`,
-`scribed` and `lettering` set the slab, and `cuts_made`, `sun_at` and
-`PenrosePaving.aloft` say what is done at a moment.
+the pin sees in it. `CARVED` turns drawn letters into the walls of a V.
+`bounds` places the kerbs, the drain, the flags and the slabs, `lettering`
+draws what is cut into them and what is let in, and `scribed` the two setts in
+outline. `cuts_made`, `sun_at` and `PenrosePaving.aloft` say what is done at a
+moment.
 
 ### What an author changes, and what follows
 
 - **`EDGE`, `GENERATIONS`.** A side, and how many cuts lead to it. The
-  register has a column for each cut, and its figures follow.
+  threshold has a slab for each cut, and its figures follow. With a cut more or
+  less the side has to change by 1.618, so that the first side still fits the
+  foot: 126.2 for five cuts, 48.2 for seven.
+- **`MILLIMETRES`.** What a sett's side is in stone. Every length lettered on
+  the foot comes from it.
+- **`KERB`, `NOSING`, `STEP`.** The breadth of the kerb, where the foot steps
+  down and how far. What is on the slabs moves with them.
+- **`WORN`, `INSET`.** Where feet have crossed the step and how deep they have
+  worn it, and how deep the metal of the threshold is let in.
 - **`LIMESTONE`, `SLATE`.** Four beds each, two tones to a bed.
 - **`BRASS`, `STEEL`.** Colour and breadth of the two strips.
 - **`JOINT`, `LIPPAGE`, `SETTLED`.** How well it is laid. With no `SETTLED`
@@ -447,7 +485,10 @@ the pin sees in it. `CARVED` turns drawn letters into depth. `threshold`,
 
 Each cut is snapped in blue chalk outward from the pin, then sawn, and new
 setts are laid between the old in the same order, each let down until it meets
-its shadow. The metal is let in after the sixth cut, and the sun crosses. At
+its shadow. At the foot a slab comes down on its own chalked bed as each cut
+begins, and is lettered before the next. The arcs of the court are let in after
+the sixth cut, outward from the pin, and in the same time the empty grooves of
+the threshold are filled from left to right. Then the sun crosses. At
 the end plain setts take the place of the inlaid ones, and the paving is
 gathered back into the ten halves. On a real site each sett comes from the saw
 finished; the cutting in place is how the figure is found, not how it is laid.
@@ -458,7 +499,10 @@ finished; the cutting in place is how the figure is found, not how it is laid.
   `numpy`.
 - A stated room for a list given to a shader. `listed` fills the list up with
   empty rows.
-- A relief made from a drawing. `CARVED` works one out for the letters.
+- A relief made from a drawing. `CARVED` works one out for the letters, and
+  `cut_out` with `sunk_in` one for the grooves.
+- Names for the parts of a drawing that a shader reads. What is brass, steel or
+  engraved is told by red, blue and green.
 
 # Type and print
 
