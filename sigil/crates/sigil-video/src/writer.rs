@@ -7,6 +7,7 @@ use crate::closing::Closing;
 use crate::coding::{Container, Plan};
 use crate::deliver::Deliver;
 use crate::encoder::{Encoder, Intake, Picture};
+use crate::shrink::shrink;
 use crate::unfinished::Unfinished;
 use crate::{Coding, Error};
 
@@ -20,6 +21,11 @@ pub struct Settings {
     pub width: u32,
     /// How many pixels down every frame is.
     pub height: u32,
+    /// How many pixels across the frames are in the file, which are then
+    /// made smaller and keep their shape, or none for as many as they have.
+    /// H.264 and HEVC, which take an even height, leave out what is over at
+    /// the bottom.
+    pub written_width: Option<u32>,
     /// How many frames there are and how many seconds they fill, a
     /// fraction, so that a rate such as 30000 frames in 1001 seconds is
     /// exact.
@@ -44,6 +50,7 @@ impl Settings {
         Self {
             width,
             height,
+            written_width: None,
             frame_rate,
             coding: None,
             keep_alpha: true,
@@ -173,7 +180,7 @@ impl Writer {
     ) -> Result<(), Error> {
         self.still_writing()?;
         let size = (frame.width(), frame.height());
-        if size != (self.plan.width, self.plan.height) || frame.depth_or_array_layers() != 1 {
+        if size != self.plan.given || frame.depth_or_array_layers() != 1 {
             return Err(self.wrong(format!("it is {} by {} pixels", size.0, size.1)));
         }
         let read = frame.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING);
@@ -189,7 +196,7 @@ impl Writer {
         }
         let deliver = match self.deliver.take() {
             Some(deliver) if deliver.device == *device => deliver,
-            _ => Deliver::new(device, self.plan.alpha),
+            _ => Deliver::new(device, self.plan.alpha, self.plan.scale()),
         };
         let picture = self.intake.texture(self.deliver.insert(deliver), queue, frame);
         self.give(picture)
@@ -201,11 +208,17 @@ impl Writer {
     /// between them, as an image is kept.
     pub fn write_pixels(&mut self, rgba: &[u8]) -> Result<(), Error> {
         self.still_writing()?;
-        let expected = self.plan.width as usize * self.plan.height as usize * 4;
+        let given = self.plan.given;
+        let expected = given.0 as usize * given.1 as usize * 4;
         if rgba.len() != expected {
             return Err(self.wrong(format!("it is {} bytes and not {expected}", rgba.len())));
         }
-        let picture = self.intake.pixels(rgba);
+        let written = (self.plan.width, self.plan.height);
+        let picture = if given == written {
+            self.intake.pixels(rgba)
+        } else {
+            self.intake.pixels(&shrink(rgba, given, written))
+        };
         self.give(picture)
     }
 
@@ -256,8 +269,8 @@ impl Writer {
     fn wrong(&self, reason: String) -> Error {
         Error::WrongFrame {
             path: self.path.clone(),
-            width: self.plan.width,
-            height: self.plan.height,
+            width: self.plan.given.0,
+            height: self.plan.given.1,
             reason,
         }
     }

@@ -2,6 +2,7 @@ use std::fmt;
 use std::path::Path;
 
 use crate::deliver::Alpha;
+use crate::shrink::height_at;
 use crate::{Error, Settings};
 
 /// How the pictures of a video are coded.
@@ -83,6 +84,9 @@ impl Container {
 pub(crate) struct Plan {
     pub(crate) container: Container,
     pub(crate) coding: Coding,
+    /// How large the frames are that are given.
+    pub(crate) given: (u32, u32),
+    /// How large they are in the file.
     pub(crate) width: u32,
     pub(crate) height: u32,
     /// Frames, and the seconds they fill.
@@ -100,6 +104,7 @@ impl Plan {
         let Settings {
             width,
             height,
+            written_width,
             frame_rate,
             coding,
             keep_alpha,
@@ -123,7 +128,17 @@ impl Plan {
         if width == 0 || height == 0 {
             return Err(unfit(format!("{width} by {height} pixels is no size")));
         }
-        if matches!(coding, Coding::H264 | Coding::Hevc) && (width % 2 == 1 || height % 2 == 1) {
+        let given = (width, height);
+        let even = matches!(coding, Coding::H264 | Coding::Hevc);
+        let (width, height) = match written_width {
+            None => given,
+            Some(0) => return Err(unfit("a video is at least 1 pixel wide".to_owned())),
+            Some(across) if across > width => {
+                return Err(unfit(format!("its frames are {width} pixels wide, and are not made larger to be {across}")));
+            }
+            Some(across) => (across, height_at(across, given, even)),
+        };
+        if even && (width % 2 == 1 || height % 2 == 1) {
             return Err(unfit(format!(
                 "{coding} keeps one colour for every two by two pixels, so both sides are even: {width} by {height} \
                  pixels is not, and {} by {} is",
@@ -133,7 +148,7 @@ impl Plan {
         }
         // A side is kept as a number of two bytes in every kind of file, and
         // what shows the first two takes none that is longer.
-        let longest = if matches!(coding, Coding::H264 | Coding::Hevc) { 8192 } else { 65535 };
+        let longest = if even { 8192 } else { 65535 };
         if width.max(height) > longest {
             return Err(unfit(format!("a side in {coding} is at most {longest} pixels, not {}", width.max(height))));
         }
@@ -173,6 +188,7 @@ impl Plan {
         Ok(Self {
             container,
             coding,
+            given,
             width,
             height,
             frame_rate,
@@ -187,6 +203,12 @@ impl Plan {
     pub(crate) fn keyframes_apart(&self) -> u32 {
         let (frames, seconds) = self.frame_rate;
         (2 * u64::from(frames)).div_ceil(u64::from(seconds)).try_into().unwrap_or(u32::MAX)
+    }
+
+    /// How many pixels of a frame that is given one in the file covers, each
+    /// way.
+    pub(crate) fn scale(&self) -> f64 {
+        f64::from(self.given.0) / f64::from(self.width)
     }
 
     pub(crate) fn has_alpha(&self) -> bool {

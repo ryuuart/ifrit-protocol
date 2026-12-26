@@ -277,6 +277,39 @@ fn a_size_of_odd_sides_is_written_or_refused() {
     }
 }
 
+/// A file told how wide it is holds each frame made smaller, as a texture
+/// and as bytes alike, whole but for what an even height leaves out.
+#[test]
+fn a_file_is_as_wide_as_it_is_told() {
+    let Some(gpu) = device_and_ffmpeg("a_file_is_as_wide_as_it_is_told") else { return };
+    for (name, coding, keep_alpha) in KINDS {
+        let mut frames = Frames::new(4, (30, 1), (240, 163), false);
+        (frames.settings.coding, frames.settings.keep_alpha) = (coding, keep_alpha);
+        let (drawn, told) = (File::new(name), File::new(&format!("told_{name}")));
+        // The same width with an even height, and one that is no whole part.
+        for (across, down, even) in [(240, 163, 162), (150, 102, 100)] {
+            frames.settings.written_width = Some(across);
+            let down = if name.starts_with('h') { even } else { down };
+            let written = frames.write(&gpu, drawn.path());
+            assert_eq!(written.frames, 4);
+            let mut writer = Writer::create(told.path(), &frames.settings).unwrap();
+            (0..4).for_each(|frame| writer.write_pixels(&frames.pixels(frame)).unwrap());
+            writer.finish().unwrap();
+            for file in [&drawn, &told] {
+                let mut video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();
+                assert_eq!((video.info().width, video.info().height), (across, down), "{name}");
+                let pixels = Pixels::read(&gpu, &video.frame(0.1).unwrap().texture);
+                assert_eq!(pixels.number(), 3, "{name}");
+                for (block, color) in COLORS.into_iter().enumerate() {
+                    let (found, wanted) = (pixels.at((block as f64 + 0.5) / 8.0, 0.75), seen(color, 255, &written));
+                    assert!(near(found, wanted), "{name}, colour {block}: {found:?} for {wanted:?}");
+                }
+                assert!(near(pixels.at(0.999, 0.999), [30, 90, 200, 255]), "{name}: {:?}", pixels.at(0.999, 0.999));
+            }
+        }
+    }
+}
+
 /// Widths whose rows a device lays apart from one another, as large as
 /// what is made here.
 #[test]
@@ -441,6 +474,11 @@ fn what_cannot_be_written_is_refused_at_once() {
     let problem = refused("folder.mp4", &settings);
     assert!(matches!(problem, Error::NotWritable { .. }), "{problem:?}");
     fs::remove_dir(folder.join("folder.mp4")).unwrap();
+
+    for (across, said) in [(0, "at least 1 pixel wide"), (129, "128 pixels wide, and are not made larger to be 129"), (63, "both sides are even")] {
+        let problem = refused("a.mp4", &Settings { written_width: Some(across), ..settings.clone() });
+        assert!(matches!(problem, Error::Unfit { .. }) && problem.to_string().contains(said), "{problem}");
+    }
 
     let asked = |width, height, rate, coding, bit_rate| Settings {
         coding,

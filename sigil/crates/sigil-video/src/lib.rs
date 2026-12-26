@@ -49,6 +49,7 @@ mod moments;
 mod playback;
 mod reader;
 mod rows;
+mod shrink;
 mod source;
 mod timeline;
 mod unfinished;

@@ -21,6 +21,8 @@ pub(crate) enum Alpha {
 const DELIVER: &str = "
     override straight: bool;
     override flattened: bool;
+    // How many pixels of the frame one of what is drawn covers, each way.
+    override scale: f32;
 
     @group(0) @binding(0) var frame: texture_2d<f32>;
 
@@ -31,9 +33,32 @@ const DELIVER: &str = "
         return vec4<f32>(on.x * 2.0 - 1.0, 1.0 - on.y * 2.0, 0.0, 1.0);
     }
 
+    // The mean of what a pixel covers of the frame, whose colour is
+    // multiplied by its alpha, so that what cannot be seen adds none.
+    fn mean(at: vec2<f32>) -> vec4<f32> {
+        let start = (at - 0.5) * scale;
+        let end = min(start + scale, vec2<f32>(textureDimensions(frame)));
+        var sum = vec4<f32>();
+        var whole = 0.0;
+        for (var y = floor(start.y); y < end.y; y += 1.0) {
+            for (var x = floor(start.x); x < end.x; x += 1.0) {
+                let pixel = vec2<f32>(x, y);
+                let part = min(pixel + 1.0, end) - max(pixel, start);
+                sum += part.x * part.y * textureLoad(frame, vec2<i32>(pixel), 0);
+                whole += part.x * part.y;
+            }
+        }
+        return sum / whole;
+    }
+
     @fragment
     fn deliver(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-        let color = textureLoad(frame, vec2<i32>(at.xy), 0);
+        var color: vec4<f32>;
+        if scale == 1.0 {
+            color = textureLoad(frame, vec2<i32>(at.xy), 0);
+        } else {
+            color = mean(at.xy);
+        }
         if flattened {
             return vec4<f32>(color.rgb, 1.0);
         }
@@ -53,14 +78,19 @@ pub(crate) struct Deliver {
 }
 
 impl Deliver {
-    pub(crate) fn new(device: &wgpu::Device, alpha: Alpha) -> Self {
+    /// The pass for frames of which a pixel handed over covers `scale` each
+    /// way.
+    pub(crate) fn new(device: &wgpu::Device, alpha: Alpha, scale: f64) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("video written"),
             source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(DELIVER)),
         });
         let flag = |said: bool| f64::from(u8::from(said));
-        let constants =
-            [("straight", flag(alpha == Alpha::Straight)), ("flattened", flag(alpha == Alpha::Flattened))];
+        let constants = [
+            ("straight", flag(alpha == Alpha::Straight)),
+            ("flattened", flag(alpha == Alpha::Flattened)),
+            ("scale", scale),
+        ];
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("video written"),
             layout: None,
@@ -91,8 +121,8 @@ impl Deliver {
         }
     }
 
-    /// Says how `frame` is drawn over the whole of `target`, which is as
-    /// large as it is.
+    /// Says how `frame` is drawn over the whole of `target`, from its top
+    /// left corner on.
     pub(crate) fn draw(&self, frame: &wgpu::Texture, target: &wgpu::Texture, encoder: &mut wgpu::CommandEncoder) {
         let view = frame.create_view(&wgpu::TextureViewDescriptor::default());
         let bindings = self.device.create_bind_group(&wgpu::BindGroupDescriptor {

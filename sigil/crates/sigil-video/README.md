@@ -49,8 +49,8 @@ let written = writer.finish()?;
   and `Video` does not know it: a caller asks for the time it says.
 - **`Writer`** is a file being written. It is made from a path, whose name
   says the kind of file (`Writer::knows` tells whether it does), and **`Settings`**: the size, the frame rate as a
-  fraction, and where the usual does not do a **`Coding`**, whether alpha
-  is kept and a bit rate. `write_frame` takes a texture, `write_pixels`
+  fraction, and where the usual does not do a width of the file's own, a
+  **`Coding`**, whether alpha is kept and a bit rate. `write_frame` takes a texture, `write_pixels`
   bytes, and `finish` closes the file and answers with a **`Written`**: how
   many frames, how long, how many bytes, how coded and whether it can be
   seen through.
@@ -100,6 +100,12 @@ A name ends in one of these, and nothing else has to be said:
 - **Sizes.** H.264 and HEVC keep one colour for two by two pixels. A size
   with an odd side is refused, and the refusal names the nearest even one;
   no row is added or cut without a word. The other codings take any.
+- **A width of its own.** `written_width` says how many pixels across the
+  frames are in the file, and they keep their shape. Each pixel is then the
+  mean of what it covers of the frame that was given, worked out by the pass
+  that draws it or, for bytes, by the processor. H.264 and HEVC take the even
+  height below, and the row or two that are over at the bottom are left out.
+  Frames are never made larger.
 - **Rates.** A GIF is refused above 50 frames a second, because what shows
   a GIF slows down shorter frames.
 - **Bits.** Without a bit rate the picture is to look as it was given, and
