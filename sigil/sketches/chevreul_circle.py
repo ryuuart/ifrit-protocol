@@ -9,25 +9,32 @@ head.
 
 No ink has any of these colours. The sketch works out, for each of them, how
 long its blade is bitten in acid on a yellow plate, on a red one and on a
-blue one, in whole bites of twenty-four, and prints the three over one
-another: every hue is what the inks leave of the light of the paper. A fourth
-plate, cut with the burin, has the lines and the letters. The corners show
-what each plate prints alone, the strip at the foot every depth of bite, and
-the four small circles at the head how the circle is divided, into 3, 6, 12
-and 72.
+blue one, to a tenth of a bite of which twenty-four are the deepest, and
+prints the three over one another: every hue is what the inks leave of the
+light of the paper, and no two are alike. A fourth plate, cut with the burin,
+has the lines and the letters. The corners show what each plate prints alone,
+the strip at the foot every whole depth of bite, and the four small circles at
+the head how the circle is divided, into 3, 6, 12 and 72.
 
 The sheet, seen from its printed side, goes through the press once for each
 plate, and stands. Then a new one is laid and the next circle is printed, the
 same hues dulled by a tenth of black more, up to nine tenths, which is the
-tenth circle and the last.
+tenth circle and the last. The first stands four times as long as the others.
+
+The circle, its seventy-two names and colours, its title and its credits are
+the plate's. How it was printed is the sketch's own account: that there were
+four plates and in this order, how often each was bitten, the needles that
+held the sheet, the proofs, the strip and the divisions, and what the title
+says on the second circle and those after it.
 
 EDIT THESE FIRST
   SCALES: the twelve names, each with its own colour and the five that follow it.
   INKS: what each ink takes of red, green and blue light where it lies thickest.
-  BITES: how many depths a plate is bitten to.
+  BITES: how many bites the deepest place of a plate has.
   REGISTER: how far each plate falls from its place on the sheet.
   GAP: how many degrees of paper stand between two blades.
   PASS, PAUSE, STAND, LAY: the seconds of one pass, of the rest after it, of the finished sheet and of laying a new one.
+  FIRST: how long the first circle stands.
 """
 
 from functools import cache
@@ -78,16 +85,17 @@ BLADE_INNER, BLADE_OUTER = 0.366, 0.930
 LIMB_INNER = 0.937
 MEDALLION = 0.350
 LIMB_MIDDLE = RADIUS * (1 + LIMB_INNER) / 2
+TITLE = 224                                      # how wide the line that says what the circle holds is set
 PROOF = 102                                      # the radius of what one plate prints, in each corner
 
-PASS, PAUSE, STAND, LAY, DRY = 1.1, 0.2, 5.0, 0.8, 1.4
+PASS, PAUSE, STAND, FIRST, LAY, DRY = 1.1, 0.2, 5.0, 20.0, 0.8, 1.4
 PULLED = 4 * (PASS + PAUSE)
 PERIOD = PULLED + STAND + LAY
 CIRCLES = 10
 ROLLER = 74
 
 DIDOT, EGYPTIAN, WIDE = "Didot, 'Bodoni 72', serif", "Superclarendon, Rockwell, serif", "Copperplate, 'Gill Sans'"
-NARROW = "'Helvetica Neue', 'Arial Narrow', sans-serif"
+NARROW = "'Avenir Next Condensed', 'Arial Narrow', sans-serif"
 # On the plate of lines red is what the burin cut and green how deep the acid went.
 LINE = "#ff0000"
 LIMB_BITES, RING_BITES = 3, 9
@@ -99,27 +107,35 @@ fn chance(p: vec2<f32>) -> f32 {
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
 }
+fn chances(p: vec2<f32>) -> vec3<f32> {
+    var q = fract(vec3<f32>(p.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yxz + 33.33);
+    return fract((q.xxy + q.yzz) * q.zyx);
+}
 fn noise(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
     return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
                mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
-// How much ink lies here, about 1: the resin that was dusted on the plate kept the acid off under each of its grains,
-// and those print as white specks, smaller the deeper the bite went in under them.
+// How much ink lies here, about 1: the resin that was dusted on the plate and melted kept the acid off under each of its
+// grains, small, middling and large, and what it left open between them is a net that holds the ink. The deeper the bite
+// the further it has crept in under the grains, until the small ones are gone and the net is nearly shut.
 fn aquatint(p: vec2<f32>, plate: f32, bite: f32) -> f32 {
-    let at = p / 1.7 + plate * 91.7;
+    let at = p / 1.9 + plate * 91.7;
     let cell = floor(at);
-    var ink = 1.0;
+    var nearest = 9.0;
     for (var row = -1; row <= 1; row++) {
         for (var column = -1; column <= 1; column++) {
             let beside = cell + vec2<f32>(f32(column), f32(row));
-            let large = (0.35 + 0.75 * chance(beside + 23.9)) * mix(1.0, 0.72, bite);
-            let grain = beside + vec2<f32>(chance(beside), chance(beside + 57.3)) - at;
-            ink = min(ink, smoothstep(0.1, 1.0, length(grain) / large));
+            let lot = chances(beside);
+            let melted = select(select(0.76, 0.55, lot.z < 0.8), 0.36, lot.z < 0.4);
+            let large = max(melted * (1.0 - 0.42 * bite) - 0.10 * bite, 0.02);
+            let grain = beside + lot.xy - at;
+            nearest = min(nearest, length(grain) / large);
         }
     }
-    return 1.0 + (ink - mix(0.52, 0.71, bite)) * mix(0.80, 0.42, bite);
+    return 1.0 + (smoothstep(0.7, 1.1, nearest) - 0.40 - 0.485 * bite) * mix(0.95, 0.62, bite);
 }
 // Outside the plate above 0, inside it below.
 fn off_plate(p: vec2<f32>) -> f32 {
@@ -127,6 +143,7 @@ fn off_plate(p: vec2<f32>) -> f32 {
     let q = abs(p - params.plate.xy - half) - half + 11.0;
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - 11.0;
 }
+fn round_to(value: f32, turn: f32) -> f32 { return floor(value / turn + 0.5); }
 // The place on a plate that printed this place of the sheet.
 fn on_plate(p: vec2<f32>, which: u32) -> vec2<f32> {
     let falls = params.falls[which];
@@ -152,17 +169,27 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     var density = vec3<f32>(0.0);
 
     if pressed {
-        // The bevel of the plate: a wall of paper, lit from the head and the left, and a swelling round it.
+        // The mark of the plate: the damp paper went down over its filed edge, here steeper and there less, and rose a
+        // little round it. The window is over the head and to the left, so the wall at the foot and the right catches it.
         let half = vec2<f32>(0.5, 0.0);
         let slope = normalize(vec2<f32>(off_plate(p + half.xy) - off_plate(p - half.xy),
                                         off_plate(p + half.yx) - off_plate(p - half.yx)) + 0.00001);
         let facing = dot(slope, vec2<f32>(0.55, 0.83));
-        light += facing * 0.17 * smoothstep(-3.2, -1.6, edge) * (1.0 - smoothstep(-0.2, 1.0, edge));
-        light -= facing * 0.035 * exp(-max(edge, 0.0) / 6.0) * step(0.0, edge);
+        let gentle = 2.2 + 3.4 * noise(p * 0.013 + 3.0) + 0.8 * noise(p * 0.11);
+        let wall = smoothstep(-gentle, -gentle * 0.45, edge) * (1.0 - smoothstep(-0.3, 1.6, edge));
+        light += select(0.10, 0.055, facing > 0.0) * facing * wall;
+        light += 0.075 * max(facing, 0.0) * smoothstep(0.25, 0.7, noise(p * 0.017 + 41.0))
+            * exp(-(edge + gentle * 0.5) * (edge + gentle * 0.5) / 0.5);
+        light -= facing * 0.03 * exp(-max(edge, 0.0) / 9.0) * step(0.0, edge);
+        // The rag never quite clears the filed edge of its ink.
+        density += params.black.rgb * 0.05 * wall * noise(p * vec2<f32>(0.05, 0.05) + 13.0) * step(p.y, params.fronts.w);
         for (var which = 0u; which < 3u; which++) {
             if p.y >= params.fronts[which] { continue; }
             let at = on_plate(p, which);
-            let bite = sample(input0, at / size)[which];
+            // The strip at the foot shows the same bites on every circle, and all else gives way to the black.
+            let strip = all(at > params.strip.xy) && all(at < params.strip.zw);
+            let gives = select(params.strength, 1.0, strip);
+            let bite = sample(input0, at / size)[which] * gives;
             if bite < 0.004 { continue; }
             // Ink is held against the walls of a bitten place, and lies over the grains of resin it was bitten round.
             let walls = min(min(sample(input0, (at + vec2<f32>(1.6, 0.0)) / size)[which],
@@ -171,7 +198,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
                                 sample(input0, (at - vec2<f32>(0.0, 1.6)) / size)[which]));
             let wiped = (noise(at * vec2<f32>(0.021, 0.09) + f32(which) * 17.0) - 0.5) * 0.10;
             density += params.inks[which].rgb * bite
-                * (aquatint(at, f32(which), bite) + wiped + 0.16 * (1.0 - walls / bite) + 0.10 * params.wet[which]);
+                * (aquatint(at, f32(which), bite) + wiped + 0.16 * (1.0 - walls * gives / bite) + 0.10 * params.wet[which]);
         }
         if p.y < params.fronts.w && edge < 0.0 {
             let at = on_plate(p, 3u);
@@ -193,16 +220,27 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     var color = params.paper * light * exp(-density);
     if params.laid > 0.0 && !blank { color *= 1.0 - 0.38 * exp(-(p.y - hem) / 11.0); }
 
-    // The cylinder in its blankets, and its shadow on the sheet.
+    // The cylinder in its blankets. The felt is woven wool, laid round it with a seam that runs a little aslant; it bites
+    // the sheet along a tight dark line, and on both sides of that the sheet lifts off the bed and takes some light.
     let across = (p.y - params.roller) / params.reach;
     if abs(across) < 1.0 {
         let round = asin(across);
         let wool = vec2<f32>(p.x, params.reach * round - params.roller);
-        let nap = noise(wool * vec2<f32>(0.10, 0.8)) * 0.5 + noise(wool * vec2<f32>(0.9, 0.16)) * 0.5 - 0.5;
-        let lit = 0.44 + 0.54 * max(0.0, cos(round + 0.55));
-        color = vec3<f32>(0.80, 0.77, 0.71) * lit * (1.0 + 0.16 * nap);
+        let nap = noise(wool * vec2<f32>(0.10, 0.8)) * 0.4 + noise(wool * vec2<f32>(0.9, 0.16)) * 0.3
+            + noise(vec2<f32>(wool.x + wool.y * 0.6, wool.y - wool.x * 0.4) * vec2<f32>(0.55, 0.07)) * 0.3 - 0.5;
+        let weave = 0.05 * sin(wool.x * 1.9) * sin(wool.y * 1.9);
+        let worn = 0.10 * (noise(wool * vec2<f32>(0.006, 0.021)) - 0.5);
+        let turn = 6.0 * params.reach;
+        let from_seam = abs(wool.y + wool.x * 0.035 - turn * round_to(wool.y + wool.x * 0.035, turn));
+        let seam = 1.0 - 0.45 * (1.0 - smoothstep(0.5, 2.2, from_seam)) + 0.10 * exp(-(from_seam - 5.0) * (from_seam - 5.0) / 6.0)
+            - 0.22 * (1.0 - smoothstep(0.5, 1.3, abs(from_seam - 5.0))) * step(0.5, fract(wool.x / 11.0));
+        let lit = 0.30 + 0.66 * max(0.0, cos(round + 0.55));
+        color = vec3<f32>(0.80, 0.765, 0.69) * lit * seam * (1.0 + 0.24 * nap + weave + worn);
     } else {
-        color *= 1.0 - 0.45 * exp(-(abs(across) - 1.0) * params.reach / select(12.0, 34.0, across > 0.0));
+        let off = (abs(across) - 1.0) * params.reach;
+        let below = across > 0.0;
+        color *= 1.0 + select(0.035, 0.05, below) * exp(-(off - 26.0) * (off - 26.0) / 130.0) * step(off, 90.0);
+        color *= (1.0 - 0.72 * exp(-off / 2.6)) * (1.0 - 0.34 * exp(-off / select(9.0, 24.0, below)));
     }
     return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
@@ -213,22 +251,27 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 
 def bites():
-    """How many bites each colour takes on the yellow plate, the red and the blue.
+    """How many bites each colour takes on the yellow plate, the red and the blue, to a tenth of one.
 
     What a colour lacks of the light of the paper, less what the film of black on it takes, is shared among the three
     inks, and none gives less than nothing.
     """
     lost = np.maximum(-np.log(COLOURS / PAPER) - FILM * np.array(BLACK), 0)
     shares = np.linalg.solve(INKS.T, lost.T).T
-    return np.clip(np.rint(shares * BITES), 0, BITES).astype(int)
+    return np.clip(np.round(shares * BITES, 1), 0, BITES)
 
 
 DEPTHS = bites()
 
 
-def dulled(number):
-    """The bites of a circle whose colours have given up a tenth of themselves to black for each circle before it."""
-    return np.rint(DEPTHS * (1 - (number - 1) / CIRCLES)).astype(int), round((number - 1) / CIRCLES * BITES)
+def blackened(number):
+    """How much of its colours a circle has given up to black, a tenth more than the one before it."""
+    return (number - 1) / CIRCLES
+
+
+def counted(bites):
+    """A number of bites as the plate has it, with a comma and no more than a tenth."""
+    return f"{bites:.1f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
 def blades(pen, middle, radius, fill):
@@ -247,11 +290,11 @@ def corners():
 
 
 @cache
-def tints(number):
-    """The three plates of colour as one drawing, their bites in its red, its green and its blue."""
+def tints():
+    """The three plates of colour as one drawing, the bites of the first circle in its red, its green and its blue."""
     pen = Graphics(WIDTH, HEIGHT)
     pen.clear("black")
-    depths = dulled(number)[0] / BITES
+    depths = DEPTHS / BITES
     blades(pen, CENTRE, RADIUS, depths)
     for plate, middle in enumerate(corners()[:3]):
         blades(pen, middle, PROOF, depths * np.eye(3)[plate])
@@ -265,6 +308,9 @@ def tints(number):
 def step(plate, bite):
     """The place of one depth of bite in the strip at the foot."""
     return CENTRE[0] - 144 + bite * 13, FOOT - 92 + plate * 19, 12, 17
+
+
+STRIP = (step(0, 0)[0] - 4, step(0, 0)[1] - 4, step(0, BITES)[0] + 4, step(3, 0)[1] + 4)
 
 
 # The plate of lines.
@@ -377,12 +423,21 @@ def numbered(pen, number):
     pen.text(ordinal, left, y - 96)
     pen.text(raised, left + ordinal.width + 1, y - 106)
     pen.text_align("center", "alphabetic")
-    narrow = dict(font_family=NARROW, font_weight=700, font_stretch=0.75)
     if number == 1:
-        pen.text("LES·COULEURS FRANCHES.", x, y + 71, font_size=20, letter_spacing=0.9, **narrow)
+        gothic(pen, "LES·COULEURS FRANCHES.", y + 71)
     else:
-        pen.text("LES COULEURS RABATTUES", x, y + 68, font_size=19, letter_spacing=0.7, **narrow)
+        gothic(pen, "LES COULEURS RABATTUES", y + 68)
         pen.text(f"à {number - 1}/{CIRCLES} de noir.", x, y + 88, font_size=15, font_style="italic", font_family=DIDOT)
+
+
+def gothic(pen, words, baseline):
+    """A line of narrow gothic, spaced to stand as wide as RENFERMANT with its rules."""
+    style = dict(font_family=NARROW, font_weight=500, font_size=19.5)
+    spacing = (TITLE - pen.text_layout(words, **style).width) / (len(words) - 1)
+    set_words = pen.text_layout(words, letter_spacing=spacing, **style)
+    pen.text_align("left", "alphabetic")
+    pen.text(set_words, CENTRE[0] - TITLE / 2, baseline)
+    pen.text_align("center", "alphabetic")
 
 
 def paraph(x, y):
@@ -402,18 +457,24 @@ def division(pen):
     pen.text("DIVISION DU CERCLE", x, HEAD + 22, font_size=10.5, letter_spacing=1.6, font_family=DIDOT)
     for place, count in enumerate((3, 6, 12, COUNT)):
         at = x + (place - 1.5) * 78
+        turns = radians(90) + np.arange(count) * 2 * pi / count
         pen.no_fill()
         pen.stroke(LINE)
-        pen.stroke_width(0.7)
+        pen.stroke_width(1.15)
         pen.circle(at, y, radius)
-        pen.stroke_width(0.45)
+        pen.stroke_width(0.32)
         pen.path(shapes.ticks(count, inner_radius=0 if count < COUNT else 0.8, start="90deg", radius=radius,
                               x=at, y=y))
-        pen.stroke_width(0.8)
         if count < COUNT:
+            pen.stroke_width(0.55)
             pen.path(shapes.regular_polygon(count, radius=radius, x=at, y=y).transformed((1, 0, 0, -1, 0, 2 * y)))
         pen.no_stroke()
         pen.fill(LINE)
+        # The point of the compass has pricked the middle, and the circle wherever it was stepped round it.
+        pen.circle(at, y, 1.3)
+        if count < COUNT:
+            for turn in turns:
+                pen.circle(at + radius * np.cos(turn), y + radius * np.sin(turn), 1.5)
         pen.text(str(count), at, y + radius + 15, font_size=13, font_family=DIDOT)
 
 
@@ -433,13 +494,14 @@ def strip(pen):
 
 def proofs(pen, number):
     """The four corners: a ring round what each plate prints alone, its name, and what was done to it."""
-    depths, black = dulled(number)
+    black = blackened(number)
+    depths = DEPTHS * (1 - black)
     said = []
     for pull, bitten in zip(("Premier tirage", "Deuxième tirage", "Troisième tirage"), depths.T):
-        said.append([pull, f"de {bitten[bitten > 0].min()} à {bitten.max()} morsures",
+        said.append([pull, f"de {counted(max(bitten[bitten > 0].min(), 0.1))} à {counted(bitten.max())} morsures",
                      f"pour {np.count_nonzero(bitten)} gammes"])
-    said.append(["Dernier tirage", f"{black} morsures", f"pour {number - 1}/{CIRCLES} de noir"] if black else
-                ["Dernier tirage", "gravé au burin,", f"limbe mordu {LIMB_BITES} fois"])
+    said.append(["Dernier tirage", f"{counted(black * BITES)} morsures", f"pour {number - 1}/{CIRCLES} de noir"] if black else
+                ["Dernier tirage", "gravé au burin,", f"limbe mordu {LIMB_BITES} fois,", f"couronne {RING_BITES} fois"])
     for plate, (ink, (x, y)) in enumerate(zip(("JAUNE", "ROUGE", "BLEU", "NOIR"), corners())):
         pen.no_fill()
         pen.stroke(LINE)
@@ -502,7 +564,7 @@ def lines(number):
     """The fourth plate, what is cut in its red and what is bitten in its green."""
     pen = Graphics(WIDTH, HEIGHT)
     pen.clear("black")
-    black = dulled(number)[1] / BITES
+    black = blackened(number)
     if black:
         blades(pen, CENTRE, RADIUS, [(0, black, 0)] * COUNT)
         blades(pen, corners()[3], PROOF, [(0, black, 0)] * COUNT)
@@ -520,7 +582,9 @@ def lines(number):
 def at_press(time):
     """Which circle is on the press, how far down each plate has printed and how wet its ink is, where the cylinder is
     and how far a new sheet is laid."""
-    pulls, since = divmod(time, PERIOD)
+    # The first circle stands longer than the rest, so the time that is left over is taken out of it.
+    time = time % (CIRCLES * PERIOD + FIRST - STAND)
+    pulls, since = divmod(max(time - (FIRST - STAND), min(time, PULLED + STAND)), PERIOD)
     away = -4 * ROLLER
     fronts, wet, roller = [], [], away
     for plate in range(4):
@@ -531,10 +595,10 @@ def at_press(time):
             roller = reached
         wet.append(motion.tween(begun, 1, 0, DRY, delay=PASS, easing="quad-out"))
     laid = motion.tween(since, 0, HEIGHT + 20, LAY, delay=PULLED + STAND, easing="cubic-in-out")
-    return int(pulls) % CIRCLES + 1, tuple(fronts), tuple(wet), roller, laid
+    return int(pulls) + 1, tuple(fronts), tuple(wet), roller, laid
 
 
-@sketch(size=(WIDTH, HEIGHT), capture_at=8.0, tags=("Materials/Color",))
+@sketch(size=(WIDTH, HEIGHT), capture_at=8.0, pixel_ratio=2, tags=("Materials/Color",))
 def chevreul_circle():
     time = use_time()
     press = computed(lambda: at_press(time()))
@@ -542,8 +606,8 @@ def chevreul_circle():
     def sheet():
         number, fronts, wet, roller, laid = press()
         cut = lines(number)
-        return shader(PRESS, tints(number), cut, stack(cut).blurred(2.6), fronts=fronts, wet=wet, roller=roller,
+        return shader(PRESS, tints(), cut, stack(cut).blurred(2.6), fronts=fronts, wet=wet, roller=roller,
                       laid=laid, sheet=float(number), reach=float(ROLLER), plate=PLATE, centre=CENTRE, paper=PAPER,
-                      inks=INKS.tolist(), black=BLACK, film=FILM, falls=REGISTER)
+                      strength=1 - blackened(number), strip=STRIP, inks=INKS.tolist(), black=BLACK, film=FILM, falls=REGISTER)
 
     return box(width=WIDTH, height=HEIGHT, background=computed(sheet))
