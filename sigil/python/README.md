@@ -8206,6 +8206,8 @@ shows fewer frames a second than its `fps`. What waits to be drawn takes no more
 the longer it runs, and an interrupt waits for those two frames and no more. The clock goes
 on by the time that passed, so what moves is where it is due and is seen in fewer places on
 its way; only where a frame takes longer than `sigil.live.CATCH_UP` does it move slower.
+All of this holds as well while its frames are refused, for what such a frame
+shows before the refusal is drawn all the same.
 A sketch whose frames are done within their time waits for none of them. A lower
 `--pixel-ratio` has fewer pixels to draw, and so more frames a second.
 

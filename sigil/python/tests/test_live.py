@@ -586,30 +586,44 @@ def test_the_preview_publishes_a_frame_while_another_is_being_encoded():
         preview.close()
 
 
-def test_a_sketch_heavier_than_the_device_keeps_up_with_is_drawn_at_the_pace_of_the_device(tmp_path, needs_device):
+@pytest.mark.parametrize("shown, refused", [
+    ("shader(LABOUR)", False),
+    # What lies under a layer that the device refuses is drawn all the same.
+    ("stack(shader(LABOUR), shader('fn shade(uv: vec2<f32>) -> vec4<f32> { return nonsense; }'))", True),
+])
+def test_a_sketch_heavier_than_the_device_keeps_up_with_goes_at_the_pace_of_the_device(tmp_path, needs_device, shown, refused):
+    from sigil import _native
+    from sigil.session import device
+
     # A frame is a million pixels of two thousand sines each, which is little to describe and long to draw.
-    live = Live(write(tmp_path / "heavy.py", """
+    live = Live(write(tmp_path / "heavy.py", f"""
         from sigil import sketch
-        from sigil.compositor import shader
+        from sigil.compositor import shader, stack
         LABOUR = '''
-        fn shade(uv: vec2<f32>) -> vec4<f32> {
+        fn shade(uv: vec2<f32>) -> vec4<f32> {{
             var sum = uv.x + frame.time;
-            for (var step = 0.0; step < 2000.0; step += 1.0) { sum = sin(sum + uv.y + step); }
+            for (var step = 0.0; step < 2000.0; step += 1.0) {{ sum = sin(sum + uv.y + step); }}
             return vec4(vec3(abs(sum)), 1.0);
-        }'''
+        }}'''
         @sketch(size=(1024, 1024), fps=1000)
         class Heavy:
             def draw(self):
-                return shader(LABOUR)
+                return {shown}
     """), target="device")
+
+    def finish():
+        # The pixels of a frame come once all that was handed over before it is done.
+        assert device().render(_native.Node.solid("red"), {}, 1, 1).image() is not None
+
     live.step(0.001)
-    assert live.image is not None and live.error is None
+    assert (live.error is not None) == refused
+    finish()
     begun = time.perf_counter()
     for _ in range(40):
         live.step(0.001)
     stepped = time.perf_counter()
-    # Its pixels come once all that was handed over is done, which is the last two frames and not all forty.
-    assert live.image is not None
+    finish()
+    # What was left to do is the last two frames and not all forty.
     assert time.perf_counter() - stepped < (stepped - begun) / 4
 
 

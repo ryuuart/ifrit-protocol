@@ -137,7 +137,9 @@ impl Gpu {
     /// older by a frame, and none of it sooner. Whoever hands over frames
     /// calls this after each and before the next is begun: a frame that is
     /// lighter than the time between two is then never waited for, and heavier
-    /// ones come as fast as the device draws them.
+    /// ones come as fast as the device draws them. A frame that was refused
+    /// partway is ended as any other is, for what was made of it before was
+    /// handed over.
     ///
     /// `wgpu` paces only frames that are shown in a window, by the textures its
     /// surface has to give, and a renderer that draws to a texture takes none

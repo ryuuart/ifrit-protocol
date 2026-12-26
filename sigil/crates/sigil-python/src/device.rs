@@ -469,7 +469,8 @@ impl Device {
     /// was drawn into. Nothing is read back until the frame's pixels are
     /// asked for. It returns once the device is done with the frame before,
     /// or at once where it is, so whoever renders frame after frame goes at
-    /// the pace the device can keep; other threads run while it waits.
+    /// the pace the device can keep; other threads run while it waits. A frame
+    /// that is refused is waited for so too, before the refusal is raised.
     ///
     /// `sources` maps each name the frame reads to what it stands for: a
     /// `Picture`, rasterised into a texture the size of the composition
@@ -511,8 +512,15 @@ impl Device {
     ) -> PyResult<Texture> {
         // The device is let go of before the wait, for a thread that runs
         // meanwhile and asks it for something.
-        let frame = slf.try_borrow_mut()?.draw(node, sources, width, height, scale, time, stream, region)?;
-        slf.py().detach(|| frame.gpu.end_frame()).map_err(failed)?;
+        let (gpu, drawn) = {
+            let mut device = slf.try_borrow_mut()?;
+            (device.gpu.clone(), device.draw(node, sources, width, height, scale, time, stream, region))
+        };
+        // A frame that is refused is ended too, since what was made of it before
+        // the refusal was handed over and takes the device as long as in any other.
+        let ended = slf.py().detach(|| gpu.end_frame());
+        let frame = drawn?;
+        ended.map_err(failed)?;
         Ok(frame)
     }
 }

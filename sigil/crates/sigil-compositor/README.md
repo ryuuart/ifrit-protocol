@@ -117,7 +117,7 @@ the same device is another.
 frame into `encoder`, and the caller submits it, after a refusal as after
 a frame: what was made before the refusal is recorded there and kept for
 the frames after. A caller that makes frame after frame then says
-`Gpu::end_frame`.
+`Gpu::end_frame`, after a refusal too.
 
 A frame with a `part`, a rectangle of its pixels, has that part alone
 rendered, into a target as large as the part, with the pixels the whole
