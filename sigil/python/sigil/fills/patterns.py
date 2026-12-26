@@ -11,12 +11,12 @@ from sigil._angle import read as _radians
 from sigil._checked import count as read_count
 from sigil._checked import number, numbers
 from sigil._checked import seed as read_seed
-from sigil._drawn import Drawing, node
+from sigil._drawn import node
 from sigil._length import read as _units
 from sigil._native import Image, Path
 from sigil._stops import _stops as _read_stops
 from sigil.color import Color, rgba
-from sigil.compositor import Node, Shader, Shown, is_maker, shader
+from sigil.compositor import Drawing, Node, Shader, Shown, is_maker, shader
 from sigil.motion.chance import OCTAVES, _key
 
 __all__ = ["checker", "distance", "dots", "grain", "rays", "rings", "stripes", "turbulence"]

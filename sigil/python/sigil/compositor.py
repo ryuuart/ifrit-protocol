@@ -26,12 +26,14 @@ from __future__ import annotations
 
 import math
 import re
+import weakref
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import Callable, Sequence
+from typing import Callable, Sequence, TypeAlias
 
 from . import _native
 from ._length import number
+from ._native import Image
 from .color import Color, rgba
 from .geometry import IDENTITY, Transform
 
@@ -247,6 +249,41 @@ def wanted(maker, time: float) -> bool:
     """
     wants = getattr(maker, "_wants", None)
     return True if wants is None else bool(wants(time))
+
+
+#: What is filtered, masked, repeated or lit: a composition, an image, or a maker of pictures, such as a graphics,
+#: a tree, a page or a world.
+Drawing: TypeAlias = Node | Image | object
+
+
+class Tile:
+    """A drawing alone in a texture of its own, ``width`` by ``height`` units of it and ``density`` times as fine."""
+
+    def __init__(self, drawing: Drawing, width: float, height: float, density: float):
+        self.drawing = drawing
+        self.width, self.height, self.density = width, height, density
+
+    def _paint(self, painter) -> Image | Composed:
+        if isinstance(self.drawing, Image):
+            return self.drawing
+        return Composed(painter.composition(self.drawing), self.width, self.height, self.density)
+
+    def _wants(self, time: float) -> bool:
+        return not isinstance(self.drawing, Image) and wanted(self.drawing, time)
+
+
+#: Each tile some composition shows, by what it is a tile of, so that a drawing shown twice is one texture. A
+#: tile holds its drawing, so no other object has the drawing's identity while the tile is here.
+_tiles: weakref.WeakValueDictionary[tuple, Shown] = weakref.WeakValueDictionary()
+
+
+def tiled(drawing: Drawing, width: float, height: float, density: float = 1.0) -> Shown:
+    """A drawing in a texture of its own, the same one for as long as something shows it."""
+    key = (id(drawing), width, height, density)
+    shown = _tiles.get(key)
+    if shown is None:
+        shown = _tiles[key] = Shown(Tile(drawing, width, height, density))
+    return shown
 
 
 def _node(item) -> Node:

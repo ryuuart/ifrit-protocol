@@ -38,10 +38,9 @@ from functools import lru_cache
 from typing import Literal
 
 from . import _length as _lengths
-from ._drawn import Drawing
 from ._drawn import node as _node
 from .color import Color, rgba
-from .compositor import Blur, Node, Shader, shader
+from .compositor import Blur, Drawing, Node, Shader, shader
 from ._angle import read as _radians
 
 __all__ = [

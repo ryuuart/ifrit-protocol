@@ -5,11 +5,10 @@ from __future__ import annotations
 from typing import Literal, TypeAlias
 
 from sigil._checked import numbers
-from sigil._drawn import Drawing, tiled
 from sigil._native import Image
 from sigil._position import distance as _length
 from sigil._position import origin as _point
-from sigil.compositor import Node, Shader, Shown, is_maker, shader
+from sigil.compositor import Drawing, Node, Shader, Shown, is_maker, shader, tiled
 
 from .patterns import TURNED, _above_zero, _turn
 

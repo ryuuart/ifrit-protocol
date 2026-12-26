@@ -32,9 +32,9 @@ the clock is one program from frame to frame.
 from __future__ import annotations
 
 from ._checked import number, numbers
-from ._drawn import Drawing, node
+from ._drawn import node
 from .color import Color
-from .compositor import Blur, Node, Shader, shader, solid, stack
+from .compositor import Blur, Drawing, Node, Shader, shader, solid, stack
 from ._length import read as _units
 from .masks import Mode
 from .world.materials import NORMALS, Material, Texture, material, texture

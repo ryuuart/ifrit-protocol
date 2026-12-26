@@ -10,8 +10,8 @@ from sigil import _angle as angles
 from sigil import _native
 from sigil import compositor as composition
 from sigil._checked import Vector, endless, number
-from sigil._drawn import Drawing
 from sigil.color import Color
+from sigil.compositor import Drawing
 from sigil.signals import Readable
 from sigil.signals import owner as owners
 from .thing import Amount, SceneThing, Shade, Size, Switch, words

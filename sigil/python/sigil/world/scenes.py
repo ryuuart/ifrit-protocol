@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, Unpack
 from sigil import _native
 from sigil._bound import bind
 from sigil._device import device
-from sigil._drawn import Drawing
+from sigil.compositor import Drawing
 from sigil.elements import Element
 from sigil.elements.keywords import BoxKeywords, Classes, Steps
 from sigil.painter import Painter, Staged, sources
