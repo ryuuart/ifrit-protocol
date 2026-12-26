@@ -3,9 +3,12 @@
 ``render``
     Writes a still of a sketch, a run of frames, a video, or a clip to share.
 ``watch``
-    Runs a sketch and shows it in a browser, reading it again on every save.
+    Runs a sketch and shows it, reading it again on every save: in a window,
+    where a person typed the command at a terminal and ``sigil-window`` is
+    found, and otherwise at an address for a browser.
 ``repl``
-    The same, with a prompt inside the running sketch.
+    The same at an address for a browser, with a prompt inside the running
+    sketch.
 ``new``
     Keeps a starter sketch in the sketchbook under a name, or under one
     made from today's date.
@@ -62,12 +65,17 @@ def main(arguments: list[str] | None = None) -> int:
                                                            "then of fewer frames, then narrower until it is no larger")
     render.add_argument("--transcript", action="store_true", help="print the frame as text instead of drawing it")
 
-    for name, summary in (("watch", "show a sketch and reload it on save"),
-                          ("open", "the same, opening the preview in the default browser"),
-                          ("repl", "show a sketch and open a prompt inside it")):
+    for name, summary in (("watch", "show a sketch in a window, or in a browser, and reload it on save"),
+                          ("open", "the same in the default browser"),
+                          ("repl", "show a sketch in a browser and open a prompt inside it")):
         live = commands.add_parser(name, help=summary)
         live.add_argument("sketch", nargs="?" if name == "repl" else None)
-        live.add_argument("--port", type=int, default=8765, help="the port the preview is served on")
+        if name == "watch":
+            live.add_argument("--window", action=argparse.BooleanOptionalAction,
+                              help="show the sketch in a window, or in none but at an address for a browser; when neither is "
+                                   "said, in a window where a person typed this at a terminal and sigil-window is found, "
+                                   "unless --open, --port, --no-preview, --duration or --until-eof is given")
+        live.add_argument("--port", type=int, help="the port the preview is served on; 8765 when left out")
         live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
         live.add_argument("--open", action="store_true", help="open the preview in the default browser")
         live.add_argument("--out", help="also keep this PNG up to date with the latest frame")
@@ -104,8 +112,10 @@ def main(arguments: list[str] | None = None) -> int:
     commands.add_parser("info", help="say what this machine draws with")
 
     options = parser.parse_args(arguments)
+    # Called with arguments, this is a part of the program that called it, and not the command that somebody ran.
+    options.is_the_command = arguments is None
     try:
-        return {"render": _render, "watch": _live, "open": _live, "repl": _live, "new": _new, "save": _save,
+        return {"render": _render, "watch": _watch, "open": _live, "repl": _live, "new": _new, "save": _save,
                 "list": _list, "plates": _plates, "info": _info}[options.command](options)
     except KeyboardInterrupt:
         return 130
@@ -240,15 +250,62 @@ class _Hosts:
             host.close()
 
 
-def _live(options) -> int:
+def _watch(options) -> int:
+    """Leaves the sketch to the window program where a window is to be opened, and otherwise shows it here."""
+    from . import _window, sketchbook
+
+    # What is said of the preview for a browser. The window has the sketch serve one to itself, at a port of its own choosing.
+    preview = [flag for flag, said in (("--open", options.open), ("--port", options.port is not None),
+                                       ("--no-preview", options.no_preview), ("--until-eof", options.until_eof)) if said]
+    if options.window and preview:
+        raise ValueError(f"--window shows the sketch in a window, and {' and '.join(preview)} can be said only of the preview "
+                         "for a browser: give one of them")
+    unsaid = (options.window is None and not preview and options.duration is None and options.is_the_command
+              and _window.at_a_terminal() and _window.has_a_display())
+    if not (options.window or unsaid):
+        return _live(options)
+    try:
+        program = _window.find()
+    except OSError as problem:
+        return _without_a_window(options, problem)
+    if program is None:
+        if options.window:
+            raise LookupError(f"no window program was found; {_window.how_to_get_one()}")
+        # Who said that there is to be no window is not told how to have one.
+        return _live(options, None if _window.VARIABLE in os.environ else
+                     f"no window program was found, so open that address in a browser; {_window.how_to_get_one()}")
+    # A sketch that is not there is refused before a window opens for it.
+    sketchbook.find(options.sketch)
+    said = [("--out", options.out), ("--syphon", options.syphon), ("--target", None if options.target == "live" else options.target),
+            ("--pixel-ratio", options.pixel_ratio), ("--duration", options.duration)]
+    print(f"opening {options.sketch} in a window with {program}; if none comes, --no-window serves it at an address for a browser",
+          file=sys.stderr)
+    told = [word for flag, value in said if value is not None for word in ([flag, str(value)] if value != "" else [flag])]
+    try:
+        return _window.open_on(program, options.sketch, told, in_place=options.is_the_command)
+    except OSError as problem:
+        return _without_a_window(options, problem)
+
+
+def _without_a_window(options, problem: OSError) -> int:
+    """Shows the sketch for a browser after all, unless a window was asked for in so many words."""
+    if options.window:
+        raise problem
+    return _live(options, f"no window could be opened, so open that address in a browser: {problem}")
+
+
+def _live(options, advice: str | None = None) -> int:
+    """Shows a sketch until it is closed. ``advice`` is a line to say once the preview is up."""
     import time
 
-    from . import loader, sketchbook
+    from . import _leaving, loader, sketchbook
     from .host.file import File
     from .host.preview import Preview
     from .live import Live, run
     from .prompt import Prompt, vocabulary
 
+    # Ahead of reading the sketch, which may take long.
+    ended = _leaving.with_input() if getattr(options, "until_eof", False) else None
     if options.sketch:
         path = sketchbook.find(options.sketch)
         try:
@@ -262,6 +319,8 @@ def _live(options) -> int:
         live = Live(sketch=loader.empty(**settings), target=options.target, pixel_ratio=options.pixel_ratio)
         live.namespace.update(vocabulary())
 
+    # A program that started this one and named the port knows where its frames are, and tells the person itself.
+    told_already = getattr(options, "until_eof", False) and bool(options.port)
     hosts = []
     offers = {}
     if options.syphon is not None:
@@ -279,11 +338,15 @@ def _live(options) -> int:
         # Ahead of the preview, so that a viewer told of a frame finds it published.
         hosts.append(syphon)
         offers["syphon"] = syphon.identity
-        print(f"offering {live.session.sketch.name} through Syphon as {syphon.name}", file=sys.stderr)
+        if options.syphon or not told_already:
+            print(f"offering {live.session.sketch.name} through Syphon as {syphon.name}", file=sys.stderr)
     if not options.no_preview:
-        preview = Preview(options.port)
+        preview = Preview(8765 if options.port is None else options.port)
         hosts.append(preview)
-        print(f"showing {live.session.sketch.name} at {preview.url}", file=sys.stderr)
+        if not told_already:
+            print(f"showing {live.session.sketch.name} at {preview.url}", file=sys.stderr)
+        if advice:
+            print(advice, file=sys.stderr)
         if options.open or options.command == "open":
             import webbrowser
 
@@ -304,23 +367,6 @@ def _live(options) -> int:
                                      "Ctrl-D leaves.")
         prompt.start()
     deadline = None if options.duration is None else time.monotonic() + options.duration
-    ended = None
-    if getattr(options, "until_eof", False):
-        import threading
-
-        # Whoever started this process holds the other end of its input: the
-        # input ending means that program is gone, however it went.
-        ended = threading.Event()
-
-        def wait() -> None:
-            try:
-                while sys.stdin.buffer.read(4096):
-                    pass
-            except (OSError, ValueError):
-                pass
-            ended.set()
-
-        threading.Thread(target=wait, name="sigil input end", daemon=True).start()
     try:
         run(live, host, prompt=prompt,
             until=lambda: (prompt is not None and prompt.closed)
@@ -358,7 +404,7 @@ def _info(options) -> int:
     else:
         print("page engine: not found; a sketch that makes a sigil.page.Page cannot run here until "
               "it is built or SIGIL_PAGE_ENGINE names it")
-    from sigil import _native, guest, sketchbook
+    from sigil import _native, _window, guest, sketchbook
 
     if _native.Syphon.available():
         offered = [f"'{name}' from {application}" if name else f"{application}'s"
@@ -366,6 +412,15 @@ def _info(options) -> int:
         print("Syphon: found; published on this machine now: " + (", ".join(offered) or "nothing"))
     else:
         print("Syphon: not found; frames are not shared with other programs as textures here")
+    try:
+        if window := _window.find():
+            print(f"window: {window}")
+        elif _window.VARIABLE in os.environ:
+            print(f"window: none is opened, since {_window.VARIABLE} is set to nothing")
+        else:
+            print(f"window: no program for one was found; {_window.how_to_get_one()}")
+    except FileNotFoundError as problem:
+        print(f"window: {problem}")
     print(f"sketchbook: {sketchbook.directory()} ({len(sketchbook.entries())} kept)")
     print("reference rasteriser: CPU, the same pixels on every machine")
     return 0

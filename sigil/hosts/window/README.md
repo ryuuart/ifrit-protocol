@@ -3,28 +3,45 @@
 A window that shows a running sketch: the program `sigil-window`. It is
 one of the places a sketch's frames can go, beside the browser preview
 and a file, and it is a program apart from the Python package. The
-package does not need it, does not carry it, and knows nothing of it;
-the window knows only the address a running sketch serves on.
+package does not need it and does not carry it. `python -m sigil watch
+SKETCH`, typed at a terminal, opens it where it finds it, and it can be
+run by itself. The window knows only the command that runs a sketch and the
+address that serves one.
 
 ```text
-sigil-window SKETCH [--python PROGRAM]
+sigil-window SKETCH [--python PROGRAM] [-- WATCH OPTIONS]
 sigil-window --connect URL
 ```
 
 - `sigil-window SKETCH` runs the sketch and shows it. `SKETCH` is a file,
   a folder holding a file of its own name, or the name of a sketch the
-  sketchbook keeps. It is run as `PROGRAM -m sigil watch SKETCH`, where
-  `PROGRAM` is the `--python` given, or else the program `SIGIL_PYTHON`
-  names, or else `python3`: a Python that has the `sigil` package, such
-  as a virtual environment's. The sketch is read again whenever its file
+  sketchbook keeps. It is run as `PYTHON -m sigil watch SKETCH`, with
+  whatever follows `--` after that, such as `-- --pixel-ratio 2`. `--port`, `--no-preview`
+  and `--window` are refused there: the window is where the sketch is shown, at a port it picks.
+  The sketch is read again whenever its file
   is saved, as `watch` does, and what it prints and what goes wrong in it
   goes to the terminal the window was started from. Closing the window
   stops the sketch, and so does the window's process ending in any other
-  way; the sketch's process ending closes the window.
+  way, a kill that cannot be caught among them, whatever the sketch is doing:
+  it has a second to leave by itself and is ended then. The sketch's process
+  ending closes the window and ends this program, which answers 1 where the sketch ended badly.
 - `sigil-window --connect URL` shows a sketch that is already running
-  under `python -m sigil watch` or `repl`, at the address that command
+  under `python -m sigil watch --no-window` or `repl`, at the address that command
   printed. Closing the window leaves the sketch running. A sketch that
   stops answering is waited for, and its frames resume when it is back.
+
+The Python is one that has the `sigil` package, and is the first of these
+that there is; an environment is looked for as uv looks for one:
+
+1. the program given with `--python`;
+2. the program `SIGIL_PYTHON` names;
+3. that of the virtual environment `VIRTUAL_ENV` names, the one that is active;
+4. that of a `.venv` in the working folder, or in the nearest folder above it that has one;
+5. `python3`.
+
+An environment whose folder holds no Python is passed over. Where the
+Python that was run turns out to have no `sigil` package, the terminal is told which it was and
+what to pass.
 
 The frame is fitted inside the window with its proportions kept, and the
 window opens at the sketch's own size. The pointer and the keys go to the
@@ -42,6 +59,12 @@ Two chords are the window's own and are not passed on: Ctrl+R starts the
 sketch again from its `setup`, and Ctrl+Space pauses or plays its clock.
 When the sketch fails to load, the failure is written over the bottom of
 the frame and the last frame that drew stays up behind it.
+
+A sketch that the window started may take a while to its first frame. Until
+then the window says in grey that it is loading, and that nothing answers yet is
+no error: its process is running, and if that ends, the terminal is told. Of a sketch at
+an address there is only its answer to go by, so silence there is
+written in the window and told to the terminal, once each time it falls and not at every try.
 
 ## Building
 
@@ -110,7 +133,9 @@ frame stays up and the window asks for pixels again.
 - `src/backend.rs` starts the sketch's process and ends it. The sketch
   is started with `--until-eof` and this program holds the other end of
   its input, so the sketch stops when this program is gone however it
-  went.
+  went. That it stops though it is busy is the `watch` command's doing.
+- `src/python.rs` finds the Python to run it with, and tells whether that
+  has the package.
 - `src/shared.rs` reads the frame as a shared texture. The window and
   its renderer run apart, so one value both hold says which publication
   to read and which image to draw it into one way, and how large the
@@ -124,7 +149,11 @@ frame stays up and the window asks for pixels again.
   `WindowEvent`s. It holds which keys are down, so that each comes up by the
   name it went down by.
 - `src/main.rs` is the Bevy app: a sprite that shows the frame, from
-  whichever of the two images holds it, and a text node for a failure.
+  whichever of the two images holds it, and a text node for what is wrong
+  or waited for. Whenever the app is to exit, by its window being closed, by Ctrl-C or by
+  the sketch's end, it ends the sketch's process and then its own at once,
+  without the app's shutdown: the renderer may let go of the window last, which on a
+  Mac waits for the main thread, and that waits for the renderer.
 
 ## Known limits
 
@@ -141,7 +170,11 @@ frame stays up and the window asks for pixels again.
 ## Tests
 
 `cargo test` runs the link against an endpoint of its own in the test,
-and the placement of the frame, the names of keys and the command line
-as plain functions. Nothing in the tests opens a window, so the reading
+the sketch's process with a program that stands in for it, one of them under a
+copy of the test that is killed, and the placement of the frame, the names of keys, the command line,
+the choice of a Python and what the window says
+as plain functions. That this program ends when its app exits is tested with an app that has no
+window and whose shutdown never returns, in a copy of the test. That a sketch which is busy ends too is tested with the
+`watch` command, in `python/tests/test_cli.py`. Nothing in the tests opens a window, so the reading
 of a shared texture, which needs the renderer, is not under test here;
 `sigil-syphon` tests the publication and the reading of it on a device.

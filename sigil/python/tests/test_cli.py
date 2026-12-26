@@ -1,10 +1,16 @@
+import os
+import select
+import signal
+import subprocess
+import sys
 import textwrap
+import threading
 
 import pytest
 from PIL import Image as Pillow
 
 import sigil
-from sigil import cli, sketch
+from sigil import _leaving, _window, cli, sketch
 from sigil.session import Drawn
 from sigil.video import Video
 
@@ -295,3 +301,255 @@ def test_what_a_clip_gave_up_for_its_size_is_said_beside_its_name(tmp_path, writ
     assert told.err == f"32 by 24 pixels, 0.3 seconds, 3 frames at 10 a second, quality 0.75, {out.stat().st_size} bytes\n"
     assert cli.main(["render", written(FILMED), "-o", str(out), "--max-size", "20B"]) == 2
     assert "the smallest it came to is" in capsys.readouterr().err
+
+
+@pytest.fixture
+def start():
+    """Starts a program at the head of a session of its own, and ends all that is left of each once the test is over."""
+    started = []
+
+    def begin(command, **more):
+        # Unbuffered, so that what one read left is there for the next.
+        started.append(subprocess.Popen(command, start_new_session=True, bufsize=0, **more))
+        return started[-1]
+
+    yield begin
+    for process in started:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            # Nothing of it is left. macOS says of one that is gone and not waited for that it may not be ended.
+            pass
+        process.wait()
+        for pipe in (process.stdin, process.stdout):
+            if pipe:
+                pipe.close()
+
+
+def program(path, script="exit 0"):
+    """Writes a program that can be run and answers its path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{script}\n")
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_a_window_program_is_the_one_that_is_named_then_the_one_built_here_then_one_on_the_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(_window, "_SOURCE", str(tmp_path / "source"))
+    monkeypatch.setenv("PATH", str(tmp_path / "path"))
+    monkeypatch.delenv("SIGIL_WINDOW")
+    assert _window.find() is None
+    assert "put sigil-window on the PATH, or name it in SIGIL_WINDOW" in _window.how_to_get_one()
+    on_the_path = program(tmp_path / "path" / "sigil-window")
+    assert _window.find() == on_the_path
+    built = program(tmp_path / "source" / "target" / "release" / "sigil-window")
+    assert _window.find() == built
+    assert "run `cargo build --release` in " + str(tmp_path / "source") in _window.how_to_get_one()
+    # One that is named is the only one looked for, by its path or by its name on the PATH.
+    other = program(tmp_path / "path" / "other")
+    for named in (other, "other"):
+        monkeypatch.setenv("SIGIL_WINDOW", named)
+        assert _window.find() == other
+    monkeypatch.setenv("SIGIL_WINDOW", "")
+    assert _window.find() is None
+    monkeypatch.setenv("SIGIL_WINDOW", "gone")
+    with pytest.raises(FileNotFoundError, match="SIGIL_WINDOW names 'gone', and no program that can be run is there"):
+        _window.find()
+
+
+@pytest.mark.skipif(not hasattr(os, "openpty"), reason="this system has no terminal to give a program")
+def test_a_window_opens_for_who_types_the_command_at_a_terminal_and_for_nothing_else(tmp_path, written, start):
+    # It says that it was read and ends there, so that whoever shows it is told apart by what it says.
+    sketch_file = written("raise RuntimeError('shown here')")
+    stand_in = program(tmp_path / "stand-in", """echo "window: $*" """)
+    typed = [sys.executable, "-m", "sigil", "watch", sketch_file]
+    line = " ".join(f"'{word}'" for word in typed)
+    # A shell under the name of uv, which stays there while what it started runs, as uv does.
+    uv = tmp_path / "uv"
+    uv.symlink_to("/bin/sh")
+    opened = f"window: {sketch_file} --python {sys.executable}"
+    cases = {
+        "typed": (typed, {}, opened),
+        "typed after uv run": ([str(uv), "-c", f"{line}; exit"], {}, opened),
+        "with what is said of the sketch": ([*typed, "--target", "cpu", "--pixel-ratio", "2", "--syphon", "--out", "a.png"], {},
+                                            f"{opened} -- --out a.png --syphon --target cpu --pixel-ratio 2.0"),
+        "asked for by a script": (["/bin/sh", "-c", f"{line} --window --duration 1; exit"], {}, f"{opened} -- --duration 1.0"),
+        "in a script": (["/bin/sh", "-c", f"{line}; exit"], {}, None),
+        "in a script under uv run": ([str(uv), "-c", f"/bin/sh -c \"{line}; exit\"; exit"], {}, None),
+        "in a script, in a shell that uv started": (["/bin/sh", "-c", f"{line}; exit"], {"UV": "uv"}, None),
+        "by a program that is typed": ([sys.executable, "-c", f"from sigil import cli; cli.main(['watch', {sketch_file!r}])"], {}, None),
+        "from another machine": (typed, {"SSH_CONNECTION": "there", "DISPLAY": "", "WAYLAND_DISPLAY": ""}, None),
+        "with errors to a file": (["/bin/sh", "-c", f"exec {line} 2>&1 | cat"], {}, None),
+        "with no window": ([*typed, "--no-window"], {}, None),
+        "in a browser": ([*typed, "--open"], {}, None),
+        "at a port": ([*typed, "--port", "0"], {}, None),
+        "for a while": ([*typed, "--duration", "1"], {}, None),
+        "by another program": ([*typed, "--until-eof"], {}, None),
+        "by the window": ([*typed, "--port", "8764", "--until-eof"], {}, None),
+        "opened": ([*typed[:3], "open", sketch_file], {}, None),
+    }
+    running = {}
+    environment = {name: value for name, value in os.environ.items() if name not in ("UV", "SSH_CONNECTION")}
+    environment |= {"SIGIL_WINDOW": stand_in, "DISPLAY": ":0"}
+    for name, (command, more, _) in cases.items():
+        terminal, end = os.openpty()
+        # At the head of a session it leads a job, as what a shell starts for a line that was typed does.
+        running[name] = start(command, stdin=end, stdout=end, stderr=end, env=environment | more), terminal
+        os.close(end)
+    said_there = {}
+    for name, (_, terminal) in running.items():
+        told = b""
+        try:
+            while select.select([terminal], [], [], 30)[0] and (part := os.read(terminal, 4096)):
+                told += part
+        except OSError:
+            # A terminal that nobody has any more ends so on Linux.
+            pass
+        # One that ends does so only once what it wrote is read or its terminal is gone, so all are read before any is judged.
+        os.close(terminal)
+        said_there[name] = told.decode().splitlines()
+    for name, lines in said_there.items():
+        running[name][0].wait(timeout=20)
+        windows = [each for each in lines if each.startswith("window: ")]
+        expected = cases[name][2]
+        assert windows == ([] if expected is None else [expected]), (name, lines)
+        assert any("shown here" in each for each in lines) == (expected is None), (name, lines)
+        said = f"opening {sketch_file} in a window with {stand_in}; if none comes, --no-window serves it at an address for a browser"
+        assert (said in lines) == (expected is not None), (name, lines)
+
+
+def test_a_window_is_opened_by_itself_only_where_the_one_at_the_terminal_sees_it(monkeypatch):
+    for name in ("DISPLAY", "WAYLAND_DISPLAY", "SSH_CONNECTION"):
+        monkeypatch.delenv(name, raising=False)
+    seen = {}
+    for system in ("darwin", "linux"):
+        monkeypatch.setattr(sys, "platform", system)
+        seen[system] = [_window.has_a_display()]
+        for name in ("SSH_CONNECTION", "WAYLAND_DISPLAY"):
+            monkeypatch.setenv(name, "there")
+            seen[system].append(_window.has_a_display())
+            monkeypatch.delenv(name)
+    assert seen == {"darwin": [True, False, True], "linux": [False, False, True]}
+
+
+@pytest.fixture
+def watched(written, capsys, monkeypatch):
+    """Types ``watch`` on a sketch at a terminal, with a preview that is not one, and answers what was said."""
+    import sigil.host.preview
+    import sigil.live
+
+    class Preview:
+        url = "http://here/"
+        closed = False
+
+        def __init__(self, port):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(sigil.host.preview, "Preview", Preview)
+    monkeypatch.setattr(sigil.live, "run", lambda *arguments, **more: None)
+    monkeypatch.setattr(_window, "at_a_terminal", lambda: True)
+    monkeypatch.setattr(_window, "has_a_display", lambda: True)
+    counts = written(COUNTS)
+
+    def watch(*flags, answers=0):
+        monkeypatch.setattr(sys, "argv", ["sigil", "watch", counts, *flags])
+        assert cli.main() == answers
+        return capsys.readouterr().err.splitlines()
+
+    return watch
+
+
+ADDRESS = "showing Counts at http://here/"
+
+
+def test_where_no_window_program_is_found_the_address_is_followed_by_how_to_get_one(watched, monkeypatch):
+    monkeypatch.setattr(_window, "find", lambda: None)
+    monkeypatch.delenv("SIGIL_WINDOW")
+    address, advice = watched("--target", "cpu")
+    assert address == ADDRESS
+    assert advice.startswith("no window program was found, so open that address in a browser; to have a window, ")
+    assert watched("--target", "cpu", "--no-window") == [ADDRESS]
+    monkeypatch.setenv("SIGIL_WINDOW", "")
+    assert watched("--target", "cpu") == [ADDRESS]
+    monkeypatch.delenv("SIGIL_WINDOW")
+    # One that is asked for and cannot be had is refused.
+    assert watched("--window", answers=2)[0].startswith("sigil: no window program was found; to have a window, ")
+    assert "--open and --port can be said only of the preview for a browser" in watched("--window", "--port", "80", "--open", answers=2)[0]
+    monkeypatch.setattr(_window, "at_a_terminal", lambda: False)
+    assert watched("--target", "cpu") == [ADDRESS]
+
+
+def test_a_window_program_that_cannot_be_run_leaves_the_sketch_at_its_address(watched, tmp_path, monkeypatch):
+    no_program = tmp_path / "no-program"
+    no_program.write_bytes(b"\0")
+    no_program.chmod(0o755)
+    for named, reason in ((str(no_program), "Exec format error"), ("gone", "SIGIL_WINDOW names 'gone'")):
+        monkeypatch.setenv("SIGIL_WINDOW", named)
+        *_, address, told = watched("--target", "cpu")
+        assert address == ADDRESS
+        assert told.startswith("no window could be opened, so open that address in a browser: ") and reason in told and named in told
+        *_, refused = watched("--window", answers=2)
+        assert refused.startswith("sigil: ") and reason in refused
+
+
+def test_a_program_that_calls_the_command_for_a_window_goes_on_when_the_window_is_closed(written, tmp_path, monkeypatch):
+    monkeypatch.setenv("SIGIL_WINDOW", program(tmp_path / "stand-in", "exit 3"))
+    assert cli.main(["watch", written(COUNTS), "--window"]) == 3
+
+
+def test_a_program_that_named_the_port_is_not_told_the_address(watched, monkeypatch):
+    monkeypatch.setattr(_leaving, "with_input", threading.Event)
+    assert watched("--target", "cpu", "--until-eof", "--port", "80") == []
+    assert watched("--target", "cpu", "--until-eof", "--port", "0") == [ADDRESS]
+    assert watched("--target", "cpu", "--port", "80") == [ADDRESS]
+
+
+def test_what_is_said_of_the_window_program_tells_none_found_from_none_wanted(tmp_path, monkeypatch, capsys):
+    def told():
+        assert cli.main(["info"]) == 0
+        return next(line for line in capsys.readouterr().out.splitlines() if line.startswith("window: "))
+
+    assert told() == "window: none is opened, since SIGIL_WINDOW is set to nothing"
+    named = program(tmp_path / "named")
+    monkeypatch.setenv("SIGIL_WINDOW", named)
+    assert told() == f"window: {named}"
+    monkeypatch.delenv("SIGIL_WINDOW")
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr(_window, "_SOURCE", str(tmp_path))
+    assert told().startswith("window: no program for one was found; to have a window, ")
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="this system starts no process that keeps watch")
+def test_a_sketch_ends_with_the_program_that_started_it_whatever_it_is_doing(written, start):
+    # The sum is worked out within one call, in which no other thread of the interpreter runs.
+    busy = {
+        "read": "import time\nprint('busy', flush=True)\ntime.sleep(60)\n",
+        "drawn": """
+            from sigil import sketch
+
+            @sketch(size=(16, 12))
+            class Drawn:
+                def draw(self):
+                    print("busy", flush=True)
+                    sum(range(10 ** 13))
+        """,
+    }
+    watch = [sys.executable, "-m", "sigil", "watch"]
+    running = [start([*watch, written(source, f"{name}.py"), "--port", "0", "--target", "cpu", "--until-eof"],
+                     stdin=subprocess.PIPE, stdout=subprocess.PIPE) for name, source in busy.items()]
+    for process in running:
+        assert process.stdout.readline() == b"busy\n"
+        # Its input is closed first. Whoever kept watch over it has the same output, which ends once both are gone.
+        assert process.communicate(timeout=20)[0] == b""
+        assert process.returncode == -signal.SIGKILL
+
+
+def test_nothing_keeps_watch_over_a_sketch_that_has_ended(written, start):
+    process = start([sys.executable, "-m", "sigil", "watch", written(COUNTS), "--port", "0", "--target", "cpu", "--until-eof",
+                     "--duration", "0.1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    # Its output ends once nobody is left to write to it, while its input is held open still.
+    assert select.select([process.stdout], [], [], 30)[0] and process.stdout.read() == b""
+    assert process.wait(timeout=20) == 0

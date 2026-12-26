@@ -89,7 +89,7 @@ python3 -m venv .venv
 .venv/bin/maturin develop            # builds crates/sigil-python into the venv, for everyday work
 .venv/bin/maturin develop --release  # the same, optimised: build this before measuring speed
 (cd engines/blitz && cargo build --release)   # the page engine, built apart
-(cd hosts/window && cargo build --release)    # the window host, built apart; optional
+(cd hosts/window && cargo build --release)    # the window that `watch` opens, built apart; optional
 .venv/bin/python assets/fonts/install.py   # installs the tests' fonts for this user
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
@@ -462,9 +462,10 @@ run by its path:
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.mp4   # its duration, as a video
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.webp --width 480 --max-size 2MB   # as a clip to share
 .venv/bin/python -m sigil render sketches/foil_paragraphs.py -o sheet.png --region 40,160,1360,900   # a part of it
-.venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save
+.venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save: in a window once hosts/window is built
+.venv/bin/python -m sigil watch sketches/hello_page.py --no-window   # the same at an address for a browser
+uv run --no-sync sigil watch sketches/hello_page.py        # with uv, which finds .venv by itself; --no-sync leaves it as it was built
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
-hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window
 ```
 
 A sketch is a class under `@sketch`, whose `draw` is asked for every frame, or
@@ -582,9 +583,12 @@ world holds it and returns it.
 | `frame_inputs.py` | one table of twelve values as six shader pictures |
 | `video.py` | one looping video file, written by the sketch, fitted by an element two ways, drawn by a pen at eight times at once and worn by half a drum in a lit scene |
 | `encode_write.py` | one picture put through PNG, WebP and JPEG and back, over the bytes each took |
+| `float_planes.py` | an OpenEXR file of four named planes, written by the sketch and read a line at a time: each plane with the curve of the row being read and that row as it lies in the file, the planes taken as a colour, as a roughness and as a material that glows, radiance of four times white kept in halves and in bytes and then taken down, and the header read alone |
 | `cjk_rules.py` | Japanese columns over em-square cells under a house prohibition, a hanging full stop and trimmed brackets, with the room each leaves in ems, and a line at four letter spacings over a ruler |
 | `optical_kerning.py` | one headline kerned by its face's table and by its letters' outlines |
+| `python_bundled_type.py` | a font file carried beside the sketch and registered by its path: a word in its family beside an installed one, the letters of the word laid bar by bar over a grid of their units, the 43 characters with how many bars each takes, and what is set where the one style it has lacks a weight, a slant or a letter |
 | `rich_slot_reserve.py` | a box standing in a line of text and room kept beside every line: six paragraphs with the room made in each, two lines over four times as large with what they measure, how deep a line is for every drop of the box, and a table of the depths |
+| `python_type_atelier.py` | what a run of words can carry: one sentence with a span in italic, an object in its line and a range picked out, the width of every word under it; a story through two frames whose measure is drawn in and let out, with a thread to the word the second begins with and a chart of that word for every measure; and a run on a cubic with the turn of each letter plotted |
 | `horizontal_flow.py` | lines that part round a star, and a paragraph opened by a large initial |
 | `python_text_fx.py` | a title that decodes, a word that flashes, a tint that sings along a line, letters that drop and squash, and a rolling wave |
 | `live_settling.py` | what every frame of a moving measure costs in four runs of one passage, weighed, reused or degraded, over the last frame of each and the ways the passage breaks between its two measures |
@@ -611,11 +615,16 @@ world holds it and returns it.
 | `zellige.py` | a dado of cut and glazed tile: three panels of woven eight-fold strapwork, each built from one contact angle that its frieze says and a drawing under it sets out, laid again piece by piece every few seconds |
 | `borges_well.py` | the endless library of a tale by Jorge Luis Borges, straight down its well: painted iron floors that stand up one by one on rings ruled to the point under the eye, with a volume whose leaves the wind holds apart and one of the dead in his linen falling past a red line, a card going down it beside them that says how deep they are, and on the boards the rule and what it comes to |
 | `borges_survey.py` | one floor of the same library as an engraved map: cut in copper the wrong way round, inked, printed, mounted in twelve squares on linen and coloured by brush, over which a man plots his way room after room and letters it in a pen hand of his own, always on the one print, his old walks fading and every tenth named in the margin, until his figures have him in a row that no door leads to; then it is folded away on the table as the next is brought |
+| `borges_plate.py` | a row of rooms of the same library cut through, and in a roundel their well seen straight down, all running to one point: drawn line by line on smoked copper, as wide as the lamps leave each place dark and the wrong way round, then bitten, inked with a dabber, wiped by hand and printed, and the sheet turned over; the four measures of its setting-out stand at the ends of their lines, the corners were never finished, and the number in pencil says which print it is of how many |
+| `borges_volume.py` | one volume of the same library open on a slate desk, with the rooms of its row out of focus behind it, one within another: its quires come down over their cords and throw up its back while the section of it is chalked beside them, the pages light each other in the fold, a reading stone is carried to the one word the reader knows, and the leaves go over as paper of that thickness bends; the pointer takes the stone, turns a leaf either way or asks for another volume, and the number of all the books, worked out to its last figure, runs off its reel over the edge |
 | `rota_draconis.py` | a dragon on a turning paper wheel above a town that darkens at eclipse. Click a phase in the illuminated margin, drag the Moon, press E or L for an eclipse, or press S to turn the wheel over and pick one of 223 new moons. The blackletter font travels in the adjacent `rota_draconis/` folder |
 | `penrose_paving.py` | a Penrose paving in limestone and slate, chalked, sawn and laid sett by sett through six cuts, its matching rules let in as strips of brass and steel that mirror the sky, its clouds, the trees at the head and the building at the foot, under a sun that crosses; an iron drain and a kerb bound it, and at the foot a slate threshold, its slabs cut by the same golden ratio and laid one to a cut, carries the register, the name in brass and a measure of brass and steel, over a step that throws its shadow on the flags below |
 | `cosmati.py` | the Great Pavement at Westminster as it is laid: lines struck on the mortar, then every slab, roundel, small stone and brass letter in its turn, along one band that loops five roundels over and under itself inside a turned square, rubbed down, walked on until some of it is gone and mended, and crossed by the light of a window; beside it a black slab with the setting-out, the quarries and how many stones each gave, and the age of the world that the verses add up to |
 | `chevreul_circle.py` | the colour circle of 1864 as its printer pulls it on a leaf of India paper: seventy-two hues, each worked out as bites of acid on a yellow, a red and a blue plate, printed over one another through aquatint grain and held to their places by two needles, with a fourth plate for the rims, the tints and the letters, and nine more circles whose inks thin as their black deepens |
 | `minard_1869.py` | Minard's map of Napoleon's Russian campaign as the lithograph it is, set out while it is watched: a pencil marks the widths ahead of the army, a flat red from a stone of its own grows to Moscow and a black band comes back, each as wide as its men in millimetres of the sheet, over the shaded curve of the cold, with the title and legend in a ronde written letter by letter with a broad pen |
+| `hitman_verlet.py` | the dead man of a game of 2000 and the paper that says how he falls: sixteen particles and 24 sticks shot, blown over a ridge and dragged through a tiled room, with a towel and plants by the same method and the solver's own lines drawn over them; one step opened round by round with how far each stick is out; and a printed sheet of the method whose wrong signs a reader corrects in red ballpoint |
+| `world_hud.py` | a fight in a voxel valley under the game's status display: country worn by rain into ridges and a river, its blocks loaded chunk by chunk, a troll and a hero who trade blows by one clock, the blade leaving its light behind it, and over them flat pixels on dark glass, with bars, a belt, finds, names and a map that turns the way he looks; now and then the developers' display shows how all of it is cut and set out |
+| `twoadvanced_v4.py` | the front page of a studio in 2003 as the movie it was: maroon plate and teal glass that fly in as outlines, load, turn to plate and are typed, a harbour at night whose pods and gate stand again in the water, a navigator that shuts the window with slats and opens it on the same harbour from another place, and along the foot the timeline of the movie itself with its playhead, beside a plan of the stage |
 | `lantern_room.py` | pale bodies on a dark plinth under four coloured lanterns, a spot overhead and a faint sun |
 | `material_atlas.py` | one sheet of eight wedges cut into runs by position and by the JSON of two sprite tools, and a run that goes round past its end |
 
@@ -656,7 +665,7 @@ and drops their machinery:
 
 - The live hosts are a browser preview over a local socket, a file that
   is rewritten each frame, a Syphon publication on a Mac, and a window
-  (`hosts/window`) that follows a sketch over the same socket. The
+  (`hosts/window`), a program that `watch` opens at a terminal where it was built and that follows a sketch over the same socket. The
   preview and the file show pixels, so a frame they show is read back
   from the device; the window is sent pixels too wherever it cannot read
   the publication.

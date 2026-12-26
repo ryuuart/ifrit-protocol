@@ -15,6 +15,7 @@
 //! status. `POST /event` takes one JSON object.
 
 use std::fmt;
+use std::mem::discriminant;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
@@ -78,13 +79,23 @@ impl fmt::Debug for Frame {
     }
 }
 
+/// Why no frames are coming, in words. They resume on their own.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Lost {
+    /// Nothing answers: the sketch is not up yet, or has stopped, or is too
+    /// busy to.
+    Silent(String),
+    /// Something answers, and not as a sketch does.
+    Garbled(String),
+}
+
 /// What arrives from the sketch.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Arrival {
+enum Arrival {
     Frame(Frame),
-    /// The sketch stopped answering, with the reason; frames resume on
-    /// their own when it answers again.
-    Lost(String),
+    /// The sketch answers again, and has no new frame.
+    Answered,
+    Lost(Lost),
 }
 
 /// Input as the sketch takes it.
@@ -118,14 +129,16 @@ pub enum Input {
 pub struct Link {
     arrivals: Receiver<Arrival>,
     inputs: Sender<Input>,
+    /// Why no frames were coming as of the last [`Link::take`].
+    lost: Option<Lost>,
     /// Whether frames are asked for with their pixels.
     pixels: Arc<AtomicBool>,
 }
 
 impl Link {
     /// Starts asking the sketch at `url` (such as `http://127.0.0.1:8765/`)
-    /// for frames. Nothing is checked here: a sketch that is not there is
-    /// an [`Arrival::Lost`].
+    /// for frames. Nothing is checked here: of a sketch that is not there
+    /// [`Link::lost`] comes to say so.
     pub fn open(url: &str) -> Self {
         let base = url.trim_end_matches('/').to_owned();
         let (arrived, arrivals) = channel();
@@ -144,6 +157,7 @@ impl Link {
         Self {
             arrivals,
             inputs,
+            lost: None,
             pixels,
         }
     }
@@ -155,16 +169,14 @@ impl Link {
         self.pixels.store(wanted, Ordering::Relaxed);
     }
 
-    /// The newest frame that arrived since the last call, and whether the
-    /// sketch was lost after it. Frames older than the newest are skipped:
-    /// a window shows the present.
-    pub fn take(&self) -> (Option<Frame>, Option<String>) {
+    /// The newest frame that arrived since the last call. Frames older than
+    /// the newest are skipped: a window shows the present.
+    pub fn take(&mut self) -> Option<Frame> {
         let mut newest: Option<Frame> = None;
-        let mut lost = None;
         loop {
             match self.arrivals.try_recv() {
                 Ok(Arrival::Frame(mut frame)) => {
-                    lost = None;
+                    self.lost = None;
                     if frame.pixels.is_empty()
                         && let Some(before) = newest.take()
                     {
@@ -175,10 +187,17 @@ impl Link {
                     }
                     newest = Some(frame);
                 }
-                Ok(Arrival::Lost(reason)) => lost = Some(reason),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return (newest, lost),
+                Ok(Arrival::Answered) => self.lost = None,
+                Ok(Arrival::Lost(lost)) => self.lost = Some(lost),
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return newest,
             }
         }
+    }
+
+    /// Why no frames are coming, as of the last [`Link::take`], or `None`
+    /// while the sketch answers and before it was asked.
+    pub fn lost(&self) -> Option<&Lost> {
+        self.lost.as_ref()
     }
 
     /// Hands input to the sketch. It is posted in the order given.
@@ -198,7 +217,9 @@ fn agent() -> ureq::Agent {
 fn ask(base: &str, arrived: &Sender<Arrival>, pixels: &AtomicBool) {
     let agent = agent();
     let mut after = 0u64;
-    let mut lost = false;
+    // How the sketch is lost, as it was last told: each way once, however
+    // often it is asked in vain.
+    let mut lost = None;
     let mut with_pixels = true;
     loop {
         let wanted = pixels.load(Ordering::Relaxed);
@@ -210,19 +231,24 @@ fn ask(base: &str, arrived: &Sender<Arrival>, pixels: &AtomicBool) {
         with_pixels = wanted;
         match frame(&agent, base, after, with_pixels) {
             Ok(Some(frame)) => {
-                lost = false;
+                lost = None;
                 // A sketch started again counts its frames from one.
                 after = frame.index;
                 if arrived.send(Arrival::Frame(frame)).is_err() {
                     return;
                 }
             }
-            Ok(None) => lost = false,
-            Err(reason) => {
-                if !lost && arrived.send(Arrival::Lost(reason)).is_err() {
+            Ok(None) => {
+                if lost.take().is_some() && arrived.send(Arrival::Answered).is_err() {
                     return;
                 }
-                lost = true;
+            }
+            Err(reason) => {
+                let way = Some(discriminant(&reason));
+                if lost != way && arrived.send(Arrival::Lost(reason)).is_err() {
+                    return;
+                }
+                lost = way;
                 after = 0;
                 thread::sleep(RETRY);
             }
@@ -232,47 +258,50 @@ fn ask(base: &str, arrived: &Sender<Arrival>, pixels: &AtomicBool) {
 
 /// One request for a frame after `after`, with its pixels or without: the
 /// frame, or `None` when none came in time.
-fn frame(agent: &ureq::Agent, base: &str, after: u64, pixels: bool) -> Result<Option<Frame>, String> {
+fn frame(agent: &ureq::Agent, base: &str, after: u64, pixels: bool) -> Result<Option<Frame>, Lost> {
     let form = if pixels { "rgba8" } else { "none" };
     let mut reply = agent
         .get(format!("{base}/frame?after={after}&pixels={form}"))
         .call()
-        .map_err(|problem| problem.to_string())?;
+        .map_err(|problem| match problem {
+            ureq::Error::StatusCode(_) => Lost::Garbled(problem.to_string()),
+            _ => Lost::Silent(problem.to_string()),
+        })?;
     if reply.status().as_u16() == 204 {
         return Ok(None);
     }
-    let header = |name: &str| -> Result<String, String> {
+    let header = |name: &str| -> Result<String, Lost> {
         reply
             .headers()
             .get(name)
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned)
-            .ok_or_else(|| format!("the sketch's reply has no {name}"))
+            .ok_or_else(|| Lost::Garbled(format!("the reply has no {name}")))
     };
     let index: u64 = number(&header("X-Frame")?, "X-Frame")?;
     let status = header("X-Status")?;
     let status = percent_decode_str(&status)
         .decode_utf8()
-        .map_err(|problem| format!("the sketch's status is not UTF-8: {problem}"))?;
-    let status: Status =
-        serde_json::from_str(&status).map_err(|problem| format!("the sketch's status does not read: {problem}"))?;
+        .map_err(|problem| Lost::Garbled(format!("the status is not UTF-8: {problem}")))?;
+    let status: Status = serde_json::from_str(&status)
+        .map_err(|problem| Lost::Garbled(format!("the status does not read: {problem}")))?;
     let size = (header("X-Width"), header("X-Height"));
     let pixels = reply
         .body_mut()
         .with_config()
         .limit(LARGEST_BODY)
         .read_to_vec()
-        .map_err(|problem| problem.to_string())?;
+        .map_err(|problem| Lost::Silent(problem.to_string()))?;
     let (width, height) = if pixels.is_empty() {
         (0, 0)
     } else {
         let width: u32 = number(&size.0?, "X-Width")?;
         let height: u32 = number(&size.1?, "X-Height")?;
         if u64::from(width) * u64::from(height) * 4 != pixels.len() as u64 {
-            return Err(format!(
-                "the sketch sent {} bytes for a frame of {width} by {height}",
+            return Err(Lost::Garbled(format!(
+                "{} bytes came for a frame of {width} by {height}",
                 pixels.len()
-            ));
+            )));
         }
         (width, height)
     };
@@ -285,10 +314,10 @@ fn frame(agent: &ureq::Agent, base: &str, after: u64, pixels: bool) -> Result<Op
     }))
 }
 
-fn number<T: std::str::FromStr>(text: &str, name: &str) -> Result<T, String> {
+fn number<T: std::str::FromStr>(text: &str, name: &str) -> Result<T, Lost> {
     text.trim()
         .parse()
-        .map_err(|_| format!("the sketch's {name} is '{text}', not a number"))
+        .map_err(|_| Lost::Garbled(format!("its {name} is '{text}', not a number")))
 }
 
 fn post(base: &str, taken: &Receiver<Input>) {
@@ -421,10 +450,10 @@ mod tests {
             (2, 2, 1, blue.clone(), status),
             (3, 0, 0, Vec::new(), failed),
         ]);
-        let link = Link::open(&url);
+        let mut link = Link::open(&url);
         let mut last = None;
         let frame = within(|| {
-            last = link.take().0.or(last.take());
+            last = link.take().or(last.take());
             last.clone().filter(|frame: &Frame| frame.index == 3)
         });
         assert_eq!((frame.width, frame.height), (2, 1));
@@ -452,15 +481,44 @@ mod tests {
     }
 
     #[test]
-    fn a_sketch_that_is_not_there_is_lost_once() {
+    fn a_sketch_that_is_not_there_is_lost_until_it_answers() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let address = listener.local_addr().unwrap();
         drop(listener);
-        let link = Link::open(&url);
-        let reason = within(|| link.take().1);
-        assert!(!reason.is_empty());
+        let mut link = Link::open(&format!("http://{address}/"));
+        assert_eq!(link.lost(), None);
+        within(|| {
+            link.take();
+            matches!(link.lost(), Some(Lost::Silent(reason)) if !reason.is_empty()).then_some(())
+        });
+        // It is told of once, however often it is asked.
         thread::sleep(RETRY * 3);
-        assert_eq!(link.take(), (None, None));
+        assert!(link.arrivals.try_recv().is_err());
+        assert!(matches!(link.lost(), Some(Lost::Silent(_))));
+        // One that answers with no frame yet is there.
+        let listener = TcpListener::bind(address).unwrap();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let _ = stream.read(&mut [0; 1024]);
+                let _ = stream.write_all(b"HTTP/1.0 204 No Content\r\nContent-Length: 0\r\n\r\n");
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        within(|| {
+            assert_eq!(link.take(), None);
+            link.lost().is_none().then_some(())
+        });
+    }
+
+    #[test]
+    fn what_answers_as_no_sketch_does_is_told_apart_from_silence() {
+        let (url, _, _) = serve(vec![(1, 2, 1, vec![0; 8], "no%20status")]);
+        let mut link = Link::open(&url);
+        within(|| {
+            link.take();
+            matches!(link.lost(), Some(Lost::Garbled(reason)) if reason.contains("status")).then_some(())
+        });
     }
 
     #[test]
