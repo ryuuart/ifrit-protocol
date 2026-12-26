@@ -93,11 +93,17 @@ or how anything is drawn.
   tightly than it is moved inward crosses itself there, and so does one whose
   sides are shorter than what a corner cuts off them.
 - `displace` panics where a side of a path, from one corner to the next, is
-  left with one point, as sides of a waved outline that `displace` answered are:
-  a circle of radius 80 moved by a sine of 6 units along it is right, and moving
-  that again, by 2 or by another sine, is an index out of bounds. Any answer was
-  meant to be taken as a path again. A test should assert that a waved circle
-  moved again, outward, inward and by a wave, is a closed outline with an area.
+  left with one point: an index out of bounds. The sides of a waved outline that
+  `displace` answered may be so short: a circle of radius 80 moved by a sine of
+  6 units along it is right, and moving that again, by 2 or by another sine,
+  panics. So may those of an outline that was never waved: the letter `r` of a
+  bold Helvetica 100 units high moved by -4, the outer ring of its `8`
+  drawn as a polygon of 200 even places and moved by 1, or a saw of 41 places a
+  unit apart, every other one 6 higher, closed 20 below them and moved by -1. Any
+  path was meant to be taken, an answer among them. A test should assert that a
+  waved circle moved again, outward, inward and by a wave, the ring of that `8`
+  moved by 1 and the saw moved by 1 and by -1 are closed outlines with an area. Until then move the places of such an outline by a
+  function of the sketch's own.
 - `displace` by distances that vary leaves nothing of the curved outlines of a
   path that has several: a ring of two circles, moved by a sine, is two closed
   subpaths of no length, where the same ring moved by one distance is right,
