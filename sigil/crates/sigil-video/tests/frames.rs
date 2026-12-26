@@ -296,6 +296,7 @@ fn a_frame_is_a_surface_of_a_composition_as_it_is() {
     let mut composed = compositor::Frame {
         width: 128,
         height: 96,
+        part: None,
         scale: 1.0,
         time: 0.0,
         run: 0,

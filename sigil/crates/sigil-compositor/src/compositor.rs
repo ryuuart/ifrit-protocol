@@ -11,6 +11,7 @@ use crate::{FORMAT, Frame, Gpu, Layer, Node, Region, Shader, Surface};
 
 mod evaluate;
 mod pages;
+mod part;
 mod pipeline;
 mod pool;
 mod retain;
@@ -188,6 +189,9 @@ impl Compositor {
     /// holds is submitted as it goes, in its order, and another encoder is put
     /// in its place.
     ///
+    /// Of a frame with a `part`, that part alone is rendered, into a `target`
+    /// as large as it, with the pixels the whole frame has there.
+    ///
     /// A frame that cannot be rendered (a name it does not supply, a
     /// surface shown inside itself, a shader the device refuses) is an
     /// error and leaves `target` as it was. The caller submits the encoder
@@ -211,7 +215,10 @@ impl Compositor {
             scale: frame.scale,
         };
         let own = (frame.run, String::new(), None);
-        let rendered = self.compose(node, room, own, self.output, target, frame, &mut made, encoder);
+        let rendered = match frame.part {
+            Some(part) => self.compose_part(node, part, room, &own, target, frame, &mut made, encoder),
+            None => self.compose(node, room, own, self.output, target, frame, &mut made, encoder),
+        };
         for held in made.held {
             self.give_back(held);
         }
@@ -420,6 +427,7 @@ impl Compositor {
                     target: &view,
                     width: room.size.0,
                     height: room.size.1,
+                    part: None,
                     scale: room.scale,
                     time: frame.time,
                     surfaces: &read,
@@ -506,6 +514,7 @@ mod testing {
         let mut frame = Frame {
             width: size.0,
             height: size.1,
+            part: None,
             scale: 1.0,
             time,
             run: 0,

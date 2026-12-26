@@ -6,9 +6,10 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use sigil_compositor::{Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Pass, Shader, Surface, Uniform, Version};
+use sigil_core::Part;
 use sigil_picture::gpu::Rasteriser;
 
-use crate::convert::{affine, color, failed, refused};
+use crate::convert::{affine, color, failed, part, refused};
 use crate::own_thread::free_returned;
 use crate::picture::{Image, Picture};
 use crate::world::World;
@@ -324,12 +325,16 @@ impl Draw for Drawing<'_, '_> {
         Some(Version::of("picture", self.version))
     }
 
+    fn draws_parts(&self) -> bool {
+        true
+    }
+
     fn extent(&self) -> Option<(f64, f64)> {
         self.extent
     }
 
     fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
-        let (target, scale, surfaces) = (pass.target, pass.scale, pass.surfaces);
+        let (target, scale, part, surfaces) = (pass.target, pass.scale, pass.part, pass.surfaces);
         let surface = |name: &str| {
             let region = surfaces.get(name)?;
             let corner = kurbo::Point::new(region.left.into(), region.top.into());
@@ -337,7 +342,7 @@ impl Draw for Drawing<'_, '_> {
             Some((&region.view, kurbo::Rect::from_origin_size(corner, size)))
         };
         painting(self.rasteriser)
-            .draw(&self.picture.inner, target, scale, None, None, &surface, pass.encoder())
+            .draw(&self.picture.inner, target, scale, part, None, &surface, pass.encoder())
     }
 }
 
@@ -483,7 +488,12 @@ impl Device {
     /// `stream` says which run of frames this one belongs to: a composition
     /// that reads the previous frame reads the last one rendered on the
     /// same stream.
-    #[pyo3(signature = (node, sources, width, height, scale=1.0, time=0.0, stream=0))]
+    ///
+    /// `region` is the left, the top, the width and the height in units of
+    /// the part of the frame to render, or `None` for all of it. The texture
+    /// is then as large as the part, and has the pixels the whole frame has
+    /// there.
+    #[pyo3(signature = (node, sources, width, height, scale=1.0, time=0.0, stream=0, region=None))]
     #[allow(clippy::too_many_arguments)]
     fn render(
         &mut self,
@@ -494,6 +504,7 @@ impl Device {
         scale: f64,
         time: f32,
         stream: u64,
+        region: Option<[f64; 4]>,
     ) -> PyResult<Texture> {
         let pixels = |units: f64| (units * scale).ceil();
         let (pixel_width, pixel_height) = (pixels(width), pixels(height));
@@ -503,6 +514,8 @@ impl Device {
             )));
         }
         let (pixel_width, pixel_height) = (pixel_width as u32, pixel_height as u32);
+        let part = part(region, width, height, scale)?;
+        let rendered = part.unwrap_or(Part::all(pixel_width, pixel_height));
         free_returned();
         self.gpu.standing().map_err(failed)?;
         self.frame += 1;
@@ -614,7 +627,7 @@ impl Device {
         // still holds, since one a frame holds is that frame's.
         self.outputs.retain(|output| frame - output.frame <= OUTPUT_RETENTION);
         let sized = |output: &Output| {
-            (output.slot.texture.width(), output.slot.texture.height()) == (pixel_width, pixel_height)
+            (output.slot.texture.width(), output.slot.texture.height()) == (rendered.width, rendered.height)
         };
         let output = match self
             .outputs
@@ -626,7 +639,7 @@ impl Device {
                 Arc::clone(&free.slot)
             }
             None => {
-                let texture = self.gpu.texture(pixel_width, pixel_height, "sigil frame").map_err(failed)?;
+                let texture = self.gpu.texture(rendered.width, rendered.height, "sigil frame").map_err(failed)?;
                 let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
                 let made = Arc::new(Slot { texture, view });
                 if self.outputs.iter().filter(|output| sized(output)).count() < OUTPUTS {
@@ -649,6 +662,7 @@ impl Device {
                 &mut Frame {
                     width: pixel_width,
                     height: pixel_height,
+                    part,
                     scale,
                     time,
                     run: stream,

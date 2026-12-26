@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyString};
 use sigil_picture::{Filter, Layer, Op, Paint, check_dashes, cpu};
 
-use crate::convert::{affine, color, colors, refused, rows};
+use crate::convert::{affine, color, colors, part, refused, rows};
 use crate::outline::{Path, finite};
 
 /// A colour that changes across a shape.
@@ -756,9 +756,11 @@ impl Picture {
 /// Rasterises a picture on the CPU, at `pixel_ratio` pixels a unit. With
 /// `reference` the result is the same bytes on every machine, which is what
 /// a plate is compared against; without it the machine's vector
-/// instructions and cores are used.
+/// instructions and cores are used. `region`, a left, a top, a width and a
+/// height in units, is the part of it to draw, or `None` for all of it.
 #[pyfunction]
-#[pyo3(signature = (picture, width, height, pixel_ratio=1.0, background=None, reference=true))]
+#[pyo3(signature = (picture, width, height, pixel_ratio=1.0, background=None, reference=true, region=None))]
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn render_cpu(
     py: Python<'_>,
     picture: &Picture,
@@ -767,12 +769,13 @@ pub(crate) fn render_cpu(
     pixel_ratio: f64,
     background: Option<&Bound<'_, PyAny>>,
     reference: bool,
+    region: Option<[f64; 4]>,
 ) -> PyResult<Image> {
     let options = cpu::Options {
         scale: pixel_ratio,
         background: background.map(color).transpose()?,
         precision: if reference { cpu::Precision::Reference } else { cpu::Precision::Fast },
-        part: None,
+        part: part(region, width, height, pixel_ratio)?,
     };
     let picture = picture.inner.clone();
     py.detach(move || cpu::render(&picture, width, height, &options))

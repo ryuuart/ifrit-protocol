@@ -9,7 +9,7 @@ use kurbo::Affine;
 use sigil_compositor::{
     Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Node, Pass, Region, Shader, Surface, Uniform, Version,
 };
-use sigil_core::Color;
+use sigil_core::{Color, Part};
 
 struct Bench {
     gpu: Gpu,
@@ -17,6 +17,8 @@ struct Bench {
     surfaces: HashMap<String, Surface<'static>>,
     width: u32,
     height: u32,
+    /// The part of the frames that is rendered.
+    part: Option<Part>,
     /// The pixels a unit of the frames rendered.
     scale: f64,
 }
@@ -35,6 +37,7 @@ impl Bench {
             surfaces: HashMap::new(),
             width,
             height,
+            part: None,
             scale: 1.0,
         })
     }
@@ -82,12 +85,14 @@ impl Bench {
     }
 
     fn render_at(&mut self, node: &Node, time: f32) -> sigil_core::Result<Pixels> {
-        let target = self.gpu.texture(self.width, self.height, "test target")?;
+        let (width, height) = self.part.map_or((self.width, self.height), |part| (part.width, part.height));
+        let target = self.gpu.texture(width, height, "test target")?;
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let mut frame = Frame {
             width: self.width,
             height: self.height,
+            part: self.part,
             scale: self.scale,
             time,
             run: 0,
@@ -98,7 +103,7 @@ impl Bench {
         self.gpu.queue.submit([encoder.finish()]);
         rendered?;
         Ok(Pixels {
-            width: self.width,
+            width,
             rgba: self.gpu.read(&target)?,
         })
     }
@@ -1036,4 +1041,119 @@ fn a_device_lost_while_it_is_drawn_on_is_an_error_whatever_became_of_the_drawing
         panic!("a buffer of a lost device was written into");
     });
     assert!(refusal.unwrap_err().message().contains("is lost and draws nothing more"));
+}
+
+/// Paints every pixel by where it is in the whole of what it is drawn on.
+struct Places {
+    parts: bool,
+    version: Option<Version>,
+    asked: std::rc::Rc<std::cell::RefCell<Vec<(u32, u32)>>>,
+}
+
+impl Draw for Places {
+    fn draws_parts(&self) -> bool {
+        self.parts
+    }
+
+    fn version(&self) -> Option<Version> {
+        self.version
+    }
+
+    fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
+        self.asked.borrow_mut().push((pass.width, pass.height));
+        assert!(self.parts || pass.part.is_none());
+        let part = pass.part.unwrap_or(Part::all(pass.width, pass.height));
+        assert_eq!((part.width, part.height), (pass.width, pass.height));
+        let pixels: Vec<u8> = (part.top..part.top + part.height)
+            .flat_map(|y| (part.left..part.left + part.width).flat_map(move |x| [x as u8 * 20, y as u8 * 20, 0, 255]))
+            .collect();
+        let made = pass.gpu().upload(part.width, part.height, &pixels)?;
+        let size = made.size();
+        let target = pass.target.texture().as_image_copy();
+        pass.encoder().copy_texture_to_texture(made.as_image_copy(), target, size);
+        Ok(())
+    }
+}
+
+/// What is rendered of a part of a frame, whatever the frame is made of, is
+/// what the frame has there, and one drawing that can draws no more.
+#[test]
+fn a_part_of_a_frame_has_the_pixels_of_the_whole() {
+    let Some(mut bench) = Bench::new(12, 9) else { return };
+    let asked = std::rc::Rc::default();
+    bench.drawn("part", Places { parts: true, version: None, asked: std::rc::Rc::clone(&asked) });
+    bench.drawn("whole", Places { parts: false, version: None, asked: std::rc::Rc::clone(&asked) });
+    bench.composed("composed", Node::source("part"), 6, 9);
+    let gradient = Node::Shader(Shader {
+        wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(uv, frame.resolution.x / 24.0, 1.0); }".to_owned(),
+        inputs: vec![],
+        uniforms: vec![],
+    });
+    let part = Part { left: 5, top: 2, width: 4, height: 6, whole: (12, 9) };
+    let stack = vec![Layer::new(Node::source("whole")), Layer { opacity: 0.5, ..Layer::new(Node::source("part").blurred(1.0)) }];
+    for (node, drawn) in [
+        (Node::source("part"), vec![(4, 6)]),
+        (Node::source("whole"), vec![(12, 9)]),
+        (Node::source("composed"), vec![(6, 9)]),
+        (gradient, vec![]),
+        (Node::Stack(stack), vec![(12, 9), (12, 9)]),
+    ] {
+        bench.part = None;
+        let whole = bench.render(&node);
+        asked.borrow_mut().clear();
+        bench.part = Some(part);
+        let cut = bench.render(&node);
+        assert_eq!(*asked.borrow(), drawn, "{node:?}");
+        for (x, y) in (0..6).flat_map(|y| (0..4).map(move |x| (x, y))) {
+            assert_eq!(cut.at(x, y), whole.at(5 + x, 2 + y), "{node:?} at {x}, {y}");
+        }
+    }
+}
+
+/// A part is kept as a whole surface is while what it was made from stands,
+/// and is not taken for another part.
+#[test]
+fn a_part_that_has_not_changed_is_not_drawn_again() {
+    let Some(mut bench) = Bench::new(12, 9) else { return };
+    let asked = std::rc::Rc::default();
+    bench.drawn("part", Places { parts: true, version: Some(Version::of("places", 1)), asked: std::rc::Rc::clone(&asked) });
+    let node = Node::source("part");
+    for (left, times) in [(5, 1), (5, 1), (6, 2), (6, 2)] {
+        bench.part = Some(Part { left, top: 2, width: 4, height: 6, whole: (12, 9) });
+        assert_eq!(bench.render(&node).at(0, 0), [left as u8 * 20, 40, 0, 255]);
+        assert_eq!(asked.borrow().len(), times);
+    }
+}
+
+/// A frame that reads the one before it reads the whole of that one.
+#[test]
+fn a_part_of_a_frame_that_reads_the_one_before_goes_on_as_the_whole_does() {
+    let Some(mut whole) = Bench::new(8, 8) else { return };
+    let Some(mut cut) = Bench::new(8, 8) else { return };
+    cut.part = Some(Part { left: 4, top: 0, width: 4, height: 8, whole: (8, 8) });
+    let moved = Layer { transform: Affine::translate((2.0, 0.0)), ..Layer::new(Node::Previous) };
+    let node = Node::Stack(vec![Layer::new(Node::source("mark")), moved]);
+    for frame in 0..4 {
+        let mark = move |x, _| if x == frame { RED } else { CLEAR };
+        whole.source("mark", mark);
+        cut.source("mark", mark);
+        let (whole, cut) = (whole.render(&node), cut.render(&node));
+        for x in 0..4 {
+            assert_eq!(cut.at(x, 3), whole.at(4 + x, 3), "frame {frame} at {x}");
+        }
+    }
+    assert_eq!(cut.render(&node).at(1, 3), RED, "a mark that was never in the part came into it");
+}
+
+#[test]
+fn what_is_no_part_of_the_frame_is_refused() {
+    let Some(mut bench) = Bench::new(8, 8) else { return };
+    let node = Node::Solid(Color::rgb(1.0, 0.0, 0.0));
+    for part in [
+        Part { left: 5, top: 0, width: 4, height: 8, whole: (8, 8) },
+        Part { left: 0, top: 0, width: 4, height: 8, whole: (9, 8) },
+    ] {
+        bench.part = Some(part);
+        assert!(bench.render_at(&node, 0.0).is_err_and(|problem| problem.to_string().contains("no part of a frame of 8 by 8")));
+    }
 }

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-use sigil_core::Result;
+use sigil_core::{Part, Result};
 
 use crate::{Gpu, Node};
 
@@ -77,6 +77,14 @@ pub trait Draw {
         HashSet::new()
     }
 
+    /// Whether this can draw a part of itself, by [`Pass::part`], with the
+    /// pixels the whole of it has there. Where a part of a frame that shows
+    /// nothing else is rendered, one that can is asked for no more than that;
+    /// any other is drawn whole and the part cut from it.
+    fn draws_parts(&self) -> bool {
+        false
+    }
+
     /// Draws this over the whole of the pass's target, replacing whatever
     /// the texture held.
     fn draw(&mut self, pass: &mut Pass<'_>) -> Result<()>;
@@ -126,6 +134,9 @@ pub struct Pass<'a> {
     /// The target's size in pixels.
     pub width: u32,
     pub height: u32,
+    /// The part of the drawing the target is to hold, for one that [draws
+    /// parts](Draw::draws_parts), or `None` for all of it.
+    pub part: Option<Part>,
     /// How many pixels a unit is in whatever reads the drawing.
     pub scale: f64,
     /// The frame's clock in seconds.
@@ -222,6 +233,8 @@ impl fmt::Debug for Surface<'_> {
 pub struct Frame<'a> {
     pub width: u32,
     pub height: u32,
+    /// The part of the frame to render, or `None` for all of it.
+    pub part: Option<Part>,
     /// How many pixels a unit is in the frame's own composition.
     pub scale: f64,
     /// The caller's clock in seconds, as shader passes and drawings read it.

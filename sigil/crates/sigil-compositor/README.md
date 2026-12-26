@@ -47,7 +47,7 @@ turns it into pixels by the pixels a unit of what is being composed.
 ## Surfaces
 
 A **`Surface`** is one of three things, and a **`Frame`** holds them by
-name beside its size in pixels, its `scale` (the pixels a unit of
+name beside its size in pixels, the `part` of it to render, its `scale` (the pixels a unit of
 whatever the frame shows), its time and the run it belongs to.
 
 | Surface | What it is | Its size | Its pixels a unit |
@@ -57,7 +57,7 @@ whatever the frame shows), its time and the run it belongs to.
 | `Composed { node, width, height, density }` | another composition | the one it states in units | those of whatever reads it, times `density` |
 
 **`Draw`** is how a library that makes textures joins a frame without the
-compositor knowing it. It answers six things:
+compositor knowing it. It answers seven things:
 
 | | |
 | --- | --- |
@@ -66,6 +66,7 @@ compositor knowing it. It answers six things:
 | `extent` | the size in units it is drawn at, when it has one of its own in units and none in pixels: it is then drawn at the pixels a unit of whatever reads it, as a composition is, once for each scale it is read at |
 | `reads_regions` | the names of those it reads of which it samples only the `Region` it is handed, none unless it says so |
 | `version` | a `Version` that stays the same only while what it draws does, when it can tell |
+| `draws_parts` | whether it can draw a part of itself with the pixels the whole has there, which it cannot unless it says so |
 | `draw` | the drawing itself, into the target of a **`Pass`** |
 
 A `Pass` tells a drawing the room it is drawn in and gives it what it
@@ -86,6 +87,15 @@ the same device is another.
 frame into `encoder`, and the caller submits it, after a refusal as after
 a frame: what was made before the refusal is recorded there and kept for
 the frames after.
+
+A frame with a `part`, a rectangle of its pixels, has that part alone
+rendered, into a target as large as the part, with the pixels the whole
+frame has there. Where the composition is one `Source` of a drawing that
+`draws_parts`, the drawing is asked for that part and no more, by the
+`part` of its `Pass`, so the whole frame may be larger than a texture can be.
+Any other composition is made whole and the part copied out of it, since a
+shader reads any pixel of its inputs and `Previous` is the whole frame
+before. What the composition reads is made as it is for the whole frame.
 
 - a surface is made only if the composition reaches it, through a
   `Source`, a `Composed` surface's own node, or what a `Drawn` surface

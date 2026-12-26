@@ -7,7 +7,7 @@ use pyo3::buffer::{Element, PyBuffer};
 use pyo3::exceptions::{PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
-use sigil_core::Color;
+use sigil_core::{Color, Part};
 
 /// A refusal of what the caller wrote.
 pub(crate) fn refused(error: sigil_core::Error) -> PyErr {
@@ -17,6 +17,12 @@ pub(crate) fn refused(error: sigil_core::Error) -> PyErr {
 /// A failure of the machine, not of what the caller wrote.
 pub(crate) fn failed(error: sigil_core::Error) -> PyErr {
     PyRuntimeError::new_err(error.message().to_owned())
+}
+
+/// The part of a frame `width` by `height` units that a region of it is,
+/// where one is given: its left, its top, its width and its height.
+pub(crate) fn part(region: Option<[f64; 4]>, width: f64, height: f64, scale: f64) -> PyResult<Option<Part>> {
+    region.map(|region| Part::of(region, (width, height), scale)).transpose().map_err(refused)
 }
 
 /// A colour: CSS text, or three or four numbers from 0 to 1 as straight

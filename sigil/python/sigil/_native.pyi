@@ -76,11 +76,13 @@ def compare_images(reference: Image, candidate: Image) -> dict[str, Any]:
     """
 
 def render_cpu(picture: Picture, width: float, height: float, pixel_ratio: float = 1.0,
-               background: _Color | None = None, reference: bool = True) -> Image:
+               background: _Color | None = None, reference: bool = True,
+               region: tuple[float, float, float, float] | None = None) -> Image:
     """Rasterises a picture on the CPU, at `pixel_ratio` pixels a unit. With
     `reference` the result is the same bytes on every machine, which is what
     a plate is compared against; without it the machine's vector
-    instructions and cores are used.
+    instructions and cores are used. `region`, a left, a top, a width and a
+    height in units, is the part of it to draw, or `None` for all of it.
     """
 
 def check_brush(brush: object) -> None:
@@ -166,7 +168,8 @@ class Device:
         """
 
     def render(self, node: Node, sources: dict[str, _Source], width: float, height: float, scale: float = 1.0,
-               time: float = 0.0, stream: int = 0) -> Texture:
+               time: float = 0.0, stream: int = 0,
+               region: tuple[float, float, float, float] | None = None) -> Texture:
         """Renders one frame on the device and returns it as the texture it
         was drawn into. Nothing is read back until the frame's pixels are
         asked for.
@@ -191,6 +194,11 @@ class Device:
         `stream` says which run of frames this one belongs to: a composition
         that reads the previous frame reads the last one rendered on the
         same stream.
+
+        `region` is the left, the top, the width and the height in units of
+        the part of the frame to render, or `None` for all of it. The texture
+        is then as large as the part, and has the pixels the whole frame has
+        there.
         """
 
 @final
