@@ -11,7 +11,7 @@
 // does not declare. `naga` reads a program only once every name in it is
 // known. The scan below asks no more of the text than those names.
 
-use std::collections::HashSet;
+use super::names::Names;
 
 struct Function {
     name: &'static str,
@@ -106,66 +106,6 @@ pub(super) fn laid_over_its_own(program: &str, refusal: &str) -> Option<String> 
         "{above}, which the program has without writing it, calls {beneath}, and the program's own {beneath} is not one it \
          can call: give that another name, or write {above} too"
     ))
-}
-
-/// The names a program calls and those it declares as something that is called.
-#[derive(Default)]
-struct Names<'a> {
-    called: HashSet<&'a str>,
-    declared: HashSet<&'a str>,
-}
-
-impl<'a> Names<'a> {
-    fn of(program: &'a str) -> Self {
-        let mut names = Self::default();
-        let mut rest = program;
-        let mut last = "";
-        while let Some(first) = rest.chars().next() {
-            if rest.starts_with("//") {
-                rest = rest.split_once('\n').map_or("", |(_, after)| after);
-            } else if rest.starts_with("/*") {
-                rest = past_comment(rest);
-            } else if first.is_whitespace() {
-                rest = rest.trim_start();
-            } else if first.is_alphanumeric() || first == '_' {
-                let end = rest.find(|character: char| !character.is_alphanumeric() && character != '_');
-                let (word, after) = rest.split_at(end.unwrap_or(rest.len()));
-                if matches!(last, "fn" | "struct" | "alias") {
-                    names.declared.insert(word);
-                }
-                last = word;
-                rest = after;
-            } else {
-                if first == '(' {
-                    names.called.insert(last);
-                }
-                last = "";
-                rest = &rest[first.len_utf8()..];
-            }
-        }
-        names
-    }
-}
-
-/// What follows the comment that `text` begins with, which may hold others.
-fn past_comment(text: &str) -> &str {
-    let mut rest = &text[2..];
-    let mut open = 1;
-    while open > 0 {
-        let Some(at) = rest.find(['/', '*']) else { return "" };
-        rest = &rest[at..];
-        let step = if rest.starts_with("/*") {
-            open += 1;
-            2
-        } else if rest.starts_with("*/") {
-            open -= 1;
-            2
-        } else {
-            1
-        };
-        rest = &rest[step..];
-    }
-    rest
 }
 
 #[cfg(test)]

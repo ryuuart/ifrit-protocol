@@ -7,6 +7,7 @@ use sigil_core::{Error, Result};
 use crate::Uniform;
 
 mod library;
+mod names;
 
 /// The vertex stage and the declarations every pass shares.
 const PRELUDE: &str = "\
