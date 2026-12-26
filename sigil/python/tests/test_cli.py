@@ -1,6 +1,7 @@
 import textwrap
 
 import pytest
+from PIL import Image as Pillow
 
 import sigil
 from sigil import cli, sketch
@@ -94,8 +95,8 @@ def test_a_sketch_is_rendered_to_a_video_frame_for_frame(tmp_path, written, caps
     assert close(shown(tmp_path / "LATE.MP4")[1], [(100, 200, 40, 255), (200, 200, 40, 255)])
 
 
-def test_what_a_sketch_leaves_bare_is_clear_in_a_mov_and_black_in_an_mp4(tmp_path, written, needs_device):
-    for name, bare in (("bare.mov", (0, 0, 0, 0)), ("bare.mp4", (0, 0, 0, 255))):
+def test_what_a_sketch_leaves_bare_is_clear_in_a_mov_and_a_webp_and_black_in_an_mp4(tmp_path, written, needs_device):
+    for name, bare in (("bare.mov", (0, 0, 0, 0)), ("bare.mp4", (0, 0, 0, 255)), ("bare.webp", (0, 0, 0, 0))):
         sigil.render_video(written(FILMED), tmp_path / name)
         assert close(shown(tmp_path / name, 50)[1], [bare] * 3), name
 
@@ -113,7 +114,11 @@ def test_a_video_that_cannot_be_written_is_refused_before_the_sketch_runs(tmp_pa
     monkeypatch.setenv("PATH", str(tmp_path))
     for sketch_file, name, *flags, words in (
         (runs, "odd.mp4", "both sides are even: 33 by 20 pixels is not, and 34 by 20 is"),
-        (runs, "fast.gif", "60/1 frames a second is more than 50"),
+        (runs, "fast.gif", "--fps", "60", "60/1 frames a second is more than 50"),
+        (runs, "clip.gif", "ffmpeg could not be started: it is not installed"),
+        (runs, "large.mov", "--max-size", "2MB", "a .webp or a .gif, and not of a .mov"),
+        (runs, "both.webp", "--width", "20", "--pixel-ratio", "2", "give one of them"),
+        (runs, "still.png", "--width", "20", "--quality", "0.5", "--width and --quality can be said of a video or a clip, and"),
         (runs, "clip.webm", "ffmpeg could not be started: it is not installed"),
         (runs, "gone/clip.mov", "no video can be written at"),
         (runs, "none.mov", "--frames", "0", "'frames' is at least 1, not 0"),
@@ -129,3 +134,44 @@ def test_a_terminal_is_told_how_far_a_video_has_come(tmp_path, written, capsys, 
     monkeypatch.setattr("sys.stderr.isatty", lambda: True, raising=False)
     assert cli.main(["render", written(FILMED), "-o", str(tmp_path / "told.mp4")]) == 0
     assert capsys.readouterr().err == "\rframe 1 of 3\rframe 2 of 3\rframe 3 of 3\r\033[K"
+
+
+def test_a_clip_shows_the_sketch_as_it_runs_and_no_more_of_it_than_it_needs(tmp_path, written, capsys, needs_device):
+    # The sketch counts the times it was drawn, so one that skips what is not written shows.
+    counts = written(COUNTS.replace("fps=10", "fps=60, duration=0.2").replace("clock.time * 10", "clock.time * 60"))
+    for name in ("counts.webp", "counts.gif"):
+        reached = []
+        try:
+            clip = sigil.render_video(counts, tmp_path / name, quality=1, progress_callback=lambda *told: reached.append(told))
+        except RuntimeError as problem:
+            pytest.skip(str(problem))
+        assert (clip.fps, clip.frames, clip.duration, clip.width) == (30, 6, pytest.approx(0.2), 16), name
+        assert reached == [(index, 6) for index in range(1, 7)]
+        with Pillow.open(tmp_path / name) as opened:
+            seen = []
+            for index in range(opened.n_frames):
+                opened.seek(index)
+                seen.append(opened.convert("RGB").getpixel((3, 3))[:2])
+        assert seen == [(32 * index, 32 * index) for index in range(6)], name
+    # Told how many a second, it has as many, at a clock that goes at that rate.
+    assert sigil.render_video(counts, tmp_path / "told.webp", fps=20).frames == 4
+
+
+def test_a_video_is_as_wide_as_it_is_told(tmp_path, written, needs_device):
+    odd = written(FILMED.replace("size=(64, 48)", "size=(102, 52)"))
+    for name, height in (("wide.mp4", 24), ("wide.mov", 25), ("wide.webp", 25)):
+        clip = sigil.render_video(odd, tmp_path / name, width=48)
+        assert (clip.width, clip.height) == (48, height), name
+    for side in range(100, 200):
+        assert sigil.render_video(sketch(size=(side, 20), duration=0.05)(type("Plain", (), {"draw": lambda self: None})),
+                                  tmp_path / "plain.webp", width=48).width == 48
+
+
+def test_what_a_clip_gave_up_for_its_size_is_said_beside_its_name(tmp_path, written, capsys, needs_device):
+    out = tmp_path / "small.webp"
+    assert cli.main(["render", written(FILMED), "-o", str(out), "--width", "32", "--max-size", "2KB"]) == 0
+    told = capsys.readouterr()
+    assert told.out.splitlines() == [str(out)] and out.stat().st_size <= 2000
+    assert told.err == f"32 by 24 pixels, 3 frames at 10 a second, quality 0.75, {out.stat().st_size} bytes\n"
+    assert cli.main(["render", written(FILMED), "-o", str(out), "--max-size", "20B"]) == 2
+    assert "the smallest it came to is" in capsys.readouterr().err

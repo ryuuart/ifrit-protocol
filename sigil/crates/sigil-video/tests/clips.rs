@@ -129,7 +129,7 @@ fn a_slow_change_is_not_lost() {
         let mut shades: Vec<u8> = ground.iter().map(|shade| shade + 3 * frame as u8).collect();
         let last = shades.len() - 9;
         for corner in [0, last] {
-            shades[corner..corner + 9].fill(if frame % 2 == 0 { 255 } else { 0 });
+            shades[corner..corner + 9].fill(if frame.is_multiple_of(2) { 255 } else { 0 });
         }
         shades.into_iter().flat_map(|shade| [shade, shade, shade, 255]).collect()
     };

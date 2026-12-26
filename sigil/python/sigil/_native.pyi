@@ -957,14 +957,54 @@ class MissingProgramError(RuntimeError):
     """A video is of a kind that one of FFmpeg's programs reads or writes, and it could not be started."""
 
 @final
+class Written:
+    """What a video file that was written is."""
+    @property
+    def width(self) -> int:
+        """How many pixels across its frames are."""
+
+    @property
+    def height(self) -> int:
+        """How many pixels down its frames are."""
+
+    @property
+    def fps(self) -> float:
+        """How many frames it has a second."""
+
+    @property
+    def frames(self) -> int:
+        """How many frames it was written with."""
+
+    @property
+    def duration(self) -> float:
+        """How long it is, in seconds."""
+
+    @property
+    def bytes(self) -> int:
+        """How many bytes it has."""
+
+    @property
+    def quality(self) -> float | None:
+        """How good a clip is, from 0 to 1, and `None` for a video."""
+
+@final
 class VideoWriter:
     """A video file being written, frame after frame. Let go before it is
     finished it leaves no file.
     """
-    def __new__(cls, path: str | PathLike[str], width: int, height: int, frames: int, seconds: int) -> VideoWriter: ...
+    def __new__(cls, path: str | PathLike[str], width: int, height: int, frames: int, seconds: int, *,
+                written_width: int | None = None, quality: float | None = None,
+                most_bytes: int | None = None) -> VideoWriter: ...
     @staticmethod
     def knows(path: str | PathLike[str]) -> bool:
         """Whether the name of `path` says a kind of video that is written."""
+
+    @staticmethod
+    def usual_step(path: str | PathLike[str], frames: int, seconds: int) -> int:
+        """Of how many frames of a run of `frames` every `seconds` seconds one is
+        to be given for a file at `path`, where nobody has said how many it
+        is to have a second.
+        """
 
     def write_image(self, image: Image) -> None:
         """Writes an image as the next frame."""
@@ -974,8 +1014,8 @@ class VideoWriter:
         device where the coding takes them there.
         """
 
-    def finish(self) -> None:
-        """Closes the file, which is then at its path."""
+    def finish(self) -> Written:
+        """Closes the file, which is then at its path, and says what it is."""
 
 @final
 class Flow:

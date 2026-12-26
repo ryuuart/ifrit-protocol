@@ -1,6 +1,7 @@
 import gc
 import inspect
 import os
+import random
 import sys
 import textwrap
 import threading
@@ -16,7 +17,7 @@ from sigil.live import Live
 from sigil.session import device
 from sigil.sketch import as_sketch
 from sigil.testing import mount
-from sigil.video import Video, VideoFrame, save
+from sigil.video import Video, VideoFrame, Written, save
 from sigil.world import World, camera, material, plane, scene
 
 # Blue and red change places.
@@ -651,7 +652,61 @@ def test_a_save_that_fails_leaves_what_was_there(tmp_path):
         save(breaks(), path, size=(33, 32))
     with pytest.raises(ValueError, match="given no frame"):
         save([], path, size=(64, 48))
-    with pytest.raises(ValueError, match="it ends in one of .mp4, .mov, .webm, .gif"):
+    with pytest.raises(ValueError, match="it ends in one of .mp4, .mov, .webm, .gif, .webp"):
         save(frames(1), tmp_path / "clip.avi")
     with pytest.raises(ValueError, match="fps"):
         save(frames(1), path, fps=0)
+
+
+def noise(count, size=(120, 80)):
+    """Frames that no file makes small, each new."""
+    source = random.Random(1)
+    for _ in range(count):
+        yield Image.from_rgba8(*size, b"".join(source.randbytes(3) + b"\xff" for _ in range(size[0] * size[1])))
+
+
+def looped(path):
+    """How often a clip is played, 0 being for ever, and how long each of its frames lasts, in milliseconds, as Pillow reads them."""
+    from PIL import Image as Pillow
+
+    with Pillow.open(path) as opened:
+        lasts = []
+        for index in range(getattr(opened, "n_frames", 1)):
+            opened.seek(index)
+            opened.load()
+            lasts.append(round(opened.info["duration"]))
+        return opened.info["loop"], lasts
+
+
+def test_a_name_that_ends_in_webp_or_gif_is_a_clip_that_loops(tmp_path):
+    for name in ("clip.webp", "clip.gif"):
+        path = saved(frames(6), tmp_path / name, fps=20)
+        assert looped(path) == (0, [50] * 6), name
+
+
+def test_a_save_says_what_it_wrote(tmp_path):
+    path = tmp_path / "clip.webp"
+    written = save(frames(6), path, fps=20, width=32, quality=0.5)
+    assert isinstance(written, Written)
+    assert (written.width, written.height, written.fps, written.frames, written.quality) == (32, 24, 20, 6, 0.5)
+    assert written.duration == pytest.approx(0.3) and written.bytes == path.stat().st_size
+    assert repr(written) == f"Written(32x24, 6 frames at 20.0000 fps, {written.bytes} bytes, quality=0.50)"
+
+
+def test_a_clip_is_no_larger_than_it_may_be(tmp_path):
+    path = tmp_path / "clip.webp"
+    whole = save(noise(12), path, fps=24)
+    for allowed, most in ((whole.bytes // 2, whole.bytes // 2), ("40KB", 40_000), (" 0.02 MB ", 20_000), ("30 kib", 30_720)):
+        written = save(noise(12), path, fps=24, max_size=allowed)
+        assert path.stat().st_size == written.bytes <= most and written.quality < whole.quality, allowed
+        assert written.duration == pytest.approx(0.5)
+    with pytest.raises(ValueError, match="cannot be made as small as 300 bytes: the smallest it came to is [0-9]+ bytes, 30 pixels wide"):
+        save(noise(12), path, fps=24, max_size=300)
+    assert path.stat().st_size == written.bytes
+    for word, value, says in (("max_size", "2 apples", "'max_size' takes a number of bytes.*'2MB'"), ("max_size", 0, "'max_size'"),
+                              ("quality", 2, "'quality'"), ("width", 0, "'width'"), ("width", 200, "not made larger")):
+        with pytest.raises(ValueError, match=says):
+            save(noise(1), path, **{word: value})
+    with pytest.raises(ValueError, match="a .webp or a .gif, and not of a .mp4"):
+        save(noise(1), tmp_path / "clip.mp4", max_size="1MB")
+    assert [file.name for file in tmp_path.iterdir()] == ["clip.webp"]

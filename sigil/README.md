@@ -26,7 +26,7 @@ sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motio
            ├─ sigil-compositor  a frame's surfaces made and combined on one device
            ├─ sigil-world       a lit 3D scene rendered into a texture
            ├─ sigil-syphon      frames shared with other programs as textures, out and in (macOS)
-           ├─ sigil-video       a video file's frames as textures, found by their time, and frames written as a file
+           ├─ sigil-video       a video file's frames as textures, found by their time, and frames written as a file or a clip
            └─ sigil-core        colour, time, errors, reporting
 ```
 
@@ -303,7 +303,7 @@ Python.** Images and the like are decoded and uploaded natively, through
 the host's asset loading, and video is read through a Rust crate,
 `sigil-video`, which leaves each frame on the device it was decoded on,
 and uploads those of files that only the program ffmpeg opens. It writes
-video in the same two ways.
+video in the same two ways, and an animated WebP by itself.
 Text, tables, arrays and network data come in through Python libraries
 and cross as bytes and numbers.
 
@@ -460,6 +460,7 @@ run by its path:
 ```sh
 .venv/bin/python -m sigil render sketches/plaque.py -o plaque.png
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.mp4   # its duration, as a video
+.venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.webp --width 480 --max-size 2MB   # as a clip to share
 .venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
 hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window

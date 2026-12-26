@@ -23,12 +23,14 @@ file, a WebM and an animated GIF among them, is read by the program
 ``ffmpeg``, and where that is not installed the file is refused with what
 to install.
 
-:func:`save` writes frames as a video file.
+:func:`save` writes frames as a video file, or as a clip small enough to
+share, a WebP or a GIF, and answers what it wrote as a :class:`Written`.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import weakref
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -36,11 +38,12 @@ from fractions import Fraction
 from typing import Protocol
 
 from . import _files, _native
-from ._checked import number
+from ._checked import count, number
 from ._device import device
+from ._native import Written
 from .painter import Deferred, waits_to_know
 
-__all__ = ["Video", "VideoFrame", "save"]
+__all__ = ["Video", "VideoFrame", "Written", "save"]
 
 # What a video is before any frame of it has been decoded.
 _NOTHING = _native.Image.from_rgba8(1, 1, bytes(4))
@@ -278,9 +281,40 @@ class _Drawn(Protocol):
     def image(self) -> _native.Image: ...
 
 
+# How many bytes each unit of a file's size is, as those who sell disks and those who limit uploads count them.
+_UNITS = {"b": 1, "kb": 10**3, "mb": 10**6, "gb": 10**9, "kib": 2**10, "mib": 2**20, "gib": 2**30}
+
+
+def _byte_count(name: str, value: object) -> int:
+    """A size of a file, as a number of bytes or written with its unit, such as ``"2MB"``."""
+    if not isinstance(value, str):
+        return count(name, value, least=1, most=2**63)
+    written = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([a-z]+)\s*", value, re.IGNORECASE)
+    unit = written and _UNITS.get(written[2].lower())
+    if not written or not unit:
+        raise ValueError(f"'{name}' takes a number of bytes, or one with its unit, as in '2MB' or '500KB', not {value!r}")
+    return count(name, int(float(written[1]) * unit), least=1, most=2**63)
+
+
+def _rate(fps: object) -> Fraction:
+    """A number of frames a second. The rates of television are fractions over 1001, which a file keeps exactly."""
+    fps = number("fps", fps, "more than 0 frames a second", least=0.0)
+    rate = Fraction(fps).limit_denominator(1001)
+    if not rate:
+        raise ValueError(f"'fps' takes more than 0 frames a second, not {fps:g}")
+    return rate
+
+
+def _usual_step(path: str | os.PathLike[str], fps: float) -> int:
+    """Of how many frames of a sketch that runs at ``fps`` one is in a file at ``path`` where nothing is said."""
+    rate = _rate(fps)
+    return _native.VideoWriter.usual_step(path, rate.numerator, rate.denominator)
+
+
 def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str | os.PathLike[str], *,
-         fps: float = 60.0, size: tuple[int, int] | None = None) -> None:
-    """Writes frames, one after another, as the video file ``path``, ``fps`` of them a second.
+         fps: float = 60.0, size: tuple[int, int] | None = None, width: int | None = None,
+         quality: float | None = None, max_size: int | str | None = None) -> Written:
+    """Writes frames, one after another, as the video file ``path``, ``fps`` of them a second, and says what it wrote.
 
     Each is an image or a frame of a sketch as it was drawn, and all are
     the size of the first. A generator is taken a frame at a time, so a
@@ -291,24 +325,38 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
 
     :func:`sigil.render_video` does that for a sketch. ``size``, in pixels,
     says ahead how large the frames are, so that what cannot be written is
-    refused before the first is asked for.
+    refused before the first is asked for. ``width`` is how many pixels
+    wide they are in the file, which makes them smaller and keeps their
+    shape.
 
     What the name ends in says the kind of file: ``.mp4`` (H.264, which
     keeps no alpha and takes a width and a height that are even), ``.mov``
-    (ProRes 4444, with alpha), ``.webm`` (VP9, with alpha) or ``.gif``. The
-    last two are written by the program ``ffmpeg``, as all four are on a
-    system that is not a Mac. The file is at its path once every frame is
-    in it: what fails on the way leaves what was there before.
-    """
-    fps = number("fps", fps, "more than 0 frames a second", least=0.0)
-    # The rates of television are fractions over 1001, which a file keeps exactly.
-    rate = Fraction(fps).limit_denominator(1001)
-    if not rate:
-        raise ValueError(f"'fps' takes more than 0 frames a second, not {fps:g}")
-    path = os.fspath(path)
+    (ProRes 4444, with alpha) or ``.webm`` (VP9, with alpha); or a clip,
+    which loops for ever and is shown where a picture is: ``.webp``, with
+    alpha, or ``.gif``, of 256 colours and at most 50 frames a second. A
+    ``.webm`` and a ``.gif`` are written by the program ``ffmpeg``, as an
+    ``.mp4`` and a ``.mov`` are on a system that is not a Mac. The file is
+    at its path once every frame is in it: what fails on the way leaves
+    what was there before.
 
-    def begun(width: int, height: int) -> _native.VideoWriter:
-        return _native.VideoWriter(path, width, height, rate.numerator, rate.denominator)
+    Of a clip two things more are said. ``quality`` is from 0, the smallest
+    file, to 1, and 0.75 where nothing is said; at 1 a ``.webp`` keeps every
+    pixel. ``max_size`` is how large the file may be, in bytes or as in
+    ``"2MB"``. One that is larger is made less good first, down to a
+    quality of 0.3, then of fewer frames a second, down to 10, and then
+    narrower, down to a quarter. Where that is not enough it is a
+    ``ValueError`` that says how small it came to be.
+    """
+    rate = _rate(fps)
+    path = os.fspath(path)
+    wanted = {
+        "written_width": None if width is None else count("width", width, least=1),
+        "quality": None if quality is None else number("quality", quality, least=0.0, most=1.0),
+        "most_bytes": None if max_size is None else _byte_count("max_size", max_size),
+    }
+
+    def begun(across: int, down: int) -> _native.VideoWriter:
+        return _native.VideoWriter(path, across, down, rate.numerator, rate.denominator, **wanted)
 
     writer = None if size is None else begun(*size)
     given = False
@@ -328,4 +376,4 @@ def save(frames: Iterable[_native.Image | _native.Texture | _Drawn], path: str |
         given = True
     if writer is None or not given:
         raise ValueError(f"the video '{path}' was given no frame to save")
-    writer.finish()
+    return writer.finish()

@@ -30,6 +30,7 @@ fn raised(problem: Error) -> PyErr {
         | Error::NoPicture { .. }
         | Error::NotFinite { .. }
         | Error::UnknownExtension { .. }
+        | Error::TooLarge { .. }
         | Error::Unfit { .. }
         | Error::WrongFrame { .. } => PyValueError::new_err(message),
         Error::MissingProgram { .. } => MissingProgramError::new_err(message),
@@ -211,6 +212,36 @@ impl Playback {
     }
 }
 
+/// What a video file that was written is.
+#[pyclass(module = "sigil._native", frozen, get_all)]
+pub(crate) struct Written {
+    /// How many pixels across its frames are.
+    width: u32,
+    /// How many pixels down its frames are.
+    height: u32,
+    /// How many frames it has a second.
+    fps: f64,
+    /// How many frames it was written with.
+    frames: u64,
+    /// How long it is, in seconds.
+    duration: f64,
+    /// How many bytes it has.
+    bytes: u64,
+    /// How good a clip is, from 0 to 1, and `None` for a video.
+    quality: Option<f64>,
+}
+
+#[pymethods]
+impl Written {
+    fn __repr__(&self) -> String {
+        let quality = self.quality.map_or(String::new(), |quality| format!(", quality={quality:.2}"));
+        format!(
+            "Written({}x{}, {} frames at {:.4} fps, {} bytes{quality})",
+            self.width, self.height, self.frames, self.fps, self.bytes
+        )
+    }
+}
+
 /// A video file being written, frame after frame. Let go before it is
 /// finished it leaves no file.
 #[pyclass(module = "sigil._native")]
@@ -221,18 +252,41 @@ pub(crate) struct VideoWriter {
 
 impl VideoWriter {
     fn writing(&mut self) -> PyResult<&mut sigil_video::Writer> {
-        self.writer.as_mut().ok_or_else(|| PyValueError::new_err("the video is finished, and takes no more frames"))
+        self.writer.as_mut().ok_or_else(finished)
     }
+}
+
+fn finished() -> PyErr {
+    PyValueError::new_err("the video is finished, and takes no more frames")
 }
 
 #[pymethods]
 impl VideoWriter {
     /// Begins a video at `path`, whose name says what kind of file it is,
     /// of frames `width` by `height` pixels, `frames` of them to every
-    /// `seconds` seconds.
+    /// `seconds` seconds. In the file they are `written_width` pixels wide
+    /// where that is said. Of a clip, a WebP or a GIF, `quality` says how
+    /// good it is, from 0 to 1, and `most_bytes` how many it may have.
     #[new]
-    fn new(py: Python<'_>, path: PathBuf, width: u32, height: u32, frames: u32, seconds: u32) -> PyResult<Self> {
-        let settings = Settings::new(width, height, (frames, seconds));
+    #[pyo3(signature = (path, width, height, frames, seconds, *, written_width=None, quality=None, most_bytes=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        py: Python<'_>,
+        path: PathBuf,
+        width: u32,
+        height: u32,
+        frames: u32,
+        seconds: u32,
+        written_width: Option<u32>,
+        quality: Option<f64>,
+        most_bytes: Option<u64>,
+    ) -> PyResult<Self> {
+        let settings = Settings {
+            written_width,
+            quality,
+            most_bytes,
+            ..Settings::new(width, height, (frames, seconds))
+        };
         let writer = py.detach(|| sigil_video::Writer::create(&path, &settings)).map_err(raised)?;
         Ok(Self { writer: Some(writer) })
     }
@@ -241,6 +295,14 @@ impl VideoWriter {
     #[staticmethod]
     fn knows(path: PathBuf) -> bool {
         sigil_video::Writer::knows(path)
+    }
+
+    /// Of how many frames of a run of `frames` every `seconds` seconds one is
+    /// to be given for a file at `path`, where nobody has said how many it
+    /// is to have a second.
+    #[staticmethod]
+    fn usual_step(path: PathBuf, frames: u32, seconds: u32) -> PyResult<u32> {
+        sigil_video::Writer::usual_step(path, (frames, seconds)).map_err(raised)
     }
 
     /// Writes an image as the next frame.
@@ -258,11 +320,19 @@ impl VideoWriter {
         py.detach(|| writer.write_frame(&gpu.device, &gpu.queue, texture)).map_err(raised)
     }
 
-    /// Closes the file, which is then at its path.
-    fn finish(&mut self, py: Python<'_>) -> PyResult<()> {
-        self.writing()?;
-        let writer = self.writer.take();
-        py.detach(|| writer.map(sigil_video::Writer::finish).transpose()).map_err(raised)?;
-        Ok(())
+    /// Closes the file, which is then at its path, and says what it is.
+    fn finish(&mut self, py: Python<'_>) -> PyResult<Written> {
+        let writer = self.writer.take().ok_or_else(finished)?;
+        let written = py.detach(|| writer.finish()).map_err(raised)?;
+        let (frames, seconds) = written.frame_rate;
+        Ok(Written {
+            width: written.width,
+            height: written.height,
+            fps: f64::from(frames) / f64::from(seconds),
+            frames: written.frames,
+            duration: written.duration,
+            bytes: written.bytes,
+            quality: written.quality,
+        })
     }
 }

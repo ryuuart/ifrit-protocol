@@ -133,8 +133,9 @@ def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: 
 
 def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, frames: int | None = None,
                  fps: float | None = None, to: str = "auto", pixel_ratio: float | None = None,
-                 progress_callback: Callable[[int, int], object] | None = None) -> None:
-    """Writes a sketch, given as :func:`render` takes one, as the video file ``path``.
+                 width: int | None = None, quality: float | None = None, max_size: int | str | None = None,
+                 progress_callback: Callable[[int, int], object] | None = None) -> video.Written:
+    """Writes a sketch, given as :func:`render` takes one, as the video file ``path``, and says what it wrote.
 
     The video begins at ``time`` on the sketch's clock and has as many
     ``frames`` as the sketch's own ``duration`` holds unless told, ``fps``
@@ -144,6 +145,14 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
     through where the sketch can, and in an ``.mp4`` what the sketch
     leaves bare is black. What cannot be written is refused before the
     sketch runs.
+
+    A clip to share is a name that ends in ``.webp``, which can be seen
+    through as well, or ``.gif``. Where ``fps`` is left out it has every
+    second frame of a sketch that runs at 60, or as many as make at most 30
+    a second. ``width`` is how many pixels wide the video is, instead of a
+    ``pixel_ratio``; the sketch is drawn at that size. ``quality``, from 0
+    to 1, and ``max_size``, such as ``"2MB"``, are said of a clip and mean
+    what they do to :func:`sigil.video.save`.
 
     ``to`` is the render target, as :meth:`~sigil.session.ComposedFrame.draw` takes it, but that
     ``auto`` is the graphics device for every frame where the machine has
@@ -155,22 +164,35 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
     if fps is not None:
         chosen = chosen.replace(fps=fps)
     settings = chosen.settings
+    # Between two frames that are written the sketch runs on through those that are not, as it would live.
+    step = 1 if fps is not None else video._usual_step(path, settings.fps)
     if frames is None:
         if settings.duration is None:
             raise ValueError(f"the sketch '{chosen.name}' does not say how long it runs, so a video of it needs a number "
                              "of frames: say how many, or state how long it runs, as in @sketch(duration=4)")
-        frames = max(round(settings.duration * settings.fps), 1)
+        frames = max(round(settings.duration * settings.fps / step), 1)
     total = count("frames", frames, least=1)
     if to == "auto" and has_device():
         to = "device"
+    if width is not None:
+        if pixel_ratio is not None:
+            raise ValueError("'width' and 'pixel_ratio' both say how large a video is: give one of them")
+        width = count("width", width, least=1)
+        pixel_ratio = width / settings.size[0]
+        while math.ceil(settings.size[0] * pixel_ratio) > width:
+            pixel_ratio = math.nextafter(pixel_ratio, 0)
     pixel_ratio = settings.pixel_ratio if pixel_ratio is None else pixel_ratio
 
     def drawn():
-        for written, frame in enumerate(Session(chosen).frames(total, time, pixel_ratio), start=1):
-            yield frame.draw(to, pixel_ratio)
+        for index, frame in enumerate(Session(chosen).frames((total - 1) * step + 1, time, pixel_ratio)):
+            # One that is not written is drawn all the same, for the next may read it.
+            shown = frame.draw(to, pixel_ratio)
+            if index % step:
+                continue
+            yield shown
             if progress_callback is not None:
-                progress_callback(written, total)
+                progress_callback(index // step + 1, total)
 
     # A frame is drawn as large as holds all of it, in whole pixels.
-    width, height = (math.ceil(side * pixel_ratio) for side in settings.size)
-    video.save(drawn(), path, fps=settings.fps, size=(width, height))
+    size = tuple(math.ceil(side * pixel_ratio) for side in settings.size)
+    return video.save(drawn(), path, fps=settings.fps / step, size=size, width=width, quality=quality, max_size=max_size)
