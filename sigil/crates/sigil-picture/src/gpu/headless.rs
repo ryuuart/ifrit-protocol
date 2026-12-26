@@ -384,17 +384,23 @@ mod tests {
             picture.pop();
             picture
         };
-        let mut blurred = Picture::new();
-        blurred.push(Layer { opacity: 0.5, ..Layer::default() });
-        for index in 0..88 {
-            blurred.push(Layer { filter: Some(Filter::Blur { sigma: 40.0 }), ..Layer::default() });
-            blurred.fill(&Circle::new((f64::from(index), 60.0), 20.0), Color::WHITE, Affine::IDENTITY);
-            blurred.pop();
+        let blurred = |sigma: f32| {
+            let mut picture = Picture::new();
+            picture.push(Layer { opacity: 0.5, ..Layer::default() });
+            for index in 0..88 {
+                picture.push(Layer { filter: Some(Filter::Blur { sigma }), ..Layer::default() });
+                picture.fill(&Circle::new((f64::from(index), 60.0), 20.0), Color::WHITE, Affine::IDENTITY);
+                picture.pop();
+            }
+            picture.pop();
+            picture
+        };
+        // A wide blur takes more passes than a narrow one.
+        for (name, picture) in [("marks", held(3000)), ("wide blurs", blurred(600.0))] {
+            let refusal = headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap_err();
+            assert!(refusal.message().starts_with("a layer holds more layers than the device draws at once"), "{name}: {refusal:?}");
         }
-        blurred.pop();
-        let refusal = headless.render(&held(3000), 200.0, 120.0, 1.0, None).unwrap_err();
-        assert!(refusal.message().starts_with("a layer holds more layers than the device draws at once"), "{refusal:?}");
-        for (name, picture) in [("the most", held(399)), ("blurred", blurred)] {
+        for (name, picture) in [("the most", held(399)), ("blurred", blurred(20.0))] {
             let drawn = headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap_or_else(|problem| panic!("{name}: {problem:?}"));
             assert!(drawn.rgba8().iter().any(|value| *value != 0), "{name}");
         }

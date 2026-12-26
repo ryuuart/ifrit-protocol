@@ -8318,7 +8318,8 @@ the sketch's own lines, and the command answers 2.
   `loop(step * 0.2, 0.2)` is 0, to within a millionth, for every whole `step`
   up to 1000. Until then take the way through a period from `hold`.
 - A layer holds no more than about four hundred marks that overlap in a call
-  with a `blend_mode`, or layers that blend with one another, where the frame
+  with a `blend_mode`, or layers that blend with one another, and as few as
+  sixty layers with the widest blurs, where the frame
   is made on a device, and is refused with a `ValueError` that says so. It was
   meant to hold any number, as a graphics does. A test should assert that two
   thousand crossing lines that add their light are drawn within

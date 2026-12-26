@@ -21,7 +21,7 @@ use vello_common::filter_effects::Filter as RendererFilter;
 use vello_common::paint::{ImageSource, PaintType, Tint, TintMode};
 
 use crate::clip_mark::{self, Confines};
-use crate::filters::Surround;
+use crate::filters::{self, Surround};
 use crate::ink::apart;
 use crate::instances::{Instances, Place, Repainted};
 use crate::recording::Item;
@@ -156,14 +156,15 @@ fn left_out(what: &str) {
 }
 
 /// About how many passes over a texture an executor on a device takes for a
-/// picture or a layer that is laid over what is beneath it, one blended with that, which is
-/// read to be blended with, and one whose filter blurs.
+/// picture or a layer that is laid over what is beneath it, and for one
+/// blended with that, which is read to be blended with.
 const LAID: usize = 2;
 const BLENDED: usize = 4;
-const FILTERED: usize = 16;
 
-fn passes(blended: bool, filtered: bool) -> usize {
-    (if blended { BLENDED } else { LAID }) + (if filtered { FILTERED } else { 0 })
+/// About how many passes a layer takes for itself, one with a filter by what
+/// the filter does under `placed`, the layer's transform onto the target.
+fn passes(blended: bool, filter: Option<&RendererFilter>, placed: Affine) -> usize {
+    (if blended { BLENDED } else { LAID }) + filter.map_or(0, |filter| filters::passes(filter, placed))
 }
 
 /// What a replay drew.
@@ -242,7 +243,7 @@ pub(crate) fn replay<T: Target>(
                             if open == 0 {
                                 drawn.pause(target, between);
                             }
-                            drawn.passes += passes(true, false);
+                            drawn.passes += passes(true, None, surface);
                             target.push_layer(None, Some(blend), None, None);
                             tier.iter().for_each(|place| marks_at(instances, place, surface, Repainted::default(), target));
                             target.pop_layer();
@@ -268,7 +269,7 @@ pub(crate) fn replay<T: Target>(
                 drawn.filtered_replacing |= layer.filter.is_some() && layer.blend.is_destructive();
                 let opacity = (layer.opacity != 1.0).then_some(layer.opacity);
                 let filter = surround.enter(layer.filter, placed);
-                drawn.passes += passes(blend.is_some(), filter.is_some());
+                drawn.passes += passes(blend.is_some(), filter.as_ref(), placed);
                 let read = confines.as_ref().and(filter.clone());
                 target.push_layer(clip.as_deref(), blend, opacity, filter);
                 if let Some(mark) = mark {

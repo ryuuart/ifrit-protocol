@@ -271,7 +271,8 @@ image libraries hand pixels in.
 
 - What a layer holds is drawn in one go, so a layer that holds four hundred
   layers that blend with one another, or that many marks that overlap in a
-  call with a blend, is refused on a device, by an error that says so. It was
+  call with a blend, or as few as sixty layers with the widest blurs, is
+  refused on a device, by an error that says so. It was
   meant to hold any number, as a picture does. A test should assert that a
   layer at half opacity round fifteen hundred crossing lines that add their
   light is drawn as `cpu::render` draws it.
