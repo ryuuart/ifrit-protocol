@@ -1284,6 +1284,8 @@ line used in a building are the sketch's own.
    after its floor has gone dark, so the lamps make two rows down to the point.
 7. What falls is held back by air as the square of its speed, and has a speed
    that it never passes. There is no floor that it comes to.
+8. Follow every point of what falls, as it turns, past the iron, the lamps, the
+   line and the eye. If one comes within a centimetre, the way is refused.
 
 ### Its material, and the cause of each mark
 
@@ -1291,17 +1293,27 @@ line used in a building are the sketch's own.
   red lead or rust shows.
 - **Bright iron.** The top of the rail and what is cast to stand up of the
   edge, where hands and sleeves lie. The title is read because it is bare.
+- **Rust.** It starts at a rivet, along a seam or at the foot of a plate, where
+  water stands, and runs down from there. The middle of a plate is sound.
 - **Lozenges.** On the plates where nothing is written, so that a foot does
   not slip.
 - **Pale track.** The boards are worn where all feet go, between rail and
-  shelves, and dark at the foot of the shelves, where no broom reaches.
+  shelves, and dark at the foot of the shelves, where no broom reaches. What is
+  painted on them goes with the track: the grain stands through it there, and
+  where two boards meet it is gone.
 - **Glow about a lamp.** Dust, which sends on the light that comes to it.
+- **Glass.** Brightest round the mantle and amber at the rim, where the look
+  goes through more of it, with soot at the crown on the side the smoke takes.
 - **Blue-green in the dark.** In little light an eye sees by its rods, which
   tell no colours and are most awake to that one.
 - **Red.** The line that measures, and what is ruled before the building
   stands.
-- **Linen.** One of the dead, drawn into pleats at the five places where he is
-  tied.
+- **Linen.** One of the dead, sewn in along one side and tied with cord at
+  seven places. Pleats run to each tie and thin out between them, and at the
+  crown and the feet the cloth is gathered and tied off.
+- **Leaves.** Each is two pages of the volume, as the numbering has them. Wind
+  bends a leaf more the farther it is from the fold, and paper lets some of the
+  light through to its other side.
 
 ### In the sketch
 
@@ -1314,7 +1326,12 @@ line used in a building are the sketch's own.
 | Cast letters and bolts | `kerb`, `cast` | `material(relief=...)` |
 | Books, shelves | `volumes`, `backs`, `cases` | `Mesh.triangles` |
 | Eyes in little light | `SEEING` | `sigil.compositor.shader` |
-| The line and its marks | `sounding`, `RAGS` | |
+| The line and its marks | `sounding`, `RAGS`, `CARDS` | |
+| The loose card | `sliding` | `computed`, a texture that is drawn anew |
+| A way that touches nothing | `Way.checked` | |
+| Pleats, hem and cords | `lies`, `linen`, `around_all`, `rope` | `Mesh.triangles`, `material(relief=...)` |
+| Leaves in the wind | `open_volume`, `printed` | `material(diffuse_transmission=...)` |
+| Soft shadows of a globe | `light` | `point_light(radius=...)` |
 
 ### What an author changes, and what follows
 
@@ -1331,8 +1348,9 @@ line used in a building are the sketch's own.
 
 The rings are ruled in red from the corners of the well to the point under the
 eye. The floors stand up on them from the top, the iron first, then shelves,
-books and lamps. A volume is let go and one of the dead falls by, and a mark on
-the line reads off how deep each is and how fast. Then the eye goes down a
+books and lamps. A volume is let go and one of the dead falls by, and a loose
+card goes down the line beside each and has on it how deep he is and how fast,
+until it is too far down to read. Then the eye goes down a
 floor and has the same before it, down to the table, which is painted on every
 floor.
 
@@ -1349,6 +1367,11 @@ floor.
 - A drawing over a scene that the bodies in it can hide. The ruled rings lie
   over everything, and so they go before anything comes in front of them.
 - Lines of text set to an edge that slopes.
+- A sheet with a picture on each side. A leaf is two sheets, back to back and a
+  hair apart.
+- Detail that goes to its mean before it is thinner than a dot. A rail or a
+  bead that shines breaks into dots far down, so the lower floors are given
+  iron that does not shine.
 
 ## Engraved plan on linen, surveyed
 

@@ -21,8 +21,8 @@ second colour of the sheet, beside that of the flames.
 The making is shown. The rings are ruled first, from the corners of the well to the point straight under the eye, and the floors
 stand up on them one by one, the iron before the shelves, the shelves before the books, the books before the lamps. Then a volume
 is let go; its page that lies open has the word looked for on it. One of the dead goes by, who was put over a rail three floors
-up. The red line that measures the well says how deep each of them is. At last the eye goes down one floor, and has before it
-what it had.
+up. A loose card goes down the red line beside each of them, and has on it how deep he is and how fast. At last the eye goes down
+one floor, and has before it what it had.
 
 EDIT THESE FIRST. ``SOUGHT`` is a word and ``ROOM`` and ``PLACE`` (wall, shelf, volume) say which book is let go: it falls open
 where most of the word stands, and other books have less of it. ``LEAF`` and ``PAGE`` are the paper, in metres, and ``LUMENS`` is
@@ -38,8 +38,9 @@ from math import atan
 import numpy as np
 from borges_library.bodies import Dress
 from borges_library.building import Library
-from borges_library.numbering import COLUMNS, LINES, PAGES, SYMBOLS, Search, number_of, text_of
-from borges_well import cases, falling, lettering, people, storey
+from borges_library.numbering import PAGES, Search
+from borges_well import cases, lettering, people, shroud, sounding, storey, volume
+from borges_well.falling import Way
 from borges_well.sight import CORNERS, SIXTHS, UP, Fall, Sight, level
 
 from sigil import Graphics, color, sketch, use_time
@@ -63,17 +64,18 @@ NEAR, SINGLE, LAST = 5, 12, 70                               # floors with their
 EXPOSURE = 160                                               # how bright a lux is taken: a third of what the sheet shows, since a scene keeps nothing over white
 RED = "#d8452e"
 
-#: Who stands at the rails: the floor, what he does, his dress, at which angle of the sheet, how far from the axis, and how far
-#: he is turned aside from it. The nearest are on the third floor, where a body is small enough to be only that.
+#: Who stands at the rails: the floor, what he does, his dress, at which angle of the sheet, how far he is turned aside from the
+#: axis, and how far from it he is where no arm of his is on the rail. The nearest are on the fourth floor, and once the eye
+#: has gone down one they are on the third under it, where a body is still small enough to be only that.
 CAST = [
-    (3, "leans", Dress("cropped", coat="umber"), 152, 1.17, 12), (3, "reads", Dress("grey", coat="slate", long=1.2, collar="up"), 208, 1.20, 60),
-    (4, "lets go", Dress("thin", coat="dust", belt=False, stout=1.12), 70, 1.08, 0), (5, "sits", Dress("parted", coat="umber", long=0.62, belt=False), 146, 1.24, 50),
-    (5, "leans", Dress("cropped", True, "brown", 0.55, belt=False, stout=1.1), 14, 1.17, -15), (6, "carries", Dress("grey", coat="slate", long=1.2, collar="up"), 100, 1.20, 90),
-    (7, "leans", Dress("parted", coat="slate"), 75, 1.17, 8), (8, "stands", Dress("cropped", True, "slate"), 160, 1.10, 0), (9, "leans", Dress("thin", coat="dust"), 40, 1.17, 0),
-    (11, "leans", Dress("cropped", coat="dust"), 118, 1.17, 0),
+    (4, "rests", Dress("parted", coat="umber"), 158, 0), (4, "stoops", Dress("cropped", coat="slate", long=1.2, collar="up"), 38, 0),
+    (6, "lets go", Dress("grey", coat="dust", belt=False), 100, 0), (6, "reads", Dress("thin", coat="brown", long=1.2), 196, 70, 1.20),
+    (7, "listens", Dress("thin", coat="brown"), 150, 0), (7, "carries", Dress("cropped", True, "slate"), 20, 90, 1.20),
+    (8, "stoops", Dress("grey", coat="dust"), 80, 0), (9, "rests", Dress("cropped", coat="slate"), 140, 0), (9, "stands", Dress("parted", coat="umber"), 30, 0, 1.12),
+    (11, "lets go", Dress("cropped", coat="dust"), 118, 0),
 ]
-#: The floor that one of them goes round for ever, and his dress.
-WALKS = (4, Dress("cropped", True, "umber", 1.1))
+#: The floor that one of them goes round for ever, and his dress: a floor with nobody at its rails, for they would be in his way.
+WALKS = (5, Dress("cropped", True, "umber", 1.1))
 #: Volumes that lie on the boards, by floor: the side, how far along it, and how each is turned.
 LYING = {1: [(0, -0.42, (1.45,)), (300, -0.36, (1.66, 1.5))], 2: [(0, 0.28, (1.5, 1.72, 1.4)), (240, -0.35, (1.62, 1.5))], 3: [(300, 0.1, (1.5, 1.7))]}
 
@@ -92,7 +94,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let share = 1.0 - smoothstep(params.rods.x, params.rods.y, log2(max(cones, 0.00001)));
     var seen = mix(lit, rods * vec3(0.62, 1.02, 1.22) * 1.25, share * params.rods.z);
     // Bright light is brought into range by a shoulder; what is dark stays as it is.
-    seen = select(vec3(1.0) - 0.5 * exp(-2.0 * (seen - 0.5)), seen, seen <= vec3(0.5));
+    let over = max(seen - 0.4, vec3(0.0));
+    seen = select(0.4 + over / (1.0 + over * 1.282), seen, seen <= vec3(0.4));
     let color = select(1.055 * pow(seen, vec3(1.0 / 2.4)) - 0.055, seen * 12.92, seen <= vec3(0.0031308));
     let at = uv * frame.resolution;
     let grain = fract(52.9829189 * fract(dot(floor(at), vec2(0.06711056, 0.00583715)))) - 0.5;
@@ -118,7 +121,7 @@ def borges_well():
     sight = Sight(of, EYE_UP, LEAN, FOCAL, NADIR, DUST)
     now = computed(lambda: time() % CYCLE)
     _, page, _, _, (line, _), *_ = Search((SOUGHT,), ROOM, PLACE).opened(ROOM)
-    volume = Fall(PAGES / 2 * PAGE[0] * PAGE[1] * LEAF * 800 + 0.45, PAGE[0] * PAGE[1])   # rag paper, and two boards in leather
+    weight = Fall(PAGES / 2 * PAGE[0] * PAGE[1] * LEAF * 800 + 0.45, PAGE[0] * PAGE[1])   # rag paper, and two boards in leather
     man = Fall(64, 0.55)
     starts = 0.62                                            # how far under the eye the volume is let go
 
@@ -134,35 +137,38 @@ def borges_well():
         return computed(lambda: float(stands(floor)) + after < now() < goes(floor))
 
     went = computed(lambda: of.storey * smooth(share(now(), DOWN)))
-    parts = building(of, sight, shown, went, lit, volume, starts, page, line + 1)
+    parts = building(of, sight, shown, went, lit, weight, starts, page, line + 1)
     folk = [people.at_rails(of, CAST, lambda floor: shown(floor, 0.7)), people.walker(of, *WALKS, time, shown(WALKS[0], 0.7))]
     library = group(parts, folk, position=computed(lambda: (0, went(), 0)))
-    let_go = group(falling.open_volume(of, facing(page)), visible=computed(lambda: now() > LET_GO),
-                   position=computed(lambda: tuple(level(0.30, 0.02, EYE_UP - starts - volume.after(now() - LET_GO)))),
-                   rotation=computed(lambda: (0.35 + 0.8 * max(now() - LET_GO, 0), 2.3 + 1.3 * max(now() - LET_GO, 0), 0.15 - 0.9 * max(now() - LET_GO, 0))))
+    # Where either is let go and how it turns, and that nothing on its way is touched by it.
+    fallen, reaches = volume.open_volume(of, (ROOM, *PLACE), page)
+    way = Way("the volume", 0.30, 0.04, [(0.24, 0.42, 1.5, -0.7), (0, 0, 0, 0), (0.02, 0.35, 1.9, 0.2)], [(0, 0, 0, 0), (1.25, 0.8, 1.1, 0), (0, 0, 0, 0)]).checked(sight, reaches)
+    let_go = goes_down(fallen, way, computed(lambda: now() - LET_GO), lambda since: EYE_UP - starts - weight.after(since), computed(lambda: now() > LET_GO))
     above = 3 * of.storey + 1.0                              # he was put over a rail three floors up
     since = computed(lambda: now() - PASSES + man.takes(above))
-    dead = group(falling.shrouded(), visible=computed(lambda: since() > 0),
-                 position=computed(lambda: tuple(level(0.34, -0.10, EYE_UP + above - man.after(since())))),
-                 rotation=computed(lambda: (0.25 + 0.5 * since(), 0.4 + 0.7 * since(), 0.2)))
+    dead, reaches = shroud.shrouded()
+    way = Way("the dead man", 0.10, 0.10, [(0, 0, 0, 0), (0, 0, 0, 0), (0.15, 0.3, 0.8, 0)], [(1.02, 0.07, 1.1, 0), (-0.15, 0.25, 0.7, -0.3), (0, 0, 0, 0)]).checked(sight, reaches)
+    dead = goes_down(dead, way, since, lambda gone: EYE_UP + above - man.after(gone), computed(lambda: since() > 0))
+    measured = sounding.sliding(sight, now, ((LET_GO, weight, starts), (PASSES - man.takes(above), man, -above)), 25)
     stage = Tree(WIDTH, HEIGHT)
     high, wide = 2 * max(NADIR[1], HEIGHT - NADIR[1]), 2 * max(NADIR[0], WIDTH - NADIR[0])
     stage.render(box(scene(
-        library, falling.sounding(sight, 40, lambda floor: shown(floor, 0.4)), let_go, dead,
+        library, sounding.sounding(sight, 40, lambda floor: shown(floor, 0.4)), measured, let_go, dead,
         camera(tuple(sight.eye), tuple(sight.eye - (0, 1, 0)), up=tuple(UP), fov=2 * atan(high / 2 / FOCAL), near=0.2),
         ambient_intensity=0, exposure=EXPOSURE, tonemap="none", samples=4, background="#030505",
         position="absolute", left=NADIR[0] - wide / 2, top=NADIR[1] - high / 2, width=wide, height=high),
         width=WIDTH, height=HEIGHT, overflow="hidden", position="relative", background="#030505"))
     whole = dict(position="absolute", inset=0)
-    return box(box(background=shader(SEEING, stage, rods=(-7.5, -2.5, 0.9), aside=FOCAL, under=(NADIR[0] / WIDTH, NADIR[1] / HEIGHT), sheet=(WIDTH, HEIGHT)), **whole), canvas(setting_out(sight, now), **whole),
-               canvas(reading(sight, ((LET_GO, volume, starts), (PASSES - man.takes(above), man, -above)), now), **whole), background="#030505")
+    return box(box(background=shader(SEEING, stage, rods=(-7.5, -2.5, 0.9), aside=FOCAL, under=(NADIR[0] / WIDTH, NADIR[1] / HEIGHT), sheet=(WIDTH, HEIGHT)), **whole), canvas(setting_out(sight, now), **whole), background="#030505")
 
 
-def facing(page):
-    """What stands on the two pages that lie open together where a page is: one of an even number is on the left."""
-    letters = np.frombuffer(SYMBOLS.encode(), np.uint8)[text_of(number_of(ROOM, *PLACE))].tobytes().decode()
-    left, long = page - page % 2, LINES * COLUMNS
-    return [letters[(number - 1) * long:number * long] for number in (left, left + 1)]
+def goes_down(thing, way, since, height, visible):
+    """A thing on its way: each of its turns is a group round the one that is made before it."""
+    for index in range(len(way.turns)):
+        last = index == len(way.turns) - 1
+        placed = dict(position=computed(lambda: tuple(level(way.across, way.along, height(since())))), visible=visible) if last else {}
+        thing = group(thing, rotation=computed(lambda index=index: way.lies(max(since(), 0.0))[index]), **placed)
+    return thing
 
 
 def building(of, sight, shown, went, lit, fall, starts, page, line):
@@ -170,29 +176,29 @@ def building(of, sight, shown, went, lit, fall, starts, page, line):
     seen does not change as the eye goes down; how bright a floor is does."""
     still = lambda floor: sight.clear(np.maximum(sight.below(floor) - sight.below(1), 0))
     seen = lambda floor: lit() * sight.clear(max(float(sight.below(floor)) - went() - sight.below(1), 0))
-    boards, edge = storey.boards(of, 1000), storey.kerb(of, 1400)
+    boards, edge, far_edge = storey.boards(of, 1000), storey.kerb(of, 1400), storey.kerb(of, 900, far=True)
     scale = sight.focal / sight.up                           # units of the sheet to a metre of the floor that the eye stands on
     near = (of.rim + storey.KERB) * 3**0.5 / 2
     wide, high = 1040, int((of.reach - of.deep - near) * scale)
-    hidden = 22 + under_rail(sight, near, scale)
+    hidden = 18 + under_rail(sight, near, scale)
     pen = Graphics(wide, high)
     pen.translate(wide / 2, 0)
-    lettering.painted(pen, sight, fall, starts, (ROOM, *PLACE), page, line, hidden)
+    lettering.painted(pen, sight, fall, starts, SOUGHT, (ROOM, *PLACE), page, line, hidden)
     pen.translate(-wide / 2, 0)
-    lettering.worn(pen, wide, high)
+    lettering.worn(pen, sight, wide, high, near, scale)
     sheet, white = storey.flat(wide / scale, high / scale, level(0, -near - high / scale / 2, 0.003)), material(roughness=1, specular=0.1, alpha_mode="blend", color_texture=texture(pen, density=1))
-    written = lambda floor: storey.on_floors(of, [floor], model(sheet, material=white), cast_shadow=False, receive_shadow=False)
+    written = lambda floor: storey.on_floors(of, [floor], model(sheet, material=white), cast_shadow=False)
     frame, books = cases.cases(of, [0], 3)
-    parts = [storey.storeys(of, [0], boards, edge), storey.halls(of, [0]), frame, books, storey.light(of, sight, [0], seen, True), written(0)]
+    parts = [storey.storeys(of, [0], boards, edge), storey.halls(of, [0]), frame, books, storey.light(of, sight, [0], seen, True, True), written(0)]
     for floor in range(1, NEAR):
         frame, books = cases.cases(of, [floor], 20 * floor, ((1, 9 + floor), (0, 20 - floor), (2, 4), (3, 27 - 3 * floor)))
-        parts += [group(storey.storeys(of, [floor], boards, edge), storey.halls(of, [floor]) if floor < 3 else [], written(floor), visible=shown(floor)), group(frame, visible=shown(floor, 0.25)),
+        parts += [group(storey.storeys(of, [floor], boards, edge if floor < 4 else far_edge, near=floor < 3), storey.halls(of, [floor]) if floor < 3 else [], written(floor), visible=shown(floor)), group(frame, visible=shown(floor, 0.25)),
                   group(books, cases.piles(of, floor, LYING.get(floor, [])), visible=shown(floor, 0.5)),
-                  group(storey.lamps(of, sight, [floor], still), storey.light(of, sight, [floor], seen, floor < 4), visible=shown(floor, 0.7))]
+                  group(storey.lamps(of, sight, [floor], still), storey.light(of, sight, [floor], seen, floor < 4, floor < 2), visible=shown(floor, 0.7))]
     for floor in range(NEAR, SINGLE):
-        parts += [group(storey.storeys(of, [floor], boards, edge, False), visible=shown(floor)), group(storey.lamps(of, sight, [floor], still), storey.light(of, sight, [floor], seen), visible=shown(floor, 0.7))]
+        parts += [group(storey.storeys(of, [floor], boards, far_edge, False, False), visible=shown(floor)), group(storey.lamps(of, sight, [floor], still), storey.light(of, sight, [floor], seen), visible=shown(floor, 0.7))]
     rest = range(SINGLE, LAST)
-    parts += [group(storey.storeys(of, rest, boards, edge, False), storey.lamps(of, sight, rest, still), storey.light(of, sight, rest, seen), visible=shown(SINGLE))]
+    parts += [group(storey.storeys(of, rest, boards, far_edge, False, False), storey.lamps(of, sight, rest, still), storey.light(of, sight, rest, seen), visible=shown(SINGLE))]
     return parts
 
 
@@ -223,23 +229,4 @@ def setting_out(sight, now):
             pen.stroke(color.with_alpha(RED, fade * min(0.9, FOCAL * storey.KERB / deep / 24)))   # the closer the lines, the lighter the hand
             pen.path(sight.ring(of.rim, deep))
             pen.path(sight.ring(of.rim + storey.KERB, deep))
-    return draw
-
-
-def reading(sight, falls, now):
-    """The line is held where the eye is, so it goes down with it. Before that it says how deep each thing that falls is, and how fast, read off on the line as long as it can be told where on it that is."""
-    hangs = level(*falling.HANGS)
-
-    def draw(pen):
-        for begins, fall, start in falls:
-            since = now() - begins
-            deep = fall.after(since) + start
-            if since > 0 and 1.3 < deep < 90 and now() < DOWN[0]:
-                x, y, _ = sight.seen(hangs + (0, sight.up - deep, 0))
-                pen.no_stroke()
-                pen.fill(RED)
-                pen.polygon([(x - 4, y), (x - 16, y - 6), (x - 16, y + 6)])
-                pen.fill("#ff9a78")
-                pen.text_align("right", "alphabetic")
-                pen.text(f"{deep:.1f} m   {fall.speed(since):.1f} m a second", x - 24, y + 6, font_family=lettering.PAINTED, font_size=19, font_weight=600)
     return draw

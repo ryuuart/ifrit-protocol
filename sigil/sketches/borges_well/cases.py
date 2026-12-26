@@ -98,7 +98,7 @@ def volumes(of, seed, out=()):
             points.append(np.stack([along + x, foot + y, of.deep - 0.034 + forward + round_back + raised[:, None]], -1).reshape(-1, 3))
             mapped.append(np.stack([(along + x) / of.face + 0.5, 1 - (foot + y) / of.high], -1).reshape(-1, 2))
             blocks.append((along, foot + of.page[1] / 2 - 0.004, of.deep - 0.034 + forward - of.page[0] / 2))
-            covers += [(along + side * (of.thick / 2 - 0.003), foot + tall / 2, of.deep - 0.03 + forward - of.page[0] / 2) for side in (-1, 1)]
+            covers += [(along + side * (of.thick / 2 - 0.003), foot + tall / 2, of.deep - 0.035 + forward - of.page[0] / 2) for side in (-1, 1)]
     mesh = Mesh.triangles(np.concatenate(points).tolist(), np.concatenate(every).ravel().tolist(), uvs=np.concatenate(mapped).tolist())
     return mesh, np.array(blocks), np.array(covers)
 
