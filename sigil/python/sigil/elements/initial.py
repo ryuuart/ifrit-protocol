@@ -38,7 +38,7 @@ _AUTO = ("font_kerning", "font_optical_sizing", "font_smooth", "hyphenate_charac
          "text_decoration_thickness", "text_decoration_skip_ink", "text_underline_offset", "text_underline_position",
          "ruby_overhang", "align_self", "justify_self", "text_align_last", "text_justify",
          "grid_auto_columns", "grid_auto_rows", "grid_row", "grid_column", "image_rendering", "line_break", "pointer_events",
-         "column_count", "column_width", "wrap_flow", "text_box_edge", "mask_size", "offset_rotate",
+         "column_count", "column_width", "flex_basis", "wrap_flow", "text_box_edge", "mask_size", "offset_rotate",
          *covering.SIDES["grid_row"], *covering.SIDES["grid_column"])
 
 _INITIAL: dict[str, Any] = {
@@ -65,7 +65,7 @@ _INITIAL: dict[str, Any] = {
 }
 
 # The settings that ask for a size or a place, which are no number until the layout has worked one out.
-_WORKED_OUT = frozenset({"width", "height", "min_width", "min_height", "max_width", "max_height", "flex_basis",
+_WORKED_OUT = frozenset({"width", "height", "min_width", "min_height", "max_width", "max_height",
                          "aspect_ratio", "inset", *covering.SIDES["inset"]})
 
 

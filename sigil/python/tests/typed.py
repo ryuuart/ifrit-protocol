@@ -267,6 +267,9 @@ def assigned(level: Readable[float]) -> None:
     dot.display = "none"
     dot.display = computed(lambda: "none" if level() > 0.5 else "flex")
     dot.padding = [level, "1em"]
+    dot.flex = 1
+    dot.flex = "1 auto"
+    dot.flex = (level, 0, "50%")
     dot.box_shadow = [Shadow(0, 2), Shadow(0, 8, 12)]
     dot.classes = ["dot", {"loud": level}]
     dot.stylesheet = rule(".dot", width=20)

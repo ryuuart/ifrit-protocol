@@ -23,6 +23,7 @@ from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
 from sigil.geometry import Transform
 from sigil.masks import mask
+from sigil.signals import signal
 
 from conftest import GAUGE, Lamp, boxed, each_shown, pixels
 
@@ -458,6 +459,72 @@ def test_corners_are_rounded_together_or_one_by_one():
         box(border_radius=(1, 2, 3, 4, 5))
     with pytest.raises(ValueError, match="'border_radius' takes radii of zero or more"):
         box(border_radius=-2)
+
+
+THREE = ("flex_grow", "flex_shrink", "flex_basis")
+
+
+@pytest.mark.parametrize("written, three", [
+    (1, (1, 1, 0)), ("2.5", (2.5, 1, 0)), ("1 0", (1, 0, 0)), ("1 200px", (1, 1, "200px")), ("200px 1", (1, 1, "200px")),
+    ("30%", (1, 1, "30%")), ("2 1 200px", (2, 1, "200px")), ("1 1 0", (1, 1, 0)), ("0 auto", (0, 1, "auto")),
+    ((1, 0), (1, 0, 0)), ((1, 0, 200), (1, 0, 200)), ([1, "10em"], (1, 1, "10em")),
+    ("auto", (1, 1, "auto")), ("none", (0, 0, "auto")), ("initial", (0, 1, "auto")),
+])
+def test_a_flex_states_how_much_an_element_grows_and_shrinks_and_from_what_size_as_css_reads_it(written, three):
+    states = dict(zip(THREE, three))
+    assert box(flex=written).declared == states
+    assert rule(".a", flex=written).declared == states
+
+
+def test_elements_of_a_flex_share_the_whole_room_and_of_an_auto_what_their_contents_leave():
+    def widths(first, second):
+        tree = Tree(100, 10)
+        tree.render(row(box(box(width=40), key="a", flex=first), box(box(width=20), key="b", flex=second)))
+        tree.lay_out()
+        return tuple(tree.find(key).place.width for key in "ab")
+
+    assert widths(1, 1) == (50, 50) and widths(3, 2) == (60, 40)
+    assert widths("auto", "auto") == (60, 40) and widths("none", 1) == (40, 60) and widths("initial", None) == (40, 20)
+    assert widths("0 0 45%", "1 10px") == (45, 55)
+
+
+def test_of_a_flex_and_the_three_it_states_the_last_written_stands_and_none_takes_them_back():
+    assert box(flex=1, flex_basis=20).declared == {"flex_grow": 1, "flex_shrink": 1, "flex_basis": 20}
+    assert box(flex_basis=20, flex=2).declared == {"flex_grow": 2, "flex_shrink": 1, "flex_basis": 0}
+    assert box(flex=None).declared == {} == box(flex="2 1 10px").replace(flex=None).declared
+    # A stronger rule's stands over what a weaker one said of one of them.
+    tree = Tree(100, 10, stylesheet=[rule("box", flex_basis=70, flex_grow=5), rule(".own", flex="none")])
+    tree.render(row(box(key="a", classes="own"), box(key="b", flex=1)))
+    tree.lay_out()
+    assert [tree.find(key).place.width for key in "ab"] == [0, 100]
+
+
+def test_a_flex_follows_a_signal_and_takes_a_variable_as_a_fresh_one_is_laid_out():
+    share = signal(1)
+
+    def described(first):
+        return row(box(key="a", flex=first), box(key="b", flex=var("rest")), variables=dict(rest="1 10px"))
+
+    def widths(tree):
+        tree.lay_out()
+        return [tree.find(key).place.width for key in "ab"]
+
+    kept = Tree(100, 10)
+    kept.render(described(share))
+    for value in (1, 3, (2, 0, 28), "none", None, "1 2"):
+        share.set(value)
+        fresh = Tree(100, 10)
+        fresh.render(described(value))
+        assert widths(kept) == widths(fresh), value
+    share.set((2, 0, 28))
+    assert widths(kept) == [69, 31]
+
+
+@pytest.mark.parametrize("wrong", ["1 2 3", "1 2 3 4", "10px 20px", "1 10px 2", "", -1, "1 -1", True, (1, None), [], {}])
+def test_what_is_no_flex_is_refused_saying_what_to_write(wrong):
+    with pytest.raises((TypeError, ValueError), match="'flex' takes how much an element grows, how much it shrinks and the "
+                                                      "size it does so from, such as 1, '2 1 200px', '1 auto' or 'none'"):
+        box(flex=wrong)
 
 
 def test_a_border_lies_between_the_outline_and_the_edge_inside_it_whatever_its_width():

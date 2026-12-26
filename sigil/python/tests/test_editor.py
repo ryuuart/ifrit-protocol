@@ -164,6 +164,7 @@ def test_an_editor_offers_a_call_no_keyword_of_another_kind(server, line, others
 @pytest.mark.parametrize("line, words", [
     ('box(align_items="|")', {"normal", "stretch", "center", "start", "end", "flex-start", "flex-end", "self-start",
                               "self-end", "baseline"}),
+    ('box(flex="|")', {"auto", "none", "initial"}),
     ('card.display = "|"', {"flex", "grid", "block", "flow-root", "none"}),
     ("text('One', word_break='|')", {"normal", "break-all", "keep-all"}),
     ("rule('.card', position='|')", {"static", "relative", "absolute", "fixed", "sticky"}),

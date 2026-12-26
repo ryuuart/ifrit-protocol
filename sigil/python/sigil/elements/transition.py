@@ -54,6 +54,7 @@ _COVERS = {
     "scale": frozenset({"scale", "scale_x", "scale_y"}),
     "skew": frozenset({"skew_x", "skew_y"}),
     "inset": frozenset({"inset", "top", "right", "bottom", "left"}),
+    "flex": frozenset({"flex_grow", "flex_shrink", "flex_basis"}),
     "gap": frozenset({"gap", "row_gap", "column_gap"}),
     "margin": frozenset({"margin", *(f"margin_{side}" for side in border.SIDES)}),
     "padding": frozenset({"padding", *(f"padding_{side}" for side in border.SIDES)}),

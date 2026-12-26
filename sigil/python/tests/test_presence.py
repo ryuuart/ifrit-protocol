@@ -8,7 +8,7 @@ import weakref
 import pytest
 
 from sigil import sketch
-from sigil.elements import BoxLayout, Shadow, Span, Tree, box, rule, span, text
+from sigil.elements import BoxLayout, Shadow, Span, Tree, box, row, rule, span, text
 from sigil.painter import Painter
 from sigil.session import Session
 
@@ -35,6 +35,16 @@ def test_a_changed_declaration_passes_through_the_values_between_and_ends_as_sta
     assert own(tree, "opacity") == 0.0  # until the time is told, what it changes from
     assert [round(own(shown(tree, a(1.0), 6.0 + at), "opacity"), 6) for at in (0.0, 0.25, 0.5, 1.0, 9.0)] == [
         0.0, 0.25, 0.5, 1.0, 1.0]
+
+
+def test_a_transition_of_a_flex_is_of_the_three_it_states():
+    def widths(share, seconds):
+        shown(tree, row(box(key="a", flex=share, transition="flex 1s linear"), box(key="b", flex=1)), seconds).lay_out()
+        return [tree.find(key).place.width for key in "ab"]
+
+    tree = Tree(100, 10)
+    assert widths(1, 5.0) == [50, 50] == widths(3, 6.0)
+    assert widths(3, 6.5) == [67, 33] and widths(3, 7.0) == [75, 25]
 
 
 def test_each_kind_of_value_is_mixed_and_what_has_nothing_between_changes_at_once():

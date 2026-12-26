@@ -2564,7 +2564,7 @@ Keyword arguments are declarations, of three groups:
   tree's layout reads them. Under the layout a tree has when given none,
   `sigil.elements.BoxLayout`, they are CSS's box model with underscores
   for hyphens (`sigil.elements.LAYOUT`): `width`, `min_height`,
-  `padding`, `margin`, `border_width`, `gap`, `flex_grow`, `align_items`,
+  `padding`, `margin`, `border_width`, `gap`, `flex`, `align_items`,
   `justify_content`, `grid_template_columns`, `position`, `inset`,
   `overflow` and the rest. A number is a length in the surface's units,
   text is CSS as written (`"50%"`, `"1fr 2fr"`, `"0 0 1px"`, a zero
@@ -2573,7 +2573,16 @@ Keyword arguments are declarations, of three groups:
   one side stands over the one for every side, in whatever order they are
   written: `padding_left` over `padding`, `bottom` over `inset`,
   `column_gap` over `gap`. Of a border's widths, colours and styles, the one
-  written last decides. The surface is the tree's width by height at its
+  written last decides, and so it does of `flex` and the three it states.
+  `flex` is how an element shares the room of the row or the column it is in,
+  as CSS writes it: how much it grows, how much it shrinks and the size it
+  does so from. `flex=1` has every element that says so take an equal part of
+  the whole room, `flex="2 1 200px"` states all three, `flex="1 auto"` shares
+  only what the contents leave, `"auto"` is `"1 1 auto"`, `"none"`,
+  `"0 0 auto"`, keeps an element at its own size, and `"initial"` is
+  `"0 1 auto"`, which is how one that says nothing is laid out. A number that is
+  left out is 1, and a size that is, 0. The three are `flex_grow`, `flex_shrink`
+  and `flex_basis`, each a word of its own. The surface is the tree's width by height at its
   corner, whatever its own declarations or a rule state of its size or where
   it stands; what it states inside it, such as `padding` or `gap`, it keeps.
   The box layout puts every edge it places on the whole unit of the surface
