@@ -10,7 +10,7 @@ and a thin one of 36° in riven slate, that never repeat.
 
 Then the matching rules go in. On every sett an arc is cut round one corner
 and filled with brass, and one round the opposite corner and filled with
-steel, which takes the blue of the sky. Each stops at its own sett's edge,
+steel, which takes a cast of the sky. Each stops at its own sett's edge,
 and meets its like across every joint. The sun crosses from the morning side
 to the evening side and back: it rakes the tooling and the clefts, throws the
 arris of each sett over the joint behind it, and lights each arc where the
@@ -20,7 +20,10 @@ inlaid ones, and the paving is gathered back into the sun it was cut from.
 Along the foot lies a threshold of slate with its letters cut in a V, lit by
 the same sun: what the two setts are, a register to which each generation
 adds its column, the line each half is cut along, and a pattern of either
-sett let into the slab.
+sett let into the slab. The register counts the setts that show in this
+court, but for the ten thin halves the sun begins as, and gives the ratio of
+fat to thin among them and in the whole sun, where it comes to the golden
+ratio.
 
 EDIT THESE FIRST
   EDGE, GENERATIONS: a finished sett's side, and how many cuts lead to it.
@@ -40,7 +43,7 @@ import numpy as np
 
 from sigil import Graphics, Path, motion, sketch
 from sigil.color import rgba
-from sigil.compositor import shader, stack
+from sigil.compositor import shader
 from sigil.io import image
 
 WIDTH, HEIGHT = 1600, 1200
@@ -48,7 +51,7 @@ THRESHOLD = 1044  # where the paving ends and the slab along its foot begins
 PIN = complex(WIDTH, THRESHOLD) / 2
 EDGE, GENERATIONS = 78, 6
 JOINT, ARRIS, LIPPAGE = 3.4, 1.2, 0.6
-HOLLOW, LIFT, TOOLING = 1.4, 16, 0.4
+HOLLOW, LIFT, TOOLING = 0.8, 16, 0.4
 GOLDEN = (1 + math.sqrt(5)) / 2
 
 FIRST_CUT, CUT_EVERY = 0.8, 1.8  # seconds: the sun alone, then a generation at a time
@@ -58,10 +61,10 @@ GATHERED, GATHER_EVERY = 36.4, 0.5
 LOOP = 40
 
 LIMESTONE = [("#efe9da", "#d9cfb9"), ("#eae1ca", "#d2c3a4"), ("#e2dfd7", "#c6c2b6"), ("#eee0c4", "#d8c39d")]
-SLATE = [("#5f7488", "#3b4b5c"), ("#76808a", "#4d565f"), ("#647a6e", "#3f5248"), ("#76627c", "#4c3d53")]
+SLATE = [("#64707b", "#48535d"), ("#767b7f", "#565b5f"), ("#69746c", "#4b564f"), ("#716873", "#524a54")]
 SLAB, CUT = "#3d474f", "#b9c0bd"
 MORTAR, CHALK, OCHRE = "#a79c8a", "#3a72d4", "#bd9058"
-BRASS, STEEL = ("#d6962a", 6.8), ("#3f9bd6", 6.6)
+BRASS, STEEL = ("#a47e3c", 6.8), ("#8f9599", 6.6)
 MORNING, NOON, EVENING = ((-145, 17, "#ffedcf"), (-90, 34, "#fff8ec"), (-31, 15, "#ecc896"))
 SKY, SHADED = "#a9bdd6", 0.3
 
@@ -108,7 +111,7 @@ fn turned(p: vec2<f32>, angle: f32) -> vec2<f32> {
     return vec2<f32>(p.x * cos(angle) + p.y * sin(angle), p.y * cos(angle) - p.x * sin(angle));
 }
 
-// Limestone is dressed in strokes of a broad chisel, course by course; slate is riven, in terraces along its cleavage.
+// Limestone is dressed in strokes of a broad chisel, course by course; slate is riven along its cleavage.
 fn relief(q: vec2<f32>, kind: f32, luck: f32) -> f32 {
     if kind < 0.5 {
         let course = floor(q.y / 13.0 + 0.35 * noise(vec2<f32>(q.x * 0.05, q.y * 0.02)));
@@ -116,11 +119,13 @@ fn relief(q: vec2<f32>, kind: f32, luck: f32) -> f32 {
         return 0.40 * noise(vec2<f32>(across * 0.34, course * 9.7)) * (0.3 + 1.0 * noise(q * 0.045 + luck))
             + 0.12 * noise(q * 0.7) + 0.5 * noise(q * 0.06);
     }
-    let leaf = (noise(q * vec2<f32>(0.008, 0.028) + luck) + 0.20 * noise(q * vec2<f32>(0.035, 0.09) + luck)
-        + 0.03 * noise(q * vec2<f32>(0.16, 0.5))) * 6.0;
-    let terrace = floor(leaf) + smoothstep(0.76, 1.0, fract(leaf)) + 0.4 * fract(leaf);
-    let fine = 0.10 * noise(q * vec2<f32>(0.05, 0.45)) + 0.05 * noise(q * vec2<f32>(0.2, 1.3)) + 0.5 * noise(q * 0.045);
-    return select(terrace * 0.62 + fine, fine, kind > 1.5);
+    // A cleft face is nearly smooth. It falls away one way, by a few low steps whose scalloped edges run out again.
+    let leaf = q.y * 0.020 + 0.95 * noise(q * vec2<f32>(0.011, 0.018) + luck) + 0.14 * noise(q * 0.16 + luck)
+        + 0.03 * noise(q * 0.7);
+    let broken = floor(leaf) + smoothstep(0.96, 1.0, fract(leaf));
+    let fine = 0.10 * noise(q * 0.42) + 0.05 * noise(q * 1.1) + 0.5 * noise(q * 0.045);
+    let stepped = mix(leaf, broken, smoothstep(0.34, 0.52, noise(q * vec2<f32>(0.021, 0.03) + luck + 20.0)));
+    return select(stepped * 0.8 + fine, fine, kind > 1.5);
 }
 
 fn limestone(q: vec2<f32>, luck: f32) -> vec3<f32> {
@@ -157,9 +162,9 @@ fn limestone(q: vec2<f32>, luck: f32) -> vec3<f32> {
 }
 fn slate(q: vec2<f32>, luck: f32) -> vec3<f32> {
     let bed = i32(floor(chance(vec2<f32>(luck, 5.0)) * 3.999)) * 2;
-    let vein = noise(q * vec2<f32>(0.006, 0.030) + luck) * 0.7 + noise(q * vec2<f32>(0.03, 0.05) + luck) * 0.3;
+    let vein = cloud(q * vec2<f32>(0.010, 0.022) + luck);
     var color = mix(params.slate[bed].rgb, params.slate[bed + 1].rgb, smoothstep(0.1, 0.9, vein));
-    color *= 0.93 + 0.10 * noise(q * vec2<f32>(0.05, 0.6)) + 0.05 * noise(q * 0.8);
+    color *= 0.92 + 0.08 * noise(q * 0.33) + 0.08 * noise(q * 0.9);
     if bed == 6 {
         // The purple bed has green spots, drawn out along the cleavage.
         let square = floor(q / 21.0);
@@ -173,7 +178,12 @@ fn slate(q: vec2<f32>, luck: f32) -> vec3<f32> {
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * frame.resolution / frame.pixel_ratio;
     let read = vec2<i32>(round(textureLoad(input0, vec2<i32>(p), 0).rg * 255.0));
-    let row = (read.x + read.y * 256) * 3;
+    var row = (read.x + read.y * 256) * 3;
+    let near = ground(p, row);
+    if near.inside < 0.0 {
+        let beside = vec2<i32>(round(textureLoad(input0, vec2<i32>(p + near.away), 0).rg * 255.0));
+        row = (beside.x + beside.y * 256) * 3;
+    }
     let one = params.stones[row];
     let two = params.stones[row + 1];
     let traits = params.stones[row + 2];
@@ -191,7 +201,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         return vec4<f32>(clamp(slope + fall * 0.10, vec2<f32>(-1.0), vec2<f32>(1.0)) * 0.5 + 0.5, 0.0, 1.0);
     }
     var color = params.slab.rgb
-        * (0.86 + 0.2 * cloud(q * vec2<f32>(0.01, 0.05)) + 0.14 * noise(q * vec2<f32>(0.2, 0.9)));
+        * (0.84 + 0.2 * cloud(q * 0.017) + 0.09 * noise(q * 0.4) + 0.09 * noise(q * 1.1));
     if traits.x < 0.5 { color = limestone(q, luck); }
     else if traits.x < 1.5 { color = slate(q, luck); }
     // Dirt keeps to the edges, and feet to the middle.
@@ -202,27 +212,53 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 # The court under the sun: which stone stands where just now, the shadows over it, the metal, the chalk and the letters.
 COURT = GROUND + """
-struct Laid { row: i32, lift: f32, plain: bool, comes: bool }
+struct Laid { row: i32, lift: f32, plain: bool, comes: bool, inside: f32, away: vec2<f32> }
 
 fn number(read: vec4<f32>) -> i32 { return i32(round(read.r * 255.0)) + i32(round(read.g * 255.0)) * 256; }
-fn coming(at: vec2<i32>) -> i32 {
-    let found = number(textureLoad(input1, at, 0));
+fn unit(p: vec2<f32>) -> vec2<i32> {
+    return clamp(vec2<i32>(p), vec2<i32>(0), vec2<i32>(textureDimensions(input0)) - 1);
+}
+fn coming(p: vec2<f32>) -> i32 {
+    let found = number(textureLoad(input1, unit(p), 0));
     return select(found, found + i32(params.second), found >= i32(params.fixed)) * 3;
+}
+// The stone that is to lie at a place, and where in it the place is. The pictures say which it is for a whole unit;
+// within one, the place is beyond an edge or it is not.
+fn meant(p: vec2<f32>) -> Laid {
+    var next = coming(p);
+    var near = ground(p, next);
+    if near.inside < 0.0 {
+        next = coming(p + near.away);
+        near = ground(p, next);
+    }
+    return Laid(next, 0.0, false, true, near.inside, near.away);
+}
+// How far a stone that is to lie has come down, 0 to 1, or less while its bed is bare, and by how much the plain one
+// that takes its place has.
+fn fallen(turn: f32) -> vec2<f32> {
+    if turn < 0.0 { return vec2<f32>(1.0, -1.0); }
+    return vec2<f32>((params.work - 0.45 - 0.45 * turn) / 0.1,
+                     select(-1.0, (params.lifted - 0.8 * turn) / 0.2, params.lifted > 0.0));
+}
+fn lifted(fell: vec2<f32>) -> f32 {
+    let up = 1.0 - clamp(min(fell.x, select(1.0, fell.y, fell.y > 0.0)), 0.0, 1.0);
+    return params.lift * up * up;
 }
 
 // The stone at a place now, by its first row, or -1 where the bed is bare.
 fn laid(p: vec2<f32>) -> Laid {
-    let at = clamp(vec2<i32>(p), vec2<i32>(0), vec2<i32>(textureDimensions(input0)) - 1);
-    let next = coming(at);
-    let turn = params.stones[next + 2].w;
-    if turn < 0.0 { return Laid(next, 0.0, false, true); }
-    let down = (params.work - 0.45 - 0.45 * turn) / 0.1;
-    if down <= -0.5 { return Laid(number(textureLoad(input0, at, 0)) * 3, 0.0, true, false); }
-    if down <= 0.0 { return Laid(-1, 0.0, true, true); }
-    let again = (params.lifted - 0.8 * turn) / 0.2;
-    if again > -0.4 && again <= 0.0 && params.lifted > 0.0 { return Laid(-1, 0.0, true, true); }
-    let up = 1.0 - clamp(min(down, select(1.0, again, again > 0.0)), 0.0, 1.0);
-    return Laid(next, params.lift * up * up, again > 0.0, true);
+    var stone = meant(p);
+    let turn = params.stones[stone.row + 2].w;
+    let fell = fallen(turn);
+    if fell.x <= -0.5 {
+        let old = number(textureLoad(input0, unit(p), 0)) * 3;
+        let near = ground(p, old);
+        return Laid(old, 0.0, true, false, near.inside, near.away);
+    }
+    stone.lift = lifted(fell);
+    stone.plain = fell.y > 0.0;
+    if fell.x <= 0.0 || (fell.y > -0.4 && fell.y <= 0.0) { return Laid(-1, 0.0, true, true, 0.0, vec2<f32>(0.0)); }
+    return stone;
 }
 // A stone lies a little out of true, by the same rise from corner to corner whatever its size.
 fn tilt(row: i32) -> vec2<f32> {
@@ -232,30 +268,74 @@ fn tilt(row: i32) -> vec2<f32> {
     return way * 2.0 * params.lippage / distance(params.stones[row].xy, params.stones[row].zw);
 }
 // How high the ground is, over the arris of a stone and the joint beside it.
-fn height(p: vec2<f32>, stone: Laid, inside: f32) -> f32 {
+fn height(p: vec2<f32>, stone: Laid) -> f32 {
     if stone.row < 0 { return -params.hollow * 1.6; }
     let middle = (params.stones[stone.row].xy + params.stones[stone.row + 1].xy) / 2.0;
-    let worn = inside - params.joint / 2.0;
+    let worn = stone.inside - params.joint / 2.0;
     let edge = clamp(1.0 - worn / params.arris, 0.0, 1.0);
     let top = params.stones[stone.row + 2].z + stone.lift + dot(p - middle, tilt(stone.row))
         - params.arris * 0.5 * edge * edge;
     return mix(-params.hollow, top, clamp(worn / 0.7 + 0.5, 0.0, 1.0));
 }
 
+// What a ray that leaves `low` for the sun, and is now `ray` high over a place, has of the stone that is to lie there:
+// how much of the sun the stone keeps from it while it is in the air, and how far on the ray goes out over its edge.
+fn crossed(over: vec2<f32>, toward: vec2<f32>, row: i32, low: f32, ray: f32, rise: f32) -> vec2<f32> {
+    let one = params.stones[row];
+    let two = params.stones[row + 1];
+    let off = over - (one.xy + two.xy) / 2.0;
+    let side = normalize(one.zw - one.xy);
+    let next = normalize(two.xy - one.zw);
+    let across = vec2<f32>(-side.y, side.x);
+    let along = vec2<f32>(-next.y, next.x);
+    let corner = (one.xy - two.xy) / 2.0;
+    let half = abs(vec2<f32>(dot(corner, across), dot(corner, along)));
+    let speed = vec2<f32>(dot(toward, across), dot(toward, along));
+    let stands = vec2<f32>(dot(off, across), dot(off, along)) * sign(speed);
+    let slow = max(abs(speed), vec2<f32>(0.001));
+    let on = (half - stands) / slow;
+    let out = min(on.x, on.y);
+    let lift = lifted(fallen(params.stones[row + 2].w));
+    if lift < 0.2 || lift >= params.lift { return vec2<f32>(0.0, out); }
+    // The stone stops short of the edge by half a joint, and one that meets the threshold is cut off along it.
+    let back = (stands + half - params.joint / 2.0) / slow;
+    let foot = select(10000.0, (params.columns.w - params.joint / 2.0 - over.y) / max(-toward.y, 0.001), toward.y < 0.0);
+    let came = min(min(back.x, back.y), foot);
+    let short = params.joint / 2.0 / slow;
+    let through = smoothstep(0.0, 0.8, came + min(on.x - short.x, on.y - short.y));
+    let top = params.stones[row + 2].z + lift;
+    return vec2<f32>(through * smoothstep(-0.25, 0.45, top - max(ray - came * rise, low) - 0.15), out);
+}
+
 // How far the sun gets to a place, over the setts and the joints that stand toward it.
-fn lit(p: vec2<f32>, low: f32, toward: vec2<f32>, rise: f32) -> f32 {
+fn lit(p: vec2<f32>, own: i32, low: f32, toward: vec2<f32>, rise: f32) -> f32 {
     var shown = 1.0;
+    let level = params.lippage * 1.8;
+    // Over what is laid the ray soon rises clear.
     var along = 0.8;
-    let highest = params.lippage * 1.8 + params.lift * params.lifting;
-    for (var count = 0; count < 40; count++) {
+    for (var count = 0; count < 16; count++) {
         let ray = low + along * rise;
-        if ray > highest || shown < 0.02 { break; }
+        if ray > level || shown < 0.02 { break; }
         let over = p + toward * along;
-        let stone = laid(over);
-        var inside = 0.0;
-        if stone.row >= 0 { inside = ground(over, stone.row).inside; }
-        shown = min(shown, 1.0 - smoothstep(-0.25, 0.45, height(over, stone, inside) - ray - 0.15));
+        shown = min(shown, 1.0 - smoothstep(-0.25, 0.45, height(over, laid(over)) - ray - 0.15));
         along += min(0.6 + along * 0.16, 2.0);
+    }
+    // The setts that are in the air stand in a ring round the pin. From away from it none of them is in the way, and
+    // from near it the ray is followed from each stone to the one it comes to next.
+    let away = distance(p, params.pin);
+    let highest = level + params.lift;
+    let reach = (highest - low) / rise;
+    if away + reach < params.aloft.x || away - reach > params.aloft.y { return shown; }
+    along = 0.0;
+    for (var count = 0; count < 12; count++) {
+        let ray = low + along * rise;
+        let over = p + toward * along;
+        if ray > highest || shown < 0.02 || any(over < vec2<f32>(0.0))
+            || any(over * frame.pixel_ratio > frame.resolution) { break; }
+        let row = meant(over).row;
+        let found = crossed(over, toward, row, low, ray, rise);
+        if row != own { shown = min(shown, 1.0 - found.x); }
+        along += max(found.y, 0.0) + 0.3;
     }
     return shown;
 }
@@ -273,7 +353,61 @@ fn strip(p: vec2<f32>, corner: vec2<f32>, before: vec2<f32>, after: vec2<f32>, r
 fn column(p: vec2<f32>) -> f32 {
     let along = (p.x - params.columns.x) / params.columns.y;
     if along < 0.0 || along > params.columns.z { return 1.0; }
-    return step((p.y - params.columns.w) / 140.0, params.cuts + 1.0 - floor(along));
+    if p.y > params.columns.w + 128.0 { return 1.0; }
+    return step((p.y - params.columns.w) / 128.0, params.cuts + 1.0 - floor(along));
+}
+
+fn radius_of(brass: bool, warm: f32) -> f32 { return select(params.radii.z, warm, brass); }
+
+// A strip of metal, brushed along its length: it is dull but where it lies across the light, and there it turns the sun
+// back. Feet keep its crown bright and leave its edges dull, and their grit has scratched it every way.
+fn polished(p: vec2<f32>, out: vec2<f32>, aside: f32, along: vec2<f32>, brass: bool, luck: f32) -> vec3<f32> {
+    let between = normalize(params.sun.xyz + vec3<f32>(0.0, 0.0, 1.0));
+    let across = dot(between.xy, along);
+    let turned_to = 1.0 - across * across;
+    let glow = pow(turned_to, 7.0);
+    let flash = pow(turned_to, 90.0);
+    let crown = 1.0 - pow(abs(aside), 5.0);
+    let hairs = noise(vec2<f32>(aside * 9.0, luck)) + 0.7 * noise(vec2<f32>(aside * 21.0, luck + 3.0)) - 0.85;
+    let way = vec2<f32>(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);
+    let scratched = smoothstep(0.80, 0.96, noise(way * vec2<f32>(0.16, 2.6)))
+        + smoothstep(0.82, 0.97, noise(way.yx * vec2<f32>(0.13, 2.9) + 31.0));
+    let own = select(params.steel.rgb, params.brass.rgb, brass);
+    // In the shade brass goes a little green, and steel takes a cast of the sky.
+    let shade = own * select(vec3<f32>(0.96, 1.0, 1.05), vec3<f32>(0.90, 1.0, 0.86), brass);
+    let level = 0.50 + 0.12 * hairs + 0.10 * crown + 0.05 * dot(out * pow(aside, 5.0), params.sun.xy);
+    let body = mix(shade * level, own * (level + 0.42 + 0.2 * crown), glow) * (1.0 + 0.16 * scratched);
+    return body + params.sunlight.rgb * mix(own, vec3<f32>(1.0), 0.45) * 0.62 * flash * (0.35 + 0.65 * crown);
+}
+
+// The furrows a toothed trowel leaves: each stroke an arc as long as an arm swings, laid over the one before.
+fn combed(p: vec2<f32>) -> vec2<f32> {
+    let cell = floor(p / 58.0);
+    var latest = -1.0;
+    var place = vec3<f32>(0.0);
+    var way = vec2<f32>(1.0, 0.0);
+    for (var row = -2; row <= 2; row++) {
+        for (var column = -2; column <= 2; column++) {
+            let stroke = cell + vec2<f32>(f32(column), f32(row));
+            let when = chance(stroke + 5.0);
+            if when < latest { continue; }
+            let off = p - (stroke + 0.2 + 0.6 * vec2<f32>(chance(stroke), chance(stroke + 19.0))) * 58.0;
+            let angle = (chance(stroke + 41.0) - 0.5) * 1.5 + 0.5;
+            let toward = vec2<f32>(cos(angle), sin(angle));
+            let along = dot(off, toward);
+            let bend = 0.0036 + 0.003 * when;
+            let across = off.y * toward.x - off.x * toward.y + along * along * bend;
+            if abs(along) > 84.0 || abs(across) > 33.0 { continue; }
+            latest = when;
+            place = vec3<f32>(along, across, bend);
+            way = toward;
+        }
+    }
+    let up = normalize(vec2<f32>(-way.y, way.x) + way * 2.0 * place.z * place.x);
+    let deep = 1.0 - 0.6 * smoothstep(60.0, 84.0, abs(place.x));
+    let teeth = 0.17 * deep * cos(place.y * 1.05 + 0.5 * noise(p * 0.08));
+    let edge = 0.16 * sign(place.y) * smoothstep(30.5, 33.0, abs(place.y));
+    return up * (teeth + edge) * (0.7 + 0.5 * noise(p * 0.05));
 }
 
 fn shade(uv: vec2<f32>) -> vec4<f32> {
@@ -286,19 +420,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     // The bed and the joints: mortar, and where it lies bare the furrows a trowel left for the stone to press in.
     var color = params.mortar.rgb * (0.76 + 0.20 * noise(p * 0.9) + 0.16 * noise(p * 0.11));
     var slope = (vec2<f32>(noise(p * 0.6 + 0.6), noise(p * 0.6 + 40.0)) - 0.5) * 0.18;
-    if stone.row < 0 {
-        let along = (p.x + 14.0 * noise(p * 0.02)) / 86.0;
-        let aside = (fract(along) - 0.5) * 5.6;
-        let bend = p.y + aside * aside + 40.0 * chance(vec2<f32>(floor(along), 3.0));
-        slope += vec2<f32>(0.03, 0.12) * cos(bend * 0.52 + 2.0 * noise(p * 0.05)) * (0.5 + noise(p * 0.03));
-    }
+    if stone.row < 0 { slope += combed(p); }
     var metal = vec4<f32>(0.0);
     var open = 0.7;
-    var here = Ground(0.0, vec2<f32>(0.0));
+    var on = 0.0;
     if stone.row >= 0 {
-        here = ground(p, stone.row);
-        let worn = here.inside - params.joint / 2.0;
-        let on = clamp(worn / 0.7 + 0.5, 0.0, 1.0);
+        let worn = stone.inside - params.joint / 2.0;
+        on = clamp(worn / 0.7 + 0.5, 0.0, 1.0);
         let one = params.stones[stone.row];
         let two = params.stones[stone.row + 1];
         let traits = params.stones[stone.row + 2];
@@ -311,13 +439,10 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         dressed = dressed * 2.0 - 1.0 + tilt(stone.row);
         if traits.x > 1.5 {
             // The letters are cut in a V, whose walls are fresh stone.
-            let reach = 0.6 * frame.pixel_ratio / frame.resolution;
-            let right = vec2<f32>(reach.x, 0.0);
-            let below = vec2<f32>(0.0, reach.y);
-            let cut = sample(input6, uv).a * column(p);
-            face = mix(face, params.fresh.rgb, cut * 0.92);
-            dressed = mix(dressed, 1.1 * vec2<f32>(sample(input7, uv - right).a - sample(input7, uv + right).a,
-                                                   sample(input7, uv - below).a - sample(input7, uv + below).a), cut);
+            let walls = textureLoad(input7, pixel, 0);
+            let cut = walls.b * column(p);
+            face = mix(face, params.fresh.rgb, cut);
+            dressed = mix(dressed, (walls.rg * 2.0 - 1.0) * 1.7, cut);
         } else if traits.w < 0.0 || (stone.comes && !stone.plain) {
             // The two arcs. Metal is let in after its groove has been cut, round from one edge to the other.
             let start = select((params.inlaid - 0.7 * traits.w) / 0.3, 2.0, traits.w < 0.0);
@@ -328,28 +453,27 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
                 let brass = warm.x < cold.x || warm.x < 0.9;
                 let arc = select(cold, warm, brass);
                 let corner = select(two.zw, one.zw, brass);
-                let groove = step(arc.w, start * 2.0) * (1.0 - smoothstep(0.55 - soft, 0.9 + soft, arc.x));
-                let filled = step(arc.w, start * 2.0 - 1.0) * (1.0 - smoothstep(-soft, soft, arc.x)) * on;
-                face *= 1.0 - 0.8 * groove;
+                let out = normalize(p - corner);
+                let strayed = length(p - corner) - radius_of(brass, radius);
+                let done = step(arc.w, start * 2.0 - 1.0);
+                // Cut, the groove is dark right across. Filled, a hair of it shows on the side the sun does not reach.
+                let hair = mix(1.0, max(dot(out * sign(strayed), -azimuth), 0.0), done);
+                let groove = step(arc.w, start * 2.0) * (1.0 - smoothstep(0.5 - soft, 0.8 + soft, arc.x)) * hair;
+                let filled = done * (1.0 - smoothstep(-soft, soft, arc.x)) * on;
+                face *= 1.0 - 0.75 * groove;
                 dressed = mix(dressed, tilt(stone.row), filled);
-                // Brushed along its length, it turns the sun back where it lies across the light.
-                let between = normalize(params.sun.xyz + vec3<f32>(0.0, 0.0, 1.0));
-                let across = dot(between, vec3<f32>(arc.yz, 0.0));
-                let streak = pow(1.0 - across * across, 18.0);
-                let brushed = noise(vec2<f32>(distance(p, corner) * 2.3, traits.y)) * 0.22;
-                let own = select(params.steel.rgb, params.brass.rgb, brass);
-                metal = vec4<f32>(own * (0.62 + brushed + 0.8 * streak)
-                                  + params.sunlight.rgb * 0.6 * pow(streak, 5.0), filled);
+                metal = vec4<f32>(polished(p, out, strayed / (select(params.wide.y, params.wide.x, brass) / 2.0),
+                                           arc.yz, brass, traits.y), filled);
             }
         }
-        dressed -= here.away * 0.55 * clamp(1.0 - worn / params.arris, 0.0, 1.0);
+        dressed -= stone.away * 0.55 * clamp(1.0 - worn / params.arris, 0.0, 1.0);
         color = mix(color, face, on);
         slope = mix(slope, dressed, on);
         open = mix(open, 1.0, on);
         // The next generation's joints, snapped in chalk outward from the pin.
         if params.work > 0.0 && !stone.comes {
-            let next = coming(vec2<i32>(p));
-            let near = ground(p, next).inside;
+            let next = coming(p);
+            let near = abs(ground(p, next).inside);
             let snapped = smoothstep(0.0, 0.05, params.work / 0.4 - distance(p, params.pin) / 1000.0);
             let dust = 0.45 + 0.75 * noise(p * 0.9) * (0.5 + noise(p * 0.12));
             let line = ((1.0 - smoothstep(0.7, 1.6, near)) + 0.18 * exp(-near / 3.0)) * dust;
@@ -372,7 +496,9 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     }
 
     let normal = normalize(vec3<f32>(-slope, 1.0));
-    var shown = lit(p, height(p, stone, here.inside), azimuth, params.sun.z / length(params.sun.xy));
+    var shown = lit(p, select(-1, stone.row, stone.comes), height(p, stone), azimuth, params.sun.z / length(params.sun.xy));
+    // The far wall of a joint throws some light back into it, so that its mortar is never lost in the dark.
+    if stone.row >= 0 { shown = max(shown, 0.34 * (1.0 - on)); }
     if length(off) < 7.5 { shown = 1.0; }
     let faced = min(max(dot(normal, params.sun.xyz), 0.0) / params.sun.z, 3.4);
     let direct = params.sunlight.rgb * (1.0 - params.shaded) * faced;
@@ -380,6 +506,28 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let seen = mix(color * (direct * shown + sky), metal.rgb * (0.4 + 0.66 * shown), metal.a);
     // What is nearly white is rolled off, not cut off.
     return vec4<f32>(min(seen, vec3<f32>(0.75)) + 0.25 * (1.0 - exp(-max(seen - 0.75, vec3<f32>(0.0)) / 0.25)), 1.0);
+}
+"""
+
+# Letters cut in a V. Both walls of a stroke fall as steeply from its edges and meet in a sharp line down its middle, so
+# which way a wall faces is known by where the nearest of what is not cut lies. Out come how it slopes, across and down,
+# and how much is cut away.
+CARVED = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let here = vec2<i32>(uv * frame.resolution);
+    let covered = textureLoad(input0, here, 0).a;
+    if covered < 0.02 { return vec4<f32>(0.5, 0.5, 0.0, 1.0); }
+    let last = vec2<i32>(frame.resolution) - 1;
+    var inward = vec2<f32>(0.0);
+    for (var down = -9; down <= 9; down++) {
+        for (var across = -9; across <= 9; across++) {
+            let off = vec2<f32>(f32(across), f32(down));
+            let there = textureLoad(input0, clamp(here + vec2<i32>(across, down), vec2<i32>(0), last), 0).a;
+            // The nearer by far outweighs the further.
+            inward -= (1.0 - there) * off / pow(dot(off, off) + 0.5, 3.0);
+        }
+    }
+    return vec4<f32>(0.5 - 0.5 * inward / (length(inward) + 0.004), covered, 1.0);
 }
 """
 
@@ -481,13 +629,13 @@ def table(numbers):
 
 # The threshold.
 
-SLAB_ENDS = (0, 560, 1010, WIDTH)
-REGISTER, COLUMN = 676, 46  # where the first column of the register begins, and how wide each is
-ROWS = [THRESHOLD + 34 + line * 23 for line in range(5)]
+SLAB_ENDS = (0, 546, 1026, WIDTH)
+REGISTER, COLUMN = 676, 46.5  # where the first column of the register begins, and how wide each is
+ROWS = [THRESHOLD + 32 + line * 22 for line in range(5)]
 LEVEL = (THRESHOLD + HEIGHT) / 2 * 1j
 # Where the drawings of a fat and a thin sett stand, and where the setts themselves.
-CUTTING = (1101 + LEVEL, 1440 + LEVEL - 33j)
-PATTERNS = (1261 + LEVEL, 1440 + LEVEL + 33j)
+CUTTING = (1112 + LEVEL - 4j, 1442 + LEVEL - 36j)
+PATTERNS = (1266 + LEVEL - 4j, 1442 + LEVEL + 32j)
 
 
 def threshold():
@@ -506,7 +654,7 @@ def scribed(pen, corners, thin):
     apex, first, far, second = corners
     pen.no_fill()
     pen.stroke("white")
-    pen.stroke_width(1.3)
+    pen.stroke_width(1.8)
     pen.path(Path.polygon(pairs(corners)))
     for top in apex, far:
         if thin:
@@ -523,7 +671,7 @@ def scribed(pen, corners, thin):
     for share, said in ((0.5 / GOLDEN, "φ"), ((1 + 1 / GOLDEN) / 2, "1")):
         at = side[0] + (side[1] - side[0]) * share + out * 10
         pen.text_align("center", "middle")
-        pen.text(said, at.real, at.imag, font_family=FACE, font_size=13, font_weight=500)
+        pen.text(said, at.real, at.imag, font_family=FACE, font_size=15, font_weight=700)
 
 
 def lettering(generations):
@@ -532,25 +680,28 @@ def lettering(generations):
     pen.fill("white")
     pen.no_stroke()
 
-    def words(said, x, y, size, spacing=1.2, align="left", weight=500):
+    def words(said, x, y, size, spacing=0.9, align="left", weight=700):
         pen.text_align(align, "alphabetic")
         pen.text(said, x, y, font_family=FACE, font_size=size, letter_spacing=spacing, font_weight=weight)
 
-    words("PENROSE PAVING", 40, THRESHOLD + 66, 52, 3.5)
-    words("FAT RHOMB OF 72° IN LIMESTONE · THIN RHOMB OF 36° IN SLATE", 42, THRESHOLD + 98, 14)
-    words("BRASS MEETS BRASS, STEEL MEETS STEEL · NO PERIOD CAN FORM", 42, THRESHOLD + 122, 14)
+    words("PENROSE PAVING", 38, THRESHOLD + 60, 52, 3.5, weight=500)
+    for line, said in enumerate(("P3, CUT FROM A SUN OF TEN THIN HALVES", "FAT RHOMB OF 72° LIMESTONE · THIN RHOMB OF 36° SLATE",
+                                 "BRASS MEETS BRASS, STEEL MEETS STEEL · NO PERIOD CAN FORM")):
+        words(said, 40, THRESHOLD + 88 + 23 * line, 14.5)
     for name, at in ("CUT", CUTTING), ("LAID", PATTERNS):
-        words(name, at[0].real, at[0].imag + 64, 12, align="center")
-        words(name, at[1].real + 84, at[1].imag + 5, 12)
+        words(name, at[0].real, at[0].imag + 68, 13, align="center")
+        words(name, at[1].real + 86, at[1].imag + 5, 13)
     scribed(pen, rhomb(CUTTING[0], 72), False)
     scribed(pen, rhomb(CUTTING[1], 36), True)
-    for line, said in zip(ROWS, ("CUT", "FAT SETTS", "THIN SETTS", "FAT : THIN", "WHOLE SUN")):
-        words(said, 580, line, 13)
+    for line, said in zip(ROWS, ("CUT", "FAT, HERE", "THIN, HERE", "FAT : THIN", "WHOLE SUN")):
+        words(said, 566, line, 14)
     for cuts, (fat, thin, whole) in enumerate(generations):
-        ratio = f"{fat / thin:.3f}" if thin else "∞"
-        x = REGISTER + COLUMN * (cuts + 1) - 4
-        for line, said in zip(ROWS, (str(cuts), str(fat), str(thin), ratio, f"{whole:.3f}")):
-            words(said, x, line, 13, 0.4, "right")
+        # A generation with none of one kind has no ratio to give.
+        ratios = [f"{ratio:.3f}" if ratio else "–" for ratio in (thin and fat / thin, whole)]
+        x = REGISTER + COLUMN * (cuts + 1) - 3
+        for line, said in zip(ROWS, (str(cuts), str(fat), str(thin), *ratios)):
+            words(said, x, line, 14, 0.2, "right")
+    words("FAT : THIN IN THE WHOLE SUN COMES TO φ = 1.618", 566, THRESHOLD + 143, 14)
     return pen
 
 
@@ -603,7 +754,7 @@ class PenrosePaving:
         self.fixed = len(foot)
         self.letters = lettering([(*shown(onto, each), len(whole[0]) / len(whole[1]))
                                   for onto, each, whole in zip(numbers, generations, halves)])
-        self.walls = kept(stack(self.letters).blurred(0.8))
+        self.walls = kept(shader(CARVED, self.letters))
 
     def draw(self):
         now = self.context.clock.time % LOOP
@@ -618,9 +769,22 @@ class PenrosePaving:
             self.letters, self.walls,
             stones=self.stones[standing], second=self.second[standing], fixed=self.fixed,
             work=depth - standing, cuts=depth, inlaid=motion.remap(now, *INLAID, 0, 1), lifted=lifted,
-            lift=LIFT, lifting=float(0.45 < depth - standing < 1 or 0 < lifted < 1),
+            lift=LIFT, aloft=self.aloft(standing, depth - standing, lifted),
             joint=JOINT, hollow=HOLLOW, arris=ARRIS, lippage=LIPPAGE,
             radii=(EDGE / GOLDEN, EDGE / GOLDEN ** 2, EDGE / GOLDEN ** 3), wide=(BRASS[1], STEEL[1]),
             pin=(PIN.real, PIN.imag), columns=(REGISTER, COLUMN, GENERATIONS + 1, THRESHOLD),
             fresh=CUT, mortar=MORTAR, chalk=CHALK, brass=BRASS[0], steel=STEEL[0],
             sun=toward, sunlight=sunlight, sky=SKY, shaded=SHADED)
+
+    def aloft(self, standing, work, lifted):
+        """How near the pin and how far from it setts are in the air."""
+        stones = self.stones[standing][3 * (self.second[standing] + self.fixed):].reshape(-1, 12)
+        turns = stones[:, 11]
+        down, again = (work - 0.45 - 0.45 * turns) / 0.1, (lifted - 0.8 * turns) / 0.2
+        moving = stones[stones[:, :8].any(1) & ((0 < down) & (down < 1) | (0 < again) & (again < 1))]
+        if not len(moving):
+            return 0, -1
+        corners = moving[:, 0:8:2] + 1j * moving[:, 1:8:2]
+        middles = corners[:, ::2].mean(1)
+        away, wide = np.abs(middles - PIN), np.abs(corners - middles[:, None]).max(1)
+        return float((away - wide).min()), float((away + wide).max())
