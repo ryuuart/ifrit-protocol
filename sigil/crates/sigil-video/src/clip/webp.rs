@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use webp_animation::{ColorMode, Encoder, EncoderOptions, EncodingConfig, EncodingType, LossyEncodingConfig};
 
 use super::begins;
-use super::held::Held;
+use super::held::{Anew, Held};
 use crate::Error;
 use crate::coding::Plan;
 
@@ -52,7 +52,7 @@ impl Coder {
         Ok(Self {
             path: path.to_owned(),
             encoder: encoder.map_err(|problem| failed(path, &problem))?,
-            held: Held::new(if lossless { 0 } else { passed_over(quality) }),
+            held: Held::new(plan.width, quality, if lossless { 0 } else { passed_over(quality) }, Anew::Blocks),
             frame_rate: plan.frame_rate,
             frames: 0,
         })
@@ -83,9 +83,9 @@ impl Coder {
 ///
 /// workaround: it holds each frame against the one it was given before and
 /// not against what it has coded, so what changes by less than this in every
-/// frame would never be seen to change, however far it went. Of frames in
-/// which a pixel either stays as it is or changes by more, it codes every
-/// change.
+/// frame would never be seen to change, however far it went. It draws a block
+/// of pixels anew where one of them changed by more, so of frames in which a
+/// block either stays as it is or has a pixel that did, it codes every change.
 fn passed_over(quality: f64) -> u8 {
     let part = quality.sqrt();
     (31.0 * (1.0 - part) + part).round() as u8

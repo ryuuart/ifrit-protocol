@@ -134,8 +134,11 @@ Four things are done about that, unasked.
 
 - What hardly changes is held. A pixel is drawn anew only once it differs
   from what is shown by more than a few of its 256 steps, so that the shiver
-  of a grain or a light takes no bytes. It is held against what is shown and
-  not against the frame before, so what changes slowly is not lost.
+  of a grain takes no bytes. It is held against what is shown and not against
+  the frame before, so what changes slowly is not lost. A light that passes
+  over a smooth ground moves its pixels one way together, and would leave a
+  stain of that depth behind: a block of eight by eight pixels is drawn anew
+  once the mean of it is off by a step and a half.
 - A GIF has one set of colours for the whole clip, found in a first pass over
   all of it, and stands for those between them with a pattern that keeps its
   place. What stands still is then written once.
@@ -149,8 +152,8 @@ Four things are done about that, unasked.
 
 `quality` is from 0, the smallest file, to 1, and 0.75 where nothing is said.
 In a WebP it is the encoder's own, and at 1 every pixel is kept. In a GIF it
-is how many colours there are, 256 from 0.75 up and 32 at 0, and by how much
-a pixel has to change, by nothing at 1. `most_bytes` is how many bytes the
+is how many colours there are, 256 from 0.75 up and 32 at 0. In both it is by
+how much a pixel or a block has to change, by nothing at 1. `most_bytes` is how many bytes the
 file may have. One that has more is coded again, each time from the frames
 as they were given, and gives up **quality** first, down to 0.3; then
 **frames**, one of every two, of three and so on, as long as 10 a second are

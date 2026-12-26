@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::held::Held;
+use super::held::{Anew, Held};
 use super::kept::Kept;
 use super::{Job, Take, begins};
 use crate::Error;
@@ -37,17 +37,17 @@ pub(super) fn write(job: &Job<'_>, kept: &mut Kept, take: &Take, plan: &Plan, to
     let means = Means::of(take.quality);
     let colors = Unfinished::beside(job.path, "colors")?;
     let finding = finding_colors(job.path, plan, means.colors, colors.path(), job.closing)?;
-    hand_over(job, kept, take, means.still, finding)?;
+    hand_over(job, kept, take, plan, means.still, finding)?;
     // The last frame ends where the clip does, which is sooner than the ones
     // before it do where fewer were left for it to stand for.
     let last = (kept.frames() - 1) / u64::from(take.every);
     let lasts = begins(kept.frames(), job.plan.frame_rate, 100) - begins(last, plan.frame_rate, 100);
     let writing = coding(job.path, plan, colors.path(), lasts, to, job.closing)?;
-    hand_over(job, kept, take, means.still, writing)
+    hand_over(job, kept, take, plan, means.still, writing)
 }
 
-fn hand_over(job: &Job<'_>, kept: &mut Kept, take: &Take, still: u8, mut to: Encoder) -> Result<(), Error> {
-    let mut held = Held::new(still);
+fn hand_over(job: &Job<'_>, kept: &mut Kept, take: &Take, plan: &Plan, still: u8, mut to: Encoder) -> Result<(), Error> {
+    let mut held = Held::new(plan.width, take.quality, still, Anew::Pixels);
     job.each(kept, take, |frame| to.write_bytes(held.after(frame)))?;
     to.finish()
 }

@@ -148,6 +148,40 @@ fn a_slow_change_is_not_lost() {
     }
 }
 
+/// A soft light that passes over a smooth ground leaves nothing behind: each
+/// part of the ground is as light as it was given once the light has gone by.
+#[test]
+fn a_light_that_passes_leaves_no_stain() {
+    let Some(gpu) = device_and_ffmpeg("a_light_that_passes_leaves_no_stain") else { return };
+    // It is as wide as the frame, falls off to nothing at both sides, and has
+    // left the frame at the last.
+    let lit = |frame: usize| -> Vec<u8> {
+        let middle = frame as f64 * 5.0 - 60.0;
+        let light = |x: usize, y: usize| 40.0 * (-((x as f64 - middle).powi(2) + (y as f64 - 48.0).powi(2)) / 1800.0).exp();
+        let places = (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y)));
+        places.flat_map(|(x, y)| [(150.0 + light(x, y)) as u8, 140 + x as u8 / 8, 115, 255]).collect()
+    };
+    for (name, most) in [("light.webp", 1.6), ("light.gif", 0.9)] {
+        let file = File::new(name);
+        write(file.path(), &settings(30), (0..60).map(lit)).unwrap();
+        let last = if name.ends_with(".webp") {
+            read(file.path()).pop().unwrap().0
+        } else {
+            let mut video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();
+            let pixels = Pixels::read(&gpu, &video.frame(59.0 / 30.0).unwrap().texture);
+            let places = (0..SIZE.1).flat_map(|y| (0..SIZE.0).map(move |x| (x, y)));
+            places.flat_map(|(x, y)| pixels.at((x as f64 + 0.5) / SIZE.0 as f64, (y as f64 + 0.5) / SIZE.1 as f64)).collect()
+        };
+        let given = lit(59);
+        let red = |pixels: &[u8], left: usize, top: usize| {
+            (0..64).map(|place| f64::from(at(pixels, left + place % 8, top + place / 8)[0])).sum::<f64>() / 64.0
+        };
+        let blocks = (0..SIZE.1 / 8).flat_map(|y| (0..SIZE.0 / 8).map(move |x| (x * 8, y * 8)));
+        let off = blocks.map(|(x, y)| (red(&last, x, y) - red(&given, x, y)).abs()).sum::<f64>() / (16.0 * 12.0);
+        assert!(off < most, "{name}: the ground is off by {off}");
+    }
+}
+
 /// What a texture holds is written, what is clear in it too: a hole that
 /// moves is a hole where it is and filled where it was.
 #[test]
