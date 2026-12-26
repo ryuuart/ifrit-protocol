@@ -11,9 +11,10 @@ Every light is handed to ``visible``, which gives it back with a panel or a ball
 of its own shape, size and colour, so the light you see, the one that is
 mirrored and the one that shades are one word.
 
-Round them is a dim studio: two white boards, a sheet of paper that curves up
-into a wall, and a polished ground. It is what a mirror shows between the lights,
-so that a ball is seen whole and a mark is seen on it.
+Round them is a dim studio: two white boards, a polished ground, and a sheet of
+paper that thins out over it at the front and curves up into a wall behind. It is
+what a mirror shows between the lights, so that a ball is seen whole and a mark is
+seen on it.
 
 EDIT THESE FIRST, a word or a number each
   LIGHTS: a call each. Make ``rect_light`` a ``disk_light`` with a ``radius``, and what is seen, mirrored and shaded follows.
@@ -23,18 +24,23 @@ EDIT THESE FIRST, a word or a number each
   FORMS, FORM: what the surfaces are worn by, and which of them stands in the room. WORN: which surface the others are shown in.
   MOVES: which light moves, by its name. GLIDE, SWING, LOOP: how far, how many degrees it turns, and the seconds of a round.
   BODY: how a light's own body is shown: ``flat``, in its colour, ``bright``, as bright as its face is, or ``None``.
-  GROUND: any material. BOARDS: what a mirror sees beside the lights, each where it stands, how large and how bright. ``{}`` is
-    the bare room. CEILING, WALL: that room. PAPER, HIGH_UP, ON_THE_WALL: the wall behind and its light.
+  GROUND: any material. PAPER, HIGH_UP, ON_THE_WALL: the wall that curves down into it, and its light.
+  BOARDS: what a mirror sees beside the lights, each where it stands, how large and how bright. ``{}`` is none. BEHIND, FLOOR: the
+    wall and the pale floor that it sees. CEILING, WALL: the room round those. EVEN: how much of all that falls on every side.
   EXPOSURE, TONEMAP: how the picture is taken.
   EYE: where the camera stands, what it looks at and how wide it sees.
 """
 
 from collections.abc import Callable
+from dataclasses import replace
+from functools import cache
 from math import asin, atan2, cos, hypot, pi, radians, sin, tan, tau
 
 import numpy as np
 
 from sigil import Frame, Gradient, Graphics, Path, Session, kit, on_mount, shapes, sketch, solids, use_frame, use_time
+from sigil.color import mix, with_alpha
+from sigil.compositor import layer, stack
 from sigil.elements import box, canvas, column, row, rule, text
 from sigil.kit import LightPanel
 from sigil.plot import line
@@ -43,7 +49,7 @@ from sigil.signals import computed, signal
 from sigil.text import layout
 from sigil.world import (
     camera, cuboid, disk_light, group, lumens, material, model, parametric, plane, point_light, rect_light, scene, sphere,
-    torus,
+    texture, torus,
 )
 
 
@@ -96,8 +102,8 @@ def visible(light, face: float | None = None, body: Callable | None = BODY):
 
 LIGHTS = {
     "Softbox": (6, lambda: rect_light((0, 470, -620), (0, 0, -29), width=460, height=240, color="#fff3e4", shadows=True)),
-    "Strip": (9, lambda: rect_light((-780, 200, 480), (0, 200, 1068), width=34, height=520, color="#bcd4ff", shadows=True)),
-    "Bulb": (87, lambda: point_light((600, 110, 300), radius=26, color="#ffb070", shadows=True)),
+    "Strip": (9, lambda: rect_light((-780, 200, 480), (0, 200, 480), width=34, height=520, color="#bcd4ff", shadows=True)),
+    "Bulb": (120, lambda: point_light((600, 110, 300), radius=26, color="#ffb070", shadows=True)),
     "Disc": (16.5, lambda: disk_light((-520, 440, -300), (-520, 0, 30), radius=70, color="#d8ffe8", shadows=True)),
 }
 NO_SIZE = {"No size": (None, lambda: point_light(color="#ffffff", intensity=2_300_000, shadows=True))}
@@ -108,15 +114,15 @@ SURFACES = {
     "Satin": lambda: material("#d4d6dc", metallic=1, roughness=0.25),
     "Dull": lambda: material("#d4d6dc", metallic=1, roughness=0.45),
     "Matte": lambda: material("#d4d6dc", metallic=1, roughness=0.75),
-    "Lacquer": lambda: material("#14151a", roughness=0.6, clearcoat=1, clearcoat_roughness=0.03),
+    "Lacquer": lambda: material("#5c0f16", roughness=0.6, clearcoat=1, clearcoat_roughness=0.03),
 }
 OTHERS = {
     "Gold": lambda: material("#f2b84b", metallic=1, roughness=0.2),
-    "Clay": lambda: material("#b5583a", roughness=0.95),
-    "Velvet": lambda: material("#5a1626", roughness=0.9, sheen_color="#ffc4d0", sheen_roughness=0.35),
     "Film": lambda: material("#9a9aa2", metallic=1, roughness=0.12, iridescence=1, iridescence_thickness=450),
     "Brushed": lambda: material("#d4d6dc", metallic=1, roughness=0.35, anisotropy=0.9),
     "Glaze": lambda: material("#1f5c7a", roughness=0.08),
+    "Clay": lambda: material("#cf9272", roughness=0.95),
+    "Velvet": lambda: material("#6b2034", roughness=0.9, sheen_color="#ffdbe2", sheen_roughness=0.35),
 }
 GROUND = lambda: material("#8a8c90", roughness=0.14)
 
@@ -130,73 +136,131 @@ def letter(character: str, high: float, deep: float):
 
 FORMS = {
     "Ball": lambda worn: sphere(80, material=worn),
-    "Ring": lambda worn: torus(56, 25, rotation=(1.0, 0, 0), material=worn),
-    "Block": lambda worn: cuboid(112, 112, 112, radius=22, rotation=(-0.25, -0.35, 0), material=worn),
-    "Letter": lambda worn: model(letter("R", 150, 50), rotation=(-0.25, -0.35, 0), material=worn),
+    "Ring": lambda worn: group(torus(56, 25, rotation=(pi / 2, 0, 0), material=worn), rotation=(0, -0.35, 0)),
+    "Block": lambda worn: cuboid(112, 112, 112, radius=22, rotation=(0, -0.35, 0), material=worn),
+    "Letter": lambda worn: model(letter("R", 150, 50), rotation=(0, -0.35, 0), material=worn),
 }
 FORM, WORN = "Ball", "Satin"
 
-# The studio round the lights: two white boards beside the eye, which give back a little of what falls on them, and the pale wall
-# behind the row. All three are mirrored and none is a lamp, so that whatever is as bright as a light in a mirror is one.
+# The studio round the lights: two white boards at the sides, which give back a little of what falls on them and are mirrored near
+# the edge of a ball, clear of every light, and the pale wall behind the row, which is mirrored all round that edge. None is a
+# lamp, so whatever is as bright as a light in a mirror is one.
 
 BOARDS = {
-    "Left": LightPanel("-62deg", "14deg", 6, 5.0, 5.5, "#f2eee8", 0.30),
-    "Right": LightPanel("56deg", "10deg", 6, 3.0, 5.0, "#f2eee8", 0.10),
-    "The wall": LightPanel("180deg", "6deg", 6, 16, 3.4, "#f2eee8", 0.36),
+    "Left": LightPanel("-108deg", "12deg", 6, 3.4, 5.5, "#f2eee8", 0.30),
+    "Right": LightPanel("108deg", "10deg", 6, 3.0, 5.0, "#f2eee8", 0.14),
 }
-CEILING, WALL = "#1b1a19", "#393735"
-PAPER, HIGH_UP = "#8c8984", "#4d4a47"           # the wall, at its foot and high up
-ON_THE_WALL = lambda: rect_light((0, 260, -640), (0, 200, -1150), width=3000, height=260,        # turned from the row
-                                 intensity=lumens(2.4, 510, width=3000, height=260))
+CEILING, WALL = "#2b2a28", "#393735"
+BEHIND = "#f2eee8", 1.0                         # the wall that is mirrored behind the row, and how bright
+FLOOR = "#e6e4e2", 0.36                         # what a mirror in a cell sees below it, and how bright: as pale as the ground is there
+EVEN = 0.42                                     # the share of all that light round a body that falls on it from every side
+PAPER, HIGH_UP = "#8c8984", "#4d4a47"           # the wall, down to where it goes over into the ground, and high up
+ON_THE_WALL = lambda: rect_light((0, 480, -560), (0, 60, -1150), width=4000, height=260,        # turned from the row
+                                 intensity=lumens(2.1, 725, width=4000, height=260))
 
 MOVES, GLIDE, SWING, LOOP = "Softbox", 330, 18, 8.0
 EXPOSURE, TONEMAP = 0.9, "neutral"
 EYE = {"position": (0, 640, 1800), "target": (0, 80, 0), "fov": "35deg"}
 PITCH = 200                                     # from body to body
 BENCH = (-150, 210, 330)                        # where every light of the crossing stands, turned to the middle of the body
+BESIDE = (-270, 60, 320)                        # where it stands over the other forms, for a flat face to give it back to the eye
+NEAR = {"position": (0, 60, 597), "target": (0, -6, 0), "fov": "20deg"}        # the eye of a cell
 UNIT = 998                                      # the exposure at which a light that delivers 1 shows on white as a part in pi
 WIDE, HIGH = 1360, 690                          # the large picture
 ROOM = kit.DARK
 
 
-def shown(*things, **given):
-    """A scene among the boards of the studio, taken as the head of the file says."""
-    around = kit.studio_surroundings(BOARDS, ground="#6c6a67", ceiling=CEILING, wall=WALL, white=2.6, diffuse=1)
-    return scene(*things, **{"exposure": UNIT * EXPOSURE, "tonemap": TONEMAP, "background": WALL, "environment": around, **given})
+def kept_off(away: float) -> float:
+    """The share of an even light that a ball keeps off the ground it lies on, so many of its radii from where it touches."""
+    return 0.85 / (1 + away * away) ** 1.5
 
 
-def stand(ground: Callable, *bodies, back: float = -1150, curl: float = 520):
-    """What bodies stand on: a sheet of paper that curves up into the wall, the light on that, and before it the ground.
+@cache
+def around(floored: bool):
+    """What a mirror sees beside the lights: the boards in the room, the wall behind the row, which has no edge, and ``floored``
+    a pale floor, with the dark at its own foot."""
+    white, begins = 2.6, 14 / 180                   # what is as bright as that is white; the floor begins so far under the horizon
+    seen = kit.studio_surroundings(BOARDS, ground="#8a8784" if floored else "#6c6a67", ceiling=CEILING, wall=WALL,
+                                   white=white, diffuse=EVEN)
+
+    def as_bright(color: str, face: float):
+        return mix("black", color, face / white, "srgb-linear")
+
+    wall, floor = Graphics(2048, 1024), Graphics(2048, 1024)
+    wall.no_stroke()
+    wall.fill(as_bright(*BEHIND))
+    wall.rect(1024 - 350, 512 - 160, 700, 220)      # a third of the way round and 28 degrees up, straight behind
+    floor.no_stroke()
+    color, face = FLOOR
+    floor.fill(Gradient.linear(0, 1024 * (0.5 + begins), 0, 1024, [
+        (with_alpha(as_bright(color, face * (1 - kept_off(tan(pi * (0.5 - begins) * (1 - at))))), min(1, 9 * at)), at)
+        for at in np.linspace(0, 1, 33)]))
+    floor.rect(0, 1024 * (0.5 + begins), 2048, 1024)
+    drawn = stack(seen.texture.source, layer(wall, blur=40), floor if floored else None)
+    return replace(seen, texture=texture(drawn, 2048, 1024))
+
+
+def shown(*things, floored: bool = False, **given):
+    """A scene in the studio, taken as the head of the file says."""
+    return scene(*things, **{"exposure": UNIT * EXPOSURE, "tonemap": TONEMAP, "background": WALL, "environment": around(floored), **given})
+
+
+def fading(color: str, past: float, stops: int = 12) -> list[tuple]:
+    """A colour that goes, slowly at first and at last, from all of it at one place of a gradient to none at its end."""
+    parts = [at / stops for at in range(stops + 1)]
+    return [(with_alpha(color, 1 - part * part * (3 - 2 * part)), past + (1 - past) * part) for part in parts]
+
+
+def foot():
+    """The dark under a body 2 units wide, as a sheet to lie there: the share of an even light that a ball of that width keeps off."""
+    dark = Graphics(256, 256)
+    dark.no_stroke()
+    dark.fill(Gradient.radial(128, 128, 128, [(with_alpha("black", (1 - at ** 4) * kept_off(2.4 * at)), at) for at in np.linspace(0, 1, 17)]))
+    dark.rect(0, 0, 256, 256)
+    return plane(4.8, 4.8, rotation=(-pi / 2, 0, 0), material=material(color_texture=dark, unlit=True, alpha_mode="blend"), cast_shadow=False)
+
+
+def stand(ground: Callable, *bodies, back: float = -1150, curl: float = 520, fades: float = 500):
+    """What bodies stand on: the ground, the dark at the foot of each, and a sheet of paper that curves down from the wall and
+    thins out over the ground behind them, so that the one goes over into the other with no line.
 
     It lies as high as the lowest of them reaches, and 80 under the middle of the scene where it is given none.
     """
-    high, bend, long = 1300, curl * pi / 2, 3400
+    high, bend, long = 1300, curl * pi / 2, 4400
 
     def at(u: float, v: float) -> tuple[float, float, float]:
-        along, x = v * (high + bend + long), 11000 * (u - 0.5)
+        along, x = v * (high + bend + fades), 11000 * (u - 0.5)
         if along < high:
             return x, curl + high - along, back
         turned = min(along - high, bend) / curl
         return x, curl * (1 - sin(turned)), back + curl * (1 - cos(turned)) + max(along - high - bend, 0)
 
-    near, graded = back + curl, Graphics(16, 512)
+    graded = Graphics(16, 1024)
     graded.no_stroke()
-    graded.fill(Gradient.linear(0, 0, 0, 512, [(HIGH_UP, 0.18), (PAPER, 0.32)]))
-    graded.rect(0, 0, 16, 512)
+    graded.fill(Gradient.linear(0, 0, 0, 1024, [(HIGH_UP, 0.18), (PAPER, 0.32), *fading(PAPER, (high + 0.8 * bend) / (high + bend + fades))]))
+    graded.rect(0, 0, 16, 1024)
+    feet = [foot() for _ in bodies]
     floor = group(
         ON_THE_WALL(),
-        parametric(at, width_segments=2, height_segments=160, material=material(color_texture=graded, roughness=1, specular=0)),
-        plane(11000, long, position=(0, 1, near + long / 2), rotation=(-pi / 2, 0, 0), material=ground()), position=(0, -81, 0))
+        parametric(at, width_segments=2, height_segments=160, position=(0, 2, 0), cast_shadow=False,
+                   material=material(color_texture=graded, roughness=1, specular=0, alpha_mode="blend")),
+        plane(11000, long, position=(0, 0, back + long / 2), rotation=(-pi / 2, 0, 0), material=ground()),
+        *feet, position=(0, -81, 0))
 
     @on_mount
     def lay():
         floor.position.y = min((body.bounds.min[1] for body in bodies), default=-80) - 1
+        for dark, body in zip(feet, bodies):
+            x, _, z = body.bounds.center
+            dark.position = x, 0.5, z
+            dark.scale = (body.bounds.max[0] - body.bounds.min[0]) / 2, (body.bounds.max[2] - body.bounds.min[2]) / 2, 1
 
     return floor
 
 
-def bench(light, surface: Callable, form: str = FORM, bare: bool = False, **given):
-    """One light over one surface: a cell of the crossing. The light stands where every other does, out of the picture.
+def bench(light, surface: Callable, form: str = FORM, bare: bool = False, place: tuple = BENCH, **given):
+    """One light over one surface: a cell of the crossing. The light stands where every other does, out of the picture, and
+    higher only where it would reach into the ground.
 
     ``bare`` leaves out what they stand on, and the shadows with it, for a picture to measure.
     """
@@ -204,17 +268,18 @@ def bench(light, surface: Callable, form: str = FORM, bare: bool = False, **give
     lamp = call()
     if bare:
         lamp.shadows = False                    # there is nothing for one to fall on
+    place = place[0], max(place[1], getattr(lamp, "height", 0) / 2 - 75), place[2]
     rig = visible(lamp, face, None)
-    rig.position, rig.rotation = BENCH, facing(BENCH, (0, 0, 0))
+    rig.position, rig.rotation = place, facing(place, (0, 0, 0))
     body = FORMS[form](surface())
-    return shown(rig, body, None if bare else stand(GROUND, body), camera((0, 0, 600), (0, 0, 0), fov="18deg"), **given)
+    return shown(rig, body, None if bare else stand(GROUND, body), camera(**NEAR), floored=True, **given)
 
 
 def measured(lights: list, surfaces: list, side: int = 144) -> list[list[tuple[float, float]]]:
     """How far each light is spread on a ball of each surface: the share of the ball that is at least half as bright as its
     brightest place, and how many times longer than wide that part is. Both are read from a picture of the ball, in which a
     mark of less than ten pixels is a speck with no shape, and counts as round."""
-    ball = pi * (side / 2 * tan(asin(80 / 600)) / tan(radians(9))) ** 2
+    ball = pi * (side / 2 * tan(asin(80 / 600)) / tan(radians(10))) ** 2
 
     @sketch(size=(side * len(surfaces), side * len(lights)))
     def sheet():
@@ -266,7 +331,7 @@ def soft_boxes():
 
     every = {**LIGHTS, **NO_SIZE}
     spreads = measured([*every.values()], [*SURFACES.values()])
-    dark = {"dark": True, "place": "stretch", "padding": 14, "height": 196}
+    dark = {"dark": True, "place": "stretch", "padding": 14, "height": 196, "background": WALL}
 
     def changed(label: str, code: str, caption: str, **words):
         return kit.figure(room(height=325 * HIGH / WIDE, **words)[0], label=label, code=code, caption=caption)
@@ -305,7 +370,7 @@ def soft_boxes():
                 box(text(name, classes="label"), text(kit.source(light[1]), classes="code"),
                     text(f"face={light[0]:g}, so {lumens_of(light)} lumens" if light[0] else "No face, so no body and no shape.",
                          classes="caption")),
-                box(alone(light, height=132)),
+                box(alone(light, height=132), None if light[0] else text("nothing to see", classes="unseen"), position="relative"),
                 *(box(bench(light, surface, height=132), text(spelled(share, longer), classes="caption"), gap=5)
                   for surface, (share, longer) in zip(SURFACES.values(), spread)))),
             classes="crossing", grid_template_columns=f"216px repeat({len(SURFACES) + 1}, 1fr)"),
@@ -321,7 +386,7 @@ def soft_boxes():
                 text(""), *(text(name, classes="label") for name in every),
                 *(part for form in list(FORMS)[1:] for part in (
                     box(text(form, classes="label")),
-                    *(bench(light, SURFACES[WORN], form, height=146) for light in every.values()))),
+                    *(bench(light, SURFACES[WORN], form, place=BESIDE, height=146) for light in every.values()))),
                 classes="crossing", grid_template_columns=f"52px repeat({len(every)}, 1fr)"),
                 note=f"One surface, {WORN}, on what has a hole, an edge or a flat face."),
             spans=(5, 7)),
@@ -331,8 +396,8 @@ def soft_boxes():
                         lights=moving(disc)),
                 changed("A ball in its place", "point_light(..., radius=110)", "It lights the ground behind it too.", lights=moving(ball)),
                 changed("Another one moves", 'moves="Disc"', "The softbox stands still.", moves="Disc"),
-                changed("Another form", 'form="Letter"', "Seen closer. A flat face takes one light whole.",
-                        form="Letter", eye=closer)),
+                changed("Another form", 'form="Letter"', "From lower. A flat face mirrors one place in the room.",
+                        form="Letter", eye={**closer, "position": (0, 240, 1800)})),
             kit.comparison(
                 changed("Other surfaces", "surfaces=OTHERS", "Seen closer. " + ", ".join(OTHERS) + ".",
                         surfaces=OTHERS, eye=closer),
@@ -353,6 +418,7 @@ def soft_boxes():
             rule(".room", position="relative", flex_shrink=0, overflow="hidden", color=ROOM.foreground),
             rule(".name", position="absolute", left=0, top=0, width=120, text_align="center", font_size=11.5, font_weight=700),
             rule(".live", color=ROOM.warm),
+            rule(".unseen", position="absolute", left=0, right=0, top=58, text_align="center", font_size=11, color=ROOM.foreground),
             rule(".crossing", display="grid", gap=(12, 8)),
             rule(".code", font_size=10), rule(".caption", font_size=11),
         ])
@@ -400,7 +466,7 @@ def alone(light, body: Callable | None = BODY, **placed):
     face, call = light
     rig = visible(call(), face, body)
     rig.position, rig.rotation = (0, 0, 0), (0, 0.5, 0)
-    return shown(rig, camera((0, 0, 1600), (0, 0, 0), fov="21deg"), **placed)
+    return shown(rig, group(stand(GROUND), position=(0, -420, 0)), camera((0, 0, 1600), (0, 0, 0), fov="21deg"), **placed)
 
 
 def from_above(rig, light) -> tuple:
