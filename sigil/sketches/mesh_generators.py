@@ -29,7 +29,7 @@ from sigil import curves, kit, shapes, sketch, solids
 from sigil.color import mix
 from sigil.elements import box, canvas, image, rule, text
 from sigil.kit import LightPanel
-from sigil.world import World, camera, directional_light, group, instances, material, model, plane, torus
+from sigil.world import World, camera, directional_light, instances, material, model, plane, torus
 
 WIDTH, HEIGHT = 1400, 690
 EYE = camera((0, 640, 930), (0, -72, 0), fov="45.8deg")
