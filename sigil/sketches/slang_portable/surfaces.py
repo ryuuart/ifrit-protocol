@@ -23,16 +23,26 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
+# A sediment that settled in beds of every thickness, no two of one tone, and was sawn across them.
 STONE = """
 fn surface(at: vec2<f32>) -> vec3<f32> {
     let p = at + params.seed * 91.7;
-    let bend = 9.0 * (grain(p / 70.0) - 0.5);
-    let way = vec2<f32>(cos(params.bed_angle), sin(params.bed_angle));
-    let bed = 1.0 - abs(2.0 * fract((dot(p, way) + bend) / params.bed_length) - 1.0);
-    var color = mix(params.high.rgb, params.low.rgb, bed * params.bed_depth);
-    color = grained(color, grain(p * params.grain_scale), params.grain_depth);
-    let speck = fleck(p, params.speck_cell, params.specks);
-    let tone = mix(params.low.rgb * 0.55, min(params.high.rgb * 1.45, vec3<f32>(1.0)), speck.y);
+    let way = vec2<f32>(-sin(params.bed_angle), cos(params.bed_angle));
+    let q = vec2<f32>(dot(p, vec2<f32>(way.y, -way.x)), dot(p, way));
+    // Along itself a bed is even, and across it one tone follows on another.
+    let bed = (q.y + 14.0 * (noise(q / vec2<f32>(130.0, 60.0)) - 0.5)) / params.bed_length;
+    let thick = noise(vec2<f32>(q.x / 900.0, bed));
+    let thin = noise(vec2<f32>(q.x / 300.0 + 40.0, bed * 5.3));
+    var color = mix(params.high.rgb, params.low.rgb, clamp(params.bed_depth * (1.5 * thick + 0.7 * thin - 0.55), 0.0, 1.0));
+    // Where a bed ends lies a seam of clay, dark and jagged, that comes and goes.
+    let jagged = bed + 0.045 * noise(q / 5.0) + 0.02 * noise(q / 1.7);
+    let seam = 1.0 - smoothstep(0.0, 0.022, abs(fract(jagged * 0.8) - 0.5));
+    color *= 1.0 - 0.45 * seam * smoothstep(0.25, 0.6, noise(q / vec2<f32>(48.0, 200.0)));
+    let grains = grain(q * params.grain_scale * vec2<f32>(1.0 / params.stretch, params.stretch));
+    color = grained(color, grains, params.grain_depth);
+    // Bits of shell, pale or dark, that lie flat in the bed.
+    let speck = fleck(q * vec2<f32>(0.5, 1.0), params.speck_cell, params.specks);
+    let tone = mix(params.low.rgb * 0.55, min(params.high.rgb * 1.25, vec3<f32>(1.0)), speck.y);
     return mix(color, tone, speck.x * params.speck_alpha);
 }
 """
@@ -79,9 +89,9 @@ fn surface(at: vec2<f32>) -> vec3<f32> {
 """
 
 SURFACES = {
-    "Stone": (STONE, "Two tones in a slanting bed, with specks of both.", dict(
-        high="#ded6c4", low="#bab0a1", bed_angle=0.42, bed_length=52, bed_depth=0.8, grain_scale=0.4, grain_depth=0.16,
-        specks=0.35, speck_cell=8, speck_alpha=0.27, seed=3)),
+    "Stone": (STONE, "Limestone sawn across its beds, with seams of clay.", dict(
+        high="#e2d8c2", low="#a8987f", bed_angle=0.12, bed_length=46, bed_depth=0.9, grain_scale=0.55, grain_depth=0.13,
+        stretch=1.5, specks=0.3, speck_cell=7, speck_alpha=0.5, seed=3)),
     "Timber": (TIMBER, "Planed boards, each with a lit arris and a dark one.", dict(
         base="#d6bd8a", light="#f5e6c4", dark="#8f6b3b", span=60, arris=0.05, rings=9, arch=60, figure=0.5,
         tooth=0.2, tooth_scale=0.4, stretch=4, seed=1)),
@@ -89,5 +99,5 @@ SURFACES = {
         shadow="#5c452e", body="#a18742", light="#ffdb8c", start=(0, 0), to=(262, 180), level=0.5, sheen=0.7,
         tooth=0.08, tooth_scale=0.9, patina=0.3, patina_cell=26, patina_color="rgb(46 89 69 / 30%)", seed=2)),
     "Board": (BOARD, "One paint, with a fine tooth and a slow wear.", dict(
-        paint="#e8e3d6", tooth=0.09, tooth_scale=0.5, stretch=2.5, wear=0.08, wear_scale=0.02, seed=5)),
+        paint="#d9d0bb", tooth=0.17, tooth_scale=0.42, stretch=2.5, wear=0.2, wear_scale=0.02, seed=5)),
 }
