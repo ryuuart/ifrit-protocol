@@ -58,14 +58,6 @@ fn chance(at: vec2<f32>) -> f32 {
     return fract(sine * 43758.5453);
 }
 
-fn noise(at: vec2<f32>) -> f32 {
-    let cell = floor(at);
-    let part = fract(at);
-    let eased = part * part * (3.0 - 2.0 * part);
-    return mix(mix(chance(cell), chance(cell + vec2<f32>(1.0, 0.0)), eased.x),
-               mix(chance(cell + vec2<f32>(0.0, 1.0)), chance(cell + vec2<f32>(1.0, 1.0)), eased.x), eased.y);
-}
-
 // Noise that fades to its average where a pixel is too wide to show it.
 fn detail(at: vec2<f32>, pixel: f32, frequency: f32) -> f32 {
     return mix(0.5, noise(at * frequency), 1.0 - smoothstep(0.22, 0.85, pixel * frequency));

@@ -908,12 +908,6 @@ const FIRST_EYE = {UPPER}.0;
 """ + """
 const INK = vec3<f32>(0.052, 0.160, 0.130);          // what a full depth of the green lets through of the light
 fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
-    return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-               mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
 // How far outside a rectangle with rounded corners a place is, below 0 within it.
 fn outside(p: vec2<f32>, edges: vec4<f32>, radius: f32) -> f32 {
     let q = abs(p - (edges.xy + edges.zw) / 2.0) - (edges.zw - edges.xy) / 2.0 + radius;

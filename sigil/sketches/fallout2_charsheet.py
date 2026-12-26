@@ -559,12 +559,6 @@ def numbers(width, height, *channels):
 
 NOISE = """
 fn chance(at: vec2<f32>) -> f32 { return fract(sin(dot(at, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(at: vec2<f32>) -> f32 {
-    let cell = floor(at);
-    let part = fract(at) * fract(at) * (3.0 - 2.0 * fract(at));
-    return mix(mix(chance(cell), chance(cell + vec2<f32>(1.0, 0.0)), part.x),
-               mix(chance(cell + vec2<f32>(0.0, 1.0)), chance(cell + 1.0), part.x), part.y);
-}
 fn cloud(at: vec2<f32>) -> f32 {
     return 0.5 * noise(at) + 0.25 * noise(at * 2.1 + 5.0) + 0.15 * noise(at * 4.3 + 9.0) + 0.1 * noise(at * 8.7);
 }

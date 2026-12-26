@@ -1071,12 +1071,6 @@ fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(sample(input0, uv).r, sa
 #: `input3` what is ruled in lead, which ink is the scholar's, and where the sheet is pricked.
 SHEET = """
 fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
-    return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-               mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
 // How far a place is from the nearest of the chains that tie the wires of the mould, an inch apart.
 fn chain(p: vec2<f32>) -> f32 { return (fract(p.x / 100.0 + 0.27) - 0.5) * 100.0 + 1.2 * (noise(vec2<f32>(p.y * 0.01, floor(p.x / 100.0 + 0.27))) - 0.5); }
 // How high the paper stands: a felt of fibres, on the ribs that the wires left in it.
@@ -1168,12 +1162,6 @@ AIR = 60                                                     # how much is paint
 #: A goose quill stripped of its barbs, or a cane, as it is seen from over the hand. It leans, so it is seen shorter than it is.
 QUILL = """
 fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
-    return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-               mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
 // Half its breadth, so far from the nib.
 fn half(s: f32) -> f32 {
     if (params.cane > 0.5) {

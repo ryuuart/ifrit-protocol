@@ -3,7 +3,10 @@
 A plate is two files named after the sketch: a ``.txt`` transcript of the
 frame (the composition and every drawing operation of each surface it
 reads) and a ``.png`` of its pixels. The transcript says *what* changed
-when a sketch drifts; the image says whether it shows.
+when a sketch drifts; the image says whether it shows. How many lines a
+shader is written in is no drift: the transcript says it for whoever reads
+one, and it is left out of the comparison, since a comment is a line too.
+What a program draws is told by the image.
 
 A sketch with no plate is reported missing, which fails the check, until
 one is recorded with ``update``.
@@ -17,6 +20,7 @@ skipped on a machine with no device.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
 from . import io, loader
@@ -129,14 +133,20 @@ def _check(path: str, name: str, folder: str, update: bool) -> Result:
     return Result(name, "changed", "; ".join(part for part in (differences, pixels) if part))
 
 
+#: How long the program of a shader is, on the line a transcript has for one.
+_LENGTH = re.compile(r"^(\s*shader) of \d+ lines")
+
+
 def _text_difference(plate: str, transcript: str) -> str:
     if plate == transcript:
         return ""
     before, after = plate.splitlines(), transcript.splitlines()
     for number, (old, new) in enumerate(zip(before, after), start=1):
-        if old != new:
+        if _LENGTH.sub(r"\1", old) != _LENGTH.sub(r"\1", new):
             return f"transcript line {number}: plate has '{old.strip()}', sketch drew '{new.strip()}'"
-    return f"transcript has {len(after)} lines where the plate has {len(before)}"
+    if len(before) != len(after):
+        return f"transcript has {len(after)} lines where the plate has {len(before)}"
+    return ""
 
 
 def _pixel_difference(report: dict, on_device: bool) -> str:

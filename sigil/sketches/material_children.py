@@ -58,17 +58,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 NOISE = """
-fn hash(at: vec2<f32>) -> f32 {
+fn chance(at: vec2<f32>) -> f32 {
     return fract(sin(dot(at, vec2(127.1, 311.7))) * 43758.5453);
 }
-fn value_noise(at: vec2<f32>) -> f32 {
-    let cell = floor(at);
-    let part = smoothstep(vec2(0.0), vec2(1.0), fract(at));
-    return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), part.x),
-               mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), part.x), part.y);
-}
 fn octaves(at: vec2<f32>) -> f32 {
-    return value_noise(at) * 0.55 + value_noise(at * 2.13) * 0.3 + value_noise(at * 4.41) * 0.15;
+    return noise(at) * 0.55 + noise(at * 2.13) * 0.3 + noise(at * 4.41) * 0.15;
 }
 fn grained(color: vec3<f32>, noise: f32, contrast: f32) -> vec3<f32> {
     return color * (1.0 + (noise - 0.5) * 2.0 * contrast);
@@ -76,11 +70,11 @@ fn grained(color: vec3<f32>, noise: f32, contrast: f32) -> vec3<f32> {
 // A disc in some of the squares of a lattice: how much of it covers this place, and a chance of its own.
 fn fleck(at: vec2<f32>, size: f32, density: f32) -> vec2<f32> {
     let cell = floor(at / size);
-    let radius = size * (0.12 + 0.18 * hash(cell + 7.0));
-    let jitter = vec2(hash(cell + 17.0), hash(cell + 31.0)) - 0.5;
+    let radius = size * (0.12 + 0.18 * chance(cell + 7.0));
+    let jitter = vec2(chance(cell + 17.0), chance(cell + 31.0)) - 0.5;
     let away = distance(at, (cell + 0.5) * size + jitter * (size - 2.0 * radius));
     let cover = 1.0 - smoothstep(radius - 0.75, radius + 0.75, away);
-    return vec2(cover * step(hash(cell), density), hash(cell + 3.0));
+    return vec2(cover * step(chance(cell), density), chance(cell + 3.0));
 }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     return vec4(clamp(surface(uv * frame.resolution / frame.pixel_ratio), vec3(0.0), vec3(1.0)), 1.0);

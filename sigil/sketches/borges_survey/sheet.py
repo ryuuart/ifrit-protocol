@@ -25,12 +25,6 @@ OCHRE, ROSE, UMBER, BLUE, SKY, YELLOW = "#ecc88e", "#dc5c70", "#a86c3a", "#48719
 
 SHOWN = """
 fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
-    return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-               mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
 // How high the paper stands: felted fibres, which are what a colour settles between.
 fn tooth(p: vec2<f32>) -> f32 { return noise(p * 0.9) * 0.45 + noise(p.yx * vec2<f32>(0.35, 0.6)) * 0.35 + noise(p * 0.12) * 0.2; }
 // How far a point is inside a box, less than 0 outside it.

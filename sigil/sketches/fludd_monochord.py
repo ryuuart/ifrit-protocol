@@ -95,18 +95,12 @@ STRING = CORNER + PRINTED * CORD
 WINDOW = 375 / SCAN.width, 228 / SCAN.height, 65 / SCAN.width, 888 / SCAN.height     # what the cord swings in
 
 NOISE = """
-fn hash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p) * fract(p) * (3.0 - 2.0 * fract(p));
-    return mix(mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), f.x),
-               mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
-}
+fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
 fn foxing(p: vec2<f32>, room: f32) -> f32 {
     let cell = floor(p / room);
-    let at = (fract(p / room) - 0.5 - 0.5 * (vec2<f32>(hash(cell), hash(cell + 9.0)) - 0.5)) * room;
-    let size = room * (0.03 + 0.09 * hash(cell + 4.0));
-    let there = step(0.86, hash(cell + 2.0)) * smoothstep(0.42, 0.65, cloud(p / 260.0));
+    let at = (fract(p / room) - 0.5 - 0.5 * (vec2<f32>(chance(cell), chance(cell + 9.0)) - 0.5)) * room;
+    let size = room * (0.03 + 0.09 * chance(cell + 4.0));
+    let there = step(0.86, chance(cell + 2.0)) * smoothstep(0.42, 0.65, cloud(p / 260.0));
     return there * exp(-pow(length(at + 3.0 * (noise(p / 5.0) - 0.5)) / size, 2.0));
 }
 fn cloud(p: vec2<f32>) -> f32 {
@@ -119,9 +113,9 @@ TABLE = NOISE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * frame.resolution / frame.pixel_ratio;
     let pool = exp(-1.5 * length(uv - vec2<f32>(0.42, 0.36)));
-    let warp = sin(p.x * 2.1) * (0.6 + 0.4 * hash(floor(p / vec2<f32>(3.0, 11.0))));
-    let weft = sin(p.y * 2.1) * (0.6 + 0.4 * hash(floor(p / vec2<f32>(9.0, 3.0))));
-    let nap = 0.86 + 0.22 * warp * weft + 0.32 * (cloud(p / 170.0) - 0.5) + 0.09 * hash(floor(p));
+    let warp = sin(p.x * 2.1) * (0.6 + 0.4 * chance(floor(p / vec2<f32>(3.0, 11.0))));
+    let weft = sin(p.y * 2.1) * (0.6 + 0.4 * chance(floor(p / vec2<f32>(9.0, 3.0))));
+    let nap = 0.86 + 0.22 * warp * weft + 0.32 * (cloud(p / 170.0) - 0.5) + 0.09 * chance(floor(p));
     let cloth = mix(vec3<f32>(0.040, 0.056, 0.044), vec3<f32>(0.21, 0.255, 0.185), pool) * nap;
     let lying = sample(input0, uv);
     return vec4<f32>(lying.rgb + cloth * (1.0 - lying.a), 1.0);
@@ -136,7 +130,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * size + params.seed * 731.0;
     let wire = sin(p.y * 1.02 + 0.5 * noise(p / 60.0)) * 0.0045;
     let chain = exp(-pow((fract(p.x / 158.0) - 0.5) * 158.0 / 3.0, 2.0)) * 0.012;
-    let fibre = hash(floor(p)) * 0.012 + noise(p * vec2<f32>(0.09, 0.6)) * 0.008;
+    let fibre = chance(floor(p)) * 0.012 + noise(p * vec2<f32>(0.09, 0.6)) * 0.008;
     let pulp = (cloud(p / 210.0) - 0.5) * 0.05;
     let edge = min(min(uv.x, 1.0 - uv.x) * size.x, min(uv.y, 1.0 - uv.y) * size.y);
     let toned = exp(-edge / 46.0) * 0.075 + exp(-edge / 7.0) * 0.05;
@@ -187,7 +181,7 @@ fn shade(inside: vec2<f32>) -> vec4<f32> {
     let paper = 0.865 - 0.15 * smoothstep(0.955, 1.0, uv.x);
     let dark = paper - (here + 1.1 * (here - round));
     let at = uv * params.scan * PRINTED;
-    let pressure = 0.90 + 0.10 * hash(floor(at * 1.7)) - 0.10 * cloud(at / 130.0);
+    let pressure = 0.90 + 0.10 * chance(floor(at * 1.7)) - 0.10 * cloud(at / 130.0);
     let trimmed = (1.0 - smoothstep(0.985, 0.996, uv.x)) * step(uv.y, 0.997);
     // The rays and the cloud are worn thin where they reach the edge of the copper, below the lines of type.
     let edge = select(69.0, 60.0, at.x > 1106.0);
@@ -209,7 +203,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let near = 0.2 * (c + sample(input0, uv + vec2<f32>(one.x, 0.0)) + sample(input0, uv - vec2<f32>(one.x, 0.0))
                         + sample(input0, uv + vec2<f32>(0.0, one.y)) + sample(input0, uv - vec2<f32>(0.0, one.y)));
     let spread = clamp(near.a * (1.28 + 0.45 * noise(at / 9.0)) + (noise(at * 0.8) - 0.5) * 0.7 * near.a, 0.0, 1.0);
-    let ink = spread * (1.04 - 0.24 * cloud(at / 55.0) - 0.10 * hash(floor(at * 1.3)));
+    let ink = spread * (1.04 - 0.24 * cloud(at / 55.0) - 0.10 * chance(floor(at * 1.3)));
     return vec4<f32>(near.rgb / max(near.a, 0.001) * ink, ink);
 }
 """

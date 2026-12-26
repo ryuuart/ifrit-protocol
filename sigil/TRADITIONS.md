@@ -1,11 +1,12 @@
 # Traditions
 
 These sketches draw things that people made by hand, by plate and by press: a
-tiled wall, a founder's ornaments, a book of hours, a writing master's sheet,
-an engraved certificate, an astrolabe, a diagram, a poster. None of them is
-web content. Each belongs to a tradition with its own rule of construction,
-its own tools and its own material, and each is built here from that rule, on
-the same framework that lays out and draws every other Sigil page.
+tiled wall, a stone floor, a founder's ornaments, a book of hours, a writing
+master's sheet, an engraved certificate, an astrolabe, a map, a poster. None
+of them is web content. Each belongs to a tradition with its own rule of
+construction, its own tools and its own material, and each is built here from
+that rule, on the same framework that lays out and draws every other Sigil
+page.
 
 This document records two things for each tradition. The first is the
 tradition itself and how such a thing is constructed, with enough numbers that
@@ -26,24 +27,30 @@ How to read it:
   does something for which there is no such ground, the section says that it
   is the sketch's own.
 - "What the library lacked" lists what the sketch had to write because `sigil`
-  has no word for it. The last part but one, "What recurs", gathers the
-  constructions that two or more traditions share.
+  has no word for it. The last part, "What recurs", gathers the constructions
+  that two or more traditions share.
 
 ## The traditions
 
 | Tradition | Where and when | Its rule in one line | Sketch |
 | --- | --- | --- | --- |
 | [Cut-tile dado, zellij](#cut-tile-zellij) | Morocco, western Algeria and al-Andalus; the classic wall from the late 13th century | Octagons and squares edge to edge, two rays from the middle of every edge at one angle, and every length of strap and every cell cut as its own piece | `zellige.py` |
+| [Cosmatesque pavement](#cosmatesque-pavement) | Rome, 12th and 13th centuries; Westminster Abbey, 1268 | One band of small stones between two courses of slab loops every roundel, over and under itself, and each field it leaves is cut to a tiling of its own | `cosmati.py` |
+| [Penrose paving](#penrose-paving) | Found in the 1970s; a court at Oxford, designed in 2012 | Two rhombs of one side, cut and cut again by the golden ratio, with an arc round each of two corners that must run on across every joint | `penrose_paving.py` |
 | [Founder's flowers, *vignettes de fonte*](#founders-flowers) | France; Fournier's *Manuel typographique*, Paris, 1764 and 1766 | One square flower whose stems meet the middle of every side, cast also in mirror image, turned by quarters | `flourish.py` |
 | [Book of hours](#book-of-hours) | Paris, about 1400 to 1415 | Skin ruled, text written with a broad pen, gold laid and burnished before any colour, and ivy grown into the room that is left | `book_of_hours.py` |
 | [Writing master's sheet, striking by command of hand](#command-of-hand) | England, chiefly London, late 16th century to the end of the 18th | One line struck through ovals without lifting the pen, dark on one slope and thin on the other | `command_of_hand.py` |
 | [Engine turning and security engraving](#engine-turning) | Europe from the 16th century; bank notes and certificates of Britain and the United States in the 19th | A small circle whose middle goes round a waving course, in two counts with no common factor | `engine_turning.py` |
+| [Colour circle in aquatint](#colour-circle-in-aquatint) | Paris, 1864 | Seventy-two hues round a circle, each bitten so deep on a yellow, a red and a blue plate that the three together leave its light of the paper | `chevreul_circle.py` |
 | [English astrolabe and its treatise](#english-astrolabe) | England; a dated astrolabe of 1326, Chaucer's *Treatise* of 1391 | The sky projected from the south pole on the plane of the equator, so that every circle stays a circle | `chaucer_astrolabe.py` |
 | [Engraved cosmological diagram](#the-divine-monochord) | Oppenheim, from 1617 | One string stopped at 8/9 for a tone and 243/256 for a semitone, and the world hung on its notes | `fludd_monochord.py` |
 | [Polar area diagram](#polar-area-diagram) | London, 1858 | Twelve sectors of 30 degrees whose radius is the square root of a rate, so that area is the rate | `nightingale_coxcomb.py` |
+| [Flow map](#flow-map) | Chiefly France, middle of the 19th century; Minard's Russian campaign, 1869 | A band along the way that was gone, one millimetre wide to ten thousand men, stepped at every loss and cut on the halved angle at every turn | `minard_1869.py` |
 | [Washed section in perspective](#washed-section-in-perspective) | France, from the late 17th century; a popular drawing again in the 1960s | A building opened by one plane, what the plane cuts washed red, and all behind it drawn to the points where its lines meet | `borges_library.py` |
 | [Iron book stack and lead line](#iron-book-stack-and-lead-line) | France and the United States, 1860s and 1870s; the lead line is far older | Every floor one casting repeated, open in the middle for the light, and a line let down it whose marks a hand can tell in the dark | `borges_well.py` |
 | [Engraved plan on linen, surveyed](#engraved-plan-on-linen-surveyed) | Western Europe, chiefly the 17th to 19th centuries | A plate cut the wrong way round, what is solid ruled along its shore; the print cut in squares and pasted on cloth a little apart; a line plotted from angles and lengths, checked only where it closes | `borges_survey.py` |
+| [Etched plate and its prints](#etched-plate-and-its-prints) | Western Europe; the plates and prints looked at are of the 1560s to 1761 | No grey anywhere: a place is as dark as its lines are wide, a second set crosses where one is not enough, and the picture is cut the wrong way round | `borges_plate.py` |
+| [Volume sewn on raised cords](#volume-sewn-on-raised-cords) | Western Europe; the frames, bands and calf bindings looked at bear no date here | Leaves of one thickness that all leave the back square, turn about one corner and lie down, so that each falls short of the one under it | `borges_volume.py` |
 | [Constructivist poster](#constructivist-poster) | Soviet Russia, 1919 to the early 1930s | One climbing slope for the title, the bars and the street, in two flat inks that make a third where they lie over each other | `constructivist_radio.py` |
 | [Swiss concert poster](#swiss-concert-poster) | Zürich 1955, Basel in the 1970s | Rings that double in width, cut on thirty-seconds of a circle; then dots, films and strips on eight verticals | `tonhalle_posters.py` |
 
@@ -213,6 +220,245 @@ panel is made face down.
 - A pattern repeated by a lattice or a symmetry over an area.
 - Values of the sketch's own for each place of `Graphics.instances`. The
   second drawing carries them as colour.
+
+## Cosmatesque pavement
+
+`sketches/cosmati.py`: the Great Pavement of Westminster Abbey seen from
+straight above and laid while it is watched, with a slab of black stone beside
+it that gives its lines, its quarries and the sum its letters hold.
+
+### The tradition
+
+Marble workers of Rome, several families of them over the 12th and 13th
+centuries, laid the floors of churches with pieces sawn from the columns and
+slabs of ancient buildings. The name Cosmati comes from Cosma, which recurs
+among them. Porphyry, green porphyry and giallo antico could no longer be had
+from their quarries, so a round slab is a slice of an old column, and what was
+left over from it went into small triangles and squares. The work is called
+opus sectile: every piece is cut to its own outline, where in a mosaic of cubes
+the pieces are alike and the picture is made of many.
+
+The pavement before the high altar at Westminster is of 1268, in the reign of
+Henry III, and measures 24 feet 10 inches a side. It is by Roman masters and in
+the Roman manner but for its ground: where the floors of Rome have white
+marble, this one has Purbeck, a dark shelly limestone from Dorset. Letters of
+brass, let into the Purbeck, named the king, the City, Odoricus and the abbot,
+gave the date in a riddle of numbers, and reckoned the age of the world. Few
+of them are left in place. The floor was cleaned and mended about 2009.
+
+### Its rule
+
+1. Everything is drawn by one kind of line, the band: two courses of Purbeck,
+   11.5 wide, with a strip of small stones, 10.5, let in between them. In the
+   border they are 8 and 8.5. The floor is 720 a side, so one unit is 0.41
+   inches.
+2. Set a roundel in the middle and four about it on a circle of 115.5. One
+   band loops all five, at 70 round the middle and 39 round the others, and
+   passes over and under itself by turns. This is a quincunx.
+3. Put it in a square turned on its point, which is a band too. Half way along
+   each side the band leaves the straight, goes once round a great roundel in
+   the corner that is left, and comes back over its own end.
+4. Frame that in Purbeck, 17 wide, with letters. Outside the frame runs a
+   border 108 wide: at each corner five roundels, 78 apart, in one band that
+   goes by them on either side in turn, and a long panel between two corners.
+5. Which way the crossings go is part of the plan. The strip leaves the top
+   roundel at its lower left and goes down over the middle one to its right,
+   and the other crossings follow from that.
+6. Cut the strip to another pattern each time its band comes out from under.
+   No two lengths of it that meet are alike.
+7. Fill each field that is left with one tiling, from its own corner, and cut
+   the pieces at the edge to fit. The tilings are triangles, squares, hexagons
+   and lozenges, and the same with a smaller one set in each.
+
+### Its material, and the cause of each mark
+
+- **Large quiet slabs beside pieces a finger wide.** A slab is a slice of a
+  column, and the small ones are the waste of it.
+- **Porphyry reads as one dark red**, since its crystals are too small to tell
+  apart from where one stands. Green porphyry shows a few pale laths.
+- **Purbeck differs from slab to slab.** The snails in it lie as they were
+  swept together, so one slab is full of them and the next has none, and some
+  are trodden pale.
+- **The onyx is beds, not rings**: cream, flesh and smoke, each let down on
+  the ragged edge of the last, with red where water stood.
+- **Straight joints in a round course.** A course is cut in lengths, each a
+  wedge (`Course.lengths`).
+- **Low light breaks up over it.** Every stone was set by hand and lies a hair
+  out of true (`TILT`), and none is quite of its shape (`BY_EYE`).
+- **A field with odd stones in it.** It broke, and was laid again with what
+  there was (`MENDED`).
+- **Grey patches the size of a stone.** The bed of a lost one was filled with
+  mortar, level with the floor.
+- **Margins that are butted and cracked.** The long panels stand in slabs of
+  pale giallo, no two of a length, with no mitre at a corner (`butted`).
+
+### In the sketch
+
+A piece is the corners of its outline. `Floor.lay` draws it twice, in two
+drawings of numbers: in one what stone it is and where in the block it was
+sawn, in the other how it leans and when it is set. The shader `STONE` works
+out from the first what each stone looks like, once, and `LIGHT` from both
+what the floor looks like at a moment. `Floor.sink` cuts a bed.
+
+`belt` answers the line of a band round circles by turns, `quincunx` and
+`chain` are the two of the floor, and `turned_square` is the third. `Course`
+lays pieces along a line and bends them with it, and `lay_woven` finds the
+crossings and cuts what goes under. The patterns of the strips are functions
+from `on_points` to `coursed`, gathered in `BANDS` and `BORDER_BANDS`; the
+tilings are functions from `triangles` to `latticed`, gathered in `QUADRANTS`,
+`CORNERS`, `PANELS` and `SPANDRELS`; `covering` cuts one to a field. How a
+roundel is cut is again a function, from `slabbed` to `inset`, and
+`medallions` lays the panel that is no tiling. The brass letters are made of
+stems, bows, bars and wedges in `alphabet` and set by `spelled`.
+
+The measures are read from photographs, but for the length of the side. The
+order of the work, which tiling fills which field, how the border's roundels
+are cut, where the verses divide and the letters themselves are the sketch's
+own, and so is the black slab.
+
+### What an author changes, and what follows
+
+- **`cosmati/pavement.json`.** The words in brass and the names of the
+  quarries. A letter with no strokes stops the sketch with a `KeyError`.
+- **`BANDS`, `BORDER_BANDS`.** The cutting of the strips, one after another
+  along a band.
+- **`QUADRANTS`, `CORNERS`, `PANELS`, `SPANDRELS`.** The first number of a
+  tiling is the size of its stones. At half of it there are four times as many
+  to cut before the first frame. The counts on the slab follow.
+- **`MENDED`.** Which fields were laid again, and how much of each.
+- **`RAIL`, `STRIP`.** The breadth of a band. The great roundels are placed
+  from it, so that they still touch the frame.
+- **`WORN`.** How many small stones of a hundred are gone, far from the middle
+  and near it.
+- **`TILT`, `THROW`.** At 0 the floor takes the light as one sheet.
+
+### How its making is shown
+
+The lines are struck in red on bare mortar, by cord and compass. The Purbeck
+comes down round them, then the roundels from the middle outward, the small
+stones likewise, the strips along their bands, and the letters one by one.
+Each stone falls the last of its way. The floor is rubbed from the middle
+outward, which takes it from dusty to deep and floats the joints full, and
+then it loses some stones. From there the light of a window goes over it every
+eight seconds. The order is one in which such a floor could be laid; no record
+of the real one says.
+
+### What the library lacked
+
+- A tiling clipped to a region that gives back each piece as an outline of its
+  own.
+- A pattern laid along a line and bent with it, as separate pieces.
+- The visible lengths of a band that goes over and under itself.
+  `paths.crossings` finds where it crosses.
+- More than four numbers carried by a shape to a shader. Two drawings carry
+  them.
+- `Path.contains` for many points at once. `covered` counts how a region winds
+  about them.
+
+## Penrose paving
+
+`sketches/penrose_paving.py`: a forecourt paved in two rhombs that never
+repeat, laid sett by sett from a brass pin, with a drain and a slate
+threshold.
+
+### The tradition
+
+Roger Penrose found in the 1970s that two shapes can cover the plane without
+ever repeating, if a rule is kept where they meet. In one form of it the two
+are rhombs of one side, a fat one of 72 degrees and a thin one of 36. The rule
+can be drawn as two arcs on each: a joint is allowed where every arc runs on
+across it into its like.
+
+It has been laid as a floor. The court before the Andrew Wiles Building of the
+University of Oxford has such a paving in two granites, each sett with arcs of
+stainless steel let into it, in a version that by its plaque Penrose designed
+in 2012. There the setts are sawn flat, with joints of about a sixtieth of a
+side and no bevel. A strip is about a ninth of a side wide, level with the
+stone, with a thin dark line along both of its edges. A slotted drain of cast
+iron runs along the side.
+
+The sketch keeps the setts and the way of setting them, and has stones and
+metals of its own: limestone for the fat rhomb and slate for the thin, brass
+for one arc and steel for the other, so that the two rules are told apart by
+colour.
+
+### Its rule
+
+1. Strike ten half rhombs about a pin, thin ones, each the mirror of the next.
+2. Cut every half by the golden ratio, 1.618. A thin half gives one thin and
+   one fat, and a fat half gives one thin and two fat. The new halves are
+   smaller by the same ratio.
+3. Do that six times. The setts are then 78 a side.
+4. Join the halves in pairs along the line they share. Each pair is a sett.
+5. On every sett strike two arcs, one round each of two opposite corners: the
+   sharp ones of a fat sett, the blunt ones of a thin one. For brass the radius
+   is the side over 1.618 on a fat sett and over its square on a thin one; for
+   steel it is the side over its cube on both. Each arc then ends where its
+   like on the sett beside it begins. Brass is 8 wide and steel 7.2.
+6. Leave a joint of 2.0. Set outward from the pin.
+
+Fat to thin comes to 1.618 in the whole figure, and to about that among the
+setts that show.
+
+### Its material, and the cause of each mark
+
+- **A strip keeps one tone over a long stretch and jumps at a joint.** It is a
+  flat mirror, and shows what stands over it: sky, cloud, trees, the front of
+  a building. No two setts lie quite level (`SETTLED`).
+- **Steel is a step darker than the limestone, with fine hairs.** It is
+  brushed along its length, and flares where the sun runs along the hairs.
+- **Brass is straw, not orange.** It gives the sky back in its own colour.
+- **Shells stand out of the limestone** in nests of arcs, whole ones, broken
+  edges and grit, thick in one sett and missing from the next: a bed holds
+  what the sea left there.
+- **The slate is smooth with a few low steps**, where it was riven.
+- **A hard shadow in one side of a joint only.** The mortar lies below the
+  face, and the sun is low.
+- **The bed is combed in long arcs**, by an arm with a toothed trowel.
+- **A letter has one pale wall and one dark.** It is cut in a V.
+- **The drain is black, and rusted at its slots**, where the wet stays.
+
+### In the sketch
+
+`subdivided` cuts the halves, `setts` joins them, and `generation` answers all
+of one cut. Places are complex numbers, so that a turn is a product. `rows`
+and `listed` make the table of setts that a shader reads, and `numbered` works
+out which of them covers each place. `DRESSED` is what each stone and each
+strip is in itself: grain, shells, cleft, rust, the hairs of the metal.
+`COURT` puts the sun on them, and works out for each strip what an eye above
+the pin sees in it. `CARVED` turns drawn letters into depth. `threshold`,
+`scribed` and `lettering` set the slab, and `cuts_made`, `sun_at` and
+`PenrosePaving.aloft` say what is done at a moment.
+
+### What an author changes, and what follows
+
+- **`EDGE`, `GENERATIONS`.** A side, and how many cuts lead to it. The
+  register has a column for each cut, and its figures follow.
+- **`LIMESTONE`, `SLATE`.** Four beds each, two tones to a bed.
+- **`BRASS`, `STEEL`.** Colour and breadth of the two strips.
+- **`JOINT`, `LIPPAGE`, `SETTLED`.** How well it is laid. With no `SETTLED`
+  the strips mirror one unbroken picture.
+- **`ZENITH`, `CLOUD`, `TREES`, `FRONT` and those by them.** What stands about
+  the court and is seen in the metal.
+- **`MORNING`, `NOON`, `EVENING`.** Where the sun stands. A low one shows the
+  shells.
+
+### How its making is shown
+
+Each cut is snapped in blue chalk outward from the pin, then sawn, and new
+setts are laid between the old in the same order, each let down until it meets
+its shadow. The metal is let in after the sixth cut, and the sun crosses. At
+the end plain setts take the place of the inlaid ones, and the paving is
+gathered back into the ten halves. On a real site each sett comes from the saw
+finished; the cutting in place is how the figure is found, not how it is laid.
+
+### What the library lacked
+
+- A picture of which shape covers each pixel. `numbered` makes one with
+  `numpy`.
+- A stated room for a list given to a shader. `listed` fills the list up with
+  empty rows.
+- A relief made from a drawing. `CARVED` works one out for the letters.
 
 # Type and print
 
@@ -778,6 +1024,115 @@ vignette on the certificate is the train of wheels that cut it.
 - The strokes of an installed typeface in the order a hand makes them.
 - A surface for metal that is cut, inked and printed from.
 
+## Colour circle in aquatint
+
+`sketches/chevreul_circle.py`: the first of Chevreul's ten colour circles as
+its printer pulls it, plate by plate, and the nine after it.
+
+### The tradition
+
+Michel-Eugène Chevreul, a chemist, directed the dyeing at the Gobelins in
+Paris, and needed names for colours that a dyer and a weaver could agree on.
+He divided a circle into 72 hues, twelve with names and five between each and
+the next, gave every hue twenty tones from white to black, and made nine more
+circles in which each hue is dulled by one more tenth of black. The circles
+were published in colour in 1864, in a book on colours and their use in the
+industrial arts, by J. B. Baillière et fils. The plates are signed by Digeon,
+who engraved them, and Lamoureux, who printed them.
+
+They are intaglio prints: the ink stands in places cut and bitten into steel,
+and is drawn out by damp paper under a cylinder. Each is on a thin cream leaf
+of India paper laid on a stouter and whiter sheet, and pressed on to it in the
+printing. A flat tint in this work is aquatint: resin is dusted on the plate
+and melted, acid bites round every grain, and the depth of the bite is the
+depth of the tone.
+
+### Its rule
+
+1. Divide a circle in 72, beginning at its upright. ROUGE stands to the left
+   of the foot, and the scale runs anticlockwise: ROUGE, five numbers, ROUGE
+   ORANGÉ, five numbers, and so on round.
+2. Give each hue a blade of five degrees less a strip of paper of even breadth,
+   5.4. The strip has parallel sides, so it is the blade that narrows inward.
+3. Letter a ring outside the blades with a cell to each, 0.05 of the radius
+   deep, the heads of the letters toward the middle. The title stands in a
+   round in the middle, its three long lines all of one width, 262.
+4. Print the hues from three plates, yellow, red and blue. For each hue find
+   how much of each ink takes from the paper the light which that hue lacks,
+   and bite each plate that deep, to a tenth of a bite of which 20 are the
+   deepest.
+5. Print a fourth plate over them for the grey rims of the blades, the tints
+   of the ring and the round, the lines and the letters.
+6. For the next circle bite the three less, each time by one share of what the
+   first has, 0.062, and give the blades 0.92 bites more of black. The tenth
+   has 0.44 of the first one's inks and 8.3 bites of black.
+
+### Its material, and the cause of each mark
+
+- **The same fringe runs along the same side of every blade.** Each plate
+  falls a little off its place, and all of its blades with it (`REGISTER`).
+- **A hole at head and foot with rings of ink about it.** Two needles held the
+  sheet to each plate in turn.
+- **A tint is a net or a scatter of dots.** Ink lies where acid came between
+  the grains (`aquatint`, `dotted`).
+- **The strips between blades are not quite white.** The rag that wipes the
+  plate leaves a film, and draws a little ink out of the bitten places.
+- **The letters are a soft grey.** A broad line is wiped shallow.
+- **No two capitals of the plain lines are of a height or a width.** They were
+  drawn on the steel one by one (`drawn_by_hand`).
+- **Specks of every ink** where the acid came through the ground, and none by
+  a letter, where they were looked for.
+- **A dotted frame that is set down twice on each side.** It was run with a
+  toothed wheel along a ruler.
+- **A dent and a broken line of ink round the whole**, from the filed edge of
+  the plate.
+- **A yellowed edge and brown spots.** The sheet has been damp.
+
+### In the sketch
+
+`bites` solves for the three inks from the colours in `SCALES`, and `DEPTHS`
+holds what comes of it. `tints` draws the three plates as one drawing, a plate
+to each of its colours. `lines` draws the fourth, what is cut in red and what
+is bitten in green, from `limb`, `title`, `numbered`, `division`, `scale`,
+`proofs` and `credits`. `drawn_out` spreads the ink of a plate. The shader
+`PRESS` inks them, lays each where it falls, and multiplies the light of the
+paper by what every ink leaves of it. `at_press` says which circle is on the
+press and how far down each plate has come.
+
+What the plates do not say is the sketch's own account: that there were four
+and in this order, how often each was bitten, the four proofs in the corners,
+the scale of bites and the divisions.
+
+### What an author changes, and what follows
+
+- **`SCALES`.** The names and their colours. The bites, the proofs and the
+  words beside them follow. A colour these inks cannot make on this paper comes
+  out as near as they can.
+- **`INKS`.** What each ink takes of red, green and blue light. All 72 are
+  worked out anew.
+- **`REGISTER`.** At 0 there are no fringes and the rings of ink are one.
+- **`DULLED`.** How the later circles go: how much of their inks they lose and
+  how much black they gain.
+- **`GAP`.** The strip of paper between two blades.
+- **`PASS`, `STAND`, `FIRST`.** The seconds of the press.
+
+### How its making is shown
+
+The corners show what each plate prints alone, with its bites, and the scale
+at the foot every depth from bare paper to 20. Four small circles at the head
+show the division by 3, 6, 12 and 72, with the pricks of the compass. In time,
+the leaf goes under the cylinder four times, yellow, red, blue and black, and
+each ink dries. The sheet stands, a clean one slides over it, and the next
+circle is printed.
+
+### What the library lacked
+
+- A blur of a drawing that does not change, kept between frames. `drawn_out`
+  draws it once into a drawing of its own.
+- A line of text set to a stated width by its spacing.
+- A fraction with one number over the other, in a line of text.
+- A noise and a number by chance that a program of the sketch can call.
+
 # Instrument and diagram
 
 ## English astrolabe
@@ -1128,6 +1483,112 @@ lies still.
 - `Graphics.text_on_path` fills and does not stroke.
 - A word for the reversed other side of a sheet. The sketch draws the plate
   again in a mirrored canvas.
+
+## Flow map
+
+`sketches/minard_1869.py`: Minard's map of the Russian campaign of 1812, drawn
+day by day as a lithograph from two stones.
+
+### The tradition
+
+Charles-Joseph Minard, a French engineer of bridges and roads, drew maps for
+some twenty-five years on which goods or people are bands as wide as their
+number. The last of them, of 1869, is one sheet with two: the army of Hannibal
+on its way to Italy, and the French army that went into Russia in 1812. The
+printers are Régnier and Dourdet. The second is what the sketch draws. It
+shows in one figure the size of the army, its place, the way it went, the days
+of the retreat and the cold.
+
+It is a lithograph from two stones, one for black and one for the red of the
+advance. Earlier maps of his have lines round their colours, put on by hand.
+This has none.
+
+### Its rule
+
+1. Place each station by longitude and latitude. The stations are few, and the
+   courses between them straight.
+2. Make the band as wide as the men: one millimetre to ten thousand, on both
+   sides of its course. 422,000 at the Niemen is 42 millimetres. A millimetre
+   is 4.2 units of the picture.
+3. Change the width at a station and never between, so that a loss is a square
+   step.
+4. Where two lengths meet at an angle, cut both on the line that halves it.
+5. Red is those who go in, black those who come out. The black lies over the
+   red, except where a column that was out on its own comes back past it, where
+   the red is left whole.
+6. Write the men across the band and off its edge, or within it where there is
+   no room.
+7. Under the map draw the cold against the same longitudes, in degrees
+   Réaumur, and drop a line from the band to each reading on its day. The
+   graph goes from right to left, as the army did.
+8. Rule one frame, and a double line between map and graph.
+
+### Its material, and the cause of each mark
+
+- **The red is one flat tint with no outline**, a hair out of place. It is a
+  stone of its own.
+- **Black has a nibbled edge and specks.** Greasy ink on a grained stone takes
+  a little more or less than it was given.
+- **A ruled line skips now and then**, where the pen left the stone.
+- **The letters are of four hands by one man**: ronde for the title and the
+  legend, small italic for the places, upright figures for the men, bold for
+  the readings.
+- **Ronde is upright and round, heavy down and fine up.** The pen is broad, is
+  held at one slope and is pressed as it comes down. A t at the end of a word
+  is swung out along the line.
+- **No word is twice alike.** It was written each time.
+- **The paper is grey-beige, worn at its margin and spotted.**
+
+### In the sketch
+
+The figures are Minard's, in four tables in `minard_1869/`. `place` puts a
+longitude and latitude on the sheet, and `cold` a reading on the graph. `Zone`
+is one column of the army: `Zone.leg` answers a length of its band with both
+ends cut, `Zone.until` all of it as far as a day, `Zone.axis` its middle line.
+`Minard1869.set_out` rules the pencil ahead, `lay` the colours, `ink` the
+words and `thermometer` the graph.
+
+The ronde is `RONDE`, a way of the pen for each letter. `stroke` makes a curve
+of it, `swept` moves the nib along it, `penned` writes a word by a chance of
+its place on the sheet, and `ronde` sets a line. The shader `PRINT` tells
+apart what is ruled, filled and written, and prints each as the stone would.
+
+The dates of the advance are the campaign's own, as Minard gives none. The
+pencil, the wandering of the rivers, the centigrade figures, the folds, the
+date and count in the corner, the table and the enlarged crossing of the
+Berezina are the sketch's own, worked out from the same numbers.
+
+### What an author changes, and what follows
+
+- **`minard_1869/march.csv`.** The men and the days. The band, the count, the
+  table and the numbers follow. A name or a number that then stands in another
+  is moved by hand, in `cities.csv` or `MOVED`.
+- **`MILLIMETRE`.** How wide a man is, and with him the rule of widths.
+- **`CAMPAIGN`, `PENCIL`.** Which day it is at each second, for the ink and for
+  the pencil.
+- **`NIB`, `HELD`, `UPRIGHT`.** The pen of the ronde: how broad it is, at what
+  slope it is held and how far the letters lean. A wider nib makes the page
+  black.
+- **`ROUGE`, `NOIR`.** The two inks, by what they take of the light.
+
+### How its making is shown
+
+A pencil runs ahead from station to station, marks the width of the men across
+each, and rules the edges. The red follows it east from the Niemen, day by
+day, and waits at Moscow. The black comes back, thinner at every step, and its
+readings drop on their days. As a band dries its pencil is rubbed out to a
+trace. The army of the real sheet does not move; the order is that of the
+campaign and not of the lithographer, who drew one stone whole and then the
+other.
+
+### What the library lacked
+
+- A ribbon with mitred corners whose width steps. `brush.ribbon` swells from
+  one width to the next.
+- A band drawn as far as a distance along it, cut off square.
+- A brush with a nib held at one angle that answers an outline.
+- Raised letters within a line of `Graphics.text`.
+- Labels that find a place clear of what is there and of each other.
 
 ## Washed section in perspective
 
@@ -1504,6 +1965,270 @@ rooms are worked out over all errors, not from these.
 - A sheet that turns or folds with a drawing on it, short of a scene in
   three dimensions.
 
+## Etched plate and its prints
+
+`sketches/borges_plate.py`: a row of rooms of the endless library of a tale by
+Jorge Luis Borges, cut through, with its well looked down in a roundel, drawn
+on smoked copper, bitten, inked and printed. What it is made of is in the
+folder of the same name.
+
+### The tradition
+
+A plate that is kept with a print from it shows the first rule: the picture
+and every word on it stand the wrong way round on the copper. A cut in it is
+dark or shines by how it lies to the light.
+
+A print of 1643 by Abraham Bosse has an engraver and an etcher at one table,
+and tells below how the second works: the plate is covered with a varnish,
+that is blackened with the smoke of a candle, a needle draws through it to
+the copper, and acid eats what the needle laid bare.
+
+Tone is made of lines alone, and the prints looked at do it in three ways. In
+a Hercules by Goltzius of 1592 a line swells and thins as it goes round a
+muscle, a second set crosses it in lozenges, and a dot stands in each. In a
+portrait by Nanteuil of 1653 level and upright lines leave small white cells
+between them, the sitter is in an oval frame with his name in its band, and a
+tablet below is lettered. In a face by Mellan of 1649 a single line goes round
+and round from its middle, and is thick where it is dark; the parting of the
+hair is where it stays thin.
+
+The one of Bosse's two men who draws has hair in strokes that go the way it
+falls, a face left nearly bare with a dark brow, and folds that run together
+at the bend of his arm.
+
+### Its rule
+
+1. Take the building from the sizes of a book, as the section of the same
+   library does.
+2. Choose one point. The row is cut by a plane and keeps its measure there;
+   what lies behind runs to the point. The well is seen from straight above
+   and runs to the same point.
+3. Ask of every place on the plate what a line of sight meets there, and of
+   that place how much light each lamp gives it, if nothing stands between.
+4. An eye counts light by doublings. So the darkness of a place goes down by
+   as much for each doubling, and the line through it is as wide a share of
+   the distance between two lines as that says. A line asks this of a stretch
+   of itself, so at the edge of a shadow it runs out to a point.
+5. Keep the lines at one distance on the plate. Where a floor goes back and
+   they draw together, every other one thins until it is gone.
+6. Let a line follow what it is on: along boards, up a wall, round a well,
+   and one to each back of a book.
+7. Cross it with a second set only where one would have to be too wide.
+8. Draw an edge, a rail and a baluster from its two ends, with a width of its
+   own that is less farther off, and stop it where something stands before it.
+9. Give each line an hour, and each place on it a later one, from the middle
+   of the plate outward. What comes after the last hour is not cut.
+
+### Its material, and the cause of each mark
+
+- **Smoke.** It lies thicker in some places than in others, as the candle
+  went. A line just drawn is brighter than one drawn before.
+- **Acid.** Bubbles stand on the lines and nowhere else.
+- **A cut line.** One side of it is lit and the other dark.
+- **Ink.** It is dabbed on in round prints of one size, row after row and then
+  once more between them. The first coat is thin and fills the lines. Wet, it
+  shines on every line that it lies in.
+- **Wiping.** The hand goes over the plate in so many strokes. The front of
+  each is streaked as a palm is and pushes a ridge before it; what film is left
+  comes off on the paper as a faint tone, and is another for each print.
+- **The roller.** It is held at its ends and gives in the middle, so lines
+  there come off narrower. None comes off grey.
+- **Paper.** It has the marks of its wires. Where a hollow of it lies over a
+  line that is hardly pressed, a white speck stays. The plate's edge stays in it.
+- **Setting-out.** It is scratched and not drawn through, so it holds little
+  ink. It can be made out in the print where nothing was cut through it, and
+  its four measures stand at the ends of the lines that they belong to.
+- **Pencil.** It is pressed hardest where a stroke comes down, and leaves the
+  hollows of the paper white.
+- **Empty corners.** The time was up.
+
+### In the sketch
+
+| Step | In the sketch | In the library |
+| --- | --- | --- |
+| What a line of sight meets, and the light there | `RAYS` | `sigil.compositor.shader` |
+| Edges, rails and stairs from their ends | `OUTLINES` | `sigil.compositor.shader` |
+| Lines as wide as a place is dark, and their hours | `CUTS`, `TIMES` | `sigil.compositor.shader`, each kept in a `Graphics` |
+| People, cut by lines that go round them | `figures.engraved` | `numpy`, `sigil.io.image` |
+| The two eyes | `Plate.section`, `Plate.well` | `numpy` |
+| Setting-out, letters, scale | `Letters` | `Graphics.text`, `TextLayout.outline`, `Graphics.layer` |
+| Copper, smoke, acid, ink and paper | `PRESS`, `strokes` | `sigil.compositor.shader` |
+
+### What an author changes, and what follows
+
+- **`LEAF`, `PAGE`, `LUMENS`.** The building, its light and so every line.
+- **`AWAY`.** A nearer eye sees more of floors and ceilings.
+- **`FOLK`, `UNDER`.** Who is there. Each throws a shadow.
+- **`SHELF`.** The ring is lettered with what stands first in its volumes.
+- **`SCALE`.** How many rooms the plate has, and so how many plates all the
+  volumes would need. How many volumes are in sight is counted too.
+
+### Limits
+
+- The shadow of a person is that of an upright rounded post as tall as he is.
+- How many volumes are in sight is counted by the middle of each back, and one
+  behind a baluster counts.
+- What a glass shows is ruled and has no outlines.
+- The lines are about as near to each other as a screen can show. A picture
+  that is made smaller afterwards may have them beat against its dots.
+
+### What the library lacked
+
+- Hatching: lines along a surface whose width follows a tone. A dash or a
+  brush changes width along one path, not over an area, so it is written as a
+  shader.
+- An hour carried by each part of a mark. The hours are a second drawing.
+- A shader kept while what it is made of stands. One that is read by another
+  shader is made again with it in every frame, unless it is first drawn into a
+  `Graphics`.
+
+## Volume sewn on raised cords
+
+`sketches/borges_volume.py`: one volume of the endless library of a tale by
+Jorge Luis Borges, open on a desk at a true page. Its text is by the numbering
+of `borges_library`, and the rooms behind it are that building. What the
+sketch is made of is in the folder of the same name.
+
+### The tradition
+
+What is said here was seen in pictures of the things.
+
+A sewing frame is a bed with two upright screws and a beam across them. Cords
+are stretched from the beam to the bed, and the folded quires are laid against
+them and sewn, one on top of the other. The frames looked at have three cords
+and five.
+
+On a finished book the cords stand up under the leather of the back as bands,
+with gilt panels between them and the title on a piece of red leather. The gold
+is rubbed on the bands and whole in the panels. A calf cover looked at has a
+frame within a frame, its fields mottled unlike, and its tooled lines are
+mostly rubbed away. At head and tail is a band sewn over in two colours by
+turns.
+
+A slate that was written on is dark and matt. It is crossed by pale straight
+scratches at every slant, has rust-brown patches and is chipped along its edge.
+
+A reading stone is a piece of glass, round above and flat below. Over a part of
+it the print stands large and clear; the rest is silver, and there are coloured
+fringes at the rim.
+
+A slab with a title cut in it, the chalked section, a strip with the number of
+all the books, and the making of the book leaf by leaf on its own desk are the
+sketch's own. So are the widths of the paper's margins, by ninths.
+
+### Its rule
+
+1. Start from the thickness of a leaf, 0.2 millimetres (`LEAF`). 410 pages are
+   205 leaves, and the block is 41 millimetres.
+2. Open it at a page. So many leaves lie on the left and the rest on the right,
+   and the back of either part slopes up to the fold.
+3. Every leaf leaves the back square to it, turns about the outer corner of its
+   part and lies down. The one on top goes round the widest bend, so its edge
+   falls short of the lowest by the thickness times the angle.
+4. The topmost has nothing on it. How far it stands off comes from its
+   stiffness against its weight, and so does each shape of a leaf that goes
+   over: that which bends least while its edge is held.
+5. Divide the page by nine each way: one part to the back and to the head, two
+   to the fore edge and to the tail, and the type in the six between.
+6. Give each of eighty signs in a line a body of the same width. A space is a
+   sign here and may not be widened; a letter too wide for its body is cut
+   narrower.
+7. Look for a word that is known, and open the book where it stands.
+8. Write out how many books there are, 25 to the power of 1,312,000. It has
+   1,834,098 figures. Twelve to a row on the strip of an adding machine, it is
+   718 metres, and wound up a reel 25 centimetres across.
+9. Look through the stone by following the look: bent into the glass, down to
+   the flat face, and there out to the page, or back up where it comes too
+   aslant.
+10. See the rooms from places all over the pupil and add them up, with the page
+    kept still. What is far is drawn out to a disc, and no blur is laid on.
+
+### Its material, and the cause of each mark
+
+- **Mottled calf.** The sketch takes it that iron water was knocked off a
+  brush, and that a frame of pasteboard kept a part of the cover plain.
+- **Dark lines.** A hot tool with no gold browns what it presses.
+- **Rubbed gold.** It goes first from what stands proud: bands, caps, joints.
+  The grain of the skin goes after it, and then the pale flesh shows.
+- **Frayed cords.** Their ends come through the board and are pasted down.
+- **Bands on the edges of the leaves.** Every eighth leaf a quire ends, and
+  there is a gap.
+- **Red specks on the edges.** Colour sprinkled on the shut book.
+- **Brown margins.** Air comes to a shut book from its edges.
+- **A dark corner at the tail.** That is where a leaf is taken.
+- **Faint letters.** The other side of the leaf shows through.
+- **A red line under a word.** It was found before.
+- **Light in the fold.** Paper sends back most of what falls on it, so a page
+  that is turned from the lamps has the light of the page across from it.
+- **A brown line inside the boards.** The turned-in skin was wet with paste, and
+  its tan went into the board as far as the wet did. Paste dried to a like line
+  round each frayed cord.
+- **Thread in the fold.** It is seen only where the book is open at the middle
+  of a quire, which is one opening in eight.
+- **Broad and dry strokes in the chalk.** A round stick is pressed on the way
+  down and let go on the way up. Between letters it may drag.
+- **Halos, and a row that fades.** An eye spreads the light of a lamp, and dust
+  takes light from what is far and gives some of the lamps' own.
+- **Bows on the slate.** Sand when it was rubbed flat, and a sleeve that wiped
+  off a sum. Chalk takes only on what stands up.
+- **Bright patch by the stone.** It gathers the light of the lamp.
+
+### In the sketch
+
+| Step | In the sketch | In the library |
+| --- | --- | --- |
+| How leaves lie and go over | `Lying.lies`, `Lying.turning` | `numpy` |
+| Leaves as bodies | `leaf`, `pile`, `sheet` | `sigil.world.Mesh` |
+| A page set in type | `Book.set_type` | `Graphics.text_layout`, `TextLayout.outline`, `Graphics.instances` |
+| Calf and its wear | `CALF`, `Shut.dyed`, `Shut.tooled` | `sigil.compositor.shader`, `sigil.surface.normal`, `material` |
+| Cords, bands, back, thread | `back_meshes`, `thread` | `sigil.curves.tube`, `sigil.solids.extrude` |
+| Inside of the boards and the back | `pasteboard`, `flesh` | `Graphics.instances`, `Graphics.layer` |
+| Light from leaf to leaf | `handed`, `Thrown` | `numpy`, `material(emissive_texture=)` |
+| Slate, chalk, the cut title | `STONE`, `chalked`, `title` | `sigil.compositor.shader`, `sigil.masks` |
+| The hand in chalk | `LETTERS`, `write` | `sigil.brush` |
+| The number and its strip | `count`, `Strip` | `decimal`, `sigil.solids.lathe` |
+| The stone | `LOOK`, `gathering` | `sigil.compositor.shader` |
+| Rooms out of focus | `PUPIL`, `rooms.seen` | `Tree`, `sigil.world.scene`, `sigil.compositor.shader` |
+| What the reader does | `Reader` | `use_frame`, `frame.pointer` |
+
+### What an author changes, and what follows
+
+- **`ROOM`, `PLACE`.** Another book: its text, the letters on its back, the
+  card, and the volumes that lie behind.
+- **`WORDS`, `OPEN`.** Where the book is opened, and so how thick either side
+  is and the whole section.
+- **`LEAF`, `PAGE`.** A thicker leaf makes a thicker book that stands off
+  farther. The room is built to the size of its books.
+- **`STONE`.** A taller stone of the same width enlarges more.
+- **`SLOPE`, `EYE`, `AIM`, `PUPIL`.** What is seen, and how much of what is far
+  is drawn out.
+
+### How its making is shown
+
+The quires come down on both boards, over the cords, and the section on the
+slate grows by as many leaves, with its thickness, its angle and how far it
+falls short. The back starts flat and is thrown up as leaves are laid. The stone
+is then carried to the word, and the card is typed when it lies there. From there the book is read
+on, a leaf at a time. The pointer carries the stone, turns a leaf forward or
+back, and has a volume that lies behind laid open in its place.
+
+### What the library lacked
+
+- A scene drawn into a picture from inside a sketch that is a function. It is
+  an element in a tree of its own, and the shader reads the tree.
+- A camera with an opening. The rooms are gathered over the pupil by a shader
+  that has to know how far away each wall is.
+- A drawing given to a shader at its own size. It is laid over all of the
+  shader's area, so the page is drawn as large as the sheet is.
+- A texture made ready before a body wears it. The next pages are worn inside
+  the slab, where nobody sees them.
+- Light brighter than white between a scene and the shader over it.
+- Light from surface to surface in a scene. What paper throws on paper is worked
+  out in one plane and worn as light that the page gives off.
+- A scene drawn at fewer pixels than the page while it moves.
+- The moment at which the pointer is pressed. The sketch keeps whether it was
+  down in the frame before.
+
 # Poster
 
 ## Constructivist poster
@@ -1764,6 +2489,7 @@ along it.
 | `command_of_hand` | `Stroke.edges` | 42° for the striking pen | Two smooth edges; the breadth varies with fullness, and the area is cut into pieces that each take their own ink |
 | `book_of_hours` | `quill`, after `rounded` | 40° | One four-sided patch for each step of the stroke, to be inked one by one; no thickness of edge |
 | `chaucer_astrolabe` | `inked`, in its `cut_hand.py` | 42°, in the three breadths of `WEIGHTS` | One united outline for a whole letter, made into a font |
+| `minard_1869` | `swept`, with `penned` | 32° | One outline for each stroke; the nib is pressed going down, so stems are heavy and what joins them is a hair |
 
 The library's `brush.nib` lays stamps of one paint along a path. It answers no
 outline and no pieces.
@@ -1792,6 +2518,7 @@ end. Answers an outline.
 | `engine_turning` | `quads`, `swelling` | Four-sided pieces, so corners stay sharp and pieces keep their order |
 | `fludd_monochord` | `engrave` | `brush.ribbon` with a middle thicker than its ends |
 | `zellige` | `mitred` | One breadth, mitred corners, ends cut along another strap |
+| `minard_1869` | `Zone.leg` | The breadth steps at a station, and corners are cut on the halved angle |
 
 The library's `brush.ribbon` takes the same input and rounds the corners.
 
@@ -1841,6 +2568,10 @@ Takes a piece, and a rule of places, turns and mirrors. Answers a pattern.
 
 - A lattice over an area, turned as a whole: `course` in `zellige`, with
   `repeats` to keep each piece once.
+- A lattice cut to the outline of a field, each piece with its stone:
+  `covering` in `cosmati`.
+- Cutting by a ratio, again and again, with no lattice: `subdivided` in
+  `penrose_paving`.
 - Quarter turns and mirror images, chosen by a word and by the parity of
   column and row: `lie`, `Frame` and `set_border` in `flourish`. Within one
   punch, `turned`, `around` and `both`.
@@ -1860,7 +2591,9 @@ each goes over and under in turn.
 cuts the lower strap. `twined_bar` in `book_of_hours` knows it from the count
 of the half wave, lays the lower strand first, and breaks the white line on
 it. `draw_mast` in `constructivist_radio` does not alternate: the nearer beams
-lie on the farther, with a line of bare paper round them. The library has
+lie on the farther, with a line of bare paper round them. `lay_woven` in
+`cosmati` takes the crossings of one closed line from the library, cuts the
+pieces that go under, and begins a new pattern at each. The library has
 `paths.crossings` and `paths.weave`, which draw a crossing but do not answer
 the pieces.
 
@@ -1889,6 +2622,8 @@ fuses two letters.
 | `engine_turning` | `ROMAN`, `SCRIPT`, laid by `spelled` and `written` | Refused by name |
 | `chaucer_astrolabe` | `SMALL`, `CAPITALS` in its `cut_hand.py` | Not in the font, so another face stands in |
 | `constructivist_radio` | `LETTERS`, outlines and not strokes | A bare `KeyError` |
+| `minard_1869` | `RONDE`, laid by `penned` and `ronde` | A bare `KeyError` |
+| `cosmati` | `alphabet`, outlines made of stems, bows, bars and wedges | A bare `KeyError` |
 
 Making the letters a font, as the fourth does, gives the page's own setting of
 paragraphs, and loses the order of the strokes and the ink of each.
@@ -1912,7 +2647,10 @@ Takes a run and a width. Answers a size, a spacing or a count that fills it.
 - By spaces, with an ornament for what is left: `write_lesson` and
   `line_filler` in `book_of_hours`.
 - By count, with the rest shared out: `set_table` in `flourish`, `chain` in
-  `zellige`, which rounds the count and stretches the piece.
+  `zellige` and `Course.inlaid` in `cosmati`, which round the count and stretch
+  the piece.
+- By the room between the letters: `spelled` with `fill` in `cosmati`, `spaced`
+  and `drawn_by_hand` in `chevreul_circle`.
 - Not at all, but refused if too long: `fits` in `command_of_hand`.
 
 ## Divided circles and scales
@@ -1922,7 +2660,8 @@ Takes a run and a width. Answers a size, a spacing or a count that fills it.
 Takes a count, and which marks are longer. Answers the marks and the places of
 their numbers. `ladder` and `limb_cuts` (`chaucer_astrolabe`), `wedge`
 (`nightingale_coxcomb`), `ring_edges` with `ARCS` (`tonhalle_posters`),
-`toothed` (`engine_turning`) and `setting_out` (`zellige`) all divide one. The
+`toothed` (`engine_turning`), `setting_out` (`zellige`) and `limb` with
+`division` (`chevreul_circle`) all divide one. The
 library's `shapes.ticks` and `shapes.sector` carry most of it; what each
 sketch adds is the second and third length and the number between two ticks.
 
@@ -1938,6 +2677,8 @@ the diagram.
 | `nightingale_coxcomb` | `reach` | Square root |
 | `tonhalle_posters` | `ring_edges` | Doubling |
 | `constructivist_radio` | `draw_dial` | Logarithm |
+| `minard_1869` | `MEN`, in `Zone.leg` | In proportion, one millimetre to ten thousand |
+| `chevreul_circle` | `bites` | What three inks leave of the light, solved for how deep each is |
 
 `sigil.scales` has the square root (as `scales.power` with an exponent of a
 half) and the logarithm. The sketches do not use it.
@@ -1958,7 +2699,10 @@ Takes the parts of a picture by ink. Answers them laid over each other with a
 small slip. The black and red `Plates` of `constructivist_radio` slip by
 `MISFIT` and make a third tone where they overlap. The lines of
 `nightingale_coxcomb` slip by `REGISTRATION` from their tints. The tint of
-`engine_turning` is shifted and turned a little under the plate.
+`engine_turning` is shifted and turned a little under the plate. In
+`chevreul_circle` all four plates slip, turn and stretch by `REGISTER`, and the
+hues are made by laying three over each other. In `minard_1869` the red stone
+lies a hair off the black.
 
 ### A dot screen
 
@@ -1996,16 +2740,19 @@ tooth, ribs, stains, folds, worn corners.
 - Printed stock that was handled: `PRESS` in `constructivist_radio`, `handled`
   in `tonhalle_posters`, `paper` in `nightingale_coxcomb`.
 - What is on the other side, reversed and faint: `behind` in `book_of_hours`,
-  `other_side` in `chaucer_astrolabe`, and the mirrored plate of
-  `nightingale_coxcomb`.
-- The dent of a plate: `fludd_monochord`, `engine_turning` and `SHOWN` in
-  `borges_survey`, which also has the linen behind and the folds.
+  `other_side` in `chaucer_astrolabe`, the mirrored plate of
+  `nightingale_coxcomb`, and `set_type` in `borges_volume`, which sets the next
+  page of the book.
+- The dent of a plate: `fludd_monochord`, `engine_turning`, `PRESS` in
+  `chevreul_circle`, which also has a thin leaf on a stouter sheet, and `SHOWN`
+  in `borges_survey`, which also has the linen behind and the folds.
+- Wove paper with folds and spots: `PRINT` in `minard_1869`.
 
 `handled` and `paper` use shapes and `fills.turbulence`; the other sheets are
 shaders. The same small function of noise in WGSL, a sine of a dot product
 with 127.1 and 311.7, stands in `zellige`, `fludd_monochord`,
 `constructivist_radio`, `engine_turning` and `command_of_hand`, twice in the
-last, and also in `cosmati`.
+last, and in `cosmati`.
 
 ### A flat drawing that light can read
 
@@ -2021,11 +2768,19 @@ lit picture, through a shader.
 | `book_of_hours` | How far a place is gilded, from gesso to burnished gold, and how its leaf leans | `LIGHT` |
 | `borges_library` | Red the coats of light, green the floors over a place, blue the coat of one man; pigments, lines and the way he took are drawings beside it | `SHOWN` |
 | `borges_survey` | Red the stage at which a line is cut, green how late its room comes; what is solid, the washes and their hours are drawings beside it | `SHOWN` |
+| `cosmati` | In one drawing which stone, which place in the block and what shade; in another how a piece leans and when it is set | `STONE`, `LIGHT` |
+| `penrose_paving` | Which sett covers a place, to be looked up in a table | `DRESSED`, `COURT` |
+| `chevreul_circle` | How deep each of three plates is bitten; in another what is cut and what is bitten on the fourth | `PRESS` |
+| `minard_1869` | Red what is ruled, green what is filled | `PRINT` |
+| `borges_volume` | Red where gold was laid, green how proud a place stands, blue how deep a tool went; what the skin was dyed is a drawing beside it | `CALF` |
 
 Each has its own channels and its own shader, and in each the drawing is kept
 while what the light does to it changes. In `chaucer_astrolabe` the light is
 fixed and the part turns under it, and in `borges_library` the lamps are fixed
-and the coats are laid; in the other three the light moves.
+and the coats are laid; in `chevreul_circle` and `minard_1869` nothing moves
+but the press and the pen. `CALF` lights nothing itself: it answers the colour,
+the relief and the shine of a material, and the scene lights that. In the
+others the light moves.
 
 ### Small errors by seeded chance
 
@@ -2033,7 +2788,8 @@ Takes a seed and a size of error. Answers a place, a turn, a shade or a
 breadth that is slightly off, the same each time the picture is drawn. It is
 in `Laid.lay` (`zellige`), `Forme.put` (`flourish`), `small`
 (`constructivist_radio`), `NumberingBox` (`engine_turning`), `ivy`
-(`book_of_hours`), `round_hand` and `copied` (`command_of_hand`), and
+(`book_of_hours`), `round_hand` and `copied` (`command_of_hand`), `Floor.lay`
+(`cosmati`), `penned` (`minard_1869`), `drawn_by_hand` (`chevreul_circle`) and
 `print_marks` (`tonhalle_posters`). Two sketches turn it off where it would
 break the pattern: the frame of `flourish`, and the lines of the lathe, which
 must close.
@@ -2044,21 +2800,22 @@ must close.
 
 `setting_out` in `zellige`, `skins` in `book_of_hours`, `ruling` in
 `chaucer_astrolabe`, `lead_work` in `command_of_hand`, `draw_scale` in
-`fludd_monochord`, `train_in_line` in `engine_turning` and `Sheet.lead` in
-`borges_library` draw the lines,
-pricks, stops and wheels that the finished work was set out by. In each they
-are computed from the same numbers as the work.
+`fludd_monochord`, `train_in_line` in `engine_turning`, `Sheet.lead` in
+`borges_library`, `struck` in `cosmati`, `division` in `chevreul_circle`,
+`Minard1869.set_out` in `minard_1869` and `section` with `ninths` in
+`borges_volume` draw the lines, pricks, stops and wheels that the finished work
+was set out by. In each they are computed from the same numbers as the work.
 
 ### A timetable of the work
 
 Takes a name for each stage and its seconds. Answers how far each stage has
-come. `WORK` (`book_of_hours`), `CUES` (`engine_turning`) and `HOURS`
-(`command_of_hand`) are tables by name. `flourish`, `nightingale_coxcomb` and
-`tonhalle_posters` hold single constants or give each part its own beginning.
-Each stage has its own seconds, so one that is made longer does not move the
-next; only what follows a whole table is counted from its end. Two draw a line
-as far as its share by one long dash: `cut_flower` (`flourish`) and `penwork`
-(`chaucer_astrolabe`).
+come. `WORK` (`book_of_hours`), `CUES` (`engine_turning`), `HOURS`
+(`command_of_hand`) and `LAYING` (`cosmati`) are tables by name. `flourish`,
+`nightingale_coxcomb` and `tonhalle_posters` hold single constants or give
+each part its own beginning. Each stage has its own seconds, so one that is
+made longer does not move the next; only what follows a whole table is counted
+from its end. Two draw a line as far as its share by one long dash:
+`cut_flower` (`flourish`) and `penwork` (`chaucer_astrolabe`).
 
 ### Refusing what cannot be made
 
@@ -2067,23 +2824,3 @@ with a sentence that names the fault: a line that closes early, a ratio no
 wheels give, a letter that has no strokes, words that have no room, a storey
 too low to stand in. The others stop with an
 error of Python, or draw what they are given even where it no longer fits.
-
-# Not yet studied from the real thing
-
-These four are in the catalogue and stand in a tradition of made things, but
-the thing itself, its makers and its material have not been studied for them
-as above.
-
-- `cosmati.py`: the cut-stone pavement of the Roman marble workers, after the
-  Great Pavement of Westminster Abbey: bands that loop a middle roundel and
-  four about it, laid stone by stone in Purbeck, porphyry, marble and glass,
-  with brass letters made of stems, bows, bars and wedges.
-- `chevreul_circle.py`: the colour circle of Michel-Eugène Chevreul as an
-  engraved plate of 1864: twelve named colours with five steps between each
-  and the next, printed from three plates of aquatint and one of lines.
-- `minard_1869.py`: the flow map of Charles-Joseph Minard, printed by
-  lithography in 1869: the army of 1812 as a band as wide as its men, ruled
-  and written in greasy ink and washed by hand.
-- `penrose_paving.py`: the tiling of Roger Penrose in two rhombs that never
-  repeats, laid as a stone pavement, with its matching rules let in as brass
-  and steel.

@@ -428,7 +428,8 @@ class Shader(Node):
     ``sample(input0, uv)``, ``sample(input1, uv)`` and so on, and reads
     each uniform as ``params.<name>``: a list as ``params.<name>[index]``,
     a ``vec4<f32>``, with ``params.<name>_count``, a ``u32``, for how many
-    rows it has.
+    rows it has. It calls ``chance`` and ``noise`` without
+    writing them, as :func:`shader` says.
     """
 
     wgsl: str
@@ -629,6 +630,17 @@ def shader(wgsl: str, *inputs, **uniforms) -> Shader:
     many, is an array: ``balls=[(x, y, radius), ...]`` is read as
     ``params.balls[index]``, a ``vec4<f32>`` with zeros after the numbers
     given, and ``params.balls_count``, a ``u32``, is how many there are.
+
+    The program calls these without writing them, each at a place, a
+    ``vec2<f32>``, for an ``f32``:
+
+    - ``chance(at)``, a number by chance from 0 up to but not 1, one for
+      each place: ``chance(floor(p / 8.0))`` is one for each square of 8.
+    - ``noise(at)``, from 0 to 1, chance at whole places and a smooth way
+      between them: ``noise(p / 40.0)`` rises and falls over about 40.
+
+    A function the program writes under one of these names is its own, and
+    ``noise`` is laid over the program's own ``chance`` where it writes one.
     """
     read = tuple((name, _uniform(name, value)) for name, value in uniforms.items())
     return Shader(wgsl, tuple(_node(item) for item in inputs), read)

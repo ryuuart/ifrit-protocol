@@ -70,12 +70,6 @@ SIDE = 1 + sqrt(2)  # from an octagon to the next, where an edge is 1
 # `input0` and `input1` are the wall being laid, its glazes and how each tessera is set; the others are the wall before.
 GLAZE = """
 fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
-    return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-               mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
 fn bell(p: vec2<f32>, wide: f32) -> f32 { return exp(-dot(p, p) / (wide * wide)); }
 // When a tessera is set, as a share of the work.
 fn turn_of(placed: vec4<f32>) -> f32 { return placed.b / max(placed.a, 0.01); }

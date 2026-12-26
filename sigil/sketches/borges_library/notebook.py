@@ -12,7 +12,7 @@ from sigil import Gradient, Graphics, Path
 
 from .hands import JOINS, WRITTEN, Hand
 from .numbering import COLUMNS, LETTERS, LINES, SYMBOLS, grouped, holds, spelled
-from .sheet import NOISE
+from .sheet import CHANCE
 
 ACROSS, DOWN = 6.7, 8.4                                      # a square: a letter fits it with what it has over the line and under
 WIDE, HIGH = 616, 452
@@ -21,7 +21,7 @@ AT, LIES = (976, 842), radians(-1.1)
 FOLD, LEAVES = 24.0, 9.0                                     # where the leaves are sewn, and how far their edges stand out in a pile
 PAPER = LEAVES / 2, 4.0, WIDE - LEAVES - 6, HIGH - LEAVES - 7
 
-LEAF_OF_IT = NOISE + """
+LEAF_OF_IT = CHANCE + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let unit = frame.pixel_ratio / frame.resolution;
     let p = uv / unit;

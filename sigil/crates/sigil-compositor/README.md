@@ -16,7 +16,7 @@ on the way.
 | `Source(name)` | the surface supplied under that name, over the whole of what is composed |
 | `Solid(color)` | one colour all over |
 | `Stack(layers)` | layers bottom to top, each with an opacity, a `Blend` and a transform |
-| `Shader` | a WGSL `fn shade(uv) -> vec4<f32>` run for every pixel over its inputs and uniforms, told the size in pixels, the pixels a unit and the time |
+| `Shader` | a WGSL `fn shade(uv) -> vec4<f32>` run for every pixel over its inputs and uniforms, told the size in pixels, the pixels a unit and the time, with functions of the crate's to call |
 | `Blur` | a Gaussian blur of its input |
 | `Previous` | what the same composition was the frame before |
 
@@ -31,6 +31,35 @@ compiled for, so it has room for more rows than most lists hold, zeros past
 the last of them, and a list that grows or shrinks from frame to frame is
 read by a few programs and not by one for each length: `N` is one less than a
 power of two up to 255, and one less than a multiple of 256 past that.
+
+**A program calls the crate's functions without writing them.** Each answers
+an `f32` for a place, a `vec2<f32>`:
+
+| Function | What it answers | From |
+| --- | --- | --- |
+| `chance(at)` | a number by chance, the same for the same place and unlike that of the places beside it | 0 up to but not 1 |
+| `noise(at)` | `chance` at whole places, and between them a smooth way from each to the next | 0 to 1 |
+
+A program is given those it calls and does not write, with what they call in
+turn, after its own text; one that calls none is compiled as it was written.
+A function a program writes under one of these names is its own, whatever it
+takes, and what is laid over that name is laid over the program's: with a
+`chance` of its own, `noise` goes between the numbers of that one. One that
+cannot be laid so, a `chance` that takes more than a place or a value of that
+name, is refused with which of the two to name otherwise.
+
+The program stands first in what is compiled, so a refusal names the line of
+the program as its author counts it. A mistake there is told in the device's own
+words; where the refusal is of what the crate wrote after it, the message says
+first what in the program it comes of.
+
+`chance` is worked out from the bits of the place in whole numbers, so the
+same place has the same number on every device. The place is the program's: one
+that comes of a sine or a division may differ between devices in its last bits,
+and is another place then, where the `floor` of it is the same but at the very
+edge of a cell. `noise` goes between those numbers in floating point,
+which devices round each their own way, so it differs in the last bits of an
+`f32` and seldom in a pixel.
 
 Every texture it touches holds premultiplied colour in sRGB encoding, and
 every node evaluates to a texture the size of what is being composed: the

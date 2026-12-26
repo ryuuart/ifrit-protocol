@@ -192,6 +192,17 @@ pub enum Blend {
 ///   `params.<name>[index]`, a `vec4<f32>`, with `params.<name>_count`, a
 ///   `u32`, for how many rows were given.
 ///
+/// It may also call these without writing them, each at a place, a
+/// `vec2<f32>`:
+///
+/// - `chance(at)`, a number by chance from 0 up to but not 1, the same for the
+///   same place and unlike that of any place beside it;
+/// - `noise(at)`, from 0 to 1, which is `chance` at whole places and goes
+///   smoothly from each to the next between them.
+///
+/// A program that writes a function of one of these names has its own, and
+/// `noise` is laid over the program's own `chance` then.
+///
 /// A program that does not read `frame.time` is taken not to move with
 /// the clock, so what it makes of inputs that stand is kept between
 /// frames.

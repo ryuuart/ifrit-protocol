@@ -1885,12 +1885,6 @@ fn chance(p: vec2<f32>) -> f32 {
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
 }
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
-    return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
-               mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
-}
 // Where a place in the picture is on the opening, from the top of the left leaf.
 fn on_page(uv: vec2<f32>) -> vec2<f32> {
     let f = uv * frame.resolution / frame.pixel_ratio - params.middle;

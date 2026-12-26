@@ -41,14 +41,6 @@ fn chance(cell: vec2<f32>) -> f32 {
     return fract(mixed.x * mixed.y);
 }
 
-fn noise(place: vec2<f32>) -> f32 {
-    let cell = floor(place);
-    let part = fract(place);
-    let eased = part * part * (3.0 - 2.0 * part);
-    return mix(mix(chance(cell), chance(cell + vec2<f32>(1.0, 0.0)), eased.x),
-               mix(chance(cell + vec2<f32>(0.0, 1.0)), chance(cell + vec2<f32>(1.0, 1.0)), eased.x), eased.y);
-}
-
 fn bell(away: f32) -> f32 { return exp(-away * away); }
 
 fn line(away: f32, width: f32, pixel: f32) -> f32 {
