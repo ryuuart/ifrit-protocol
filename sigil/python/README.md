@@ -5922,7 +5922,12 @@ world.render(scene(star, vase, directional_light(), fit_camera(3)))
   `path.reversed()` does, or whichever way it runs with
   `fill_rule="evenodd"`. `bevel_size` turns the edges of
   both faces inside the outline and the depth, taking `bevel_thickness`
-  of the depth, round in `bevel_segments` steps or with one a chamfer
+  of the depth, round in `bevel_segments` steps or with one a chamfer.
+  One too wide for the narrowest part of the outline is made as large as
+  fits there, the same all over, so a letter with hairlines has a thin
+  bevel. On an outline as rough as torn paper a bevel can fold over
+  itself in a sliver where a short side closes up; the solid is still
+  closed
 - `sigil.solids.lathe(profile)` turns a path drawn to the right of the
   axis, or pairs of a radius and a height, round y; `start=` and `end=`
   turn it part of the way, and a few `segments` give it flat sides.
