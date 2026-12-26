@@ -442,41 +442,101 @@ def test_a_prompt_runs_between_frames_in_the_sketchs_own_names(tmp_path, capsys)
     assert not live.playback.playing and live.playback.time == 3.0
 
 
-def test_a_picture_another_program_has_open_stays_until_the_newest_frame_can_take_its_place(tmp_path, monkeypatch):
-    from sigil import io
+class OnWindows:
+    """What a file host asks of its system, answered as Windows does for the files in ``held``, by a clock that is set by hand."""
+
+    name = "nt"
+    fspath = staticmethod(os.fspath)
+
+    def __init__(self, monkeypatch):
+        from sigil.host import file
+
+        self.held, self.now = set(), 0.0
+        for name, value in (("os", self), ("time", self), ("open", self.open)):
+            monkeypatch.setattr(file, name, value, raising=False)
+
+    def monotonic(self):
+        return self.now
+
+    def open(self, path, mode):
+        assert mode == "wb"
+        if os.path.basename(path) in self.held:
+            raise PermissionError(13, "Permission denied", path)
+        return open(path, "wb")
+
+    def replace(self, source, target):
+        if not self.held.isdisjoint(map(os.path.basename, (source, target))):
+            raise PermissionError(13, "Access is denied", source, 5, target)
+        os.replace(source, target)
+
+
+def plain(*color):
     from sigil.session import Drawn
 
-    def drawn(*color):
-        return Drawn(image=Image.from_rgba8(2, 2, bytes([*color, 255]) * 4))
+    return Drawn(image=Image.from_rgba8(2, 2, bytes([*color, 255]) * 4))
 
-    replace, held = os.replace, False
 
-    def on_windows(source, target):
-        if held:
-            raise PermissionError(13, "Access is denied", source, 5, target)
-        replace(source, target)
+@pytest.mark.parametrize("held", ["latest.png", "latest.png.partial"])
+def test_a_picture_stays_while_another_program_has_a_file_of_it_open_until_the_newest_frame_can_take_its_place(tmp_path, monkeypatch, held):
+    from sigil import io
 
-    monkeypatch.setattr(os, "replace", on_windows)
-    out = tmp_path / "latest.png"
+    system, out = OnWindows(monkeypatch), tmp_path / "latest.png"
     host = File(out)
-    host.show(drawn(255, 0, 0), {})
-    held = True
+    host.show(plain(255, 0, 0), {})
+    system.held = {held}
     for shade in (100, 200):
-        host.show(drawn(0, 0, shade), {})
+        host.show(plain(0, 0, shade), {})
         assert host.events() == [] and io.image(out).pixel(1, 1) == (255, 0, 0, 255)
     # No frame comes after, and the last one is put in its place all the same.
-    held = False
+    system.held = set()
     assert host.events() == [] and io.image(out).pixel(1, 1) == (0, 0, 200, 255)
     assert os.listdir(tmp_path) == ["latest.png"]
     host.close()
 
-    # One that is held to the end is told of, with where the last frame is.
+
+def test_a_frame_that_waits_for_a_second_is_told_of_once_and_again_as_the_host_closes(tmp_path, monkeypatch, recwarn):
+    from sigil import io
+
+    system, out = OnWindows(monkeypatch), tmp_path / "latest.png"
     host = File(out)
-    held = True
-    host.show(drawn(0, 255, 0), {})
-    with pytest.warns(UserWarning, match="shows an earlier frame.*the last one is in .*latest.png.partial"):
+    host.show(plain(0, 0, 200), {})
+    system.held = {"latest.png"}
+    host.show(plain(0, 100, 0), {})
+    system.now = 0.9
+    host.show(plain(0, 255, 0), {})
+    assert not recwarn
+    system.now = 1.0
+    with pytest.warns(UserWarning, match=r"latest\.png shows no newer frame.*another program may have it open \(.*Access is denied.*tried again"):
+        host.events()
+    system.now = 5.0
+    host.show(plain(0, 255, 0), {})
+    host.events()
+    assert not recwarn
+    with pytest.warns(UserWarning, match=r"Access is denied.*The last frame is in .*latest\.png\.partial") as told:
         host.close()
+    assert len(told) == 1
     assert io.image(out).pixel(1, 1) == (0, 0, 200, 255) and io.image(tmp_path / "latest.png.partial").pixel(1, 1) == (0, 255, 0, 255)
+
+    # What could not even be written beside the picture is in no file, and nobody is sent to look for it in one.
+    host = File(out)
+    system.held = {"latest.png.partial"}
+    host.show(plain(9, 9, 9), {})
+    system.now = 9.0
+    with pytest.warns(UserWarning, match="Permission denied.*The last frame was not kept") as told:
+        host.close()
+    assert len(told) == 1
+
+
+def test_a_picture_that_may_not_be_written_over_is_an_error_where_an_open_file_is_no_reason_for_it(tmp_path, monkeypatch, recwarn):
+    for held in ("latest.png", "latest.png.partial"):
+        system = OnWindows(monkeypatch)
+        system.name, system.held = "posix", {held}
+        host = File(tmp_path / "latest.png")
+        with pytest.raises(PermissionError):
+            host.show(plain(255, 0, 0), {})
+        # It was told, and is not told again as the host closes.
+        host.close()
+    assert not recwarn
 
 
 @pytest.mark.parametrize("problem, tracebacks", [
