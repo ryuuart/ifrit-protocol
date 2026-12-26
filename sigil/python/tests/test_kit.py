@@ -355,7 +355,7 @@ def test_a_stage_has_one_room_each_side_of_the_rule_under_its_title_and_of_the_h
 def test_a_thumbnail_is_the_shown_width_in_layout_and_paints_the_whole_of_what_it_holds():
     tree = mounted(kit.thumbnail(box(key="held", width=320, height=180), size=(320, 180), width=160, key="shown"))
     assert tree.bounds("shown") == (0, 0, 160, 90)
-    assert (tree.hit_test(159, 89).element.key, tree.find("held").place[2:4]) == ("held", (320, 180))
+    assert (tree.hit_test(150, 80).element.key, tree.find("held").place[2:4]) == ("held", (320, 180))
     assert tree.bounds("held") == pytest.approx((0, 0, 160, 90))
 
 

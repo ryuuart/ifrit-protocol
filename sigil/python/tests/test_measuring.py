@@ -9,7 +9,7 @@ from itertools import combinations
 import numpy
 import pytest
 
-from sigil import Path, Session, on_cleanup, paths, sketch, use_bounds, use_frame
+from sigil import Path, Session, on_cleanup, paths, shapes, sketch, use_bounds, use_frame
 from sigil.arrange import Rectangle
 from sigil.elements import Element, Kind, Place, Stylesheet, Tree, box, canvas, image, measuring, rule, text
 from sigil.signals import computed, each, signal, untrack, when
@@ -874,6 +874,70 @@ def test_what_is_no_thing_is_refused_with_what_to_write(other):
     _, (square,) = standing(lambda: at(0, 0))
     with pytest.raises(TypeError, match=r"intersects\(\) takes another thing that the body made.*paths.intersect"):
         square.intersects(other)
+
+
+# -- what a tree has at a point --------------------------------------------
+
+
+def keys_at(tree, *points):
+    """The keys of what a tree has at some points."""
+    return [getattr(tree.hit_test(*point), "key", None) for point in points]
+
+
+def test_a_tree_has_an_element_at_a_point_by_its_outline_and_not_by_its_box():
+    notched = shapes.polygon([(0, 0), (60, 0), (60, 60), (30, 20), (0, 60)])
+    tree = Tree(200, 100)
+    tree.render([box(key="notched", position="absolute", left=10, top=10, width=60, height=60, border_shape=notched),
+                 box(key="disc", position="absolute", left=100, top=10, width=60, height=60, border_radius=30),
+                 box(key="reaching", position="absolute", left=175, top=40, width=10, height=10,
+                     border_shape=lambda width, height: Path.rect(-10, -10, 30, 30))])
+    assert keys_at(tree, (40, 20), (12, 60), (40, 60)) == ["notched", "notched", None]
+    assert keys_at(tree, (130, 40), (102, 12), (158, 68)) == ["disc", None, None]
+    # A shape that runs past its box is hit where it does.
+    assert keys_at(tree, (168, 33), (160, 33)) == ["reaching", None]
+
+
+def test_a_tree_has_nothing_where_a_rounded_corner_or_a_shape_cuts_off_what_it_holds():
+    tree = Tree(200, 100)
+    tree.render([box(box(key="held", width=60, height=60), position="absolute", left=0, top=0, width=60, height=60,
+                     border_radius=30, overflow="hidden"),
+                 box(box(key="turned", width=40, height=40), position="absolute", left=100, top=20, width=40, height=40,
+                     rotate="45deg", key="card")])
+    assert keys_at(tree, (30, 30), (2, 2)) == ["held", None]
+    assert keys_at(tree, (120, 40), (120, 14), (102, 22)) == ["turned", "turned", None]
+
+
+def test_a_tree_passes_over_what_the_pointer_passes_over_and_finds_what_is_beneath_or_inside():
+    tree = Tree(100, 100)
+    tree.render([box(key="under", position="absolute", inset=0),
+                 box(box(key="inner", width=20, height=20, pointer_events="auto"), box(key="other", width=20, height=20),
+                     key="grain", position="absolute", inset=0, pointer_events="none")])
+    assert keys_at(tree, (10, 10), (10, 30), (80, 80)) == ["inner", "under", "under"]
+
+
+def test_a_tree_and_its_things_have_the_same_in_front_at_every_point():
+    def described(key):
+        held = [box(position="absolute", left=5, top=8, width=40, height=30, border_radius=(12, 0), **key("a")),
+                box(position="absolute", left=30, top=20, width=40, height=40, z_index=-1, rotate="20deg", **key("b")),
+                box(text("on it"), box(position="absolute", left=-10, top=5, width=30, height=20, **key("d")),
+                    position="absolute", left=60, top=5, width=30, height=50, overflow="hidden", border_radius=9,
+                    border_width=3, **key("c"))]
+        return box(held, width=100, height=70, **key("page"))
+
+    tree = Tree(100, 70)
+    tree.render(described(lambda name: dict(key=name)))
+
+    @sketch(size=(100, 70))
+    def page():
+        return described(lambda name: dict(key=name))
+
+    points = [(x + 0.5, y + 0.5) for x in range(0, 100, 7) for y in range(0, 70, 5)]
+    with mount(page) as shown:
+        whole = shown.find(key="page")
+        front = [whole.elements_from_point(*point)[0] for point in points]
+        # The words have no key, and lie in the element that has.
+        names = [one.key or one.parent.key for one in front]
+    assert keys_at(tree, *points) == names and set(names) == {"a", "b", "c", "d", "page"}
 
 
 @pytest.mark.parametrize("asked", ["to_local", "to_global", "contains_point", "elements_from_point"])

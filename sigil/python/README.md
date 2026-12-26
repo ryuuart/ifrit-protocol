@@ -1272,7 +1272,8 @@ were not there, so what is behind it is met: a grain laid over a page, a label o
 scene. One inside that says `pointer_events="auto"` is met all the same, and what
 holds it hears that. It is CSS's word, taken by an element, a rule, a body and a group,
 and may follow a signal. What is asked is no event: `elements_from_point` and
-`scene.raycast` go on answering such a thing.
+`scene.raycast` go on answering such a thing. A sketch that is a class hears no
+events and asks its tree what the pointer is over, so `tree.hit_test` passes over it.
 
 | When | What runs |
 | --- | --- |
@@ -3478,8 +3479,10 @@ so a sketch can stand between any two:
   `tree.bounds(key)` is where one is seen, the upright `Rectangle` of the surface
   round its box with every transform in it, and
   `tree.hit_test(x, y)` the topmost element with a key at a point: an element
-  is hit where its offset and its transform paint it, and not where a box
-  cuts it off.
+  is hit where its offset and its transform paint it, by its outline, so not in
+  the notch of a `border_shape`, outside a rounded corner or where a box cuts it
+  off. One whose `pointer_events` is `"none"` is passed over, and what is beneath
+  it is found.
 - `tree.measure(element, width=None)` answers the `(width, height)` an
   element would have on the tree's surface before it is described there,
   in the type, colour and stylesheets the tree was made with: in a box `width`

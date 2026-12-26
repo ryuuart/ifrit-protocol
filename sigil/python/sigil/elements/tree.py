@@ -47,7 +47,6 @@ from . import stylesheet as stylesheets
 from . import span as spans
 from . import style
 from . import textures
-from . import transform as transforming
 from . import transition as transitions
 from .asked import changeable
 from .border import JOINED, SIDES
@@ -2126,16 +2125,17 @@ class Tree:
         return placed.parent is not None and placed.parent.parent is None
 
     def hit_test(self, x: float, y: float) -> Placed | None:
-        """The topmost element with a key whose box holds a point, as the elements are painted.
+        """The topmost element with a key whose outline holds a point, as the elements are painted.
 
-        An element is hit where its offset and its transform paint it, and
-        what it holds is not hit outside the room inside the border of a box
-        that cuts it off.
+        An element is hit where its offset and its transform paint it, by
+        its ``border_shape`` or its box with the corners it has, and what it
+        holds is not hit where it is cut off. One whose ``pointer_events``
+        is ``"none"`` is passed over.
         """
         if self._root is None:
             return None
         self._stand_as_shown()
-        return self._hit(self._root, x, y)
+        return measuring.hit(self._root, x, y)
 
     @staticmethod
     def _text_of(placed: Placed) -> typesetting.TextLayout | None:
@@ -2148,42 +2148,6 @@ class Tree:
         for step in painting.USUAL:
             with graphics.state():
                 step(graphics, placed)
-
-    def _hit(self, placed: Placed, x: float, y: float) -> Placed | None:
-        if placed._leaving or not painting.shown(placed):
-            return None
-        x, y = x - placed.offset[0], y - placed.offset[1]
-        left, top = placed._origin
-        moved = transforming.matrix(placed.own, placed._place.width, placed._place.height, placed._place.x, placed._place.y)
-        if moved is not None:
-            # The point is taken back through the transform, to where it
-            # falls on the element as layout placed it.
-            try:
-                x, y = moved.inverse().apply(x - left, y - top)
-            except ValueError:
-                # A transform that flattens the element paints nothing of it.
-                return None
-            x, y = x + left, y + top
-        width, height = placed._place.width, placed._place.height
-        inside = left <= x < left + width and top <= y < top + height
-        # What the element holds is hit only in the room inside its border,
-        # in each direction it is cut off in.
-        across, down = painting.clips(placed)
-        if across or down:
-            border_top, border_right, border_bottom, border_left = placed._place.border
-            held = ((not across or left + border_left <= x < left + width - border_right)
-                    and (not down or top + border_top <= y < top + height - border_bottom))
-        else:
-            held = True
-        if held:
-            children = placed.children
-            if any(child._place.z_index for child in children):
-                children = sorted(children, key=lambda child: child._place.z_index)
-            for child in reversed(children):
-                found = self._hit(child, x, y)
-                if found is not None:
-                    return found
-        return placed if inside and placed.key is not None else None
 
     def __len__(self) -> int:
         """How many elements are mounted, the surface among them."""

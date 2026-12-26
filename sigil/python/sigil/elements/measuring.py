@@ -12,6 +12,7 @@ in an element is counted from the corner of its box.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 from sigil import _native, glyphs, paths
@@ -23,7 +24,7 @@ from . import paint as painting
 from . import transform as transforming
 from .placed import Placed
 
-__all__ = ["bounds", "contains", "displayed", "flattened", "from_point", "reached", "shape", "standing", "text_rects", "touch"]
+__all__ = ["bounds", "contains", "displayed", "flattened", "from_point", "hit", "reached", "shape", "standing", "text_rects", "touch"]
 
 
 def standing(placed: Placed) -> Transform:
@@ -95,8 +96,26 @@ def from_point(placed: Placed, x: float, y: float) -> list[Any]:
     if point is None or any(each._leaving or not painting.shown(each) for each in _around(placed)[:-1]):
         return []
     found: list[Any] = []
-    _find(placed, *point, found)
+    # The elements in which one of no thing is seen, whose own outline need not reach there.
+    counted: set[int] = set()
+    for each, covered in _walked(placed, *point):
+        if not covered and id(each) not in counted:
+            continue
+        if each._thing is not None:
+            found.append(each._thing)
+        elif each is not placed:
+            counted.add(id(each.parent))
     return found
+
+
+def hit(placed: Placed, x: float, y: float) -> Placed | None:
+    """The frontmost element with a key whose outline a point of what holds ``placed`` is in, that and all in it asked.
+
+    One the pointer is to pass over, by its ``pointer_events``, is passed
+    over here too, and what it holds is asked for itself.
+    """
+    return next((each for each, covered in _walked(placed, x, y)
+                 if covered and each.key is not None and each.inherited.get("pointer_events") != "none"), None)
 
 
 def reached(placed: Placed, x: float, y: float) -> tuple[float, float] | None:
@@ -116,22 +135,23 @@ def reached(placed: Placed, x: float, y: float) -> tuple[float, float] | None:
     return point
 
 
-def _find(placed: Placed, x: float, y: float, found: list[Any]) -> bool:
-    """Adds the things of an element at a point of what holds it, and says whether one of no thing is seen there."""
+def _walked(placed: Placed, x: float, y: float) -> Iterator[tuple[Placed, bool]]:
+    """An element and all in it that may be seen at a point of what holds it, each with whether its own outline reaches there.
+
+    They come front first, each after what it holds. One on its way out or
+    not displayed is left out with all it holds, and so is what an element
+    round it cuts off there.
+    """
     point = _point_in(placed, x, y)
     if point is None:
-        return False
-    seen = _covers(placed, *point)
+        return
     if _holds(placed, *point):
         children = placed.children
         if any(child._place.z_index for child in children):
             children = sorted(children, key=lambda child: child._place.z_index)
         for child in reversed(children):
-            seen = _find(child, *point, found) or seen
-    if seen and placed._thing is not None:
-        found.append(placed._thing)
-        return False
-    return seen
+            yield from _walked(child, *point)
+    yield placed, _covers(placed, *point)
 
 
 def _around(placed: Placed) -> list[Placed]:
