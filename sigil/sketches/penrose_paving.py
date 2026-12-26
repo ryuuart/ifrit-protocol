@@ -13,14 +13,16 @@ Then the matching rules go in. On every sett an arc is cut round one corner
 and filled with brass, and one round the opposite corner and filled with
 steel. Each stops at its own sett's edge, and meets its like across every
 joint. The strips lie flat and mirror what stands over them, seen from an eye
-above the pin: blue sky, clouds that go over, the white about the sun, and
-toward the foot the front of a building, dark window and pale stone by turns.
-Steel gives it back as it is, and brass in its own colour. None is quite
-level, so a mirrored edge jumps where it crosses a joint. The sun crosses from
-the morning side to the evening side and back, rakes the shells and the
-clefts, and throws the edge of each sett over the joint behind it. At the end
-plain setts are laid in place of the inlaid ones, and the paving is gathered
-back into the sun it was cut from.
+above the pin: blue sky, heaped clouds that go over, the white about the sun,
+toward the head the crowns of trees, and toward the foot the front of a
+building, dark window and pale stone by turns. Steel gives it back greyed and
+a step darker than the limestone round it, but where the sun runs along its
+brushing, and brass in its own colour. None is quite level, so a mirrored edge
+jumps where it crosses a joint. The sun crosses from the morning side to the
+evening side and back, rakes the shells and the clefts, and throws the edge of
+each sett over the joint behind it. At the end plain setts are laid in place
+of the inlaid ones, and the paving is gathered back into the sun it was cut
+from.
 
 Along the foot run the iron gratings of a drain, and behind them lies a
 threshold of slate with its letters cut in a V, lit by the same sun: what the
@@ -36,12 +38,13 @@ EDIT THESE FIRST
   JOINT, ARRIS, LIPPAGE: the mortar between two setts, how far their edges are eased, how far one stands over the next.
   HOLLOW, LIFT, TOOLING: how deep a joint is struck, how high a sett comes down from, how rough its face is.
   BRASS, STEEL: the metals of the two arcs, and how wide each strip is.
-  SLAB, CUT, IRON: the threshold, a letter in it, the gratings of the drain.
+  SLAB, CUT, IRON, RUST: the threshold, a letter in it, the gratings of the drain and what the wet makes of them.
   MORTAR, CHALK, OCHRE: the bed, the snapped lines, iron stain.
   MORNING, NOON, EVENING: where the sun stands, how high in degrees, and its colour.
   SKY, SHADED: what lights a shadow, and its share of all the light.
   EYE, SETTLED: how high the metal is seen from, and how far a strip may lie out of level.
   ZENITH, HAZE, CLOUD, DRIFT: the sky that it mirrors, overhead and lower down, and how fast its clouds go over.
+  TREES, LEAF: the trees along the head that it mirrors, how far over the court and how low in the sky, and their green.
   FRONT, HIGH, BAY, STOREY, FACED, GLASS: the building that it mirrors, how far off, how high and how divided.
   FIRST_CUT, CUT_EVERY, INLAID, LIFTED, GATHERED: when each thing is done, in seconds.
 """
@@ -71,7 +74,7 @@ LOOP = 40
 
 LIMESTONE = [("#e3ddd0", "#cfc8b8"), ("#dfd6c4", "#cabfa7"), ("#d5d3cc", "#bdbbb2"), ("#e2d9c5", "#cfc2a6")]
 SLATE = [("#626b74", "#4c555e"), ("#70757a", "#575c60"), ("#666f69", "#4e5752"), ("#6b656c", "#524c54")]
-SLAB, CUT, IRON = "#3d454c", "#c3c8c4", "#634b40"
+SLAB, CUT, IRON, RUST = "#3d454c", "#adb5b6", "#35302e", "#6d452c"
 MORTAR, CHALK, OCHRE = "#a39a8b", "#3a72d4", "#c2a075"
 BRASS, STEEL = ("#c2a263", 8.0), ("#dfe2e4", 7.2)
 MORNING, NOON, EVENING = ((-145, 17, "#fff0da"), (-90, 34, "#fff8ec"), (-31, 15, "#f9e1be"))
@@ -81,6 +84,7 @@ EYE = 640  # over the pin
 ZENITH, HAZE, CLOUD = "#5a86bd", "#b3c8de", "#f7f5f0"
 FRONT, HIGH = 1290, 1500  # where the building at the foot stands, and how high
 BAY, STOREY, FACED, GLASS = 170, 260, "#cdb996", "#2b323b"
+TREES, LEAF = (900, 0.92), "#5b6653"  # how far the crowns stand over the court, and how low in the sky they reach
 DRIFT, SETTLED = 0.02, 0.035
 
 FACE = "Optima, 'Gill Sans', 'Avenir Next'"
@@ -127,24 +131,45 @@ fn turned(p: vec2<f32>, angle: f32) -> vec2<f32> {
     return vec2<f32>(p.x * cos(angle) + p.y * sin(angle), p.y * cos(angle) - p.x * sin(angle));
 }
 
-// The shells of a limestone lie in nests, each the edges of one shell laid down one after another: arcs about a hinge.
-// Out come how high they stand and how far a place is in one, 0 to 1.
-fn nest(q: vec2<f32>, luck: f32) -> vec2<f32> {
-    let square = floor(q / 14.0);
-    let key = square + luck;
-    // They were washed together in drifts: one bed is full of them, and the next has hardly any.
-    let drift = smoothstep(0.42, 0.68, noise(q * vec2<f32>(0.02, 0.045) + luck * 3.0));
-    if chance(key) > drift * (0.15 + 1.1 * chance(vec2<f32>(luck, 12.0))) { return vec2<f32>(0.0); }
-    let half = 1.4 + 5.2 * chance(key + 17.0) * chance(key + 18.0);
-    let strayed = (vec2<f32>(chance(key + 11.0), chance(key + 23.0)) - 0.5) * (14.0 - 2.0 * half);
-    let at = turned(q - (square + 0.5) * 14.0 - strayed, (chance(key + 5.0) - 0.5) * 2.6 + 1.5);
-    let radius = half * (0.9 + 1.2 * chance(key + 31.0));
+// What one square of a limestone holds, if anything: the edges of a shell laid down one after another as arcs about a
+// hinge, a broken piece of one seen edge on, or the round of a stem. Out come how high it stands and how far a place is
+// in it, 0 to 1. No two lie the same way.
+fn shell(q: vec2<f32>, luck: f32, wide: f32, among: f32) -> vec2<f32> {
+    let square = floor(q / wide);
+    let key = square + luck + wide;
+    if chance(key) > among { return vec2<f32>(0.0); }
+    let half = wide * (0.10 + 0.36 * chance(key + 17.0) * chance(key + 18.0) + 0.05 * chance(key + 19.0));
+    let strayed = (vec2<f32>(chance(key + 11.0), chance(key + 23.0)) - 0.5) * (wide - 2.0 * half);
+    let at = turned(q - (square + 0.5) * wide - strayed, chance(key + 5.0) * 6.28);
+    let sort = chance(key + 61.0);
+    if sort < 0.24 {
+        let off = abs(vec2<f32>(at.x + 0.5 * noise(at * 0.8 + luck), at.y));
+        let within = (1.0 - smoothstep(0.25, 0.7, off.x)) * (1.0 - smoothstep(half * 0.7, half, off.y));
+        return vec2<f32>(within, within * 0.8);
+    }
+    if sort < 0.34 {
+        let ring = abs(length(at) - min(half * 0.45, 1.5));
+        let within = 1.0 - smoothstep(0.25, 0.75, ring);
+        return vec2<f32>(within, within);
+    }
+    let radius = half * (0.75 + 1.3 * chance(key + 31.0));
     let out = at + vec2<f32>(radius, 0.0);
-    let far = length(out) - radius + 0.5 * noise(at * 0.7 + luck);
+    let far = length(out) - radius + 0.6 * noise(at * 0.7 + luck);
     let round = atan2(out.y, out.x) * radius;
-    let narrow = 1.4 + 4.0 * chance(key + 41.0);
-    let within = 1.0 - smoothstep(0.35, 1.0, (far * far * narrow + round * round) / (half * half));
-    return vec2<f32>(within * (0.5 + 0.5 * sin(far * (4.6 - 0.25 * half))), within);
+    let narrow = 1.2 + 6.0 * chance(key + 41.0);
+    let within = (1.0 - smoothstep(0.35, 1.0, (far * far * narrow + round * round) / (half * half)))
+        * smoothstep(0.18, 0.5, noise(at * 0.9 + luck + 7.0));
+    return vec2<f32>(within * (0.5 + 0.5 * sin(far * (4.4 - 0.2 * min(half, 8.0)))), within);
+}
+// Grit of them everywhere they are, valves among it and a whole shell now and then. They were washed together in
+// drifts, so that one bed is full of them and the next has none.
+fn nest(q: vec2<f32>, luck: f32) -> vec2<f32> {
+    let full = smoothstep(0.35, 0.95, chance(vec2<f32>(luck, 12.0)));
+    let drift = full * smoothstep(0.36, 0.66, noise(q * vec2<f32>(0.022, 0.05) + luck * 3.0));
+    let grit = shell(q, luck, 6.5, drift * 0.75);
+    let valve = shell(q + 3.0, luck + 40.0, 13.0, drift * 0.7);
+    let whole = shell(q + 9.0, luck + 80.0, 29.0, drift * 0.35 + 0.02 * full);
+    return max(max(grit * 0.75, valve), whole);
 }
 
 // The iron grating of the drain: two rows of slots with round ends, the second row half a step along, cast in
@@ -165,15 +190,15 @@ fn grating(at: vec2<f32>) -> f32 {
 fn relief(q: vec2<f32>, kind: f32, luck: f32) -> f32 {
     if kind < 0.5 {
         let saw = length(q + vec2<f32>(190.0, 40.0 * chance(vec2<f32>(luck, 9.0))));
-        return 0.15 * nest(q, luck).x + 0.012 * sin(saw * 2.1) * noise(q * 0.05)
-            + 0.055 * noise(q * 1.05) + 0.10 * noise(q * 0.36) + 0.45 * noise(q * 0.05);
+        return 0.17 * nest(q, luck).x + 0.012 * sin(saw * 2.1) * noise(q * 0.05)
+            + 0.075 * noise(q * 1.9) + 0.03 * noise(q * 0.36) + 0.45 * noise(q * 0.05);
     }
     // A cleft face is nearly smooth. It falls away one way, by a few low steps whose scalloped edges run out again.
-    let leaf = q.y * 0.018 + 1.0 * noise(q * vec2<f32>(0.012, 0.02) + luck) + 0.05 * noise(q * 0.13 + luck);
+    let leaf = q.y * 0.020 + 1.3 * noise(q * vec2<f32>(0.010, 0.02) + luck) + 0.05 * noise(q * 0.13 + luck);
     let broken = floor(leaf) + smoothstep(0.93, 1.0, fract(leaf));
-    let fine = 0.05 * noise(q * 1.2) + 0.07 * noise(q * vec2<f32>(0.25, 0.5)) + 0.5 * noise(q * 0.04);
+    let fine = 0.035 * noise(q * vec2<f32>(0.10, 0.5)) + 0.7 * noise(q * vec2<f32>(0.03, 0.045));
     let stepped = mix(leaf, broken, smoothstep(0.40, 0.62, noise(q * vec2<f32>(0.021, 0.03) + luck + 20.0)));
-    return select(stepped * 0.55 + fine, fine, kind > 1.5);
+    return select(stepped * 0.75 + fine, fine, kind > 1.5);
 }
 
 fn limestone(q: vec2<f32>, luck: f32) -> vec3<f32> {
@@ -184,19 +209,20 @@ fn limestone(q: vec2<f32>, luck: f32) -> vec3<f32> {
     let iron = smoothstep(0.52, 0.85, cloud(q * vec2<f32>(0.005, 0.034) + luck * 1.7))
         * step(0.7, chance(vec2<f32>(luck, 6.0)));
     color = mix(color, color * params.ochre.rgb * 1.5, iron * 0.26);
-    color *= 0.92 + 0.07 * noise(q * 1.7) + 0.06 * noise(q * 0.55) + 0.05 * noise(q * 0.13 + 4.0);
+    // Sawn across, it is all grains, close and even.
+    color *= 0.87 + 0.10 * noise(q * 2.6) + 0.08 * chance(floor(q * 2.0)) + 0.05 * noise(q * 0.13 + 4.0);
     color *= 1.0 - 0.10 * nest(q, luck).y;
     // Oolite: a grain here and there is dark, or a pore.
     let speck = floor(q / 3.1);
-    let round = length(q - (speck + 0.3 + 0.4 * vec2<f32>(chance(speck + luck), chance(speck + luck + 9.0))) * 3.1);
-    let grain = step(0.86, chance(speck + luck + 6.0)) * (1.0 - smoothstep(0.3, 0.8, round));
+    let round = length(q - (speck + 0.2 + 0.6 * vec2<f32>(chance(speck + luck), chance(speck + luck + 9.0))) * 3.1);
+    let grain = step(0.97 - 0.18 * noise(q * 0.09 + luck), chance(speck + luck + 6.0)) * (1.0 - smoothstep(0.3, 0.8, round));
     return color * (1.0 - grain * 0.16);
 }
 fn slate(q: vec2<f32>, luck: f32) -> vec3<f32> {
     let bed = i32(floor(chance(vec2<f32>(luck, 5.0)) * 3.999)) * 2;
     let vein = cloud(q * vec2<f32>(0.010, 0.022) + luck);
     var color = mix(params.slate[bed].rgb, params.slate[bed + 1].rgb, smoothstep(0.1, 0.9, vein));
-    color *= 0.86 + 0.10 * noise(q * 0.33) + 0.16 * noise(q * 1.5);
+    color *= 0.92 + 0.10 * noise(q * vec2<f32>(0.05, 0.22)) + 0.05 * noise(q * 1.8);
     if bed == 6 {
         // The purple bed has green spots, drawn out along the cleavage.
         let square = floor(q / 21.0);
@@ -232,8 +258,27 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
             let sloped = rises * 0.7 + (noise(p * 1.4) - 0.5) * 0.12;
             return vec4<f32>(clamp(sloped, vec2<f32>(-1.0), vec2<f32>(1.0)) * 0.5 + 0.5, 0.0, 1.0);
         }
-        let rust = params.iron.rgb * (0.65 + 0.4 * noise(p * 0.5) + 0.25 * cloud(p * 0.04));
-        return vec4<f32>(rust * (0.05 + 0.95 * smoothstep(-0.25, 0.35, here)), 1.0);
+        // Cast iron goes nearly black out of doors, one casting more than the next, and rusts where the wet lies longest:
+        // round the slots and at the joints between the castings.
+        let casting = floor(at.x / (4.6 * 26.0));
+        let wet = 1.0 - smoothstep(0.1, 1.5, here);
+        let rust = clamp(wet * 1.3 * noise(p * 0.21 + 3.0) + 0.9 * smoothstep(0.55, 0.8, cloud(p * 0.045 + 9.0)), 0.0, 1.0);
+        var iron = params.iron.rgb * (0.7 + 0.6 * chance(vec2<f32>(casting, 4.0)) + 0.25 * noise(p * 0.8));
+        iron = mix(iron, params.rust.rgb * (0.6 + 0.6 * noise(p * 0.9 + 5.0)), 0.45 * rust);
+        // What was swept in: grit fills some slots, and a leaf or two lies across.
+        let slot = floor(vec2<f32>(at.x / 4.6 + select(0.0, 0.5, at.y > 11.0), at.y / 11.0));
+        let filled = step(0.86, chance(slot + 31.0)) * (0.4 + 0.5 * noise(p * 1.7));
+        var color = mix(params.ochre.rgb * 0.45 * filled, iron, smoothstep(-0.25, 0.35, here));
+        let stretch = floor(at.x / 74.0);
+        let fell = turned(at - vec2<f32>((stretch + 0.2 + 0.6 * chance(vec2<f32>(stretch, 6.0))) * 74.0,
+                                         6.0 + 10.0 * chance(vec2<f32>(stretch, 7.0))), chance(vec2<f32>(stretch, 8.0)) * 6.28);
+        let blade = length(vec2<f32>(fell.x, abs(fell.y) + 3.4)) - 5.6;
+        if blade < 0.0 && chance(vec2<f32>(stretch, 9.0)) > 0.62 {
+            let vein = 1.0 - smoothstep(0.1, 0.35, abs(fell.y));
+            color = params.ochre.rgb * (0.55 + 0.35 * chance(vec2<f32>(stretch, 2.0)) - 0.25 * vein)
+                * (1.0 - smoothstep(-0.8, 0.0, blade));
+        }
+        return vec4<f32>(color, 1.0);
     }
     if params.sloping > 0.5 {
         let here = relief(q, traits.x, luck);
@@ -423,10 +468,17 @@ fn above(p: vec2<f32>, way: vec2<f32>) -> vec3<f32> {
     let ray = normalize(vec3<f32>(way, 1.0));
     let blue = mix(params.zenith.rgb, params.haze.rgb, smoothstep(0.1, 1.5, length(way)));
     let near = max(dot(ray, params.sun.xyz), 0.0);
-    let over = way * 2.4 + vec2<f32>(params.drift, params.drift * 0.35);
-    let white = smoothstep(0.49, 0.68, cloud(over + 0.5 * noise(over * 1.7)));
-    let bank = params.cloud.rgb * (0.80 + 0.25 * noise(over * 3.0 + 9.0));
-    return mix(blue, bank, white) + params.sunlight.rgb * 0.45 * pow(near, 5.0);
+    // Heaps of cloud with hard rims, bright above and grey beneath.
+    let over = way * 3.4 + vec2<f32>(params.drift, params.drift * 0.35);
+    let heaped = cloud(over + 0.35 * noise(over * 3.1));
+    let bank = params.cloud.rgb * mix(1.0, 0.52, smoothstep(0.56, 0.74, heaped + 0.12 * noise(over * 6.0 + 9.0)));
+    let sky = mix(blue, bank, smoothstep(0.50, 0.53, heaped)) + params.sunlight.rgb * 0.6 * pow(near, 9.0);
+    // Along the head of the court stand trees, their crowns open to the sky here and there.
+    let up = vec2<f32>(p.x + way.x * params.trees.x, -way.y);
+    let crown = params.trees.y - 0.55 * cloud(vec2<f32>(up.x * 0.006, 3.0))
+        - 0.10 * noise(vec2<f32>(up.x * 0.05, way.y * 30.0));
+    let leaves = step(crown, up.y) * step(0.36, noise(vec2<f32>(up.x * 0.030, way.y * 19.0)));
+    return mix(sky, params.leaf.rgb * (0.7 + 0.7 * noise(vec2<f32>(up.x * 0.07, way.y * 41.0))), leaves);
 }
 
 // A strip of metal lies flat and is brushed along its length. Steel gives back what stands over it, a little dulled;
@@ -440,10 +492,17 @@ fn polished(p: vec2<f32>, aside: f32, along: vec2<f32>, brass: bool, luck: f32, 
     let level = vec2<f32>(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);
     let scratched = smoothstep(0.84, 0.97, noise(level * vec2<f32>(0.16, 2.6)))
         + smoothstep(0.86, 0.98, noise(level.yx * vec2<f32>(0.13, 2.9) + 31.0));
-    let marks = 1.0 + 0.07 * hairs + 0.10 * scratched;
-    if !brass { return params.steel.rgb * (mirrored * 0.94 + 0.05 * params.sunlight.rgb * shown) * marks; }
     let across = dot(normalize(params.sun.xyz + vec3<f32>(0.0, 0.0, 1.0)).xy, along);
     let glow = pow(1.0 - across * across, 6.0);
+    if !brass {
+        // Brushed steel has no colour, and holds back a good part of the light and of what it mirrors: it stands darker
+        // than the pale stone round it, but where the sun itself comes back along the hairs.
+        let grey = vec3<f32>(dot(mirrored, vec3<f32>(0.3, 0.5, 0.2)));
+        let given = mix(grey, mirrored, 0.42);
+        let sheen = params.sunlight.rgb * 0.30 * pow(glow, 3.0) * (0.3 + 0.7 * shown);
+        return params.steel.rgb * (given * 0.80 + 0.03 + sheen) * (1.0 + 0.20 * hairs + 0.12 * scratched);
+    }
+    let marks = 1.0 + 0.07 * hairs + 0.10 * scratched;
     let lit = params.sky.rgb * 0.12 + params.sunlight.rgb * (0.24 + 0.46 * glow) * (0.35 + 0.65 * shown);
     // The brushing blurs what brass mirrors until little of its colour is left.
     let blurred = mix(mirrored, vec3<f32>(dot(mirrored, vec3<f32>(0.3, 0.5, 0.2))), 0.65);
@@ -497,6 +556,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     var open = 0.7;
     var on = 0.0;
     var cut = 0.0;
+    var smooth_face = 0.0;
     let own = select(-1, stone.row, stone.comes);
     var shown = lit(p, own, height(p, stone), azimuth, params.sun.z / length(params.sun.xy));
     if stone.row >= 0 {
@@ -512,11 +572,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
             dressed = textureLoad(input5, pixel, 0).rg;
         }
         dressed = dressed * 2.0 - 1.0 + tilt(stone.row);
+        smooth_face = on * step(0.5, traits.x) * step(traits.x, 2.5) * select(1.0, 0.5, traits.x > 1.5);
         if traits.x > 1.5 {
             // The letters are cut in a V, whose walls are fresh stone.
             let walls = textureLoad(input7, pixel, 0);
             cut = walls.b * column(p);
             face = mix(face, params.fresh.rgb, cut);
+            smooth_face *= 1.0 - cut;
             dressed = mix(dressed, (walls.rg * 2.0 - 1.0) * 1.2, cut);
         } else if traits.w < 0.0 || (stone.comes && !stone.plain) {
             // The two arcs. Metal is let in after its groove has been cut, round from one edge to the other.
@@ -532,10 +594,10 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
                 let strayed = length(p - corner) - radius_of(brass, radius);
                 let done = step(arc.w, start * 2.0 - 1.0);
                 // Cut, the groove is dark right across. Filled, a hair of it shows, and more of it away from the sun.
-                let hair = mix(1.0, 0.45 + 0.55 * max(dot(out * sign(strayed), -azimuth), 0.0), done);
-                let groove = step(arc.w, start * 2.0) * (1.0 - smoothstep(0.1, 1.0, arc.x)) * hair;
+                let hair = mix(1.0, select(0.85, 0.45, brass) + 0.55 * max(dot(out * sign(strayed), -azimuth), 0.0), done);
+                let groove = step(arc.w, start * 2.0) * (1.0 - smoothstep(0.1, select(1.4, 1.0, brass), arc.x)) * hair;
                 let filled = done * (1.0 - smoothstep(-1.5 * soft, 1.5 * soft, arc.x)) * on;
-                face *= 1.0 - 0.75 * groove;
+                face *= 1.0 - min(0.75 * groove, 0.9);
                 dressed = mix(dressed, tilt(stone.row), filled);
                 metal = vec4<f32>(polished(p, strayed / (select(params.wide.y, params.wide.x, brass) / 2.0),
                                            arc.yz, brass, traits.y, shown), filled);
@@ -575,10 +637,15 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     if stone.row >= 0 { shown = max(shown, 0.34 * (1.0 - on)); }
     var faced = min(max(dot(normal, params.sun.xyz), 0.0) / params.sun.z, 3.4);
     // So does the bright wall of a letter, on to the one that faces it.
-    faced = mix(faced, clamp(faced, 0.42, 1.5), cut);
+    faced = mix(faced, clamp(faced, 0.20, 1.5), cut);
     let direct = params.sunlight.rgb * (1.0 - params.shaded) * faced;
-    let sky = params.sky.rgb * params.shaded * 1.5 * open * (0.4 + 0.6 * normal.z);
-    let seen = mix(color * (direct * shown + sky), metal.rgb, metal.a);
+    // Little of the sky reaches the wall of a letter, and slate gives back a broad pale gleam where it leans to the sun.
+    let sky = params.sky.rgb * params.shaded * (1.5 - 0.75 * cut) * open * (0.4 + 0.6 * normal.z);
+    let halfway = normalize(params.sun.xyz + vec3<f32>(0.0, 0.0, 1.0));
+    let gleam = params.sunlight.rgb * 0.20 * smoothstep(0.80, 1.0, dot(normal, halfway)) * smooth_face * shown;
+    // The arris between a letter and the face is where its light wall is whitest.
+    let arris = params.sunlight.rgb * 0.45 * 4.0 * cut * (1.0 - cut) * smoothstep(1.0, 1.4, faced);
+    let seen = mix(color * (direct * shown + sky) + gleam + arris, metal.rgb, metal.a);
     // What is nearly white is rolled off, not cut off.
     return vec4<f32>(min(seen, vec3<f32>(0.75)) + 0.25 * (1.0 - exp(-max(seen - 0.75, vec3<f32>(0.0)) / 0.25)), 1.0);
 }
@@ -827,7 +894,8 @@ class PenrosePaving:
         # Each generation's faces are drawn once and kept, and only the light over them is new in every frame.
         self.faces = [[kept(shader(DRESSED, numbers, stones=listed(each, most), sloping=sloping, tooling=TOOLING,
                                    joint=JOINT, limestone=[tone for bed in LIMESTONE for tone in bed],
-                                   slate=[tone for bed in SLATE for tone in bed], slab=SLAB, iron=IRON, ochre=OCHRE))
+                                   slate=[tone for bed in SLATE for tone in bed], slab=SLAB, iron=IRON, rust=RUST,
+                                   ochre=OCHRE))
                        for sloping in (0, 1)] for numbers, each in zip(self.numbers, generations)]
         self.fixed = len(foot)
         self.letters = lettering([(*shown(onto, each), len(whole[0]) / len(whole[1]))
@@ -854,7 +922,8 @@ class PenrosePaving:
             fresh=CUT, mortar=MORTAR, chalk=CHALK, brass=BRASS[0], steel=STEEL[0],
             sun=toward, sunlight=sunlight, sky=SKY, shaded=SHADED,
             eye=EYE, settled=SETTLED, front=(FRONT, HIGH, BAY, STOREY), faced=FACED, glass=GLASS,
-            zenith=ZENITH, haze=HAZE, cloud=CLOUD, drift=now * DRIFT)
+            zenith=ZENITH, haze=HAZE, cloud=CLOUD, drift=self.context.clock.time * DRIFT,
+            trees=TREES, leaf=LEAF)
 
     def aloft(self, standing, work, lifted):
         """How near the pin and how far from it setts are in the air."""
