@@ -18,11 +18,12 @@ from typing import Any, Unpack, assert_type
 import sigil
 from sigil import Context, Frame, Graphics, Path, effect, on_cleanup, on_mount, sketch, use_bounds, use_frame, use_time
 from sigil.arrange import Rectangle
-from sigil.elements import Element, Placed, Shadow, box, canvas, rule, ruby, span, text
+from sigil.elements import Element, Placed, Shadow, Tree, box, canvas, rule, ruby, span, text
 from sigil.elements.computed_style import ComputedStyle
 from sigil.elements.keywords import PieceKeywords
 from sigil.events import PointerEvent, WheelEvent
 from sigil.feed import Feed, Message
+from sigil.finishing import FOIL, INK, Finish, sheet
 from sigil.signals import Computed, Readable, Signal, Watcher, access, computed, each, error_boundary, signal, untrack, when
 from sigil.testing import Mounted, mount
 from sigil.text import TabStop, TextLayout
@@ -568,3 +569,15 @@ with mount(Slides) as slides:
 
 def two_words_of(mounted: Mounted) -> list[Element]:
     return mounted.find_all(re.compile("two"))
+
+
+# What a page is finished in
+
+
+finishes = {"#d9a520": FOIL, "#1c1b18": INK}  # named once, for every page of the sketch
+sheet((Tree(100, 100), {"#d9a520": FOIL}))
+sheet((Tree(100, 100), finishes))
+sheet((Tree(100, 100), {**finishes, (1.0, 0.8, 0.4): FOIL}))
+stamps: list[tuple[Path, Finish]] = [(Path.rect(0, 0, 10, 10), FOIL)]
+sheet(stamps, (Tree(100, 100), finishes))
+sheet((Tree(100, 100), {"#d9a520": "foil"}))  # pyright: ignore[reportArgumentType]

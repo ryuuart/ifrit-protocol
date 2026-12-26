@@ -7,6 +7,7 @@ none is named for, and for a die that has no colours it is the one there is.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
 from random import Random
 from typing import Protocol, TypeAlias
@@ -80,13 +81,43 @@ class Page:
 
     def __init__(self, tree: Tree):
         self.tree = tree
+        # Whether it was printed with something on it, and its author told of a colour named that it has not.
+        self._read = False
 
     def fill(self, pen: Graphics, paints: Paints) -> None:
         if any(paint is not None for paint in paints.values()):
-            print_page(pen, self.tree, paints)
+            met = print_page(pen, self.tree, paints)
+            if met and not self._read:
+                self._read = True
+                _missed({color for color in paints if color is not None}, met)
 
     def wants(self, time: float) -> bool:
         return wanted(self.tree, time)
+
+
+def _missed(named: set[Swatch], met: set[Swatch]) -> None:
+    """Warns of a colour that a finish is named for and the page has not, where it is a slip.
+
+    A dictionary of finishes may serve many pages, and one of them may have
+    few of its colours. It is a slip where the page has none of them, and
+    where it has another so near that one was meant for the other.
+    """
+    inks = met - named
+    slips = named if not named & met else {color for color in named - met if any(_near(color, ink) for ink in inks)}
+    if slips and inks:
+        warnings.warn(f"nothing on the page is drawn in {_written(slips)}, so no mark has that finish: a colour is finished "
+                      f"only where it is the very one that is named. The page has {_written(inks)}", stacklevel=2)
+
+
+def _near(one: Swatch, other: Swatch) -> bool:
+    """Whether two colours are one but for a digit, or for how much they cover."""
+    apart = [first != second for each, its in zip(one[:3], other[:3]) for first, second in zip(f"{each:02x}", f"{its:02x}")]
+    return sum(apart) <= 1
+
+
+def _written(inks: set[Swatch]) -> str:
+    shown = sorted("#" + "".join(f"{level:02x}" for level in (ink if ink[3] < 255 else ink[:3])) for ink in inks)
+    return ", ".join(shown[:8]) + (" and more" if len(shown) > 8 else "")
 
 
 def leaves(bounds: Bounds, leaf: float, seed: int) -> tuple[Path, Path]:

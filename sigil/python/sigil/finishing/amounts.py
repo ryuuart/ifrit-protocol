@@ -11,9 +11,9 @@ from sigil import fills
 from sigil._native import Gradient
 from sigil.color import Color
 from sigil.compositor import Shader
-from .finish import OWN
+from .finish import OWN, Finish
 
-__all__ = ["Bounds", "Over", "SKINS", "along", "covering", "grey", "leaning", "wedge"]
+__all__ = ["Bounds", "Over", "along", "covering", "faced", "grey", "leaning", "wedge"]
 
 #: ``(left, top, width, height)`` of what is filled.
 Bounds: TypeAlias = tuple[float, float, float, float]
@@ -65,13 +65,20 @@ def _noise(low: float, high: float, **how) -> Shader:
     return fills.turbulence((grey(low), 0.3), (grey(high), 0.7), type="fractalNoise", **how)
 
 
-#: What the face of a film is shaped as, about its middle height.
-SKINS: dict[str, Shader] = {
+# What the face of a film is shaped as, about its middle height.
+_SKINS: dict[str, Shader] = {
     "flakes": _noise(0.32, 0.68, base_frequency=0.9, num_octaves=2, seed=5),
     "pull": _noise(0.44, 0.56, base_frequency=(0.09, 0.002), seed=3),
     "creases": fills.turbulence((grey(0.15), 0), (grey(0.95), 0.5), base_frequency=0.03, num_octaves=4, seed=8),
     "strokes": _noise(0.485, 0.515, base_frequency=(0.006, 0.14), angle=f"{-_STROKES}deg", seed=9),
 }
+
+
+def faced(finish: Finish) -> Shader | str | None:
+    """What the face of a finish is shaped as. What was pressed with no shape of its own is level."""
+    if finish.skin is None:
+        return grey(0.5) if finish.pressed else None
+    return _SKINS[finish.skin] if isinstance(finish.skin, str) else finish.skin
 
 
 def along(anisotropy: float) -> str:

@@ -51,19 +51,23 @@ def swatch(color) -> Swatch | None:
     return (red, green, blue, alpha)
 
 
-def print_page(pen: Graphics, tree: Tree, paints: Mapping) -> None:
-    """Fills every mark of a tree, laid out as it is now, with what ``paints`` has for its colour."""
+def print_page(pen: Graphics, tree: Tree, paints: Mapping) -> set[Swatch]:
+    """Fills every mark of a tree, laid out as it is now, with what ``paints`` has for its colour, and answers the colours met."""
+    met: set[Swatch] = set()
     if tree.root is not None:
-        printing = _Pen(tree.width, tree.height, paints)
+        printing = _Pen(tree.width, tree.height, paints, met)
         _element(printing, tree.root)
         pen.draw(printing)
+    return met
 
 
 class _Pen(Graphics):
     """A pen that fills with an amount wherever it is told a colour."""
 
-    def __init__(self, width: float, height: float, paints: Mapping | None):
+    def __init__(self, width: float, height: float, paints: Mapping | None, met: set[Swatch]):
         super().__init__(width, height)
+        #: Every colour it was told.
+        self.met = met
         #: What each ink is filled with, or ``None`` while the pen draws in the colours it is told.
         self.paints = paints
         #: The box a paint that runs from side to side is laid over.
@@ -72,6 +76,8 @@ class _Pen(Graphics):
     def amount(self, color):
         """What stands for a colour: its finish's paint, or what an ink of no finish has, as much as it covers."""
         found = swatch(color)
+        if found is not None and found[3]:
+            self.met.add(found)
         if found in self.paints:
             paint = self.paints[found]
             return _NOTHING if paint is None else color if paint == OWN else self.laid(paint)
@@ -204,7 +210,7 @@ def _content(pen: _Pen, placed: Placed) -> None:
     elif kind is CANVAS:
         x, y, width, height = placed.inner
         if width > 0 and height > 0:
-            surface = _Pen(width, height, pen.paints)
+            surface = _Pen(width, height, pen.paints, pen.met)
             painting.started(surface, placed)
             owners.run(owners.DRAWING, placed.element.content, surface)
             Graphics.draw(pen, surface, x, y)
@@ -229,7 +235,9 @@ def _text(pen: _Pen, placed: Placed) -> None:
     filled: list = []
     for each in inks:
         found = None if each is None else swatch(each)
-        paint = None if each is None else pen.paints[found] if found in pen.paints else pen.amount(each)
+        paint = None if each is None else pen.amount(each)
+        if found in pen.paints:
+            paint = pen.paints[found]
         paint = each if paint == OWN else paint
         if each is not None and paint is not None and swatch(paint) is None:
             # A span takes a colour and nothing else, so what runs over it is laid through its letters.

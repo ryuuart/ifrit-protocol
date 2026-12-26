@@ -7439,7 +7439,10 @@ world.render(scene(
   same colours on any surface
 - A colour is a finish only where it is the same colour, its alpha too, however it is
   written: `"gold"` is `"#ffd700"`, and `"#ffd70080"` is another ink. Two finishes
-  of one gold are two golds of the page, a shade apart
+  of one gold are two golds of the page, a shade apart. A page that has none of the
+  colours named, or has one that is a digit away from one of them, is warned of when it
+  is first printed. One dictionary may serve every page of a sketch, whichever of its
+  colours each has
 - A die that is no page is a `Path`, or any drawing, which touches the sheet as
   far as it is opaque, whatever its colours. A path has no sheet round it, so
   `sheet((outline, FOIL), width=900, height=590)` says how large that is.
@@ -7453,7 +7456,8 @@ world.render(scene(
 | `FOIL` | metal pressed on by a hot die, which breaks over the valleys of a grain |
 | `RAISED_FOIL` | foil over an embossing die |
 | `FILMED_FOIL` | silver foil under a clear film that has colours |
-| `MATT_LEAF`, `BURNISHED_LEAF` | leaf laid in squares over red clay, as it is laid and once it was rubbed to a mirror |
+| `CLAY` | the raised red ground that leaf is laid on, left bare |
+| `MATT_LEAF`, `BURNISHED_LEAF` | leaf laid in squares over that clay, as it is laid and once it was rubbed to a mirror |
 | `VARNISH` | a gloss on one place, best over a dark ink |
 | `BLIND_EMBOSS`, `DEBOSS` | the sheet pushed up, and down, with nothing printed |
 
@@ -7461,7 +7465,9 @@ Each is a `sigil.finishing.Finish`, and `dataclasses.replace` makes another:
 `replace(FOIL, color="#d98a5f")` is copper, `replace(FOIL, reach=0.2)` is pressed
 harder and breaks less, which small type wants, `replace(INK, color="#8a1c1c")` is
 red, and `replace(BURNISHED_LEAF, leaf=30, seed=4)` lays smaller leaves that tear
-elsewhere. Heights are in units of the drawing and amounts from 0 to 1. What a finish
+elsewhere, over clay of another colour where `clay="#c79a3a"` is said. `skin=` is what the
+face of a film is shaped as, by a name, or by a shader of `sigil.fills` that is half grey
+where the face is level. Heights are in units of the drawing and amounts from 0 to 1. What a finish
 leaves unsaid leaves the sheet as it was, so foil on an embossed panel lies as high as
 the panel, and an emboss over foil is foil still.
 
@@ -7476,12 +7482,17 @@ A sheet is a material like any other. Each of its drawings is there to be read o
 handed to `material()` by hand, `sheet(...).normal_texture`, and
 `replace(sheet(...), roughness=0.4, roughness_texture=None)` changes one.
 A metal mirrors what is round it, so give the scene an `environment` and a lamp with a
-face, and move the lamp or the sheet: foil that is still is a brown.
+face, and move the lamp or the sheet: foil that is still is a brown. `kit.studio`, given a
+`rect_light` of its own before the sheet, is such a scene. Foil that mirrors the lamp is as
+light as pale paper and its letters are lost on it, so lines that are to burn are
+stamped on a dark stock or over a solid of dark ink. A varnish is seen best where the ink
+under it is dull and not quite black: its words are darker than that until the lamp is
+mirrored in them, and `replace(sheet(...), clearcoat_roughness=0.1)` makes that lamp larger.
 
 A sheet is drawn once and kept. A page on it that changed is gone through again, once
-for every drawing the sheet wears, twelve for foil and more with varnish, leaf that is
-rubbed or a film, so a page that moves in every frame costs that many paintings of
-it in each. A lamp or a sheet that moves costs none.
+for each amount its finishes differ in: seven times where all of it is ink, twelve with foil
+or an emboss, and one more for leaf, for a varnish and for a film. So a page that moves in
+every frame costs that many paintings of it in each. A lamp or a sheet that moves costs none.
 
 Its limits:
 
@@ -7489,7 +7500,9 @@ Its limits:
   a grating, which parts light by ruled lines.
 - What a page draws in no plain colour, a gradient, an image, a shadow, and an element
   with a `filter`, a `backdrop_filter`, a `mask_image` or a `mix_blend_mode` with all it
-  holds, is ink, though a colour of a finish is in it.
+  holds, is ink, though a colour of a finish is in it. So is a drawing made before and
+  laid on a `canvas` by `pen.draw`: call the function that draws it with the pen of that
+  canvas, and its colours are seen.
 - An element whose `paint` has a step that paints what it holds in its own way, as
   `kit.ticker` does, is refused, since the colours in it are not seen. Such a tree is
   given one finish.

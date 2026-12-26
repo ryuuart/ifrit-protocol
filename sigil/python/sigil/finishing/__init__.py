@@ -17,6 +17,7 @@ ready made: :data:`INK`, :data:`METALLIC_INK`, :data:`FOIL`,
 :data:`DEBOSS`. Each is a :class:`Finish`, and ``dataclasses.replace`` makes
 another of it. The papers are :data:`COTTON`, which a sheet is of unless
 told otherwise, :data:`SMOOTH` and :data:`LAID`, each a :class:`Stock`.
+:data:`CLAY` is the ground that leaf is laid on, left bare.
 
 A page laid out by :mod:`sigil.elements` is finished by its colours, as a
 printer's artwork is: a colour that stands for a foil is a swatch, and what
@@ -27,10 +28,10 @@ is drawn in it, by a class, a span, a border or a background, is stamped::
 What is in no colour named is printed as it is, in ink.
 """
 
-from .finish import (BLIND_EMBOSS, BURNISHED_LEAF, DEBOSS, FILMED_FOIL, FOIL, INK, MATT_LEAF, METALLIC_INK, RAISED_FOIL,
-                     VARNISH, Finish)
+from .finish import (BLIND_EMBOSS, BURNISHED_LEAF, CLAY, DEBOSS, FILMED_FOIL, FOIL, INK, MATT_LEAF, METALLIC_INK,
+                     RAISED_FOIL, VARNISH, Finish)
 from .sheet import sheet
 from .stock import COTTON, LAID, SMOOTH, Stock
 
-__all__ = ["BLIND_EMBOSS", "BURNISHED_LEAF", "COTTON", "DEBOSS", "FILMED_FOIL", "FOIL", "Finish", "INK", "LAID", "MATT_LEAF",
+__all__ = ["BLIND_EMBOSS", "BURNISHED_LEAF", "CLAY", "COTTON", "DEBOSS", "FILMED_FOIL", "FOIL", "Finish", "INK", "LAID", "MATT_LEAF",
            "METALLIC_INK", "RAISED_FOIL", "SMOOTH", "Stock", "VARNISH", "sheet"]

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
 from sigil import paths
 from sigil._checked import number
@@ -21,20 +21,22 @@ from sigil._native import Path
 from sigil.color import Color
 from sigil.compositor import Node, layer, shader, stack
 from sigil.draw import Graphics
+from sigil.elements.element import Element
 from sigil.elements.tree import Tree
 from sigil.painter import Painter
 from sigil.world.materials import MaterialThing, Texture, material, texture
 from . import stock as stocks
-from .amounts import SKINS, along, covering, grey, leaning, wedge
+from .amounts import along, covering, faced, grey, leaning, wedge
 from .dies import Die, Drawn, Outlined, Page, Paint, leaves
-from .finish import GROUND, OWN, PRINTED, Finish
+from .finish import CLAY, OWN, PRINTED, Finish
 from .page import Swatch, swatch
 from .stock import COTTON, Stock
 
 __all__ = ["Stamp", "sheet"]
 
-#: A die and its finish: a path or a drawing in one finish, or a tree with a finish for each of the colours named.
-Stamp: TypeAlias = "tuple[Path | Drawing, Finish | Mapping[Color, Finish]]"
+#: A die and its finish: a path or a drawing in one finish, or a tree with a finish for each of the colours named. The keys
+#: of those are colours, and are typed as anything because a dictionary by ``str`` is none by ``str | Sequence[float]``.
+Stamp: TypeAlias = "tuple[Path | Drawing, Finish | Mapping[Any, Finish]]"
 
 #: How much of a height a finish has, or ``None`` for one that leaves what is there.
 Height: TypeAlias = Callable[[Finish], "float | None"]
@@ -89,7 +91,7 @@ _SKIN = 1.0          # units from the lowest to the highest that the face of a f
 _LIE = 0.012         # how much a sheet leans of itself, for none lies flat
 _TONE = 0.14         # how much lighter the peaks of a grain are than its middle
 _GLOSS = 0.05        # how rough varnish is
-_VARNISH = 0.8       # how many units thick it lies
+_VARNISH = 0.15      # how many units thick it lies: thin, so that a thin stroke is flat between its edges and lights whole
 _FILM_INDEX = 2.3    # how much a clear film bends light: that of the zinc sulphide such a foil is coated with
 _LAP = 0.35, 0.8     # how much higher and how many times as rough the leaf is where two of them lie, until it is burnished
 
@@ -115,11 +117,16 @@ def sheet(*stamps: Stamp | Iterable[Stamp], stock: Stock = COTTON, width: float 
     It is a material like any other, so what each property takes is there to
     be read, and :func:`dataclasses.replace` makes a variant of it.
     """
+    if not isinstance(stock, Stock):
+        raise TypeError(f"'stock' takes a paper, COTTON, SMOOTH or LAID, or a Stock of your own, not {stock!r}")
+    if not number("density", density, "how many pixels a unit is drawn in, such as 2") > 0:
+        raise ValueError(f"'density' is more than 0 pixels a unit, not {density!r}")
     listed = list(_listed(stamps))
     if width is None or height is None:
         sizes = [_size(die) for die, _ in listed if not isinstance(die, Path)]
         if not sizes:
-            raise ValueError("a path has no sheet round it: say how large that is, sheet(..., width=900, height=590)")
+            raise ValueError(f"{'a path' if listed else 'what nothing is stamped on'} has no sheet round it: say how large that "
+                             f"is, sheet(..., width=900, height=590)")
         width = max(size[0] for size in sizes) if width is None else width
         height = max(size[1] for size in sizes) if height is None else height
     wide, high = (number(name, value, "how many units the sheet is, more than 0") for name, value in (("width", width), ("height", height)))
@@ -142,6 +149,9 @@ def _listed(stamps: Iterable) -> Iterable[Stamp]:
 
 def _size(drawing) -> tuple[float, float]:
     sized = texture(drawing)._size() if isinstance(drawing, Node) else (getattr(drawing, "width", None), getattr(drawing, "height", None))
+    if isinstance(drawing, (Element, list)):
+        raise TypeError(f"an element is laid out before it is stamped, so a die is the tree it is in: "
+                        f"page = Tree(480, 300), page.render([...]), sheet((page, ...)), not {drawing!r}")
     if None in sized:
         raise TypeError(f"a die is a path, a drawing or a tree, not {drawing!r}")
     return float(sized[0]), float(sized[1])
@@ -169,6 +179,9 @@ def _dies(die, finish: Finish | Mapping[Color, Finish]) -> list[tuple[Die, dict[
         found = swatch(color)
         if found is None or not isinstance(each, Finish):
             raise TypeError(f"the finishes of a page are each by a colour, such as {{'#ffd679': FOIL}}, not {{{color!r}: {each!r}}}")
+        if found in finishes:
+            raise ValueError(f"{color!r} is a colour that a finish is named for already, written otherwise: two finishes "
+                             f"of one gold are two golds of the page, a shade apart")
         finishes[found] = each
     return [(Page(die), finishes)]
 
@@ -179,10 +192,10 @@ def _colorless(die) -> str:
 
 
 def _gilt(finish: Finish) -> tuple[Finish, Finish, Finish]:
-    """What is laid where a die is gilded by hand: the red clay, the leaf, and the leaf where two of them lie."""
+    """What is laid where a die is gilded by hand: the clay, the leaf, and the leaf where two of them lie."""
     higher, rougher = (0.0 if finish.anisotropy else _LAP[0]), _LAP[1] * finish.roughness
     whole = replace(finish, leaf=None)
-    return (replace(GROUND, raised=finish.raised, bowed=finish.bowed), whole,
+    return (replace(CLAY, color=finish.clay, raised=finish.raised, bowed=finish.bowed), whole,
             replace(whole, struck=finish.struck + higher, roughness=rougher))
 
 
@@ -321,5 +334,5 @@ class _Press:
             normal_texture=self.faces(
                 lambda finish: finish.raised or None, lambda finish: finish.struck or None,
                 lambda finish: finish.bowed if finish.bowed or finish.pressed else None,
-                lambda finish: SKINS[finish.skin] if finish.skin else grey(0.5) if finish.pressed else None, grain=self.tooth),
+                faced, grain=self.tooth),
             **made)
