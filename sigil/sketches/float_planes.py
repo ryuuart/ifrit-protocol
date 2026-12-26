@@ -3,29 +3,32 @@
 An OpenEXR file keeps numbers, not colours, and keeps them in planes that
 have names. R here is radiance that comes to four times white, G is how
 rough a surface is, B a mask and A how much covers. A red line goes down the
-file as it is read. Every row lies in it as four runs, one a plane, in the
-order of the alphabet, and the curve under each plane is the run the line is
-at. Then the same file is looked at as a colour and worn as a material, and
-its radiance is kept once in halves and once in bytes: with the exposure
-taken down, only the halves have anything past white left to show.
+file as it is read, and nothing on the sheet has more of it than that. Every
+row lies in it as four runs, one a plane, in the order of the alphabet, and
+the curve under each plane is the run the line is at. Then the same planes are
+looked at as a colour and worn as a material, and the radiance is kept once in
+halves and once in bytes: with the exposure taken down, only the halves have
+anything past white left to show.
+
+Wherever a plane is shown flat a number is that much light: 0 is black, 1 is
+white, and what is more than white looks no different until it is taken down.
 
 EDIT THESE FIRST
   PEAK: how many times white the radiance is at its middle.
-  planes(): the four fields, a number for each pixel.
+  fields(): the four fields, a number for each pixel.
   READING, STOPS: how many seconds the file takes to read, and how far down the exposure is taken after it.
 """
 
-from math import sin, tau
 from struct import pack, unpack_from
 
 import numpy as np
 
 from sigil import Graphics, Path, kit, sketch, use_time
-from sigil.elements import canvas, image
+from sigil.elements import canvas
 from sigil.io import image as picture
-from sigil.motion import keyframes
+from sigil.motion import keyframes, sine
 from sigil.signals import computed
-from sigil.world import camera, material, plane
+from sigil.world import camera, environment, material, plane, scene
 
 SIZE, PEAK = 192, 4.0
 READING, STOPS, AROUND = 6.0, -2.0, 16.0  # seconds, stops, seconds until it all begins again
@@ -33,7 +36,7 @@ REST = 88  # the row the line comes back to, which goes through the band of B
 INK, RED, GREY, HAIR = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash, kit.PALETTE.rule
 
 
-def planes() -> dict[str, np.ndarray]:
+def fields() -> dict[str, np.ndarray]:
     down, across = (np.mgrid[:SIZE, :SIZE] + 0.5) / SIZE
     radius = 2 * np.hypot(across - 0.5, down - 0.5)
     rough = 0.5 + 0.34 * np.sin(9.4 * across) * np.cos(7.1 * down) + 0.12 * np.sin(88 * (across + down))
@@ -47,6 +50,11 @@ def planes() -> dict[str, np.ndarray]:
 
 
 # ------------------------------------------------------------------- the file
+
+# What the format's own numbers stand for: the kinds of number a channel holds, and how the rows may be packed.
+KINDS = "whole, 32 bits", "half, 16 bits", "float, 32 bits"
+PACKED = "none", "RLE", "ZIPS", "ZIP", "PIZ", "PXR24", "B44", "B44A", "DWAA", "DWAB"
+
 
 def write(planes: dict[str, np.ndarray]) -> bytes:
     """The planes as an OpenEXR file of half floats, uncompressed: a header, where each row starts, and the rows."""
@@ -106,18 +114,21 @@ def lit(light: np.ndarray) -> np.ndarray:
     return np.where(light <= 0.0031308, 12.92 * light, 1.055 * light ** (1 / 2.4) - 0.055)
 
 
+def flat(pen: Graphics, light: np.ndarray, rows: int, top: float, edge=HAIR):
+    """A plane or three of them, in the middle of the room, as many rows of it as have been read, in a hairline."""
+    left = (pen.width - SIZE) / 2
+    if rows:
+        pen.image(picture(lit(light)), left, top, SIZE, rows, source_rect=(0, 0, SIZE, rows))
+    pen.no_fill()
+    pen.stroke(edge)
+    pen.rect(left - 0.5, top - 0.5, SIZE + 1, SIZE + 1)
+
+
 def specimen(values: np.ndarray, arrived, line):
     """A plane as far as it has been read, and under it the row the line is at, measured against white."""
-    shown = picture(values)
-
     def draw(pen: Graphics):
-        left, foot, white = (pen.width - SIZE) / 2, pen.height - 22, 96 / PEAK
-        y, rows = line(), arrived()
-        if rows:
-            pen.image(shown, left, 18, SIZE, rows, source_rect=(0, 0, SIZE, rows))
-        pen.no_fill()
-        pen.stroke(HAIR)
-        pen.rect(left - 0.5, 17.5, SIZE + 1, SIZE + 1)
+        left, foot, white, y = (pen.width - SIZE) / 2, pen.height - 22, 96 / PEAK, line()
+        flat(pen, values, arrived(), 18)
         for number in (0, PEAK):
             pen.line(left, foot - white * number, left + SIZE, foot - white * number)
         pen.stroke(GREY)
@@ -133,7 +144,7 @@ def specimen(values: np.ndarray, arrived, line):
         pen.fill(RED)
         pen.rect(left - 12, 17.5 + y, SIZE + 24, 2)
         pen.fill(GREY)
-        pen.text_style("Helvetica Neue", 11)
+        pen.text_style(kit.SANS, 11)
         for number in (0, 1, PEAK):
             pen.text(f"{number:.0f}", left - 12, foot - white * number + 4)
 
@@ -142,7 +153,7 @@ def specimen(values: np.ndarray, arrived, line):
 
 def run_of(values: dict[str, np.ndarray], starts, line):
     """One row as it lies in the file: 8 bytes for its number and its length, then a run for each plane, a bar for each half."""
-    rows = picture(np.hstack(list(values.values())))
+    rows = picture(lit(np.hstack(list(values.values()))))
 
     def draw(pen: Graphics):
         byte = pen.width / (8 + 2 * rows.width)
@@ -151,7 +162,7 @@ def run_of(values: dict[str, np.ndarray], starts, line):
         pen.rect(0, 0, 8 * byte, 30)
         pen.image(rows, 8 * byte, 0, pen.width - 8 * byte, 30,
                   source_rect=(0, line(), rows.width, 1), image_rendering="pixelated")
-        pen.text_style("Helvetica Neue", 11)
+        pen.text_style(kit.SANS, 11)
         for place, name in enumerate(values):
             first = 8 + 2 * SIZE * place
             pen.fill(RED)
@@ -162,16 +173,21 @@ def run_of(values: dict[str, np.ndarray], starts, line):
     return canvas(draw, height=46)
 
 
-@sketch(size=(1200, 1390), capture_at=11.0)
+def in_words(numbers: np.ndarray):
+    """What an array of numbers takes up: how many there are, the bits in each, the bytes in all, and whether they are fractions."""
+    return f"{numbers.size:,}", 8 * numbers.itemsize, f"{numbers.nbytes:,}", "yes" if np.issubdtype(numbers.dtype, np.floating) else "no"
+
+
+@sketch(size=(1200, 1610), capture_at=11.0)
 def float_planes():
-    file = write(planes())
+    made = fields()
+    file = write(made)
     stated, header = probe(file)
     values, starts = read(file)
     left, top, right, bottom = unpack_from("<4i", stated["dataWindow"])
-    radiance = values["R"].astype(float)
-    halves, stored = values["R"], (radiance.clip(0, 1) * 255).round().astype(np.uint8)
+    halves = np.dstack([values[name] for name in "RGBA"])
+    stored = (halves.astype(float).clip(0, 1) * 255).round().astype(np.uint8)
     middle = SIZE // 2
-    kinds = ("whole, 32 bits", "half, 16 bits", "float, 32 bits")
 
     time = use_time()
     going = keyframes([(0, 0), (READING, SIZE - 1), (READING + 2, REST, "cubic-in-out")])
@@ -179,12 +195,12 @@ def float_planes():
     line = computed(lambda: int(going(time() % AROUND)))
     arrived = computed(lambda: SIZE if time() % AROUND >= READING else line() + 1)
     stops = computed(lambda: exposing(time() % AROUND))
-    minus = "\N{MINUS SIGN}"
 
-    def exposed(light: np.ndarray):
+    def shown(light: np.ndarray, dark=False, taken=lambda: 0):
+        """Light flat in a well, as far as it has been read, and as many stops down as it is taken."""
         def draw(pen: Graphics):
-            pen.image(picture(lit(light * 2 ** stops())), (pen.width - SIZE) / 2, (pen.height - SIZE) / 2)
-        return kit.well(canvas(draw), height=232, padding=0, place="stretch", dark=True)
+            flat(pen, light.astype(float) * 2 ** taken(), arrived(), (pen.height - SIZE) / 2, kit.DARK.rule if dark else HAIR)
+        return kit.well(canvas(draw), height=232, padding=0, place="stretch", dark=dark)
 
     means = {
         "A": "How much each pixel covers: all of it.",
@@ -192,14 +208,48 @@ def float_planes():
         "G": "How rough a surface is, scratches and all.",
         "R": "Radiance, and past one it goes on rising.",
     }
-    rough = picture(values["G"])
-    turn = computed(lambda: -0.22 + 0.3 * sin(tau * time() / 8))
 
-    def slab(exposure=1.0, **made):
-        body = plane(2, 2, rotation=(-0.37, 0, 0), material=material("#b9b4a8", roughness_texture=rough, **made))
+    def worn(numbers: np.ndarray, unread: float):
+        """A plane as a map of a material, which has one number all over where the file has not been read."""
+        return computed(lambda: picture(np.where(np.arange(SIZE)[:, None] < arrived(), numbers, unread)))
+
+    # What is round the slabs is pale but for the dark that they are seen from. A mirror held up to it shows the dark,
+    # and the rougher a place is the more of the pale it gathers, so the metal is as light as G is high.
+    around = Graphics(1024, 512)
+    around.no_stroke()
+    around.fill("#efeee9")
+    around.rect(0, 0, 1024, 512)
+    around.fill("#0a0a0a")
+    for edge in (0, 1024):
+        around.circle(edge, 256, 140)
+    room = environment(around, intensity=2400)
+    turn = computed(lambda: sine(time(), -0.3, 0.3, period=8))
+    metal = material("#b9b4a8", metallic=1, roughness_texture=worn(values["G"], 1))
+    # A map is kept in bytes, so the radiance goes in as a share of its peak, and the peak as the strength.
+    own = material("#b9b4a8", roughness_texture=worn(values["G"], 1), metallic_texture=worn(values["B"], 0),
+                   emissive="#ff3c10", emissive_texture=worn(lit(values["R"] / PEAK), 0), emissive_strength=1.5 * PEAK)
+
+    def slab(surface):
+        body = plane(2, 2, rotation=(-0.2, 0, 0), material=surface)
         body.rotation.y = turn
-        return kit.well(kit.studio(body, camera((0, 0, 6), fov="24deg"), reach=1.4, exposure=exposure),
-                        height=232, padding=0, place="stretch", dark=exposure < 1)
+        return kit.well(scene(body, camera((0, 0, 6), fov="24deg"), environment=room, tonemap="neutral"),
+                        height=232, padding=0, place="stretch", dark=True)
+
+    def in_the_slot(pen: Graphics):
+        """The map asked back of the material that wears it, a byte for each number."""
+        held = np.frombuffer(metal.roughness_texture().rgba8(), np.uint8).reshape(SIZE, SIZE, 4)
+        flat(pen, held[..., 0] / 255, arrived(), (pen.height - SIZE) / 2)
+
+    def across(light):
+        """The middle row of R as it is shown, once it has been read."""
+        return (2 ** stops() * light[middle, :, 0]).clip(0, 1) * (arrived() > middle)
+
+    kept, clipped = (computed(lambda value=value: f"{value if arrived() > middle else 0:.2f}")
+                     for value in (halves[middle, middle, 0], stored[middle, middle, 0] / 255))
+    facts = [
+        ("size", f"{right - left + 1} × {bottom - top + 1}"), ("channels", ", ".join(channels(stated))),
+        ("a number", KINDS[stated["channels"][2]]), ("packed", PACKED[stated["compression"][0]]),
+        ("the header ends at", f"byte {header:,}"), ("the file ends at", f"byte {len(file):,}")]
 
     return kit.stage(
         kit.section(
@@ -211,50 +261,46 @@ def float_planes():
             run_of(values, starts, line),
             note=computed(lambda: f"Row {line()} starts at byte {starts[line()]:,} with its number and its length, "
                                   "and the four runs of it lie end to end."), code="values, starts = read(file)"),
-        kit.columns(
-            kit.section(
-                "A plane means what it is given to",
-                kit.comparison(
-                    kit.figure(kit.well(image(picture(lit(np.dstack([values[name] for name in "RGB"]))), width=SIZE, height=SIZE), height=232),
-                               label="Three as a colour", code='np.dstack([R, G, B])', caption="R, G and B taken together, as light."),
-                    kit.figure(slab(metallic=1), label="One as roughness", code="roughness_texture=G",
-                               caption="One metal all over, dull where G is high."),
-                    # A map is kept in bytes, so the radiance goes in as a share of its peak, and the peak as the strength.
-                    kit.figure(slab(exposure=0.2, metallic_texture=picture(values["B"]), emissive="#ff3c10",
-                                    emissive_texture=picture(lit(radiance / PEAK)), emissive_strength=8 * PEAK),
-                               label="Each as its own", code=f"emissive_texture=R / {PEAK:g}", caption="R glows, G is rough, B is where it is metal.")),
-            ),
-            kit.section(
-                "Asked before a pixel is read",
-                kit.table([
-                    ("size", f"{right - left + 1} × {bottom - top + 1}"), ("channels", ", ".join(channels(stated))),
-                    ("a number", kinds[stated["channels"][2]]),
-                    ("compression", ("none", "RLE", "ZIPS", "ZIP")[stated["compression"][0]]),
-                    ("the header ends at", f"byte {header:,}"), ("the file ends at", f"byte {len(file):,}")]),
-                kit.listing(*(f"{file[at:at + 12].hex(' ')}  {''.join(chr(byte) if 32 < byte < 127 else '.' for byte in file[at:at + 12])}"
-                              for at in range(0, 60, 12)), font_size=11),
-                code="probe(file)"),
-            spans=(8, 4)),
+        kit.section(
+            "A plane means what it is given to",
+            kit.comparison(
+                kit.figure(shown(halves[..., :3]), label="Three as a colour", code="np.dstack([R, G, B])",
+                           caption="R, G and B taken together, as light."),
+                kit.figure(kit.well(canvas(in_the_slot), height=232, padding=0, place="stretch"), label="One as a roughness",
+                           code="metal.roughness_texture", caption="G, asked back of the material it was given to."),
+                kit.figure(slab(metal), label="And that roughness, worn", code="roughness_texture=G",
+                           caption="One metal all over, a dark mirror where G is low."),
+                kit.figure(slab(own), label="Each as its own", code=f"emissive_texture=R / {PEAK:g}",
+                           caption="R glows, G is rough, B is where it is metal."))),
         kit.columns(
             kit.section(
                 "The store decides what is left past white",
                 kit.comparison(
-                    kit.figure(exposed(radiance), label="Kept in halves", code='R.astype("<f2")', caption="Taken down, the middle comes back."),
-                    kit.figure(exposed(stored / 255), label="Kept in bytes", code="(255 * R.clip(0, 1)).round()",
+                    kit.figure(shown(halves[..., 0], True, stops), label="Kept in halves", code='R.astype("<f2")',
+                               caption="Taken down, the middle comes back."),
+                    kit.figure(shown(stored[..., 0] / 255, True, stops), label="Kept in bytes", code="(255 * R.clip(0, 1)).round()",
                                caption="Taken down, a white disc is a grey disc."),
                     kit.figure(kit.well(kit.chart(
-                        computed(lambda: {"halves": (2 ** stops() * radiance[middle]).clip(0, 1), "bytes": 2 ** stops() * stored[middle] / 255}),
+                        computed(lambda: {"halves": across(halves), "bytes": across(stored / 255)}),
                         marked="halves", names_at={"halves": 122, "bytes": 60}, y=(0, 1.1), y_ticks=(0, 0.5, 1), x_ticks=()),
                         height=232, padding=16, place="stretch"),
-                        label="The middle row, as shown", code=computed(lambda: f"exposure {stops():.1f} stops".replace("-", minus)),
+                        label="The middle row, as shown", code=computed(lambda: f"exposure {stops():.1f} stops".replace("-", "\N{MINUS SIGN}")),
                         caption="As a share of white.")),
             ),
             kit.section(
                 "R at the middle",
-                kit.numeral(f"{halves[middle, middle]:.2f}", caption="times white, read back from the halves"),
-                kit.table([("as it was made", f"{planes()['R'][middle, middle]:.4f}"), ("as a half", f"{halves[middle, middle]:.4f}"),
-                           ("as a byte", f"{stored[middle, middle] / 255:.4f}")], marked=1)),
+                kit.numeral(kept, caption=f"times white, read back from the halves; it was made {made['R'][middle, middle]:.4f}"),
+                kit.table([("R at the middle", kept, clipped),
+                           *zip(("numbers", "bits in each", "bytes in all", "a float"), in_words(halves), in_words(stored))],
+                          heads=("four planes kept in", "halves", "bytes"), marked=0)),
             spans=(8, 4)),
+        kit.section(
+            "Asked before a pixel is read",
+            kit.columns(
+                kit.table(facts[:3]), kit.table(facts[3:]),
+                kit.listing(*(f"{file[at:at + 12].hex(' ')}  {''.join(chr(byte) if 32 < byte < 127 else '.' for byte in file[at:at + 12])}"
+                              for at in range(0, 60, 12)), font_size=11)),
+            note="The header alone says all of this. Beside it are the first bytes of the file.", code="probe(file)"),
         title="An image is not always a picture",
         subtitle="An OpenEXR file keeps planes of numbers by name, and a number may be more than white.",
         footer="One part, and no layers named in it",
