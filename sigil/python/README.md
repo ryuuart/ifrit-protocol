@@ -8346,7 +8346,9 @@ the sketch's own lines, and the command answers 2.
 - A uniform of a `shader` is a number or two to four of them, never a
   longer run, and an input is a maker or a composition, never an `Image`. A
   table goes in as a graphics one unit high that an image of one row,
-  `sigil.io.image` of an array, is painted into, which the program samples.
+  `sigil.io.image` of an array, is painted into, which the program samples. An
+  image that is to lie over the whole `uv` goes in as
+  `fills.tile(image, size=("100%", "100%"), repeat="no-repeat")`.
 - In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
