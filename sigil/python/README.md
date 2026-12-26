@@ -7638,11 +7638,21 @@ Its limits:
 
 - An emboss is lit as raised and stays flat, so it throws no shadow, and no foil is
   a grating, which parts light by ruled lines.
-- What a page draws in no plain colour, a gradient, an image, a shadow, and an element
-  with a `filter`, a `backdrop_filter`, a `mask_image` or a `mix_blend_mode` with all it
-  holds, is ink, though a colour of a finish is in it. So is a drawing made before and
-  laid on a `canvas` by `pen.draw`: call the function that draws it with the pen of that
-  canvas, and its colours are seen.
+- What a page draws in no plain colour, a gradient, an image, a shadow, a composition such
+  as a pattern of `sigil.fills`, and an element with a `filter`, a `backdrop_filter`, a
+  `mask_image` or a `mix_blend_mode` with all it holds, is ink, though a colour of a finish
+  is in it. It is printed as the page shows it, so a composition behind an element is as
+  large as its box there too. So is a drawing made before and laid on a `canvas` by
+  `pen.draw`: call the function that draws it with the pen of that canvas, and its colours
+  are seen.
+- The `background` of a `span` is ink too, whatever its colour, and only the `color` of a
+  span has a finish. A ground of foil behind words is the `background` of an element.
+- A line of a `text_decoration` and the marks of a `text_emphasis` that are given a colour
+  of their own, and the spans of a `text.layout` that a `canvas` draws, put that colour
+  itself into every drawing of the sheet, as if it were an amount, so a red underline comes
+  out part metal and leaning. They are meant to be ink like all else that has no finish:
+  a test should assert that under such a line there is no metal and the sheet faces as it
+  does under the letters. Leave them in the colour of their text, whose finish they have.
 - An element whose `paint` has a step that paints what it holds in its own way, as
   `kit.ticker` does, is refused, since the colours in it are not seen. Such a tree is
   given one finish.

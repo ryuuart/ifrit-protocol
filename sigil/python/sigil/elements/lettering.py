@@ -81,7 +81,11 @@ READ = {"text_stroke": _text_stroke, "paint_order": _paint_order}
 
 
 def draw(graphics: Graphics, placed, set_text, x: float, y: float) -> None:
-    """Paints a text element's text, set as ``set_text``, with its top left corner at ``(x, y)``."""
+    """Paints the letters of a text element, set as ``set_text``, with their top left corner at ``(x, y)``.
+
+    What is behind the words of its spans is painted before, by whoever
+    paints the element, and what the letters cast is on it.
+    """
     inherited, options = placed.inherited, placed.element.options
     [stroke] = inherited.get("text_stroke", ()) or (None,)
     if stroke is not None and stroke.width <= 0.0:
@@ -92,8 +96,6 @@ def draw(graphics: Graphics, placed, set_text, x: float, y: float) -> None:
         letters = _Still(set_text, stroke, under)
     else:
         letters = _Moved(set_text, move, options["by"], stroke, under)
-    # What is behind the words of a span is where they were set, whatever its pieces do, and what they cast is on it.
-    set_text._draw_backgrounds(graphics.picture, graphics.transform @ Transform.translate(x, y))
     # Beneath the text, and beneath the shadows listed before it. A span's own colour casts the shadow's colour like
     # the rest.
     for shadow in reversed(inherited.get("text_shadow", ())):

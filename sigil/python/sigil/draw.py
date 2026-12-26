@@ -286,8 +286,21 @@ class Graphics:
             return
         state.stroke, state.casing = _usable("stroke", paint), ()
 
+    def _ink(self, paint):
+        """What is put down wherever ``paint`` is named, which is ``paint``.
+
+        Every fill and every stroke asks here first, by :meth:`_paint_of` or :meth:`_paint_against`, so a graphics that
+        prints what it is told in something else than its colours has this alone to answer otherwise. The colours that a
+        text was set with, those of a shadow and those given in an array are recorded as they are.
+        """
+        return paint
+
     def _paint_of(self, paint):
-        """A paint as the picture takes it: a composition as the surface it is made in, by its name here."""
+        """What this graphics puts down for a paint, as the picture takes it."""
+        return self._made_whole(self._ink(paint))
+
+    def _made_whole(self, paint):
+        """A paint as the picture takes it: a composition as the surface it is made in, as large as this graphics, by its name here."""
         if isinstance(paint, composition.Node) or composition.is_maker(paint):
             return (self._show(composition._node(paint), self.width, self.height), self.width, self.height)
         return paint
@@ -299,6 +312,7 @@ class Graphics:
         corner of the box, where that may reach past it: a composition that goes on past its room is made over all
         of that, and any other carries the colours of its edge on.
         """
+        paint = self._ink(paint)
         if not (isinstance(paint, composition.Node) or composition.is_maker(paint)):
             return paint, None
         node = composition._node(paint)

@@ -9,7 +9,7 @@ import pytest
 
 import sigil
 from sigil import Gradient, Graphics, Path, fills, filters
-from sigil.compositor import wanted
+from sigil.compositor import shader, wanted
 from sigil.elements import Shadow, Tree, box, canvas, image, paint, rule, span, text, var
 from sigil.finishing import (
     BLIND_EMBOSS, BURNISHED_LEAF, CLAY, COTTON, DEBOSS, FILMED_FOIL, FOIL, INK, LAID, MATT_LEAF, METALLIC_INK, RAISED_FOIL,
@@ -37,6 +37,13 @@ def worn(material, name):
 def metal(*stamps, stock=FLAT, **said):
     """How much metal is at each place of a sheet, from 0 to 1."""
     return worn(sheet(*stamps, stock=stock, **said), "metallic_texture")[..., 0] / 255
+
+
+def flat(page):
+    """A page as it is shown, in its own colours."""
+    painter = Painter()
+    image = sigil.device().render(painter.composition(page)._native(), sources(painter.surfaces, 1.0), SIZE, SIZE, 1.0).image()
+    return numpy.frombuffer(image.rgba8(), dtype=numpy.uint8).reshape(SIZE, SIZE, 4)[..., :3].astype(float)
 
 
 def on_a_page(*children, stylesheet=(), **declared):
@@ -303,11 +310,7 @@ def test_what_is_given_no_finish_is_printed_as_the_page_shows_it(needs_device):
         box(canvas(lambda pen: pen.circle(8, 8, 6), width=16, height=16, color="#308050"), rotate=0.2, opacity=0.6,
             outline=(1, "solid", "#101010")),
         box(background="#c04080", filter="blur(2px)", width=20, height=8)]
-    plain = on_a_page(*described, background="#ffffff")
-    painter = Painter()
-    composed = painter.composition(plain)
-    shown = sigil.device().render(composed._native(), sources(painter.surfaces, 1.0), SIZE, SIZE, 1.0).image()
-    shown = numpy.frombuffer(shown.rgba8(), dtype=numpy.uint8).reshape(SIZE, SIZE, 4)[..., :3].astype(float)
+    shown = flat(on_a_page(*described, background="#ffffff"))
     assert shown.std() > 10
     assert abs(worn(sheet((on_a_page(*described), {GOLD: FOIL}), stock=FLAT), "color_texture") - shown).max() <= 2
 
@@ -322,6 +325,48 @@ def test_what_has_no_colour_of_its_own_is_printed_in_ink_as_it_is(needs_device):
     colors = worn(made, "color_texture")
     assert colors[10, 4, 0] > 200 and colors[10, 60, 2] > 200
     assert abs(colors[30, 32] - (255, 214, 121)).max() <= 2
+
+
+def test_a_stroke_an_outline_a_shaped_element_and_a_step_are_finished_by_their_colours(needs_device):
+    half = {"width": SIZE - 16, "height": 16, "margin": 8}
+    for lined in ({"stroke": GOLD, "stroke_width": 6}, {"outline": (6, "solid", GOLD), "outline_offset": -3}):
+        found = metal((on_a_page(box(background="#204080", **half, **lined)), {GOLD: WHOLE}))
+        assert (found[6:10, 12:52] == 1).all() and (found[13:19, 12:52] == 0).all(), lined
+    for shaped in ({"background": GOLD}, {"paint": [paint.fill(GOLD)]}):
+        reaching = box(width=32, height=32, border_shape=lambda width, height: Path.rect(0, 0, 48, 24), **shaped)
+        found = metal((on_a_page(reaching), {GOLD: WHOLE}))
+        assert (found[:24, :48] == 1).all() and (found[25:] == 0).all() and (found[:, 49:] == 0).all(), shaped
+
+
+def test_leaf_is_as_large_on_a_small_element_as_on_a_large_one(needs_device):
+    torn = replace(MATT_LEAF, leaf=20, seed=3)
+    low, high = (metal((on_a_page(box(background=GOLD, width=SIZE, height=height)), {GOLD: torn})) for height in (24, SIZE))
+    assert (low[:23] == high[:23]).all() and (low[25:] == 0).all()
+
+
+def test_the_colour_behind_the_words_of_a_span_is_ink(needs_device):
+    leaning = Finish(GOLD, metallic=1, bowed=0.3, pressed=1)
+    page = on_a_page(text("H", span("HH", color=GOLD, background="#a04030"), font_size=20, line_height=1.6, color="#204080"),
+                     text(span("HH", background=GOLD), font_size=20, line_height=1.6, color="#204080"))
+    made = sheet((page, {GOLD: leaning}), stock=FLAT)
+    found, faces = worn(made, "metallic_texture")[..., 0] / 255, worn(made, "normal_texture")[..., :2]
+    colors = worn(made, "color_texture")
+    behind, gilt = (colors == (0xa0, 0x40, 0x30)).all(axis=2), (colors == (255, 214, 121)).all(axis=2)
+    assert behind[:32].sum() > 100 and gilt[32:].sum() > 100
+    assert (found[behind] == 0).all() and (found[32:] == 0).all() and found[:32].max() == 1  # the letters on it are gold
+    assert abs(faces[32:] - 127.5).max() <= 6  # what runs over gold letters does not run over what is behind them
+
+
+def test_a_composition_behind_an_element_is_ink_as_large_as_its_box(needs_device):
+    ramp = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(uv.x, uv.y, 0.0, 1.0); }")
+    page = on_a_page(box(background=ramp, width=32, height=32),
+                     box(background=fills.stripes((GOLD, 4), ("#204080", 4)), width=32, height=16,
+                         border_shape=lambda width, height: Path.rect(0, 0, 40, 16)))
+    made = sheet((page, {GOLD: WHOLE}), stock=FLAT)
+    assert (worn(made, "metallic_texture") == 0).all() and abs(worn(made, "normal_texture")[..., :2] - 127.5).max() <= 6
+    colors, shown = worn(made, "color_texture"), flat(page)
+    assert abs(colors - shown)[:48, :32].max() <= 2 and abs(colors - shown)[32:48, :40].max() <= 2
+    assert colors[2, 30, 0] > 235 and colors[30, 2, 1] > 235  # from one corner of its box to the other
 
 
 def test_what_an_effect_or_a_blend_makes_of_an_element_and_a_shadow_are_ink(needs_device):

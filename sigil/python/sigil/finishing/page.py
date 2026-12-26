@@ -2,11 +2,12 @@
 
 A tree is painted once for every drawing of a sheet, and in each its
 colours stand for other amounts. What a tree keeps of its own painting is
-in the colours it states, so its elements are gone through here, and the
-steps an element is painted by draw with a pen that puts an amount where
-they name a colour. What is painted in no plain colour, a picture or a
-gradient, and what an effect makes of an element and all in it, is printed
-as it is, in ink.
+in the colours it states, so its elements are gone through here. Their own
+painting says what is drawn: it lists the marks of a box and those under
+the letters of a text, each with the paints it is in, and they are drawn
+with a pen that puts an amount wherever a colour is named. A mark in no
+plain colour, a picture or a gradient, and what an effect makes of an
+element and all in it, is printed as it is, in ink.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from typing import TypeAlias
 from sigil import color as colors
 from sigil._native import Path
 from sigil.draw import Graphics
-from sigil.elements import border, columns, ink, lettering, paint as painting, thread
+from sigil.elements import lettering, paint as painting
 from sigil.elements.decorating import AROUND
 from sigil.elements.kind import CANVAS, TEXT
 from sigil.elements.placed import Placed
@@ -90,8 +91,12 @@ class _Pen(Graphics):
         """A paint as this pen takes it, one that runs from side to side laid over the box the pen is in."""
         return paint.over(self.over) if isinstance(paint, Over) else paint
 
-    def _paint_of(self, paint):
-        return super()._paint_of(paint if self.paints is None or paint is None else self.amount(paint))
+    def _ink(self, paint):
+        if self.paints is None or paint is None:
+            return paint
+        # An amount is laid from the corner the pen is at and as large as the sheet, not made to the size of a mark, so
+        # that a grain is as fine in a small one and leaf is as large.
+        return self._made_whole(self.amount(paint))
 
     def as_ink(self, draw: Callable[[], None]) -> None:
         """Has what ``draw`` draws printed as it is: in its own colours, or filled with what ink has."""
@@ -111,7 +116,7 @@ class _Pen(Graphics):
         """Fills all that the layer the pen is in holds so far."""
         with self.state(), self.layer(blend_mode="source-in"):
             self.no_stroke()
-            self.picture.fill(_EVERYWHERE, Graphics._paint_of(self, self.laid(paint)), self.transform.coefficients)
+            self.picture.fill(_EVERYWHERE, self._made_whole(self.laid(paint)), self.transform.coefficients)
 
     # What puts down something that was drawn already, whose colours are no longer told.
 
@@ -182,24 +187,16 @@ def _children(pen: _Pen, placed: Placed) -> None:
 
 def _box(pen: _Pen, placed: Placed) -> None:
     """An element's shadow, its background and its border."""
-    own = placed.own
-    cast, filled = own.get("box_shadow", ()), own.get("background")
-    if cast:
-        pen.as_ink(lambda: painting._cast(pen, placed, cast, None, False))
-    if filled is not None and ink.several(filled) and "background_blend_mode" in own:
-        pen.as_ink(lambda: painting._fills(pen, placed, filled, None, own["background_blend_mode"]))
-    elif filled is not None:
-        for each in reversed(filled) if ink.several(filled) else (filled,):
-            fill = painting.fill(each)
-            if each == ink.CURRENT or swatch(each) is not None:
-                fill(pen, placed)
-            else:
-                pen.as_ink(lambda: fill(pen, placed))
-    if cast:
-        pen.as_ink(lambda: painting._cast(pen, placed, cast, None, True))
-    edges = border.drawn(own)
-    if edges is not None:
-        painting._border(pen, placed, *edges, None, None)
+    _mark(pen, painting._marks(placed))
+
+
+def _mark(pen: _Pen, marks) -> None:
+    """Prints marks one over another: those in a plain colour by it, and any other as it is."""
+    for paints, draw in marks:
+        if any(swatch(each) is not None for each in paints):
+            draw(pen)
+        else:
+            pen.as_ink(lambda: draw(pen))
 
 
 def _content(pen: _Pen, placed: Placed) -> None:
@@ -221,12 +218,8 @@ def _content(pen: _Pen, placed: Placed) -> None:
 def _text(pen: _Pen, placed: Placed) -> None:
     """A text, each of its spans filled by the colour it states."""
     set_text, x, y = TEXT.placed(placed)
-    rule, room = getattr(placed.settings, "column_rule", None), placed.inner
-    across = None if rule is None or TEXT.vertical(placed) else columns.of(placed, TEXT.extent(placed, room[2]))
-    if across is not None:
-        columns.rules(pen, rule, across, set_text, room, placed.color)
-    shown = thread.of(placed)
-    source = placed if shown is None or shown[0].source is None else shown[0].source
+    _mark(pen, TEXT._beneath(placed, set_text, x, y))
+    source = TEXT._written(placed)
     # The lines handed to the text are spans over all of it, before its own, and state no colour.
     unsaid = (None,) * len(source.inherited.get(AROUND, ()))
     stretches = flat(source.shows)[1]
