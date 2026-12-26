@@ -25,9 +25,11 @@ shows along the same side of every blade.
 
 The leaf, thin and cream on a whiter sheet, seen from its printed side, goes
 through the press once for each plate, and stands. Then a new one is laid and
-the next circle is printed, its inks thinner and its black deeper by a tenth
-each time, up to nine tenths, which is the tenth circle and the last. The
-first stands four times as long as the others.
+the next circle is printed. Each is called by a tenth of black more than the
+one before it, up to nine tenths, which is the tenth circle and the last: its
+inks are thinned by one share of what the first has and its black is bitten
+deeper by one share, the same each time. The first stands four times as long as
+the others.
 
 The circle with its names, its colours, its limb and its medallion, what the
 title says, the dotted frame, the credits and the leaf are as the plates have
@@ -46,7 +48,7 @@ EDIT THESE FIRST
   FIRST: how long the first circle stands.
 """
 
-from functools import cache
+from functools import cache, lru_cache
 from math import asin, cos, pi, radians, sin
 
 import numpy as np
@@ -81,6 +83,7 @@ LEAF = (0.957, 0.930, 0.866)                        # the India paper laid on it
 INKS = np.array([(0.02, 0.20, 1.15), (0.07, 1.37, 1.04), (1.47, 0.59, 0.22)])
 BLACK = (1.36, 1.35, 1.27)
 FILM = 0.016                                     # what the rag leaves of the black, as a share of its thickest
+BETWEEN = 0.075                                  # and how much more of it between the blades
 DRAWN = 0.055                                    # what the rag draws out of the bitten places, as a share of it
 BITES = 20
 # Where each plate falls: across, down, a turn in thousandths of a radian, and what the damp sheet has stretched.
@@ -109,12 +112,11 @@ ROLLER = 74
 
 ROMAN, ROMAN_BOLD = "'Bodoni 72', Didot, serif", dict(font_family="Didot, 'Bodoni 72', serif", font_weight=700)
 EGYPTIAN = dict(font_family="Superclarendon, Rockwell, serif", font_weight=700)
-SLAB = dict(font_family="'American Typewriter', Rockwell, serif", font_weight=400)
-GROTESQUE = dict(font_family="'PT Sans', 'Gill Sans', sans-serif", font_weight=700)
-NARROW = dict(font_family="'PT Sans Narrow', 'Arial Narrow', sans-serif")
-# On the plate of lines red is what the burin cut and green how deep the acid went. A broad stroke, which the rag
-# wipes, prints greyer than a line.
-LINE, BROAD, BARE = "#ff0000", (0.78, 0, 0), "#000000"
+SLAB = dict(font_family="'American Typewriter', Rockwell, serif", font_weight=300)
+GROTESQUE = "'Helvetica Neue', Helvetica, Arial, sans-serif"
+# On the plate of lines red is what the burin cut and green how deep the acid went. The ink is a soft grey: a broad
+# stroke, which the rag wipes, prints greyer than a line, and the finest are cut deeper to be read at all.
+LINE, BROAD, FINE, BARE = (0.68, 0, 0), (0.50, 0, 0), (1, 0, 0), "#000000"
 CELL_BITES, MEDALLION_BITES, RING_BITES, RIM_BITES = 2, 1.4, 6, 7
 # By how much ten tenths of black would thin the inks of the circle, and how deep it would be bitten itself.
 DULLED = 0.62, 9.2
@@ -156,6 +158,37 @@ fn aquatint(p: vec2<f32>, plate: f32, bite: f32, dust: f32) -> f32 {
         }
     }
     return 1.0 + (smoothstep(0.7, 1.1, nearest) - 0.40 - 0.485 * bite) * mix(0.72, 0.34, bite);
+}
+// How much ink lies in a light tint, about 1: a scatter of dots, each where a grain of the ground let the acid through.
+fn dotted(p: vec2<f32>, size: f32) -> f32 {
+    let at = p / size;
+    let cell = floor(at);
+    var ink = 0.0;
+    for (var row = -1; row <= 1; row++) {
+        for (var column = -1; column <= 1; column++) {
+            let beside = cell + vec2<f32>(f32(column), f32(row));
+            let lot = chances(beside + 37.0);
+            ink = max(ink, (0.5 + 0.5 * lot.z) * (1.0 - smoothstep(0.22, 0.62, length(beside + lot.xy - at))));
+        }
+    }
+    return 0.42 + 1.15 * ink;
+}
+// The brown spots that damp leaves in an old paper: where they gather there are several, each a soft stain about a
+// speck.
+fn foxed(p: vec2<f32>) -> f32 {
+    let gathered = smoothstep(0.56, 0.78, noise(p * 0.0062 + 41.0));
+    var stain = 0.0;
+    for (var size = 0; size < 2; size++) {
+        let wide = select(17.0, 43.0, size == 1);
+        let cell = floor(p / wide);
+        let lot = chances(cell + f32(size) * 71.0 + 3.0);
+        if lot.z > 0.02 + 0.16 * gathered { continue; }
+        let from_middle = distance(p + 1.6 * noise(p * 0.5), (cell + 0.3 + 0.4 * lot.xy) * wide);
+        let reach = wide * (0.06 + 0.20 * chance(cell + 19.0));
+        stain += 0.55 * (1.0 - smoothstep(0.3 * reach, reach, from_middle));
+        stain += 0.45 * exp(-from_middle * from_middle / 1.6);
+    }
+    return min(stain, 1.0);
 }
 // Outside a box above 0, inside it below.
 fn off_box(p: vec2<f32>, corner: vec2<f32>, size: vec2<f32>, round: f32) -> f32 {
@@ -204,7 +237,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let felt = noise(on_sheet * 0.019) * 0.6 + noise(on_sheet * 0.052) * 0.4 - 0.5;
     var light = 1.0 + tooth * mix(0.050, 0.018, leaf) + felt * 0.018;
     light -= 0.10 * exp(-max(off_leaf, 0.0) / 0.7) * step(0.0, off_leaf);
-    var density = vec3<f32>(0.0);
+    // It has yellowed from its edges in, and stands foxed here and there, the thin leaf less than the sheet.
+    let from_edge = min(min(on_sheet.x, size.x - on_sheet.x), min(p.y, size.y - p.y)) + 14.0 * noise(on_sheet * 0.02);
+    let aged = 0.50 * exp(-max(from_edge, 0.0) / 14.0) + 0.16 * exp(-max(from_edge, 0.0) / 70.0) + 0.05 * felt;
+    var density = vec3<f32>(0.035, 0.085, 0.190) * aged * (1.0 - 0.6 * leaf)
+        + vec3<f32>(0.10, 0.22, 0.38) * foxed(on_sheet + 700.0) * mix(0.75, 0.42, leaf);
 
     if pressed {
         // The mark of the plate: the damp paper went down over its filed edge, here steeper and there less. The window is
@@ -239,7 +276,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
                                 sample(input0, (at - vec2<f32>(0.0, 2.0)) / size)[which]));
             let wiped = (noise(at * vec2<f32>(0.021, 0.09) + f32(which) * 17.0) - 0.5) * 0.13
                 + (noise(at * 0.055 + f32(which) * 29.0) - 0.5) * 0.08;
-            density += params.inks[which].rgb * bite * (aquatint(at, f32(which), bite, 1.05) + wiped
+            density += params.inks[which].rgb * bite * (aquatint(at, f32(which), bite, 0.70) + wiped
                 + 0.17 * (1.0 - walls * gives / bite) + 0.10 * params.wet[which]);
         }
         if p.y < params.fronts.w && edge < 0.0 {
@@ -248,8 +285,16 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
             // The rag leaves a film on the steel, and draws a little ink out of the lines.
             let film = params.film * (0.6 + 0.8 * noise(p * vec2<f32>(0.006, 0.03)))
                 + 0.07 * sample(input2, at / size).r;
-            var ink = film + hole_and_edge(at, 3.0);
-            if cut.g > 0.002 { ink += cut.g * aquatint(at, 3.0, cut.g, 1.15) * (0.9 + 0.2 * noise(at * 0.04 + 5.0)); }
+            // It lies thicker between the blades, where the rag goes over from one bitten place to the next.
+            let out = distance(at, params.centre) / params.radius;
+            let tinted = sample(input0, p / size).rgb;
+            let bare = 1.0 - smoothstep(0.01, 0.06, max(tinted.r, max(tinted.g, tinted.b)));
+            let between = step(params.blades.x, out) * step(out, params.blades.y) * bare * params.between;
+            var ink = film + between * (0.7 + 0.6 * noise(at * 0.09)) + hole_and_edge(at, 3.0);
+            if cut.g > 0.002 {
+                let grain = mix(dotted(at, 0.80), aquatint(at, 3.0, cut.g, 0.80), smoothstep(0.12, 0.30, cut.g));
+                ink += cut.g * grain * (0.9 + 0.2 * noise(at * 0.04 + 5.0));
+            }
             // A line holds its ink unevenly along its length.
             if cut.r > 0.002 {
                 ink += cut.r * (0.70 + 0.40 * noise(at * 1.4) * noise(at * 0.13 + 8.0) + 0.14 * noise(at * 0.5)
@@ -352,10 +397,34 @@ def corners():
     return [(left, high), (right, high), (left, low), (right, low)]
 
 
+def lettered(places):
+    """Which of several places are in the lettering or within a letter's width of it."""
+    x, y = places.T
+    boxes = [(CENTRE[0] - TITLE / 2 - 16, CENTRE[1] - 132, CENTRE[0] + TITLE / 2 + 16, CENTRE[1] + 142),
+             (CENTRE[0] - 165, HEAD + 6, CENTRE[0] + 165, HEAD + 112), (CENTRE[0] - 190, FOOT - 122, STRIP[2] + 8, FOOT),
+             (LEFT, 0, LEFT + 90, HEAD), (LEFT, FOOT, RIGHT, HEIGHT)]
+    for place in corners():
+        middle, top = caption(*place)
+        boxes.append((middle - 62, top - 20, middle + 62, top + 78))
+        boxes.append((place[0] - 34, place[1] - 14, place[0] + 34, place[1] + 14))
+    within = abs(np.hypot(x - CENTRE[0], y - CENTRE[1]) - LIMB_MIDDLE) < 20
+    for left, top, right, foot in boxes:
+        within |= (left < x) & (x < right) & (top < y) & (y < foot)
+    return within
+
+
+def caption(x, y):
+    """Where the lines beside a corner's proof stand: their middle, and the first of them."""
+    return x + (PROOF + 71) * (1 if x < CENTRE[0] else -1), HEAD + 24 if y < CENTRE[1] else FOOT - 77
+
+
 def foul(pen, count, seed, fill):
-    """The specks where the acid came through the ground of a plate and bit what should have stayed bare."""
+    """The specks where the acid came through the ground of a plate and bit what should have stayed bare. The lettering
+    was looked over with a glass, and any beside it were burnished out."""
     chance = np.random.default_rng(seed)
     places = chance.uniform((LEFT, PLATE[1] + 4), (RIGHT, PLATE[1] + PLATE[3] - 6), (count, 2))
+    places = places[~lettered(places)]
+    count = len(places)
     large = 0.22 + 0.24 * chance.exponential(1, (count, 1)) * chance.uniform(0.5, 1, (count, 2))
     pen.no_stroke()
     pen.instances(Path.circle(0, 0, 1), places, rotate=chance.uniform(0, pi, count), scale=large,
@@ -422,7 +491,9 @@ def limb(pen):
     pen.path(shapes.ticks(COUNT, inner_radius=LIMB_INNER - 0.004, start=radians(90), radius=RADIUS,
                           x=CENTRE[0], y=CENTRE[1]))
     pen.no_stroke()
-    pen.fill((0.8, 0, 0))
+    pen.fill((0.62, 0, 0))
+    pen.stroke((0.62, 0, 0))
+    pen.stroke_width(0.34)
     pen.text_align("center", "middle")
     places = arrange.ring(*CENTRE, LIMB_MIDDLE, COUNT, start=TURNS[0], end=TURNS[-1], offset_rotate="reverse")
     for label, place in zip(LABELS, places):
@@ -430,18 +501,37 @@ def limb(pen):
             pen.translate(place.x, place.y)
             pen.rotate(place.angle)
             if label.isdigit():
-                pen.text(label, 0, 0, font_size=12.5, **ROMAN_BOLD)
+                pen.text(label, 0, 0, font_size=15.6, **ROMAN_BOLD)
                 continue
             words = label.split()
+            size = 9.0 if len(words) > 1 else 10.0
             for line, word in enumerate(words):
-                pen.text(word, 0, (line - (len(words) - 1) / 2) * 8.6, font_size=7.8 if len(words) > 1 else 8.4,
-                         **ROMAN_BOLD)
+                with pen.state():
+                    # A long name is cut narrower, to stand clear of the lines of its cell.
+                    pen.scale(min(1, 34 / pen.text_layout(word, font_size=size, **ROMAN_BOLD).width), 1)
+                    pen.text(word, 0, (line - (len(words) - 1) / 2) * 9.6, font_size=size, **ROMAN_BOLD)
+    pen.no_stroke()
 
 
 def spaced(pen, words, width, **style):
     """A line of letters spaced out to a width."""
     spacing = (width - pen.text_layout(words, **style).width) / (len(words) - 1)
     return pen.text_layout(words, letter_spacing=spacing, **style)
+
+
+def drawn_by_hand(pen, words, x, y, width, tall, wide, weight, seed):
+    """A line of plain capitals, ``tall`` high and ``wide`` of a type's own width, spaced out to a width from a place on
+    their foot. They were drawn on the steel one by one, so no two are quite of a height or a width."""
+    chance = np.random.default_rng(seed)
+    letters = [pen.text_layout(letter, font_family=GROTESQUE, font_size=tall / 0.714, font_weight=weight)
+               for letter in words]
+    across = wide * chance.normal(1, 0.035, len(words))
+    between = (width - sum(letter.width * share for letter, share in zip(letters, across))) / (len(words) - 1)
+    heights, slants = chance.normal(1, 0.018, len(words)), chance.normal(0, 0.012, len(words))
+    for letter, share, high, lean in zip(letters, across, heights, slants):
+        if letter.text.strip():
+            pen.path(letter.outline().transformed((share, 0, lean, high, x, y - letter.baseline * high)))
+        x += letter.width * share + between
 
 
 def swelled(pen, x, y, reach, width):
@@ -456,7 +546,7 @@ def title(pen):
     pen.no_stroke()
     pen.fill(BROAD)
     pen.text_align("left", "alphabetic")
-    pen.text(spaced(pen, "CERCLE  CHROMATIQUE", TITLE, font_size=21.5, **GROTESQUE), left, y - 59)
+    drawn_by_hand(pen, "CERCLE  CHROMATIQUE", left, y - 59, TITLE, 15.4, 0.80, 700, 3)
     pen.fill(LINE)
     pen.text_align("center", "alphabetic")
     pen.text("DE", x + 3, y - 28, font_size=12, letter_spacing=9, **ROMAN_BOLD)
@@ -477,7 +567,7 @@ def title(pen):
         pen.path(name.transformed((1, 0, 0, 1, 2 * share, 2 * share)))
     pen.fill(BARE)
     pen.stroke(LINE)
-    pen.stroke_width(0.55)
+    pen.stroke_width(0.6)
     pen.path(name)
     pen.no_stroke()
 
@@ -495,7 +585,7 @@ def numbered(pen, number):
     pen.rect(left + ordinal.width + raised.width / 2 - 2.5, y - 104.6, 6, 1.7)
     words = "LES·COULEURS FRANCHES." if number == 1 else "LES COULEURS RABATTUES,"
     pen.fill(BROAD)
-    pen.text(spaced(pen, words, TITLE, font_size=23.5, **NARROW), x - TITLE / 2, y + 95)
+    drawn_by_hand(pen, words, x - TITLE / 2, y + 95, TITLE, 16.6, 0.72, 400, 4)
     if number == 1:
         swelled(pen, x, y + 121, 60, 2.6)
         return
@@ -515,9 +605,9 @@ def numbered(pen, number):
 def division(pen):
     """The circle divided by 3, by 6, by 12 and by 72, each division over the one before."""
     x, y, radius = CENTRE[0], HEAD + 58, 27
-    pen.fill(LINE)
+    pen.fill(FINE)
     pen.text_align("center", "alphabetic")
-    pen.text("DIVISION DU CERCLE", x, HEAD + 21, font_size=11, letter_spacing=1.8, **SLAB)
+    pen.text("DIVISION DU CERCLE", x, HEAD + 21, font_size=11, letter_spacing=2.4, **SLAB)
     for place, count in enumerate((3, 6, 12, COUNT)):
         at = x + (place - 1.5) * 78
         turns = radians(90) + np.arange(count) * 2 * pi / count
@@ -538,16 +628,17 @@ def division(pen):
         if count < COUNT:
             for turn in turns:
                 pen.circle(at + radius * np.cos(turn), y + radius * np.sin(turn), 1.3)
+        pen.fill(FINE)
         pen.text(str(count), at, y + radius + 15, font_size=13, **SLAB)
 
 
 def scale(pen):
     """The scale of bites at the foot: a cell to each depth from bare paper on, ruled, framed twice and numbered."""
-    pen.fill(LINE)
+    pen.fill(FINE)
     pen.text_align("center", "alphabetic")
     left, top, wide, tall = step(0, 0)
     right, foot = step(0, BITES + 1)[0], step(3, 0)[1]
-    pen.text("ÉCHELLE DES MORSURES", CENTRE[0], top - 11, font_size=11, letter_spacing=1.8, **SLAB)
+    pen.text("ÉCHELLE DES MORSURES", CENTRE[0], top - 11, font_size=11, letter_spacing=2.4, **SLAB)
     for bite in range(BITES + 1):
         pen.text(str(bite), step(0, bite)[0] + wide / 2, foot + 11, font_size=8.3, **SLAB)
     pen.text_align("right", "alphabetic")
@@ -584,14 +675,13 @@ def proofs(pen, number):
         pen.stroke_width(0.35)
         pen.path(shapes.ticks(COUNT, inner_radius=LIMB_INNER, start=radians(90), radius=PROOF, x=x, y=y))
         pen.no_stroke()
-        pen.fill(LINE)
+        pen.fill(FINE)
         pen.text_align("center", "alphabetic")
         pen.text(ink, x, y + 4, font_size=11.5, letter_spacing=1.2, **SLAB)
-        beside = x + (PROOF + 71) * (1 if x < CENTRE[0] else -1)
-        top = HEAD + 24 if y < CENTRE[1] else FOOT - 77
-        pen.text(f"Fig. {plate + 1}.", beside, top, font_size=15.5, letter_spacing=0.6, **SLAB)
+        beside, top = caption(x, y)
+        pen.text(f"Fig. {plate + 1}.", beside, top, font_size=15.5, letter_spacing=1.1, **SLAB)
         for line, words in enumerate(said[plate]):
-            pen.text(words, beside, top + 20 + line * 15, font_size=11.5, letter_spacing=0.3, **SLAB)
+            pen.text(words, beside, top + 20 + line * 15, font_size=11.2, letter_spacing=0.65, **SLAB)
 
 
 def credits(pen):
@@ -648,9 +738,10 @@ def standing():
     return pen
 
 
-@cache
+@lru_cache(2)
 def lines(number):
-    """The fourth plate, what is cut in its red and what is bitten in its green."""
+    """The fourth plate, what is cut in its red and what is bitten in its green. Those of the circle on
+    the press and of the one before it are kept."""
     pen = Graphics(WIDTH, HEIGHT)
     pen.clear("black")
     black = DULLED[1] * blackened(number) / BITES
@@ -664,9 +755,10 @@ def lines(number):
     return pen
 
 
-@cache
+@lru_cache(3)
 def drawn_out(plate, reach):
-    """A plate with its ink spread, as the rag spreads it. It is drawn once and kept, as the plate is."""
+    """A plate with its ink spread, as the rag spreads it: that of the colours is kept, and those of the last two plates
+    of lines."""
     pen = Graphics(WIDTH, HEIGHT)
     with pen.layer(blur=reach):
         pen.draw(plate)
@@ -706,6 +798,7 @@ def chevreul_circle():
         return shader(PRESS, tints(), cut, drawn_out(cut, 2.6), drawn_out(tints(), 3.4), fronts=fronts, wet=wet,
                       roller=roller, laid=laid, sheet=float(number), reach=float(ROLLER), plate=PLATE, centre=CENTRE,
                       needles=NEEDLES, paper=PAPER, leaf=LEAF, strength=1 - DULLED[0] * blackened(number), strip=STRIP,
-                      inks=INKS.tolist(), black=BLACK, film=FILM, drawn=DRAWN, falls=REGISTER)
+                      inks=INKS.tolist(), black=BLACK, film=FILM, drawn=DRAWN, falls=REGISTER, radius=float(RADIUS),
+                      blades=(BLADE_INNER, BLADE_OUTER), between=BETWEEN)
 
     return box(width=WIDTH, height=HEIGHT, background=computed(sheet))
