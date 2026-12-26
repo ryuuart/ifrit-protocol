@@ -28,30 +28,39 @@ The court is bounded. An iron drain runs round all four sides, the outer setts
 cut along it, and a kerb of York stone stands up a little beyond. At the foot
 the court comes to a threshold of slate and a step down. The threshold is cut
 by the rule that the setts are: measured back from one stop at its right end,
-a slab ends where the side of a sett stood at each cut, so every slab is
-longer than the next by the golden ratio. Each slab is let down onto its own
-combed and chalked bed at the start of its cut, and is lettered from the top
-down before the next: the number of the cut, how many fat setts and how many
-thin show in this court, their ratio here, and their ratio in the whole sun,
-where it comes to the golden ratio. At cut 0 the count is of the ten halves
-themselves. Into the first slab the name is let in
-brass. The second and the third have either sett in outline, with its sharp
-angle and the lines each half is cut along, and the sett itself, laid. The
-fourth has the sun after three cuts.
+a slab begins where the side of a sett stood at each cut and runs to where the
+next stood, so every slab is longer than the next by the golden ratio, but for
+the last, which is the side of a finished sett whole. The slab of cut 0 and
+the blocks at either end lie there from the start. Each of the others is let
+down onto its own combed and chalked bed as its cut begins, and is lettered
+from the top down before the next: the number of the cut, how many fat setts
+and how many thin show in this court, their ratio here, and their ratio in the
+whole sun, where it comes to the golden ratio. At cut 0 the count is of the
+ten halves themselves. The second slab and the third have either sett in
+outline, with its sharp angle and the lines each half is cut along, and the
+sett itself, laid, a little smaller than those of the court. The fourth has
+the sun after three cuts.
 
-Along the front of the threshold lies the measure that it was cut by, brass
-for the sides of the setts and steel, in metres, beside it. All its metal goes
-in from the left as the arcs of the court do. Feet have dished the edge of the
-step in the middle and keep the brass bright there, the drain rusts the slate
-beside it, water has run down over the flags below, and the step throws its
-shadow on them, longer as the sun gets lower.
+The name is cut into the first slab, and along the front of all of them the
+bed of a measure: grooves with a rough floor, lime on it, and the shadow of
+one wall. When the court is laid and its arcs go in, outward from the pin, the
+grooves are filled from left to right, the name with brass and the measure
+with brass for the sides of the setts and steel, in metres, beside it, and
+what the court comes to is cut in the flags below. Feet have dished the edge
+of the step in the middle and keep the brass bright there, and its edge has
+lost a flake or two. The drain rusts the slate beside it, water has run down
+over the flags from the joints, and the step throws its shadow on them, longer
+as the sun gets lower.
 
 EDIT THESE FIRST
-  EDGE, GENERATIONS: a finished sett's side, and how many cuts lead to it. The side they begin from is as long as the
-    threshold, so with a cut more or less the edge has to shrink or grow by the golden ratio.
+  EDGE, GENERATIONS: a finished sett's side, and how many cuts lead to it, from four to seven. The side they begin from
+    is as long as the measure on the threshold, so with a cut more or less the edge has to shrink or grow by the golden
+    ratio: 126.2 for five cuts, 48.2 for seven.
   MILLIMETRES: what that side is in the stone, from which every length given in it is worked out.
-  KERB, NOSING: how wide the stones round the court are, and where the foot steps down.
+  KERB, NOSING: how wide the stones round the court are, and where the foot steps down. What is on the slabs moves with
+    them, and is smaller where it has less room.
   STEP, UPSTAND, WORN: how far it steps down, how far a kerb stands up, and where feet cross, how widely and how deep.
+  INSET: how deep the grooves are that the metal of the threshold goes into.
   LIMESTONE, SLATE: the beds each rhomb is cut from, two tones a bed.
   JOINT, ARRIS, LIPPAGE: the mortar between two setts, how far their edges are eased, how far one stands over the next.
   HOLLOW, LIFT, TOOLING: how deep a joint is struck, how high a sett comes down from, how rough its face is.
@@ -82,7 +91,7 @@ WIDTH, HEIGHT = 1600, 1200
 PAVED = 1022  # how far down setts are laid: past the drain on every side, which they are cut along
 KERB, CHANNEL = 22, 22  # how wide the stones round the court are, and the drain inside them, as its gratings are cast
 FLOOR = (KERB + CHANNEL, KERB + CHANNEL, WIDTH - KERB - CHANNEL, PAVED - KERB - CHANNEL)
-THRESHOLD, NOSING = FLOOR[3] + CHANNEL, 1158  # where the slabs along the foot begin, and the edge that they step down at
+THRESHOLD, NOSING = FLOOR[3] + CHANNEL, 1146  # where the slabs along the foot begin, and the edge that they step down at
 PIN = complex(WIDTH, PAVED) / 2
 EDGE, GENERATIONS = 78, 6
 JOINT, ARRIS, LIPPAGE = 2.0, 0.7, 0.45
@@ -101,7 +110,8 @@ LIMESTONE = [("#e3ddd0", "#cfc8b8"), ("#dfd6c4", "#cabfa7"), ("#d5d3cc", "#bdbbb
 SLATE = [("#626b74", "#4c555e"), ("#70757a", "#575c60"), ("#666f69", "#4e5752"), ("#6b656c", "#524c54")]
 SLAB, CUT, YORK = "#3d454c", "#adb5b6", ("#b9ab93", "#96907f")
 IRON, RUST, SUNK, TARNISH = "#35302e", "#6d452c", 5, "#a39a86"
-STEP, UPSTAND, WORN = 9, 2.4, (800, 330, 3.2)  # how far the foot steps down, how far a kerb stands up, and where feet cross
+STEP, UPSTAND, WORN = 9, 2.4, (800, 330, 5)  # how far the foot steps down, how far a kerb stands up, and where feet cross
+INSET = 1.0  # how deep the slate is cut out for its metal
 MORTAR, CHALK, OCHRE = "#a39a8b", "#3a72d4", "#c2a075"
 BRASS, STEEL = ("#c2a263", 8.0), ("#dfe2e4", 7.2)
 MORNING, NOON, EVENING = ((-145, 17, "#fff0da"), (-90, 34, "#fff8ec"), (-31, 15, "#f9e1be"))
@@ -150,16 +160,25 @@ fn ground(p: vec2<f32>, row: i32) -> Ground {
     return Ground(inside.y, along * sign(far.y));
 }
 
-// Feet have worn the step down in the middle, where they cross it, and its edge has lost a flake here and there.
+// Feet have worn the step down in the middle, where they cross it, and here and there its edge has lost a flake.
 fn trodden(x: f32) -> f32 { return exp(-pow((x - params.worn.x) / params.worn.y, 2.0)); }
 fn rounded_to(x: f32) -> f32 { return params.nosing - params.worn.z * trodden(x) - 0.6 * noise(vec2<f32>(x * 0.05, 1.0)); }
+// One length of the edge in three has a flake gone: where its middle is, how far it goes either way, and how far in.
+fn flake(x: f32) -> vec3<f32> {
+    let length_of_edge = vec2<f32>(floor(x / 88.0), 61.0);
+    let gone = step(0.66, chance(length_of_edge));
+    return vec3<f32>((length_of_edge.x + 0.25 + 0.5 * chance(length_of_edge + 3.0)) * 88.0,
+                     9.0 + 9.0 * chance(length_of_edge + 5.0), gone * (3.6 + 2.0 * chance(length_of_edge + 7.0)));
+}
 fn nosing(x: f32) -> f32 {
-    let flake = smoothstep(0.80, 0.84, noise(vec2<f32>(x * 0.055, 3.0))) * (0.7 + 0.9 * noise(vec2<f32>(x * 0.4, 8.0)));
-    return rounded_to(x) - 1.7 * flake;
+    let lost = flake(x);
+    let off = (x - lost.x) / lost.y;
+    return rounded_to(x) - 0.22 * lost.z * sqrt(max(1.0 - off * off, 0.0)) * (0.8 + 0.4 * noise(vec2<f32>(x * 0.8, 8.0)));
 }
 // Where the pictures are asked what lies at a place: past the worn edge it is the ground below, though a slab was there.
 fn beneath(p: vec2<f32>) -> vec2<f32> {
-    return vec2<f32>(p.x, select(p.y, max(p.y, params.nosing + 0.5), p.y > nosing(p.x)));
+    if p.y < params.nosing - params.worn.z - 4.0 || p.y > params.nosing + 0.5 { return p; }
+    return vec2<f32>(p.x, select(p.y, params.nosing + 0.5, p.y > nosing(p.x)));
 }
 
 // How far along a length of drain a place is, and how far across it.
@@ -288,6 +307,20 @@ fn york(q: vec2<f32>, luck: f32) -> vec3<f32> {
     return color * (0.80 + 0.14 * noise(q * 2.3) + 0.12 * chance(floor(q * 2.0)) + 0.10 * noise(q * 0.21));
 }
 
+// Water that comes over the step at a joint or a flake runs down over the flag, wider and less straight as it goes. Most
+// of it dries on the way, and the dirt it carried to its edge is left there in a line.
+fn ran(p: vec2<f32>, begins: f32, luck: f32) -> f32 {
+    let down = p.y - params.nosing + 4.0;
+    let reach = 24.0 + 34.0 * chance(vec2<f32>(luck, 51.0));
+    let ragged = noise(p * vec2<f32>(0.16, 0.10) + luck) + 0.5 * noise(p * 0.45 + luck) - 0.75;
+    let wide = 2.5 + (0.10 + 0.30 * chance(vec2<f32>(luck, 53.0))) * down + 7.0 * ragged * min(down / 20.0, 1.0);
+    let strayed = (noise(vec2<f32>(p.y * 0.05, luck + 9.0)) - 0.5) * min(down, 40.0) * 0.7;
+    let off = vec2<f32>((p.x - begins - strayed) / max(wide, 1.0), max(down / reach + 0.5 * ragged - 0.45, 0.0) / 0.55);
+    let out = length(off);
+    let within = (1.0 - smoothstep(0.70, 1.05, out)) * (0.25 + 0.75 * exp(-down / 14.0));
+    return within + 0.30 * exp(-pow((out - 0.92) / 0.09, 2.0));
+}
+
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * frame.resolution / frame.pixel_ratio;
     let read = vec2<i32>(round(textureLoad(input0, vec2<i32>(beneath(p)), 0).rg * 255.0));
@@ -352,15 +385,19 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     else if traits.x < 1.5 { color = slate(q, luck); }
     else if traits.x > 3.5 { color = york(q, luck); }
     if traits.x > 1.5 {
-        // What the wet leaves: rust beside the drain, and below the step dark runs that begin where water comes over it.
+        // What the wet leaves: rust beside the drain, and stains below the step.
         let shed = min(min(abs(p.x - params.court.x + 22.0), abs(p.x - params.court.z - 22.0)),
                        min(abs(p.y - params.court.y + 22.0), abs(p.y - params.court.w - 22.0)));
         let seeps = smoothstep(0.42, 0.8, noise(p * 0.055 + 40.0)) * exp(-shed / 5.0) * step(p.y, params.nosing - 20.0);
         color = mix(color, params.rust.rgb * (0.75 + 0.5 * noise(p * 0.7)), 0.55 * seeps);
         if traits.x > 3.5 && traits.x < 4.5 {
-            let ran = smoothstep(0.50, 0.78, noise(vec2<f32>(p.x * 0.07, p.y * 0.012 + 6.0)))
-                * (1.0 - smoothstep(6.0, 44.0, p.y - params.nosing + 14.0 * noise(vec2<f32>(p.x * 0.2, 2.0))));
-            color *= 1.0 - 0.34 * ran;
+            let lost = flake(p.x);
+            var wet = select(0.0, ran(p, lost.x, lost.x), lost.z > 0.0);
+            for (var count = 0; count < i32(params.seams_count); count++) {
+                let seam = params.seams[count].x;
+                if chance(vec2<f32>(seam, 52.0)) > 0.5 { wet = max(wet, ran(p, seam, seam)); }
+            }
+            color *= 1.0 - 0.34 * min(wet, 1.0);
         }
     }
     // Dirt keeps to the edges, and feet to the middle.
@@ -476,6 +513,22 @@ fn crossed(over: vec2<f32>, toward: vec2<f32>, row: i32, low: f32, ray: f32, ris
     return vec2<f32>(through * smoothstep(-0.25, 0.45, top - max(ray - came * rise, low) - 0.15), out);
 }
 
+// How much of a place the slate is cut out at for its metal.
+fn cut_out(p: vec2<f32>) -> f32 {
+    let last = vec2<i32>(frame.resolution) - 1;
+    let read = textureLoad(input6, clamp(vec2<i32>(p * frame.pixel_ratio), vec2<i32>(0), last), 0);
+    return min(read.r + read.b, 1.0);
+}
+// The wall of a groove on the side of the sun throws its shadow over the floor, as far as the groove is deep for the
+// height of the sun.
+fn sunk_in(p: vec2<f32>, toward: vec2<f32>, rise: f32) -> f32 {
+    var shown = 1.0;
+    for (var count = 1; count <= 5; count++) {
+        shown = min(shown, smoothstep(0.15, 0.85, cut_out(p + toward * params.inset / rise * f32(count) / 5.0)));
+    }
+    return shown;
+}
+
 // How far the sun gets to a place, over the setts and the joints that stand toward it.
 fn lit(p: vec2<f32>, own: i32, low: f32, toward: vec2<f32>, rise: f32) -> f32 {
     var shown = 1.0;
@@ -532,13 +585,15 @@ fn strip(p: vec2<f32>, corner: vec2<f32>, before: vec2<f32>, after: vec2<f32>, r
     return vec4<f32>(abs(length(out) - radius) - wide / 2.0, normalize(vec2<f32>(-out.y, out.x)), round);
 }
 
-// A slab is lettered from the top down once it lies.
-fn lettered(p: vec2<f32>, turn: f32) -> f32 {
+// A slab is lettered from the top down once it lies. The flags below say what the whole court comes to: they are cut from
+// the left once it is laid, and are bare again when the first of it is taken up.
+fn lettered(p: vec2<f32>, kind: f32, turn: f32) -> f32 {
+    if kind > 3.5 {
+        return step(p.x, params.let_in) * step((p.y - params.nosing) / 60.0, (params.cuts - params.whole) / 0.3 + 1.0);
+    }
     if turn > -1.5 { return 1.0; }
     return step((p.y - params.court.w) / (params.nosing - params.court.w), (params.cuts + turn + 3.0 - 0.35) / 0.6);
 }
-
-fn radius_of(brass: bool, warm: f32) -> f32 { return select(params.radii.z, warm, brass); }
 
 // What stands over the court, along a ray that leaves a place on it and goes `way` across for every unit it climbs: the
 // front of the building along the foot, bay by bay and storey by storey, or the sky and its clouds.
@@ -685,11 +740,15 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         } else if traits.x > 1.5 {
             // The letters are cut in a V, whose walls are fresh stone.
             let walls = textureLoad(input7, pixel, 0);
-            let turned_out = lettered(p, traits.w);
+            let turned_out = lettered(p, traits.x, traits.w);
             cut = walls.b * turned_out;
-            face = mix(face, select(params.fresh.rgb, face * 1.15, traits.x > 3.5), cut);
+            // Slate is pale where it is freshly cut. York stone is not, and is read by the dirt that lies in the V.
+            let dirt = params.iron.rgb * 0.8;
+            let silted = smoothstep(0.02, 0.20, walls.g) * (0.72 + 0.28 * noise(p * 0.9));
+            face = mix(face, select(params.fresh.rgb, mix(face, dirt, silted), traits.x > 3.5), cut);
             smooth_face *= 1.0 - cut;
-            dressed = mix(dressed, (walls.rg * 2.0 - 1.0) * 1.2, cut);
+            let rises = (walls.r - 0.5) * 6.2832;
+            dressed = mix(dressed, vec2<f32>(cos(rises), sin(rises)) * select(1.0, 0.6, traits.x > 3.5), cut);
             // The edge of the step is rounded by feet, and more so the more of them cross it.
             let edge = nosing(p.x) - p.y;
             let feet = trodden(p.x);
@@ -699,21 +758,42 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
                 // Rubbed smooth, it gives back the low sky where it begins to lean, and most where most feet cross.
                 rim = mix(params.haze.rgb, params.fresh.rgb, 0.7) * (0.20 + 0.22 * feet) * smoothstep(0.10, 0.34, leans)
                     * smoothstep(0.66, 0.40, leans) * (0.4 + 0.9 * noise(p * vec2<f32>(0.11, 1.5)));
-                // A flake leaves a fresh pale lip.
-                rim += params.fresh.rgb * 0.16 * smoothstep(0.9, 0.2, edge) * step(nosing(p.x) + 0.35, rounded_to(p.x));
+                // A flake leaves a hollow of fresh slate, shallow as a shell, that falls away to the edge.
+                let lost = flake(p.x);
+                let off = vec2<f32>(p.x - lost.x, p.y - rounded_to(p.x)) / vec2<f32>(lost.y, max(lost.z, 0.01));
+                let round = length(off) + 0.5 * (noise(p * vec2<f32>(0.30, 0.8)) - 0.5);
+                let hollow = (1.0 - smoothstep(0.86, 1.0, round)) * step(0.01, lost.z);
+                face = mix(face, params.fresh.rgb * (0.74 + 0.12 * sin(round * 13.0)), 0.7 * hollow);
+                dressed = mix(dressed, vec2<f32>(0.3 * off.x, -0.16), hollow);
+                rim *= 1.0 - hollow;
             } else if traits.x > 3.5 {
                 open_to = 1.0 - 0.55 * exp(edge / 5.0);
             }
             if traits.x < 2.5 {
                 // Brass and steel are let in level with the slate, each in a groove that is cut for it first.
                 let let_in = textureLoad(input6, pixel, 0).rgb;
-                let covered = max(let_in.r, let_in.b) * turned_out;
+                let covered = min(let_in.r + let_in.b, 1.0) * turned_out;
                 let filled = step(p.x, params.let_in);
-                let toward = vec2<i32>(round(azimuth * 1.2 * frame.pixel_ratio));
-                let sunward = textureLoad(input6, clamp(pixel + toward, vec2<i32>(0), vec2<i32>(frame.resolution) - 1), 0);
-                let behind = textureLoad(input6, clamp(pixel - toward, vec2<i32>(0), vec2<i32>(frame.resolution) - 1), 0);
-                let hair = max(max(sunward.r, sunward.b), 0.5 * max(behind.r, behind.b)) * turned_out;
-                face *= 1.0 - 0.72 * max(covered, hair * filled);
+                let hair = max(cut_out(p + azimuth * 1.2), 0.5 * cut_out(p - azimuth * 1.2)) * turned_out;
+                face *= 1.0 - 0.72 * max(covered, hair) * filled;
+                let empty = covered * (1.0 - filled);
+                if empty > 0.0 {
+                    // The groove waiting: a floor left rough by the chisel, lime of the bedding on it, and walls that lean.
+                    let struck = vec2<f32>(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) * vec2<f32>(0.30, 1.3);
+                    let bedding = smoothstep(0.55, 0.90, noise(p * 0.12 + 70.0) + 0.25 * noise(p * 0.9))
+                        * (0.4 + 0.6 * noise(p * 1.7));
+                    let leans = vec2<f32>(cut_out(p + vec2<f32>(0.7, 0.0)) - cut_out(p - vec2<f32>(0.7, 0.0)),
+                                          cut_out(p + vec2<f32>(0.0, 0.7)) - cut_out(p - vec2<f32>(0.0, 0.7)));
+                    let bruised = mix(face, params.fresh.rgb, 0.16) * (0.86 + 0.22 * noise(struck));
+                    let floored = mix(bruised, params.mortar.rgb * 0.72, 0.5 * bedding);
+                    let wall = params.fresh.rgb * (0.40 + 0.35 * noise(p * 0.35));
+                    face = mix(face, mix(floored, wall, min(length(leans), 1.0)), empty);
+                    let rough = vec2<f32>(noise(struck + 0.4), noise(struck + 30.0)) - 0.5;
+                    dressed = mix(dressed, rough * 0.12 - leans * params.inset, empty);
+                    shown *= mix(1.0, sunk_in(p, azimuth, params.sun.z / length(params.sun.xy)), empty);
+                    smooth_face *= 1.0 - empty;
+                    open_to *= 1.0 - 0.2 * empty;
+                }
                 if filled * covered > 0.0 {
                     let brass = let_in.r > let_in.b;
                     var bright = polished(p, p.y / 5.0, vec2<f32>(1.0, 0.0), brass, traits.y, shown);
@@ -723,6 +803,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
                             + 0.35 * step(0.82, noise(p * 1.1 + 60.0));
                         let pale = dot(bright, vec3<f32>(0.3, 0.5, 0.2)) * 1.5 * params.brass.rgb;
                         bright = mix(bright, pale, 0.45) * mix(vec3<f32>(1.27), params.tarnish.rgb, dull);
+                    } else {
+                        // A measure is ground dull, so that its figures are read at any hour.
+                        let ground_dull = params.steel.rgb
+                            * (params.sky.rgb * 0.16 + params.sunlight.rgb * (0.22 + 0.18 * shown));
+                        bright = mix(bright, ground_dull * (0.92 + 0.16 * noise(p * vec2<f32>(0.09, 3.1))), 0.78);
                     }
                     // What is engraved in it is filled with black wax.
                     metal = vec4<f32>(bright * (1.0 - 0.88 * let_in.g), filled * covered * on);
@@ -732,14 +817,18 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
             // The two arcs. Metal is let in after its groove has been cut, round from one edge to the other.
             let start = select((params.inlaid - 0.7 * traits.w) / 0.3, 2.0 * step(p.x, params.let_in), traits.w < 0.0);
             if start > 0.0 {
-                let radius = select(params.radii.y, params.radii.x, traits.x < 0.5);
-                let warm = strip(p, one.zw, one.xy, two.xy, radius, params.wide.x);
-                let cold = strip(p, two.zw, one.xy, two.xy, params.radii.z, params.wide.y);
+                // The patterns in the threshold are smaller than the setts of the court, and their arcs with them.
+                let size = select(1.0, distance(one.xy, one.zw) / (params.radii.x + params.radii.y), traits.w < 0.0);
+                let radii = params.radii * size;
+                let wide = params.wide * size;
+                let radius = select(radii.y, radii.x, traits.x < 0.5);
+                let warm = strip(p, one.zw, one.xy, two.xy, radius, wide.x);
+                let cold = strip(p, two.zw, one.xy, two.xy, radii.z, wide.y);
                 let brass = warm.x < cold.x || warm.x < 0.9;
                 let arc = select(cold, warm, brass);
                 let corner = select(two.zw, one.zw, brass);
                 let out = normalize(p - corner);
-                let strayed = length(p - corner) - radius_of(brass, radius);
+                let strayed = length(p - corner) - select(radii.z, radius, brass);
                 let done = step(arc.w, start * 2.0 - 1.0);
                 // Cut, the groove is dark right across. Filled, a hair of it shows, and more of it away from the sun.
                 let hair = mix(1.0, select(0.85, 0.45, brass) + 0.55 * max(dot(out * sign(strayed), -azimuth), 0.0), done);
@@ -747,7 +836,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
                 let filled = done * (1.0 - smoothstep(-1.5 * soft, 1.5 * soft, arc.x)) * on;
                 face *= 1.0 - min(0.75 * groove, 0.9);
                 dressed = mix(dressed, tilt(stone.row), filled);
-                metal = vec4<f32>(polished(p, strayed / (select(params.wide.y, params.wide.x, brass) / 2.0),
+                metal = vec4<f32>(polished(p, strayed / (select(wide.y, wide.x, brass) / 2.0),
                                            arc.yz, brass, traits.y, shown), filled);
             }
         }
@@ -785,10 +874,10 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     if stone.row >= 0 { shown = max(shown, 0.34 * (1.0 - on)); }
     var faced = min(max(dot(normal, params.sun.xyz), 0.0) / params.sun.z, 3.4);
     // So does the bright wall of a letter, on to the one that faces it.
-    faced = mix(faced, clamp(faced, 0.20, 1.5), cut);
+    faced = mix(faced, clamp(faced, 0.42, 1.5), cut);
     let direct = params.sunlight.rgb * (1.0 - params.shaded) * faced;
-    // Little of the sky reaches the wall of a letter, and slate gives back a broad pale gleam where it leans to the sun.
-    let sky = params.sky.rgb * params.shaded * (1.5 - 0.75 * cut) * open * (0.4 + 0.6 * normal.z);
+    // Less of the sky reaches the wall of a letter, and slate gives back a broad pale gleam where it leans to the sun.
+    let sky = params.sky.rgb * params.shaded * (1.5 - 0.4 * cut) * open * (0.4 + 0.6 * normal.z);
     let halfway = normalize(params.sun.xyz + vec3<f32>(0.0, 0.0, 1.0));
     let gleam = params.sunlight.rgb * 0.20 * smoothstep(0.80, 1.0, dot(normal, halfway)) * smooth_face * shown;
     // The arris between a letter and the face is where its light wall is whitest.
@@ -800,24 +889,27 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 # Letters cut in a V. Both walls of a stroke fall as steeply from its edges and meet in a sharp line down its middle, so
-# which way a wall faces is known by where the nearest of what is not cut lies. Out come how it slopes, across and down,
-# and how much is cut away.
+# which way a wall faces is known by where the nearest of what is not cut lies. Out come the way it rises, as a part of a
+# turn, how far in from the edge of the stroke a place is, in fours of a unit, and how much is cut away.
 CARVED = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let here = vec2<i32>(uv * frame.resolution);
     let covered = textureLoad(input0, here, 0).a;
-    if covered < 0.02 { return vec4<f32>(0.5, 0.5, 0.0, 1.0); }
+    if covered < 0.02 { return vec4<f32>(0.5, 0.0, 0.0, 1.0); }
     let last = vec2<i32>(frame.resolution) - 1;
-    var inward = vec2<f32>(0.0);
+    var outward = vec2<f32>(0.00001, 0.0);
+    var nearest = 9.0;
     for (var down = -9; down <= 9; down++) {
         for (var across = -9; across <= 9; across++) {
             let off = vec2<f32>(f32(across), f32(down));
             let there = textureLoad(input0, clamp(here + vec2<i32>(across, down), vec2<i32>(0), last), 0).a;
             // The nearer by far outweighs the further.
-            inward -= (1.0 - there) * off / pow(dot(off, off) + 0.5, 3.0);
+            outward += (1.0 - there) * off / pow(dot(off, off) + 0.5, 3.0);
+            nearest = min(nearest, length(off) + 9.0 * there);
         }
     }
-    return vec4<f32>(0.5 - 0.5 * inward / (length(inward) + 0.004), covered, 1.0);
+    let rises = atan2(outward.y, outward.x) / 6.2832 + 0.5;
+    return vec4<f32>(rises, clamp(nearest / frame.pixel_ratio / 4.0, 0.0, 1.0), covered, 1.0);
 }
 """
 
@@ -853,10 +945,10 @@ def setts(halves):
     return corners[np.unique(np.round(corners.mean(1) * 8), return_index=True)[1]]
 
 
-def rhomb(middle, angle):
+def rhomb(middle, angle, side):
     """A sett on its long diagonal, laid level about ``middle``, whose sharp corners have ``angle`` degrees."""
     half = math.radians(angle) / 2
-    across, down = EDGE * math.cos(half), EDGE * math.sin(half) * 1j
+    across, down = side * math.cos(half), side * math.sin(half) * 1j
     # The arcs go round the second corner and the fourth: the sharp ones of a fat sett, the blunt ones of a thin one.
     corners = [-down, -across, down, across] if angle == 72 else [-across, -down, across, down]
     return np.array(corners) + middle
@@ -922,18 +1014,22 @@ def table(numbers):
     return image(np.stack([numbers % 256, numbers // 256, numbers * 0], -1).astype(np.uint8))
 
 
-# The foot. The threshold is cut as the sun is: measured back from one stop, a slab ends where the side of a sett stood at
-# each cut, so that every slab is longer than the next by the golden ratio, and each belongs to the cut it begins at.
+# The foot. The threshold is cut as the sun is: measured back from one stop, a slab begins where the side of a sett stood
+# at each cut, and runs to where the next one did. The last is the side of a finished sett, whole. All that is on the slabs
+# is placed from their edges and from the step, so that it moves with them.
 
 STOP = (WIDTH + EDGE * GOLDEN ** GENERATIONS) / 2
 MARKS = [STOP - EDGE * GOLDEN ** (GENERATIONS - cut) for cut in range(GENERATIONS + 1)]
 SLAB_ENDS = (KERB, *MARKS, STOP, WIDTH - KERB)
-FLAG_ENDS = (0, 86, 566, 792, 1096, 1514, WIDTH)  # the ground below, with a long flag under each of its two lines
-RULE = (1124, 1137, 1147)  # the brass, and below it the steel
-ROWS = [THRESHOLD + 30] + [THRESHOLD + 54 + line * 19 for line in range(4)]
-# Where the drawings of a fat and a thin sett stand, and where the setts themselves.
-CUTTING = (MARKS[1] + 122 + 1060j, MARKS[2] + 126 + 1037j)
-PATTERNS = (MARKS[1] + 255 + 1060j, MARKS[2] + 126 + 1092j)
+FLAG_ENDS = (-20, MARKS[0] - 14, 640, 870, 1058, STOP + 14, WIDTH + 20)  # the ground below, a long flag under each line
+RULE = (NOSING - 39, NOSING - 26, NOSING - 11)  # the brass, and against it the steel
+ROWS = [THRESHOLD + 26, *np.linspace(THRESHOLD + 46, RULE[0] - 9, 4)]
+SMALL = 10.2 * min((MARKS[0] - KERB) / 78, 1)  # the lettering of the end blocks, which have to hold it
+# Two thin setts stand one over the other in the slab of the second cut, and a fat one beside another in that of the first.
+SIDE = (RULE[0] - THRESHOLD - 31) / 3.81 / math.sin(math.radians(18))
+RISE = SIDE * math.sin(math.radians(18))
+CUTTING = (MARKS[1] + 114 + 1j * (THRESHOLD + RULE[0]) / 2, MARKS[2] + 124 + 1j * (THRESHOLD + 20.5 + 0.81 * RISE))
+PATTERNS = (MARKS[1] + 256 + 1j * (THRESHOLD + RULE[0]) / 2, MARKS[2] + 124 + 1j * (RULE[0] - 5 - RISE))
 
 
 def box(left, top, right, bottom):
@@ -953,10 +1049,12 @@ def bounds():
     chance = np.random.default_rng(4)
     left, top, right, bottom = FLOOR
     runs = coursed(0, WIDTH, chance), coursed(KERB, NOSING, chance), coursed(KERB, NOSING, chance)
-    kerbs = [box(start, 0, end, KERB) for start, end in zip(runs[0], runs[0][1:])]
-    for run, begins in (runs[1], 0), (runs[2], WIDTH - KERB):
+    # The kerbs go on beyond the picture on every side.
+    head = [-20, *runs[0][1:-1], WIDTH + 20]
+    kerbs = [box(start, -20, end, KERB) for start, end in zip(head, head[1:])]
+    for run, begins, ends in (runs[1], -20, KERB), (runs[2], WIDTH - KERB, WIDTH + 20):
         # The last of each run reaches past the edge that it is worn back from.
-        kerbs += [box(begins, start, begins + KERB, end + 9 * (end == run[-1])) for start, end in zip(run, run[1:])]
+        kerbs += [box(begins, start, ends, end + 9 * (end == run[-1])) for start, end in zip(run, run[1:])]
     drains = [box(KERB, KERB, WIDTH - KERB, top), box(KERB, bottom, WIDTH - KERB, THRESHOLD),
               box(KERB, top, left, bottom)[[3, 0, 1, 2]], box(right, top, WIDTH - KERB, bottom)[[1, 2, 3, 0]]]
     flags = [box(start, NOSING - 9, end, HEIGHT + 60) for start, end in zip(FLAG_ENDS, FLAG_ENDS[1:])]
@@ -965,8 +1063,9 @@ def bounds():
     comes = [-1, *(-2 - cut for cut in range(GENERATIONS + 1)), -1]
     fixed = [rows(np.array(corners), kind, np.full(len(corners), -1), chance)
              for corners, kind in ((kerbs, KERBS), (drains, DRAIN), (flags, FLAGS))]
-    return np.vstack([*fixed, rows(np.array(slabs), SLABS, comes, chance), rows(rhomb(PATTERNS[0], 72)[None], FAT, [-3], chance),
-                      rows(rhomb(PATTERNS[1], 36)[None], THIN, [-4], chance)])
+    return np.vstack([*fixed, rows(np.array(slabs), SLABS, comes, chance),
+                      rows(rhomb(PATTERNS[0], 72, SIDE)[None], FAT, [-3], chance),
+                      rows(rhomb(PATTERNS[1], 36, SIDE)[None], THIN, [-4], chance)])
 
 
 def scribed(pen, corners, angle):
@@ -993,9 +1092,9 @@ def scribed(pen, corners, angle):
     for share, said in ((0.5 / GOLDEN, "φ"), ((1 + 1 / GOLDEN) / 2, "1")):
         at = side[0] + (side[1] - side[0]) * share + out * 9
         pen.text(said, at.real, at.imag, font_family=FACE, font_size=14, font_weight=700)
-    sharp = apex if thin else first
-    at = sharp + (far - apex if thin else second - first) / EDGE * (22 if thin else 15)
-    pen.text(f"{angle}°", at.real, at.imag, font_family=FACE, font_size=11, font_weight=700)
+    sharp, along = (apex, far - apex) if thin else (first, second - first)
+    at = sharp + along / abs(along) * (35 if thin else 22)
+    pen.text(f"{angle}°", at.real, at.imag, font_family=FACE, font_size=10, font_weight=900)
 
 
 def lettering(generations, sun_cut):
@@ -1006,57 +1105,66 @@ def lettering(generations, sun_cut):
     metal.fill("black")
     metal.rect(0, 0, WIDTH, HEIGHT)
 
-    def words(said, x, y, size, spacing=0.8, align="left", weight=700, onto=pen, color="white"):
+    def words(said, x, y, size, spacing=0.8, align="left", weight=900, onto=pen, color="white", within=None):
+        """A line of capitals, set smaller where it would be longer than the ``within`` it is given."""
+        style = {"font_family": FACE, "font_weight": weight}
+        if within:
+            fit = min(within / onto.text_layout(said, font_size=size, letter_spacing=spacing, **style).width, 1)
+            size, spacing = size * fit, spacing * fit
         onto.no_stroke()
         onto.fill(color)
         onto.text_align(align, "alphabetic")
-        onto.text(said, x, y, font_family=FACE, font_size=size, letter_spacing=spacing, font_weight=weight)
+        onto.text(said, x, y, font_size=size, letter_spacing=spacing, **style)
 
     # The name and the lines under it fill what the numbers leave of the first slab.
-    title, fit = MARKS[0] + 58, (MARKS[1] - MARKS[0] - 58) / 477
-    words("PENROSE PAVING", title - 2, ROWS[0] + 20, 52 * fit, 3.4 * fit, onto=metal, color="#ff0000")
+    title, room = MARKS[0] + 58, MARKS[1] - MARKS[0] - 70
+    words("PENROSE PAVING", title - 2, ROWS[0] + 20, 60, 3.6, weight=700, onto=metal, color="#ff0000", within=room)
     for line, said in zip(ROWS[2:], ("P3, CUT FROM A SUN OF TEN THIN HALVES",
                                      "FAT RHOMB OF 72° LIMESTONE · THIN RHOMB OF 36° SLATE",
                                      "BRASS MEETS BRASS, STEEL MEETS STEEL · NO PERIOD CAN FORM")):
-        words(said, title, line, 13.6 * fit, 0.8 * fit)
+        words(said, title, line, 13, 0.8, within=room)
 
     for said, line in zip(("CUT", "FAT, HERE", "THIN, HERE", "FAT : THIN", "WHOLE SUN"), ROWS):
-        words(said, SLAB_ENDS[1] - 6, line, 11, 0.2, "right")
-        words(said, STOP + 6, line, 11, 0.2)
+        words(said, SLAB_ENDS[1] - 6, line, SMALL, 0.3, "right")
+        words(said, STOP + 6, line, SMALL, 0.3)
     for cut, (fat, thin, whole) in enumerate(generations):
-        # A generation with none of one kind has no ratio to give.
+        # A generation with none of one kind has no ratio to give. A narrow slab has its numbers small.
         ratios = [f"{ratio:.3f}" if ratio else "–" for ratio in (thin and fat / thin, whole)]
-        words(str(cut), MARKS[cut] + 42, ROWS[0], 27, 0, "right", 500)
+        column = min(SLAB_ENDS[cut + 2] - MARKS[cut] - 6, 42)
+        words(str(cut), MARKS[cut] + column, ROWS[0], 27, 0, "right", 700, within=column - 5)
         for line, said in zip(ROWS[1:], (str(fat), str(thin), *ratios)):
-            words(said, MARKS[cut] + 42, line, 13.6, 0.1, "right")
+            words(said, MARKS[cut] + column, line, 13.6, 0.3, "right", within=column - 5)
 
-    scribed(pen, rhomb(CUTTING[0], 72), 72)
-    scribed(pen, rhomb(CUTTING[1], 36), 36)
+    scribed(pen, rhomb(CUTTING[0], 72, SIDE), 72)
+    scribed(pen, rhomb(CUTTING[1], 36, SIDE), 36)
     for name, places in ("CUT", CUTTING), ("LAID", PATTERNS):
-        words(name, places[0].real - 45, places[0].imag + 45, 11.5, 0.6, "center")
-        words(name, places[1].real + 56, places[1].imag + 23, 11.5, 0.6, "center")
+        words(name, places[0].real - 0.60 * SIDE, places[0].imag + 0.62 * SIDE, 11, 0.6, "center")
+        words(name, places[1].real + 0.80 * SIDE, places[1].imag + 0.33 * SIDE, 11, 0.6, "center")
     # The sun itself after three cuts, small.
     pen.no_fill()
     pen.stroke("white")
-    pen.stroke_width(1)
-    middle, small = MARKS[3] + 86 + 1061j, 36 / (EDGE * GOLDEN ** GENERATIONS)
+    pen.stroke_width(1.2)
+    middle, small = MARKS[3] + 86 + 1j * (THRESHOLD + RULE[0]) / 2, 36 / (EDGE * GOLDEN ** GENERATIONS)
     for halves in sun_cut:
         apex, first, second = ((halves - PIN) * small + middle).T
         pen.lines(np.concatenate([np.stack([pairs(apex), pairs(end)], 1) for end in (first, second)]))
 
     # The rule. On the brass is the side of a sett at each cut, and on the steel the same length in metres.
     top, between, bottom = RULE
-    for color, high, low in ("#ff0000", top, between), ("#0000ff", between + 0.6, bottom):
+    for color, high, low in ("#ff0000", top, between), ("#0000ff", between, bottom):
         metal.no_stroke()
         metal.fill(color)
         metal.rect(MARKS[0], high, STOP - MARKS[0], low - high)
     metre = EDGE / MILLIMETRES * 1000
+    metal.fill("#ffff00")
+    metal.rect(MARKS[0], between - 0.35, STOP - MARKS[0], 0.7)
     metal.fill("#00ffff")
     for count in range(int((STOP - MARKS[0]) / metre * 100) + 1):
-        long = 5.5 if count % 10 == 0 else 3.8 if count % 5 == 0 else 2.2
-        metal.rect(STOP - count * metre / 100 - 0.3, bottom - long, 0.6, long)
+        long = bottom - between if count % 100 == 0 else 5.4 if count % 10 == 0 else 3.8 if count % 5 == 0 else 2.2
+        wide = 1 if count % 100 == 0 else 0.6
+        metal.rect(STOP - count * metre / 100 - wide / 2, bottom - long, wide, long)
     for count in range(1, int((STOP - MARKS[0]) / metre) + 1):
-        words(f"{count} m", STOP - count * metre + 3, bottom - 2.6, 8, 0.2, onto=metal, color="#00ffff")
+        words(f"{count} m", STOP - count * metre + 4, bottom - 6.3, 10.5, 0.6, onto=metal, color="#00ffff")
     for cut, mark in enumerate((*MARKS, STOP)):
         metal.fill("#ffff00")
         metal.rect(mark - 0.5, top, 1, between - top)
@@ -1066,20 +1174,22 @@ def lettering(generations, sun_cut):
                 said = f"THE SIDE OF THE SUN IS {said}, AND EACH CUT DIVIDES IT BY φ"
             elif cut < 3:
                 said = f"CUT {cut}, A SIDE OF {said}"
-            words(said, mark + 5, between - 3.3, 9.5, 0.7, onto=metal, color="#ffff00")
+            words(said, mark + 5, between - 3.3, 9.5, 0.7, weight=700, onto=metal, color="#ffff00",
+                  within=SLAB_ENDS[cut + 2] - mark - 7)
 
     # The two scales are named at one end, and at the other an arrow is cut to the stop that both are measured from.
-    words("SIDE", MARKS[0] - 6, between - 2.5, 11, 0.2, "right")
-    words("METRES", MARKS[0] - 6, bottom - 1, 11, 0.2, "right")
+    words("SIDE", MARKS[0] - 6, between - 2.5, SMALL, 0.3, "right")
+    words("METRES", MARKS[0] - 6, bottom - 3.5, SMALL, 0.3, "right")
     pen.path(Path.polygon([(STOP + 4, between), (STOP + 12, between - 4.5), (STOP + 12, between + 4.5)]))
-    words("FROM HERE", STOP + 15, between + 4, 10, 0.1)
+    words("FROM HERE", STOP + 15, between + 4, SMALL * 0.9, 0.2, within=WIDTH - KERB - STOP - 19)
 
     left, top, right, bottom = FLOOR
     wide, high = ((end - start) * MILLIMETRES / EDGE / 1000 for start, end in ((left, right), (top, bottom)))
     fat, thin, _ = generations[-1]
     words(f"THIS COURT IS {wide:.2f} BY {high:.2f} m, LAID IN {fat + thin} SETTS OF {MILLIMETRES} mm",
-          MARKS[0], 1190, 13.6, 1.1)
-    words(f"FAT : THIN IN THE WHOLE SUN COMES TO φ = {GOLDEN:.3f}", STOP, 1190, 13.6, 1.1, "right")
+          MARKS[0], NOSING + 40, 15, 1.3, weight=700, within=FLAG_ENDS[2] - MARKS[0] - 14)
+    words(f"FAT : THIN IN THE WHOLE SUN COMES TO φ = {GOLDEN:.3f}", STOP, NOSING + 40, 15, 1.3, "right", 700,
+          within=STOP - FLAG_ENDS[4] - 14)
     return pen, metal
 
 
@@ -1128,7 +1238,8 @@ class PenrosePaving:
         self.faces = [[kept(shader(DRESSED, numbers, stones=listed(each, most), sloping=sloping, tooling=TOOLING,
                                    joint=JOINT, limestone=[tone for bed in LIMESTONE for tone in bed],
                                    slate=[tone for bed in SLATE for tone in bed], slab=SLAB, iron=IRON, rust=RUST,
-                                   ochre=OCHRE, york=YORK, court=FLOOR, nosing=NOSING, worn=WORN))
+                                   ochre=OCHRE, york=YORK, court=FLOOR, nosing=NOSING, worn=WORN,
+                                   seams=[(seam, 0, 0, 0) for seam in SLAB_ENDS[1:-1]]))
                        for sloping in (0, 1)] for numbers, each in zip(self.numbers, generations)]
         self.fixed = len(foot)
         letters, self.metals = lettering([(*shown(onto, each), len(whole[0]) / len(whole[1]))
@@ -1143,19 +1254,20 @@ class PenrosePaving:
         crossing = motion.sine(now - LAID, 0, 1, period=GATHERED - LAID, phase=-0.25) if LAID < now < GATHERED else 0
         toward, sunlight = sun_at(crossing)
         lifted = motion.remap(now, *LIFTED, 0, 1)
-        # The metal of the threshold goes in from the left with that of the court, and is drawn again while it is gathered.
+        # The metal of the threshold goes in from the left while the arcs of the court do, and is drawn as it is gathered.
         let_in = min(motion.smoothstep(*INLAID, now), 1 - motion.smoothstep(GATHERED, LOOP - GATHER_EVERY, now))
         return shader(
             COURT, *self.numbers[standing:standing + 2], *self.faces[standing], *self.faces[standing + 1],
             self.metals, self.walls,
             stones=self.stones[standing], second=self.second[standing], fixed=self.fixed,
-            work=depth - standing, cuts=depth, inlaid=motion.remap(now, *INLAID, 0, 1), lifted=lifted,
+            work=depth - standing, cuts=depth, whole=GENERATIONS, inlaid=motion.remap(now, *INLAID, 0, 1), lifted=lifted,
             lift=LIFT, aloft=self.aloft(standing, depth - standing, lifted),
             joint=JOINT, hollow=HOLLOW, arris=ARRIS, lippage=LIPPAGE,
             radii=(EDGE / GOLDEN, EDGE / GOLDEN ** 2, EDGE / GOLDEN ** 3), wide=(BRASS[1], STEEL[1]),
             pin=(PIN.real, PIN.imag), court=FLOOR, nosing=NOSING, worn=WORN, step=STEP, upstand=UPSTAND, sunk=SUNK,
-            landing=(*LANDS, LANDS[0] < depth % 1 < sum(LANDS)), let_in=WIDTH * let_in, tarnish=TARNISH, ochre=OCHRE,
-            fresh=CUT, mortar=MORTAR, chalk=CHALK, brass=BRASS[0], steel=STEEL[0],
+            inset=INSET, landing=(*LANDS, LANDS[0] < depth % 1 < sum(LANDS)), let_in=WIDTH * let_in,
+            tarnish=TARNISH, ochre=OCHRE,
+            fresh=CUT, iron=IRON, mortar=MORTAR, chalk=CHALK, brass=BRASS[0], steel=STEEL[0],
             sun=toward, sunlight=sunlight, sky=SKY, shaded=SHADED,
             eye=EYE, settled=SETTLED, front=(FRONT, HIGH, BAY, STOREY), faced=FACED, glass=GLASS,
             zenith=ZENITH, haze=HAZE, cloud=CLOUD, drift=self.context.clock.time * DRIFT,
