@@ -74,7 +74,7 @@ def main(arguments: list[str] | None = None) -> int:
             live.add_argument("--window", action=argparse.BooleanOptionalAction,
                               help="show the sketch in a window, or in none but at an address for a browser; when neither is "
                                    "said, in a window where a person typed this at a terminal and sigil-window is found, "
-                                   "unless --open, --port, --no-preview or --duration is given")
+                                   "unless --open, --port, --no-preview, --duration or --until-eof is given")
         live.add_argument("--port", type=int, help="the port the preview is served on; 8765 when left out")
         live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
         live.add_argument("--open", action="store_true", help="open the preview in the default browser")
@@ -112,6 +112,8 @@ def main(arguments: list[str] | None = None) -> int:
     commands.add_parser("info", help="say what this machine draws with")
 
     options = parser.parse_args(arguments)
+    # Called with arguments, this is a part of the program that called it, and not the command that somebody ran.
+    options.is_the_command = arguments is None
     try:
         return {"render": _render, "watch": _watch, "open": _live, "repl": _live, "new": _new, "save": _save,
                 "list": _list, "plates": _plates, "info": _info}[options.command](options)
@@ -258,10 +260,14 @@ def _watch(options) -> int:
     if options.window and preview:
         raise ValueError(f"--window shows the sketch in a window, and {' and '.join(preview)} can be said only of the preview "
                          "for a browser: give one of them")
-    unsaid = options.window is None and not preview and options.duration is None and _window.at_a_terminal()
+    unsaid = (options.window is None and not preview and options.duration is None and options.is_the_command
+              and _window.at_a_terminal() and _window.has_a_display())
     if not (options.window or unsaid):
         return _live(options)
-    program = _window.find()
+    try:
+        program = _window.find()
+    except OSError as problem:
+        return _without_a_window(options, problem)
     if program is None:
         if options.window:
             raise LookupError(f"no window program was found; {_window.how_to_get_one()}")
@@ -272,9 +278,20 @@ def _watch(options) -> int:
     sketchbook.find(options.sketch)
     said = [("--out", options.out), ("--syphon", options.syphon), ("--target", None if options.target == "live" else options.target),
             ("--pixel-ratio", options.pixel_ratio), ("--duration", options.duration)]
-    print(f"showing {options.sketch} in a window with {program}; --no-window shows it in a browser", file=sys.stderr)
-    return _window.open_on(program, options.sketch, [word for flag, value in said if value is not None
-                                                     for word in ([flag, str(value)] if value != "" else [flag])])
+    print(f"opening {options.sketch} in a window with {program}; if none comes, --no-window serves it at an address for a browser",
+          file=sys.stderr)
+    told = [word for flag, value in said if value is not None for word in ([flag, str(value)] if value != "" else [flag])]
+    try:
+        return _window.open_on(program, options.sketch, told, in_place=options.is_the_command)
+    except OSError as problem:
+        return _without_a_window(options, problem)
+
+
+def _without_a_window(options, problem: OSError) -> int:
+    """Shows the sketch for a browser after all, unless a window was asked for in so many words."""
+    if options.window:
+        raise problem
+    return _live(options, f"no window could be opened, so open that address in a browser: {problem}")
 
 
 def _live(options, advice: str | None = None) -> int:
@@ -302,6 +319,8 @@ def _live(options, advice: str | None = None) -> int:
         live = Live(sketch=loader.empty(**settings), target=options.target, pixel_ratio=options.pixel_ratio)
         live.namespace.update(vocabulary())
 
+    # A program that started this one and named the port knows where its frames are, and tells the person itself.
+    told_already = getattr(options, "until_eof", False) and bool(options.port)
     hosts = []
     offers = {}
     if options.syphon is not None:
@@ -319,11 +338,13 @@ def _live(options, advice: str | None = None) -> int:
         # Ahead of the preview, so that a viewer told of a frame finds it published.
         hosts.append(syphon)
         offers["syphon"] = syphon.identity
-        print(f"offering {live.session.sketch.name} through Syphon as {syphon.name}", file=sys.stderr)
+        if options.syphon or not told_already:
+            print(f"offering {live.session.sketch.name} through Syphon as {syphon.name}", file=sys.stderr)
     if not options.no_preview:
         preview = Preview(8765 if options.port is None else options.port)
         hosts.append(preview)
-        print(f"showing {live.session.sketch.name} at {preview.url}", file=sys.stderr)
+        if not told_already:
+            print(f"showing {live.session.sketch.name} at {preview.url}", file=sys.stderr)
         if advice:
             print(advice, file=sys.stderr)
         if options.open or options.command == "open":
@@ -392,8 +413,12 @@ def _info(options) -> int:
     else:
         print("Syphon: not found; frames are not shared with other programs as textures here")
     try:
-        window = _window.find()
-        print(f"window: {window}" if window else f"window: no program for one was found; {_window.how_to_get_one()}")
+        if window := _window.find():
+            print(f"window: {window}")
+        elif _window.VARIABLE in os.environ:
+            print(f"window: none is opened, since {_window.VARIABLE} is set to nothing")
+        else:
+            print(f"window: no program for one was found; {_window.how_to_get_one()}")
     except FileNotFoundError as problem:
         print(f"window: {problem}")
     print(f"sketchbook: {sketchbook.directory()} ({len(sketchbook.entries())} kept)")

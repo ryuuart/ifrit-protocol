@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 
-__all__ = ["VARIABLE", "at_a_terminal", "find", "how_to_get_one", "open_on"]
+__all__ = ["VARIABLE", "at_a_terminal", "find", "has_a_display", "how_to_get_one", "open_on"]
 
 #: The variable of the environment that names the program, or with nothing in it says that there is to be none.
 VARIABLE = "SIGIL_WINDOW"
@@ -65,23 +66,41 @@ def at_a_terminal() -> bool:
         return False
     if not hasattr(os, "getpgrp"):
         return True
-    # `uv run` names itself in the environment of what it starts.
-    return os.getpgrp() in ((os.getpid(), os.getppid()) if "UV" in os.environ else (os.getpid(),))
+    leader = os.getpgrp()
+    return leader == os.getpid() or (leader == os.getppid() and _is_uv(leader))
 
 
-def open_on(program: str, sketch: str, options: list[str]) -> int:
-    """Runs the program on a sketch in place of this process, with this Python and what else ``watch`` is to be told.
+def _is_uv(process: int) -> bool:
+    # What uv puts in the environment does not tell, since all that runs under a shell started by it has that too.
+    try:
+        told = subprocess.run(["ps", "-o", "comm=", "-p", str(process)], capture_output=True, text=True)
+    except OSError:
+        return False
+    return os.path.basename(told.stdout.strip()) == "uv"
 
-    In place of, so that there is one program at the terminal: what
+
+def has_a_display() -> bool:
+    """Whether a window that opens here is in front of who sits at the terminal."""
+    if sys.platform in ("darwin", "win32"):
+        # The display is this machine's own, and who is logged in from another does not see it.
+        return "SSH_CONNECTION" not in os.environ
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def open_on(program: str, sketch: str, options: list[str], *, in_place: bool) -> int:
+    """Runs the program on a sketch, with this Python and what else ``watch`` is to be told.
+
+    ``in_place`` of this process, there is one program at the terminal: what
     interrupts or stops the command stops the window, and with it the
-    sketch.
+    sketch. Otherwise it is waited for, and what it answered is answered.
     """
     command = [program, sketch, "--python", sys.executable, *(["--", *options] if options else [])]
     sys.stdout.flush()
     sys.stderr.flush()
-    if os.name == "nt":
-        # Where a program cannot take the place of another, the shell would not wait for it.
-        import subprocess
-
+    # On Windows no program takes the place of another, and the shell would not wait for it.
+    if not in_place or os.name == "nt":
         return subprocess.call(command)
-    os.execv(program, command)
+    try:
+        os.execv(program, command)
+    except OSError as problem:
+        raise OSError(problem.errno, problem.strerror, program) from None

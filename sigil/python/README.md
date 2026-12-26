@@ -8289,8 +8289,12 @@ package does without it. `watch` looks for it in this order:
 
 It opens for a person who typed the command: input, output and errors are all the
 terminal's, and the command is a job of its own there, as each line typed at a
-shell is, or was started by the `uv run` that is. So a script opens none, though it is run at a
-terminal, and neither does anything piped, captured or started by another program.
+shell is, or was started by the `uv run` that is. So a line of a script opens none, though the script is run at a
+terminal, and neither does anything piped, captured or started by another program, nor a
+program that calls `sigil.cli.main` itself. A script that ends with `exec` on the command puts
+the command in its own place, and that counts as typed. Nor does one open by itself where nobody at the terminal
+would see it: on Linux with neither `DISPLAY` nor `WAYLAND_DISPLAY` set, and on a Mac or
+Windows in a session from another machine, which `SSH_CONNECTION` tells.
 A window is also not opened where something is said of the preview or of when to stop: `--open`, `--port`,
 `--no-preview`, `--duration` or `--until-eof`. `--window` asks for
 one wherever the command is run, and is refused where no program is found;
@@ -8299,8 +8303,10 @@ one wherever the command is run, and is refused where no program is found;
 `watch` then becomes the window program, which runs the sketch with this same
 Python, and `--out`, `--syphon`, `--target`, `--pixel-ratio` and `--duration` are handed on to it.
 Closing the window or interrupting the command ends both. Where a window would have opened
-and no program is found, one line after the address says how to get one, and
-`python -m sigil info` says which is found.
+and no program is found, or the one that is found or named cannot be run, the sketch is served at its address
+and one line after that says how to get a window, or what was wrong; with `--window` it is refused instead. A
+program that runs and then fails to open a window takes the command with it, and
+`--no-window` is the way round it. `python -m sigil info` says which program is found.
 
 A host is anything with `show(drawn, status)`, `events()` and `closed`.
 It is shown each frame as a `Drawn` and takes from it what it shows: a
@@ -8321,7 +8327,8 @@ the program built from `hosts/window`, is such a program, and shows a
 sketch in a window of its own, reading its frames as textures where the
 sketch publishes them and the window can read them. `watch --until-eof` stops when its
 standard input ends, which is how a program that started it takes it
-along when it goes, however it goes. The sketch leaves by itself where it can.
+along when it goes, however it goes. With a `--port` that such a program chose, `watch` does not say
+the address, which the program knows. The sketch leaves by itself where it can.
 One that is still being read, or is in a frame that takes long, is ended after a
 second by a small process that is started beside it to keep watch and that
 goes when it does.
@@ -8453,7 +8460,7 @@ of its own name, or the name of a sketch the sketchbook keeps. `new` with no
 name makes one from today's date, and `list` gives each sketch's name, when it
 last changed and the first line of its docstring. `info` also says whether the page
 engine was found, where the sketchbook is, and whether Syphon was found,
-with what is published on the machine now, and which window program was found. A mistake in a sketch is printed by
+with what is published on the machine now, and which window program was found or that none is wanted. A mistake in a sketch is printed by
 the sketch's own lines, and the command answers 2.
 
 ## Known limits
