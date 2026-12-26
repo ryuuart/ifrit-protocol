@@ -197,7 +197,6 @@ README beside its code.
 
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |
-| A bloom of what is bright alone, which each writes as a program that keeps the bright part and a few blurs of it | `bloom(drawing, radius=, strength=, threshold=, knee=)` in `sigil.filters` | `andromeda_optical_lab`, `bloom_specimen`, `eva_magi_deliberation`, `nostromo_monitor`, `stargate_slit_scan` |
 | Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for three of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
 | A sign that no named family has, looked for in the machine's other fonts. The sketch names a face that has it | no new word: `font_family` as CSS matches it, in `sigil.text` | `aero_desktop`, `cosmati`, `ksp_mapview`, `twoadvanced_equipment` |
 | A uniform of a shader that is a list | `shader(wgsl, balls=[(x, y, radius), ...])`, read as `params.balls[index]`, in `sigil.compositor` | `ember_decode`, `liquid_glass`, `material_children`, `p5_refractive_metaballs` |

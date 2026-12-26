@@ -49,6 +49,8 @@ EVERY = {
         drawing, fills.turbulence(type="fractalNoise", base_frequency=0.05), scale=16),
     "glow": lambda drawing: filters.glow(drawing, radius=10, strength=1.5),
     "glow in a colour": lambda drawing: filters.glow(drawing, radius=10, color="teal"),
+    "bright_pass": lambda drawing: filters.bright_pass(drawing, threshold=0.5, knee=0.4),
+    "bloom": lambda drawing: filters.bloom(drawing, radius=10, strength=1.5, threshold=0.5, knee=0.1),
 }
 
 
@@ -266,6 +268,57 @@ def test_a_glow_lies_behind_the_drawing_and_reaches_about_its_radius(needs_devic
     assert abs(premultiplied(drawn(filters.glow(square, strength=0))) - plain).max() <= 1
 
 
+def test_what_is_bright_is_kept_by_its_strongest_channel_from_the_threshold_to_the_knee_above_it(needs_device):
+    def kept(color, **options):
+        """How much of a colour is kept, and whether it is the same colour still."""
+        shown = drawn(filters.bright_pass(block(color), **options))[32, 48]
+        return round(shown[3] / 255, 2)
+
+    given = dict(threshold=0.4, knee=0.4)
+    # Half way along the knee is a half of the curve, and past it all is kept.
+    assert [kept(color, **given) for color in ("#404040", "#666666", "#999999", "#cccccc", "#ffffff")] == [0, 0, 0.5, 1, 1]
+    # The strongest channel says it, not how light the colour looks.
+    assert kept("#0000ff", **given) == kept("#00ff00", **given) == 1
+    blue = drawn(filters.bright_pass(block("#2040ff"), **given))[32, 48]
+    assert tuple(blue) == (0x20, 0x40, 0xFF, 255)
+    # A faint light is as bright as the light, and as faint as it was.
+    assert kept("#ffffff40", **given) == round(0x40 / 255, 2)
+    # No knee is a hard edge, and white is kept however high the threshold and however wide the knee.
+    assert [kept(color, threshold=0.5, knee=0) for color in ("#7e7e7e", "#828282")] == [0, 1]
+    assert kept("#ffffff", threshold=0.9, knee=1) == kept("#ffffff", threshold=1, knee=0) == 1
+
+
+def test_a_bloom_lights_what_is_round_the_bright_part_and_the_dark_gives_none(needs_device):
+    lamps = Graphics(WIDTH, HEIGHT)
+    lamps.no_stroke()
+    lamps.fill("#101010")
+    lamps.rect(0, 0, WIDTH, HEIGHT)
+    lamps.fill("#ffb040")
+    lamps.rect(20, 24, 12, 16)
+    lamps.fill("#504030")
+    lamps.rect(64, 24, 12, 16)
+    plain = drawn(filters.css(lamps, "none"))
+    lit = drawn(filters.bloom(lamps, radius=12, threshold=0.6, knee=0.2))
+    assert (lit >= plain - 1).all()
+    assert lit[32, 35, 0] > plain[32, 35, 0] + 40, "beside the lamp"
+    assert abs(lit[20:44, 60:80] - plain[20:44, 60:80]).max() <= 1, "round what is dark"
+    assert lit[32, 26, 2] > plain[32, 26, 2], "over the lamp as well"
+    assert abs(drawn(filters.bloom(lamps, strength=0)) - plain).max() <= 1
+    # Screened by hand from the same bright part, it is the same.
+    from sigil.compositor import layer, stack
+
+    light = filters.bright_pass(lamps, threshold=0.6, knee=0.2)
+    layered = drawn(stack(lamps, layer(light, blur=6, blend_mode="screen")))
+    assert abs(layered - lit).max() <= 2
+
+
+def test_a_bloom_of_a_drawing_with_nothing_round_it_lies_on_what_is_beneath(needs_device):
+    lit = drawn(filters.bloom(block("#ffffff"), radius=12))
+    assert 0 < lit[32, 36, 3] < 255 and tuple(lit[32, 36, :3]) == (255, 255, 255)
+    assert lit[32, 10, 3] == 0
+    assert filters.spread(filters.bloom(block(), radius=12)) == 18
+
+
 def test_what_a_filter_cannot_be_given_is_refused_by_name():
     under = solid("gold")
     for made, said in (
@@ -275,6 +328,9 @@ def test_what_a_filter_cannot_be_given_is_refused_by_name():
         (lambda: filters.blur(under, -1), "std_deviation"),
         (lambda: filters.outline(under, "red", width="1em"), "width"),
         (lambda: filters.glow(under, strength=-1), "strength"),
+        (lambda: filters.bright_pass(under, threshold=1.5), "'threshold' takes a number from 0 to 1"),
+        (lambda: filters.bloom(under, knee=-0.1), "'knee' takes a number from 0 to 1"),
+        (lambda: filters.bloom(under, radius=-1), "radius"),
     ):
         with pytest.raises(ValueError, match=said):
             made()

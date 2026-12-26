@@ -7451,9 +7451,16 @@ graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16)
 - `sigil.filters.displacement_map(drawing, by, scale=)` moves each point by
   the colours of another drawing; `turbulence()` of `sigil.fills` ripples it
 - `sigil.filters.glow(drawing, radius=, strength=, color=)` lays the
-  drawing over its own light, in its own colours or in one. Light that
-  falls over the drawing too is
-  `layer(drawing, blur=, blend_mode="plus-lighter")`
+  drawing over its own light, in its own colours or in one
+- `sigil.filters.bloom(drawing, radius=, strength=, threshold=, knee=)` lays
+  the light of what is bright in the drawing over it and round it, screened.
+  A pixel is as bright as the strongest of its three colours: darker than
+  `threshold` it gives none, `knee` brighter than that it gives all it has
+- `sigil.filters.bright_pass(drawing, threshold=, knee=)` is that bright part
+  by itself, for light spread otherwise: near and far at once is
+  `stack(lamps, layer(light, blur=2, opacity=0.3, blend_mode="screen"),
+  layer(light, blur=10, opacity=0.3, blend_mode="screen"))` where `light` is
+  `bright_pass(lamps, threshold=0.2, knee=0.1)`
 
 Lengths are in units and a filter looks the same at any scale. **A filter
 draws within the size it is shown at**, so leave room round a drawing for
@@ -7461,7 +7468,7 @@ what spreads out of it, or filter
 `stack(layer(drawing, transform=Transform.translate(20, 20)))`, which
 stands 20 units in, and show that 40 units larger.
 The numbers are uniforms, so a filter that moves with the clock is
-compiled once. A shadow, a bevel and a glow read their drawing twice, and
+compiled once. A shadow, a bevel, a glow and a bloom read their drawing twice, and
 a filter nested in one is worked out twice. A filter of the sketch's own
 is a `shader` over the drawing. A frame with a filter needs a graphics
 device. Every one is shown in `sketches/filters.py`.

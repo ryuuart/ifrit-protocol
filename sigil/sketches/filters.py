@@ -13,8 +13,8 @@ from sigil import Graphics, kit, sketch
 from sigil.elements import Tree, box, grid, image, text
 from sigil.fills import turbulence
 from sigil.filters import (
-    bevel, blur, brightness, color_matrix, contrast, css, displacement_map, drop_shadow, glow, grayscale, hue_rotate,
-    invert, morphology, opacity, outline, saturate, sepia,
+    bevel, bloom, blur, bright_pass, brightness, color_matrix, contrast, css, displacement_map, drop_shadow, glow,
+    grayscale, hue_rotate, invert, morphology, opacity, outline, saturate, sepia,
 )
 
 PALETTE = kit.PALETTE
@@ -37,7 +37,7 @@ def draw_badge() -> Graphics:
 # What the calls are written with.
 badge = draw_badge()
 ripple = turbulence(type="fractalNoise", base_frequency=0.04, num_octaves=2)
-ink, sky, rose, cool = PALETTE.foreground, PALETTE.sky, PALETTE.rose, PALETTE.cool
+ink, sky = PALETTE.foreground, PALETTE.sky
 SWAPPED = [0, 0, 1, 0, 0,
            0, 1, 0, 0, 0,
            1, 0, 0, 0, 0,
@@ -58,8 +58,8 @@ FILTERS = [
 
     lambda: sepia(badge),
     lambda: css(badge, "invert() blur(2px)"),
-    lambda: blur(badge, (12, 0)),
     lambda: blur(badge, (8, 0), angle="45deg"),
+    lambda: bright_pass(badge, threshold=0.5),
     lambda: displacement_map(badge, ripple, scale=26),
 
     lambda: morphology(badge, "dilate", radius=2),
@@ -68,8 +68,8 @@ FILTERS = [
     lambda: bevel(badge, size=8),
     lambda: glow(badge, radius=24),
 
-    lambda: glow(badge, radius=24, color=sky),
-    lambda: glow(outline(badge, ink), color=rose),
+    lambda: glow(outline(badge, ink), radius=24, color=sky),
+    lambda: bloom(badge, radius=24, threshold=0.5),
     lambda: bevel(badge, size=8, specular_exponent=60),
     lambda: color_matrix(badge, SWAPPED),
     lambda: drop_shadow(bevel(badge), y=5, std_deviation=3),
