@@ -3125,8 +3125,8 @@ device, as fine as the element is enlarged to, and are made anew in each
 frame for where the element then stands, from what it and what is beneath
 it kept.
 
-A shape changes what is painted and nothing else: layout places the box
-and a point hits the box. A shadow of a shape takes no `spread` and a
+A shape changes what is painted and where the element is hit, and nothing
+else: layout places the box, and a point hits the outline. A shadow of a shape takes no `spread` and a
 border round one is one width, colour and style on every side, since only
 a box is grown or has four sides.
 
@@ -6090,7 +6090,10 @@ It is stretched over the whole that `uv` spans and keeps the pixels it has,
 so `sample(input1, uv)` mixes those beside one another, and
 `textureLoad(input1, vec2<i32>(column, row), 0)` reads one alone, of the
 `textureDimensions(input1)` there are. A table longer than a uniform can be
-goes in so, as `sigil.io.image` of an array. An image laid otherwise, at its
+goes in so, as `sigil.io.image` of an array. The pixels of an image reach the
+program premultiplied, as a colour does, so an image that is a table keeps its
+alpha at 255: a fourth number kept there would scale the other three, and is
+lost with them where it is 0. An image laid otherwise, at its
 own size or over and over, is `sigil.fills.tile` of it.
 
 The blends `normal`, `plus-lighter`, `multiply` and `screen` are each as the
@@ -8190,6 +8193,15 @@ the sketch's own lines, and the command answers 2.
   that `Live.step` answers `None` for the second frame of a body that returns
   `box(image(world))` of a still scene. Until then draw in a `canvas`, which
   knows what it read.
+- The function of a `canvas` in a `Tree` made in the body of a sketch that is a function,
+  for a shader to read or an `image` to show, is run in every picture that is painted,
+  though nothing it reads is another. The picture is right, and it is work for nothing.
+  It was meant to be run again only once what it read is another, as one in the sketch's
+  own tree is. A test should assert that with `inner = Tree(60, 60)`, which holds a
+  `canvas`, and a background of `computed(lambda: shader(PROGRAM, inner, level=time()))`
+  the function has run once after six frames. Until then record it in a computed,
+  `drawn = computed(record)`, where `record` draws on a `Graphics` of its own and answers
+  its `finish()`, and give `canvas(lambda pen: pen.draw(drawn()))`.
 - A scene in a sketch that is a function is drawn as it stands when its frame is
   drawn, and not as it stood when that was painted: of `first =
   session.frame(1)` and `second = session.frame(2)`, both rendered after, both

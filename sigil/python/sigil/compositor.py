@@ -621,7 +621,8 @@ def shader(wgsl: str, *inputs, **uniforms) -> Shader:
     An image is stretched over the whole that ``uv`` spans, and has its own
     pixels: ``textureDimensions(input0)`` is how many, and
     ``textureLoad(input0, vec2<i32>(column, row), 0)`` reads one unmixed
-    with those beside it, so an image is a table too.
+    with those beside it, so an image is a table too. Its pixels reach the
+    program premultiplied, so one that is a table keeps its alpha at 255.
 
     A uniform is a number, two to four numbers, or a colour as CSS text,
     which reaches the shader premultiplied. A list of such rows, however

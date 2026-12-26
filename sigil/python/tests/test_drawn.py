@@ -81,6 +81,12 @@ def test_an_image_is_an_input_with_pixels_of_its_own_stretched_over_the_whole(ne
     assert (read[:, : WIDTH // 2] == (255, 0, 0, 255)).all() and (read[:, WIDTH // 2:] == (0, 0, 255, 255)).all()
 
 
+def test_the_pixels_of_an_image_reach_a_program_premultiplied(needs_device):
+    first = "fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(textureLoad(input0, vec2<i32>(0, 0), 0).rgb, 1.0); }"
+    for alpha, found in ((255, (200, 100, 50, 255)), (51, (40, 20, 10, 255))):
+        assert (pixels(shader(first, Image.from_rgba8(1, 1, bytes((200, 100, 50, alpha))))) == found).all()
+
+
 def test_a_stack_with_an_image_needs_no_device_and_shows_it_over_the_whole():
     image = Image.from_rgba8(1, 1, bytes((0, 0, 255, 255)))
     composed = stack(solid("#ff0000"), layer(image, opacity=0.5))
