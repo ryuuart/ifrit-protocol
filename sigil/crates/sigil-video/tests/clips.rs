@@ -396,5 +396,8 @@ fn a_clip_has_no_more_than_it_needs() {
     let [clip, video] = ["a.gif", "a.mov"].map(|name| Writer::usual(name, (60, 1)).unwrap());
     assert_eq!((clip.most_width, clip.duration), (Some(640), Some(4.0)));
     assert_eq!((video.most_width, video.duration), (None, None));
+    for (name, even) in [("a.mp4", true), ("a.mov", false), ("a.webm", false), ("a.gif", false), ("a.webp", false)] {
+        assert_eq!(Writer::usual(name, (60, 1)).unwrap().even, even, "{name}");
+    }
     assert!(matches!(Writer::usual("a.png", (60, 1)), Err(Error::UnknownExtension { .. })));
 }

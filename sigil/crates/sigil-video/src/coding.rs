@@ -26,6 +26,14 @@ pub enum Coding {
     WebP,
 }
 
+impl Coding {
+    /// Whether it keeps one colour for every two by two pixels, and so takes
+    /// an even number of them each way.
+    fn takes_even(self) -> bool {
+        matches!(self, Self::H264 | Self::Hevc)
+    }
+}
+
 impl fmt::Display for Coding {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
@@ -65,6 +73,8 @@ pub struct Usual {
     /// How many seconds it has of a run that does not say how long it is, or
     /// none where that has to be said.
     pub duration: Option<f64>,
+    /// Whether it takes an even number of pixels each way and no other.
+    pub even: bool,
 }
 
 /// The kind of file, which its name says.
@@ -107,13 +117,15 @@ impl Container {
     /// it all, and a clip, which takes bytes for every frame and pixel, no
     /// more than it needs to be seen and to be seen as moving.
     pub(crate) fn usual_of(self, (frames, seconds): (u32, u32)) -> Usual {
+        let even = self.usual(true).takes_even();
         if !self.is_clip() {
-            return Usual { step: 1, most_width: None, duration: None };
+            return Usual { step: 1, most_width: None, duration: None, even };
         }
         Usual {
             step: frames.div_ceil(seconds.saturating_mul(USUAL_RATE).max(1)).max(1),
             most_width: Some(USUAL_WIDTH),
             duration: Some(USUAL_DURATION),
+            even,
         }
     }
 
@@ -204,7 +216,7 @@ impl Plan {
             return Err(unfit(format!("{width} by {height} pixels is no size")));
         }
         let (picture, given) = ((width, height), (width.ceil() as u32, height.ceil() as u32));
-        let even = matches!(coding, Coding::H264 | Coding::Hevc);
+        let even = coding.takes_even();
         let (wide, down) = (whole(width), whole(height));
         let (width, height, scale) = match written_width {
             None => (wide, down, 1.0),
@@ -220,9 +232,10 @@ impl Plan {
         if even && (width % 2 == 1 || height % 2 == 1) {
             return Err(unfit(format!(
                 "{coding} keeps one colour for every two by two pixels, so both sides are even: {width} by {height} \
-                 pixels is not, and {} by {} is",
+                 pixels is not, and {} by {} is, or a width of {} said of the file",
                 width.next_multiple_of(2),
-                height.next_multiple_of(2)
+                height.next_multiple_of(2),
+                (width / 2 * 2).max(2)
             )));
         }
         // A side is kept as a number of two bytes in every kind of file but a

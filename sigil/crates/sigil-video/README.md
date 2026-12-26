@@ -106,8 +106,8 @@ A name ends in one of these, and nothing else has to be said:
   macOS 15 has no word for that curve and is told BT.709's. A GIF says
   nothing and is sRGB's by custom.
 - **Sizes.** H.264 and HEVC keep one colour for two by two pixels. A size
-  with an odd side is refused, and the refusal names the nearest even one;
-  no row is added or cut without a word. The other codings take any.
+  with an odd side is refused, and the refusal names the nearest even one
+  and the even width that `written_width` may say instead; no row is added or cut without a word. The other codings take any.
 - **A width of its own.** `written_width` says how many pixels across the
   frames are in the file, and they keep their shape. Each pixel is then the
   mean of what it covers of the frame that was given, worked out by the pass

@@ -498,7 +498,7 @@ fn what_cannot_be_written_is_refused_at_once() {
     };
     for (name, settings, said) in [
         ("a.mp4", asked(0, 96, (30, 1), None, None), "0 by 96"),
-        ("a.mp4", asked(127, 96, (30, 1), None, None), "128 by 96"),
+        ("a.mp4", asked(127, 96, (30, 1), None, None), "128 by 96 is, or a width of 126 said of the file"),
         ("a.mp4", asked(128, 96, (0, 1), None, None), "0/1"),
         ("a.mp4", asked(128, 96, (30, 0), None, None), "30/0"),
         ("a.mp4", asked(8194, 96, (30, 1), None, None), "at most 8192"),
