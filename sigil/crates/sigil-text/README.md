@@ -958,6 +958,14 @@ crate's `src/installed.rs`.
 - An ellipsis stands at the end of the text and nowhere else. A line past the
   edge that others come after is left so, where CSS's `text-overflow` ends each
   such line in one.
+- Under `TextOrientation::Upright` an ellipsis is laid as in a column of mixed
+  orientation: `…`, or an `A` given in its place, lies on its side after letters
+  that stand, though the same character typed at the end of the text stands as they
+  do. In a face with no form of `…` for a column its dots so run down to the left
+  of the letters. It was meant to be set as the text it follows is. A test should
+  assert that in a column of upright text cut with `A` the last glyph is as far
+  across the column, and advances as far, as an `A` typed after what is left. Until
+  then give a character that stands in a column by itself, such as `︙` (U+FE19).
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
 - A line of a text with stops of its own holds no more for the
