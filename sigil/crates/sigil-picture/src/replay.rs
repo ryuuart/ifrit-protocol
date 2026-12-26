@@ -155,6 +155,17 @@ fn left_out(what: &str) {
     sigil_core::report_once("picture", &message);
 }
 
+/// About how many passes over a texture an executor on a device takes for a
+/// picture or a layer that is laid over what is beneath it, one blended with that, which is
+/// read to be blended with, and one whose filter blurs.
+const LAID: usize = 2;
+const BLENDED: usize = 4;
+const FILTERED: usize = 16;
+
+fn passes(blended: bool, filtered: bool) -> usize {
+    (if blended { BLENDED } else { LAID }) + (if filtered { FILTERED } else { 0 })
+}
+
 /// What a replay drew.
 pub(crate) struct Drawn {
     /// How many operations.
@@ -162,6 +173,9 @@ pub(crate) struct Drawn {
     /// Whether a filtered layer among them replaces what lies beneath it
     /// where it holds nothing.
     pub(crate) filtered_replacing: bool,
+    /// About how many passes over a texture it takes on a device, for itself
+    /// and for its layers.
+    pub(crate) passes: usize,
 }
 
 /// Draws `picture` onto `target` under `surface`, the picture's units onto
@@ -173,13 +187,19 @@ pub(crate) struct Drawn {
 /// is left out with everything in it. Nothing left out could have changed
 /// a pixel inside the rectangle.
 ///
+/// `between` is called wherever no layer is open, with what was drawn since it
+/// last answered yes, which it does having made pixels of that and laid them
+/// down as the first thing on a target that is otherwise empty: what is drawn
+/// from there on is drawn over them.
+///
 /// A layer left open is closed at the end of the picture.
-pub(crate) fn replay(
+pub(crate) fn replay<T: Target>(
     picture: &Picture,
-    target: &mut impl Target,
+    target: &mut T,
     surface: Affine,
     within: Option<Rect>,
     mut surround: Surround,
+    between: &mut impl FnMut(&mut T, &Drawn) -> bool,
 ) -> Drawn {
     let mut reading = match within {
         Some(within) => picture.read_within(within),
@@ -188,6 +208,7 @@ pub(crate) fn replay(
     let mut drawn = Drawn {
         operations: 0,
         filtered_replacing: false,
+        passes: LAID,
     };
     let mut confines = target.marks_clips_within().map(Confines::new);
     let mut open = 0_usize;
@@ -200,6 +221,9 @@ pub(crate) fn replay(
             }
         };
         let at = reading.placed(op);
+        if open == 0 {
+            drawn.pause(target, between);
+        }
         drawn.operations += 1;
         match op {
             Op::Instances(instances) => {
@@ -213,7 +237,17 @@ pub(crate) fn replay(
                 };
                 let shown = instances.places().filter(|place| !missed(place));
                 match instances.blend() {
-                    Some(blend) => blended(instances, blend, &shown.collect::<Vec<_>>(), surface, target),
+                    Some(blend) => {
+                        for tier in blended(instances, &shown.collect::<Vec<_>>(), surface) {
+                            if open == 0 {
+                                drawn.pause(target, between);
+                            }
+                            drawn.passes += passes(true, false);
+                            target.push_layer(None, Some(blend), None, None);
+                            tier.iter().for_each(|place| marks_at(instances, place, surface, Repainted::default(), target));
+                            target.pop_layer();
+                        }
+                    }
                     None => shown.for_each(|place| marks_at(instances, &place, surface, Repainted::default(), target)),
                 }
             }
@@ -234,6 +268,7 @@ pub(crate) fn replay(
                 drawn.filtered_replacing |= layer.filter.is_some() && layer.blend.is_destructive();
                 let opacity = (layer.opacity != 1.0).then_some(layer.opacity);
                 let filter = surround.enter(layer.filter, placed);
+                drawn.passes += passes(blend.is_some(), filter.is_some());
                 let read = confines.as_ref().and(filter.clone());
                 target.push_layer(clip.as_deref(), blend, opacity, filter);
                 if let Some(mark) = mark {
@@ -264,19 +299,25 @@ pub(crate) fn replay(
     drawn
 }
 
-/// Draws a mark at each of `places`, blended with what is beneath it, those
-/// drawn before it among that.
-fn blended(instances: &Instances, blend: BlendMode, places: &[Place], surface: Affine, target: &mut impl Target) {
+impl Drawn {
+    /// Asks `between` whether what was drawn so far is made pixels of here,
+    /// where no layer is open, and counts anew if it is.
+    fn pause<T>(&mut self, target: &mut T, between: &mut impl FnMut(&mut T, &Self) -> bool) {
+        if between(target, self) {
+            self.filtered_replacing = false;
+            self.passes = LAID;
+        }
+    }
+}
+
+/// The places of a mark that is blended with what is beneath it, those drawn
+/// before it among that, in as few lots as may each be drawn in a layer of
+/// that blend, one lot after another.
+fn blended<'a>(instances: &Instances, places: &'a [Place], surface: Affine) -> impl Iterator<Item = Vec<&'a Place>> {
     let mark = instances.mark_reach();
     let inked = |place| Some((place, surface.transform_rect_bbox(instances.reach_at(mark, place)?)));
     let (places, boxes): (Vec<&Place>, Vec<Rect>) = places.iter().filter_map(inked).unzip();
-    for tier in tiers(&boxes) {
-        target.push_layer(None, Some(blend), None, None);
-        for index in tier {
-            marks_at(instances, places[index], surface, Repainted::default(), target);
-        }
-        target.pop_layer();
-    }
+    tiers(&boxes).into_iter().map(move |tier| tier.into_iter().map(|index| places[index]).collect())
 }
 
 /// Draws a mark of many places at one of them, `repainted` standing in
@@ -555,7 +596,7 @@ fn paint_type(
     })
 }
 
-fn image_brush(
+pub(crate) fn image_brush(
     source: ImageSource,
     extend: peniko::Extend,
     quality: ImageQuality,

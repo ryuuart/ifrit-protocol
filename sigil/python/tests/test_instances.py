@@ -5,7 +5,7 @@ import pytest
 
 import sigil
 from sigil import Gradient, Graphics, Image, Path, Transform, render_cpu
-from sigil import world
+from sigil import fills, world
 from sigil.painter import Painter, sources
 
 
@@ -400,6 +400,34 @@ def test_marks_that_add_are_drawn_on_the_device_as_the_reference_draws_them(need
     # Some of them stand off the surface, and some across its edge.
     graphics.instances(Path.circle(0, 0, 6), scattered(200, 2, 90) - 15, blend_mode="plus-lighter")
     assert np.abs(on_the_device(graphics) - array(pixels(graphics))).max() <= 4
+
+
+def test_any_number_of_marks_that_overlap_blend_over_what_needs_a_device_and_too_many_in_a_layer_are_refused(needs_device):
+    def crossing(graphics, count):
+        graphics.stroke("#080410")
+        graphics.stroke_width(2)
+        turns = np.arange(count) * 0.37
+        far = 60 * np.stack([np.cos(turns), np.sin(turns)], axis=1)
+        graphics.lines(np.concatenate([100 + far, 100 - far], axis=1), blend_mode="plus-lighter")
+
+    def over(count):
+        graphics = Graphics(200, 200)
+        graphics.no_stroke()
+        graphics.fill(fills.turbulence("#102030", "#304050"))
+        graphics.rect(0, 0, 200, 200)
+        crossing(graphics, count)
+        return on_the_device(graphics)
+
+    few, many = over(10), over(2500)
+    assert (many[100, 100, :3] == 255).all() and (few[100, 100, :3] < 255).all()
+
+    layered = Graphics(200, 200)
+    with layered.layer(opacity=0.5):
+        crossing(layered, 2500)
+    with pytest.raises(ValueError, match="a layer holds more layers than the device draws at once: .* draw fewer of them in it"):
+        on_the_device(layered)
+    # The device goes on drawing.
+    assert (over(10) == few).all()
 
 
 def test_a_stroke_is_scaled_with_its_mark_or_as_wide_on_every_one():

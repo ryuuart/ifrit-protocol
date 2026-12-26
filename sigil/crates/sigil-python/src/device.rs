@@ -497,6 +497,7 @@ impl Device {
             )));
         }
         let (pixel_width, pixel_height) = (pixel_width as u32, pixel_height as u32);
+        self.gpu.standing().map_err(failed)?;
         self.frame += 1;
         let frame = self.frame;
 
@@ -635,9 +636,9 @@ impl Device {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil frame") });
-        let drawn = self
-            .compositor
-            .render(
+        let gpu = self.gpu.clone();
+        let make = || {
+            let drawn = self.compositor.render(
                 &node.inner,
                 &mut Frame {
                     width: pixel_width,
@@ -649,12 +650,33 @@ impl Device {
                 },
                 &output.view,
                 &mut encoder,
-            )
-            .map_err(refused);
-        // What was recorded before a refusal is taken as done by what
-        // recorded it, so it is submitted either way.
-        self.gpu.queue.submit([encoder.finish()]);
-        drawn?;
+            );
+            // What was recorded before a refusal is taken as done by what
+            // recorded it, so it is submitted either way.
+            gpu.queue.submit([encoder.finish()]);
+            drawn
+        };
+        // A world listens to the device for itself, and says what it hears.
+        let made = if worlds.is_empty() {
+            gpu.watched(|| Ok(make()))
+        } else {
+            let made = make();
+            gpu.standing().map(|()| made)
+        };
+        match made {
+            Ok(drawn) => drawn.map_err(refused)?,
+            Err(refusal) => {
+                // What is kept for the frames after may hold what the device
+                // did not draw. A device that is lost has none.
+                if gpu.standing().is_ok() {
+                    self.uploads.clear();
+                    self.outputs.clear();
+                    self.rasteriser = RefCell::new(Rasteriser::new(&gpu.device, &gpu.queue, FORMAT));
+                    self.compositor = Compositor::new(&gpu, FORMAT);
+                }
+                return Err(failed(refusal));
+            }
+        }
         Ok(Texture::of(&self.gpu, output))
     }
 }

@@ -81,6 +81,14 @@ impl Pipeline {
     }
 }
 
+/// How many passes are recorded before they are handed to the device.
+//
+// workaround: under Metal `wgpu` puts each pass, and what makes its textures
+// ready, in a command buffer of its own, and takes having 4096 of them that
+// were not handed over for the loss of the device. What draws the surfaces
+// records passes of its own beside these.
+const HANDED_OVER: usize = 200;
+
 /// How many renders a pass's bindings are kept for after the last one
 /// that used them: enough for two runs of frames drawn in turn to each
 /// find their own, and no more, since a binding holds every texture it
@@ -239,6 +247,16 @@ impl Compositor {
         Ok(pipeline)
     }
 
+    /// Counts a pass that is recorded next, and hands the device what is
+    /// recorded once it is many.
+    pub(super) fn count_pass(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        self.recorded += 1;
+        if self.recorded > HANDED_OVER {
+            self.gpu.submit(encoder);
+            self.recorded = 0;
+        }
+    }
+
     /// Records one pass over the whole of `target`.
     pub(super) fn run(
         &mut self,
@@ -249,6 +267,7 @@ impl Compositor {
         inputs: &[&wgpu::TextureView],
         encoder: &mut wgpu::CommandEncoder,
     ) {
+        self.count_pass(encoder);
         // A pass that does not read the clock is told no time, so that it
         // finds the binding of the frame before.
         let time = if pipeline.clocked { scope.time } else { 0.0 };

@@ -119,6 +119,7 @@ pub fn render(picture: &Picture, width: f64, height: f64, options: &Options) -> 
         Affine::scale(options.scale),
         None,
         Surround::new(pixel_width, pixel_height, f64::from(LARGEST_SIDE)),
+        &mut |_, _| false,
     );
 
     let mut pixmap = Pixmap::new(pixel_width, pixel_height);

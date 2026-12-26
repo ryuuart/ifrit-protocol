@@ -151,7 +151,12 @@ would have asked for itself; `from_device` takes one a host already
 owns. Every `Draw` of a frame records on that same device, which is what
 lets one surface be sampled in the making of another. A texture the
 compositor makes can also be viewed as sRGB, for a renderer that writes
-light and has the device encode it.
+light and has the device encode it. `watched` does work that hands the
+device commands and answers an error with the device's own words where it
+refuses any of them, and `read` is watched so; a device that is lost, which
+draws nothing from then on, says so to both and to `standing`. A device is
+lost when it is handed too many passes at once, so a frame of many is
+submitted as it is recorded, in its order.
 
 ## Boundary
 

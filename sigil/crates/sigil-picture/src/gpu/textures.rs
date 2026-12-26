@@ -29,7 +29,7 @@ pub(super) type Handed<'a> = dyn Fn(&str) -> Option<(&'a wgpu::TextureView, Rect
 /// identity and bound for the renderer to sample.
 pub(crate) struct Textures {
     pub(super) device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub(super) queue: wgpu::Queue,
     uploaded: HashMap<u64, Uploaded>,
     glyphs: GlyphImages,
     /// The surfaces the picture being drawn was handed, by name.
@@ -175,15 +175,14 @@ impl Textures {
                 "the surface named '{name}' was handed as pixels its texture does not have"
             )));
         }
-        let unused = TextureId(u64::MAX - self.handed.len() as u64);
-        let id = *self.handed.entry(view.clone()).or_insert_with(|| {
-            self.bindings.insert(unused, view.clone());
-            unused
-        });
-        let own = region.map_or(TextureRegion::Full, TextureRegion::Rect);
+        let texture = self.bind_own(view);
+        let own = match region {
+            Some(region) => ImageSource::external_texture(self.handed[view], TextureRegion::Rect(region), true),
+            None => texture.clone(),
+        };
         Ok(SurfaceSource {
-            own: ImageSource::external_texture(id, own, true),
-            texture: ImageSource::external_texture(id, TextureRegion::Full, true),
+            own,
+            texture,
             left: pixels.x0 as u32,
             top: pixels.y0 as u32,
             width: pixels.width() as u32,
@@ -191,11 +190,43 @@ impl Textures {
         })
     }
 
+    /// Binds a texture of the rasteriser's own, until the surfaces are let go.
+    pub(super) fn bind_own(&mut self, view: &wgpu::TextureView) -> ImageSource {
+        let unused = TextureId(u64::MAX - self.handed.len() as u64);
+        let bindings = &mut self.bindings;
+        let id = *self.handed.entry(view.clone()).or_insert_with(|| {
+            bindings.insert(unused, view.clone());
+            unused
+        });
+        ImageSource::external_texture(id, TextureRegion::Full, true)
+    }
+
     pub(super) fn unbind_surfaces(&mut self) {
         self.surfaces.clear();
         for (_, id) in self.handed.drain() {
             self.bindings.remove(id);
         }
+    }
+
+    /// A texture of the rasteriser's own, for a part of a picture or all of it
+    /// to be drawn into and then sampled.
+    pub(super) fn part(&self, width: u32, height: u32, format: wgpu::TextureFormat) -> wgpu::TextureView {
+        self.device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("sigil part of a picture"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default())
     }
 
     /// How many images are uploaded.

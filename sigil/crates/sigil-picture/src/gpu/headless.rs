@@ -273,6 +273,11 @@ mod tests {
     /// What the device draws differs from the reference by no more than two
     /// rasterisers rounding differently do, over white.
     fn assert_drawn_as_the_reference(headless: &mut Headless, name: &str, picture: &Picture, size: (f64, f64), scale: f64) {
+        assert_drawn_within(headless, name, picture, size, scale, 3);
+    }
+
+    /// The same, with an interior out by no more than `inside`.
+    fn assert_drawn_within(headless: &mut Headless, name: &str, picture: &Picture, size: (f64, f64), scale: f64, inside: u8) {
         let options = cpu::Options {
             scale,
             background: Some(Color::WHITE),
@@ -283,7 +288,116 @@ mod tests {
             .render(picture, size.0, size.1, scale, options.background)
             .unwrap_or_else(|problem| panic!("{name} at {scale}: {problem:?}"));
         let comparison = compare(&reference, &device).unwrap();
-        assert!(comparison.within(48, 3), "{name} at {scale}: {comparison:?}");
+        assert!(comparison.within(48, inside), "{name} at {scale}: {comparison:?}");
+    }
+
+    /// Lines through the middle of 200 by 120 that all cross one another, each
+    /// blended with what is beneath it.
+    fn crossing(count: u32, ink: &str, blend: peniko::BlendMode) -> Op {
+        let mut mark = Picture::new();
+        mark.stroke(&kurbo::Line::new((-90.0, 0.0), (90.0, 0.0)), &Stroke::new(2.0), Color::parse(ink).unwrap(), Affine::IDENTITY);
+        let turned = |index: u32| Affine::translate((100.0, 60.0)) * Affine::rotate(f64::from(index) * 0.37);
+        let lines = Instances::new(&mark, (0..count).map(turned).collect(), None, None, Affine::IDENTITY).unwrap();
+        Op::Instances(lines.with_blend(blend).unwrap())
+    }
+
+    /// A device is lost, and draws nothing from then on, once it is handed too
+    /// many passes at once, and every mark that overlaps another takes several.
+    #[test]
+    fn any_number_of_marks_that_overlap_are_blended_each_with_those_before_it() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let plus = peniko::BlendMode::new(peniko::Mix::Normal, Compose::Plus);
+        for (name, ink, blend) in [("plus", "#040208", plus), ("screen", "#60308080", peniko::Mix::Screen.into())] {
+            let mut picture = Picture::new();
+            picture.fill(&Rect::new(20.0, 0.0, 120.0, 120.0), Color::parse("#152334").unwrap(), Affine::IDENTITY);
+            picture.record(crossing(1500, ink, blend));
+            picture.fill(&Rect::new(0.0, 0.0, 30.0, 30.0), Color::parse("#ff336680").unwrap(), Affine::IDENTITY);
+            // Every mark over a pixel is rounded to eight bits before the next.
+            assert_drawn_within(&mut headless, name, &picture, (200.0, 120.0), 1.0, 8);
+        }
+    }
+
+    /// Layers opened one by one, one that filters and one that cuts away
+    /// among them, and marks that blend.
+    #[test]
+    fn a_picture_drawn_in_many_goes_has_the_pixels_of_one_drawn_in_one() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let plus = peniko::BlendMode::new(peniko::Mix::Normal, Compose::Plus);
+        let mut picture = Picture::new();
+        for index in 0..150_u32 {
+            let place = Affine::translate((f64::from(index % 37) * 4.0, f64::from(index % 23) * 4.0));
+            let blend = [peniko::Mix::Multiply.into(), peniko::Mix::Difference.into(), Compose::DestIn.into(), plus][index as usize % 4];
+            let filter = (index % 50 == 26).then_some(Filter::Blur { sigma: 2.0 });
+            let clip = (index % 4 == 2).then(|| Rect::new(10.0, 10.0, 40.0, 70.0).to_path(0.1));
+            picture.push(Layer { blend, filter, clip, opacity: 0.8, ..Layer::default() });
+            picture.fill(&Circle::new((20.0, 16.0), 14.0), Color::parse("#8a5cd6").unwrap(), place);
+            picture.pop();
+            picture.fill(&Rect::new(0.0, 0.0, 6.0, 6.0), Color::parse("#5cd68a80").unwrap(), place);
+        }
+        picture.record(crossing(60, "#30201080", plus));
+        for background in [None, Some(Color::WHITE)] {
+            let one = headless.render(&picture, 200.0, 120.0, 1.0, background).unwrap();
+            let at_once = std::mem::replace(&mut headless.rasteriser.at_once, 20);
+            let many = headless.render(&picture, 200.0, 120.0, 1.0, background).unwrap();
+            headless.rasteriser.at_once = at_once;
+            let comparison = compare(&one, &many).unwrap();
+            assert!(comparison.identical(), "{comparison:?}");
+        }
+    }
+
+    #[test]
+    fn pictures_drawn_with_one_encoder_do_not_come_to_more_than_the_device_takes_together() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let mut picture = Picture::new();
+        picture.record(crossing(100, "#102030", peniko::Mix::Screen.into()));
+        let alone = headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap();
+        let texture = headless.rasteriser.textures.part(200, 120, FORMAT);
+        let mut encoder = headless.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut plain = Picture::new();
+        plain.fill(&Rect::new(0.0, 0.0, 9.0, 9.0), Color::WHITE, Affine::IDENTITY);
+        for picture in std::iter::repeat_n(&picture, 12).chain(std::iter::repeat_n(&plain, 3000)) {
+            headless.rasteriser.draw(picture, &texture, 1.0, None, &|_| None, &mut encoder).unwrap();
+        }
+        headless.queue.submit([encoder.finish()]);
+        assert_eq!(headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap(), alone, "the device goes on drawing");
+    }
+
+    #[test]
+    fn a_layer_that_holds_more_than_the_device_takes_at_once_is_refused_and_one_that_holds_less_is_drawn() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let held = |count: u32| {
+            let mut picture = Picture::new();
+            picture.push(Layer { opacity: 0.5, ..Layer::default() });
+            picture.record(crossing(count, "#102030", peniko::Mix::Screen.into()));
+            picture.pop();
+            picture
+        };
+        let mut blurred = Picture::new();
+        blurred.push(Layer { opacity: 0.5, ..Layer::default() });
+        for index in 0..88 {
+            blurred.push(Layer { filter: Some(Filter::Blur { sigma: 40.0 }), ..Layer::default() });
+            blurred.fill(&Circle::new((f64::from(index), 60.0), 20.0), Color::WHITE, Affine::IDENTITY);
+            blurred.pop();
+        }
+        blurred.pop();
+        let refusal = headless.render(&held(3000), 200.0, 120.0, 1.0, None).unwrap_err();
+        assert!(refusal.message().starts_with("a layer holds more layers than the device draws at once"), "{refusal:?}");
+        for (name, picture) in [("the most", held(399)), ("blurred", blurred)] {
+            let drawn = headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap_or_else(|problem| panic!("{name}: {problem:?}"));
+            assert!(drawn.rgba8().iter().any(|value| *value != 0), "{name}");
+        }
     }
 
     /// A part of an image, whole pixels of it or not, one sampled by its

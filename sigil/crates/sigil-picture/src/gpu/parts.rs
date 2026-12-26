@@ -34,7 +34,7 @@ impl Rasteriser {
         let mut together = Picture::new();
         while let Some(part) = waiting.pop() {
             let [left, top, width, height] = part;
-            let view = self.part(width, height, texture.format());
+            let view = self.textures.part(width, height, texture.format());
             match self.draw_from(picture, &view, scale, (left, top), background, surfaces, encoder) {
                 Ok(()) => {}
                 Err(Undrawn::TooLarge) => {
@@ -54,25 +54,6 @@ impl Rasteriser {
                 Undrawn::TooLarge => too_large(),
                 Undrawn::Refused(problem) => problem,
             })
-    }
-
-    fn part(&self, width: u32, height: u32, format: wgpu::TextureFormat) -> wgpu::TextureView {
-        self.device()
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("sigil part of a picture"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default())
     }
 }
 

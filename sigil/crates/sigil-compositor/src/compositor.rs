@@ -105,6 +105,8 @@ pub struct Compositor {
     bindings: HashMap<u64, Vec<Binding>>,
     /// How many frames have been rendered.
     renders: u64,
+    /// How many passes were recorded since the device was last handed any.
+    recorded: usize,
     /// Textures by size. A size is let go once no render has used it for
     /// as many renders as a surface's texture is kept.
     pool: HashMap<Size, Bucket>,
@@ -133,6 +135,7 @@ impl Compositor {
             pipelines: HashMap::new(),
             bindings: HashMap::new(),
             renders: 0,
+            recorded: 0,
             pool: HashMap::new(),
             previous: HashMap::new(),
             retained: HashMap::new(),
@@ -179,8 +182,11 @@ impl Compositor {
 
     /// Records the commands that render `node` into `target`: every
     /// surface the composition reaches is made first, each after what it
-    /// reads, and each once however many read it. The caller submits the
-    /// encoder; nothing is drawn until then, and nothing is read back.
+    /// reads, and each once however many read it. The frame is drawn once
+    /// the caller submits the encoder, and nothing is read back. A device
+    /// takes only so many passes at once: of a frame of more, what `encoder`
+    /// holds is submitted as it goes, in its order, and another encoder is put
+    /// in its place.
     ///
     /// A frame that cannot be rendered (a name it does not supply, a
     /// surface shown inside itself, a shader the device refuses) is an

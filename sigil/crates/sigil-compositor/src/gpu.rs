@@ -1,3 +1,5 @@
+use std::sync::{Arc, OnceLock};
+
 use sigil_core::{Error, Result};
 
 /// The format every texture a composition reads or writes is in.
@@ -20,6 +22,8 @@ pub struct Gpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     name: String,
+    /// What was said of the device when it was lost.
+    lost: Arc<OnceLock<String>>,
 }
 
 impl Gpu {
@@ -61,7 +65,8 @@ impl Gpu {
     }
 
     /// Wraps a device a host opened, with the instance and the adapter it
-    /// opened it from.
+    /// opened it from. The device tells what is made here when it is lost, in
+    /// place of whoever asked it to before.
     pub fn from_device(
         instance: wgpu::Instance,
         adapter: wgpu::Adapter,
@@ -69,13 +74,67 @@ impl Gpu {
         queue: wgpu::Queue,
     ) -> Self {
         let info = adapter.get_info();
+        let lost = Arc::new(OnceLock::new());
+        let told = lost.clone();
+        device.set_device_lost_callback(move |reason, said| {
+            let _ = told.set(if said.is_empty() { format!("{reason:?}") } else { said });
+        });
         Self {
             instance,
             adapter,
             device,
             queue,
             name: format!("{} ({:?})", info.name, info.backend),
+            lost,
         }
+    }
+
+    /// Does `work`, which hands the device commands, and answers what it does,
+    /// or an error with the device's own words where the device refused any of
+    /// it: what it was handed is not valid, there is no memory for it, or the
+    /// device is lost, as it is when it was handed more than it takes, after
+    /// which nothing is drawn on it again. Without this the first two end the
+    /// program and the last is met by whatever next asks for pixels.
+    ///
+    /// Only what the thread that calls this hands the device is heard, and a
+    /// renderer within `work` that listens to the device for itself hears
+    /// nothing.
+    pub fn watched<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.standing()?;
+        let filters = [wgpu::ErrorFilter::Validation, wgpu::ErrorFilter::OutOfMemory, wgpu::ErrorFilter::Internal];
+        let scopes = filters.map(|filter| self.device.push_error_scope(filter));
+        // workaround: `wgpu` panics where it writes into a buffer of a device that
+        // was lost a moment before. Nothing `work` left half done is used again,
+        // since nothing is drawn on that device again.
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+        // The last opened is closed first.
+        let refusals = scopes.into_iter().rev().filter_map(|scope| pollster::block_on(scope.pop()));
+        let refusal = refusals.fold(None, |first: Option<wgpu::Error>, next| first.or(Some(next)));
+        self.standing()?;
+        match refusal {
+            Some(problem) => Err(Error::new(format!("the graphics device refused what it was handed: {problem}"))),
+            None => done.unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+        }
+    }
+
+    /// Hands the device what `encoder` holds, and puts an empty one in its
+    /// place.
+    pub(crate) fn submit(&self, encoder: &mut wgpu::CommandEncoder) {
+        let fresh = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil frame") });
+        let _ = self.queue.submit([std::mem::replace(encoder, fresh).finish()]);
+    }
+
+    /// An error once the device is lost, which says what was said of it then.
+    pub fn standing(&self) -> Result<()> {
+        // A device says so when it is next asked how far it has come.
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        self.lost.get().map_or(Ok(()), |said| {
+            Err(Error::new(format!(
+                "the graphics device '{}' is lost and draws nothing more ({said}): it was handed more than it takes at once, \
+                 or was taken away. Open another",
+                self.name
+            )))
+        })
     }
 
     /// The adapter's name and the graphics API it is driven through.
@@ -153,6 +212,10 @@ impl Gpu {
     /// red first or blue first. Everything submitted to the device before the
     /// call is finished first.
     pub fn read(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
+        self.watched(|| self.copied(texture))
+    }
+
+    fn copied(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
         let size = texture.size();
         // A copy into a buffer lays each row on a 256-byte boundary.
         let row_bytes = size.width * 4;
