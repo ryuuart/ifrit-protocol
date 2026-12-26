@@ -87,7 +87,7 @@ to.
 | `Composed { node, width, height, density }` | another composition | the one it states in units | those of whatever reads it, times `density` |
 
 **`Draw`** is how a library that makes textures joins a frame without the
-compositor knowing it. It answers seven things:
+compositor knowing it. It answers eight things:
 
 | | |
 | --- | --- |
@@ -96,6 +96,7 @@ compositor knowing it. It answers seven things:
 | `extent` | the size in units it is drawn at, when it has one of its own in units and none in pixels: it is then drawn at the pixels a unit of whatever reads it, as a composition is, once for each scale it is read at |
 | `reads_regions` | the names of those it reads of which it samples only the `Region` it is handed, none unless it says so |
 | `version` | a `Version` that stays the same only while what it draws does, when it can tell |
+| `copies` | the surfaces it has a copy of its own of from a frame before, each with the number the copy was made from, none unless it says so |
 | `draws_parts` | whether it can draw a part of itself with the pixels the whole has there, which it cannot unless it says so |
 | `draw` | the drawing itself, into the target of a **`Pass`** |
 
@@ -165,6 +166,13 @@ everything it reads stand. A drawing whose `version` is `None`, a
 cannot tell, and are made every frame along with whatever reads them. A
 kept surface is let go eight renders after the last one that read it, and
 `retained()` says how many are kept.
+
+**A surface whose reader has a copy of it is kept once.** A 3D renderer copies
+what its materials wear into textures of its own, with their smaller levels, and
+draws from those. It says so with `copies`, and while such a surface goes by the
+number its copy was made from it is not made for that reader, nor is anything it
+is made from. Where nothing else reads them they are let go as any other is,
+and are made anew for the frame in which one of them has changed.
 
 **Small ones lie side by side.** A drawing that can tell, has a size in
 units and covers no more than an eighth of a page is copied, once drawn,

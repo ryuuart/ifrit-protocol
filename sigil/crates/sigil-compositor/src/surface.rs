@@ -77,6 +77,16 @@ pub trait Draw {
         HashSet::new()
     }
 
+    /// The surfaces of which this has a copy of its own from a frame before,
+    /// each with the number [`Pass::version`] gave for what the copy was made
+    /// from. One that still goes by that number is neither made nor handed to
+    /// it, only named in what [`Pass::version`] answers, so its texture, and
+    /// those of all that is read in making it, are let go unless something else
+    /// reads them.
+    fn copies(&self) -> HashMap<String, u64> {
+        HashMap::new()
+    }
+
     /// Whether this can draw a part of itself, by [`Pass::part`], with the
     /// pixels the whole of it has there. Where a part of a frame that shows
     /// nothing else is rendered, one that can is asked for no more than that;
@@ -145,7 +155,8 @@ pub struct Pass<'a> {
     /// texture, or, for a drawing that [reads
     /// regions](Draw::reads_regions), a part of one. Each is filled by
     /// commands recorded before this pass, so it holds its pixels when the
-    /// pass's own commands run.
+    /// pass's own commands run. One the drawing has a [copy](Draw::copies) of
+    /// that stands is not among them.
     pub surfaces: &'a HashMap<String, Region>,
     pub(crate) versions: &'a HashMap<String, u64>,
     pub(crate) gpu: &'a Gpu,

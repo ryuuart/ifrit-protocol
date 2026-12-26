@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use sigil_core::{Error, Result};
 
-use crate::{FORMAT, Frame, Gpu, Layer, Node, Region, Shader, Surface};
+use crate::{Draw, FORMAT, Frame, Gpu, Layer, Node, Region, Shader, Surface};
 
 mod evaluate;
 mod pages;
@@ -85,6 +85,9 @@ struct Made {
     held: Vec<Target>,
     /// The surfaces being made, outermost first.
     open: Vec<String>,
+    /// The number of each surface that was asked for it without being made,
+    /// by its name and the room it was asked for.
+    told: HashMap<(String, Size, u64), Option<u64>>,
 }
 
 /// Renders frames on one device.
@@ -317,6 +320,27 @@ impl Compositor {
         Ok((places, versions))
     }
 
+    /// Where what a drawing reads is, for the room it is drawn in, but for
+    /// the surfaces it has a copy of that stands, which are not made; and the
+    /// versions of them all.
+    fn read_by<'a>(
+        &mut self,
+        drawing: &dyn Draw,
+        reads: &[String],
+        room: Room,
+        frame: &mut Frame<'a>,
+        made: &mut Made,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> Result<(HashMap<String, Region>, HashMap<String, u64>)> {
+        let mut copies = drawing.copies();
+        copies.retain(|name, version| self.tell(name, room, frame, made) == Some(*version));
+        let wanted: Vec<String> = reads.iter().filter(|name| !copies.contains_key(*name)).cloned().collect();
+        let (places, mut versions) =
+            self.surfaces(&wanted, room, &drawing.reads_regions(room.scale), frame, made, encoder)?;
+        versions.extend(copies);
+        Ok((places, versions))
+    }
+
     /// Where one surface is, for the room it is read in.
     fn surface<'a>(
         &mut self,
@@ -380,43 +404,16 @@ impl Compositor {
         match surface {
             Surface::Texture { view, version } => Ok((Fits::Any, Region::whole(view), version.map(held))),
             Surface::Drawn(drawing) => {
-                let own = drawing.size();
-                let extent = if own.is_none() { drawing.extent() } else { None };
-                let no_pixels = || Error::new(format!("the surface named '{name}' is a drawing with no pixels"));
-                let size = match (own, extent) {
-                    (Some(size), _) => size,
-                    (None, Some((width, height))) => {
-                        let pixels = |units: f64| (units * reader.scale).ceil();
-                        let (across, down) = (pixels(width), pixels(height));
-                        let possible = |pixels: f64| (1.0..=f64::from(u32::MAX)).contains(&pixels);
-                        if !(possible(across) && possible(down)) {
-                            return Err(no_pixels());
-                        }
-                        (across as u32, down as u32)
-                    }
-                    (None, None) => reader.size,
-                };
-                let room = Room {
-                    size,
-                    scale: reader.scale,
-                };
-                if room.size.0 == 0 || room.size.1 == 0 {
-                    return Err(no_pixels());
-                }
+                let (fits, room) = drawn_in(name, &**drawing, reader)?;
                 // What the drawing reads is made for the room the drawing
                 // itself is drawn in.
                 let reads = drawing.reads();
-                let (read, versions) = self.surfaces(&reads, room, &drawing.reads_regions(room.scale), frame, made, encoder)?;
+                let (read, versions) = self.read_by(&**drawing, &reads, room, frame, made, encoder)?;
                 let version = drawing.version().and_then(|own| told(own, room, &reads, &versions));
-                let fits = match (own, extent) {
-                    (Some(_), _) => Fits::Any,
-                    (None, Some(_)) => Fits::Scale(reader.scale),
-                    (None, None) => Fits::Room(room),
-                };
                 // One with a size of its own that will stand from frame to
                 // frame goes beside others, where its reader takes it there.
-                let paged = regions && extent.is_some() && version.is_some() && pages::takes(room.size);
-                let at = own.is_none().then(|| (room.size, room.scale.to_bits(), paged));
+                let paged = regions && matches!(fits, Fits::Scale(_)) && version.is_some() && pages::takes(room.size);
+                let at = (fits != Fits::Any).then(|| (room.size, room.scale.to_bits(), paged));
                 let place = (frame.run, name.to_owned(), at);
                 if let Some(region) = self.kept(&place, version, room.size) {
                     return Ok((fits, region, version));
@@ -453,19 +450,7 @@ impl Compositor {
                 height,
                 density,
             } => {
-                let fits = Fits::Scale(reader.scale);
-                let scale = reader.scale * *density;
-                let pixels = |units: f64| (units * scale).ceil();
-                let (across, down) = (pixels(*width), pixels(*height));
-                if !(across >= 1.0 && down >= 1.0 && across <= f64::from(u32::MAX) && down <= f64::from(u32::MAX)) {
-                    return Err(Error::new(format!(
-                        "the surface named '{name}' is a composition with no pixels"
-                    )));
-                }
-                let room = Room {
-                    size: (across as u32, down as u32),
-                    scale,
-                };
+                let (fits, room) = composed_in(name, *width, *height, *density, reader)?;
                 let sources = node.sources();
                 let (_, versions) = self.surfaces(&sources, room, &HashSet::new(), frame, made, encoder)?;
                 let version = node
@@ -484,6 +469,39 @@ impl Compositor {
             }
         }
     }
+}
+
+/// The room a drawing is drawn in for a reader, and which readers it serves
+/// there.
+fn drawn_in(name: &str, drawing: &dyn Draw, reader: Room) -> Result<(Fits, Room)> {
+    let no_pixels = || Error::new(format!("the surface named '{name}' is a drawing with no pixels"));
+    let scale = reader.scale;
+    let (fits, size) = if let Some(size) = drawing.size() {
+        (Fits::Any, size)
+    } else if let Some((width, height)) = drawing.extent() {
+        (Fits::Scale(scale), pixels(width, height, scale).ok_or_else(no_pixels)?)
+    } else {
+        (Fits::Room(reader), reader.size)
+    };
+    if size.0 == 0 || size.1 == 0 {
+        return Err(no_pixels());
+    }
+    Ok((fits, Room { size, scale }))
+}
+
+/// The same of a composition of a size in units.
+fn composed_in(name: &str, width: f64, height: f64, density: f64, reader: Room) -> Result<(Fits, Room)> {
+    let scale = reader.scale * density;
+    let size = pixels(width, height, scale)
+        .ok_or_else(|| Error::new(format!("the surface named '{name}' is a composition with no pixels")))?;
+    Ok((Fits::Scale(reader.scale), Room { size, scale }))
+}
+
+/// The pixels a size in units comes to, or `None` where it has none or more
+/// than can be counted.
+fn pixels(width: f64, height: f64, scale: f64) -> Option<Size> {
+    let along = |units: f64| Some((units * scale).ceil()).filter(|pixels| (1.0..=f64::from(u32::MAX)).contains(pixels));
+    Some((along(width)? as u32, along(height)? as u32))
 }
 
 /// A compositor on the machine's own device, and frames of nothing but a

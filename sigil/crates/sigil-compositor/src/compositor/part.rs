@@ -83,7 +83,7 @@ impl Compositor {
         let Surface::Drawn(drawing) = &mut surface else { return Ok(None) };
         made.open.push(name.clone());
         let reads = drawing.reads();
-        let read = self.surfaces(&reads, room, &drawing.reads_regions(room.scale), frame, made, encoder);
+        let read = self.read_by(&**drawing, &reads, room, frame, made, encoder);
         made.open.pop();
         let drawn = read.and_then(|(read, versions)| {
             let size: Size = (part.width, part.height);
