@@ -1381,7 +1381,8 @@ class _Part(TextLayout):
         return _Part(self._whole._with_span_colors(colors), self._top, self._bottom)
 
     def _draw_backgrounds(self, picture, transform=None) -> None:
-        self._cut(picture, transform, lambda: super(_Part, self)._draw_backgrounds(picture, transform))
+        if self._native.has_backgrounds:
+            self._cut(picture, transform, lambda: super(_Part, self)._draw_backgrounds(picture, transform))
 
     def _draw(self, picture, transform=None, paint=None, stroke=None, over_spans=False) -> None:
         self._cut(picture, transform, lambda: super(_Part, self)._draw(picture, transform, paint, stroke, over_spans))

@@ -397,6 +397,11 @@ impl Layout {
         self.draw_in(picture, transform, None, false, None);
     }
 
+    /// Whether [`Layout::draw_backgrounds`] records anything.
+    pub fn has_backgrounds(&self) -> bool {
+        self.decorations.iter().any(|decoration| decoration.kind == DecorationLine::Background)
+    }
+
     /// Records the grounds behind the words of the spans that state one, and
     /// nothing of the text, which whoever paints the text in more than one
     /// pass lays down first and once.

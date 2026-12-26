@@ -774,6 +774,12 @@ impl TextLayout {
         self.inner.rooms()
     }
 
+    /// Whether `draw_backgrounds` records anything.
+    #[getter]
+    fn has_backgrounds(&self) -> bool {
+        self.inner.has_backgrounds()
+    }
+
     /// Records what is behind the words of the spans that state a
     /// `background` into a picture, which `draw` leaves out: whoever paints
     /// the text lays it down first, and once however often the text is painted.

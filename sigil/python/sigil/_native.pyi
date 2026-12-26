@@ -1168,6 +1168,10 @@ class TextLayout:
         it or down a column, in the order of `glyphs`.
         """
 
+    @property
+    def has_backgrounds(self) -> bool:
+        """Whether `draw_backgrounds` records anything."""
+
     def draw_backgrounds(self, picture: Picture, transform: _Transform | None = None) -> None:
         """Records what is behind the words of the spans that state a
         `background` into a picture, which `draw` leaves out: whoever paints
