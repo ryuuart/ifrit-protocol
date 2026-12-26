@@ -16,6 +16,7 @@ use sigil_world::{
 
 use crate::convert::{color, colors, failed, refused, rows};
 use crate::device::Device;
+use crate::own_thread::OwnThread;
 use crate::picture::Image;
 
 mod kept;
@@ -87,9 +88,9 @@ impl Instances {
 
 /// A renderer of scenes whose surfaces wear, as their materials, images
 /// and the surfaces of the frame the world is drawn in.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct World {
-    inner: sigil_world::World,
+    inner: OwnThread<sigil_world::World>,
     /// The image each texture name shows, by the image's identity, and
     /// what its bytes were read as.
     shown: HashMap<String, (u64, Texel)>,
@@ -197,7 +198,7 @@ impl World {
             height,
         );
         Ok(Self {
-            inner: inner.map_err(failed)?,
+            inner: OwnThread::new(inner.map_err(failed)?),
             shown: HashMap::new(),
             staged: None,
             worn: Vec::new(),

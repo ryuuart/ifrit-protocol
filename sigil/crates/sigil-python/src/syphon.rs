@@ -2,13 +2,15 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
 use crate::device::{Device, Texture};
+#[cfg(target_os = "macos")]
+use crate::own_thread::OwnThread;
 
 /// A publication through Syphon: frames offered, as textures, to every
 /// program on this Mac that reads Syphon.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Syphon {
     #[cfg(target_os = "macos")]
-    server: sigil_syphon::Server,
+    server: OwnThread<sigil_syphon::Server>,
     name: String,
 }
 
@@ -25,7 +27,7 @@ impl Syphon {
             let server = sigil_syphon::Server::new(&device.gpu().device, name)
                 .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))?;
             Ok(Self {
-                server,
+                server: OwnThread::new(server),
                 name: name.to_owned(),
             })
         }
@@ -107,10 +109,10 @@ impl Syphon {
 
 /// A reader of a publication through Syphon: another program's newest
 /// frame, kept as a texture on the graphics device.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct SyphonReader {
     #[cfg(target_os = "macos")]
-    reader: sigil_syphon::Reader,
+    reader: OwnThread<sigil_syphon::Reader>,
     #[cfg(target_os = "macos")]
     gpu: sigil_compositor::Gpu,
     /// The frame last read as the texture a frame takes, with the count
@@ -135,7 +137,7 @@ impl SyphonReader {
             let client = sigil_syphon::Client::named(name, application)
                 .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))?;
             Ok(Self {
-                reader: sigil_syphon::Reader::new(client, sigil_compositor::FORMAT),
+                reader: OwnThread::new(sigil_syphon::Reader::new(client, sigil_compositor::FORMAT)),
                 gpu: device.gpu().clone(),
                 read: None,
             })

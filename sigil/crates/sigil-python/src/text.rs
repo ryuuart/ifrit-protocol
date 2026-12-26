@@ -17,6 +17,7 @@ use sigil_text::{
 
 use crate::convert::{affine, color, refused};
 use crate::outline::Path;
+use crate::own_thread::OwnThread;
 use crate::picture::{Picture, paint, stroke};
 
 mod style;
@@ -28,9 +29,9 @@ use style::{
 
 /// The fonts installed on this machine and those registered here. They set
 /// one text at a time.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Fonts {
-    pub(crate) inner: Rc<RefCell<sigil_text::Fonts>>,
+    pub(crate) inner: OwnThread<Rc<RefCell<sigil_text::Fonts>>>,
 }
 
 impl Fonts {
@@ -51,7 +52,7 @@ impl Fonts {
     #[new]
     fn new() -> Self {
         Self {
-            inner: Rc::new(RefCell::new(sigil_text::Fonts::new())),
+            inner: OwnThread::new(Rc::new(RefCell::new(sigil_text::Fonts::new()))),
         }
     }
 

@@ -4,12 +4,13 @@ use sigil_page::Node;
 use std::path::PathBuf;
 
 use crate::convert::{failed, refused};
+use crate::own_thread::OwnThread;
 use crate::picture::Picture;
 
 /// A document styled by CSS. Nodes are the numbers the page hands out.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Page {
-    inner: sigil_page::Page,
+    inner: OwnThread<sigil_page::Page>,
 }
 
 #[pymethods]
@@ -18,14 +19,14 @@ impl Page {
     #[new]
     fn new(width: u32, height: u32) -> PyResult<Self> {
         let inner = sigil_page::Page::new(width, height).map_err(failed)?;
-        Ok(Self { inner })
+        Ok(Self { inner: OwnThread::new(inner) })
     }
 
     /// A page parsed from HTML. Raises when the page engine cannot be loaded.
     #[staticmethod]
     fn from_html(html: &str, width: u32, height: u32) -> PyResult<Self> {
         let inner = sigil_page::Page::from_html(html, width, height).map_err(failed)?;
-        Ok(Self { inner })
+        Ok(Self { inner: OwnThread::new(inner) })
     }
 
     #[getter]

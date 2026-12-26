@@ -78,6 +78,10 @@ cssparser = "0.38.0"
 # The page engine is a dynamic library built apart, loaded at run time.
 libloading = "0.8.9"
 
+# Holds a value that is used only on one thread where others may hold and
+# drop it. It is in the tree through Bevy.
+send_wrapper = "0.6.0"
+
 # The chances a test takes, the same each time from one seed.
 fastrand = "2.5.0"
 

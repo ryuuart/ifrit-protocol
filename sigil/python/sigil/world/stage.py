@@ -26,7 +26,6 @@ from itertools import count
 from typing import Any, NamedTuple
 
 from sigil import _native
-from sigil._bound import bind
 from sigil._device import device
 from sigil._reports import Site, about, beside, blame
 from sigil.compositor import wanted
@@ -941,7 +940,6 @@ class Stage:
         pixels = (max(1, math.ceil(self.width * scale)), max(1, math.ceil(self.height * scale)))
         if self._renderer is None:
             self._renderer = _native.World(device(), *pixels)
-            bind(self, self._renderer)
         self._renderer.stage_kept(self._kept, wears, *pixels, samples_at(self._setting, scale, *pixels))
         return self._renderer
 

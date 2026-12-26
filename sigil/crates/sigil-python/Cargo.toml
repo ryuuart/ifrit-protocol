@@ -32,6 +32,7 @@ kurbo.workspace = true
 peniko.workspace = true
 wgpu.workspace = true
 pyo3.workspace = true
+send_wrapper.workspace = true
 
 # The Mac's way of sharing a texture with other programs.
 [target.'cfg(target_os = "macos")'.dependencies]

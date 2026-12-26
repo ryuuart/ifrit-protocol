@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::thread::{self, ThreadId};
 
 use pyo3::create_exception;
 use pyo3::exceptions::{PyFileNotFoundError, PyOSError, PyRuntimeError, PyValueError};
@@ -55,12 +54,7 @@ pub(crate) struct Video {
 /// A frame given this turn or the one before, kept so that the same frame
 /// asked for again is the same `Texture`, which tells whatever shows it that
 /// nothing changed.
-///
-/// A `Texture` is its thread's own, and may neither be used nor let go on
-/// another. So each thread is given its own, and lets go of those past
-/// itself. What it was given last stays until the video goes.
 struct Given {
-    thread: ThreadId,
     turn: u64,
     frame: sigil_video::wgpu::Texture,
     texture: Py<Texture>,
@@ -132,13 +126,12 @@ impl Video {
         let Some(frame) = found else {
             return Ok((None, behind));
         };
-        let thread = thread::current().id();
         // What is past is let go once the lock is, which is never held over
         // anything that could run Python.
         let (_past, known) = {
             let mut given = locked(&self.given);
-            let past: Vec<_> = given.extract_if(.., |one| one.thread == thread && one.turn.abs_diff(turn) > 1).collect();
-            let known = given.iter_mut().find(|one| one.thread == thread && one.frame == frame.texture).map(|one| {
+            let past: Vec<_> = given.extract_if(.., |one| one.turn.abs_diff(turn) > 1).collect();
+            let known = given.iter_mut().find(|one| one.frame == frame.texture).map(|one| {
                 one.turn = turn;
                 one.texture.clone_ref(py)
             });
@@ -148,7 +141,7 @@ impl Video {
             return Ok((known, behind));
         }
         let texture = Py::new(py, Texture::holding(&self.gpu, frame.texture.clone()))?;
-        let given = Given { thread, turn, frame: frame.texture, texture: texture.clone_ref(py) };
+        let given = Given { turn, frame: frame.texture, texture: texture.clone_ref(py) };
         locked(&self.given).push(given);
         Ok((Some(texture), behind))
     }

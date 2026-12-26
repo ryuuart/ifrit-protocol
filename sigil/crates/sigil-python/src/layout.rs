@@ -6,6 +6,7 @@ use pyo3::pybacked::PyBackedStr;
 use sigil_layout::Extent;
 
 use crate::convert::refused;
+use crate::own_thread::OwnThread;
 use crate::text::{Fonts, Paragraph, busy};
 
 /// A box's place after layout: `(x, y, width, height)` of its border box
@@ -19,17 +20,17 @@ type LaidOut = (Vec<(u64, Placed)>, Vec<(u64, f32)>);
 
 /// A tree of boxes laid out by Taffy, and the texts in them. Boxes are the
 /// numbers the tree hands out.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Boxes {
-    inner: sigil_layout::Boxes,
-    texts: sigil_elements::Texts,
+    inner: OwnThread<sigil_layout::Boxes>,
+    texts: OwnThread<sigil_elements::Texts>,
 }
 
 #[pymethods]
 impl Boxes {
     #[new]
     fn new() -> Self {
-        Self { inner: sigil_layout::Boxes::new(), texts: sigil_elements::Texts::new() }
+        Self { inner: OwnThread::new(sigil_layout::Boxes::new()), texts: OwnThread::new(sigil_elements::Texts::new()) }
     }
 
     fn __len__(&self) -> usize {

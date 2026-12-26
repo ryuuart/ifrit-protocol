@@ -1,7 +1,6 @@
-use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -10,6 +9,7 @@ use sigil_compositor::{Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Pass,
 use sigil_picture::gpu::Rasteriser;
 
 use crate::convert::{affine, color, failed, refused};
+use crate::own_thread::free_returned;
 use crate::picture::{Image, Picture};
 use crate::world::World;
 
@@ -151,7 +151,7 @@ struct Slot {
 
 /// A texture finished frames are drawn into, and the frame that last did.
 struct Output {
-    slot: Rc<Slot>,
+    slot: Arc<Slot>,
     frame: u64,
 }
 
@@ -177,11 +177,11 @@ static HOLDINGS: AtomicU64 = AtomicU64::new(1);
 /// frame into another.
 ///
 /// A frame takes one as a source too, and reads it where it is.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Texture {
     gpu: Gpu,
-    slot: Rc<Slot>,
-    image: OnceCell<sigil_picture::Image>,
+    slot: Arc<Slot>,
+    image: OnceLock<sigil_picture::Image>,
     /// A number no other texture's holding has had.
     holding: u64,
 }
@@ -191,14 +191,14 @@ impl Texture {
     /// Once it is drawn on again it is another holding, wrapped again.
     pub(crate) fn holding(gpu: &Gpu, texture: wgpu::Texture) -> Self {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        Self::of(gpu, Rc::new(Slot { texture, view }))
+        Self::of(gpu, Arc::new(Slot { texture, view }))
     }
 
-    fn of(gpu: &Gpu, slot: Rc<Slot>) -> Self {
+    fn of(gpu: &Gpu, slot: Arc<Slot>) -> Self {
         Self {
             gpu: gpu.clone(),
             slot,
-            image: OnceCell::new(),
+            image: OnceLock::new(),
             holding: HOLDINGS.fetch_add(1, Ordering::Relaxed),
         }
     }
@@ -246,7 +246,7 @@ impl Texture {
 /// sampling the surfaces it shows.
 struct Drawing<'a, 'py> {
     picture: PyRef<'py, Picture>,
-    rasteriser: &'a RefCell<Rasteriser>,
+    rasteriser: &'a Mutex<Rasteriser>,
     /// A number that changes when the picture under this name does.
     version: u64,
     /// Its size in units, when it has one of its own; without one it fills
@@ -305,6 +305,12 @@ fn told(
     *versions
 }
 
+/// The rasteriser, one drawing at a time. One whose drawing panicked clears
+/// what it was given before the next, so it is used as it is.
+fn painting(rasteriser: &Mutex<Rasteriser>) -> MutexGuard<'_, Rasteriser> {
+    rasteriser.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Draw for Drawing<'_, '_> {
     fn reads(&self) -> Vec<String> {
         self.picture.inner.surfaces()
@@ -330,8 +336,7 @@ impl Draw for Drawing<'_, '_> {
             let size = kurbo::Size::new(region.width.into(), region.height.into());
             Some((&region.view, kurbo::Rect::from_origin_size(corner, size)))
         };
-        self.rasteriser
-            .borrow_mut()
+        painting(self.rasteriser)
             .draw(&self.picture.inner, target, scale, None, &surface, pass.encoder())
     }
 }
@@ -372,10 +377,10 @@ impl Draw for Staging<'_> {
 
 /// The graphics device, with what draws on it: the rasteriser that turns
 /// pictures into textures and the compositor that makes a frame of them.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Device {
     gpu: Gpu,
-    rasteriser: RefCell<Rasteriser>,
+    rasteriser: Mutex<Rasteriser>,
     compositor: Compositor,
     /// Uploaded images by identity.
     uploads: HashMap<u64, Upload>,
@@ -403,7 +408,7 @@ impl Device {
     fn new() -> PyResult<Self> {
         let gpu = Gpu::headless().map_err(failed)?;
         Ok(Self {
-            rasteriser: RefCell::new(Rasteriser::new(&gpu.device, &gpu.queue, FORMAT)),
+            rasteriser: Mutex::new(Rasteriser::new(&gpu.device, &gpu.queue, FORMAT)),
             compositor: Compositor::new(&gpu, FORMAT),
             gpu,
             uploads: HashMap::new(),
@@ -447,7 +452,7 @@ impl Device {
     fn kept(&self) -> HashMap<&'static str, usize> {
         HashMap::from([
             ("images", self.uploads.len()),
-            ("images in pictures", self.rasteriser.borrow().images()),
+            ("images in pictures", painting(&self.rasteriser).images()),
             ("frames", self.outputs.len()),
             ("surfaces", self.compositor.retained()),
         ])
@@ -497,6 +502,7 @@ impl Device {
             )));
         }
         let (pixel_width, pixel_height) = (pixel_width as u32, pixel_height as u32);
+        free_returned();
         self.gpu.standing().map_err(failed)?;
         self.frame += 1;
         let frame = self.frame;
@@ -613,19 +619,19 @@ impl Device {
         let output = match self
             .outputs
             .iter_mut()
-            .find(|output| sized(output) && Rc::strong_count(&output.slot) == 1)
+            .find(|output| sized(output) && Arc::strong_count(&output.slot) == 1)
         {
             Some(free) => {
                 free.frame = frame;
-                Rc::clone(&free.slot)
+                Arc::clone(&free.slot)
             }
             None => {
                 let texture = self.gpu.texture(pixel_width, pixel_height, "sigil frame").map_err(failed)?;
                 let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-                let made = Rc::new(Slot { texture, view });
+                let made = Arc::new(Slot { texture, view });
                 if self.outputs.iter().filter(|output| sized(output)).count() < OUTPUTS {
                     self.outputs.push(Output {
-                        slot: Rc::clone(&made),
+                        slot: Arc::clone(&made),
                         frame,
                     });
                 }
@@ -671,7 +677,7 @@ impl Device {
                 if gpu.standing().is_ok() {
                     self.uploads.clear();
                     self.outputs.clear();
-                    self.rasteriser = RefCell::new(Rasteriser::new(&gpu.device, &gpu.queue, FORMAT));
+                    self.rasteriser = Mutex::new(Rasteriser::new(&gpu.device, &gpu.queue, FORMAT));
                     self.compositor = Compositor::new(&gpu, FORMAT);
                 }
                 return Err(failed(refusal));

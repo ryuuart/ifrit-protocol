@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1] / "sigil"
 # those below. One no layer names stands as high as the highest it
 # imports, so a new one is named here only to hold it down.
 LAYERS = [
-    ("what the native code and the machine give", {"_bound", "_device", "_files", "_lines", "_native", "_numpy"}),
+    ("what the native code and the machine give", {"_device", "_files", "_lines", "_native", "_numpy"}),
     ("values and how they are read", {
         "_angle", "_checked", "_length", "_position", "_stops", "_laid", "_ticks", "_times", "_travel",
         "clock", "color", "feed", "geometry", "io", "keys", "pointer", "reconcile", "size",

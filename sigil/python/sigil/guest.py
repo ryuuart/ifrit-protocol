@@ -35,7 +35,6 @@ from contextlib import contextmanager
 from typing import Iterator, NamedTuple
 
 from . import _native
-from ._bound import bind
 from ._device import device
 
 __all__ = ["Guest", "Publication", "publications", "receiving"]
@@ -125,7 +124,6 @@ class Guest:
         if self._reader is None:
             try:
                 self._reader = _native.SyphonReader(device(), self.name, self.application)
-                bind(self, self._reader)
             except RuntimeError:
                 self._reader = False
                 return _NOTHING
