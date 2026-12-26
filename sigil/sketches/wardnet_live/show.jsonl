@@ -1,0 +1,23 @@
+{"time": 0.3, "message": {"kind": "card", "title": "WARDS ANSWERING", "value": "12 / 12", "note": "heartbeat 1.0 s", "level": "clear"}}
+{"time": 0.5, "message": {"kind": "row", "tag": "TRACE", "body": "handshake node/07 ← relay/02 · 14 ms"}}
+{"time": 0.6, "message": {"kind": "alert", "text": "PERIMETER QUIET", "level": "clear"}}
+{"time": 0.8, "message": {"kind": "meter", "load": 0.34}}
+{"time": 1.0, "message": {"kind": "row", "tag": "INFO", "body": "ward perimeter sweep complete · 0 breaches"}}
+{"time": 1.4, "message": {"kind": "card", "title": "RELAY JITTER", "value": "18 ms", "note": "all relays nominal", "level": "clear"}}
+{"time": 1.6, "message": {"kind": "row", "tag": "INFO", "body": "cipher rotation scheduled · key 0x3f9a"}}
+{"time": 1.8, "message": {"kind": "weather", "cloud": 0.4}}
+{"time": 2.0, "message": {"kind": "row", "tag": "WARN", "body": "relay/05 jitter above threshold · 41 ms"}}
+{"time": 2.1, "message": {"kind": "card", "title": "RELAY JITTER", "value": "41 ms", "note": "relay/05 above threshold", "level": "warn"}}
+{"time": 2.2, "message": {"kind": "alert", "text": "JITTER ON RELAY 05", "level": "warn"}}
+{"time": 2.3, "message": {"kind": "meter", "load": 0.62}}
+{"time": 2.6, "message": {"kind": "row", "tag": "INFO", "body": "operator session resumed · console 3"}}
+{"time": 3.0, "message": {"kind": "row", "tag": "BREACH", "body": "unsigned packet on channel 9 · quarantined"}}
+{"time": 3.05, "message": {"kind": "alert", "text": "BREACH · CHANNEL 9", "level": "breach"}}
+{"time": 3.1, "message": {"kind": "meter", "load": 0.91}}
+{"time": 3.3, "message": {"kind": "card", "title": "QUARANTINE", "value": "1 packet", "note": "channel 9 held", "level": "breach"}}
+{"time": 3.6, "message": {"kind": "row", "tag": "INFO", "body": "quarantine held · forensic capture armed"}}
+{"time": 3.9, "message": {"kind": "row", "tag": "TRACE", "body": "heartbeat · all wards answering"}}
+{"time": 4.6, "message": {"kind": "meter", "load": 0.72}}
+{"time": 5.0, "message": {"kind": "row", "tag": "INFO", "body": "operator acknowledged · console 3"}}
+{"time": 5.4, "message": {"kind": "alert", "text": "ACKNOWLEDGED · CHANNEL 9", "level": "warn"}}
+{"time": 5.8, "message": {"kind": "meter", "load": 0.48}}

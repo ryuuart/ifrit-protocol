@@ -8799,6 +8799,14 @@ the sketch's own lines, and the command answers 2.
   CSS they divide its height, and `flow_into` refuses one. A test should assert
   that a vertical text 100 tall with `column_count=2` and no gap has a second row
   of columns 50 down.
+- A text of one paragraph of three lines, set in two columns, has its last line alone
+  in the second, whatever `widows` and `orphans` say. A column gives up lines it would
+  leave alone, or send on alone, only while it keeps one, and three lines cannot be
+  parted into two and two, so they are parted as they stood. The columns were meant to
+  be as tall as such a paragraph where nothing states their height, as CSS has it. A
+  test should assert that with `column_count=2` and no `height` all three lines stand in
+  the first column. Until then give the text a `height` that holds them and
+  `column_fill="auto"`.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
@@ -8813,6 +8821,16 @@ the sketch's own lines, and the command answers 2.
   frame. They were meant to turn over together. A test should assert that
   `loop(step * 0.2, 0.2)` is 0, to within a millionth, for every whole `step`
   up to 1000. Until then take the way through a period from `hold`.
+- `sigil.surface.brushed` answers the way of the brush, and a material draws its shine
+  out that way, where a scratch throws light out across itself. So a disc brushed round
+  is lit to the left and the right of its middle under a lamp that stands toward the
+  top, and is dark on the line toward the lamp, and a stroke brushed along itself
+  shines where it runs toward the lamp. It was meant to look as brushed metal does,
+  which is lit on that line and where a stroke lies across it. A test should assert that
+  a disc in `anisotropy_texture=brushed(disc, shoulder=...)`, seen from straight
+  before it under a `directional_light` from in front and above, is brighter halfway up
+  from its middle than halfway to the side. Until then turn it by
+  `anisotropy_rotation="90deg"` beside the texture.
 - In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
