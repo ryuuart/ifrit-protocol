@@ -1,4 +1,4 @@
-use kurbo::{BezPath, Cap, Join, ParamCurve, ParamCurveNearest, PathSeg, Point, Rect, Shape, Stroke, StrokeOpts, Vec2};
+use kurbo::{BezPath, Cap, Join, ParamCurve, ParamCurveDeriv, ParamCurveNearest, PathSeg, Point, Rect, Shape, Stroke, StrokeOpts, Vec2};
 use peniko::Fill;
 use sigil_core::{Error, Result};
 
@@ -13,6 +13,10 @@ const STRETCH: usize = 8;
 
 /// How many edges an outline has at the most to be stroked whole.
 const FEW: usize = 64;
+
+/// How many stretches of a curve are looked at for a place it heads across
+/// the way to a point.
+const LOOKED: u32 = 32;
 
 /// How many bands are united at once.
 const TOGETHER: usize = 4;
@@ -49,8 +53,7 @@ pub fn offset(path: &BezPath, fill: Fill, distance: f64, join: Join, miterlimit:
     let accuracy = (bounds.width().max(bounds.height()) + distance.abs()) * ACCURACY;
     let mut bands = Vec::new();
     for stretch in stretches(&area) {
-        let band = kurbo::stroke(&stretch, &stroke, &StrokeOpts::default(), accuracy);
-        bands.push(combine(Operation::Unite, &[(&band, Fill::NonZero)])?);
+        bands.push(covered(&stretch, &stroke, accuracy)?);
     }
     // The band of an outline of many corners crosses itself at each corner
     // as often as it has others within the distance. United a few at a time
@@ -63,7 +66,7 @@ pub fn offset(path: &BezPath, fill: Fill, distance: f64, join: Join, miterlimit:
         });
         bands = united.collect::<Result<_>>()?;
     }
-    let band = without_false_holes(&bands.pop().unwrap_or_default(), &area, distance.abs());
+    let band = without_false_holes(&bands.pop().unwrap_or_default(), &area, &stroke);
     let operation = if distance > 0.0 { Operation::Unite } else { Operation::Subtract };
     combine(operation, &[(&area, Fill::NonZero), (&band, Fill::NonZero)])
 }
@@ -88,15 +91,126 @@ fn stretches(area: &BezPath) -> Vec<BezPath> {
     stretches
 }
 
-/// The places within `distance` of the edge of `area`, from the `band` a
-/// stroke of that edge fills, as [`combine`] answers it.
+/// The area a `stroke` of the lines and curves of `outline` covers, to
+/// within `accuracy`.
+///
+/// workaround: kurbo moves a curve that comes to its end with no speed, whose
+/// last control point lies there, to coordinates that are no numbers where
+/// rounding has it bend the other way at that end. An outline that comes to
+/// that is stroked an edge at a time.
+fn covered(outline: &BezPath, stroke: &Stroke, accuracy: f64) -> Result<BezPath> {
+    let band = kurbo::stroke(outline, stroke, &StrokeOpts::default(), accuracy);
+    if band.is_finite() {
+        return combine(Operation::Unite, &[(&band, Fill::NonZero)]);
+    }
+    put_together(outline, stroke, accuracy)
+}
+
+/// What a `stroke` of `outline` covers, from the bands of its edges, each
+/// that of the lines that stand for it, and the joins of its corners.
+fn put_together(outline: &BezPath, stroke: &Stroke, accuracy: f64) -> Result<BezPath> {
+    let options = StrokeOpts::default();
+    let mut parts = Vec::new();
+    let smooth = stroke.clone().with_join(Join::Round);
+    for edge in outline.segments() {
+        let mut lines = BezPath::new();
+        kurbo::flatten(edge.path_elements(0.0), accuracy, |line| lines.push(line));
+        parts.push(kurbo::stroke(&lines, &smooth, &options, accuracy));
+    }
+    for corner in corners(outline).into_iter().flatten() {
+        let ends = [corner.leaves, corner.enters].map(|way| Vec2::from_angle(way) * accuracy);
+        let lines = [corner.point - ends[0], corner.point, corner.point + ends[1]];
+        let lines = lines.windows(2).map(|line| PathSeg::Line(kurbo::Line::new(line[0], line[1])));
+        parts.push(kurbo::stroke(BezPath::from_path_segments(lines), stroke, &options, accuracy));
+    }
+    if !parts.iter().all(BezPath::is_finite) {
+        return Err(Error::new(format!("'distance' is further than a number can say the edge is moved: {}", stroke.width / 2.0)));
+    }
+    let parts: Vec<_> = parts.iter().map(|part| (part, Fill::NonZero)).collect();
+    combine(Operation::Unite, &parts)
+}
+
+/// Where an edge ends and another begins, and the way each heads there.
+struct Corner {
+    point: Point,
+    leaves: f64,
+    enters: f64,
+}
+
+impl Corner {
+    /// Whether `place` is in what `stroke` draws beside this corner to join
+    /// the bands of its two edges, where that is not round.
+    fn joins(&self, stroke: &Stroke, place: Point) -> bool {
+        // The join is on the side the path turns away from.
+        let turn = Vec2::from_angle(self.enters - self.leaves);
+        let across = Vec2::new(0.0, -0.5 * stroke.width) * turn.y.signum();
+        let ends = [self.leaves, self.enters].map(|way| across.rotate_scale(Vec2::from_angle(way)));
+        let mitred = stroke.join == Join::Miter && 2.0 < (1.0 + turn.x) * stroke.miter_limit.powi(2);
+        let round = [Vec2::ZERO, ends[0], (ends[0] + ends[1]) / (1.0 + turn.x), ends[1]];
+        let round = if mitred { &round[..] } else { &[round[0], round[1], round[3]] };
+        let mut sides = (0..round.len()).map(|side| (round[(side + 1) % round.len()] - round[side]).cross(place - self.point - round[side]));
+        sides.all(|side| side * turn.y > 0.0)
+    }
+}
+
+/// The corner each edge of `outline`, in the order of its segments, ends in,
+/// where the outline goes on from there.
+fn corners(outline: &BezPath) -> Vec<Option<Corner>> {
+    let mut corners = Vec::new();
+    for subpath in sigil_picture::subpaths(outline) {
+        let edges: Vec<PathSeg> = subpath.segments().collect();
+        let round = if sigil_picture::is_closed(&subpath) { edges.first() } else { None };
+        corners.extend(edges.iter().zip(edges.iter().skip(1).map(Some).chain([round])).map(|(edge, next)| {
+            let [leaves, enters] = [sigil_picture::heading(*edge, 1.0), sigil_picture::heading(*next?, 0.0)];
+            Some(Corner { point: edge.end(), leaves, enters })
+        }));
+    }
+    corners
+}
+
+/// Whether `place` is straight out to a side of somewhere on `edge`, no
+/// further than `distance`, which is where the band of the edge is.
+fn beside(edge: PathSeg, place: Point, distance: f64) -> bool {
+    let near = edge.nearest(place, distance * ACCURACY);
+    if near.distance_sq >= distance * distance {
+        return false;
+    }
+    if near.t > 0.0 && near.t < 1.0 {
+        return true;
+    }
+    // Past the middle of a bend the ends of a curve are nearer than the
+    // places the point is straight out from.
+    if matches!(edge, PathSeg::Line(_)) {
+        return false;
+    }
+    let curve = edge.to_cubic();
+    let onward = |share: f64| (place - curve.eval(share)).dot(curve.deriv().eval(share).to_vec2()) > 0.0;
+    (0..LOOKED).map(|step| [step, step + 1].map(|step| f64::from(step) / f64::from(LOOKED))).any(|[mut from, mut to]| {
+        let ahead = onward(from);
+        if ahead == onward(to) {
+            return false;
+        }
+        for _ in 0..LOOKED {
+            let middle = f64::midpoint(from, to);
+            *(if onward(middle) == ahead { &mut from } else { &mut to }) = middle;
+        }
+        (curve.eval(from) - place).hypot() < distance
+    })
+}
+
+/// What `stroke` covers of the edge of `area`, from the `band` it fills there
+/// as [`combine`] answers it.
 ///
 /// Moved past the middle of a bend, an edge comes out on the other side
 /// running the same way about it, and takes away from the times the band
 /// winds round a place what another part of it adds. Where nothing is left
-/// the band has a hole that the stroke covers all the same.
-fn without_false_holes(band: &BezPath, area: &BezPath, distance: f64) -> BezPath {
+/// the band has a hole that the stroke covers all the same. A hole nearer to
+/// the edge than the stroke reaches may be a true one, past a corner whose
+/// join is cut short of that.
+fn without_false_holes(band: &BezPath, area: &BezPath, stroke: &Stroke) -> BezPath {
+    let distance = 0.5 * stroke.width;
     let edges: Vec<(Rect, PathSeg)> = area.segments().map(|edge| (edge.bounding_box(), edge)).collect();
+    let corners = corners(area);
     let contours = sigil_picture::subpaths(band);
     let sides: Vec<(usize, Rect, PathSeg)> = contours
         .iter()
@@ -107,14 +221,21 @@ fn without_false_holes(band: &BezPath, area: &BezPath, distance: f64) -> BezPath
     for (index, contour) in contours.iter().enumerate() {
         let covered = || {
             let place = inside(index, contour.bounding_box(), &sides)?;
-            Some(edges.iter().any(|(bounds, edge)| {
+            let along = edges.iter().any(|(bounds, edge)| {
                 // No nearer than the box round it is, which is quicker to ask.
                 let apart = Vec2::new(
                     (bounds.x0 - place.x).max(place.x - bounds.x1).max(0.0),
                     (bounds.y0 - place.y).max(place.y - bounds.y1).max(0.0),
                 );
-                apart.hypot() < distance && edge.nearest(place, distance * ACCURACY).distance_sq < distance * distance
-            }))
+                if apart.hypot() >= distance {
+                    return false;
+                }
+                match stroke.join {
+                    Join::Round => edge.nearest(place, distance * ACCURACY).distance_sq < distance * distance,
+                    Join::Miter | Join::Bevel => beside(*edge, place, distance),
+                }
+            });
+            Some(along || stroke.join != Join::Round && corners.iter().flatten().any(|corner| corner.joins(stroke, place)))
         };
         if contour.area() < 0.0 && covered() == Some(true) {
             continue;
@@ -167,7 +288,7 @@ mod tests {
     use kurbo::Affine;
 
     use super::*;
-    use crate::testing::{ellipse, near, square, svg};
+    use crate::testing::{Scatter, ellipse, lissajous, near, square, svg};
 
     fn moved(path: &BezPath, distance: f64, join: Join) -> BezPath {
         offset(path, Fill::NonZero, distance, join, 4.0).unwrap()
@@ -306,6 +427,126 @@ mod tests {
     }
 
     #[test]
+    fn a_place_near_a_corner_that_its_join_does_not_reach_is_not_the_stroke_s() {
+        // A plate notched by a sharp corner: what a bevel leaves beside the corner is nearer to it than the distance.
+        let notched = svg("M-60 -80 L20 -80 L20 80 L-60 80 L-60 10 L0 0 L-60 -10 Z");
+        let plate = svg("M-200 -200 L200 -200 L200 200 L-200 200 Z");
+        let curved = svg("M-60 -80 L20 -80 L20 80 L-60 80 L-60 10 Q-20 8 0 0 Q-20 -8 -60 -10 Z");
+        let hole = |path: &BezPath| sigil_picture::subpaths(path).iter().map(Shape::area).filter(|area| *area < 0.0).sum::<f64>();
+        for (shape, turned) in [(&notched, 0.0), (&notched, 0.5), (&curved, 0.0), (&curved, 2.0)] {
+            let shape = Affine::rotate(turned) * shape;
+            let mut holed = Affine::rotate(turned) * &plate;
+            holed.extend(shape.reverse_subpaths());
+            for distance in [3.0, 7.0, 8.0, 10.0, 12.0, 14.0] {
+                let round = moved(&shape, -distance, Join::Round).area();
+                for join in [Join::Round, Join::Bevel, Join::Miter] {
+                    let left = moved(&shape, -distance, join).area();
+                    // A mitre takes off more than an arc where its limit allows one.
+                    let least = if join == Join::Miter { round - 3.0 * distance * distance } else { round - 1e-3 };
+                    assert!(left > least && left < round + 6.0 * distance * distance, "{left} of {round} at {distance} {join:?}");
+                    let hole = hole(&moved(&holed, distance, join));
+                    assert!(hole < 0.0 && (hole + left).abs() < 2.0, "{hole} and not {left} at {distance} {join:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_place_is_in_the_moved_area_where_the_stroke_of_the_edge_covers_it() {
+        let leaf = svg("M0 0 C40 -30 60 30 100 0 C130 40 70 50 100 100 C60 70 40 130 0 100 L30 50 Z");
+        let drop = svg("M0 0 Q50 -80 100 0 Q50 80 0 0 Z M30 0 L70 10 L70 -10 Z");
+        let mut scatter = Scatter(9);
+        for shape in [leaf, drop, toothed(7, 0.3), toothed(12, 0.8)] {
+            let area = combine(Operation::Unite, &[(&shape, Fill::NonZero)]).unwrap();
+            let bounds = area.bounding_box();
+            for join in [Join::Miter, Join::Round, Join::Bevel] {
+                for distance in [4.0_f64, 15.0, 30.0, -4.0, -9.0] {
+                    let far = distance.abs();
+                    let stroke = Stroke::new(2.0 * far).with_join(join);
+                    let reach = |place: Point, far: f64| match join {
+                        Join::Round => area.segments().any(|edge| edge.nearest(place, 1e-6).distance_sq < far * far),
+                        _ => {
+                            let stroke = Stroke { width: 2.0 * far, ..stroke.clone() };
+                            area.segments().any(|edge| beside(edge, place, far)) || corners(&area).iter().flatten().any(|corner| corner.joins(&stroke, place))
+                        }
+                    };
+                    let moved = moved(&shape, distance, join);
+                    for _ in 0..60 {
+                        let share = Vec2::new(scatter.next(), scatter.next()) / 100.0;
+                        let place = Point::new(bounds.x0 - 40.0 + share.x * (bounds.width() + 80.0), bounds.y0 - 40.0 + share.y * (bounds.height() + 80.0));
+                        // Within a hair of the edge either answer serves.
+                        if reach(place, far - 0.05) != reach(place, far + 0.05) {
+                            continue;
+                        }
+                        let inside = sigil_picture::contains(&area, place, Fill::NonZero);
+                        let meant = if distance > 0.0 { inside || reach(place, far) } else { inside && !reach(place, far) };
+                        assert_eq!(sigil_picture::contains(&moved, place, Fill::NonZero), meant, "{place:?} of {} {distance} {join:?}", shape.to_svg());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_bend_moved_past_its_middle_is_gone_by_every_join() {
+        // Halves of circles, whose straight side is no nearer to the places past their middles.
+        let half = svg("M-50 0 A50 50 0 0 1 50 0 Z");
+        let slot = svg("M0 -20 L80 -20 A20 20 0 0 1 80 20 L0 20 A20 20 0 0 1 0 -20 Z");
+        for join in [Join::Miter, Join::Round, Join::Bevel] {
+            for (shape, reach) in [(&half, 25.0), (&slot, 20.0)] {
+                for share in [1.01, 1.3, 2.0, 3.0, 5.0] {
+                    assert_eq!(moved(shape, -reach * share, join), BezPath::new(), "{join:?} {share}");
+                    assert_eq!(sigil_picture::subpaths(&moved(shape, reach * share, join)).len(), 1);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_outline_that_crosses_itself_reaches_the_distance_and_no_further() {
+        for figure in [lissajous(5.0, 4.0), lissajous(7.0, 4.0)] {
+            let given = figure.bounding_box();
+            for distance in [10.0, 30.0, 60.0] {
+                let grown = moved(&figure, distance, Join::Round).bounding_box();
+                let meant = given.inflate(distance, distance);
+                for (found, meant) in [(grown.x0, meant.x0), (grown.y0, meant.y0), (grown.x1, meant.x1), (grown.y1, meant.y1)] {
+                    near(found, meant, 0.01);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_curve_that_comes_to_its_end_with_no_speed_is_moved_as_any_other() {
+        let shape = svg(
+            "M97.359375,204.8828125 L52.734375,204.8828125 C8.511,83.017 13.724,77.770 21.053,73.388 Z \
+             M48.828,178.023 C50.732,178.023 50.842,177.492 50.842,177.492 Z",
+        );
+        let area = combine(Operation::Unite, &[(&shape, Fill::NonZero)]).unwrap();
+        let edges: Vec<PathSeg> = area.segments().collect();
+        for distance in [8.5, 9.75, 9.99, 10.0, 10.25] {
+            for join in [Join::Miter, Join::Bevel] {
+                assert!(moved(&shape, distance, join).area() > area.area());
+            }
+            for place in moved(&shape, distance, Join::Round).segments().map(|segment| segment.eval(0.4)) {
+                let apart = edges.iter().map(|edge| edge.nearest(place, 1e-6).distance_sq).fold(f64::INFINITY, f64::min).sqrt();
+                near(apart, distance, 0.02);
+            }
+        }
+    }
+
+    #[test]
+    fn a_band_put_together_from_its_edges_is_the_band_of_the_whole() {
+        // As `covered` answers where the stroke of the whole is no number, asked of outlines whose is one.
+        let leaf = svg("M0 0 C40 -30 60 30 100 0 C130 40 70 50 100 100 C60 70 40 130 0 100 L30 50 Z");
+        for join in [Join::Miter, Join::Round, Join::Bevel] {
+            let stroke = Stroke::new(12.0).with_caps(Cap::Butt).with_join(join);
+            let whole = combine(Operation::Unite, &[(&kurbo::stroke(&leaf, &stroke, &StrokeOpts::default(), 1e-3), Fill::NonZero)]).unwrap();
+            near(put_together(&leaf, &stroke, 1e-3).unwrap().area(), whole.area(), 0.5);
+        }
+    }
+
+    #[test]
     fn an_outline_with_two_counters_keeps_both() {
         // An 8, whose counters lie one over the other, and an ampersand, whose crossing strokes part them on a slope.
         let eight = svg(
@@ -322,12 +563,14 @@ mod tests {
             let edge = sigil_picture::length(&area);
             for distance in [0.5, 1.0, 1.5, 2.5, -0.5, -1.0, -1.5, -2.5] {
                 for turned in [0.0, 0.4, PI / 2.0, 2.0] {
-                    let moved = moved(&(Affine::rotate(turned) * &letter), distance, Join::Round);
-                    let areas: Vec<f64> = sigil_picture::subpaths(&moved).iter().map(Shape::area).collect();
-                    assert_eq!(areas.len(), 3, "{name} turned {turned} and moved {distance}: {areas:?}");
-                    assert_eq!(areas.iter().filter(|area| **area < 0.0).count(), 2);
-                    // The area grows by the length of its edge, but for what the corners make of it.
-                    near(moved.area(), area.area() + edge * distance, 8.0 * distance * distance);
+                    for join in [Join::Miter, Join::Round, Join::Bevel] {
+                        let moved = moved(&(Affine::rotate(turned) * &letter), distance, join);
+                        let areas: Vec<f64> = sigil_picture::subpaths(&moved).iter().map(Shape::area).collect();
+                        assert_eq!(areas.len(), 3, "{name} turned {turned} and moved {distance}: {areas:?}");
+                        assert_eq!(areas.iter().filter(|area| **area < 0.0).count(), 2);
+                        // The area grows by the length of its edge, but for what the corners make of it.
+                        near(moved.area(), area.area() + edge * distance, 12.0 * distance * distance);
+                    }
                 }
             }
         }
@@ -349,7 +592,7 @@ mod tests {
         let refusal = |distance, limit| offset(&square, Fill::NonZero, distance, Join::Miter, limit).unwrap_err();
         assert!(refusal(f64::NAN, 4.0).message().contains("'distance'"));
         assert!(refusal(1.0, 0.5).message().contains("'miterlimit'"));
-        assert!(offset(&square, Fill::NonZero, f64::MAX, Join::Miter, 4.0).is_err());
+        assert!(offset(&square, Fill::NonZero, f64::MAX, Join::Miter, 4.0).unwrap_err().message().contains("'distance'"));
         assert_eq!(offset(&BezPath::new(), Fill::NonZero, 3.0, Join::Miter, 4.0).unwrap(), BezPath::new());
     }
 }

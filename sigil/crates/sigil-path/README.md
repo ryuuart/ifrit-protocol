@@ -20,7 +20,8 @@ It also keeps to itself the library that finds where outlines meet,
   distance less than nought, with a stroke's words for the corners it
   opens. The area is united with the band a stroke of twice the distance
   covers, or has the band taken off it. A hole that the area does not grow
-  over stays one, however many there are. The band of a long outline is made
+  over stays one, however many there are, and beside a sharp corner a bevel
+  covers less than the distance on every side. The band of a long outline is made
   a few edges at a time and united with its neighbours, so the time grows
   about as the corners do and not as their square.
 - **`displace`** moves the line of a path sideways, to the left of the way
