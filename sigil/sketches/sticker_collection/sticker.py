@@ -10,41 +10,52 @@ from sigil import Graphics
 from sigil.compositor import shader
 
 PICTURE = 512       # the pixels of a picture are counted so, whatever it has; every length below is one of these
-ROOM = 1.3          # how much wider than the picture its place on the page is, for the sheet and what it lifts
 STROKE = 8          # the white between the picture and the knife
 TURN = 18           # the tightest turn of the knife round an inner corner
-SHEET = 0.54        # half as wide as the sheet that the picture is printed on, in pictures
+SHEET = 0.575       # half the sheet's width, in pictures: past the knife on every side, so that the waste stays in one piece
+ROOM = 1.3          # how much wider than the picture its place on the page is, for the sheet and what it lifts
 CURL = 26           # the radius that the sheet is bent round
+CORNER = 150        # how far out from the middle the sticker is bent while only its corner is up
 MAGENTA = "#ec008c"
 
-# When, in seconds, a corner of the last sticker comes up, the bare file takes its place, that lies on a sheet, the
-# knife starts, what is left over is pulled off, and that is gone.
-CORNER, WAIT, PRINT, CUT, WEED, PRESS = -2.2, 1.2, 3.0, 3.6, 5.1, 6.3
-COARSE = 200        # the units the line of the knife is worked out on
+# When, in seconds, the picture lies on a sheet, the knife has been round it, what is left over has been pulled off, the
+# corner of the sticker comes up, all of it is lifted, and it is gone.
+LAID, CUT, WEEDED, LIFTED, LEAVES, GONE = 0.4, 2.0, 3.0, 3.6, 4.4, 5.0
 
-# How far each place is from the picture, or from what is not picture, in one direction. Run across and then down it is
-# the true distance: of the places on a column the nearest is the one for which both ways together are the shortest.
-REACH = """
-const FAR = 32.0;
+# How far each place is from the nearest that is looked for, up to `FAR` pixels. Worked out along each row first, and then
+# down each column of what the rows said: of the places on a column the nearest is the one for which both ways together
+# are the shortest. No filter answers a distance from an alpha, which is why these passes are written here.
+FAR = 32
+ALONG = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     var best = 1.0;
-    var before = 1.0;
     for (var step = -32; step <= 32; step++) {
-        let at = uv + params.way * f32(step) / params.span;
-        let texel = sample(input0, select(at * params.part, (at - 0.5) * params.span / 512.0 + 0.5, params.first > 0.5));
-        let off = abs(f32(step)) / FAR;
-        if (params.first > 0.5 || params.outside > 0.5) {
-            // Is this place one that is looked for? The edge between two places is found by where it is crossed.
-            let value = select((texel.r * FAR - params.edge) / 2.0 + 0.5, texel.a - params.edge + 0.5, params.first > 0.5);
-            let there = select(value, 0.0, params.first > 0.5 && any(abs((at - 0.5) * params.span) > vec2<f32>(256.0)));
-            if (there >= 0.5) { best = min(best, max(0.0, off - (min(there, 1.0) - 0.5) / FAR)); }
-        } else if (texel.r < 0.995) {
-            best = min(best, length(vec2<f32>(texel.r, off)));
-        }
+        // The edge between two places is found by where it is crossed.
+        let there = sought(uv + vec2<f32>(f32(step) / params.span, 0.0));
+        if (there >= 0.5) { best = min(best, max(0.0, abs(f32(step)) - min(there, 1.0) + 0.5) / 32.0); }
     }
     return vec4<f32>(best, best, best, 1.0);
 }
 """
+DOWN = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    var best = 1.0;
+    for (var step = -32; step <= 32; step++) {
+        let along = sample(input0, uv + vec2<f32>(0.0, f32(step) / params.span)).r;
+        if (along < 0.995) { best = min(best, length(vec2<f32>(along, f32(step) / 32.0))); }
+    }
+    return vec4<f32>(best, best, best, 1.0);
+}
+"""
+# What is looked for, at least half where it is: what belongs to a picture, or what is further than `edge` from it.
+IN_PICTURE = """
+fn sought(at: vec2<f32>) -> f32 {
+    let place = (at - 0.5) * params.span / 512.0 + 0.5;
+    if (any(abs(place - 0.5) > vec2<f32>(0.5))) { return 0.0; }
+    return sample(input0, place).a - params.least + 0.5;
+}
+"""
+OUTSIDE = "fn sought(at: vec2<f32>) -> f32 { return (sample(input0, at).r * 32.0 - params.edge) / 2.0 + 0.5; }"
 
 STICKER = """
 const PI = 3.14159265;
@@ -56,8 +67,8 @@ fn picture(p: vec2<f32>) -> vec4<f32> {
 }
 // How far inside the line of the knife a place is.
 fn inside(p: vec2<f32>) -> f32 {
-    let at = clamp(p / params.span + 0.5, vec2<f32>(0.004), vec2<f32>(0.996));
-    return sample(input1, at * params.part).r * 32.0 - params.turn;
+    let at = clamp(p / params.span + 0.5, vec2<f32>(0.01), vec2<f32>(0.99));
+    return sample(input1, at).r * 32.0 - params.turn;
 }
 fn within(p: vec2<f32>) -> f32 {
     let corner = abs(p) - vec2<f32>(params.sheet - 14.0);
@@ -149,7 +160,6 @@ fn sheet(p: vec2<f32>, start: f32, waste: bool) -> vec4<f32> {
 }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = (uv - 0.5) * params.span;
-    if (params.bare > 0.0) { return picture(p) * params.bare; }
     var seen = vec4<f32>(0.0);
     if (params.cut >= 1.0) { seen = sheet(p, params.leave, false); }
     if (params.weed > -400.0) { seen = over(sheet(p, params.weed, true), seen); }
@@ -172,20 +182,23 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
-def spread(drawing, way: tuple[int, int], **how) -> Graphics:
-    pen = Graphics(COARSE, COARSE)
-    pen.image(shader(REACH, drawing, way=way, span=PICTURE * ROOM, part=1.0, **{"first": 0, "outside": 0, "edge": 0.0, **how}),
-              0, 0, COARSE, COARSE)
+def pass_over(program: str, drawing, size: float, **told) -> Graphics:
+    """A picture of distances, made by one of the programs above from another picture.
+
+    A drawing that is handed to a program is laid on the ground of that program at the size it has, and not stretched
+    over it, so every one of these is as large as the sticker's own place."""
+    pen = Graphics(size, size)
+    pen.image(shader(program, drawing, span=PICTURE * ROOM, **told), 0, 0, size, size)
     return pen
 
 
-def knife_line(picture, least: float) -> Graphics:
+def knife_line(picture, size: float, least: float) -> Graphics:
     """How far inside the line of the knife each place is.
 
     The picture is made fatter by the stroke and one turn of the knife, and thinner again by the turn, which fills the
     corners that a blade cannot follow. What has an alpha of ``least`` belongs to the picture."""
-    fat = spread(spread(picture, (1, 0), first=1, edge=least), (0, 1))
-    return spread(spread(fat, (1, 0), outside=1, edge=float(STROKE + TURN)), (0, 1))
+    away = pass_over(DOWN, pass_over(IN_PICTURE + ALONG, picture, size, least=least), size)
+    return pass_over(DOWN, pass_over(OUTSIDE + ALONG, away, size, edge=float(STROKE + TURN)), size)
 
 
 def eased(share: float) -> float:
@@ -194,22 +207,21 @@ def eased(share: float) -> float:
 
 
 def sticker(picture, moment: float, size: float, pixel: float, *, clear: bool, lift: tuple[float, float]):
-    """The sticker at a moment of its making, in seconds, on a square ``size`` wide. Below 0 a corner of the last one is up.
+    """The sheet and what is cut from it at a moment of the making, in seconds from its beginning, on a square ``size`` wide.
 
-    ``lift`` is which way, one long, it is taken off, and ``clear`` says that it is cut from clear film and not from white. ``pixel`` is how many units a
-    pixel of the page is wide."""
+    ``lift`` is which way, one long, it is taken off. ``clear`` says that it is cut from clear film and not from white,
+    and ``pixel`` is how many units a pixel of the page is wide.
+    """
     span = PICTURE * ROOM
-    reach = span * 0.75
-    leave = reach
-    if moment < WAIT:
-        # The corner comes up a little, waits for the hand, and then the whole goes.
-        leave -= (reach - 90) * eased((moment - CORNER) / 0.8) + (reach + 90) * eased((moment + 0.2) / 1.3)
+    past = span * 0.75          # so far out that nothing of the sheet is there
+    # The corner comes up a little, waits for the hand, and then the whole goes.
+    corner, whole = eased((moment - LIFTED) / 0.4), eased((moment - LEAVES) / (GONE - LEAVES))
+    leave = past - (past - CORNER) * corner - (past + CORNER) * whole
+    # The waste starts to leave once the knife has been round, and from then on it is a sheet of its own.
+    weed = past - 2 * past * eased((moment - CUT) / (WEEDED - CUT)) if moment < WEEDED else -1e3
+    thumb = (moment - WEEDED) / 0.6
     return shader(
-        STICKER, picture, knife_line(picture, 0.03 if clear else 0.5), span=span, part=COARSE / size, pixel=pixel * span / size,
+        STICKER, picture, knife_line(picture, size, 0.03 if clear else 0.5), span=span, pixel=pixel * span / size,
         turn=float(TURN), sheet=PICTURE * SHEET, curl=float(CURL), clear=float(clear), lift=lift, ink=MAGENTA, leave=leave,
-        bare=min(1, (moment - WAIT) / 0.2) if WAIT < moment < PRINT else 0.0,
-        laid=eased((moment - PRINT) / (CUT - PRINT)) if PRINT <= moment < CUT else 1.0,
-        cut=min(1, max(0, (moment - CUT) / (WEED - CUT))) if PRINT <= moment < WEED else 1.0,
-        weed=reach - 2 * reach * eased((moment - WEED) / (PRESS - WEED)) if PRINT <= moment < PRESS else -1e3,
-        pressed=min(1, max(0, (moment - PRESS) / 0.6)) % 1,
-    )
+        laid=eased(moment / LAID), cut=min(1, max(0, (moment - LAID) / (CUT - LAID))), weed=weed,
+        pressed=thumb if 0 < thumb < 1 else 0.0)
