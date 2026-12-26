@@ -73,10 +73,10 @@ def at_a_terminal() -> bool:
 def _is_uv(process: int) -> bool:
     # What uv puts in the environment does not tell, since all that runs under a shell started by it has that too.
     try:
-        told = subprocess.run(["ps", "-o", "comm=", "-p", str(process)], capture_output=True, text=True)
+        told = subprocess.run(["ps", "-o", "comm=", "-p", str(process)], capture_output=True)
     except OSError:
         return False
-    return os.path.basename(told.stdout.strip()) == "uv"
+    return os.path.basename(told.stdout.strip()) == b"uv"
 
 
 def has_a_display() -> bool:

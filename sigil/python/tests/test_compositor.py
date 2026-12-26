@@ -628,7 +628,7 @@ print(switched([filled("#00ff00") for _ in range(8)], [staged]) == {((0, 255, 0,
 
 
 def test_a_source_of_another_kind_under_the_same_name_is_read_afresh(needs_device):
-    ran = subprocess.run([sys.executable, "-c", SWITCHED], capture_output=True, text=True, timeout=120)
+    ran = subprocess.run([sys.executable, "-X", "utf8", "-c", SWITCHED], capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout.splitlines() == ["{((255, 0, 0, 255), (0, 0, 255, 255))}", "True"]
 

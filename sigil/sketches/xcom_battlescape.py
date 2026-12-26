@@ -68,7 +68,7 @@ ALARM = [*range(13), *range(10, 1, -2)]  # steps of the red ramp: down by one, b
 
 
 def read(name):
-    return json.loads((Path(__file__).with_suffix("") / f"{name}.json").read_text())
+    return json.loads((Path(__file__).with_suffix("") / f"{name}.json").read_text(encoding="utf-8"))
 
 
 def entry(ramp, step):

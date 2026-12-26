@@ -152,7 +152,7 @@ def rows(table, binary):
 
 def read_points(file):
     """The lanes of a PLY of points with no faces, written as text."""
-    head, body = file.read_text().split("end_header\n")
+    head, body = file.read_text(encoding="utf-8").split("end_header\n")
     columns = dict(zip(re.findall(r"property \w+ (\w+)", head), np.loadtxt(body.splitlines()).T))
     lanes = {lane: np.column_stack([columns.pop(name) for name in names])
              for lane, names in PROPERTIES.items() if names[0] in columns}
@@ -183,7 +183,7 @@ def read_geo(file):
     def named(turns):
         return dict(zip(turns[::2], turns[1::2]))
 
-    attributes = named(named(json.loads(file.read_text()))["attributes"])["pointattributes"]
+    attributes = named(named(json.loads(file.read_text(encoding="utf-8")))["attributes"])["pointattributes"]
     lanes = {}
     for about, held in attributes:
         name = named(about)["name"]

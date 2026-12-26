@@ -44,7 +44,7 @@ from sigil.world import (Mesh, camera, cuboid, group, instances, lathe, lumens, 
 
 # What was handed over: a sheet of 8 by 8 cells of 144 by 192 pixels, and the same again of where they are going.
 FLAME, MOTION = sigil.io.image("flipbook_fire/flame.png"), sigil.io.image("flipbook_fire/moved.png")
-CUT = json.loads(File(__file__).with_suffix("").joinpath("cut.json").read_text())
+CUT = json.loads(File(__file__).with_suffix("").joinpath("cut.json").read_text(encoding="utf-8"))
 COLUMNS, ROWS, FRAMES_PER_SECOND = 8, 8, 32
 CELLS = COLUMNS * ROWS
 LOOP = CELLS / FRAMES_PER_SECOND

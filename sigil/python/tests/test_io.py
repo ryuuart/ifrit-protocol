@@ -251,7 +251,7 @@ def test_a_relative_path_starts_from_the_sketchs_own_file_and_then_from_the_work
     monkeypatch.chdir(tmp_path / "work")
     source = "from sigil import io, sketch\nfrom sigil.elements import box, image\nTOP = io.image('photo/dot.png')\n@sketch(size=(20, 20))"
     path = tmp_path / "sketch/shown.py"
-    path.write_text(source + declared)
+    path.write_text(source + declared, encoding="utf-8")
     read = loader.load(path)
     assert read.namespace["TOP"].pixel(0, 0) == (255, 0, 0, 255)
     assert Session(read).render().pixel(5, 5) == (255, 0, 0, 255)

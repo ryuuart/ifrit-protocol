@@ -38,7 +38,7 @@ LEFT, TOP, ACROSS, DOWN = 544, 333, 712, 518  # the tube
 LOOP = 30
 GREEN, BRIGHT = "#a5f4b8", "#c0fdd8"
 BLACK, RED = "#20180f", "#682b15"  # the printing on the keys
-STROKES = json.loads(File(__file__).with_suffix("").joinpath("letters.json").read_text())
+STROKES = json.loads(File(__file__).with_suffix("").joinpath("letters.json").read_text(encoding="utf-8"))
 
 # When each begins to come, is there, begins to go and is gone.
 POWER = 0.3, 1.5, 27.3, 29.4

@@ -64,8 +64,8 @@ PRESETS_KEY, SPECTRUM = (386, 158), (209, 69)
 BARS, ROWS = 19, 16
 
 FOLDER = Path(__file__).with_suffix("")
-SKIN = json.loads((FOLDER / "skin.json").read_text())
-with open(FOLDER / "playlist.csv", newline="") as file:
+SKIN = json.loads((FOLDER / "skin.json").read_text(encoding="utf-8"))
+with open(FOLDER / "playlist.csv", encoding="utf-8", newline="") as file:
     TRACKS = [(row["title"], int(row["seconds"])) for row in csv.DictReader(file)]
 
 

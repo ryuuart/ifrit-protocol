@@ -99,7 +99,7 @@ def reported(tmp_path_factory):
         pytest.skip("pyright is not installed: install it with `pip install pyright`")
     # Read in a folder of their own, whose settings name the package these tests run.
     folder = tmp_path_factory.mktemp("typed")
-    (folder / "pyrightconfig.json").write_text(json.dumps({"extraPaths": [str(PACKAGE.parent)]}))
+    (folder / "pyrightconfig.json").write_text(json.dumps({"extraPaths": [str(PACKAGE.parent)]}), encoding="utf-8")
     shutil.copy(TYPED, folder)
     first, *others = ((where, source) for where, source in programs() if where.startswith("python/README.md:"))
     found = {"typed.py": []}
@@ -107,7 +107,7 @@ def reported(tmp_path_factory):
         name = f"guide_{where.rpartition(':')[2]}.py"
         (folder / name).write_text(source, encoding="utf-8")
         found[name] = []
-    ran = subprocess.run([pyright, "--pythonpath", sys.executable, "--outputjson"], cwd=folder, text=True,
+    ran = subprocess.run([pyright, "--pythonpath", sys.executable, "--outputjson"], cwd=folder, text=True, encoding="utf-8",
                          capture_output=True, env={**os.environ, "PYRIGHT_PYTHON_IGNORE_WARNINGS": "1"})
     try:
         answer = json.loads(ran.stdout)

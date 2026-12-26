@@ -40,8 +40,8 @@ from sigil.elements import box, canvas, image, linear_gradient, radial_gradient,
 from sigil.signals import signal
 
 DATA = Path(__file__).with_suffix("")
-ICONS = json.loads((DATA / "icons.json").read_text())
-BOOK = json.loads((DATA / "research.json").read_text())
+ICONS = json.loads((DATA / "icons.json").read_text(encoding="utf-8"))
+BOOK = json.loads((DATA / "research.json").read_text(encoding="utf-8"))
 WEB = {research["key"]: research for research in BOOK["research"]}
 
 PIXEL = 2  # units to a pixel of the interface

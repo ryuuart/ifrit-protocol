@@ -332,7 +332,7 @@ def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(targe
             def draw(self):
                 self.context.canvas.image(self.video, 0, 0, 64, 48)
         """)
-    file.write_text(source)
+    file.write_text(source, encoding="utf-8")
     live = Live(file, target=target)
     video = live.session.instance.video
     told = Told(video)
@@ -345,7 +345,7 @@ def test_a_live_frame_waits_for_nothing_and_comes_to_the_frame_of_its_time(targe
         comes_to(live, index)
     assert not any(wait for _, wait in told.asked[1:])
     # The file saved again, the sketch goes on with the video it opened.
-    file.write_text(source.replace("image(self.video,", f"image(self.video.frame({11 / FPS + 1e-4}),"))
+    file.write_text(source.replace("image(self.video,", f"image(self.video.frame({11 / FPS + 1e-4}),"), encoding="utf-8")
     assert live.poll()
     comes_to(live, 11)
     assert live.session.instance.video is video and live.error is None and told.asked[-1] == (11, False)
@@ -527,7 +527,7 @@ def test_a_live_sketch_started_again_lets_its_videos_go(clip, tmp_path, needs_de
                 graphics.image(self.video, 0, 0)
         """)
     file = tmp_path / "again.py"
-    file.write_text(source.replace("NAME", "First"))
+    file.write_text(source.replace("NAME", "First"), encoding="utf-8")
     # Nothing but starting again collects what is left.
     gc.disable()
     try:
@@ -539,7 +539,7 @@ def test_a_live_sketch_started_again_lets_its_videos_go(clip, tmp_path, needs_de
             assert len(opened) == 1, f"after {start} starts"
             if start % 2:
                 # One that declares another class is started too.
-                file.write_text(source.replace("NAME", f"Another{start}"))
+                file.write_text(source.replace("NAME", f"Another{start}"), encoding="utf-8")
                 assert live.poll()
             else:
                 live.restart()
@@ -564,7 +564,7 @@ def test_a_function_whose_body_runs_again_lets_the_videos_of_the_version_before_
     opened = weakref.WeakSet()
 
     def written(padding):
-        file.write_text(source.replace("PADDING", str(padding)).replace("OPENED", "__import__('sys')._opened"))
+        file.write_text(source.replace("PADDING", str(padding)).replace("OPENED", "__import__('sys')._opened"), encoding="utf-8")
 
     sys._opened = opened
     written(0)
@@ -588,7 +588,7 @@ def test_a_function_whose_body_runs_again_lets_the_videos_of_the_version_before_
 def test_a_file_that_is_no_video_is_refused_by_name(tmp_path, needs_device, monkeypatch):
     with pytest.raises(FileNotFoundError, match="the video '.*gone.mp4' cannot be read"):
         Video(tmp_path / "gone.mp4")
-    (tmp_path / "notes.mp4").write_text("no video at all\n" * 40)
+    (tmp_path / "notes.mp4").write_text("no video at all\n" * 40, encoding="utf-8")
     with pytest.raises((ValueError, RuntimeError), match="notes.mp4"):
         Video(tmp_path / "notes.mp4")
     # What only ffmpeg reads says how to install it where it is not.

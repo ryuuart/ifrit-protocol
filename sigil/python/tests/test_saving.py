@@ -20,21 +20,21 @@ class Saved:
         self.source = HEAD + textwrap.dedent(source)
         self.reports, self._later = [], 0
         for name, text in beside.items():
-            (folder / f"{name}.py").write_text(textwrap.dedent(text))
-        self.path.write_text(self.source)
+            (folder / f"{name}.py").write_text(textwrap.dedent(text), encoding="utf-8")
+        self.path.write_text(self.source, encoding="utf-8")
         self.live = Live(self.path, target=target, report=self.reports.append)
         self.live.step(0.0)
 
     def save(self, *edits, file=None):
         """Replaces texts of the file, each a pair, and has it read again."""
         path = self.path if file is None else self.path.parent / file
-        source = self.source if file is None else path.read_text()
+        source = self.source if file is None else path.read_text(encoding="utf-8")
         for old, new in edits:
             assert source.count(old) == 1, f"{old!r} is there {source.count(old)} times"
             source = source.replace(old, new)
         if file is None:
             self.source = source
-        path.write_text(source)
+        path.write_text(source, encoding="utf-8")
         self._later += 2
         stamp = path.stat().st_mtime + self._later
         os.utime(path, (stamp, stamp))
@@ -599,16 +599,16 @@ def test_a_save_that_mends_a_component_that_has_only_ever_failed_brings_its_row(
 
 
 def test_the_track_without_a_length_of_the_sketch_that_folds_comes_as_it_is_given_one(tmp_path):
-    source = (SKETCHES / "fold_function.py").read_text()
+    source = (SKETCHES / "fold_function.py").read_text(encoding="utf-8")
     path = tmp_path / "fold.py"
-    path.write_text(source)
+    path.write_text(source, encoding="utf-8")
     reports = []
     live = Live(path, target="cpu", pixel_ratio=1, report=reports.append)
     while live.playback.time < 2.5:
         live.step(0.05)
     assert "LENGTHS[name], signal(0.0)" in live.error and "KeyError: 'Untitled'" in live.error and len(reports) == 1
     assert live.session.context.tree.find("Untitled") is None and live.session.context.tree.find("Drift")
-    path.write_text(source.replace('"Ember": 5,', '"Ember": 5, "Untitled": 3,'))
+    path.write_text(source.replace('"Ember": 5,', '"Ember": 5, "Untitled": 3,'), encoding="utf-8")
     os.utime(path, (time.time() + 9, time.time() + 9))
     assert live.poll() and live.step(0.05)
     assert live.error is None and live.session.context.tree.find("Untitled") and len(reports) == 1
@@ -1196,7 +1196,7 @@ def test_a_value_that_holds_a_thing_or_something_open_is_not_handed_on(tmp_path)
     page = Saved(tmp_path, """
         @sketch(size=(20, 20), fps=10)
         def page():
-            log = open(__file__)
+            log = open(__file__, encoding="utf-8")
             on_cleanup(log.close)
             chosen, dots, count = signal(None), [], signal(0)
             a, b = box(width=5, height=5), box(width=5, height=5)

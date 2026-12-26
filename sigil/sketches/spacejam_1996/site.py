@@ -53,7 +53,7 @@ class Site:
     def __init__(self, bytes_per_second, connect, dithered):
         self.document = Document((FOLDER / "page.html").read_text(encoding="utf-8"), PAGE[0])
         self.dithered = dithered
-        with open(FOLDER / "served.csv", newline="") as file:
+        with open(FOLDER / "served.csv", encoding="utf-8", newline="") as file:
             self.record = {line["name"]: line for line in csv.DictReader(file)}
         sizes = [int(line["bytes"]) for line in self.record.values()]
         pictures = {each.name: each for each in self.document.pictures}

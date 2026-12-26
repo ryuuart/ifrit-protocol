@@ -59,7 +59,7 @@ from sigil import Graphics, Path, brush, motion, paths, shapes, sketch
 from sigil.compositor import shader
 from sigil.text import layout
 
-WORDS = json.loads((File(__file__).with_suffix("") / "pavement.json").read_text())
+WORDS = json.loads((File(__file__).with_suffix("") / "pavement.json").read_text(encoding="utf-8"))
 QUARRIES, INK = WORDS["quarries"], WORDS["ink"]
 BOOK = "'Plantagenet Cherokee', Palatino, serif"
 

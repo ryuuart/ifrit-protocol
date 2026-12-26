@@ -17,7 +17,7 @@ from sigil.signals import computed, signal
 def test_nothing_of_the_package_stands_on_the_plot_but_the_kits_chart():
     package = Path(sigil.__file__).parent
     named = re.compile(r"^\s*(from|import) sigil\.plot\b|^\s*from sigil import .*\bplot\b", re.MULTILINE)
-    standing = {file.relative_to(package).as_posix() for file in package.rglob("*.py") if named.search(file.read_text())}
+    standing = {file.relative_to(package).as_posix() for file in package.rglob("*.py") if named.search(file.read_text(encoding="utf-8"))}
     assert {name for name in standing if not name.startswith("plot/")} == {"kit/chart.py"}
 
 

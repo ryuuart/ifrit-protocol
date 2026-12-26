@@ -31,7 +31,7 @@ def written(tmp_path):
     """Writes a sketch file and answers its path."""
     def write(source, name="counts.py"):
         file = tmp_path / name
-        file.write_text(textwrap.dedent(source))
+        file.write_text(textwrap.dedent(source), encoding="utf-8")
         return str(file)
 
     return write
@@ -329,7 +329,7 @@ def start():
 def program(path, script="exit 0"):
     """Writes a program that can be run and answers its path."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/bin/sh\n{script}\n")
+    path.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
     path.chmod(0o755)
     return str(path)
 

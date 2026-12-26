@@ -269,4 +269,4 @@ if __name__ == "__main__":
     flame, motion, found = cut(*burn())
     sheet(flame, CELL).save(folder / "flame.png", optimize=True)
     sheet(motion, (CELL[0] // 4, CELL[1] // 4)).save(folder / "moved.png", optimize=True)
-    (folder / "cut.json").write_text(json.dumps(found) + "\n")
+    (folder / "cut.json").write_text(json.dumps(found) + "\n", encoding="utf-8")

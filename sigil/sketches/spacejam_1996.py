@@ -44,7 +44,7 @@ RULED = 0.7                         # how long after the pointer comes to the so
 UNPACK = 0.9                        # the seconds in which an opened file is shown to unpack
 TITLES = ["Netscape - [Space Jam]", "Netscape - [Source of...", "Requests to www.spacej...", "One file, opened"]
 
-with open(FOLDER / "tour.csv", newline="") as file:
+with open(FOLDER / "tour.csv", encoding="utf-8", newline="") as file:
     TOUR = [(float(stop["arrive"]), float(stop["leave"]), stop["target"]) for stop in csv.DictReader(file)]
 ROUND = TOUR[-1][1]
 

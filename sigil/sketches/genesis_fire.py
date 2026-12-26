@@ -44,7 +44,7 @@ from sigil.elements import Element, Stroke, box, canvas, column, grid, image, ro
 from sigil.glyphs import Move, enter
 from sigil.signals import Readable, computed, signal
 
-WORDS = json.loads(File(__file__).with_suffix("").joinpath("content.json").read_text())
+WORDS = json.loads(File(__file__).with_suffix("").joinpath("content.json").read_text(encoding="utf-8"))
 FILM, LOOP = 24, 240                                    # frames a second, and of the whole shot
 
 # One explosion. Lengths are units of the picture, times are frames of film.

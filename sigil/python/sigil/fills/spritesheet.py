@@ -22,7 +22,7 @@ class Spritesheet:
     ``description`` is the JSON TexturePacker or Aseprite writes beside
     the image: its text, or what ``json.load`` made of it::
 
-        hero = Spritesheet(io.image("hero.png"), Path("hero.json").read_text())
+        hero = Spritesheet(io.image("hero.png"), Path("hero.json").read_text(encoding="utf-8"))
         canvas.image(hero.frame("walk", time * 12), 40, 40)
 
     ``frames`` is every picture by the name it has there, and

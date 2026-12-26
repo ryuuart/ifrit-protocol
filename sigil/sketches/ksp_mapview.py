@@ -57,9 +57,9 @@ MARKS = "Zapf Dingbats, Hiragino Sans, AppleGothic, Menlo, Noto Sans Symbols 2"
 RESIZED = {"◆": 0.78, "▤": 0.88, "▥": 0.88, "▲": 1.17, "▼": 1.15, "◈": 0.85}
 
 FOLDER = File(__file__).with_suffix("")
-MAP = json.loads((FOLDER / "map.json").read_text())
-SKY = json.loads((FOLDER / "sky.json").read_text())
-INTERFACE = json.loads((FOLDER / "interface.json").read_text())
+MAP = json.loads((FOLDER / "map.json").read_text(encoding="utf-8"))
+SKY = json.loads((FOLDER / "sky.json").read_text(encoding="utf-8"))
+INTERFACE = json.loads((FOLDER / "interface.json").read_text(encoding="utf-8"))
 
 STYLESHEET = [
     rule(":root", background=radial_gradient("#090a0c", "#06070a", at="42% 45%"), color="white", font_family=SANS,

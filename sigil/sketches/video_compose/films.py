@@ -37,7 +37,7 @@ class Footage:
 
     def file(self) -> Path:
         """Where the film is, made where it was not. It is named for what makes it, so an edit to that is another film."""
-        program = (HERE / f"{self.program}.wgsl").read_text()
+        program = (HERE / f"{self.program}.wgsl").read_text(encoding="utf-8")
         drawn = self.before and inspect.getsource(inspect.getmodule(self.before))
         made_of = repr((program, drawn, self.size, self.fps, self.seconds, self.told))
         name = f"{self.program}-{hashlib.sha256(made_of.encode()).hexdigest()[:12]}.{self.kind}"

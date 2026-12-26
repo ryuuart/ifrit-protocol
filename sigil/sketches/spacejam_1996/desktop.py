@@ -16,7 +16,7 @@ NAVY, TEAL, RED, YELLOW = "#000080", "#008080", "#ff0000", "#ffff00"
 # What a letter in a mark stands for.
 TONES = {"#": "#000099", "k": BLACK, "w": WHITE, "s": "#cccccc", "b": "#3366cc", "c": "#99ccff", "r": "#ff3333", "g": "#33cc33",
          "y": YELLOW, "o": "#ffcc33"}
-MARKS = {name: rows for name, *rows in map(str.split, Path(__file__).with_name("marks.txt").read_text().split("\n\n"))}
+MARKS = {name: rows for name, *rows in map(str.split, Path(__file__).with_name("marks.txt").read_text(encoding="utf-8").split("\n\n"))}
 
 
 def face(size, *names):

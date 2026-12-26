@@ -106,7 +106,7 @@ def draw_gust(pen, across, strength):
 class FeedEvents:
     def setup(self):
         self.feed = Feed(ADDRESS, decode=self.decode)
-        self.recording = deque(json.loads(line) for line in RECORDING.read_text().splitlines())
+        self.recording = deque(json.loads(line) for line in RECORDING.read_text(encoding="utf-8").splitlines())
         self.live = False  # whether anything has arrived on the port, which ends the recording
         self.undecodable = 0
         self.kinds = Counter()

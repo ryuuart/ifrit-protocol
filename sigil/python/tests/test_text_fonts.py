@@ -54,7 +54,7 @@ def test_what_is_no_font_is_refused_as_python_refuses_a_file_or_a_value(tmp_path
     with pytest.raises(IsADirectoryError):
         text.register_font(tmp_path)
     script = tmp_path / "script.ttf"
-    script.write_text("no font")
+    script.write_text("no font", encoding="utf-8")
     with pytest.raises(ValueError, match="the font file '.*script.ttf' is not a TrueType or OpenType font"):
         text.register_font(script)
     whole = (FONTS / "Sans.ttf").read_bytes()

@@ -794,7 +794,7 @@ from sigil.elements import box, text
 
 @sketch
 def notes():
-    file = open("notes.txt", "a+")
+    file = open("notes.txt", "a+", encoding="utf-8")
     on_cleanup(file.close)
     file.seek(0)
     return box(text(file.read() or "Nothing written"), padding=40)

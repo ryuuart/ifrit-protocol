@@ -725,7 +725,7 @@ def main():
     if listed:
         print(rows_table(listed))
     if arguments.json:
-        with open(arguments.json, "w") as file:
+        with open(arguments.json, "w", encoding="utf-8") as file:
             json.dump(results + drawn + moved + listed, file, indent=2)
 
 

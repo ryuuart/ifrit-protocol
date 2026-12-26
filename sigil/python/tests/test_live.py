@@ -29,7 +29,7 @@ DOT = """
 
 
 def write(path, source, later=0):
-    path.write_text(textwrap.dedent(source))
+    path.write_text(textwrap.dedent(source), encoding="utf-8")
     # Files written within one tick of the clock would look unchanged.
     stamp = time.time() + later
     os.utime(path, (stamp, stamp))
@@ -98,7 +98,7 @@ def test_a_file_beside_the_sketch_is_read_once_it_is_mended(tmp_path, declared, 
     live.step(0.1)
     assert live.namespace["SEEN"][-1] == 3
     # So is it where what failed is the sketch's own file, after what it had imported or before.
-    source = path.read_text()
+    source = path.read_text(encoding="utf-8")
     for index, wrong in enumerate((source.replace("SEEN = []", "nowhere"), source + "\nnowhere\n")):
         write(path, wrong, later=8 + 4 * index)
         assert live.poll() and "nowhere" in live.error
@@ -828,9 +828,9 @@ PAGE = """
         time = use_time()
         name = "{name}"
         HISTORY.append(time.peek())
-        on_cleanup(lambda: open({log!r}, "a").write("{name} ended\\n"))
+        on_cleanup(lambda: open({log!r}, "a", encoding="utf-8").write("{name} ended\\n"))
         def draw(pen):
-            open({log!r}, "a").write("{name} drew\\n")
+            open({log!r}, "a", encoding="utf-8").write("{name} drew\\n")
             pen.no_stroke(); pen.fill("{ink}"); pen.rect(0, 0, 20, {height})
         return box(canvas(draw, height=20), background="#000000")
 """
@@ -850,9 +850,9 @@ def test_saving_a_function_runs_its_body_again_with_the_clock_going_on(tmp_path)
     write(path, page("second", "#00ff00"), later=2)
     assert live.poll() and live.generation == 2
     # The version before goes on until the new one has drawn, and ends then.
-    assert log.read_text().splitlines() == ["first drew"]
+    assert log.read_text(encoding="utf-8").splitlines() == ["first drew"]
     assert live.step(0.2).image().pixel(5, 5) == (0, 255, 0, 255)
-    assert log.read_text().splitlines() == ["first drew", "second drew", "first ended"]
+    assert log.read_text(encoding="utf-8").splitlines() == ["first drew", "second drew", "first ended"]
     # What stood at the top of the file is what it was, and not what the body wrote as it ran again.
     assert live.namespace["HISTORY"] == [0.0] and live.playback.time == pytest.approx(0.4)
 
@@ -861,11 +861,11 @@ def test_saving_a_function_runs_its_body_again_with_the_clock_going_on(tmp_path)
     live.poll()
     write(path, page("fourth", "#ffffff"), later=6)
     live.poll()
-    assert log.read_text().splitlines()[3:] == ["third ended"]
+    assert log.read_text(encoding="utf-8").splitlines()[3:] == ["third ended"]
     live.step(0.1)
-    assert log.read_text().splitlines()[4:] == ["fourth drew", "second ended"]
+    assert log.read_text(encoding="utf-8").splitlines()[4:] == ["fourth drew", "second ended"]
     live.restart()
-    assert log.read_text().splitlines()[6:] == ["fourth ended"]
+    assert log.read_text(encoding="utf-8").splitlines()[6:] == ["fourth ended"]
     assert live.playback.time == 0.0 and live.namespace["HISTORY"] == [0.0]
     assert reports == []
 
@@ -890,11 +890,11 @@ def test_a_function_that_fails_leaves_the_version_before_it_running(tmp_path, fa
     live.step(0.1)
     # What the new version asked to have closed is, and what draws goes on, on the same clock.
     assert live.step(0.1).image().pixel(5, 5) == (255, 0, 0, 255) and live.session is running
-    assert "first ended" not in log.read_text()
+    assert "first ended" not in log.read_text(encoding="utf-8")
     assert said in live.error and said in reports[0] and len(reports) == 1
     # Of the lines the failure went through, the author's own are told.
     assert os.sep + os.path.join("sigil", "live.py") not in reports[0] and "signals" not in reports[0]
-    assert ("second ended" in log.read_text()) == (said in ("ZeroDivisionError", "put it in one"))
+    assert ("second ended" in log.read_text(encoding="utf-8")) == (said in ("ZeroDivisionError", "put it in one"))
     live.step(0.2)
     live.step(0.2)
     assert live.image.pixel(5, 5) == (0, 0, 0, 255)
@@ -902,7 +902,7 @@ def test_a_function_that_fails_leaves_the_version_before_it_running(tmp_path, fa
     write(path, source.replace("#ff0000", "#00ff00").replace(" if time() < 0.5 else 0", "").replace("#000000", "#000001"), later=4)
     live.poll()
     assert live.step(0.1).image().pixel(5, 5) == (0, 255, 0, 255)
-    assert live.error is None and log.read_text().splitlines()[-1] == "first ended"
+    assert live.error is None and log.read_text(encoding="utf-8").splitlines()[-1] == "first ended"
 
 
 def test_a_class_saved_as_a_function_and_a_function_as_a_class_take_each_others_place(tmp_path):
@@ -917,7 +917,7 @@ def test_a_class_saved_as_a_function_and_a_function_as_a_class_take_each_others_
     write(path, COUNTER.format(step=1, ink="#0000ff"), later=4)
     live.poll()
     assert live.step(0.1).image().pixel(5, 5) == (0, 0, 255, 255)
-    assert (tmp_path / "log").read_text().endswith("page ended\n")
+    assert (tmp_path / "log").read_text(encoding="utf-8").endswith("page ended\n")
 
 
 def test_a_cleanup_that_raises_at_a_save_is_reported_and_the_new_version_runs(tmp_path):

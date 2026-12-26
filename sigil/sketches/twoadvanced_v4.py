@@ -60,8 +60,8 @@ from sigil.signals import Readable, computed
 from sigil.text import register_font
 
 DATA = File(__file__).with_suffix("")
-WORDS = json.loads((DATA / "content.json").read_text())
-HARBOUR = (DATA / "hero.wgsl").read_text()
+WORDS = json.loads((DATA / "content.json").read_text(encoding="utf-8"))
+HARBOUR = (DATA / "hero.wgsl").read_text(encoding="utf-8")
 register_font(DATA / "stage.ttf", family="Stage")
 register_font(DATA / "stage-wide.ttf", family="Stage Wide")
 register_font(DATA / "stage-small.ttf", family="Stage Small")

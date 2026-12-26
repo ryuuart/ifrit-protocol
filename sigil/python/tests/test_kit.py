@@ -497,9 +497,9 @@ def test_the_source_of_a_function_loaded_again_is_as_it_was_edited_where_only_a_
     file = tmp_path / "edited.py"
 
     def loaded(words):
-        file.write_text(f"def drawn():\n    # {words}\n    return 1\n")
+        file.write_text(f"def drawn():\n    # {words}\n    return 1\n", encoding="utf-8")
         found = {}
-        exec(compile(file.read_text(), str(file), "exec"), found)
+        exec(compile(file.read_text(encoding="utf-8"), str(file), "exec"), found)
         return found["drawn"]
 
     before = loaded("first words")
@@ -521,10 +521,10 @@ def drawn():
 @sketch(size=(300, 200))
 def page():
     return text(kit.source(drawn) + " | " + kit.source(lambda: drawn(1)))
-""")
+""", encoding="utf-8")
     running = loader.load(str(file))
-    for saved in ("# A line more.\n" + file.read_text().replace("as it ran", "as it was saved"), "def drawn(:\n"):
-        file.write_text(saved)
+    for saved in ("# A line more.\n" + file.read_text(encoding="utf-8").replace("as it ran", "as it was saved"), "def drawn(:\n"):
+        file.write_text(saved, encoding="utf-8")
         with mount(running) as shown:
             assert shown.words() == 'def drawn(): return "as it ran" | drawn(1)'
 
@@ -555,4 +555,4 @@ def test_a_piece_keeps_its_own_class_beside_the_classes_it_is_given():
 def test_a_specimen_shows_its_calls_by_making_them():
     """A call kept as text is one no editor completes, checks or renames, so every sketch writes its own."""
     sketches = (Path(__file__).parents[2] / "sketches").glob("*.py")
-    assert [file.name for file in sketches if re.search(r"\b(eval|exec)\(", file.read_text())] == []
+    assert [file.name for file in sketches if re.search(r"\b(eval|exec)\(", file.read_text(encoding="utf-8"))] == []

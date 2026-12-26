@@ -276,7 +276,7 @@ def unpacked(pulses: Readable[tuple]) -> list[Element]:
 
 def start_sender(*doors: str) -> Callable[[float], None]:
     """Starts the other program, and answers what tells it the time and waits until it has sent what is due."""
-    sender = Popen([sys.executable, HERE / "sender.py", "--told", *doors], stdin=PIPE, stdout=PIPE, text=True, bufsize=1)
+    sender = Popen([sys.executable, HERE / "sender.py", "--told", *doors], stdin=PIPE, stdout=PIPE, text=True, encoding="utf-8", bufsize=1)
     on_cleanup(sender.communicate)
 
     def tell(time: float):
