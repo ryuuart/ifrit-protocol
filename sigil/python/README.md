@@ -8618,6 +8618,14 @@ the sketch's own lines, and the command answers 2.
   follow the palette, as the kit's other pieces do. A test should assert that a
   marked word in `kit.well(kit.listing(...), dark=True)` is drawn in
   `kit.DARK.warm`. Until then give `accent=kit.DARK.warm` there.
+- `kit.table` with `min_rows=` refuses rows that are a signal in a sketch that is a
+  function: `kit.table(signal([]), heads=("a", "b"), min_rows=3)` is a `RuntimeError`
+  that `text(...)` is called inside the function of a computed. The rows that are not
+  filled were meant to be drawn empty, as they are of a plain list, and to be taken by
+  what comes. A test should assert that in such a sketch a table of an empty signal
+  with `min_rows=3` has three empty rows, and that one of them is filled when the
+  signal gains a row. Until then give the table a plain list of as many rows as it is
+  to have, each cell of which is a computed.
 - The figures of a `sigil.kit.comparison` share no rows, since a grid has no
   `subgrid`: where one name wraps, its well starts lower than the others. The
   parts of all of them were meant to stand level. A test should assert that the

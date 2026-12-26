@@ -680,6 +680,13 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   same all over a surface, where glTF has a texture for it. A test should
   assert of each that a map of it black on the left and white on the right is,
   half by half, the material without it and the material with it.
+- A blended texture is darker along the edges of what it leaves clear: a white
+  sheet with a hole cut in it, `unlit` and with `alpha_mode="blend"`, over a
+  white ground has a line of up to thirty levels of grey round the hole, facing
+  the eye or turned from it and at any size of the texture. An edge was meant to
+  be the sheet's colour, covering less and less. A test should assert that such
+  a sheet over white has no pixel darker than white. Until then lay the sheet
+  over a ground that is dark enough for the line not to show.
 - A surface whose shader the renderer cannot make is left out of the picture,
   and `render` answers as if it had been drawn once it has waited long enough.
   It was meant to answer an error that names the shader. A test should assert
@@ -733,9 +740,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 
 - The frame is copied four times at most, so of more than four bodies of
   glass, each place of an object with instances counted, some are drawn from
-  one copy and not seen through each other. All were meant to be. A test
-  should assert that six panes one behind another, each letting half the
-  light through, leave a sixty-fourth of it.
+  one copy and not seen through each other, and a coloured body of glass
+  close behind a clear pane may be missing from the picture altogether: with
+  six panes farther off, what is seen in its place is the ground. All were
+  meant to be. A test should assert that six panes one behind another, each
+  letting half the light through, leave a sixty-fourth of it, and that the
+  body behind the clear pane has its colour however many stand farther off.
 - A surface with `Alpha::Blend` that is not glass itself is drawn after all
   glass, so one behind glass is laid over it or missing from it, and never
   seen through it. A test should assert that a half covered red sheet behind

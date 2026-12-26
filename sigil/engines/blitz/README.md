@@ -108,6 +108,13 @@ And without a report:
 - The fill rule of a clip or a layer's clip is not carried.
 - There is no scripting and no network: a page is its nodes and its style
   sheets, and nothing named by URL is fetched.
+- A transform in three dimensions leaves a box where it stood, flat and
+  whole: `rotateY(60deg)`, with `perspective(300px)` before it or without,
+  and `translateZ(100px)`, where `rotate(20deg)` turns it. Each was meant to
+  be drawn, or to be reported as what the painter cannot do. A test should
+  assert that a box under `rotateY(60deg)` is half as wide, or that the page
+  reports the transform. Until then lay out the page flat and have a plane
+  of a scene wear it.
 
 ## Threads and loading
 
