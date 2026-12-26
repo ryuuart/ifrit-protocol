@@ -3,7 +3,9 @@
 A window that shows a running sketch: the program `sigil-window`. It is
 one of the places a sketch's frames can go, beside the browser preview
 and a file, and it is a program apart from the Python package. The
-package does not need it and does not carry it. The window knows only the command that runs a sketch and the
+package does not need it and does not carry it. `python -m sigil watch
+SKETCH`, typed at a terminal, opens it where it finds it, and it can be
+run by itself. The window knows only the command that runs a sketch and the
 address that serves one.
 
 ```text

@@ -8180,9 +8180,11 @@ renderer, and here every frame is a whole one.
 
 ## Live: `sigil.live`, `sigil.prompt`
 
-`python -m sigil watch SKETCH` shows a sketch in a browser tab and reads
+`python -m sigil watch SKETCH` shows a sketch and reads
 it again when its file, or a file it imports from beside itself, is
-saved. Saving does not start the sketch again: the running instance
+saved. Typed at a terminal it opens a window, where the program for one is
+found; everywhere else it serves the sketch at an address for a browser, which it
+prints. *Where a sketch is shown*, below, has the ways to say which. Saving does not start the sketch again: the running instance
 keeps its data and its clock and takes the new code, and `setup` does
 not run. Every class the file defines is changed in place, so instances
 of the file's helper classes take their new methods too and stay
@@ -8274,6 +8276,31 @@ methods name it), `session`,
 writes the frame on show as a PNG. With no sketch it starts from an empty
 one. `save_sketch(name)` keeps the sketch in the sketchbook and
 `open_sketch(name)` runs a kept sketch or a sketch file in its place.
+
+### Where a sketch is shown
+
+The window is a program apart, `sigil-window`, built from `hosts/window`; the
+package does without it. `watch` looks for it in this order:
+
+1. what `SIGIL_WINDOW` names, a path or a name on the `PATH`. Nothing else is
+   looked for then, and set to nothing it says that there is to be no window;
+2. the one this source tree built, at `hosts/window/target/release`;
+3. `sigil-window` on the `PATH`.
+
+It opens for a person who typed the command: input, output and errors are all the
+terminal's, and the command is a job of its own there, as each line typed at a
+shell is, or was started by the `uv run` that is. So a script opens none, though it is run at a
+terminal, and neither does anything piped, captured or started by another program.
+A window is also not opened where something is said of the preview or of when to stop: `--open`, `--port`,
+`--no-preview`, `--duration` or `--until-eof`. `--window` asks for
+one wherever the command is run, and is refused where no program is found;
+`--no-window` has the preview and no window. `open` and `repl` never open one.
+
+`watch` then becomes the window program, which runs the sketch with this same
+Python, and `--out`, `--syphon`, `--target`, `--pixel-ratio` and `--duration` are handed on to it.
+Closing the window or interrupting the command ends both. Where a window would have opened
+and no program is found, one line after the address says how to get one, and
+`python -m sigil info` says which is found.
 
 A host is anything with `show(drawn, status)`, `events()` and `closed`.
 It is shown each frame as a `Drawn` and takes from it what it shows: a
@@ -8405,9 +8432,9 @@ python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]      a still
                               [--region X,Y,WIDTH,HEIGHT|SELECTOR] [--target auto|cpu|device]
                               [--frames N] [--fps F] [--transcript]
                               [--duration S] [--width W] [--quality Q] [--max-size SIZE]      of a video or a clip
-python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
+python -m sigil watch  SKETCH [--window | --no-window] [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
                               [--target T] [--pixel-ratio R] [--duration N] [--until-eof]
-python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof
+python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof and --window
 python -m sigil open   SKETCH                       watch, with the preview opened in the browser
 python -m sigil new   [NAME] [--size WxH] [--replace]
 python -m sigil save   SKETCH [NAME] [--replace]
@@ -8426,7 +8453,7 @@ of its own name, or the name of a sketch the sketchbook keeps. `new` with no
 name makes one from today's date, and `list` gives each sketch's name, when it
 last changed and the first line of its docstring. `info` also says whether the page
 engine was found, where the sketchbook is, and whether Syphon was found,
-with what is published on the machine now. A mistake in a sketch is printed by
+with what is published on the machine now, and which window program was found. A mistake in a sketch is printed by
 the sketch's own lines, and the command answers 2.
 
 ## Known limits

@@ -8,7 +8,7 @@ import pytest
 from PIL import Image as Pillow
 
 import sigil
-from sigil import cli, sketch
+from sigil import _window, cli, sketch
 from sigil.session import Drawn
 from sigil.video import Video
 
@@ -299,6 +299,130 @@ def test_what_a_clip_gave_up_for_its_size_is_said_beside_its_name(tmp_path, writ
     assert told.err == f"32 by 24 pixels, 0.3 seconds, 3 frames at 10 a second, quality 0.75, {out.stat().st_size} bytes\n"
     assert cli.main(["render", written(FILMED), "-o", str(out), "--max-size", "20B"]) == 2
     assert "the smallest it came to is" in capsys.readouterr().err
+
+
+def program(path, script="exit 0"):
+    """Writes a program that can be run and answers its path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{script}\n")
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_a_window_program_is_the_one_that_is_named_then_the_one_built_here_then_one_on_the_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(_window, "_SOURCE", str(tmp_path / "source"))
+    monkeypatch.setenv("PATH", str(tmp_path / "path"))
+    monkeypatch.delenv("SIGIL_WINDOW")
+    assert _window.find() is None
+    assert "put sigil-window on the PATH, or name it in SIGIL_WINDOW" in _window.how_to_get_one()
+    on_the_path = program(tmp_path / "path" / "sigil-window")
+    assert _window.find() == on_the_path
+    built = program(tmp_path / "source" / "target" / "release" / "sigil-window")
+    assert _window.find() == built
+    assert "run `cargo build --release` in " + str(tmp_path / "source") in _window.how_to_get_one()
+    # One that is named is the only one looked for, by its path or by its name on the PATH.
+    other = program(tmp_path / "path" / "other")
+    for named in (other, "other"):
+        monkeypatch.setenv("SIGIL_WINDOW", named)
+        assert _window.find() == other
+    monkeypatch.setenv("SIGIL_WINDOW", "")
+    assert _window.find() is None
+    monkeypatch.setenv("SIGIL_WINDOW", "gone")
+    with pytest.raises(FileNotFoundError, match="SIGIL_WINDOW names 'gone', and no program that can be run is there"):
+        _window.find()
+
+
+@pytest.mark.skipif(not hasattr(os, "openpty"), reason="this system has no terminal to give a program")
+def test_a_window_opens_for_who_types_the_command_at_a_terminal_and_for_nothing_else(tmp_path, written):
+    # It says that it was read and ends there, so that whoever shows it is told apart by what it says.
+    sketch_file = written("raise RuntimeError('shown here')")
+    stand_in = program(tmp_path / "stand-in", """echo "window: $*" """)
+    typed = [sys.executable, "-m", "sigil", "watch", sketch_file]
+    line = " ".join(f"'{word}'" for word in typed)
+    opened = f"window: {sketch_file} --python {sys.executable}"
+    cases = {
+        "typed": (typed, {}, opened),
+        "typed after uv run": (["/bin/sh", "-c", f"{line}; exit"], {"UV": "uv"}, opened),
+        "with what is said of the sketch": ([*typed, "--target", "cpu", "--pixel-ratio", "2", "--syphon", "--out", "a.png"], {},
+                                            f"{opened} -- --out a.png --syphon --target cpu --pixel-ratio 2.0"),
+        "asked for by a script": (["/bin/sh", "-c", f"{line} --window --duration 1; exit"], {}, f"{opened} -- --duration 1.0"),
+        "in a script": (["/bin/sh", "-c", f"{line}; exit"], {}, None),
+        "in a script under uv run": (["/bin/sh", "-c", f"/bin/sh -c \"{line}; exit\"; exit"], {"UV": "uv"}, None),
+        "with errors to a file": (["/bin/sh", "-c", f"exec {line} 2>&1 | cat"], {}, None),
+        "with no window": ([*typed, "--no-window"], {}, None),
+        "in a browser": ([*typed, "--open"], {}, None),
+        "at a port": ([*typed, "--port", "0"], {}, None),
+        "for a while": ([*typed, "--duration", "1"], {}, None),
+        "by the window": ([*typed, "--port", "0", "--until-eof"], {}, None),
+        "opened": ([*typed[:3], "open", sketch_file], {}, None),
+    }
+    running = {}
+    environment = {name: value for name, value in os.environ.items() if name != "UV"} | {"SIGIL_WINDOW": stand_in}
+    for name, (command, more, _) in cases.items():
+        terminal, end = os.openpty()
+        # In a session of its own it leads a job, as what a shell starts for a line that was typed does.
+        running[name] = subprocess.Popen(command, stdin=end, stdout=end, stderr=end, start_new_session=True, env=environment | more), terminal
+        os.close(end)
+    for name, (process, terminal) in running.items():
+        told = b""
+        try:
+            while part := os.read(terminal, 4096):
+                told += part
+        except OSError:
+            # A terminal that nobody has any more ends so on Linux.
+            pass
+        os.close(terminal)
+        process.wait(timeout=20)
+        lines = told.decode().splitlines()
+        windows = [each for each in lines if each.startswith("window: ")]
+        expected = cases[name][2]
+        assert windows == ([] if expected is None else [expected]), (name, lines)
+        assert any("shown here" in each for each in lines) == (expected is None), (name, lines)
+        said = f"showing {sketch_file} in a window with {stand_in}; --no-window shows it in a browser"
+        assert (said in lines) == (expected is not None), (name, lines)
+
+
+def test_where_no_window_program_is_found_the_address_is_followed_by_how_to_get_one(written, capsys, monkeypatch):
+    import sigil.host.preview
+    import sigil.live
+
+    class Preview:
+        url = "http://here/"
+        closed = False
+
+        def __init__(self, port):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(sigil.host.preview, "Preview", Preview)
+    monkeypatch.setattr(sigil.live, "run", lambda *arguments, **more: None)
+    counts = written(COUNTS)
+    at_a_terminal = [True]
+    monkeypatch.setattr(_window, "at_a_terminal", lambda: at_a_terminal[0])
+    monkeypatch.setattr(_window, "find", lambda: None)
+    monkeypatch.delenv("SIGIL_WINDOW")
+    advice = "no window program was found, so open that address in a browser; to have a window, "
+
+    def told(*flags):
+        assert cli.main(["watch", counts, "--target", "cpu", *flags]) == 0
+        address, *more = capsys.readouterr().err.splitlines()
+        assert address == "showing Counts at http://here/"
+        return more
+
+    assert [line.startswith(advice) for line in told()] == [True]
+    assert told("--no-window") == []
+    monkeypatch.setenv("SIGIL_WINDOW", "")
+    assert told() == []
+    monkeypatch.delenv("SIGIL_WINDOW")
+    at_a_terminal[0] = False
+    assert told() == []
+    # One that is asked for and cannot be had is refused.
+    assert cli.main(["watch", counts, "--window"]) == 2
+    assert capsys.readouterr().err.startswith("sigil: no window program was found; to have a window, ")
+    assert cli.main(["watch", counts, "--window", "--port", "80", "--open"]) == 2
+    assert "--open and --port can be said only of the preview for a browser" in capsys.readouterr().err
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="this system starts no process that keeps watch")

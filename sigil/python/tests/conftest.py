@@ -1,3 +1,4 @@
+import os
 import pathlib
 from dataclasses import dataclass
 
@@ -9,6 +10,9 @@ from sigil.elements import PAINT, Kind, Tree
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SKETCHES = ROOT / "sketches"
+
+# No test opens a window, at whatever terminal the tests are run and whether or not the program is built.
+os.environ["SIGIL_WINDOW"] = ""
 
 
 def pixels(tree):
