@@ -8730,6 +8730,12 @@ the sketch's own lines, and the command answers 2.
 - The stock programs of `sigil.fills`, `sigil.filters`, `sigil.masks`,
   `sigil.surface` and `sigil.finishing` are drawn on a graphics device; a mask by alpha
   and a region of an image are the ones that need none.
+- `finishing/sheet.py` shakes the way a sheet faces, by a level at most, with a `chance` of
+  its own made of a sine of a large number, which each device rounds its own way, and
+  `fills/patterns.py` has one of three whole numbers mixed as the library's `chance` is.
+  Both were meant to be the one that a program calls without writing it. A test should
+  assert that neither writes a `fn chance`. Every picture they draw changes with it, so
+  it waits for a change of how they look.
 - In a page, CSS `backdrop-filter`, masks and filters other than blur and
   drop shadow are not drawn; see `crates/sigil-page`. An element of
   `sigil.elements` takes all three.
