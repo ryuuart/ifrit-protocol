@@ -947,6 +947,14 @@ crate's `src/installed.rs`.
   text they are set beside, and no initial goes by the height of the letters of
   a script that hangs from its line, as CSS's `initial-letter-align: hanging` has
   it.
+- In a flow, a line with a `text_indent` below 0 finds no room in a stretch that is
+  narrower than the widest of the flow, though it fits there: it is as long as the
+  stretch and its indent together, and is measured against the stretch alone, so the
+  text goes on to the next stretch that is wide enough and leaves the first empty. It
+  was meant to be measured with its indent. A test should assert that a text with an
+  indent of -15 in `Frames` of 60 wide and then of 80 begins in the first, and beside a
+  shape cut out of an 80-wide column at its head, in its first band. Until then make
+  the frames as wide as one another.
 - An ellipsis stands at the end of the text and nowhere else. A line past the
   edge that others come after is left so, where CSS's `text-overflow` ends each
   such line in one.
