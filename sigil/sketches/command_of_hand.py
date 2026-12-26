@@ -541,8 +541,7 @@ def formed(letter):
     for knots in ROUND[letter][1]:
         points = curve(knots, 1 / 12)
         leant = ways(np.stack([points[:, 0] + SLANT * points[:, 1], -points[:, 1]], axis=1))
-        press = np.clip((leant @ (-math.sin(math.radians(33)), math.cos(math.radians(33))) - .30) / .55, 0, 1)
-        press = press ** 2 * (3 - 2 * press)
+        press = motion.smoothstep(.30, .85, leant @ (-math.sin(math.radians(33)), math.cos(math.radians(33))))
         if len(knots) == 6 and knots[-1][1] == 2.06:
             # A crest lies along, and is struck by leaning on it, since the hand does not come down there.
             press = np.maximum(.5 * press, .72 * np.sin(np.clip(np.linspace(-1.1, 1, len(points)), 0, 1) * math.pi) ** 1.5)

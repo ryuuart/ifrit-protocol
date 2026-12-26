@@ -432,8 +432,8 @@ class Frame:
     def quarters(self, turning: float) -> np.ndarray:
         """How each flower lies when so many turnings have gone by."""
         before = int(turning)
-        done = np.clip((turning % 1 - self.starts) / 0.1, 0, 1)
-        return self.ways[before % 9] + self.steps[(before + 1) % 9] * done * done * (3 - 2 * done)
+        done = motion.smoothstep(0, 0.1, turning % 1 - self.starts)
+        return self.ways[before % 9] + self.steps[(before + 1) % 9] * done
 
     def print(self, pen: Graphics, now: float, turning: float):
         quarters = self.quarters(turning)
