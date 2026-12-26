@@ -170,6 +170,19 @@ def test_a_line_is_moved_sideways_by_a_distance_a_run_or_a_function_of_the_way_a
     assert paths.displace(Path(), 3) == paths.displace(Path(), lambda distance: 3) == Path()
 
 
+def test_a_waved_outline_is_moved_again_and_a_ring_keeps_both_its_edges():
+    waved = paths.displace(shapes.circle(radius=80), lambda along: 6 * math.sin(along / 80 * 12))
+    for across in (2, -2, lambda along: 2 * math.sin(along / 7)):
+        again = paths.displace(waved, across)
+        assert again.is_closed() and len(again.subpaths()) == 1
+        assert again.area() == pytest.approx(waved.area() + (0 if callable(across) else across * waved.length()), rel=0.01)
+    ring = shapes.circle(radius=50)
+    ring.extend(shapes.circle(radius=30).reversed())
+    moved = paths.displace(ring, lambda along: 3 * math.sin(along / 5))
+    assert moved.is_closed()
+    assert [each.area() for each in moved.subpaths()] == pytest.approx([each.area() for each in ring.subpaths()], rel=0.02)
+
+
 def test_a_path_moved_sideways_is_cut_off_inside_a_corner_and_goes_round_it_outside():
     inner, outer = paths.displace(Path.rect(0, 0, 10, 10), -2), paths.displace(Path.rect(0, 0, 10, 10), 2)
     assert inner.is_closed() and inner.bounds() == pytest.approx((2, 2, 6, 6)) and len(inner.points()) == 4

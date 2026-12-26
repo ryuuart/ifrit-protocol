@@ -265,10 +265,8 @@ def test_a_finely_worked_outline_is_extruded():
             worked[name, places, "place by place"] = Path.polygon(
                 [(x + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=1), y + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=2))
                  for x, y in points])
-            # paths.displace panics on the star of so many places, before there is an outline to extrude.
-            if (name, places) != ("star", 850):
-                worked[name, places, "as a line"] = paths.displace(
-                    Path.polygon(points), lambda along: motion.noise(along, -3.2, 3.2, frequency=1 / 9, seed=3))
+            worked[name, places, "as a line"] = paths.displace(
+                Path.polygon(points), lambda along: motion.noise(along, -3.2, 3.2, frequency=1 / 9, seed=3))
     for name, path in worked.items():
         mesh = solids.extrude(path, 26)
         assert gaps(mesh) == 0, name

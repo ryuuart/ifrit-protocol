@@ -205,25 +205,61 @@ fn left(heading: f64) -> Vec2 {
     Vec2::new(heading.sin(), -heading.cos())
 }
 
+/// A stretch of one subpath between two corners, moved.
+struct Side {
+    places: Vec<Place>,
+    /// The piece it begins with, and the one it ends with.
+    first: usize,
+    last: usize,
+}
+
+/// What a corner takes off the two sides that meet at it: how many places of
+/// the first come before it, how many of the second it drops, and where the
+/// two then meet.
+struct Cut {
+    kept: usize,
+    dropped: usize,
+    point: Point,
+}
+
 /// The points of one subpath moved, its corners rounded and cut off.
+///
+/// Every cut is found on sides that are whole. A side too short for the cuts
+/// at both of its ends is the line from the one to the other.
 fn sides_joined(pieces: &[Piece], sway: &Sway, closed: bool) -> Vec<Point> {
-    // The sides between two corners, each with the piece it begins and ends with.
-    let mut sides: Vec<(Vec<Place>, usize, usize)> = Vec::new();
+    let mut sides: Vec<Side> = Vec::new();
     for (index, piece) in pieces.iter().enumerate() {
-        let points = piece.moved(sway);
+        let places = piece.moved(sway);
         match sides.last_mut() {
-            Some((side, _, last)) if turn(&pieces[*last], piece).abs() <= CORNER => {
-                side.extend(points);
-                *last = index;
+            Some(side) if turn(&pieces[side.last], piece).abs() <= CORNER => {
+                side.places.extend(places);
+                side.last = index;
             }
-            _ => sides.push((points, index, index)),
+            _ => sides.push(Side { places, first: index, last: index }),
         }
     }
+    let [Some(start), Some(end)] = [pieces.first(), pieces.last()] else {
+        return Vec::new();
+    };
+    // A closed subpath that begins where it does not turn has no corner
+    // there: the side it ends with goes on into the one it begins with.
+    let smooth = closed && turn(end, start).abs() <= CORNER;
+    let mut begins = 0;
+    if smooth && let [first, .., last] = &mut sides[..] {
+        begins = last.places.len();
+        let round = end.start + end.length - start.start;
+        last.places.extend(first.places.iter().map(|(distance, point)| (distance + round, *point)));
+        (first.places, first.first) = (std::mem::take(&mut last.places), last.first);
+        sides.pop();
+    }
     let count = sides.len();
+    let corners = if !closed || smooth && count == 1 { count - 1 } else { count };
+    // What of each side is left between the cuts at its ends.
+    let mut left_of: Vec<(usize, usize)> = sides.iter().map(|side| (0, side.places.len())).collect();
     let mut arcs: Vec<Vec<Point>> = vec![Vec::new(); count];
-    for index in 0..if closed { count } else { count.saturating_sub(1) } {
+    for index in 0..corners {
         let next = (index + 1) % count;
-        let (before, after) = (&pieces[sides[index].2], &pieces[sides[next].1]);
+        let (before, after) = (&pieces[sides[index].last], &pieces[sides[next].first]);
         let (leaves, enters) = (sway.at(before.start + before.length), sway.at(after.start));
         // Either side of a path that goes back the way it came is the outer one.
         let turned = turn(before, after);
@@ -237,27 +273,32 @@ fn sides_joined(pieces: &[Piece], sway: &Sway, closed: bool) -> Vec<Point> {
                 .collect();
             continue;
         }
-        // How many points each side keeps back from the corner, and where the two then meet.
-        let cut = meet(&sides[index].0, &sides[next].0).or_else(|| {
+        let (one, other) = (&sides[index].places, &sides[next].places);
+        let cut = meet(one, other, index == next).or_else(|| {
             let across = f64::midpoint(leaves, enters);
             let back = across.abs() * (turned / 2.0).abs().tan();
-            let (end, start) = (before.start + before.length, after.start);
-            let (one, other) = (&sides[index].0, &sides[next].0);
+            let (end, start) = (one[one.len() - 1].0, other[0].0);
             // A side shorter than that has nothing left to join to.
             let kept = one.iter().rposition(|(distance, _)| end - distance >= back)?;
             let dropped = other.iter().position(|(distance, _)| distance - start >= back)?;
             let mitre = left(before.heading(true) + turned / 2.0) * (across / (turned / 2.0).cos());
-            Some((kept + 1, dropped, after.segment.start() + mitre))
+            Some(Cut { kept: kept + 1, dropped, point: after.segment.start() + mitre })
         });
-        if let Some((kept, dropped, point)) = cut {
-            sides[index].0.truncate(kept);
+        if let Some(Cut { kept, dropped, point }) = cut {
+            (left_of[index].1, left_of[next].0) = (kept, dropped);
             arcs[index].push(point);
-            let after = &mut sides[next].0;
-            // A side alone that joins itself has lost its end just now.
-            after.drain(..dropped.min(after.len()));
         }
     }
-    sides.into_iter().zip(arcs).flat_map(|((side, ..), arc)| side.into_iter().map(|(_, point)| point).chain(arc)).collect()
+    let mut points = Vec::new();
+    for ((side, (from, to)), arc) in sides.iter().zip(&left_of).zip(arcs) {
+        points.extend(side.places[*from.min(to)..*to].iter().map(|(_, point)| *point));
+        points.extend(arc);
+    }
+    // The subpath begins where it began, part of the way along its first side.
+    if let Some((from, to)) = left_of.first() {
+        points.rotate_left(begins.clamp(*from.min(to), *to) - from.min(to));
+    }
+    points
 }
 
 /// How far the path turns from one piece into another, clockwise above nought.
@@ -270,20 +311,23 @@ fn least_turn(turned: f64) -> f64 {
     turned - (turned / (2.0 * PI)).round() * 2.0 * PI
 }
 
-/// Where the end of one side first crosses the beginning of the next, going
-/// out from the corner between them: how many points of the first come
-/// before it, how many of the second do, and where it is.
-fn meet(before: &[Place], after: &[Place]) -> Option<(usize, usize, Point)> {
+/// The cut where the end of one side first crosses the beginning of the
+/// next, going out from the corner between them. `alone` says that the two
+/// are one side, whose lines are then not looked at beside themselves.
+fn meet(before: &[Place], after: &[Place], alone: bool) -> Option<Cut> {
     let (one, other) = ((before.len() - 1).min(BESIDE), (after.len() - 1).min(BESIDE));
     for out in 0..(one + other).saturating_sub(1) {
         for on in out.saturating_sub(one - 1)..=out.min(other - 1) {
             let back = before.len() - 2 - (out - on);
+            if alone && back <= on + 1 {
+                break;
+            }
             let ((start, end), (other_start, other_end)) = ((before[back].1, before[back + 1].1), (after[on].1, after[on + 1].1));
             let (ahead, across) = (end - start, other_end - other_start);
             let between = ahead.cross(across);
             let (share, other_share) = ((other_start - start).cross(across) / between, (other_start - start).cross(ahead) / between);
             if (0.0..=1.0).contains(&share) && (0.0..=1.0).contains(&other_share) {
-                return Some((back + 1, on + 1, start.lerp(end, share)));
+                return Some(Cut { kept: back + 1, dropped: on + 1, point: start.lerp(end, share) });
             }
         }
     }
@@ -325,10 +369,11 @@ fn on_the_way(from: Point, point: Point, to: Point, near: f64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use kurbo::{ParamCurveNearest, Shape};
+    use kurbo::{Join, ParamCurveNearest, Shape};
+    use peniko::Fill;
 
     use super::*;
-    use crate::testing::{ellipse, near, square, svg};
+    use crate::testing::{Scatter, ellipse, near, square, svg};
 
     fn corners(path: &BezPath) -> Vec<Point> {
         sigil_picture::points(path, 0.01)
@@ -418,6 +463,140 @@ mod tests {
                     assert!(came.dot(goes) > -0.75, "phase {phase} turns back at {other:?}");
                 }
             }
+        }
+    }
+
+    /// `path` as a closed polygon of so many places, evenly along it.
+    fn even(path: &BezPath, count: usize) -> BezPath {
+        let length = sigil_picture::length(path);
+        polygon((0..count).map(|place| sigil_picture::sample(path, length * place as f64 / count as f64).unwrap().0))
+    }
+
+    fn polygon(corners: impl IntoIterator<Item = Point>) -> BezPath {
+        let mut path = BezPath::new();
+        for corner in corners {
+            if path.elements().is_empty() { path.move_to(corner) } else { path.line_to(corner) }
+        }
+        path.close_path();
+        path
+    }
+
+    /// Distances that swing `far` to either side so many `times` along a path.
+    fn wave(far: f64, times: f64) -> Vec<f64> {
+        (0..=1024).map(|place| far * (f64::from(place) / 1024.0 * times * 2.0 * PI).sin()).collect()
+    }
+
+    fn filled(path: &BezPath) -> f64 {
+        crate::combine(crate::Operation::Unite, &[(path, Fill::NonZero)]).unwrap().area()
+    }
+
+    #[test]
+    fn sides_shorter_than_their_corners_cut_off_keep_the_outline() {
+        let waved = displace(&ellipse(0.0, 0.0, 80.0), &wave(6.0, 12.0)).unwrap();
+        // Two bowls that meet at a waist, a stem with a shoulder, and teeth a unit wide.
+        let bowls = svg("M43 39 Q52 42 52 57 Q52 79 27 79 Q3 79 3 57 Q3 42 13 39 Q5 34 5 24 Q5 6 27 6 Q50 6 50 24 Q50 34 43 39 Z");
+        let stem = svg(
+            "M33 37 Q25 37 22 42 Q20 45 20 52 L20 77 L6 77 L6 24 L19.6 24 L19.6 33 Q23 28 25 26 Q29 22.5 35.4 22.5 L37.3 22.6 L37.3 37 Q35 36.7 33 37 Z",
+        );
+        let teeth = |high: f64| {
+            let teeth = (0..=40).map(|tooth| Point::new(f64::from(tooth), if tooth % 2 == 0 { 0.0 } else { high }));
+            polygon(teeth.chain([Point::new(40.0, 20.0), Point::new(0.0, 20.0)]))
+        };
+        // Each with how far inward it can be moved before it crosses itself.
+        for (name, path, inward) in [
+            ("a waved circle", waved, -5.0),
+            ("two bowls", even(&bowls, 100), -5.0),
+            ("two bowls finely", even(&bowls, 200), -5.0),
+            ("a stem", stem, -2.0),
+            ("teeth out", teeth(-6.0), 0.0),
+            ("teeth in", teeth(6.0), 0.0),
+        ] {
+            for across in [1.0, -1.0, 2.0, -2.0, -4.0, -5.0] {
+                let moved = displace(&path, &[across]).unwrap();
+                assert!(sigil_picture::is_closed(&moved), "{name} moved {across}");
+                let (found, meant) = (filled(&moved), crate::offset(&path, Fill::NonZero, across, Join::Round, 4.0).unwrap().area());
+                assert!(found > 0.999 * meant, "{name} moved {across} fills {found} of {meant}");
+                if across >= inward {
+                    near(found / meant, 1.0, 1e-3);
+                }
+            }
+            for across in [&wave(2.0, 30.0)[..], &[1.0, -3.0]] {
+                let moved = displace(&path, across).unwrap();
+                assert!(sigil_picture::is_closed(&moved) && filled(&moved) > 0.7 * filled(&path), "{name} waved");
+            }
+        }
+    }
+
+    #[test]
+    fn each_of_several_smooth_outlines_is_moved_as_it_is_alone() {
+        let mut ring = ellipse(0.0, 0.0, 50.0);
+        ring.extend(ellipse(0.0, 0.0, 30.0).reverse_subpaths());
+        let mut apart = ellipse(0.0, 0.0, 50.0);
+        apart.extend(ellipse(100.0, 0.0, 20.0));
+        for path in [ring, apart] {
+            let given = sigil_picture::subpaths(&path);
+            for times in [20.0, 20.5] {
+                let across = wave(3.0, times);
+                let moved = displace(&path, &across).unwrap();
+                assert!(sigil_picture::is_closed(&moved));
+                let moved = sigil_picture::subpaths(&moved);
+                assert_eq!(moved.len(), 2);
+                let mut before = 0.0;
+                for (given, moved) in given.iter().zip(&moved) {
+                    near(moved.area() / given.area(), 1.0, 0.02);
+                    // Alone, with the part of the wave that falls to it.
+                    let length = sigil_picture::length(given);
+                    let sway = Sway { across: &across, length: sigil_picture::length(&path) };
+                    let part: Vec<f64> = (0..=4096).map(|place| sway.at(before + length * f64::from(place) / 4096.0)).collect();
+                    near(moved.area() / displace(given, &part).unwrap().area(), 1.0, 1e-3);
+                    before += length;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_closed_outline_begins_where_it_began_and_turns_only_where_it_did() {
+        let circle = ellipse(0.0, 0.0, 50.0);
+        let [began, begins] = [&circle, &displace(&circle, &wave(3.0, 20.0)).unwrap()].map(|path| path.segments().next().unwrap().start());
+        assert!((begins - began).hypot() < 1e-6, "{begins:?} is not {began:?}");
+        // This begins half way along a side, whose corners are cut off as any others are. Moved past its
+        // middle, a square comes out on the other side.
+        let path = svg("M50 0 L100 0 L100 100 L0 100 L0 0 Z");
+        for (across, area) in [(-60.0, 400.0), (-10.0, 6400.0)] {
+            near(displace(&path, &[across]).unwrap().area(), area, 1e-6);
+        }
+        assert_eq!(corners(&displace(&path, &[-10.0]).unwrap()).len(), 4);
+        let drop = svg("M0 0 C60 -40 60 40 0 0 Z");
+        for across in [-3.0, 3.0] {
+            let meant = crate::offset(&drop, Fill::NonZero, across, Join::Round, 4.0).unwrap().area();
+            near(displace(&drop, &[across]).unwrap().area(), meant, 0.05);
+        }
+    }
+
+    #[test]
+    fn whatever_is_moved_keeps_its_outlines() {
+        let mut scatter = Scatter(11);
+        for round in 0..600 {
+            let mut path = BezPath::new();
+            for _ in 0..=round % 3 {
+                let mut point = || Point::new(scatter.next(), scatter.next());
+                path.move_to(point());
+                for edge in 0..3 + round % 7 {
+                    match (round + edge) % 3 {
+                        0 => path.curve_to(point(), point(), point()),
+                        1 => path.quad_to(point(), point()),
+                        _ => path.line_to(point()),
+                    }
+                }
+                if round % 5 > 0 {
+                    path.close_path();
+                }
+            }
+            let across: Vec<f64> = (0..=round % 6).map(|_| scatter.next() / 3.0 - 16.0).collect();
+            let moved = displace(&path, &across).unwrap();
+            assert!(moved.is_finite());
+            assert_eq!(sigil_picture::subpaths(&moved).len(), sigil_picture::subpaths(&path).len(), "round {round}: {}", path.to_svg());
         }
     }
 

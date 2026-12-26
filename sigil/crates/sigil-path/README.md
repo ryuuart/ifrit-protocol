@@ -91,28 +91,12 @@ or how anything is drawn.
   frame lasts, which is work for a sketch's `setup` and not for each frame.
 - `displace` takes no loop out but at a corner: a line that bends more
   tightly than it is moved inward crosses itself there, and so does one whose
-  sides are shorter than what a corner cuts off them.
-- `displace` panics where a side of a path, from one corner to the next, is
-  left with one point: an index out of bounds. The sides of a waved outline that
-  `displace` answered may be so short: a circle of radius 80 moved by a sine of
-  6 units along it is right, and moving that again, by 2 or by another sine,
-  panics. So may those of an outline that was never waved: the letter `r` of a
-  bold Helvetica 100 units high moved by -4, the outer ring of its `8`
-  drawn as a polygon of 200 even places and moved by 1, or a saw of 41 places a
-  unit apart, every other one 6 higher, closed 20 below them and moved by -1. Any
-  path was meant to be taken, an answer among them. A test should assert that a
-  waved circle moved again, outward, inward and by a wave, the ring of that `8`
-  moved by 1 and the saw moved by 1 and by -1 are closed outlines with an area.
-  Until then move the places of such an outline by a function of the sketch's own.
-- `displace` by distances that vary leaves nothing of the curved outlines of a
-  path that has several: a ring of two circles, moved by a sine, is two closed
-  subpaths of no length, where the same ring moved by one distance is right,
-  and so is each circle moved by itself. The end of a smooth closed outline is
-  looked at for where it crosses its beginning, and one that stands for fewer
-  than about a thousand lines is short enough for the two to be the same lines.
-  Each subpath was meant to be moved as it is alone. A test should assert that a
-  ring moved by a sine keeps two closed outlines, each with an area. Until then
-  displace each subpath as a path of its own.
+  sides are shorter than what the corners at their two ends cut off them. An
+  outline moved inward past its middle comes out on the other side of it, where
+  `offset` leaves nothing.
+- `displace` spreads distances along the whole of a path, so a wave that comes
+  round whole on one of several closed subpaths need not on another, and there a
+  short straight line joins the end to the beginning.
 - A curve is followed to a hundred thousandth of its length. Two curves that
   pass and pass back nearer than that only touch.
 - Where many strands run along one line, or several double back along a
