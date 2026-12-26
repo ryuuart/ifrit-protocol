@@ -1,0 +1,197 @@
+"""Six ways to keep what arrived, crossed with six ways it arrives, and how wrong each of them is.
+
+A keeping is a function: it is given what has arrived by now, in the order it came, and answers what the wall shows.
+
+    def newest_made(heard, now):
+        return max(heard, key=lambda one: one.made).value
+
+An arrival is one too: it is given the messages in the order they were made, and says when each of them comes. All
+six are given the same four seconds of one signal, with one spike in it that lasts a two hundredth of a second.
+
+EDIT THESE FIRST
+  KEEPINGS: a line more is a row more, with what it is right for.
+  ARRIVALS: a line more is a column more.
+  truth: the signal itself.
+"""
+
+from collections.abc import Callable
+from itertools import groupby
+from math import exp, sin, tau
+from random import Random
+from typing import NamedTuple
+
+from sigil import Graphics, kit
+from sigil.elements import Element, canvas
+
+LASTS, SPIKE = 4.0, 1.905
+FRAME, WAY = 1 / 60, 2 / 60             # what is heard is shown a frame at a time, and all of it is this long on its way
+OFTEN, BURST = 0.1, (1.6, 2.2, 0.005)   # seconds from one message to the next, and in a burst: from, to and how close
+STALE = 2.5 * OFTEN
+BEHIND = 0.35                           # how far behind the one plays that joins the dots
+WRONG = 0.08                            # how far off what is shown may be before it is drawn as wrong
+
+
+class One(NamedTuple):
+    made: float
+    value: float
+    comes: float = 0
+
+
+def truth(at: float) -> float:
+    return 0.36 + 0.17 * sin(tau * at / 2.9 + 0.4) + 0.06 * sin(tau * at / 0.9) + 0.42 * exp(-((at - SPIKE) / 0.002) ** 2)
+
+
+def every(seconds: float, begins: float = 0, ends: float = LASTS) -> list[float]:
+    return [begins + step * seconds for step in range(round((ends - begins) / seconds))]
+
+
+# How they arrive.
+
+def steady(made: float, chance: Random) -> list[float]:
+    return [made + WAY]
+
+
+def some_lost(made: float, chance: Random) -> list[float]:
+    return [] if chance.random() < 0.3 else [made + WAY]
+
+
+def out_of_order(made: float, chance: Random) -> list[float]:
+    return [made + WAY + (0.25 if chance.random() < 0.4 else 0)]
+
+
+def twice(made: float, chance: Random) -> list[float]:
+    return [made + WAY, made + WAY + 0.35] if chance.random() < 0.4 else [made + WAY]
+
+
+def silence(made: float, chance: Random) -> list[float]:
+    return [made + WAY] if made < 2.45 else []
+
+
+ARRIVALS = {"steady": steady, "a burst": steady, "some lost": some_lost, "out of order": out_of_order, "twice": twice, "silence": silence}
+
+
+def arrive(name: str) -> tuple[list[One], list[One]]:
+    """What was made, and what of it came, in the order it did."""
+    chance = Random(4)
+    times = sorted({*every(OFTEN), *(every(BURST[2], *BURST[:2]) if name == "a burst" else ()), round(SPIKE, 3)})
+    made = [One(at, truth(at)) for at in times]
+    return made, sorted((one._replace(comes=comes) for one in made for comes in ARRIVALS[name](one.made, chance)), key=lambda one: one.comes)
+
+
+# How they are kept.
+
+def newest_come(heard, now):
+    return heard[-1].value
+
+
+def newest_made(heard, now):
+    return max(heard, key=lambda one: one.made).value
+
+
+def highest(heard, now):
+    return max(one.value for one in heard)
+
+
+def every_one(heard, now):
+    return {one.made: one.value for one in heard}
+
+
+def how_many(heard, now):
+    return len({one.made for one in heard})
+
+
+def a_little_behind(heard, now):
+    at, known = now - BEHIND, sorted(heard)
+    for one, other in zip(known, known[1:]):
+        if one.made <= at < other.made:
+            return one.value + (other.value - one.value) * (at - one.made) / (other.made - one.made)
+    return known[-1].value if at > known[-1].made else known[0].value
+
+
+KEEPINGS = {newest_come: "a gauge on one path", newest_made: "a gauge", highest: "a peak", every_one: "an alarm", how_many: "a repeat",
+            a_little_behind: "a gauge that is drawn"}
+
+
+# How wrong that is.
+
+def as_it_was(keep: Callable, made: list[One], at: float):
+    """What the same keeping would have shown, had everything arrived in order and at once."""
+    return keep([one for one in made if one.made <= at - WAY + 1e-9] or made[:1], at)
+
+
+def passed_over(keep: Callable, came: list[One], shown: list[tuple]) -> list[tuple]:
+    """What arrived between two frames, stood out, and was never on the wall."""
+    lag = BEHIND if keep is a_little_behind else WAY
+    return [(at, now, one.value) for at, now, *_ in shown for one in came
+            if at - lag - FRAME < one.made <= at - lag + 1e-9 and one.comes <= at and one.value > now + 0.2]
+
+
+def cell(keep: Callable, arrival: str) -> Element:
+    """The signal in grey, what the wall shows in ink, and in red where the two part: how far off it was at its worst."""
+    made, came = arrive(arrival)
+    shown, ends = [], round(LASTS / FRAME)
+    for frame in range(3, ends):
+        at = frame * FRAME
+        heard = [one for one in came if one.comes <= at + 1e-9]
+        if heard:
+            shown.append((at, keep(heard, at), as_it_was(keep, made, at), at - max(one.comes for one in heard) > STALE))
+    counts, points = keep is how_many, keep is every_one
+    missed = [] if counts or points else passed_over(keep, came, shown)
+    top = 1.3 * len(made) if counts else 1
+
+    def draw(pen: Graphics):
+        wide, high = pen.width, pen.height - 15
+        across, up = lambda at: wide * at / LASTS, lambda value: high - (high - 3) * value / top
+        pen.no_stroke()
+        pen.fill(kit.PALETTE.rule)
+        pen.rect(0, high, wide, 0.5)
+        if not counts:
+            pen.no_fill()
+            pen.stroke(kit.PALETTE.sky)
+            pen.stroke_width(0.8)
+            pen.polygon([(across(step / 400), up(truth(step / 400))) for step in range(round(400 * LASTS))], closed=False)
+        pen.no_stroke()
+        if points:
+            got = keep(came, LASTS)
+            unknown = 0
+            for one in made:
+                pen.fill(kit.PALETTE.figure if one.made in got else kit.PALETTE.warm)
+                if one.made in got:
+                    pen.circle(across(one.made), up(one.value), 1.2)
+                else:
+                    unknown += 1
+                    pen.rect(across(one.made) - 0.75, high - 6, 1.5, 6)
+            worst = f"{unknown} of {len(made)} never came" if unknown else f"all {len(made)}"
+            wrong = bool(unknown)
+        else:
+            off = [(at, now, was) for at, now, was, is_stale in shown if not is_stale and abs(now - was) > WRONG * (1 if not counts else 5)]
+            pen.fill(kit.PALETTE.warm)
+            for at, now, was in off + missed:
+                pen.rect(across(at) - 0.6, up(max(now, was)), across(FRAME) + 0.4, max(1, up(min(now, was)) - up(max(now, was))))
+            for is_stale, part in groupby(shown, key=lambda each: each[3]):
+                stretch = [(across(at), up(now)) for at, now, *_ in part]
+                pen.no_fill()
+                pen.stroke(kit.PALETTE.figure)
+                pen.stroke_width(1.3)
+                pen.stroke_dasharray((3, 3) if is_stale else None)
+                if len(stretch) > 1:
+                    pen.polygon(stretch, closed=False)
+            pen.no_stroke()
+            furthest = max((abs(now - was) for _, now, was, is_stale in shown if not is_stale), default=0)
+            wrong = bool(off or missed)
+            if counts:
+                worst = f"{furthest:.0f} short" if wrong else f"{shown[-1][1]} counted"
+            elif wrong:
+                worst = f"wrong for {len(off) * FRAME:.1f} s" if off else "hides the spike"
+            else:
+                worst = f"right, {BEHIND} s late" if keep is a_little_behind else "right"
+        pen.text_style(kit.SANS, 10.5, font_weight=700 if wrong else 400)
+        pen.fill(kit.PALETTE.warm if wrong else kit.PALETTE.ash)
+        pen.text(worst, 0, pen.height - 1)
+        if shown and shown[-1][3] and not points:
+            pen.text_align("right")
+            pen.text_style(kit.SANS, 10.5, font_weight=400)
+            pen.fill(kit.PALETTE.ash)
+            pen.text("as of then", wide, pen.height - 1)
+
+    return canvas(draw, height=74)
