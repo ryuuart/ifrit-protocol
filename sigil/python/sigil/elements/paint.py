@@ -545,6 +545,12 @@ def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
 
 
 def _cast(graphics: Graphics, placed: Placed, cast, shape, inward: bool) -> None:
+    """Paints the shadows among ``cast`` that fall ``inward``, or those that fall outside."""
+    if any(shadow.inset == inward for shadow in cast):
+        graphics._in_its_colors(lambda: _shadows(graphics, placed, cast, shape, inward))
+
+
+def _shadows(graphics: Graphics, placed: Placed, cast, shape, inward: bool) -> None:
     width, height = placed.place[2:4]
     if not _boxed(placed, shape):
         if width > 0 and height > 0:

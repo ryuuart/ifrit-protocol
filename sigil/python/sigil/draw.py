@@ -17,7 +17,7 @@ from __future__ import annotations
 import itertools
 import math
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, Iterable, Iterator, Literal, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Iterator, Literal, Sequence
 
 from . import _instances as many
 from . import compositor as composition
@@ -231,7 +231,7 @@ class Graphics:
         self._shows = []
         self._state.transform = IDENTITY
         if color is not None:
-            self.picture.fill(Path.rect(0, 0, self.width, self.height), color)
+            self.picture.fill(Path.rect(0, 0, self.width, self.height), self._paint_of(color))
 
     def _wipe(self) -> None:
         """Wipes the surface and puts every setting back as a new graphics has it."""
@@ -289,11 +289,18 @@ class Graphics:
     def _ink(self, paint):
         """What is put down wherever ``paint`` is named, which is ``paint``.
 
-        Every fill and every stroke asks here first, by :meth:`_paint_of` or :meth:`_paint_against`, so a graphics that
-        prints what it is told in something else than its colours has this alone to answer otherwise. The colours that a
-        text was set with, those of a shadow and those given in an array are recorded as they are.
+        Every fill and every stroke asks here, once, by :meth:`_paint_of` or :meth:`_paint_against`, so a graphics that
+        prints what it is told in something else than its colours answers otherwise here. The colours that a text was set
+        with, that of a layer's shadow and those given in an array are recorded as they are.
         """
         return paint
+
+    def _in_its_colors(self, draw: Callable[[], object]) -> None:
+        """Has ``draw`` draw here in the very colours it names, whatever :meth:`_ink` answers for them.
+
+        A shadow is drawn so, and what was drawn before in colours that are no longer told.
+        """
+        draw()
 
     def _paint_of(self, paint):
         """What this graphics puts down for a paint, as the picture takes it."""

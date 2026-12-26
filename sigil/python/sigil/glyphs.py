@@ -177,7 +177,7 @@ class Piece:
         if strokes and paint_order != "stroke":
             self._outline(pen, x, y, move, strokes, transform_origin, font_variation_settings)
         if tint is not None:
-            _tinted(graphics, pen, tint)
+            graphics._in_its_colors(lambda: _tinted(graphics, pen, tint))
 
     def _outline(self, pen: Graphics, x: float, y: float, move: Move, strokes: list[tuple[object, float]],
                  origin: str | tuple[float | str, float | str], axes: str | None) -> None:

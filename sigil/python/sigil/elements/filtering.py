@@ -31,7 +31,7 @@ from sigil.painter import Painter
 from . import outline
 from .effect import Step
 
-__all__ = ["composes", "density", "paint"]
+__all__ = ["alters", "composes", "density", "paint"]
 
 # What stands for each element's painting, and for what is beneath it, in
 # the compositions its filters make: one drawing from frame to frame, so
@@ -46,6 +46,21 @@ def composes(own) -> bool:
     """
     return (own.get("mask_image") is not None and own.get("mask_mode", "alpha") == "luminance"
             or _layers(own.get("filter", ())) is None)
+
+
+# The filters, as layers of a picture, that leave what they are given as it is.
+_IDLE = ({"blur": None}, {"opacity": 1.0})
+
+
+def alters(own) -> bool:
+    """Whether what an element states of effects makes anything else of it than it painted.
+
+    A filter that is ``none``, or a blur of nothing or a full opacity that
+    one came to rest at, does not.
+    """
+    layers = _layers(own.get("filter", ()))
+    return bool(layers is None or any(each not in _IDLE for each in layers) or own.get("backdrop_filter")
+                or own.get("mask_image") is not None)
 
 
 def paint(graphics: Graphics, placed, painted: Graphics, beneath, corner: tuple[float, float] | None,

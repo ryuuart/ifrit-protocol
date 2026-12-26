@@ -7633,18 +7633,29 @@ A sheet is drawn once and kept. A page on it that changed is gone through again,
 for each amount its finishes differ in: seven times where all of it is ink, twelve with foil
 or an emboss, and one more for leaf, for a varnish and for a film. So a page that moves in
 every frame costs that many paintings of it in each. A lamp or a sheet that moves costs none.
+Whatever function draws on the page, that of a `canvas`, a step of a `paint` or a `move`, is run
+once for each of those amounts too, so it has to draw the same every time it is run: by the time
+or by a value of the sketch, and not by a count it adds to as it draws, or its colour is printed in
+one place and its metal in another.
 
 Its limits:
 
 - An emboss is lit as raised and stays flat, so it throws no shadow, and no foil is
   a grating, which parts light by ruled lines.
-- What a page draws in no plain colour, a gradient, an image, a shadow, a composition such
+- What a page draws in no plain colour, a gradient, an image, a composition such
   as a pattern of `sigil.fills`, and an element with a `filter`, a `backdrop_filter`, a
-  `mask_image` or a `mix_blend_mode` with all it holds, is ink, though a colour of a finish
-  is in it. It is printed as the page shows it, so a composition behind an element is as
-  large as its box there too. So is a drawing made before and laid on a `canvas` by
-  `pen.draw`: call the function that draws it with the pen of that canvas, and its colours
-  are seen.
+  `mask_image`, a `mix_blend_mode` or a `blur` with all it holds, is ink, though a colour of a
+  finish is in it. It is printed as the page shows it, so a composition behind an element is as
+  large as its box there too. An effect that does nothing, `filter="none"` or a `blur` that
+  has come to rest at 0, takes no finish away.
+- A shadow is ink whatever casts it, sharp or soft, `box_shadow`, `text_shadow`,
+  `paint.shadow`, `paint.bevel` or the `shadow=` of a `pen.layer`. A line of foil beside
+  letters is another text in that colour, moved. A `pen.layer(shadow=)` round what a finish of
+  no colour presses, as `BLIND_EMBOSS` does, casts nothing.
+- On a `canvas` a drawing made before and laid there by `pen.draw` is ink: call the function
+  that draws it with the pen of that canvas, and its colours are seen. A colour for each of
+  many, given to `pen.lines` or `pen.instances`, is ink as well, where the colour of the pen
+  itself is finished, and so is a letter that is given a `tint`.
 - The `background` of a `span` is ink too, whatever its colour, and only the `color` of a
   span has a finish. A ground of foil behind words is the `background` of an element.
 - A line of a `text_decoration` and the marks of a `text_emphasis` that are given a colour

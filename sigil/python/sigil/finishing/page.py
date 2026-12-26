@@ -2,11 +2,12 @@
 
 A tree is painted once for every drawing of a sheet, and in each its
 colours stand for other amounts. What a tree keeps of its own painting is
-in the colours it states, so its elements are gone through here. Their own
-painting says what is drawn: it lists the marks of a box and those under
-the letters of a text, each with the paints it is in, and they are drawn
-with a pen that puts an amount wherever a colour is named. A mark in no
-plain colour, a picture or a gradient, and what an effect makes of an
+in the colours it states, so its elements are gone through here, one in
+another and back to front, each where its tree has it stand. What each
+draws is what its own painting draws, with a pen that puts an amount
+wherever a colour is named: that lists the marks of a box and those under
+the letters of a text, each with the paints it is in. A mark in no plain
+colour, a picture or a gradient, a shadow, and what an effect makes of an
 element and all in it, is printed as it is, in ink.
 """
 
@@ -19,8 +20,9 @@ from typing import TypeAlias
 from sigil import color as colors
 from sigil._native import Path
 from sigil.draw import Graphics
-from sigil.elements import lettering, paint as painting
+from sigil.elements import filtering, paint as painting
 from sigil.elements.decorating import AROUND
+from sigil.elements.drawing import _placing
 from sigil.elements.kind import CANVAS, TEXT
 from sigil.elements.placed import Placed
 from sigil.elements.span import flat
@@ -37,8 +39,6 @@ Swatch: TypeAlias = tuple[int, int, int, int]
 _NOTHING = "transparent"
 # Further than anything on a page reaches, whichever box the pen stands in.
 _EVERYWHERE = Path.rect(-20000, -20000, 40000, 40000)
-# What makes one picture of an element and all in it, whose marks have no colours of their own any more.
-_EFFECTS = frozenset({"filter", "backdrop_filter", "mask_image", "blur"})
 
 
 def swatch(color) -> Swatch | None:
@@ -82,9 +82,14 @@ class _Pen(Graphics):
         if found in self.paints:
             paint = self.paints[found]
             return _NOTHING if paint is None else color if paint == OWN else self.laid(paint)
+        return self.inked(color)
+
+    def inked(self, color):
+        """What an ink of no finish has, as much as a colour covers."""
         rest = self.paints[None]
         if rest == OWN:
             return color
+        found = swatch(color)
         return _NOTHING if rest is None else colors.with_alpha(rest, 1.0 if found is None else found[3] / 255)
 
     def laid(self, paint):
@@ -98,8 +103,8 @@ class _Pen(Graphics):
         # that a grain is as fine in a small one and leaf is as large.
         return self._made_whole(self.amount(paint))
 
-    def as_ink(self, draw: Callable[[], None]) -> None:
-        """Has what ``draw`` draws printed as it is: in its own colours, or filled with what ink has."""
+    def _in_its_colors(self, draw: Callable[[], object]) -> None:
+        """Has what ``draw`` draws printed in ink, as it is: in its own colours, or filled with what ink has."""
         rest, paints = (OWN if self.paints is None else self.paints[None]), self.paints
         if rest is None:
             return
@@ -118,16 +123,29 @@ class _Pen(Graphics):
             self.no_stroke()
             self.picture.fill(_EVERYWHERE, self._made_whole(self.laid(paint)), self.transform.coefficients)
 
-    # What puts down something that was drawn already, whose colours are no longer told.
+    def layer(self, *, shadow: tuple | None = None, **said):
+        if shadow is not None and self.paints is not None:
+            # What casts it is printed in its finishes, so its colour alone is that of an ink.
+            *cast, color = shadow
+            shadow = (*cast, self.inked(color))
+        return Graphics.layer(self, shadow=shadow, **said)
+
+    # What puts down something that was drawn already, whose colours are no longer told, or a colour for each of many.
 
     def image(self, *given, **named) -> None:
-        self.as_ink(lambda: Graphics.image(self, *given, **named))
+        self._in_its_colors(lambda: Graphics.image(self, *given, **named))
 
     def draw(self, *given, **named) -> None:
-        self.as_ink(lambda: Graphics.draw(self, *given, **named))
+        self._in_its_colors(lambda: Graphics.draw(self, *given, **named))
 
     def _compose(self, *given) -> None:
-        self.as_ink(lambda: Graphics._compose(self, *given))
+        self._in_its_colors(lambda: Graphics._compose(self, *given))
+
+    def lines(self, ends, *, stroke=None, **named) -> None:
+        def draw() -> None:
+            Graphics.lines(self, ends, stroke=stroke, **named)
+
+        draw() if stroke is None else self._in_its_colors(draw)
 
     def instances(self, mark, position, *, fill=None, stroke=None, tint=None, **named) -> None:
         def draw() -> None:
@@ -136,23 +154,21 @@ class _Pen(Graphics):
         if isinstance(mark, Path) and fill is None and stroke is None and tint is None:
             draw()
         else:
-            self.as_ink(draw)
+            self._in_its_colors(draw)
 
 
 def _element(pen: _Pen, placed: Placed) -> None:
     """Prints an element and what it holds, with the pen at the corner of the box it is in."""
-    own = placed.own
-    opacity = own.get("opacity", 1.0)
-    if not painting.shown(placed) or opacity <= 0.0:
+    _, standing, _, opacity, blend, blur, hidden = _placing(placed)
+    if hidden or opacity <= 0.0:
         return
-    if not _EFFECTS.isdisjoint(own) or own.get("mix_blend_mode", "normal") != "normal":
+    if blend != "normal" or blur > 0.0 or filtering.alters(placed.own):
         around = (0.0, 0.0) if placed.parent is None else placed.parent.origin
-        pen.as_ink(lambda: painting.subtree(pen, placed, around))
+        pen._in_its_colors(lambda: painting.subtree(pen, placed, around))
         return
-    place, (across, down) = placed.place, placed.offset
+    place = placed.place
     with pen.state(), pen.layer(opacity=opacity) if opacity < 1.0 else nullcontext():
-        pen.translate(place.x + across, place.y + down)
-        pen.apply(placed.transform)
+        pen.apply(standing)
         pen.over = (0.0, 0.0, place.width, place.height)
         steps = painting.USUAL if placed.element.painters is None else placed.element.painters
         named = painting._named(steps)
@@ -196,7 +212,7 @@ def _mark(pen: _Pen, marks) -> None:
         if any(swatch(each) is not None for each in paints):
             draw(pen)
         else:
-            pen.as_ink(lambda: draw(pen))
+            pen._in_its_colors(lambda: draw(pen))
 
 
 def _content(pen: _Pen, placed: Placed) -> None:
@@ -236,14 +252,14 @@ def _text(pen: _Pen, placed: Placed) -> None:
             # A span takes a colour and nothing else, so what runs over it is laid through its letters.
             laid[found], paint = paint, None
         filled.append(None if each is None else _NOTHING if paint is None else paint)
-    lettering.draw(pen, source, set_text._with_span_colors([*unsaid, *filled]) if any(inks) else set_text, x, y)
+    TEXT._letters(pen, source, set_text._with_span_colors([*unsaid, *filled]) if any(inks) else set_text, x, y)
     whole = pen.over
     for found, paint in laid.items():
         through = [None if each is None else "black" if swatch(each) == found else _NOTHING for each in inks]
         with pen.state(), pen.layer():
             paints, pen.paints = pen.paints, {None: None}
             try:
-                lettering.draw(pen, source, set_text._with_span_colors([*unsaid, *through]), x, y)
+                TEXT._letters(pen, source, set_text._with_span_colors([*unsaid, *through]), x, y)
             finally:
                 pen.paints = paints
             with pen.state():

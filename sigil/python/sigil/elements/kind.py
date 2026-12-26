@@ -506,7 +506,11 @@ class _Text(Kind):
         set_text, x, y = self.placed(placed)
         for _, draw in self._beneath(placed, set_text, x, y):
             draw(graphics)
-        placed = self._written(placed)
+        self._letters(graphics, self._written(placed), set_text, x, y)
+
+    @staticmethod
+    def _letters(graphics: Graphics, placed: Placed, set_text: typesetting.TextLayout, x: float, y: float) -> None:
+        """Paints the letters of a text, and what they cast, as the element they were written in declares them."""
         inherited = placed.inherited
         if (placed.element.options["move"] is None and not inherited.get("text_stroke")
                 and not inherited.get("text_shadow")):

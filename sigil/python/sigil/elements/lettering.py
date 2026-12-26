@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Mapping
+from contextlib import nullcontext
 from typing import Callable
 
 from sigil import color as colors
@@ -22,6 +23,7 @@ from sigil import glyphs
 from sigil.draw import Graphics
 from sigil.geometry import Transform
 from . import border, ink
+from .shadow import Shadow
 from .stroke import Stroke, dashes, said
 
 __all__ = ["READ", "ANSWERS", "draw"]
@@ -99,12 +101,14 @@ def draw(graphics: Graphics, placed, set_text, x: float, y: float) -> None:
     # Beneath the text, and beneath the shadows listed before it. A span's own colour casts the shadow's colour like
     # the rest.
     for shadow in reversed(inherited.get("text_shadow", ())):
-        if shadow.blur > 0.0:
-            with graphics.layer(blur=shadow.std_deviation):
-                letters.draw(graphics, x + shadow.x, y + shadow.y, shadow.color, True)
-        else:
-            letters.draw(graphics, x + shadow.x, y + shadow.y, shadow.color, True)
+        graphics._in_its_colors(lambda: _cast(graphics, letters, shadow, x, y))
     letters.draw(graphics, x, y, placed.color, False)
+
+
+def _cast(graphics: Graphics, letters: _Still | _Moved, shadow: Shadow, x: float, y: float) -> None:
+    """Paints one shadow of letters whose own top left corner is at ``(x, y)``."""
+    with graphics.layer(blur=shadow.std_deviation) if shadow.blur > 0.0 else nullcontext():
+        letters.draw(graphics, x + shadow.x, y + shadow.y, shadow.color, True)
 
 
 class _Still:
@@ -177,8 +181,7 @@ class _Moved:
         for piece, given in filled:
             move = given.get("move", _REST)
             if move.opacity >= 1.0 and _PUT.issuperset(given):
-                paint = given.get("fill")
-                together += piece.placed(move, fill=None if paint is None else graphics._paint_of(paint),
+                together += piece.placed(move, fill=given.get("fill"),
                                          transform_origin=given.get("transform_origin", "center"),
                                          font_variation_settings=given.get("font_variation_settings"))
                 continue
