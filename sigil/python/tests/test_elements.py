@@ -23,7 +23,7 @@ from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
 from sigil.geometry import Transform
 from sigil.masks import mask
-from sigil.signals import signal
+from sigil.signals import computed, signal
 
 from conftest import GAUGE, Lamp, boxed, each_shown, pixels
 
@@ -1123,6 +1123,34 @@ def test_a_box_that_changes_its_size_has_its_composition_made_again_as_a_fresh_o
         for tree in (kept, fresh):
             tree.render(box(key="one", width=width, height=60, background=place))
         assert composed(kept) == composed(fresh)
+
+
+@pytest.mark.parametrize("held", [
+    lambda trail, share: box(box(background=trail, width=80, height=40, flex_shrink=0), width=computed(lambda: 80 * share()),
+                             height=40, overflow="hidden"),
+    lambda trail, share: box(background=trail, width=40, height=40, scale=computed(lambda: 2 * share()),
+                             transform_origin="left top"),
+])
+def test_a_trail_in_a_box_of_a_stated_size_goes_on_while_what_cuts_or_enlarges_it_changes(needs_device, held):
+    from sigil import sketch
+    from sigil.compositor import previous, shader
+    from sigil.testing import mount
+
+    trail = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv) + vec4<f32>(0.2, 0.0, 0.0, 0.2); }",
+                   previous())
+    share, reds = signal(0.5), []
+
+    @sketch(size=(100, 60))
+    def page():
+        return held(trail, share)
+
+    with mount(page) as shown:
+        for step in range(4):
+            share.set(0.5 + step / 8)
+            shown.advance(1)
+            reds.append(shown.image().pixel(10, 10)[0])
+    # A fifth of the way brighter in each frame, and more by what the frames before had.
+    assert [later - before for before, later in zip(reds, reds[1:])] == [51, 51, 51]
 
 
 def test_an_image_is_fitted_to_the_room_its_element_has():

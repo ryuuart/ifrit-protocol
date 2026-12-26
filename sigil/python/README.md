@@ -6131,6 +6131,17 @@ canvas.image(trail.keyed("left"), 0, 0, 200, 200)
 canvas.image(trail.keyed("right"), 220, 0, 200, 200)
 ```
 
+A history is of one size: a composition that reads `previous()` and is shown
+at another size, in whole pixels, than the frame before begins anew, whatever
+its key. A `background` or an `image` whose box changes its size so forgets
+its trail, in every frame of a transition of `width`. Give the trail a box of
+a stated size and let another cut it, or enlarge it by its `scale`:
+
+```python
+box(box(background=trail, width=640, height=120, flex_shrink=0),
+    width=reached, height=120, overflow="hidden")
+```
+
 `frame.resolution` in the program is the pixels of the size it was given,
 so a program written against it looks the same at any size and pixel
 ratio; `frame.pixel_ratio` is the pixels a unit there, for a measure the
@@ -8325,6 +8336,13 @@ the sketch's own lines, and the command answers 2.
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
   `crates/sigil-world`.
+- A composition that reads `previous()` loses what it kept when it is shown
+  at a new size, so a trail that is the `background` of a box whose `width` is
+  under way never grows. It was meant to go on, the frame before stretched
+  over the new size as a program reads any input. A test should assert that a
+  program which adds a twentieth of red to the pixel it reads of `previous()`
+  is as red after six frames in a box a unit wider in each as in one that
+  stands still. Until then keep the size and cut or `scale` the box.
 - A composition shown in a drawing is made at its size in units times
   the pixels a unit the drawing is rasterised at. A transform that enlarges the drawing enlarges those
   pixels with it.
