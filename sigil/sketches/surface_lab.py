@@ -24,31 +24,28 @@ EDIT THESE FIRST, a word or a number each
   over(), mixed(): one material laid over another, and one drawing or number over another, where a drawing is light.
   DIALS: a word, the values it is given, the call they go in and the form that shows it. Any word of a material does.
   SWING, LOOP: how far the studio turns to each side, and the seconds of a round. 0 holds it.
-  PAPER, WALL: the ground and the step, and what the one sheet darkens to behind them. EXPOSURE, SCATTERED: how
-    light the picture is, and how much a dull body is lit by what surrounds it.
+  PAPER, WALL: the ground and the step, and what the one sheet darkens to behind them.
+  lit(): any word of kit.studio. exposure= is how light the picture is.
 """
 
 from collections.abc import Callable
 from dataclasses import fields, replace
-from math import acos, atan, atan2, cos, pi, radians, sin, tau
+from math import acos, atan, atan2, cos, degrees, pi, radians, sin, tau
 from typing import NamedTuple
 
 import numpy as np
 
 from sigil import Frame, Gradient, Graphics, kit, shapes, sketch, solids, use_frame, use_time
-from sigil.color import mix
 from sigil.compositor import Node, shader, solid, stack
 from sigil.elements import box, canvas, row, rule, span, text
 from sigil.fills import stripes, turbulence
+from sigil.kit import LightPanel
 from sigil.signals import computed, signal
 from sigil.surface import normal
 from sigil.world import (
-    Material, camera, cuboid, directional_light, environment, group, lumens, material, model, parametric, plane, point_light, rect_light,
-    scene, spot_light, texture,
+    Material, camera, cuboid, directional_light, group, lumens, material, model, parametric, plane, point_light, spot_light, texture,
 )
 
-UNIT = 998                                      # the exposure at which a lux on white shows as a part in pi of white
-EXPOSURE, SCATTERED = 1.45, 0.55
 SWING, LOOP = 18, 16
 PAPER, WALL = "#908b84", "#67635e"
 WIDE, HIGH = 1360, 640                          # the large picture
@@ -56,91 +53,41 @@ STEP = 0.4                                      # how high the back row stands
 EYE = {"position": (0, 2.3, 8.4), "target": (0, 0.75, 0), "fov": "21.4deg"}
 
 
-# The studio. A panel is said once.
-
-class Panel(NamedTuple):
-    around: float                               # degrees to the right of the camera, seen from the table
-    up: float                                   # degrees over the level
-    away: float
-    width: float
-    height: float
-    color: str
-    lux: float                                  # what it gives the middle of the table
-    shadows: bool = False
-
+# The studio. A panel is said once: how far round to the right of the camera and how far up it stands, seen from the table, then
+# how far off, how wide and how high it is, its colour, and how many lux it gives the middle of the table.
 
 PANELS = {
-    "Key": Panel(-58, 24, 5.2, 1.7, 4.2, "#fff4e6", 2.2, shadows=True),
-    "Strip": Panel(62, 10, 4.6, 0.4, 4.6, "#e8f0ff", 1.3),
-    "Rim": Panel(-126, 18, 6.8, 0.6, 5, "#ffffff", 0.9),
-    "Over": Panel(180, 62, 3.6, 4.2, 0.8, "#f4f6ff", 1.1, shadows=True),
-    "Fill": Panel(8, 17, 7, 9, 4.4, "#ffe6cf", 0.3),
+    "Key": LightPanel("-58deg", "24deg", 5.2, 1.7, 4.2, "#fff4e6", 2540, shadows=True),
+    "Strip": LightPanel("62deg", "10deg", 4.6, 0.4, 4.6, "#e8f0ff", 1500),
+    "Rim": LightPanel("-126deg", "18deg", 6.8, 0.6, 5, "#ffffff", 1040),
+    "Over": LightPanel("180deg", "62deg", 3.6, 4.2, 0.8, "#f4f6ff", 1270, shadows=True),
+    "Fill": LightPanel("8deg", "17deg", 7, 9, 4.4, "#ffe6cf", 345),
 }
-AIM = 0, 0.5, 0                                 # what every panel is turned to, and turns about
-PEAK = 1.8                                      # the light that white stands for: a panorama holds none brighter
+DUSK = {"Window": LightPanel("-74deg", "22deg", 4.4, 3, 3.4, "#c9dcff", 3000, shadows=True),
+        "Lantern": LightPanel("66deg", "6deg", 4, 0.7, 0.7, "#ff9748", 1040)}
 
-ROOM = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    var light = mix(params.ceiling.rgb, params.wall.rgb, smoothstep(0.05, 0.5, uv.y));
-    if (uv.y > 0.5) { light = mix(params.table.rgb, params.underfoot.rgb, smoothstep(0.56, 0.80, uv.y)); }
-    for (var index = 0u; index < params.places_count; index++) {
-        let place = params.places[index];
-        let across = abs(uv.x - place.x);
-        let away = abs(vec2(min(across, 1.0 - across), uv.y - place.y));
-        let inward = min(1.0 - away.x / place.z, 1.0 - away.y / place.w);
-        let past = max(away.x - place.z, away.y - place.w);
-        let face = params.colors[index].rgb * mix(0.7, 1.0, smoothstep(0.0, 0.4, inward));
-        light = mix(light, face, smoothstep(0.002, -0.002, past));
-    }
-    return vec4(light, 1.0);
-}
-"""
+
+def lit(*things, panels=PANELS, **said):
+    """Things on the paper in the studio, whose panels are in units of the table and are turned to a place a little over it."""
+    return kit.studio(*things, paper(), panels=panels, reach=1, target=(0, 0.5, 0), ground=PAPER, **{"background": "#55534f"} | said)
+
+
+def bare():
+    """As much light from the same sides, of no size: what is smooth mirrors points."""
+    return [directional_light(tuple(-part for part in panel.direction), intensity=panel.illuminance, color=panel.color,
+                              shadows=panel.shadows) for panel in PANELS.values()]
+
+
+def soft():
+    """The same surroundings with no edge in them."""
+    around = kit.studio_surroundings(PANELS, ground=PAPER)
+    return replace(around, texture=texture(around.texture.source.blurred(90), 2048, 1024))
 
 
 def on_panorama(direction) -> tuple[float, float]:
     """Where on the panorama what lies that way is: how far across and down it, from 0 to 1."""
     x, y, z = direction
     return (0.5 + atan2(x, -z) / tau) % 1, acos(y) / pi
-
-
-def toward(panel: Panel) -> tuple[float, float, float]:
-    around, up = radians(panel.around), radians(panel.up)
-    return sin(around) * cos(up), sin(up), cos(around) * cos(up)
-
-
-def shown(panel: Panel) -> tuple[float, ...]:
-    """The colour of a panel in the panorama. A panel is as bright as its lamp makes one of its size, up to white."""
-    bright = panel.lux * panel.away ** 2 / (panel.width * panel.height)
-    return mix("black", panel.color, min(1, bright / PEAK), "srgb-linear")
-
-
-def studio(panels: dict[str, Panel]):
-    """What surrounds the table: a dark ceiling, the table's own paper below the level, and each panel as large as it is seen."""
-    places = [(*on_panorama(toward(each)), atan(each.width / 2 / each.away) / tau / cos(radians(each.up)),
-               atan(each.height / 2 / each.away) / pi) for each in panels.values()]
-    return shader(ROOM, ceiling="#1d1e20", wall="#4e4e50", table="#6d6b68", underfoot="#343332",
-                  places=places, colors=[shown(each) for each in panels.values()])
-
-
-def lamp(panel: Panel):
-    """The light of a panel, which dies away on the wall behind the table."""
-    place = tuple(middle + panel.away * part for middle, part in zip(AIM, toward(panel)))
-    size = {"width": panel.width, "height": panel.height}
-    return rect_light(place, AIM, **size, color=panel.color, shadows=panel.shadows, shadow_samples=256, range=1.75 * panel.away,
-                      intensity=lumens(panel.lux, panel.away, **size))
-
-
-def bare(panel: Panel):
-    """As much light from the same side, of no size: what is smooth mirrors a point."""
-    return directional_light(tuple(-part for part in toward(panel)), intensity=panel.lux, color=panel.color, shadows=panel.shadows)
-
-
-def soft(panels: dict[str, Panel]):
-    """The same surroundings with no edge in them."""
-    return studio(panels).blurred(90)
-
-
-DUSK = {"Window": Panel(-74, 22, 4.4, 3, 3.4, "#c9dcff", 2.6, shadows=True), "Lantern": Panel(66, 6, 4, 0.7, 0.7, "#ff9748", 0.9)}
 
 
 # Drawings. Each goes once round a body from the back, its middle in front and its top at the top. Round a hollow one it
@@ -462,7 +409,7 @@ def bar(made: Material, tall: float = 1.42, half: float = 0.118):
     if not made.emissive_texture:
         return iron
     # What a surface gives off lights nothing else, so a lamp stands in the hot end for it.
-    return group(iron, point_light((0, tall - 0.25, 0), color="#ff8a3c", intensity=lumens(6, 0.5), range=3.6, radius=half))
+    return group(iron, point_light((0, tall - 0.25, 0), color="#ff8a3c", intensity=lumens(8700, 0.5), range=3.6, radius=half))
 
 
 def ball(made: Material):
@@ -498,7 +445,7 @@ BACK = [
         material(color_texture=worn(SALT), roughness=0.93, normal_texture=worn(normal(SALT, depth=3))), CRUST, raised=3)),
     Body("Iron from the forge", bar, lambda: material(
         color_texture=worn(mixed(mixed("#303236", "#5f5b57", SCALE), "#0b0504", EMBERS)), metallic=0.85, roughness=0.4,
-        normal_texture=worn(normal(SCALE, depth=2)), emissive_texture=worn(EMBERS), emissive_strength=1 / UNIT)),
+        normal_texture=worn(normal(SCALE, depth=2)), emissive_texture=worn(EMBERS), emissive_strength=1.45)),
     Body("Heat-blued steel", spire, lambda: material(
         "#a39c97", metallic=1, roughness=0.24, iridescence=0.8, iridescence_ior=1.9, iridescence_thickness=112,
         iridescence_thickness_texture=worn(HEAT))),
@@ -592,20 +539,10 @@ def stood(bodies: list[Body], where: Row):
     return [group(body.form(body.call()), position=place) for body, place in zip(bodies, where.places(bodies))]
 
 
-def lit(*things, turn=0, panels=PANELS, lamps=lamp, surroundings=studio, **said):
-    """Things on the paper in the studio: of one list of panels come its lamps and its panorama, turned by one angle."""
-    if surroundings:
-        said["environment"] = environment(texture(surroundings(panels), 2048, 1024), intensity=PEAK, diffuse=SCATTERED, rotation=turn)
-    else:
-        said["ambient_intensity"] = 0
-    return scene(*things, paper(), group(*(lamps(each) for each in panels.values() if lamps), rotation=(0, turn, 0)),
-                 **{"exposure": UNIT * EXPOSURE, "tonemap": "neutral", "background": "#55534f"} | said)
-
-
 def lab(back=BACK, front=FRONT, **said):
     """The whole table, and its ten bodies: two rows, a step, a card behind the glass and a light on the wall, which stands still."""
     rows = stood(back, BEHIND), stood(front, BEFORE)
-    wall_light = spot_light((1, 3.6, 0.6), (0.5, 1.3, -3.2), intensity=lumens(0.9, 4.4), inner_cone_angle="4deg", outer_cone_angle="36deg")
+    wall_light = spot_light((1, 3.6, 0.6), (0.5, 1.3, -3.2), intensity=lumens(1300, 4.4), inner_cone_angle="4deg", outer_cone_angle="36deg")
     card = parametric(curled(0.86, STEP - 0.03, -0.14, 1.22, 0.08), width_segments=2, height_segments=120,
                       position=(BEFORE.places(front)[3][0], 0.004, 0), material=material(color_texture=under_glass(), roughness=0.9))
     return lit(*rows[0], *rows[1], card, wall_light,
@@ -756,9 +693,9 @@ def in_two_lights():
         return lit(group(bottle(steel.call()), position=(-0.62, 0, 0)), group(lacquer.form(lacquer.call()), position=(0.55, 0, 0)),
                    camera((0, 1.35, 7), (0, 0.6, 0), fov="13deg"), height=340, **said)
 
-    yield kit.figure(pair(), label="Panels", code="lamps=lamp, surroundings=studio",
+    yield kit.figure(pair(), label="Panels", code="kit.studio(…, panels=PANELS)",
                      caption="Each panel lies on the metal as a bright shape with an edge, bent as the body bends.")
-    yield kit.figure(pair(lamps=bare, surroundings=soft), label="No size, no edge", code="lamps=bare, surroundings=soft",
+    yield kit.figure(pair(lamps=bare(), environment=soft()), label="No size, no edge", code="lamps=bare(), environment=soft()",
                      caption="As much light from the same sides, but from points, and in the same room blurred. "
                              "The metal is left with dots in a haze.")
 
@@ -792,8 +729,8 @@ def studio_of(pen: Graphics, drawn: Node, turned: float, view: list):
     pen.fill("white")
     pen.text_align("center")
     for name, panel in PANELS.items():
-        x, y = on_panorama(toward(panel._replace(around=panel.around + turned)))
-        low = y + (atan(panel.height / 2 / panel.away) / pi)
+        x, y = on_panorama(replace(panel, azimuth=panel.azimuth + radians(turned)).direction)
+        low = y + (atan(panel.height / 2 / panel.distance) / pi)
         pen.text(name, min(max(wide * x, 20), wide - 20), high * low + 15)
     pen.text_style(font_family=kit.SANS, font_size=11, font_weight=400)
     pen.fill(kit.PALETTE.ash)
@@ -815,7 +752,7 @@ def surface_lab():
     time = use_time()
     turned = computed(lambda: SWING * sin(tau * time() / LOOP))
     space, rows = lab(turn=computed(lambda: radians(turned())), samples=16, position="absolute", inset=0)
-    drawn, view = studio(PANELS), signal([])
+    drawn, view = kit.studio_surroundings(PANELS, ground=PAPER).texture.source, signal([])
     names = [(text(body.name, classes="name" if standing is rows[0] else "name before"), stands, standing is rows[0])
              for bodies, standing in zip((BACK, FRONT), rows) for body, stands in zip(bodies, standing)]
 
@@ -846,7 +783,8 @@ def surface_lab():
         kit.section("One thing changed", kit.comparison(
             changed("No lamps", "lamps=None", "The panels are mirrored still, and light little. "
                     "The wall keeps its light, the iron its glow.", lamps=None),
-            changed("Nothing round it", "surroundings=None", "The lamps are mirrored, and between them is black.", surroundings=None),
+            changed("Nothing round it", "environment=None, ambient_intensity=0", "The lamps are mirrored, and between them is black.",
+                    environment=None, ambient_intensity=0),
             changed("One panel fewer", "panels={name: PANELS[name] for name in PANELS if name != \"Key\"}",
                     "The key left out: its light, its shadow and its shape in every mirror go together.",
                     panels={name: PANELS[name] for name in PANELS if name != "Key"}),
@@ -865,7 +803,8 @@ def surface_lab():
                 caption=f"The studio swings {SWING}° to each side in {LOOP} seconds, its lamps and its panorama by one angle, so a "
                         "highlight and what is mirrored go together. A lamp stands near and the panorama far off, so on the smoothest "
                         "bodies the two lie a little apart. Nothing on the table moves."),
-                kit.table([(name, f"{panel.around}°", f"{panel.up}°", f"{panel.width:g} × {panel.height:g}", f"{panel.lux:g}")
+                kit.table([(name, f"{degrees(panel.azimuth):.0f}°", f"{degrees(panel.elevation):.0f}°",
+                            f"{panel.width:g} × {panel.height:g}", f"{panel.illuminance:g}")
                            for name, panel in PANELS.items()], heads=("Panel", "Round", "Up", "Size", "Lux")),
                 text("Round and up from the camera, seen from the table, and the light that reaches its middle. "
                      "Of each row come a lamp and a shape in the panorama. "

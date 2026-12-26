@@ -116,7 +116,7 @@ def table(rows: Iterable[Sequence[Any]] | Readable[Iterable[Sequence[Any]] | Non
         _heads(heads, left),
         [_cells(cells, followed(lambda marked, place=place: marked == place, marked), left)
          for place, cells in enumerate(_even(rows, heads))],
-        _unfilled(len(rows), min_rows, rows, heads),
+        [_blank(columns) for _, columns in _unfilled(rows, min_rows, heads)],
     ), {"grid_template_columns": _tracks(rows, heads), **declared})
 
 
@@ -137,7 +137,8 @@ def _following(rows: Readable, heads: Sequence[Any] | None, marked: Any, left: C
     def shown(cells: tuple, place: Readable[int]) -> list[Element]:
         return _cells(cells, marked is not None and followed(lambda marked, place: marked == place, marked, place), left)
 
-    unfilled = computed(lambda: _unfilled(len(given()), min_rows, given(), heads)) if min_rows else None
+    # Each empty row is known by its place, so one that a row takes goes, and the others are left as they are.
+    unfilled = each(computed(lambda: _unfilled(given(), min_rows, heads)), lambda empty: _blank(empty[1])) if min_rows else None
     return piece("table", (_heads(heads, left), each(given, shown), unfilled), {
         "grid_template_columns": _tracks(None, heads) if heads is not None else computed(lambda: _tracks(given(), None)),
         **declared})
@@ -184,10 +185,15 @@ def _cells(cells: tuple, marked: Any, left: Collection[int]) -> list[Element]:
             for column, words in enumerate(cells)]
 
 
-def _unfilled(filled: int, min_rows: int, rows: Any, heads: Sequence[Any] | None) -> list[Element]:
-    """The rows a table is short of the number it is to have, each as high as a line of words."""
+def _unfilled(rows: Sequence[tuple], min_rows: int, heads: Sequence[Any] | None) -> list[tuple[int, int]]:
+    """The rows a table is short of the number it is to have, each as its place and how many cells it has."""
     columns = len(tuple(heads if heads is not None else next(iter(rows), ("",))))
-    return [_cell(column, "\N{NO-BREAK SPACE}", {}) for _ in range(filled, min_rows) for column in range(columns)]
+    return [(place, columns) for place in range(len(rows), min_rows)]
+
+
+def _blank(columns: int) -> list[Element]:
+    """The cells of a row with nothing in it, which is as high as a line of words."""
+    return [_cell(column, "\N{NO-BREAK SPACE}", {}) for column in range(columns)]
 
 
 def _cell(column: int, content: Any, beside: Any, left: Collection[int] = ()) -> Element:
