@@ -190,6 +190,9 @@ pub struct Counts {
 }
 
 impl World {
+    /// The most pixels a frame may have either way.
+    pub const LARGEST_SIDE: u32 = 8192;
+
     /// Starts a renderer on a graphics device someone else opened, for
     /// frames of `width` by `height` pixels. Every texture the world makes
     /// or is handed is one of that device's, so whoever else draws on the
@@ -632,9 +635,10 @@ impl World {
 }
 
 fn check_size(width: u32, height: u32) -> Result<()> {
-    if width == 0 || height == 0 || width > 8192 || height > 8192 {
+    if width == 0 || height == 0 || width.max(height) > World::LARGEST_SIDE {
         return Err(Error::new(format!(
-            "a world frame is from 1 to 8192 pixels each way, not {width} by {height}"
+            "a world frame is from 1 to {} pixels each way, not {width} by {height}",
+            World::LARGEST_SIDE
         )));
     }
     Ok(())

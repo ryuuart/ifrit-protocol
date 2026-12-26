@@ -286,9 +286,9 @@ class ComposedFrame:
 
         ``region`` is the part of the frame to draw, all of it when left
         out: ``(x, y, width, height)`` in the sketch's units, or a selector
-        such as ``".title"``, for where the first element it finds is seen.
-        What is drawn has the pixels the whole frame has there, from the one
-        the region's corner falls in and as many as hold its size.
+        such as ``".title"``, for where the box of the first element it
+        finds is. What is drawn has the pixels the whole frame has there,
+        every one that the region covers any of.
         """
         pixel_ratio = self.pixel_ratio if pixel_ratio is None else pixel_ratio
         if target not in ("auto", "cpu", "device", "live"):
@@ -297,7 +297,7 @@ class ComposedFrame:
             raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing, "
                              "a texture on the device or a world in it, which only a graphics device draws: "
                              "render it with target='device'")
-        part = None if region is None else self._part(region)
+        part = None if region is None else self._rectangle(region)
         live = target == "live"
         if live:
             target = "device" if self.needs_device or has_device() else "fast"
@@ -312,17 +312,17 @@ class ComposedFrame:
         return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, pixel_ratio, None,
                                               target != "fast", part))
 
-    def _part(self, region: Region) -> Rectangle:
-        """The part of the frame a region is, that of a selector where the element is seen in it."""
+    def _rectangle(self, region: Region) -> Rectangle:
+        """The rectangle of the frame that a region is, that of a selector where the box of the element is in it."""
         size = (self.width, self.height)
         region = _region.read(region, size)
         if not isinstance(region, str):
             return region
         if self._tree is None:
-            raise ValueError(f"the region '{region}' is where an element is seen, and this frame is not of a sketch that shows "
+            raise ValueError(f"the region '{region}' is where an element is, and this frame is not of a sketch that shows "
                              "elements and nothing round them: give it as (x, y, width, height)")
         if self._session.context.clock.frame_count != self.index + 1:
-            raise ValueError(f"the region '{region}' is where an element is seen in the last frame its session made, and this is "
+            raise ValueError(f"the region '{region}' is where an element is in the last frame its session made, and this is "
                              "one before it: give it as (x, y, width, height)")
         return _region.found(region, self._tree, size)
 

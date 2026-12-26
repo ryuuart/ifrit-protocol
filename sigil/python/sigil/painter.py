@@ -37,6 +37,7 @@ pictures throughout.
 from __future__ import annotations
 
 import bisect
+import math
 import weakref
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -418,7 +419,13 @@ class Staged:
         graphics device they share, with that many pixels a unit times the
         world's own scale.
         """
-        return self.world._stage(self.lowered, self.wears, pixel_ratio * self.world.scale)
+        width, height, scale = self.world.width, self.world.height, self.world.scale
+        finest = _native.World.LARGEST_SIDE / max(width, height) / scale
+        if pixel_ratio > finest:
+            raise ValueError(f"a scene of {width:g} by {height:g} units is made whole, however little of it is seen, and at most "
+                             f"{_native.World.LARGEST_SIDE} pixels a side: a pixel_ratio up to {math.floor(finest * 1000) / 1000:g} makes it "
+                             f"no larger, and {pixel_ratio:.4g} does not")
+        return self.world._stage(self.lowered, self.wears, pixel_ratio * scale)
 
 
 @dataclass(eq=False)

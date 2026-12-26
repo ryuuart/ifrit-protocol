@@ -6,7 +6,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyString};
 use sigil_picture::{Filter, Layer, Op, Paint, check_dashes, cpu};
 
-use crate::convert::{affine, color, colors, part, refused, rows};
+use crate::convert::{affine, color, colors, refused, rows};
+use crate::part::part;
 use crate::outline::{Path, finite};
 
 /// A colour that changes across a shape.

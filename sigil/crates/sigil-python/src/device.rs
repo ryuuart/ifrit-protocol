@@ -9,8 +9,9 @@ use sigil_compositor::{Blend, Compositor, Draw, FORMAT, Frame, Gpu, Layer, Pass,
 use sigil_core::Part;
 use sigil_picture::gpu::Rasteriser;
 
-use crate::convert::{affine, color, failed, part, refused};
+use crate::convert::{affine, color, failed, refused};
 use crate::own_thread::free_returned;
+use crate::part::part;
 use crate::picture::{Image, Picture};
 use crate::world::World;
 
@@ -639,7 +640,10 @@ impl Device {
                 Arc::clone(&free.slot)
             }
             None => {
-                let texture = self.gpu.texture(rendered.width, rendered.height, "sigil frame").map_err(failed)?;
+                let texture = self.gpu.texture(rendered.width, rendered.height, "sigil frame").map_err(|problem| {
+                    let what = if part.is_some() { "a part of a frame" } else { "a frame" };
+                    PyValueError::new_err(format!("{what} at {} pixels a unit: {problem}", (scale * 1000.0).round() / 1000.0))
+                })?;
                 let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
                 let made = Arc::new(Slot { texture, view });
                 if self.outputs.iter().filter(|output| sized(output)).count() < OUTPUTS {

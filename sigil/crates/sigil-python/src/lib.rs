@@ -17,6 +17,7 @@ mod layout;
 mod outline;
 mod own_thread;
 mod page;
+mod part;
 mod paths;
 mod picture;
 mod syphon;
@@ -40,6 +41,8 @@ mod _native {
     use crate::outline::Path;
     #[pymodule_export]
     use crate::page::{Page, check_declaration, has_page_engine, set_page_engine_directory};
+    #[pymodule_export]
+    use crate::part::{part_of, scale_for_width};
     #[pymodule_export]
     use crate::paths::{combine_paths, displace_path, offset_path, path_crossings};
     #[pymodule_export]

@@ -185,6 +185,10 @@ impl World {
 
 #[pymethods]
 impl World {
+    /// The most pixels a frame may have either way.
+    #[classattr]
+    const LARGEST_SIDE: u32 = sigil_world::World::LARGEST_SIDE;
+
     /// Starts a renderer on `device`, the graphics device everything else
     /// in a frame is drawn on, for frames of `width` by `height` pixels.
     #[new]

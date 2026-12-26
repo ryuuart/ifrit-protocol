@@ -305,12 +305,13 @@ impl VideoWriter {
 
     /// What is to be given of a run of `frames` every `seconds` seconds for a
     /// file at `path` where nobody has said: one of how many frames, how many
-    /// pixels wide it is at most, and how many seconds it has of a run that
-    /// does not say how long it is. The last two are `None` for a video.
+    /// pixels wide it is at most, how many seconds it has of a run that does
+    /// not say how long it is, and whether it takes an even number of pixels
+    /// each way and no other. The second and the third are `None` for a video.
     #[staticmethod]
-    fn usual(path: PathBuf, frames: u32, seconds: u32) -> PyResult<(u32, Option<u32>, Option<f64>)> {
+    fn usual(path: PathBuf, frames: u32, seconds: u32) -> PyResult<(u32, Option<u32>, Option<f64>, bool)> {
         let usual = sigil_video::Writer::usual(path, (frames, seconds)).map_err(raised)?;
-        Ok((usual.step, usual.most_width, usual.duration))
+        Ok((usual.step, usual.most_width, usual.duration, usual.even))
     }
 
     /// Writes an image as the next frame.

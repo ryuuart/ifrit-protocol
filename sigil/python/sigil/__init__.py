@@ -77,7 +77,6 @@ one and shows it as it is edited, and opens a prompt inside a running one.
 
 from __future__ import annotations
 
-import math
 import os
 from collections.abc import Callable
 
@@ -132,9 +131,9 @@ def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: 
 
     ``region`` is the part of the sketch to write, all of it when left out:
     ``(x, y, width, height)`` in the sketch's units, or a selector such as
-    ``".title"``, for where the first element it finds is seen at that time.
-    The still is as large as the part, at the same ``pixel_ratio``, and has
-    the pixels the whole one has there.
+    ``".title"``, for where the box of the first element it finds is at that
+    time. The still is as large as the part, at the same ``pixel_ratio``, and
+    has the pixels the whole one has there.
     """
     if not declared(target):
         target = load(target)
@@ -167,9 +166,13 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
     video has to be told. ``width`` is how many pixels wide the video is,
     instead of a ``pixel_ratio``; the sketch is drawn at that size.
     ``region`` is the part of the sketch to write, as :func:`render` takes
-    it, and ``width`` is then how wide the part is. A selector stands for
-    where its element is seen in the first frame, and the video stays there.
-    To find that out the sketch is run up to that frame once more, before.
+    it, and ``width`` is then how wide the part is. An ``.mp4`` has an even
+    number of pixels each way, so of a part with an odd one it shows a row
+    or a column more. A selector stands for where the box of its element is
+    in the first frame, and the video stays there. To find that out the
+    sketch is run up to that frame once more, before, which takes as long
+    again as running up to it does: a video that begins late is written
+    sooner by four numbers.
     ``quality``, from 0 to 1, and ``max_size``, such as ``"2MB"``, are said
     of a clip and mean what they do to :func:`sigil.video.save`.
 
@@ -186,7 +189,7 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
         chosen = chosen.replace(fps=fps)
     settings = chosen.settings
     # Between two frames that are written the sketch runs on through those that are not, as it would live.
-    usual_step, most_width, usual_duration = video._usual(path, settings.fps)
+    usual_step, most_width, usual_duration, even = video._usual(path, settings.fps)
     step = 1 if fps is not None else usual_step
     if frames is None:
         if duration is not None and not number("duration", duration, "more than 0 seconds", least=0.0):
@@ -207,28 +210,30 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
         region = _region.read(region, settings.size)
         if isinstance(region, str):
             looking = Session(chosen)
-            region = looking.run_to(time)._part(region)
+            region = looking.run_to(time)._rectangle(region)
             looking.finish()
-    _, _, across, down = (0.0, 0.0, *settings.size) if region is None else region
+    shown = arrange.Rectangle(0.0, 0.0, *settings.size) if region is None else region
     if width is None and pixel_ratio is None and most_width is not None:
-        width = most_width if across * settings.pixel_ratio > most_width else None
+        _, (across, _) = _region.filled(shown, settings.size, settings.pixel_ratio, False)
+        width = most_width if across > most_width else None
     if width is not None:
         if pixel_ratio is not None:
             raise ValueError("'width' and 'pixel_ratio' both say how large a video is: give one of them")
         width = count("width", width, least=1)
-        pixel_ratio = width / across
-        while math.ceil(across * pixel_ratio) > width:
-            pixel_ratio = math.nextafter(pixel_ratio, 0)
+        pixel_ratio = _native.scale_for_width(shown.x, shown.width, width)
     pixel_ratio = settings.pixel_ratio if pixel_ratio is None else pixel_ratio
+    shown, pixels = _region.filled(shown, settings.size, pixel_ratio, even)
+    if region is not None:
+        region = shown
 
     def drawn():
         for index, frame in enumerate(Session(chosen).frames((total - 1) * step + 1, time, pixel_ratio)):
             # One that is not written is drawn all the same, for the next may read it.
-            shown = frame.draw(to, pixel_ratio, region)
+            made = frame.draw(to, pixel_ratio, region)
             if index % step:
                 continue
-            yield shown
+            yield made
             if progress_callback is not None:
                 progress_callback(index // step + 1, total)
 
-    return video._save(drawn(), path, settings.fps / step, (across * pixel_ratio, down * pixel_ratio), width, quality, max_size, total, attempt_callback)
+    return video._save(drawn(), path, settings.fps / step, pixels, width, quality, max_size, total, attempt_callback)

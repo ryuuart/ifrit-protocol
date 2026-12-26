@@ -12,6 +12,7 @@ from sigil.compositor import layer, previous, shader, solid, stack
 from sigil.elements import Shadow, Tree, box, column, linear_gradient, row, rule, text, var
 from sigil.signals import computed
 from sigil.session import _FewerCollections
+from sigil.world import cuboid, scene
 
 
 def test_the_lifecycle_runs_setup_then_an_update_a_step_and_a_draw_a_frame():
@@ -401,9 +402,14 @@ def test_a_run_of_frames_draws_each_once_from_the_time_it_begins_at():
 
 def cut(image, region, ratio):
     """What a whole still has where a region of it is."""
-    left, top = (int(side * ratio + 1e-6) for side in region[:2])
-    width, height = (math.ceil(side * ratio) for side in region[2:])
-    return [image.pixel(x, y) for y in range(top, top + height) for x in range(left, left + width)]
+    left, top, right, bottom = edges(region, ratio)
+    return [image.pixel(x, y) for y in range(top, bottom) for x in range(left, right)]
+
+
+def edges(region, ratio):
+    """The first column and row that a region covers any of, and those after the last."""
+    x, y, width, height = (side * ratio for side in region)
+    return *(math.floor(near + 1e-3) for near in (x, y)), *(math.ceil(far - 1e-3) for far in (x + width, y + height))
 
 
 def every(image):
@@ -438,10 +444,52 @@ def test_a_region_of_a_still_has_the_pixels_of_the_whole_there(target, request):
             whole = sigil.render(sheet, to=target, pixel_ratio=ratio)
             for region in ((10, 5, 40, 30), (3.3, 8.9, 61.7, 20.2), (0, 0, 90, 60), (70.5, 40.5, 19.5, 19.5)):
                 part = sigil.render(sheet, to=target, pixel_ratio=ratio, region=region)
-                assert (part.width, part.height) == tuple(math.ceil(side * ratio) for side in region[2:])
+                left, top, right, bottom = edges(region, ratio)
+                assert (part.width, part.height) == (right - left, bottom - top)
                 off = [abs(one - other) for pair in zip(every(part), cut(whole, region, ratio), strict=True) for one, other in zip(*pair)]
                 # A colour between two levels may be rounded to either.
                 assert max(off) <= 1, (name, ratio, region)
+
+
+def test_a_region_has_every_pixel_it_covers_any_of():
+    @sketch(size=(60, 60))
+    class Sheet:
+        def draw(self):
+            canvas = self.context.canvas
+            canvas.clear("#ffffff")
+            canvas.no_stroke()
+            canvas.fill("#000000")
+            canvas.rect(10.9, 10.9, 30, 30)
+
+    still = sigil.render(Sheet, region=(10.9, 10.9, 30, 30))
+    assert (still.width, still.height) == (31, 31)
+    # Nine tenths of the last column and row are black, and one tenth of the first.
+    assert still.pixel(30, 15)[0] < 40 and still.pixel(15, 30)[0] < 40 < 200 < still.pixel(0, 15)[0]
+    framed = sketch(size=(200, 60))(type("Framed", (), {"draw": lambda self: box(
+        classes="framed", width=100, height=20, margin=(4, 0, 0, 4), translate_x=self.moved, background="#e0b050", border="1px solid #000000")}))
+    for moved, across in ((0.9, 101), (0, 100), (1 - 1e-7, 100), (1 + 1e-7, 100)):
+        framed.moved = moved
+        still = sigil.render(framed, region=".framed")
+        # One that rounding puts a hair beyond a pixel has none more for it.
+        assert (still.width, still.height) == (across, 20), moved
+        assert still.pixel(across - 1, 10)[0] < 40, moved
+
+
+def test_a_frame_too_large_to_be_drawn_says_at_which_scale(needs_device):
+    @sketch(size=(1000, 500))
+    def Room():
+        return box(scene(cuboid(1, 1, 1), width=1000, height=500))
+
+    blurred = sketch(size=(500, 1000))(type("Blurred", (), {"draw": lambda self: layer(solid("#ff0000"), blur=2)}))
+    plain = sketch(size=(500, 1000))(type("Plain", (), {"draw": lambda self: self.context.canvas.rect(0, 0, 9, 9)}))
+    for region in (None, (10, 10, 20, 20)):
+        with pytest.raises(ValueError, match="scene of 1000 by 500 units .* a pixel_ratio up to 8.192 .* and 10 does not"):
+            sigil.render(Room, pixel_ratio=10, region=region)
+    with pytest.raises(ValueError, match="the whole frame, which the part is cut from, at 100 pixels a unit"):
+        sigil.render(blurred, pixel_ratio=100, region=(10, 10, 20, 20))
+    for region, what in ((None, "a frame"), ((0, 0, 400, 400), "a part of a frame")):
+        with pytest.raises(ValueError, match=f"^{what} at 100 pixels a unit: a texture of"):
+            sigil.render(plain, pixel_ratio=100, region=region, to="device")
 
 
 def test_a_small_region_is_drawn_larger_than_the_whole_could_be(needs_device):
@@ -452,20 +500,23 @@ def test_a_small_region_is_drawn_larger_than_the_whole_could_be(needs_device):
         assert still.pixel(150, 150)[3] == 255 and still.pixel(80, 150)[3] == 0, target
 
 
-def test_a_region_is_where_an_element_is_seen_by_a_selector():
+def test_a_region_is_where_the_box_of_an_element_is_by_a_selector():
     @sketch(size=(100, 60), fps=10)
     def Sheet():
         time = use_time()
         return box(box(classes="hidden mark", width=9, height=9, display="none"),
                    box(classes="mark", width=20, height=10, margin=(8, 0, 0, 5), background="#ff0000",
                        translate_x=computed(lambda: time() * 10)),
-                   box(classes="wide", width=300, height=10, background="#0000ff"))
+                   box(classes="wide", width=300, height=10, background="#0000ff"),
+                   box(box(classes="cut", width=60, height=5), width=20, height=5, overflow="hidden"))
 
     for selector, size, corner in ((".mark", (20, 10), (255, 0, 0, 255)), (".wide", (100, 10), (0, 0, 255, 255)),
                                    ("text, .wide.wide", (100, 10), (0, 0, 255, 255))):
         still = sigil.render(Sheet, 2.0, region=selector)
         assert (still.width, still.height) == size
         assert still.pixel(0, 0) == still.pixel(size[0] - 1, size[1] - 1) == corner, selector
+    # It is the box that is asked for, whatever cuts the element off.
+    assert sigil.render(Sheet, 2.0, region=".cut").width == 60
     session = Session(Sheet)
     first = session.run_to(0.0)
     assert first.render(region=".mark").width == 20
@@ -480,7 +531,8 @@ def test_a_region_that_is_no_part_of_the_sketch_is_refused_with_the_size_it_has(
     for region, words in (((90, 0, 20, 10), "outside the sketch; the sketch is 100 by 60 units"),
                           ((-1, 0, 20, 10), "outside the sketch; the sketch is 100 by 60 units"),
                           ((0, 0, 20, 0), "has no size: .* the sketch is 100 by 60 units"),
-                          ((0, 0, float("inf"), 5), "'region'"), ("#mark", "an id")):
+                          ((0, 0, float("inf"), 5), "'region'"), ("#mark", "an id"),
+                          ("0,0,10,10", "'region' takes four numbers"), ("", "'region' takes four numbers")):
         with pytest.raises(ValueError, match=words):
             sigil.render(plain, region=region)
     for region in ((0, 0, 20), 20, (0, 0, "20", 10)):
@@ -491,7 +543,7 @@ def test_a_region_that_is_no_part_of_the_sketch_is_refused_with_the_size_it_has(
         sigil.render(plain, region=".mark")
     sheet = sketch(size=(100, 60))(type("Sheet", (), {"draw": lambda self: box(classes="past", width=5, height=5, margin=(70, 0, 0, 0))}))
     for region, words in ((".mark", "none that it finds is in the sketch, which is 100 by 60 units"),
-                          (".past", "none that it finds is seen in the sketch")):
+                          (".past", "none that it finds has a box within the sketch, which is 100 by 60 units")):
         with pytest.raises(ValueError, match=words):
             sigil.render(sheet, region=region)
 

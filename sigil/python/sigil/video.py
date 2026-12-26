@@ -307,11 +307,12 @@ def _rate(fps: object) -> Fraction:
     return rate
 
 
-def _usual(path: str | os.PathLike[str], fps: float) -> tuple[int, int | None, float | None]:
+def _usual(path: str | os.PathLike[str], fps: float) -> tuple[int, int | None, float | None, bool]:
     """What a file at ``path`` has, where nothing is said, of a sketch that runs at ``fps``.
 
-    It is one of how many frames, how many pixels wide it is at most, and how
-    many seconds it has where the sketch does not say how long it runs.
+    It is one of how many frames, how many pixels wide it is at most, how many
+    seconds it has where the sketch does not say how long it runs, and whether
+    it takes an even number of pixels each way and no other.
     """
     rate = _rate(fps)
     return _native.VideoWriter.usual(path, rate.numerator, rate.denominator)

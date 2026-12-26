@@ -215,12 +215,17 @@ def test_a_part_of_a_sketch_is_written_by_a_region(tmp_path, written, capsys, ne
     first, second = (sigil.io.image(tmp_path / f"still_000{number}.png") for number in (1, 2))
     assert (first.width, second.width) == (300, 300)
     assert first.pixel(50, 30) == (0, 255, 0, 255) != second.pixel(50, 30)
+    numbers = "--region takes four numbers with commas between them, as in 0,0,100,50, or a selector"
     for region, words in (("950,0,100,60", "outside the sketch; the sketch is 1000 by 60 units"),
-                          ("1,2,3", "--region takes four numbers with commas between them, as in 0,0,100,50, or a selector"), (".none", "none that it finds is in the sketch")):
+                          *((almost, numbers) for almost in ("1,2,3", "0 0 100 60", "0,0,100px,50px", "10%,10%,50%,50%", "1,2,3,", "(1,2,30,40)",
+                                                             "100x60+20+0", "-.5 1 2 3", "[1,2,3,4]", "", " ")),
+                          (".none", "none that it finds is in the sketch"), ("text > .none", "a combinator")):
         for name in ("no.png", "no.webp"):
-            assert cli.main(["render", moves, "-o", str(tmp_path / name), "--region", region]) == 2
+            assert cli.main(["render", moves, "-o", str(tmp_path / name), f"--region={region}"]) == 2
             told = capsys.readouterr().err
             assert words in told and told.startswith("sigil: "), region
+    assert cli.main(["render", moves, "--region", ".middle", "--transcript"]) == 2
+    assert "--transcript prints the whole frame" in capsys.readouterr().err
     assert not list(tmp_path.glob("no*"))
 
 
@@ -231,11 +236,14 @@ def test_a_video_of_a_region_is_as_wide_as_is_said_of_the_region(tmp_path, writt
                              ("large.webp", {"region": (100, 10, 100, 50), "width": 1000}, (1000, 500)),
                              ("named.mov", {"region": ".middle", "width": 150}, (150, 30)),
                              ("odd.mp4", {"region": (0.5, 0, 101.3, 60), "width": 90}, (90, 52)),
+                             # One pixel more of what is beside it where the coding takes an even number and it has an odd one.
+                             ("after.mp4", {"region": (10, 3, 101, 31)}, (102, 32)), ("before.mp4", {"region": (899, 0, 101, 60)}, (102, 60)),
+                             ("between.webp", {"region": (0.5, 0.5, 101, 31)}, (102, 32)), ("most.webp", {"region": (0.5, 0.5, 640, 31)}, (640, 32)),
                              ("ratio.mov", {"region": ".middle", "pixel_ratio": 2}, (600, 120))):
         clip = sigil.render_video(moves, tmp_path / name, **said)
         assert (clip.width, clip.height, clip.frames) == (*size, 4), name
-    with pytest.raises(ValueError, match="both sides are even: 101 by 60"):
-        sigil.render_video(moves, tmp_path / "odd.mp4", region=(0, 0, 101, 60))
+    with pytest.raises(ValueError, match="both sides are even: 91 by .* a width of 90 "):
+        sigil.render_video(moves, tmp_path / "odd.mp4", region=(0, 0, 101, 60), width=91)
     # The middle has gone from the left of where it was by as much in each frame, and the video has not gone with it.
     film = Video(tmp_path / "ratio.mov")
     screen = sketch(size=(600, 120))(type("Screen", (), {"draw": lambda self: film.frame(self.at)}))

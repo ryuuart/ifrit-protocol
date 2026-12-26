@@ -49,7 +49,7 @@ def main(arguments: list[str] | None = None) -> int:
                                                    "0 for the first of several frames")
     render.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
     render.add_argument("--region", metavar="X,Y,WIDTH,HEIGHT", help="write this part of the sketch alone, in the sketch's units; or a "
-                                                                     "selector such as .title, for where the first element it finds is seen")
+                                                                     "selector such as .title, for where the box of the first element it finds is")
     render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
     render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
     render.add_argument("--duration", type=float, help="how many seconds of the sketch a video or a clip shows; as long as the "
@@ -167,6 +167,8 @@ def _render(options) -> int:
     session = Session(sketch)
     start = session.settings.capture_at if options.time is None else options.time
     if options.transcript:
+        if options.region is not None:
+            raise ValueError("--region is the part of a sketch to draw, and --transcript prints the whole frame as text: give one of them")
         sys.stdout.write(session.run_to(start).transcript())
         return 0
     out = options.out or sketch.name + ".png"
@@ -178,7 +180,7 @@ def _render(options) -> int:
     stem, extension = os.path.splitext(out)
     for number, frame in enumerate(session.frames(options.frames, options.time, options.pixel_ratio), start=1):
         # An element is looked for in the first, and the others are of the same part.
-        region = None if region is None else frame._part(region)
+        region = None if region is None else frame._rectangle(region)
         io.save(frame.render(options.target, options.pixel_ratio, region), f"{stem}_{number:04d}{extension}")
     print(f"{stem}_0001{extension} to {stem}_{options.frames:04d}{extension}")
     return 0

@@ -85,6 +85,17 @@ def render_cpu(picture: Picture, width: float, height: float, pixel_ratio: float
     height in units, is the part of it to draw, or `None` for all of it.
     """
 
+def part_of(region: tuple[float, float, float, float], width: float, height: float, scale: float) -> tuple[int, int, int, int]:
+    """The pixels a region of a frame `width` by `height` units is, at `scale`
+    pixels a unit: how many of the frame's are left of it and above it, and how
+    many it has across and down.
+    """
+
+def scale_for_width(left: float, across: float, pixels: int) -> float:
+    """How many pixels a unit makes a region from `left` on and `across` units
+    wide `pixels` pixels wide.
+    """
+
 def check_brush(brush: object) -> None:
     """Refuses a brush no dab can be laid by, naming the setting."""
 
@@ -1008,11 +1019,12 @@ class VideoWriter:
         """Whether the name of `path` says a kind of video that is written."""
 
     @staticmethod
-    def usual(path: str | PathLike[str], frames: int, seconds: int) -> tuple[int, int | None, float | None]:
+    def usual(path: str | PathLike[str], frames: int, seconds: int) -> tuple[int, int | None, float | None, bool]:
         """What is to be given of a run of `frames` every `seconds` seconds for a
         file at `path` where nobody has said: one of how many frames, how many
-        pixels wide it is at most, and how many seconds it has of a run that
-        does not say how long it is. The last two are `None` for a video.
+        pixels wide it is at most, how many seconds it has of a run that does
+        not say how long it is, and whether it takes an even number of pixels
+        each way and no other. The second and the third are `None` for a video.
         """
 
     def write_image(self, image: Image) -> None:
@@ -1422,6 +1434,8 @@ class World:
     """A renderer of scenes whose surfaces wear, as their materials, images
     and the surfaces of the frame the world is drawn in.
     """
+    #: The most pixels a frame may have either way.
+    LARGEST_SIDE: ClassVar[int]
     def __new__(cls, device: Device, width: int, height: int) -> World: ...
     def stage(self, scene: dict[str, Any], textures: dict[str, Image | str], width: int, height: int,
               samples: int = 4) -> None:
