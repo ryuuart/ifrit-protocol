@@ -995,6 +995,14 @@ crate's `src/installed.rs`.
   carry no underline and no background.
 - A span's background is a colour. It has no padding, which would be room in the line,
   and no rounded corners, and CSS's `box-decoration-break` is `slice` always.
+- A span's background starts at the first letter of a line and ends at the last also
+  where the white space round them is kept. A browser runs it on under that
+  space, and past the edge where the space hangs, under `white-space: pre-wrap`.
+  White space is kept here unless a style says otherwise, so that rule alone
+  would add a space to the background of every line that breaks: what an author
+  asked to keep has to be told from what is kept unasked. A test should assert
+  that in lines that hold two letters the background of `aa bb` is as wide as
+  `aa ` where the text states `Preserve`, and as `aa` where it states nothing.
 - Annotations and marks are drawn with their whole layout only: glyphs placed
   one by one, or along a curve, have none.
 - Two pairs side by side are aligned each by itself. The CSS `ruby-merge`,

@@ -1899,7 +1899,8 @@ A layout keeps what setting found, for an author to use:
 - **Behind the words.** A span's `background=` is a colour behind its words, as
   CSS paints an inline box: `text("read ", span("this", background="#ffd84d"), " first")`.
   There is one stretch for each line the words are on, from the first of them
-  there to the last, as tall as the span's face reaches above and below its
+  there to the last and not the spaces at either end of the line, which a browser
+  has in where white space is kept, as tall as the span's face reaches above and below its
   baseline however far apart the lines are, and behind an initial from the top
   of the letter to its baseline, so under none of the lines after. The letters of a larger span within it stand out of it, and that
   span's own `background` lies over it. It is beneath the lines, the
