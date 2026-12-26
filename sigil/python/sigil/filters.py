@@ -165,12 +165,13 @@ GLOW_OF_ITS_OWN = GLOW.replace("LIGHT", "sample(input0, uv)")
 GLOW_IN_A_COLOR = GLOW.replace("LIGHT", "params.color * sample(input0, uv).a")
 
 #: What is bright of a drawing. A pixel is as bright as its strongest channel, read as if it were opaque, so that
-#: the soft edge of a light is as bright as the light and only fainter.
+#: the soft edge of a light is as bright as the light and only fainter. Black has no light to give: kept where the
+#: threshold is 0, it would spread as a shadow.
 BRIGHT_PASS = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let drawn = sample(input0, uv);
     let peak = max(max(drawn.r, drawn.g), drawn.b) / max(drawn.a, 0.0001);
-    if (params.knee <= 0.0) { return drawn * f32(peak >= params.threshold); }
+    if (params.knee <= 0.0) { return drawn * f32(peak >= params.threshold && peak > 0.0); }
     return drawn * smoothstep(params.threshold, params.threshold + params.knee, peak);
 }
 """
@@ -497,7 +498,8 @@ def bright_pass(drawing: Drawing, *, threshold: float = 0.6, knee: float = 0.2) 
     0 to 1, however faint it is drawn. One darker than ``threshold`` is
     left out and one ``knee`` brighter than that is kept whole, with an
     even curve between the two; a ``knee`` of 0 is a hard edge. The two
-    together come to no more than 1, so white is always kept.
+    together come to no more than 1, so white is always kept, and black
+    never is, not by a ``threshold`` of 0 either.
 
     It is the light a :func:`bloom` spreads. For light spread otherwise,
     near and far at once or in another blend, lay it as layers::

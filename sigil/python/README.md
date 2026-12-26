@@ -7516,7 +7516,7 @@ graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16)
 - `sigil.filters.bloom(drawing, radius=, strength=, threshold=, knee=)` lays
   the light of what is bright in the drawing over it and round it, screened.
   A pixel is as bright as the strongest of its three colours: darker than
-  `threshold` it gives none, `knee` brighter than that it gives all it has
+  `threshold` it gives none, `knee` brighter than that it gives all it has, and black gives none at any
 - `sigil.filters.bright_pass(drawing, threshold=, knee=)` is that bright part
   by itself, for light spread otherwise: near and far at once is
   `stack(lamps, layer(light, blur=2, opacity=0.3, blend_mode="screen"),

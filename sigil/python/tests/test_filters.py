@@ -312,6 +312,14 @@ def test_a_bloom_lights_what_is_round_the_bright_part_and_the_dark_gives_none(ne
     assert abs(layered - lit).max() <= 2
 
 
+def test_black_gives_no_light_and_casts_no_dark_at_any_threshold(needs_device):
+    for knee in (0, 0.2):
+        assert drawn(filters.bright_pass(block("#000000"), threshold=0, knee=knee)).max() == 0, knee
+        assert drawn(filters.bloom(block("#000000"), radius=20, threshold=0, knee=knee))[32, 36, 3] == 0, knee
+    # Anything lighter is kept whole at a threshold of 0 with no knee.
+    assert tuple(drawn(filters.bright_pass(block("#204060"), threshold=0, knee=0))[32, 48]) == (0x20, 0x40, 0x60, 255)
+
+
 def test_a_bloom_of_a_drawing_with_nothing_round_it_lies_on_what_is_beneath(needs_device):
     lit = drawn(filters.bloom(block("#ffffff"), radius=12))
     assert 0 < lit[32, 36, 3] < 255 and tuple(lit[32, 36, :3]) == (255, 255, 255)
