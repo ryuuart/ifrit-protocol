@@ -357,10 +357,21 @@ def test_a_file_is_opened_by_the_path_windows_has_for_it(tmp_path, monkeypatch):
     monkeypatch.setattr(urllib.request, "url2pathname", windows.url2pathname)
     monkeypatch.setattr(_lines, "open", on_windows, raising=False)
     for url, path in (("file:///C:/data/levels%20of%20today.jsonl", r"C:\data\levels of today.jsonl"),
-                      ("file:C:/data/levels.jsonl", r"C:\data\levels.jsonl"), ("file:recordings/levels.jsonl", r"recordings\levels.jsonl")):
+                      ("file:C:/data/levels.jsonl", r"C:\data\levels.jsonl"), ("file:recordings/levels.jsonl", r"recordings\levels.jsonl"),
+                      ("file://C:/data/levels.jsonl", r"C:\data\levels.jsonl"), ("file://localhost/C:/data/levels.jsonl", r"C:\data\levels.jsonl"),
+                      ("file://server/share/levels.jsonl", r"\\server\share\levels.jsonl")):
         with Feed(url) as feed:
             assert [message.data for message in feed.read()] == [1, 2] and feed.open and {*opened} == {path}
         opened.clear()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows opens a file of another machine by its path")
+def test_a_file_of_another_machine_is_not_looked_for_on_this_one(tmp_path):
+    (tmp_path / "levels").write_text("1\n", encoding="utf-8")
+    with Feed(f"file://localhost{tmp_path}/levels") as feed:
+        assert feed.open and feed.read()[0].data == 1
+    with Feed(f"file://server{tmp_path}/levels") as feed:
+        assert not feed.open and feed.error and not feed.read()
 
 
 def test_an_address_nobody_can_listen_to_is_refused():
