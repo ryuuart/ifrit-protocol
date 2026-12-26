@@ -181,6 +181,20 @@ def test_an_outline_is_swept_along_a_curve_with_its_holes():
             assert shut == faces, (name, way)
 
 
+def test_a_body_swept_along_a_curve_that_turns_straight_back_is_closed_at_the_turn():
+    # Up is kept at the turn and right becomes left, so a flag that comes and one that goes stand mirrored there.
+    flag = Path.polygon([(0, -0.3), (0.4, -0.3), (0.4, 0), (0.1, 0), (0.1, 0.3), (0, 0.3)])
+    pole = [(-3, 0, 0), (3, 0, 0)]
+    for name, path, part, long in (("sharp", curves.curve([*pole, pole[0]], tension=1), {}, 12),
+                                   ("slowing", curves.curve([*pole, pole[0]]), {}, 12),
+                                   ("round and round", curves.curve([*pole, (0, 0, 0)], tension=1, closed=True), {}, 12),
+                                   ("from the turn on", curves.curve([*pole, pole[0]], tension=1), {"start": "50%"}, 6),
+                                   ("past it", curves.curve([*pole, pole[0]], tension=1), {"start": "25%"}, 9)):
+        mesh = curves.sweep(path, flag, **part)
+        assert gaps(mesh) == 0 and lit_from_outside(mesh), name
+        assert volume(mesh) == pytest.approx(abs(flag.area()) * long, rel=1e-3), name
+
+
 def test_an_outline_swept_along_a_line_is_the_one_extruded():
     """Seen along the curve from its start it is what is drawn, and its faces wear a texture as an extrusion's do."""
     flag = Path.polygon([(0, -2), (3, -2), (3, -1), (1, -1), (1, 1), (0, 1)])

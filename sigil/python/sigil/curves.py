@@ -199,9 +199,13 @@ def sweep(curve: Curve, outline: Path, *, start: float | str = 0.0, end: float |
 
     The curve goes through (0, 0) of the outline, whose top is along the
     curve's up. It reads as it is drawn to one who looks along the curve
-    from its start. What is inside is what a graphics fills, and there are
-    ``segments`` rings from each point of the curve to the next. Each end
-    is closed by a flat face, and a whole closed curve has none.
+    from its start. What is inside is what a graphics fills: an outline
+    inside another is a hole where it runs the other way round, as
+    ``path.reversed()`` does, and there is no other fill rule here. There
+    are ``segments`` rings from each point of the curve to the next. Each
+    end is closed by a flat face, and a whole closed curve has none. Where
+    a curve turns straight back on itself the body ends, and another
+    begins there.
 
     A texture runs along the curve from left to right and is wrapped once
     round each outline as it is round a :func:`tube`, its seam at the
@@ -605,11 +609,17 @@ def _swept(curve: Curve, written: str, segments: int, first: float, last: float)
     axes = numpy.stack([numpy.cross(rings.forward, rings.ups), rings.ups], axis=1)
     sheets = [_woven(rings.points[:, None] + rings.reach(corners @ axes), facing @ axes, rings.shares, around)
               for corners, facing, around in section.walls]
-    if not rings.whole:
-        mirrored = section.texture * (-1.0, 1.0) + (1.0, 0.0)
-        sheets += [_flat(rings.points[0] + section.corners @ axes[0], -rings.forward[0], section.texture,
+    mirrored = section.texture * (-1.0, 1.0) + (1.0, 0.0)
+    # The body ends and begins again where the curve turns straight back: up is kept there, so right and left change
+    # places, and the walls that come do not meet the ones that go.
+    back = (rings.forward * numpy.roll(rings.forward, 1, axis=0)).sum(axis=1) < 1e-9 - 1.0
+    back &= numpy.append(rings.whole, numpy.diff(rings.shares) <= 0.0)
+    begins = numpy.flatnonzero(back) if rings.whole else [0, *numpy.flatnonzero(back)]
+    for ring in begins:
+        # One before the first ring is the last.
+        sheets += [_flat(rings.points[ring] + section.corners @ axes[ring], -rings.forward[ring], section.texture,
                          section.triangles),
-                   _flat(rings.points[-1] + section.corners @ axes[-1], rings.forward[-1], mirrored,
+                   _flat(rings.points[ring - 1] + section.corners @ axes[ring - 1], rings.forward[ring - 1], mirrored,
                          section.triangles[:, ::-1])]
     return _joined(sheets)
 

@@ -6008,8 +6008,10 @@ graphics.path(curves.project(wire, eye, 640, 360))
 - `sigil.curves.sweep(curve, outline)` sets any outline along the curve, a
   star, a letter with its holes, a moulding's profile: a `Path` whose
   (0, 0) is on the curve and whose top is along the curve's up. It reads as
-  it is drawn to one who looks along the curve from its start. A flat face
-  closes each end, and a whole closed curve has none
+  it is drawn to one who looks along the curve from its start. An outline
+  inside another is a hole where it runs the other way round, as
+  `path.reversed()` does; unlike `extrude` it takes no `fill_rule`. A flat
+  face closes each end, and a whole closed curve has none
 - `sigil.curves.project(curve, camera, width, height)` is the curve as a
   `Path` in a picture of that size, parted where it passes the camera
 
