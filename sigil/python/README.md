@@ -8791,6 +8791,16 @@ the sketch's own lines, and the command answers 2.
   frame. They were meant to turn over together. A test should assert that
   `loop(step * 0.2, 0.2)` is 0, to within a millionth, for every whole `step`
   up to 1000. Until then take the way through a period from `hold`.
+- `sigil.surface.brushed` answers the way of the brush, and a material draws its shine
+  out that way, where a scratch throws light out across itself. So a disc brushed round
+  is lit to the left and the right of its middle under a lamp that stands toward the
+  top, and is dark on the line toward the lamp, and a stroke brushed along itself
+  shines where it runs toward the lamp. It was meant to look as brushed metal does,
+  which is lit on that line and where a stroke lies across it. A test should assert that
+  a disc in `anisotropy_texture=brushed(disc, shoulder=...)`, seen from straight
+  before it under a `directional_light` from in front and above, is brighter halfway up
+  from its middle than halfway to the side. Until then turn it by
+  `anisotropy_rotation="90deg"` beside the texture.
 - In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
