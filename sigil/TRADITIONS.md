@@ -41,7 +41,7 @@ How to read it:
 | [English astrolabe and its treatise](#english-astrolabe) | England; a dated astrolabe of 1326, Chaucer's *Treatise* of 1391 | The sky projected from the south pole on the plane of the equator, so that every circle stays a circle | `chaucer_astrolabe.py` |
 | [Engraved cosmological diagram](#the-divine-monochord) | Oppenheim, from 1617 | One string stopped at 8/9 for a tone and 243/256 for a semitone, and the world hung on its notes | `fludd_monochord.py` |
 | [Polar area diagram](#polar-area-diagram) | London, 1858 | Twelve sectors of 30 degrees whose radius is the square root of a rate, so that area is the rate | `nightingale_coxcomb.py` |
-| [Constructivist poster](#constructivist-poster) | Soviet Russia, 1919 to the early 1930s | Everything on one climbing slope, in two flat inks that make a third where they lie over each other | `constructivist_radio.py` |
+| [Constructivist poster](#constructivist-poster) | Soviet Russia, 1919 to the early 1930s | One climbing slope for the title, the bars and the street, in two flat inks that make a third where they lie over each other | `constructivist_radio.py` |
 | [Swiss concert poster](#swiss-concert-poster) | Zürich 1955, Basel in the 1970s | Rings that double in width, cut on thirty-seconds of a circle; then dots, films and strips on eight verticals | `tonhalle_posters.py` |
 
 # Tile and paving
@@ -66,15 +66,15 @@ Marinid sultan Abu Sa'id Uthman II, has the full order: tile mosaic below, a
 written frieze in tile at about the height of the eye, and carved stucco
 above. The craft is still practised in Fez and Meknes.
 
-As it was recorded in Fez in 2001, the work goes so. Square tiles of about 10
-centimetres are fired, glazed on one face and fired again. A cutter traces a
-finished piece on the tile as a template, scores the line with a chisel-headed
-hammer over an anvil, and snaps the piece out. A finisher bevels the back, so
-that only the glazed edges touch. A layer sets the pieces face down, from the
-central star outward, and backs them, so that the panel goes to the wall in
-one piece. The letters of the frieze are made the other way about: a whole
-tile is glazed black and the glaze is chipped away around the writing, down to
-the bare clay.
+Louis Werner recorded the work in "Zillij in Fez" (*Saudi Aramco World*,
+May/June 2001), and it goes so. Square tiles of about 10 centimetres are
+fired, glazed on one face and fired again. A cutter traces a finished piece on
+the tile as a template, scores the line with a chisel-headed hammer over an
+anvil, and snaps the piece out. A finisher bevels the back, so that only the
+glazed edges touch. A layer sets the pieces face down, from the central star
+outward, and backs them, so that the panel goes to the wall in one piece. The
+letters of the frieze are made the other way about: a whole tile is glazed
+black and the glaze is chipped away around the writing, down to the bare clay.
 
 ### Its rule
 
@@ -102,9 +102,11 @@ claimed that the masters of Fez set out their walls by it.
    60 degrees runs on in the square.
 6. Give every line a breadth: 0.17*a* at 30 degrees and 0.15*a* at the others,
    less the joint. Rays that meet in one line are one strap.
-7. Weave the straps. Stand at a crossing and face out between them. The strap
-   that you come to first as you turn left lies on top, at every crossing.
-   Each strap then goes over and under by turns.
+7. Weave the straps. Stand at a crossing and turn left: the strap that you
+   come to first lies on top. Where you begin to turn from depends on the
+   crossing. Inside a polygon, face straight out from the polygon's middle. On
+   the middle of an edge, face along the edge, either way. Each strap then
+   goes over and under by turns.
 8. Cut each strap where it goes under. Its end follows the edge of the strap
    above. Fourteen lengths serve one step of the pattern at 30 and 45 degrees,
    and eighteen at 60.
@@ -168,10 +170,12 @@ how a piece leans and blue is when it is set.
 
 - **`CONTACT`, the angle of a panel**, with the same key in `CUT`. At 22.5
   degrees the darts close, the great star is a plain octagon, and the first
-  panel falls from 2,815 pieces to 1,687. At 40 the straps bend. The counts
-  and captions follow; the words of the frieze and the subtitle are written
-  out and do not. Above 45 degrees there is one more kind of cell, and in the
-  first two panels the missing colour stops the sketch with a `KeyError`.
+  panel falls from 2,815 pieces to 1,687. The straps run straight only at 45
+  degrees. At 40 they bend by 10 degrees at each turn, and at 30 by 30. The
+  counts and captions follow; the words of the frieze and the subtitle are
+  written out and do not. Above 45 degrees there is one more kind of cell, and
+  in the first two panels the missing colour stops the sketch with a
+  `KeyError`.
 - **The strap in `CUT`.** At 0.08*a* it is a hair and the smallest cells
   appear; at 0.26*a* it is a broad band.
 - **The small star in `CUT`.** 0.4 in the first panel makes flowers of its
@@ -189,10 +193,12 @@ how a piece leans and blue is when it is set.
 Under each panel stand its two circles, eight diameters and octagon in black,
 with the rays of one angle in red earth, the angle shaded, and one loose piece
 of every kind. Beside them are the angle, the size and the number of pieces.
-In time, the wall stands for 3 seconds. Then the old pieces come off from the
-foot up and new ones follow, with a strip of bare mortar between. The first
-two panels trade colours and the third turns by 22.5 degrees. This is the
-order of the picture and not of the workshop, where a panel is made face down.
+In time, a wall is laid every 3 seconds: 1.2 to lay it, and 1.8 in which it
+stands whole. The old pieces come off from the foot up and new ones follow,
+with a strip of bare mortar between. At each laying the first two panels trade
+colours, the third turns by 22.5 degrees, and all three change the size of
+their tiles. This is the order of the picture and not of the workshop, where a
+panel is made face down.
 
 ### What the library lacked
 
@@ -263,15 +269,16 @@ names are the sketch's own.
    sheet shows nine: abdc, aaaa, abcb, ccaa, ccbd, baab, acdd, acca and abad.
 10. For the frame, run one combination round a page of 16 by 20 pieces, four
     rings deep: 68, 60, 52 and 44 pieces, 224 in all.
-11. For a line of small ornaments, divide the measure by the body, set as many
-    as fit, put an end piece at either end, and share what is left equally
-    between them.
+11. For a line of small ornaments, keep room for the piece or pieces that
+    close the row at its far end, set as many of the others before them as the
+    measure takes, and share what is left equally between all.
 
 ### Its material, and the cause of each mark
 
-- **The mirrored piece is another piece.** Metal prints one face. `lie`
-  therefore scales by -1 only for the *pendant*, and everything else is a
-  turn.
+- **The mirrored piece is another piece.** Metal prints one face. Only the
+  *pendant* is therefore laid with a scale of -1, in `Forme.put` and in
+  `Frame.print`, and everything else is a turn. `lie` answers nothing but
+  quarter turns.
 - **White lines between lobes.** The graver takes out metal, so what it draws
   prints white.
 - **Tone is hatching.** A place prints or it does not, so grey is made of
@@ -288,27 +295,34 @@ names are the sketch's own.
 line by length and bend, `on` finds a place and a heading along one, `outline`
 gives a line a breadth, and `stem`, `leaf`, `blade`, `curl`, `dot` and `spray`
 are made from those. `turned`, `around` and `both` repeat a shape by a turn or
-in a mirror, and `polished` unites and cleans. Seventeen more punches follow,
-from `etoile` and `losange` to `tulipe` and `soleil`. `PUNCHES`, `WIDE`,
-`BODIES` and `TABLE` say what is in the case.
+in a mirror, `paths.union` joins the parts, and `polished` drops the specks
+and the segments too short to see. Seventeen more punches follow, from
+`etoile` and `losange` to `tulipe` and `soleil`. `PUNCHES`, `WIDE`, `BODIES`
+and `TABLE` say what is in the case.
 
 `Forme` is the press: `Forme.put` gathers places for a piece, and
 `Forme.print` lays each piece at all its places at once. `lie` answers how a
 piece must turn to show a corner. `Frame` holds the 224 and turns them.
 `set_border` and `set_table` compose, `draw_rule` and `draw_rules` rule, and
-`cut_flower` draws the punch being cut. `quad` stands in for a blank body.
+`cut_flower` draws the punch being cut. `quad` answers the place and the size
+of each body in the row of twelve black squares.
 
 The library gives `paths.union`, `paths.subtract`, `paths.intersect` and
 `paths.offset`, `Graphics.instances` with a negative scale, layers with a
-clip, and page type with an initial letter and hyphenation. `motion.tween` and
-`motion.lerp` turn the pieces. The line that grows by its heading, the lobed
-leaf and the counting out of a measure are written by hand.
+clip, and page type with an initial letter and hyphenation. `motion.tween`
+times the ruling, the scribing and cutting of the large flower and its turning
+over, and `motion.lerp` says when each piece of the frame and the border is
+set. The turning of the frame is an ease written out in `Frame.quarters`. The
+line that grows by its heading, the lobed leaf and the counting out of a
+measure are written by hand.
 
 ### What an author changes, and what follows
 
 - **A word in `COMBINATIONS`.** The sample block, the frame, its turnings and
-  the bill of pieces follow. Keep nine: a tenth prints over another, and with
-  eight the ninth is missed with an `IndexError`.
+  the bill of pieces follow. Keep nine. A tenth prints over the note and the
+  row of bodies below the combinations, and the frame never comes to it. With
+  eight the sketch stops with an `IndexError` after 85.5 seconds, when the
+  frame looks for the ninth.
 - **A line in `aurelie`.** Every block, the frame and its mirror change
   together. Stem ends must stay at the four middles; at 7 thick they still
   meet.
@@ -344,7 +358,9 @@ do.
 
 `sketches/book_of_hours.py`: an open Parisian book of hours. On the right is a
 lesson of Matins under a gilded initial; the calendar page for December is
-beside it; both stand in borders of gold ivy.
+beside it; the lesson stands in a border of gold ivy, and the calendar in a
+vine of blue and rose with gold and coloured leaves, with a strip of gold ivy
+by the fold.
 
 ### The tradition
 
@@ -372,13 +388,14 @@ the Hours of the Virgin.
 
 ### Its rule
 
-1. Cut the leaf to 920 by 1290. Prick it 28 from its edge and rule 17 lines,
-   47.5 apart, in a column 440 wide. The inner margin is 148 and the outer
-   332; the foot is the widest at 314.5.
+1. Cut the leaf to 920 by 1290. Prick it 28 from its edge and rule 18 lines,
+   47.5 apart, in a column 440 wide, for 17 lines of writing. The inner margin
+   is 148, the head 168, the foot 314.5 and the outer margin, the widest, 332.
 2. Cut the nib 6.4 broad and hold its edge at 40 degrees. A small letter is
    4.3 nibs high, a tall one 6 nibs, and a tail goes 1.7 below the line.
-3. Write textura from one stroke, the minim: a diamond foot, an upright, a
-   diamond head. Fuse what can be fused. Write long *s* except at the end of a
+3. Write textura from one stroke, the minim, from the head down: a diamond
+   head, an upright, a diamond foot. After each letter move on by its own
+   width in the table; no two are fused. Write long *s* except at the end of a
    word, and round *r* after *o*, *b*, *p* and *d*.
 4. Dip every 46 letters or so. The ink is black at the dip and brown at its
    end.
@@ -387,19 +404,21 @@ the Hours of the Virgin.
 6. Head the lesson with a letter five lines high, and each sentence with a
    gold letter on blue and rose.
 7. Stand a bar beside the text. Swell it about every 35, and wind two strands
-   round it, one blue and one rose, over and under by turns, with a leaf at
-   each swell. At the ends it forks into the margins.
+   round it, one blue and one rose, over and under by turns, with a leaf on
+   either side at each swell. At the ends it forks into the margins.
 8. Draw the main stems of the ivy. In the outer margin they swing from side to
-   side about every 176, and at the ends coil inward from a radius of 34 to
-   47.
+   side about every 176. From each bend let a coil leave the stem into the
+   hollow, winding in about once from a radius of 34 to 47, and set a flower
+   in it. End the stem in a leaf 22 long.
 9. Let sprays leave the stem on alternate sides, one about every 50 and
    smaller ones every 29. A spray leaves 26 degrees forward of the stem and
    bends on by 50 to 85 more. It ends in a leaf 21 long. If the spray or its
    leaf would touch anything, do not draw it.
-10. Look for bare places a third of a leaf across, within 74 of a stem, and
+10. Look for bare places two thirds of a leaf across, within 74 of a stem, and
     send a leaf there; then smaller ones at 0.86 and 0.72 of the size.
-11. Fill what is left with hairs that end in a dot, and strew dots and small
-    flowers.
+11. Fill what is left with hairs that end in a hook and a dot, and strew gold
+    dots with hairs and small flourishes of the pen. Flowers stand only in the
+    coils.
 12. Gild. Lay the gesso, then a red-brown ground a little past its edge, then
     loose leaf that overhangs by 4 to 10. Burnish; what is not held comes
     away.
@@ -439,14 +458,16 @@ and `ivy` makes a leaf that is never the same twice. `twined_bar`, `staff`,
 `line_filler` are the letters and their grounds.
 
 `Bench` is the illuminator's table. Its methods are his steps: `Bench.ground`,
-`Bench.leaf`, `Bench.gild`, `Bench.ink`, `Bench.trace`, `Bench.dot`,
-`Bench.paint` and `Bench.turn`. Each keeps its layer apart, so that light can
-treat gold, gesso and paint each in its own way.
+`Bench.leaf`, `Bench.gild`, `Bench.ink`, `Bench.trace`, `Bench.dot` and
+`Bench.paint`. `Bench.turn` is no step: it gives what is drawn within it its
+share of the timetable. Each keeps its layer apart, so that light can treat
+gold, gesso and paint each in its own way.
 
-The library gives paths and their union, layers with blur and clip,
-`Graphics.instances`, `compositor.shader` and drawings kept as pictures. The
-pen, the letters, the growing of the vine and the shaders for skin and gold
-(`GROUND`, `LIGHT`, `CRUMPLED`) are written by hand.
+The library gives paths with their union, difference and offset,
+`Path.polygons`, drawings kept as pictures and laid by `Graphics.image`, the
+blur of a `compositor.stack`, and `compositor.shader`. The pen, the letters,
+the growing of the vine and the shaders for skin and gold (`GROUND`, `LIGHT`,
+`CRUMPLED`) are written by hand.
 
 ### What an author changes, and what follows
 
@@ -495,18 +516,19 @@ To strike by command of hand is to draw a figure in one line, from the
 shoulder, without lifting the pen or resting the hand. It is the show piece of
 the English writing masters, from the late 16th century to the end of the
 18th, most of them in London. Martin Billingsley's *The Pen's Excellencie*
-(1618) is among the first English copybooks with engraved plates. Edward
-Cocker's *The Pen's Transcendencie* followed in 1657. John Seddon, who died in
-1700, published *The Penman's Paradise* in 1695, full of beasts and figures in
-one line, and George Shelley's *Penman's Magazine* (1705) carries work of his.
-John Clark's *Writing Improv'd* (1714) printed rules for it. George Bickham
-engraved *The Universal Penman*, in 52 parts from 1733 to 1741, after about
-twenty-five masters.
+came out in 1618, with an engraved title. Edward Cocker's *The Pen's
+Transcendencie* followed in 1657. John Seddon, who died in 1700, published
+*The Penman's Paradise* in 1695, full of beasts and figures in one line, and
+George Shelley's *Penman's Magazine* (1705) carries work of his. John Clark's
+*Writing Improv'd* (1714) printed rules for it. George Bickham engraved *The
+Universal Penman*, in 52 parts from 1733 to 1741, after about twenty-five
+masters.
 
 The master wrote with a quill in iron-gall ink, sometimes over black lead, and
-an engraver cut his sheet in copper. Clark's rules, as they are reported: do
-not turn the pen within a stroke, swing from the shoulder, let no two dark
-strokes cross, let no two crossings fall on one point, and do not crowd.
+an engraver cut his sheet in copper. Clark's rules, as Sybille van Zuylen
+reports them in "The golden secrets of flourishing" (Penna Volans): move from
+the shoulder, let no two dark strokes cross, let no two crossings fall on one
+point, and place a few strokes well sooner than a crowd.
 
 The sketch strikes with a broad edge held at one angle, which is its own
 reading; pointed pens that open under pressure were also used. *Aurelia* is an
@@ -514,8 +536,9 @@ old English word for a chrysalis, and so the line ends as a fly.
 
 ### Its rule
 
-1. Take a sheet of 19 by 14 inches, at 100 units to the inch. Rule each line
-   of writing double.
+1. Take a sheet of 19 by 14 inches, at 100 units to the inch. Rule the
+   heading, the great word and each verse with two lines, and the scholar's
+   copy with four. The note and the small print are written without.
 2. For the line, cut a quill 8.8 broad with an edge 0.95 thick, and hold it at
    42 degrees throughout. A stroke that runs along the edge is a hair; one
    that runs across it is full.
@@ -538,9 +561,10 @@ old English word for a chrysalis, and so the line ends as a fly.
 11. Count what was done. This line is 16 feet 3 inches long, goes round 18
     times with the sun and 30 times against it, crosses itself 114 times, and
     takes one dip of ink.
-12. Write the great word with a reed 45.8 broad, in black letter whose strokes
-    are 34 apart. Write round hand at a slope of 33 degrees, 22.5 high for its
-    small letters, with a fine pen that swells as it presses.
+12. Write the great word with a reed 45.8 broad, in black letter whose full
+    strokes are 34 broad with as much white between them, so that they stand
+    68 from one to the next. Write round hand at a slope of 33 degrees, 22.5
+    high for its small letters, with a fine pen that swells as it presses.
 
 ### Its material, and the cause of each mark
 
@@ -578,9 +602,11 @@ hold. `fits` and `centred` keep words in their room. `lead_work` rules,
 `measure` writes the figures of the line from the line, and `Laid.write` puts
 ink on the sheet.
 
-The library gives `paths.crossings` to count, `Graphics` drawings multiplied
-by `compositor.stack`, `compositor.shader` for the sheet and the quill, and
-`motion.tween` for the hand. The ovals, the nib, the letters and the ink are
+The library gives `paths.crossings` to count, `Graphics` for the drawings of
+the ink, `compositor.shader` for the sheet and the quill, `filters.blur` for
+ink that soaks into the paper, and `motion.tween` for the hand. The ink is
+kept in three drawings, which the shader `GATHERED` brings together and the
+shader `SHEET` multiplies. The ovals, the nib, the letters and the ink are
 written by hand.
 
 ### What an author changes, and what follows
@@ -672,8 +698,8 @@ and damp paper is forced into the lines.
     then a gap and a hairline.
 11. Letter by hand: a shaded roman, small capitals, and a script that swells
     on the way down.
-12. Print a tint of waved lines first, in its own colour. Then print the
-    plate, then the numbers in red.
+12. Print a tint of waved lines first, in the same green at about a tenth of
+    its strength. Then print the plate, then the numbers in red.
 
 ### Its material, and the cause of each mark
 
@@ -688,7 +714,8 @@ and damp paper is forced into the lines.
   pressed into the plate, whose edge leaves a dent.
 - **The tint misses the plate a little.** It was another printing.
 - **The red numbers repeat their faults.** `NumberingBox` holds wheels, and
-  each wheel has its own worn figure.
+  each wheel sits a little off and a little turned, always by as much. The
+  figures on them are clean.
 - **Silk threads and a mark in the paper** show against the light.
 
 ### In the sketch
@@ -719,8 +746,8 @@ serves for cutting, inking and printing.
 - **`LOOPS`, `TURNS`, `LOBES`.** With 605 loops the ring opens; the words, the
   length and the wheels on the sheet follow (66 on 14, 55 on 12, 48 on 12).
   1,631 loops in 7 turns are refused as a line gone over seven times. 1,637
-  are refused because no wheel gives them. A change of `LOBES` leaves the
-  scallops of the case where they were.
+  are refused because no wheel gives them. A change of `LOBES` changes the
+  scallops of the case with it, one to a lobe; only their size, 24, stays.
 - **`coupon_figures`.** The setting of any coupon. Two alike are refused,
   since the certificate says there are none.
 - **`WHEELS` and `PINIONS`.** What the shop owns. Without the wheel of 71 the
@@ -761,10 +788,12 @@ Chaucer works in his treatise.
 An astrolabe is the sky made flat in brass: a plate for one latitude, a
 pierced net of stars that turns over it, a rule, and a rim of hours. The
 British Museum has an English one dated 1326 (1909,0617.1), 132 millimetres
-across, the oldest dated European astrolabe. Its net is held by a fork like a
-Y, and the star Sirius is a dog's head. Two more English ones of about 1370
-are in the History of Science Museum in Oxford (47869 and 49359). In this
-English family Capricorn is often a dragon or a serpent.
+across, the oldest dated one from Christian Europe. Its net is held by a fork
+like a Y, and the star Sirius is a dog's head. Older dated ones were made in
+al-Andalus: National Museums Scotland has one that Muhammad ibn al-Saffar made
+in Cordoba in the year 417 of the Hijra, 1026 to 1027. Two more English ones
+of about 1370 are in the History of Science Museum in Oxford (47869 and
+49359). In this English family Capricorn is often a dragon or a serpent.
 
 Geoffrey Chaucer wrote *A Treatise on the Astrolabe* in 1391. The numbers here
 are his: an obliquity of 23° 50′, circles of altitude "by two and two", 24
@@ -772,11 +801,10 @@ azimuths, 23 letters and a cross round the rim for the hours, twilight at 18
 degrees under the horizon, Oxford at 51° 50′.
 
 An instrument was made of latten, a brass. One of about 1350 in the Whipple
-Museum in Cambridge has a rim that was cast and riveted on, and pointers
-finished with a hammer. The net is pierced, and the lines are cut with a
-graver. The book was pricked, ruled in lead, written with a quill in iron-gall
-ink on scraped skin, and its initial flourished with a fine pen in red and
-blue.
+Museum in Cambridge has a rim that was cast and riveted on. The net is
+pierced, and the lines are cut with a graver. The book was pricked, ruled in
+lead, written with a quill in iron-gall ink on scraped skin, and its initial
+flourished with a fine pen in red and blue.
 
 ### Its rule
 
@@ -792,10 +820,12 @@ or a straight line on the plate.
 3. For latitude *L*, the circle of altitude *h* has its middle up the meridian
    at *E* cos *L* / (sin *L* + sin *h*) and the radius *E* cos *h* / (sin *L*
    + sin *h*), where *E* is the equator's radius (`almucantar`). At *h* = 0 it
-   is the horizon. Draw one every 2 degrees and make every tenth heavier.
-4. An azimuth *a* has its middle *E* tan *L* below and *E* tan *a* / cos *L*
-   aside, with radius *E* / (cos *L* cos *a*) (`azimuth`). Draw one every 15
-   degrees and stop at an altitude of 76, or the lines clog.
+   is the horizon. Draw one every 2 degrees, 0.95 wide, and make those at the
+   tens of degrees 1.8 wide and the horizon 2.
+4. An azimuth *a*, counted from due east or west and not from north, has its
+   middle *E* tan *L* below and *E* tan *a* / cos *L* aside, with radius *E* /
+   (cos *L* cos *a*) (`azimuth`). Draw one every 15 degrees and stop at an
+   altitude of 76, or the lines clog.
 5. For the unequal hours, part each of the three circles below the horizon
    into twelve, and draw a circle through each set of three places
    (`unequal_hour`).
@@ -805,8 +835,9 @@ or a straight line on the plate.
    middle 0.288*R* off the pin. Its degrees are uneven. Lay each from its own
    place in the sky.
 8. Place twelve stars by right ascension and declination. Give each a pointer,
-   and join all with as little brass as will hold: a ring, two arms, braces
-   and a stem.
+   but where a star falls on the zodiac, as Alnath does, cut it in the zodiac
+   itself. Join all with as little brass as will hold: a ring, two arms,
+   braces and a stem.
 9. Pierce the net. Where one part springs from another, round the inner corner
    as a saw leaves it: move the outline out by 7 and in again.
 10. Turn the net until the sun's degree stands at its measured altitude. For
@@ -840,11 +871,11 @@ or a straight line on the plate.
 
 `seen`, `of_zodiac`, `on_rete`, `altitude`, `almucantar`, `azimuth` and
 `unequal_hour` are the projection. `engrave`, `ladder`, `circle`, `prick` and
-`letter` are the graver, whose one weight is `LINE`. `limb_cuts`,
-`plate_cuts`, `rete_cuts` and `label_cuts` draw each part. `pierced` unites
-the net from `strip`, `curve`, `flame` and `placed_beasts`. `cast` turns a
-part into the drawings its metal needs, `latten` lights it, and `instrument`
-stacks the parts.
+`letter` are the graver. Its weight is `LINE`, 1.35, unless a circle or a
+beast is given its own. `limb_cuts`, `plate_cuts`, `rete_cuts` and
+`label_cuts` draw each part. `pierced` unites the net from `strip`, `curve`,
+`flame` and `placed_beasts`. `cast` turns a part into the drawings its metal
+needs, `latten` lights it, and `instrument` stacks the parts.
 
 For the book, `written` inks words and dips the pen, `hairline` grows a stroke
 by its heading, `flourishes` and `penwork` make and write the margin, and
@@ -874,10 +905,11 @@ The projection, the net, the hand and the metal are written by the sketch.
 
 ### How its making is shown
 
-The flourishes are written in 1.8 seconds, each stroke as far as the pen has
-come. The instrument then stands for 5 seconds at the moment of the treatise
-and turns through one day in 26. The making of the brass is shown only by its
-marks: grooves, chased beasts, hammered points, rubbed letters.
+The instrument stands for 5 seconds at the moment of the treatise and then
+turns through one day in 26, over and over. The flourishes are written once,
+in the first 1.8 of those seconds, each stroke as far as the pen has come. The
+making of the brass is shown only by its marks: grooves, chased beasts, rubbed
+letters, and the hairlines of the abrasive.
 
 ### What the library lacked
 
@@ -945,9 +977,11 @@ The overtones and the dying curve are later acoustics, and are not in Fludd.
 - **Shade is parallel lines.** Copper prints a line or nothing.
 - **A dent runs round the figures, with a faint grey inside.** That is the
   plate, and the film of ink that wiping left.
-- **Type bites and copper stands up.** `LETTERPRESS` gives words a rim of
-  squeezed ink.
-- **Red is a second inking**, and does not lie quite in place.
+- **Type bites and copper stands up.** `LETTERPRESS` spreads the edges
+  unevenly, and thins and mottles the ink. It lies over the whole right leaf,
+  engraved lines and words alike, so it does not tell the two presses apart.
+- **Red lies exactly in place.** On a press it is a second inking. The sketch
+  draws it together with the black, and shows no slip between them.
 - **Close ribs and wide chains**, 6 and 158 apart, are the mould the paper was
   made in.
 
@@ -983,8 +1017,9 @@ the scale and its table, dotted lines, the crescent, and the shaders `PRESS`,
 
 It is not shown in time. The right leaf is a worked page: the stops, their
 leaders and their names are the construction. The string is plucked every 12
-seconds, in one part, then two, then three, and the figure that is sounding
-turns red as loud as it sounds.
+seconds, in one part, then two, then three, and the cord on the plate turns
+red as loud as it sounds. On the leaf the figure that is sounding is red for
+its whole 12 seconds, and swings less and less.
 
 ### What the library lacked
 
@@ -1007,9 +1042,9 @@ East" is a folded plate in her *Notes on Matters Affecting the Health,
 Efficiency, and Hospital Administration of the British Army*, printed by
 Harrison and Sons in 1858. It appeared again in Harriet Martineau's *England
 and Her Soldiers* in 1859. William Farr advised her on the figures. Circular
-diagrams of this kind were older: André-Michel Guerry had used one in 1829 and
-Léon Lalanne in 1843. She called the parts wedges. The name coxcomb was
-attached to the diagram later.
+diagrams of this kind were older: André-Michel Guerry had used one in 1829,
+and Léon Lalanne drew one of the winds. She called the parts wedges. The name
+coxcomb was attached to the diagram later.
 
 The copies are lithographs. Lithography, which Alois Senefelder found in 1796,
 draws in grease on a flat grained stone. The wet stone refuses ink and the
@@ -1116,10 +1151,14 @@ and the letters drawn on a grid, are the sketch's own.
 
 ### Its rule
 
-1. Choose one slope: 0.2016 up for each step along, or 11.4 degrees. Set every
-   word, band and house on it. Let uprights stay upright.
+1. Choose one slope: 0.2016 up for each step along, or 11.4 degrees. Set the
+   title, the bars and the programme on it, and let their uprights stay
+   upright. Turn the street and the small words that go with the slope by the
+   same angle, so that they lean whole. What belongs to the mast, the wedge
+   and the dial keeps a line of its own.
 2. Draw letters on a grid ten high, with stems 3 wide and corners cut by 1.5.
-   Leave 0.85 between letters and 3 between words.
+   Leave 0.85 between letters. A space is 3 wide with the same gap on either
+   side, so 4.7 stands between words.
 3. Fit a word to its field by the field's four corners, so that it may also
    swell with distance.
 4. Stand the tower 31 degrees off the upright, 867 long. Draw seven rings, of
@@ -1130,8 +1169,8 @@ and the letters drawn on a grid, are the sketch's own.
    and the waist appears of itself. Six pairs of rings make 240 beams.
 6. Draw the beams behind thin, 0.95 wide, and those in front 2.7 wide inside a
    line of bare paper 4.6 wide.
-7. Let the sound leave the horn in rings from 42, each 1.255 times the last,
-   their bands thinning as they go.
+7. Send rings out from the head of the mast, the first of radius 42, each
+   1.255 times the last, their bands thinning as they go.
 8. Give the dial a scale by ratio. A wave of *m* metres stands at 262 + 577 ×
    log₁₀(*m* / 200). The line beneath is in kilocycles, 299,792 divided by the
    metres.
@@ -1165,11 +1204,11 @@ horn. `PRESS` is the shader that turns that shade into dots, in its function
 `screened`, and lays the two inks on the stock. `LAMP` moves a light over the
 folds of the sheet.
 
-The library gives `Path` and its transforms, `paths.subtract` and
-`paths.intersect`, layers that cut a hole in what is below, strokes of two
-breadths laid as one, `Graphics.text_layout` for the small type, and
-`compositor.stack` and `compositor.shader`. The letters, the four-cornered
-fit, the tower, the screen and the press are written by hand.
+The library gives `Path` and its transforms, even-odd filling, layers with a
+clip and layers that cut a hole in what is below, strokes of two breadths laid
+as one, `Graphics.text_layout` for the small type, and `compositor.stack` and
+`compositor.shader`. The letters, the four-cornered fit, the tower, the screen
+and the press are written by hand.
 
 ### What an author changes, and what follows
 
@@ -1253,8 +1292,9 @@ The numbers of the left sheet are measured on a reproduction of the poster.
    in chains, and close to pinholes.
 3. Use three pitches: 5.6, 2.8 and 2.0. Print one picture through two of them
    side by side, a step apart.
-4. Lay one even tint through a screen of 2.8 over another 1.05 times as wide.
-   Their beat is a pattern 58.8 wide.
+4. Lay two tints one over the other: below, one that goes from `#c8c8c8` to
+   `#8f8f8f`, through a screen of 2.8; above, an even one, through a screen
+   1.05 times as wide. Their beat is a pattern 58.8 wide.
 5. Expose words a little out of focus before the screen, so that dots melt
    their edges.
 6. Cut a stepped black mass on the uprights, with one corner at 45 degrees.
@@ -1266,9 +1306,9 @@ The numbers of the left sheet are measured on a reproduction of the poster.
 
 ### Its material, and the cause of each mark
 
-- **The solid is not quite even, and has rings with a light middle.** The
-  rollers gave less ink on one side, and dust printed as specks
-  (`print_marks`).
+- **The solid is not quite even, and has small light spots, some with a dark
+  middle.** The rollers gave less ink on one side. Dust kept the ink off, and
+  the larger specks took ink of their own (`print_marks`).
 - **Ink cracks along the fold**, most where two solids meet; corners are
   rubbed to the fibre and one is bent (`handled`).
 - **Moiré** is two grids that nearly agree.
@@ -1314,9 +1354,9 @@ type set by its ink, and the wear of paper are written by hand.
 
 The arcs are drawn clockwise at an even speed of hand, so each ring takes
 twice as long as the last, and are done at 7.8 seconds. The films are laid one
-on another in 3.7 seconds, each sliding the last way into place. Then one film
-of the tint creeps over the other, half a millimetre a second, and the moiré
-moves much faster than either.
+on another in about 4 seconds, each sliding the last way into place in 0.34 of
+a second. Then one film of the tint creeps over the other, half a millimetre a
+second, and the moiré moves much faster than either.
 
 ### What the library lacked
 
@@ -1414,8 +1454,8 @@ shrink toward the tip.
 `leaf` and `spray` (`flourish`) unite lobes into one leaf and part them by
 white lines. `ivy` with `Vine` (`book_of_hours`) makes each leaf anew and asks
 first whether there is room. `spray` (`chaucer_astrolabe`) gives three lobes
-and a rib to each leaf, to be left bare in a hatched ground. `vine`
-(`zellige`) sets one small leaf at even steps.
+to each leaf and a rib to each lobe, to be left bare in a hatched ground.
+`vine` (`zellige`) sets one small leaf at even steps.
 
 ### One piece repeated by a symmetry
 
@@ -1440,9 +1480,9 @@ each goes over and under in turn.
 
 `lengths` in `zellige` finds it from the side one turns to at a crossing, and
 cuts the lower strap. `twined_bar` in `book_of_hours` knows it from the count
-of the half wave, and leaves out the lower strand. `draw_mast` in
-`constructivist_radio` does not alternate: the nearer beams lie on the
-farther, with a line of bare paper round them. The library has
+of the half wave, lays the lower strand first, and breaks the white line on
+it. `draw_mast` in `constructivist_radio` does not alternate: the nearer beams
+lie on the farther, with a line of bare paper round them. The library has
 `paths.crossings` and `paths.weave`, which draw a crossing but do not answer
 the pieces.
 
@@ -1460,8 +1500,9 @@ it.
 ### A hand as a table of strokes
 
 Takes a letter. Answers its strokes in the order they are made and how far to
-move on. A line of such letters is spaced, fused where the hand fuses, and
-written stroke by stroke.
+move on. A line of such letters is spaced by those widths, with some pairs set
+closer in `engine_turning`, and written stroke by stroke. None of the sketches
+fuses two letters.
 
 | Sketch | Table | An absent letter |
 | --- | --- | --- |
@@ -1568,9 +1609,12 @@ Takes a sheet's size and its history. Answers its colour and its relief:
 tooth, ribs, stains, folds, worn corners.
 
 - Laid paper with ribs and chains: `PAPER` in `fludd_monochord`, `SHEET` in
-  `command_of_hand`, and in `SURFACES` of `engine_turning` against the light.
-- Skin with pores, veins and swells: `VELLUM` in `chaucer_astrolabe`, `GROUND`
-  in `book_of_hours`.
+  `command_of_hand`.
+- A sheet against the light, with flocks of pulp, the mark of a wire and
+  threads of silk, and no ribs: `SURFACES` in `engine_turning`.
+- Skin: in `chaucer_astrolabe`, with pores drawn by `skin` and swells by the
+  shader `VELLUM`; in `book_of_hours`, with veins and swells, by the shader
+  `GROUND`.
 - Printed stock that was handled: `PRESS` in `constructivist_radio`, `handled`
   in `tonhalle_posters`, `paper` in `nightingale_coxcomb`.
 - What is on the other side, reversed and faint: `behind` in `book_of_hours`,
@@ -1598,7 +1642,8 @@ lit picture, through a shader.
 | `book_of_hours` | How far a place is gilded, from gesso to burnished gold, and how its leaf leans | `LIGHT` |
 
 Each has its own channels and its own shader, and in each the drawing is kept
-while the light over it changes.
+while what the light does to it changes. In `chaucer_astrolabe` the light is
+fixed and the part turns under it; in the other three the light moves.
 
 ### Small errors by seeded chance
 
