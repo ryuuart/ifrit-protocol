@@ -193,9 +193,8 @@ are counted in none of the tables above, and a sketch whose cells under
 takes its row away.
 
 A fault of a library is no missing word and stands under the limits of the
-README beside its code. The size of a radial gradient and a shader as a
-background are told there too, since each is what a word that is there was
-meant to take.
+README beside its code. The size of a radial gradient is told there too,
+since it is what a word that is there was meant to take.
 
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |
@@ -221,7 +220,6 @@ meant to take.
 | A ground behind the words of a span | `background` of a `span` | `bousen`, `chevreul_circle` |
 | A blend for whatever the pen draws next, and one for each dab of a brush over those before it | `graphics.blend_mode(...)`, p5's `blendMode`, in `sigil.draw`; `dab_blend_mode` of a `Brush` | `p5_liquid_layers`, `p5_refractive_metaballs` |
 | Small light type on a dark ground as heavy as the catalogue draws it | a contrast for the edges of glyphs, in `sigil.text` | `cue_deck`, `tile_map` |
-| A shader as an element's background made at the size of the element's box | no new word: `background=shader(...)` as CSS sizes a background, in `sigil.elements` | `chrome_type` |
 | Where a range of characters stands, a rectangle for each line, in a text the pen or a class sets. A thing of a function sketch answers it by `thing.text_rects(start, end)` | `TextLayout.rects(start, end)`, after the DOM's `Range.getClientRects`, in `sigil.text` | `bousen` |
 | Paragraphs of one text with an indent and a space after of their own, and an ellipsis that takes the place of whole words | `text_indent` and `margin_bottom` of a paragraph within `text(...)`; CSS's `block-ellipsis` | `threaded_story` |
 | An element's shadows following the silhouette of what it drew, and that silhouette as an outline | a word for it beside `border_shape` in `sigil.elements`; a trace of a drawing to a `Path` in `sigil.paths` | `coverage_boundary` |

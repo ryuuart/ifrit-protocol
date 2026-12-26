@@ -271,10 +271,16 @@ class Graphics:
             return
         state.stroke, state.casing = _usable("stroke", paint), ()
 
-    def _paint_of(self, paint):
-        """A paint as the picture takes it: a composition as the surface it is made in, by its name here."""
+    def _paint_of(self, paint, width: float | None = None, height: float | None = None):
+        """A paint as the picture takes it: a composition as the surface it is made in, by its name here.
+
+        It is made ``width`` by ``height``, the box it is laid against where there is one, else at the size of
+        this graphics.
+        """
         if isinstance(paint, composition.Node) or composition.is_maker(paint):
-            return (self._show(composition._node(paint), self.width, self.height), self.width, self.height)
+            if width is None or height is None:
+                width, height = self.width, self.height
+            return (self._show(composition._node(paint), width, height), width, height)
         return paint
 
     def no_stroke(self) -> None:

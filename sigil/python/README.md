@@ -6077,6 +6077,19 @@ the pen's origin as a gradient is, so that every shape and every text is a
 window onto the one composition. A maker given to `fill` paints as the
 composition that shows it.
 
+**As an element's `background` or `stroke`, a composition or a maker is made
+at the size of the element's box**, as CSS sizes a background, so the `uv`
+of a program is `(0, 0)` in one corner of the box and `(1, 1)` in the
+opposite one: `box(background=shader(MARBLE, low="#12382f", high="#7fd1b0"),
+border_radius=12)`. `paint.fill` and `paint.stroke` lay one in the same way,
+whatever shape they are given. As in any composition a graphics, a page or a
+tree keeps its own units, from the corner of the box, and a world is
+stretched over the box. Past the box, where a `border_shape` reaches out of
+it or a stroke lies outside it, the colours of the box's edge are carried
+on. The other paints of an element, its border, its outline and the `color`
+of a text, are laid as a pen's are: at the size of the tree, from the corner
+of the box.
+
 **A composition shown in a drawing is the same one from frame to frame
 while its steps, its programs and what it reads stay**, whatever numbers
 it is given, so one that reads `previous()` finds its own history and
@@ -7492,10 +7505,10 @@ graphics.image(masks.mask(leaves, linear_gradient("to right", "black", "transpar
   image as a square where it is laid larger than it is; a drawing is
   sharp at any size and refuses it
 - what depends on the room there is (`"space"`, `"round"`, percentages)
-  reads the rectangle `image` shows the tile in, and as a fill the whole
-  graphics or tree. An element's own box is stated:
-  `background=lambda width, height: fills.tile(leaf, repeat="round",
-  area=(width, height))`
+  reads the rectangle `image` shows the tile in, the box of an element whose
+  `background` it is, such as `background=fills.tile(leaf, repeat="round")`,
+  and as a pen's fill the whole graphics, unless `area=(width, height)` says
+  another
 - a region is one picture of a sheet of them, in whole pixels. It is
   copied once and kept, so it may be asked for in every frame, and nothing
   of its neighbours shows at its edges. For a window that slides over an
@@ -8231,17 +8244,6 @@ the sketch's own lines, and the command answers 2.
   of columns 50 down.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
-- A composition that is an element's `background`, or is given to
-  `paint.fill`, is made at the size of the tree and laid from the box's
-  corner, not at the size of the box, so the `uv` of a program does not span
-  the box it fills: in a tree 400 by 400 a box 100 by 100 shows the first
-  quarter of the way across and down. It was meant to be laid over the box,
-  as CSS sizes a background and as a gradient is. A test should assert that
-  in such a box, wherever it stands, a program that answers its `uv` as red
-  and green is within a pixel's step of black in the top left corner and of
-  yellow in the bottom right. Until then a pattern that is to fit the box is
-  a function of its width and height, which hands them to the program, or
-  the composition is shown by an `image` as large as the box.
 - A radial gradient of an element takes no size but `closest-side`,
   `farthest-side`, `closest-corner` and `farthest-corner`: the CSS text
   `"radial-gradient(circle 749px at 50% 46%, red, blue)"` is refused, and so

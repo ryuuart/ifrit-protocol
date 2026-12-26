@@ -36,6 +36,12 @@ Beneath these is one seam: a fill may be any function of the box's width
 and height that returns what a graphics fills with::
 
     box(background=lambda width, height: Gradient.linear(0, 0, width, 0, stops))
+
+A composition, such as a shader or a pattern of :mod:`sigil.fills`, and a
+maker of pictures need none of this: given as a fill one is made at the size
+of the box, so a program's ``uv`` runs from one corner of it to the other,
+and where a ``border_shape`` reaches past the box the colours at the box's
+edge are carried on, as those of a gradient past its last stop are.
 """
 
 from __future__ import annotations

@@ -124,10 +124,8 @@ def tile(drawing: Drawing, *,
 
     Percentages, ``contain``, ``cover``, ``space`` and ``round`` are of the
     ``area`` tiles are laid in, its width and its height. Unsaid, it is the
-    rectangle an image is shown in, and for a fill the whole of the
-    graphics or tree; an element's own is said by a fill of its size,
-    ``background=lambda width, height: tile(leaf, repeat="round",
-    area=(width, height))``.
+    rectangle an image is shown in, the box of an element whose
+    ``background`` it is, and for a pen's fill the whole of the graphics.
     """
     if image_rendering not in ("auto", "pixelated"):
         raise ValueError(f"{image_rendering!r} is not an image_rendering: use auto or pixelated")

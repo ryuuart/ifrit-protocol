@@ -882,6 +882,126 @@ def test_an_element_shows_a_composition_made_at_the_size_of_its_room(needs_devic
     assert tree.paint().surfaces()[0].startswith("unpainted composition")
 
 
+# What a program's place in what it fills is, as red across and green down.
+PLACE = "fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }"
+
+
+def composed(tree):
+    """A tree's picture, with what it shows made."""
+    from sigil.painter import Painter
+    from sigil.session import ComposedFrame
+
+    painter = Painter()
+    return ComposedFrame(int(tree.width), int(tree.height), 0.0, 0, painter.surfaces, painter.composition(tree)).render("auto")
+
+
+def nearly(pixel, other, most=4):
+    return max(abs(one - two) for one, two in zip(pixel, other)) <= most
+
+
+def test_a_composition_that_is_a_background_is_made_at_the_size_of_the_box_wherever_it_stands(needs_device):
+    from sigil.compositor import shader
+
+    place = shader(PLACE)
+    ways = {"a background": dict(background=place), "a listed one": dict(background=[place, "#0000ff"]),
+            "a function's": dict(background=lambda width, height: place),
+            "a step": dict(paint=[paint.fill(place)]), "a layer of steps": dict(paint=[paint.layer(paint.fill(place))])}
+    for name, declared in ways.items():
+        tree = Tree(400, 400)
+        tree.render([box(key="first", position="absolute", left=0, top=0, width=100, height=100, **declared),
+                     box(key="second", position="absolute", left=200, top=250, width=150, height=80, **declared)])
+        drawn = composed(tree)
+        for left, top, width, height in ((0, 0, 100, 100), (200, 250, 150, 80)):
+            assert nearly(drawn.pixel(left, top), (0, 0, 0, 255)), name
+            assert nearly(drawn.pixel(left + width - 1, top + height - 1), (255, 255, 0, 255)), name
+            assert nearly(drawn.pixel(left + width // 2, top), (128, 0, 0, 255)), name
+
+
+def test_tiles_that_are_a_background_are_fitted_to_the_box(needs_device):
+    from sigil import Graphics
+    from sigil.fills import tile
+
+    leaf = Graphics(24, 24)
+    leaf.no_stroke()
+    leaf.fill("#7fd1b0")
+    leaf.circle(12, 12, 9)
+
+    def shown(background):
+        tree = Tree(300, 200)
+        tree.render(box(position="absolute", left=40, top=30, width=130, height=70, background=background))
+        return composed(tree)
+
+    fitted = shown(tile(leaf, repeat="round"))
+    assert fitted == shown(lambda width, height: tile(leaf, repeat="round", area=(width, height)))
+    assert fitted != shown(tile(leaf, repeat="round", area=(300, 200)))
+    # Five across: each of the first and the last touches its side of the box.
+    assert fitted.pixel(40 + 13, 40)[3] == fitted.pixel(170 - 13, 40)[3] == 255
+
+
+def test_a_maker_that_is_a_background_lies_from_the_corner_of_the_box_in_its_own_units_and_a_world_over_it_all(needs_device):
+    from sigil import Graphics
+
+    badge = Graphics(20, 20)
+    badge.no_stroke()
+    badge.fill("#ff0000")
+    badge.rect(0, 0, 10, 20)
+    badge.fill("#0000ff")
+    badge.rect(10, 0, 10, 20)
+    tree = Tree(200, 200)
+    tree.render(box(width=100, height=60, background=badge))
+    drawn = composed(tree)
+    assert drawn.pixel(5, 10) == (255, 0, 0, 255) and drawn.pixel(15, 10) == (0, 0, 255, 255)
+    assert drawn.pixel(40, 10)[3] == drawn.pixel(5, 40)[3] == 0
+
+    from sigil.world import World, scene
+
+    room = World(40, 40)
+    room.render(scene(background="#336699"))
+    tree.render(box(position="absolute", left=60, top=20, width=100, height=60, background=room))
+    drawn = composed(tree)
+    assert drawn.pixel(62, 22) == drawn.pixel(158, 78) and drawn.pixel(158, 78)[3] == 255
+    assert drawn.pixel(50, 30)[3] == drawn.pixel(170, 90)[3] == 0
+
+
+def test_a_composition_carries_the_edge_of_its_box_on_where_the_shape_reaches_past_it(needs_device):
+    from sigil import Path
+    from sigil.compositor import shader
+
+    tree = Tree(200, 200)
+    tree.render(box(position="absolute", left=50, top=50, width=60, height=60, background=shader(PLACE),
+                    border_shape=lambda width, height: Path.rect(-20, -20, width + 40, height + 40)))
+    drawn = composed(tree)
+    assert nearly(drawn.pixel(35, 35), (0, 0, 0, 255), 8)
+    assert nearly(drawn.pixel(120, 120), (255, 255, 0, 255), 8)
+
+
+def test_a_composition_that_is_a_stroke_is_laid_against_the_box_as_a_gradient_is(needs_device):
+    from sigil import Path
+    from sigil.compositor import shader
+
+    tree = Tree(300, 200)
+    tree.render([box(key="round", position="absolute", left=100, top=20, width=120, height=80, stroke=shader(PLACE),
+                     stroke_width=8, stroke_align="inside"),
+                 box(key="line", position="absolute", left=100, top=150, width=120, height=0, stroke=shader(PLACE),
+                     stroke_width=8, border_shape=lambda width, height: Path.line(0, 0, width, 0))])
+    drawn = composed(tree)
+    assert nearly(drawn.pixel(102, 22), (4, 7, 0, 255), 8)
+    assert nearly(drawn.pixel(217, 97), (250, 246, 0, 255), 8)
+    # A line in a box with no height goes through its colours from one end to the other.
+    assert drawn.pixel(102, 150)[0] < 12 and drawn.pixel(217, 150)[0] > 242
+
+
+def test_a_box_that_changes_its_size_has_its_composition_made_again_as_a_fresh_one_does(needs_device):
+    from sigil.compositor import shader
+
+    place, kept = shader(PLACE), Tree(200, 200)
+    for width in (50, 120, 80):
+        fresh = Tree(200, 200)
+        for tree in (kept, fresh):
+            tree.render(box(key="one", width=width, height=60, background=place))
+        assert composed(kept) == composed(fresh)
+
+
 def test_an_image_is_fitted_to_the_room_its_element_has():
     room = (0, 0, 60, 60)
     fitted = {
