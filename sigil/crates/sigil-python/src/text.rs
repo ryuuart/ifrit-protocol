@@ -38,7 +38,7 @@ impl Fonts {
     /// The fonts, for as long as one text is being set, or a refusal while
     /// another is.
     fn setting(&self) -> PyResult<std::cell::RefMut<'_, sigil_text::Fonts>> {
-        self.inner.try_borrow_mut().map_err(|_| busy())
+        self.inner.get()?.try_borrow_mut().map_err(|_| busy())
     }
 }
 
@@ -52,7 +52,7 @@ impl Fonts {
     #[new]
     fn new() -> Self {
         Self {
-            inner: OwnThread::new(Rc::new(RefCell::new(sigil_text::Fonts::new()))),
+            inner: OwnThread::new("the fonts", Rc::new(RefCell::new(sigil_text::Fonts::new()))),
         }
     }
 

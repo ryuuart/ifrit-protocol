@@ -130,7 +130,7 @@ Python lets an object go on whichever thread drops the last name for it or
 runs the collector. A `Device` and a `Texture` are used and freed on any
 thread. `Boxes`, `Fonts`, a `Page`, a `World`, a `Syphon` and a `SyphonReader`
 hold what is tied to the thread that made it, so each is used on that thread
-alone, and says so to another; what it holds is an `OwnThread`, which another
+alone, and another that uses it gets a `RuntimeError` that names it; what it holds is an `OwnThread`, which another
 thread hands back when it lets it go, and which is freed when its own next
 makes such an object, draws a frame on a device or ends. Limit: what is let go
 of after its own thread has ended is never freed, and a `Syphon` among them is

@@ -130,8 +130,8 @@ impl PartialEq for Staged {
 
 impl World {
     /// The frame's size in pixels.
-    pub(crate) fn size(&self) -> (u32, u32) {
-        self.inner.size()
+    pub(crate) fn size(&self) -> PyResult<(u32, u32)> {
+        Ok(self.inner.get()?.size())
     }
 
     /// A number that stays the same while the world is readied with the
@@ -159,6 +159,7 @@ impl World {
         let Some(staged) = &self.staged else {
             return Err(sigil_core::Error::new("a world is rendered once it has been given a scene"));
         };
+        let world = self.inner.get_mut()?;
         for (name, surface, texel) in &self.worn {
             let Some(made) = surfaces.get(surface) else {
                 return Err(sigil_core::Error::new(format!(
@@ -166,18 +167,18 @@ impl World {
                 )));
             };
             let now = versions.get(surface).map(|version| (*version, *texel));
-            if now.is_some() && self.filled.get(name) == now.as_ref() && self.inner.has_texture(name) {
+            if now.is_some() && self.filled.get(name) == now.as_ref() && world.has_texture(name) {
                 continue;
             }
-            self.inner.set_texture_from(name, &made.view, *texel);
+            world.set_texture_from(name, &made.view, *texel);
             match now {
                 Some(now) => self.filled.insert(name.clone(), now),
                 None => self.filled.remove(name),
             };
         }
         match staged {
-            Staged::Described(scene) => self.inner.render_into(scene, target),
-            Staged::Kept { scene, .. } => self.inner.render_kept_into(&mut kept::held(scene), target),
+            Staged::Described(scene) => world.render_into(scene, target),
+            Staged::Kept { scene, .. } => world.render_kept_into(&mut kept::held(scene), target),
         }
     }
 }
@@ -198,7 +199,7 @@ impl World {
             height,
         );
         Ok(Self {
-            inner: OwnThread::new(inner.map_err(failed)?),
+            inner: OwnThread::new("a World", inner.map_err(failed)?),
             shown: HashMap::new(),
             staged: None,
             worn: Vec::new(),
@@ -274,8 +275,8 @@ impl World {
     /// `meshes` and `painted`, the meshes and the materials of bodies that
     /// were made or written; and `measured`, the times how deep the scene is
     /// was worked out.
-    fn counts(&self) -> HashMap<&'static str, u64> {
-        let Counts { placed, lights, meshes, painted, measured } = self.inner.counts();
+    fn counts(&self) -> PyResult<HashMap<&'static str, u64>> {
+        let Counts { placed, lights, meshes, painted, measured } = self.inner.get()?.counts();
         let counts = [
             ("placed", placed),
             ("lights", lights),
@@ -283,7 +284,7 @@ impl World {
             ("painted", painted),
             ("measured", measured),
         ];
-        HashMap::from(counts)
+        Ok(HashMap::from(counts))
     }
 }
 
@@ -304,9 +305,10 @@ impl World {
             16 => Samples::Sixteen,
             _ => return Err(PyValueError::new_err(format!("a pixel is looked at in 1, 4 or 16 places, not {samples}"))),
         };
-        let resized = (self.inner.size(), self.inner.samples()) != ((width, height), samples);
-        self.inner.resize(width, height).map_err(refused)?;
-        self.inner.sample(samples);
+        let world = self.inner.get_mut()?;
+        let resized = (world.size(), world.samples()) != ((width, height), samples);
+        world.resize(width, height).map_err(refused)?;
+        world.sample(samples);
         let mut given = HashMap::with_capacity(textures.len());
         let mut worn = Vec::new();
         let mut names = std::collections::HashSet::with_capacity(textures.len());
@@ -317,7 +319,7 @@ impl World {
                 let image = &image.get().inner;
                 let shown = (image.id(), texel);
                 if self.shown.get(&name) != Some(&shown) {
-                    self.inner
+                    world
                         .set_texture(&name, image.width(), image.height(), image.rgba8().to_vec(), texel)
                         .map_err(refused)?;
                 }
@@ -334,7 +336,7 @@ impl World {
             }
             let _ = names.insert(name);
         }
-        self.inner.retain_textures(|name| names.contains(name));
+        world.retain_textures(|name| names.contains(name));
         self.filled.retain(|name, _| names.contains(name));
         let same = !resized && self.shown == given && self.worn == worn && self.staged.as_ref() == Some(&staged);
         if !same {

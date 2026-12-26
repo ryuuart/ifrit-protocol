@@ -345,6 +345,7 @@ impl Draw for Drawing<'_, '_> {
 /// at the world's own size, straight into the texture it is given.
 struct Staging<'py> {
     world: PyRefMut<'py, World>,
+    size: (u32, u32),
 }
 
 impl Draw for Staging<'_> {
@@ -353,7 +354,7 @@ impl Draw for Staging<'_> {
     }
 
     fn size(&self) -> Option<(u32, u32)> {
-        Some(self.world.size())
+        Some(self.size)
     }
 
     fn version(&self) -> Option<Version> {
@@ -539,9 +540,8 @@ impl Device {
                          frame, under one name, and read under that name wherever the frame shows it"
                     )));
                 }
-                Surface::Drawn(Box::new(Staging {
-                    world: world.try_borrow_mut()?,
-                }))
+                let world = world.try_borrow_mut()?;
+                Surface::Drawn(Box::new(Staging { size: world.size()?, world }))
             } else if let Ok(image) = value.cast::<Image>() {
                 let image = &image.get().inner;
                 let view = match self.uploads.get_mut(&image.id()) {

@@ -19,122 +19,126 @@ impl Page {
     #[new]
     fn new(width: u32, height: u32) -> PyResult<Self> {
         let inner = sigil_page::Page::new(width, height).map_err(failed)?;
-        Ok(Self { inner: OwnThread::new(inner) })
+        Ok(Self { inner: OwnThread::new("a Page", inner) })
     }
 
     /// A page parsed from HTML. Raises when the page engine cannot be loaded.
     #[staticmethod]
     fn from_html(html: &str, width: u32, height: u32) -> PyResult<Self> {
         let inner = sigil_page::Page::from_html(html, width, height).map_err(failed)?;
-        Ok(Self { inner: OwnThread::new(inner) })
+        Ok(Self { inner: OwnThread::new("a Page", inner) })
     }
 
     #[getter]
-    fn size(&self) -> (u32, u32) {
-        self.inner.size()
+    fn size(&self) -> PyResult<(u32, u32)> {
+        Ok(self.inner.get()?.size())
     }
 
-    fn resize(&mut self, width: u32, height: u32) {
-        self.inner.resize(width, height);
+    fn resize(&mut self, width: u32, height: u32) -> PyResult<()> {
+        self.inner.get_mut()?.resize(width, height);
+        Ok(())
     }
 
-    fn root(&self) -> u64 {
-        self.inner.root().id()
+    fn root(&self) -> PyResult<u64> {
+        Ok(self.inner.get()?.root().id())
     }
 
-    fn create_element(&mut self, tag: &str) -> u64 {
-        self.inner.create_element(tag).id()
+    fn create_element(&mut self, tag: &str) -> PyResult<u64> {
+        Ok(self.inner.get_mut()?.create_element(tag).id())
     }
 
-    fn create_text(&mut self, text: &str) -> u64 {
-        self.inner.create_text(text).id()
+    fn create_text(&mut self, text: &str) -> PyResult<u64> {
+        Ok(self.inner.get_mut()?.create_text(text).id())
     }
 
     fn append(&mut self, parent: u64, child: u64) -> PyResult<()> {
-        self.inner.append(Node::from_id(parent), Node::from_id(child)).map_err(refused)
+        self.inner.get_mut()?.append(Node::from_id(parent), Node::from_id(child)).map_err(refused)
     }
 
     fn insert_before(&mut self, sibling: u64, node: u64) -> PyResult<()> {
         self.inner
+            .get_mut()?
             .insert_before(Node::from_id(sibling), Node::from_id(node))
             .map_err(refused)
     }
 
     fn remove(&mut self, node: u64) -> PyResult<()> {
-        self.inner.remove(Node::from_id(node)).map_err(refused)
+        self.inner.get_mut()?.remove(Node::from_id(node)).map_err(refused)
     }
 
     fn set_text(&mut self, node: u64, text: &str) -> PyResult<()> {
-        self.inner.set_text(Node::from_id(node), text).map_err(refused)
+        self.inner.get_mut()?.set_text(Node::from_id(node), text).map_err(refused)
     }
 
     fn set_attribute(&mut self, node: u64, name: &str, value: &str) -> PyResult<()> {
-        self.inner.set_attribute(Node::from_id(node), name, value).map_err(refused)
+        self.inner.get_mut()?.set_attribute(Node::from_id(node), name, value).map_err(refused)
     }
 
     fn remove_attribute(&mut self, node: u64, name: &str) -> PyResult<()> {
-        self.inner.remove_attribute(Node::from_id(node), name).map_err(refused)
+        self.inner.get_mut()?.remove_attribute(Node::from_id(node), name).map_err(refused)
     }
 
     fn set_style(&mut self, node: u64, property: &str, value: &str) -> PyResult<()> {
-        self.inner.set_style(Node::from_id(node), property, value).map_err(refused)
+        self.inner.get_mut()?.set_style(Node::from_id(node), property, value).map_err(refused)
     }
 
     fn remove_style(&mut self, node: u64, property: &str) -> PyResult<()> {
-        self.inner.remove_style(Node::from_id(node), property).map_err(refused)
+        self.inner.get_mut()?.remove_style(Node::from_id(node), property).map_err(refused)
     }
 
     fn set_inner_html(&mut self, node: u64, html: &str) -> PyResult<()> {
-        self.inner.set_inner_html(Node::from_id(node), html).map_err(refused)
+        self.inner.get_mut()?.set_inner_html(Node::from_id(node), html).map_err(refused)
     }
 
     fn add_stylesheet(&mut self, css: &str) -> PyResult<u64> {
-        self.inner.add_stylesheet(css).map(Node::id).map_err(refused)
+        self.inner.get_mut()?.add_stylesheet(css).map(Node::id).map_err(refused)
     }
 
     fn set_canvas(&mut self, node: u64, picture: &Picture) -> PyResult<()> {
         self.inner
+            .get_mut()?
             .set_canvas(Node::from_id(node), (*picture.inner).clone())
             .map_err(refused)
     }
 
     fn query(&self, selector: &str) -> PyResult<Option<u64>> {
-        self.inner.query(selector).map(|found| found.map(Node::id)).map_err(refused)
+        self.inner.get()?.query(selector).map(|found| found.map(Node::id)).map_err(refused)
     }
 
     fn query_all(&self, selector: &str) -> PyResult<Vec<u64>> {
         self.inner
+            .get()?
             .query_all(selector)
             .map(|found| found.into_iter().map(Node::id).collect())
             .map_err(refused)
     }
 
     /// Resolves styles and layout as of `time`, in seconds on the caller's clock.
-    fn update(&mut self, time: f64) {
-        self.inner.update(time);
+    fn update(&mut self, time: f64) -> PyResult<()> {
+        self.inner.get_mut()?.update(time);
+        Ok(())
     }
 
-    fn is_animating(&self) -> bool {
-        self.inner.is_animating()
+    fn is_animating(&self) -> PyResult<bool> {
+        Ok(self.inner.get()?.is_animating())
     }
 
     /// An element's border box as `(x, y, width, height)`.
-    fn bounds(&self, node: u64) -> Option<(f64, f64, f64, f64)> {
-        self.inner
-            .bounds(Node::from_id(node))
-            .map(|bounds| (bounds.x0, bounds.y0, bounds.width(), bounds.height()))
+    fn bounds(&self, node: u64) -> PyResult<Option<(f64, f64, f64, f64)>> {
+        let bounds = self.inner.get()?.bounds(Node::from_id(node));
+        Ok(bounds.map(|bounds| (bounds.x0, bounds.y0, bounds.width(), bounds.height())))
     }
 
     /// The value a property resolved to on an element, as CSS text.
     fn style(&self, node: u64, property: &str) -> PyResult<String> {
-        self.inner.style(Node::from_id(node), property).map_err(refused)
+        self.inner.get()?.style(Node::from_id(node), property).map_err(refused)
     }
 
     /// The page as a picture, as of the last `update`.
-    fn paint(&mut self) -> Picture {
-        Picture {
-            inner: self.inner.paint().into(),
-        }
+    fn paint(&mut self) -> PyResult<Picture> {
+        Ok(Picture {
+            inner: self.inner.get_mut()?.paint().into(),
+        })
     }
 }
 

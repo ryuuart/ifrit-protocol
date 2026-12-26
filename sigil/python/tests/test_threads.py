@@ -103,16 +103,57 @@ def test_a_tree_that_a_collection_on_another_thread_lets_go_of_says_nothing(rais
     assert raised == []
 
 
-def test_a_texture_is_read_on_any_thread_and_the_boxes_of_another_are_refused(needs_device):
-    texture, boxes, seen = device().render(_native.Node.solid("#ff0000"), {}, 4, 4), _native.Boxes(), []
+def test_a_texture_is_read_on_any_thread(needs_device):
+    texture, seen = device().render(_native.Node.solid("#ff0000"), {}, 4, 4), []
+    elsewhere(lambda: seen.append(texture.image().pixel(1, 1)))
+    assert seen == [(255, 0, 0, 255)]
 
-    def reads():
-        seen.append(texture.image().pixel(1, 1))
+
+#: What each object of one thread is called where another uses it, and uses of it.
+USES = {
+    "boxes": ("a tree of elements", (len, lambda boxes: boxes.create())),
+    "fonts": ("the fonts", (lambda fonts: fonts.families(),)),
+    "page": ("a Page", (lambda page: page.size, lambda page: page.update(0.0), lambda page: page.paint())),
+    "world": ("a World", (lambda world: world.counts(), lambda world: device().render(_native.Node.source("w"), {"w": world}, 8, 8))),
+    "publication": ("a Syphon publication", (lambda publication: publication.has_clients,)),
+    "reader": ("a reader of Syphon", (lambda reader: reader.read(), repr)),
+}
+
+
+@pytest.mark.parametrize("name", USES)
+def test_what_is_of_one_thread_is_refused_to_another_by_name_and_goes_on_working_on_its_own(name):
+    called, uses = USES[name]
+    try:
+        made = MAKERS[name]()
+    except RuntimeError as problem:
+        pytest.skip(str(problem))
+    said = []
+
+    def used():
+        for use in uses:
+            try:
+                use(made)
+            except Exception as problem:
+                said.append((type(problem), str(problem)))
+
+    elsewhere(used)
+    refusal = f"{called} is used on another thread than the one that made it, which is the only one it works on"
+    assert said == [(RuntimeError, refusal)] * len(uses)
+    uses[0](made)
+
+
+def test_a_tree_drawn_on_another_thread_is_refused_and_is_drawn_on_its_own_after():
+    tree, said = Tree(60, 40), []
+    tree.render(text("abc"))
+
+    def draws():
         try:
-            len(boxes)
-        except BaseException as problem:
-            seen.append(str(problem))
+            tree.render(text("abd"))
+            tree.paint()
+        except Exception as problem:
+            said.append(str(problem))
 
-    elsewhere(reads)
-    assert seen[0] == (255, 0, 0, 255) and seen[1].endswith("is used on another thread than the one that made it")
-    assert len(boxes) == 0
+    elsewhere(draws)
+    assert len(said) == 1 and said[0].startswith("a tree of elements is used on another thread")
+    tree.render(text("abe"))
+    assert tree.paint()
