@@ -245,6 +245,22 @@ def test_smoothstep_over_an_array_keeps_its_shape_and_its_kind_of_number():
     curve = motion.smoothstep(2, 4, field)
     assert curve.tolist() == [[0, 0, 0.15625], [0.5, 1, 1]] and curve.dtype == field.dtype
     assert field.tolist() == [[1, 2, 2.5], [3, 4, 9]]
+    step = motion.smoothstep(3, 3, field)
+    assert step.tolist() == [[0, 0, 0], [1, 1, 1]] and step.dtype == field.dtype
+
+
+def test_smoothstep_over_an_array_of_whole_numbers_answers_as_each_does():
+    numpy = pytest.importorskip("numpy")
+    # The types of a picture's pixels and of sound do not hold every difference between two of them.
+    for kind, edges in {"uint8": [(10, 20), (20, 10), (-5, 300), (7, 7)], "int8": [(-100, 100), (-300, 0)],
+                        "uint16": [(100, 60000)], "int16": [(-20000, 20000), (20000, -20000)]}.items():
+        most = numpy.iinfo(kind)
+        values = numpy.array([most.min, 0, 5, 7, 15, 25, most.max], kind)
+        for low, high in edges:
+            assert motion.smoothstep(low, high, values).tolist() == pytest.approx(
+                [motion.smoothstep(low, high, int(value)) for value in values]), (kind, low, high)
+            assert [motion.smoothstep(low, high, value) for value in values] == pytest.approx(
+                [motion.smoothstep(low, high, int(value)) for value in values]), (kind, low, high)
 
 
 def test_octaves_never_weigh_nothing_together():

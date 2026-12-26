@@ -78,13 +78,16 @@ def remap(value: float, from_low: float, from_high: float, to_low: float, to_hig
 def smoothstep(low: float, high: float, value: _Value) -> _Value:
     """0 up to ``low``, 1 from ``high`` on, and a smooth S between: the function shaders have by this name.
 
-    An array of values answers with an array of the same shape.
+    An array of values answers with an array of the same shape, of its own
+    kind of number or, where that is a whole one, of doubles.
     """
+    # NumPy's small whole numbers wrap round where a whole number is taken from them, and not where a float is.
+    low, high = float(low), float(high)
     if getattr(value, "ndim", 0):
         import numpy
 
         if low == high:
-            return numpy.where(value < low, 0.0, 1.0)
+            return numpy.where(value < low, 0.0, 1.0).astype(numpy.result_type(value, low))
         progress = numpy.clip((value - low) / (high - low), 0.0, 1.0)
     elif low == high:
         return 0.0 if value < low else 1.0
