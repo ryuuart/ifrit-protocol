@@ -8771,6 +8771,14 @@ the sketch's own lines, and the command answers 2.
   CSS they divide its height, and `flow_into` refuses one. A test should assert
   that a vertical text 100 tall with `column_count=2` and no gap has a second row
   of columns 50 down.
+- A text of one paragraph of three lines, set in two columns, has its last line alone
+  in the second, whatever `widows` and `orphans` say. A column gives up lines it would
+  leave alone, or send on alone, only while it keeps one, and three lines cannot be
+  parted into two and two, so they are parted as they stood. The columns were meant to
+  be as tall as such a paragraph where nothing states their height, as CSS has it. A
+  test should assert that with `column_count=2` and no `height` all three lines stand in
+  the first column. Until then give the text a `height` that holds them and
+  `column_fill="auto"`.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
