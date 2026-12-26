@@ -245,6 +245,34 @@ def test_no_line_of_a_paragraph_is_left_alone_at_a_break_unless_it_may_be(tree):
         assert [left for left, _ in starts(tree, "columns")].count(0) == lines, (height, declared)
 
 
+@pytest.mark.parametrize("gap", [0, 0.5, 1, 2, 40])
+def test_no_line_is_left_alone_between_columns_however_near_they_stand(tree, gap):
+    def held(lines, **declared):
+        """How many lines each of two columns holds of paragraphs of so many lines, two words to a line."""
+        words = "\n".join(" ".join(["aaa"] * (count * 2)) for count in lines)
+        tree.render(text(words, key="columns", width=90 + gap, column_count=2, column_gap=gap, **declared))
+        tops = [line.top for line in tree.find("columns").text.lines]
+        # The second column begins where a line stands at the head again.
+        return tops.index(0.0, 1), len(tops) - tops.index(0.0, 1)
+
+    # One more line has room in the first column than is kept there.
+    for height, declared, lines in [(40, {}, (3, 6)), (60, {}, (5, 4)), (80, {}, (7, 2)), (60, dict(widows=3), (3, 6)),
+                                    (40, dict(orphans=1), (4, 5)), (60, dict(widows=1), (6, 3))]:
+        assert held((3, 4, 2), column_fill="auto", height=height, **declared) == lines, (height, declared)
+    # Even columns would be of four lines each, the last of the first or the first of the second alone.
+    assert held((3, 3, 2)) == (3, 5)
+    assert held((5, 3)) == (5, 3)
+    assert held((3, 3, 2), orphans=1) == (4, 4)
+    assert held((5, 3), widows=1) == (4, 4)
+    # What starts outside its column, a mark that hangs or an indent below nothing, is a line of that column.
+    for outside in (dict(text_indent="-15px"), dict(hanging_punctuation="first")):
+        tree.render(text("(" + "\n".join(" ".join(["aaa"] * count) for count in (6, 8, 4)), key="columns",
+                         width=100 + gap, column_count=2, column_gap=gap, column_fill="auto", height=60, **outside))
+        lines = tree.find("columns").text.lines
+        assert lines[0].left < 0
+        assert [line.top for line in lines].index(0.0, 1) == 5, outside
+
+
 def test_a_text_shown_elsewhere_is_painted_as_it_was_written_with_its_spans_and_lines(tree):
     def described(ink):
         return [text("aaa bbb ", span("ccc ddd", color="#ff0000", text_decoration="underline"), key="source",
