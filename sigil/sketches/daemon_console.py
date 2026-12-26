@@ -76,7 +76,8 @@ COMMANDS = "trace --lattice --deep", "reseal sector 07", "route gate 4 --drain",
 def generator():
     """Every character by its name, as the dots of its cell: the letters that are drawn, and those that are ruled."""
     cells = {}
-    for band in Path(__file__).with_suffix("").joinpath("letters.txt").read_text().rstrip().split("\n\n"):
+    letters = Path(__file__).with_suffix("").joinpath("letters.txt").read_text(encoding="utf-8")
+    for band in letters.rstrip().split("\n\n"):
         names, *rows = band.splitlines()
         for index, name in enumerate(names.split()):  # each letter is eight places after the one before
             cell = np.zeros((DOWN, ACROSS), bool)
