@@ -16,12 +16,15 @@ sigil-window --connect URL
 - `sigil-window SKETCH` runs the sketch and shows it. `SKETCH` is a file,
   a folder holding a file of its own name, or the name of a sketch the
   sketchbook keeps. It is run as `PYTHON -m sigil watch SKETCH`, with
-  whatever follows `--` after that, such as `-- --pixel-ratio 2`. The sketch is read again whenever its file
+  whatever follows `--` after that, such as `-- --pixel-ratio 2`. `--port`, `--no-preview`
+  and `--window` are refused there: the window is where the sketch is shown, at a port it picks.
+  The sketch is read again whenever its file
   is saved, as `watch` does, and what it prints and what goes wrong in it
   goes to the terminal the window was started from. Closing the window
   stops the sketch, and so does the window's process ending in any other
   way, a kill that cannot be caught among them, whatever the sketch is doing:
-  it has a second to leave by itself and is ended then. The sketch's process ending closes the window.
+  it has a second to leave by itself and is ended then. The sketch's process
+  ending closes the window and ends this program, which answers 1 where the sketch ended badly.
 - `sigil-window --connect URL` shows a sketch that is already running
   under `python -m sigil watch --no-window` or `repl`, at the address that command
   printed. Closing the window leaves the sketch running. A sketch that
@@ -147,7 +150,10 @@ frame stays up and the window asks for pixels again.
   name it went down by.
 - `src/main.rs` is the Bevy app: a sprite that shows the frame, from
   whichever of the two images holds it, and a text node for what is wrong
-  or waited for.
+  or waited for. Whenever the app is to exit, by its window being closed, by Ctrl-C or by
+  the sketch's end, it ends the sketch's process and then its own at once,
+  without the app's shutdown: the renderer may let go of the window last, which on a
+  Mac waits for the main thread, and that waits for the renderer.
 
 ## Known limits
 
@@ -167,7 +173,8 @@ frame stays up and the window asks for pixels again.
 the sketch's process with a program that stands in for it, one of them under a
 copy of the test that is killed, and the placement of the frame, the names of keys, the command line,
 the choice of a Python and what the window says
-as plain functions. That a sketch which is busy ends too is tested with the
+as plain functions. That this program ends when its app exits is tested with an app that has no
+window and whose shutdown never returns, in a copy of the test. That a sketch which is busy ends too is tested with the
 `watch` command, in `python/tests/test_cli.py`. Nothing in the tests opens a window, so the reading
 of a shared texture, which needs the renderer, is not under test here;
 `sigil-syphon` tests the publication and the reading of it on a device.

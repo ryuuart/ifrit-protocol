@@ -26,7 +26,9 @@ mod shared;
 use std::process::ExitCode;
 use std::sync::Mutex;
 
+use bevy::app::OnAppExitSystems;
 use bevy::asset::RenderAssetUsages;
+use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::PrimaryWindow;
@@ -49,7 +51,9 @@ the sigil package, the first of these that there is:
   the Python of a .venv in this folder, or in the nearest above it
   python3
 What follows -- is given to `python -m sigil watch`, such as
---pixel-ratio 2. --connect shows a sketch already running, at the address
+--pixel-ratio 2. --port, --no-preview and --window are not taken there:
+the window is itself where the sketch is shown, at a port it picks.
+--connect shows a sketch already running, at the address
 `python -m sigil watch --no-window` printed.";
 
 /// What the command line asked for.
@@ -74,7 +78,12 @@ fn asked(arguments: impl IntoIterator<Item = String>) -> Result<Asked, String> {
         match argument.as_str() {
             "--python" => python = Some(value("--python")?),
             "--connect" => url = Some(value("--connect")?),
-            "--" => options.extend(arguments.by_ref()),
+            "--" => {
+                options.extend(arguments.by_ref());
+                if let Some(taken) = options.iter().find(|option| is_the_windows_own(option)) {
+                    return Err(format!("{taken} is not for the sketch to be told: this window shows it, at a port it picks"));
+                }
+            }
             "-h" | "--help" => return Err(String::new()),
             other if other.starts_with('-') => return Err(format!("{other} is not an option")),
             _ if sketch.is_some() => return Err("one sketch at a time".into()),
@@ -91,6 +100,14 @@ fn asked(arguments: impl IntoIterator<Item = String>) -> Result<Asked, String> {
         (None, None) => Err("name a sketch, or --connect to one that is running".into()),
         _ => Err("a sketch is run or connected to, not both".into()),
     }
+}
+
+/// Whether an option of `watch` says where the sketch is shown, which this
+/// program has said already. `watch` takes the first letters of an option
+/// for the whole of it.
+fn is_the_windows_own(option: &str) -> bool {
+    let flag = option.split('=').next().unwrap_or_default();
+    flag.len() > 2 && ["--port", "--no-preview", "--window"].iter().any(|own| own.starts_with(flag))
 }
 
 /// The sketch being shown: the line to it, and its process when this
@@ -159,8 +176,8 @@ fn main() -> ExitCode {
         backend,
     };
 
-    let exit = App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+    let mut app = App::new();
+    app.add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "sigil".into(),
                 name: Some("sigil.window".into()),
@@ -177,9 +194,8 @@ fn main() -> ExitCode {
         .add_systems(Startup, setup)
         .add_systems(Update, (receive, (fit, notice, input)).chain())
         .add_systems(Update, ended)
-        .run();
-    // The sketch's process ends with the app's world, which holds it.
-    match exit {
+        .add_systems(Last, leave.in_set(OnAppExitSystems));
+    match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
         AppExit::Error(code) => ExitCode::from(code.get()),
     }
@@ -398,8 +414,34 @@ fn ended(sketch: Res<Sketch>, shown: Res<Shown>, mut exit: MessageWriter<AppExit
     exit.write(AppExit::error());
 }
 
+/// Ends the sketch's process and this one once the app is to exit, for
+/// whatever reason it is.
+///
+/// workaround: the app's own shutdown may never return. It waits on the main
+/// thread for the renderer's last frame, and where the renderer lets go of the
+/// window in that frame, winit waits there for the main thread to close it. So
+/// the process is left from here, on the main thread, and its world is not taken
+/// down.
+fn leave(_main_thread: NonSendMarker, mut exits: MessageReader<AppExit>, sketch: Option<ResMut<Sketch>>) {
+    let exits: Vec<AppExit> = exits.read().cloned().collect();
+    if exits.is_empty() {
+        return;
+    }
+    if let Some(mut sketch) = sketch {
+        drop(sketch.backend.take());
+    }
+    let failure = exits.iter().find_map(|exit| match exit {
+        AppExit::Success => None,
+        AppExit::Error(code) => Some(code.get()),
+    });
+    std::process::exit(failure.unwrap_or(0).into());
+}
+
 #[cfg(test)]
 mod tests {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
     use super::*;
 
     fn words(line: &str) -> Vec<String> {
@@ -430,6 +472,11 @@ mod tests {
                 url: "http://127.0.0.1:8765/".into()
             })
         );
+        assert_eq!(asked(words("a -- --pixel-ratio 2 --out port")), run("a", None, "--pixel-ratio 2 --out port"));
+        for own in ["--port 80", "--port=80", "--po 80", "--no-preview", "--no-p", "--window", "--out a --port 80"] {
+            let refused = asked(words(&format!("a -- {own}"))).unwrap_err();
+            assert!(refused.contains("is not for the sketch to be told"), "{own}: {refused}");
+        }
         for refused in ["", "a b", "a --connect url", "--connect", "--window a", "--connect url -- --out a"] {
             assert!(asked(words(refused)).is_err(), "{refused}");
         }
@@ -461,6 +508,52 @@ mod tests {
         assert_eq!(says("url", false, None, None), Says::Waiting("loading url".into()));
         assert_eq!(says("orbit", true, Some(&status(None)), None), Says::Nothing);
         assert_eq!(says("orbit", true, Some(&status(Some("drawing failed"))), None), Says::Wrong("drawing failed".into()));
+    }
+
+    /// What names the copy of the test below that is an app and exits.
+    const LEAVES: &str = "SIGIL_WINDOW_TEST_LEAVES";
+
+    /// What an app whose shutdown never returns holds.
+    #[derive(Resource)]
+    struct Unending;
+
+    impl Drop for Unending {
+        fn drop(&mut self) {
+            std::thread::sleep(Duration::from_secs(600));
+        }
+    }
+
+    #[test]
+    fn the_process_ends_when_the_app_exits_though_the_apps_shutdown_does_not_return() {
+        if std::env::var_os(LEAVES).is_some() {
+            App::new()
+                .add_plugins(MinimalPlugins)
+                .insert_resource(Unending)
+                .add_systems(Update, |mut exit: MessageWriter<AppExit>| {
+                    exit.write(AppExit::Success);
+                    exit.write(AppExit::from_code(7));
+                })
+                .add_systems(Last, leave.in_set(OnAppExitSystems))
+                .run();
+            return;
+        }
+        let name = "tests::the_process_ends_when_the_app_exits_though_the_apps_shutdown_does_not_return";
+        let mut app = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(LEAVES, "")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        let ended = loop {
+            match app.try_wait().unwrap() {
+                None if started.elapsed() < Duration::from_secs(10) => std::thread::sleep(Duration::from_millis(20)),
+                ended => break ended,
+            }
+        };
+        let _ = app.kill();
+        let _ = app.wait();
+        assert_eq!(ended.and_then(|status| status.code()), Some(7));
     }
 
     #[test]

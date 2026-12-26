@@ -53,9 +53,11 @@ impl Backend {
 }
 
 impl Drop for Backend {
+    /// Ends the sketch's process. It is not waited for, since one that holds
+    /// much on the graphics device takes long to be gone, and the window
+    /// would stand there until it was.
     fn drop(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 
@@ -73,7 +75,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::sync::mpsc::channel;
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use super::*;
 
@@ -127,12 +129,19 @@ mod tests {
         let program = stand_in("heedless", "exec sleep 60");
         let mut backend = Backend::start(&program, "sketch", &[], false).unwrap();
         assert_eq!(backend.ended(), None);
-        let (closed, close) = channel();
-        thread::spawn(move || {
-            drop(backend);
-            let _ = closed.send(());
-        });
-        close.recv_timeout(Duration::from_secs(10)).expect("its process is ended and waited for");
+        let process = backend.child.id().to_string();
+        drop(backend);
+        // This process never waited for it, so what is left of it is its number.
+        let runs = || {
+            let told = Command::new("ps").args(["-o", "stat=", "-p", &process]).output().unwrap();
+            let state = String::from_utf8(told.stdout).unwrap();
+            !state.trim().is_empty() && !state.trim().starts_with('Z')
+        };
+        let closed = Instant::now();
+        while runs() {
+            assert!(closed.elapsed() < Duration::from_secs(10), "its process is ended");
+            thread::sleep(Duration::from_millis(20));
+        }
         fs::remove_file(program).unwrap();
     }
 
