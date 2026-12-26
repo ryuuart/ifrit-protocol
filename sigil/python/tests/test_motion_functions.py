@@ -225,7 +225,8 @@ def test_an_array_of_times_answers_as_each_time_does():
           for wave in (motion.sine, motion.square, motion.sawtooth, motion.triangle)),
         lambda time: motion.noise(time, 2, 5, frequency=3, seed="a", num_octaves=3),
         lambda time: motion.hold(time, frequency=3), lambda time: motion.step_index(time, frequency=3),
-        lambda time: motion.decay(time, 0.4),
+        lambda time: motion.decay(time, 0.4), lambda time: motion.smoothstep(-1, 2, time),
+        lambda time: motion.smoothstep(2, -1, time), lambda time: motion.smoothstep(0, 0, time),
     ]
     with numpy.errstate(all="raise"):
         for signal in signals:
@@ -236,6 +237,14 @@ def test_an_array_of_times_answers_as_each_time_does():
 
 def test_smoothstep_is_the_shader_function():
     assert [motion.smoothstep(2, 4, value) for value in (1, 2, 2.5, 3, 4, 9)] == [0, 0, 0.15625, 0.5, 1, 1]
+
+
+def test_smoothstep_over_an_array_keeps_its_shape_and_its_kind_of_number():
+    numpy = pytest.importorskip("numpy")
+    field = numpy.array([[1, 2, 2.5], [3, 4, 9]], "float32")
+    curve = motion.smoothstep(2, 4, field)
+    assert curve.tolist() == [[0, 0, 0.15625], [0.5, 1, 1]] and curve.dtype == field.dtype
+    assert field.tolist() == [[1, 2, 2.5], [3, 4, 9]]
 
 
 def test_octaves_never_weigh_nothing_together():

@@ -5,13 +5,19 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable
 from numbers import Number
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from sigil import _length as lengths
 from sigil import color
 from sigil._native import parse_duration
 
+if TYPE_CHECKING:
+    import numpy
+
 __all__ = ["clamp", "finite", "lasting", "lerp", "remap", "seconds", "smoothstep"]
+
+# A number, or an array of them, which is answered with an array.
+_Value = TypeVar("_Value", float, "numpy.ndarray")
 
 
 def seconds(duration: float | str) -> float:
@@ -69,9 +75,19 @@ def remap(value: float, from_low: float, from_high: float, to_low: float, to_hig
     return to_low + (value - from_low) * (to_high - to_low) / (from_high - from_low)
 
 
-def smoothstep(low: float, high: float, value: float) -> float:
-    """0 up to ``low``, 1 from ``high`` on, and a smooth S between: the function shaders have by this name."""
-    if low == high:
+def smoothstep(low: float, high: float, value: _Value) -> _Value:
+    """0 up to ``low``, 1 from ``high`` on, and a smooth S between: the function shaders have by this name.
+
+    An array of values answers with an array of the same shape.
+    """
+    if getattr(value, "ndim", 0):
+        import numpy
+
+        if low == high:
+            return numpy.where(value < low, 0.0, 1.0)
+        progress = numpy.clip((value - low) / (high - low), 0.0, 1.0)
+    elif low == high:
         return 0.0 if value < low else 1.0
-    progress = clamp((value - low) / (high - low))
+    else:
+        progress = clamp((value - low) / (high - low))
     return progress * progress * (3.0 - 2.0 * progress)

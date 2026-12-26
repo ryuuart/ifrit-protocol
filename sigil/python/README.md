@@ -6930,7 +6930,7 @@ swinging between -1 and 1 or the two numbers given. The rate is a
 a swell that begins and ends at rest is `sine(time, 0, 1, phase=-0.25)`.
 `envelope` begins at time 0 and is let go at its duration; hand it the
 time since something happened. `smoothstep(low, high, value)` is the
-shaders' function of that name.
+shaders' function of that name, a smooth S from 0 to 1.
 
 `random(index, low, high)`, `random_item(index, items)` and `noise(time)`
 keep nothing: the same seed and index give the same value in every
@@ -6943,8 +6943,8 @@ in, `random(step_index(time, frequency=3))`. A tuple is a place:
 moves.
 `falloff` is a number of 0 or more. For a sequence drawn once in `setup`,
 Python's `random.Random(seed)` serves as well. The waves, `noise`, `random`,
-`hold`, `step_index` and `decay` take a NumPy array and give one back, and
-so may each part of a place be one.
+`hold`, `step_index`, `decay` and the value of `smoothstep` take a NumPy array
+and give one back, and so may each part of a place be one.
 
 ## Points under forces: `sigil.physics`
 
