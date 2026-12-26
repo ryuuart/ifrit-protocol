@@ -53,7 +53,8 @@ let written = writer.finish()?;
   says the kind of file (`Writer::knows` tells whether it does), and **`Settings`**: the size, the frame rate as a
   fraction, and where the usual does not do a width of the file's own, a
   **`Coding`**, whether alpha is kept, a bit rate, and of a clip how good it
-  is and how many bytes it may have. `write_frame` takes a texture, `write_pixels`
+  is and how many bytes it may have; and how many frames are to come, where
+  that is known. `write_frame` takes a texture, `write_pixels`
   bytes, and `finish` closes the file and answers with a **`Written`**: how
   large its frames are, how many there are and at what rate, how long it
   is, how many bytes it has, how it is coded and how well, and whether it
@@ -165,8 +166,12 @@ be, and no file is written.
 
 The frames of a GIF, and of any clip that has a number of bytes to keep to,
 are kept as they come, in a second hidden file beside the first, four bytes a
-pixel, until the last has: `finish` then does the coding. A WebP without one
-is coded as it comes.
+pixel, until the last has: `finish` then does the coding. A minute of 640 by
+360 pixels at 30 a second is 1.7 GB, and as much of 1920 by 1080 is 15 GB. They
+take at most half of what is free on the disk, and more is refused: before the
+first frame where `expected_frames` says how many are to come, and else once
+they are too many. A WebP without a number of bytes is coded as it comes and
+keeps none.
 
 **What a frame is given as.** A texture is in `Rgba8Unorm` or
 `Bgra8Unorm`, of colour multiplied by its alpha, and may be bound for a

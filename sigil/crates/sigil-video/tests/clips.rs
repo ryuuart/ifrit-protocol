@@ -328,6 +328,19 @@ fn a_clip_that_cannot_be_so_small_is_refused_and_leaves_what_was_there() {
     assert_eq!(files_beside(file.path()), 1);
 }
 
+/// The frames of a clip that are kept until it is made are never to fill the
+/// disk, and one that says how many are to come is told so before the first.
+#[test]
+fn a_clip_whose_frames_find_no_room_is_refused_before_the_first() {
+    let expected_frames = Some(1 << 40);
+    let file = File::new("long.webp");
+    let problem = Writer::create(file.path(), &Settings { expected_frames, most_bytes: Some(9000), ..settings(30) }).unwrap_err();
+    assert!(matches!(problem, Error::Unfit { .. }) && problem.to_string().contains("GB that are free there"), "{problem}");
+    assert_eq!(files_beside(&file.path().with_file_name("any")), 0);
+    // One that keeps none takes no room.
+    drop(Writer::create(file.path(), &Settings { expected_frames, ..settings(30) }).unwrap());
+}
+
 #[test]
 fn a_clip_given_up_leaves_nothing() {
     for (name, most_bytes) in [("gone.webp", None), ("gone.webp", Some(9000))] {

@@ -4195,6 +4195,7 @@ dependencies = [
  "objc2-foundation",
  "objc2-io-surface",
  "objc2-metal",
+ "rustix",
  "sigil-compositor",
  "webp-animation",
  "wgpu",

@@ -133,6 +133,8 @@ pub(crate) struct Plan {
     pub(crate) quality: f64,
     /// How many bytes a clip may have, where that was said.
     pub(crate) most_bytes: Option<u64>,
+    /// How many frames are to come, where that was said.
+    pub(crate) expected_frames: Option<u64>,
     /// Whether the Mac's own writer writes it, and not ffmpeg.
     pub(crate) by_the_system: bool,
 }
@@ -149,6 +151,7 @@ impl Plan {
             bit_rate,
             quality,
             most_bytes,
+            expected_frames,
         } = *settings;
         let unfit = |reason: String| Error::Unfit {
             path: path.to_owned(),
@@ -268,6 +271,7 @@ impl Plan {
             bit_rate,
             quality,
             most_bytes,
+            expected_frames,
             by_the_system,
         })
     }

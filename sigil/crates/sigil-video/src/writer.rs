@@ -55,6 +55,11 @@ pub struct Settings {
     /// second, then of fewer pixels, each only as far as that has to go, and
     /// what became of it is in [`Written`].
     pub most_bytes: Option<u64>,
+    /// How many frames are to come, or none where that is not known. The
+    /// frames of a GIF, and of a clip that has a number of bytes to keep to,
+    /// are kept on the disk until it is made, and where they would find no
+    /// room there it is refused before the first.
+    pub expected_frames: Option<u64>,
 }
 
 impl Settings {
@@ -71,6 +76,7 @@ impl Settings {
             bit_rate: None,
             quality: None,
             most_bytes: None,
+            expected_frames: None,
         }
     }
 }
