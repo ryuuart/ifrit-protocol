@@ -45,7 +45,8 @@ DARK = "#15161a"  # What carries and frames the displays.
 EXTENT = 300  # How far the set comes from its middle.
 
 STEP = tau / len(STATIONS)
-LOOP = curves.curve([(radius * cos(STEP * index), height, radius * sin(STEP * index))
+# It runs to the right as it is seen from outside, so the print on it is read from there, its top toward the middle.
+LOOP = curves.curve([(radius * cos(STEP * index), height, -radius * sin(STEP * index))
                      for index, (radius, height) in enumerate(STATIONS)], closed=True, upright=True)
 
 STYLESHEET = [
