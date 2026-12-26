@@ -8831,10 +8831,9 @@ the sketch's own lines, and the command answers 2.
   before it under a `directional_light` from in front and above, is brighter halfway up
   from its middle than halfway to the side. Until then turn it by
   `anisotropy_rotation="90deg"` beside the texture.
-- In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
-  that splits colours and no round light but the ball of a `radius`. These and
-  finer limits of surfaces, glass and lights are told in
-  `crates/sigil-world`.
+- In a world a relief is lit, not displaced: it turns the light that falls on
+  a surface, moves no edge of the body and casts no shadow. This and finer
+  limits of surfaces, glass and lights are told in `crates/sigil-world`.
 - A gradient that repeats over no length at all is its last colour: a
   `repeating-radial-gradient(0px, red, blue)`, or one whose stops all stand at
   one place. It was meant to be the mean of its colours, as CSS has it, which
