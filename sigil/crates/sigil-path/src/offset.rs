@@ -97,10 +97,16 @@ fn stretches(area: &BezPath) -> Vec<BezPath> {
 /// the band has a hole that the stroke covers all the same.
 fn without_false_holes(band: &BezPath, area: &BezPath, distance: f64) -> BezPath {
     let edges: Vec<(Rect, PathSeg)> = area.segments().map(|edge| (edge.bounding_box(), edge)).collect();
+    let contours = sigil_picture::subpaths(band);
+    let sides: Vec<(usize, Rect, PathSeg)> = contours
+        .iter()
+        .enumerate()
+        .flat_map(|(index, contour)| contour.segments().map(move |side| (index, side.bounding_box(), side)))
+        .collect();
     let mut whole = BezPath::new();
-    for contour in sigil_picture::subpaths(band) {
+    for (index, contour) in contours.iter().enumerate() {
         let covered = || {
-            let place = inside(&contour)?;
+            let place = inside(index, contour.bounding_box(), &sides)?;
             Some(edges.iter().any(|(bounds, edge)| {
                 // No nearer than the box round it is, which is quicker to ask.
                 let apart = Vec2::new(
@@ -118,26 +124,40 @@ fn without_false_holes(band: &BezPath, area: &BezPath, distance: f64) -> BezPath
     whole
 }
 
-/// A place in the area one closed `contour` surrounds, as far from its edge
-/// as the middle of a line across it is.
-fn inside(contour: &BezPath) -> Option<Point> {
-    let bounds = contour.bounding_box();
-    let mut lines = BezPath::new();
-    kurbo::flatten(contour.elements().iter().copied(), bounds.width().max(bounds.height()) * 1e-3, |line| lines.push(line));
+/// A place in the hole whose edge is the contour numbered `hole`, which has
+/// these `bounds`, in the middle of the widest stretch of it at half their
+/// height. `sides` are those of every contour of the band, each with the
+/// number of its own.
+///
+/// A hole may hold parts of the band, as that inside the outline of an 8
+/// holds the bands of its two counters, and they are no part of it. No two
+/// contours cross, so what lies beside the edge of the hole, as far as the
+/// next side of any of them, is in it.
+fn inside(hole: usize, bounds: Rect, sides: &[(usize, Rect, PathSeg)]) -> Option<Point> {
     let height = bounds.center().y;
-    let mut across: Vec<f64> = lines
-        .segments()
-        .filter(|line| (line.start().y <= height) != (line.end().y <= height))
-        .map(|line| line.start().lerp(line.end(), (height - line.start().y) / (line.end().y - line.start().y)).x)
-        .collect();
-    across.sort_by(f64::total_cmp);
-    let (left, right) = across
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&[left, right]| (left, right))
-        .max_by(|one, other| (one.1 - one.0).total_cmp(&(other.1 - other.0)))?;
-    Some(Point::new(f64::midpoint(left, right), height))
+    let mut across: Vec<(f64, bool)> = Vec::new();
+    for (contour, reach, side) in sides {
+        if reach.y0 > height || reach.y1 < height || reach.x1 < bounds.x0 || reach.x0 > bounds.x1 {
+            continue;
+        }
+        let mut lines = BezPath::new();
+        kurbo::flatten(side.path_elements(0.0), bounds.width().max(bounds.height()) * ACCURACY, |line| lines.push(line));
+        for line in lines.segments().filter(|line| (line.start().y <= height) != (line.end().y <= height)) {
+            let share = (height - line.start().y) / (line.end().y - line.start().y);
+            across.push((line.start().lerp(line.end(), share).x, *contour == hole));
+        }
+    }
+    across.sort_by(|one, other| one.0.total_cmp(&other.0));
+    let mut within = false;
+    let mut widest: Option<(f64, f64)> = None;
+    for pair in across.windows(2) {
+        let [(left, starts), (right, ends)] = [pair[0], pair[1]];
+        within ^= starts;
+        if within && (starts || ends) && widest.is_none_or(|(from, to)| right - left > to - from) {
+            widest = Some((left, right));
+        }
+    }
+    widest.map(|(left, right)| Point::new(f64::midpoint(left, right), height))
 }
 
 #[cfg(test)]
@@ -283,6 +303,34 @@ mod tests {
         near(moved(&ring, 2.0, Join::Miter).area(), 34.0 * 34.0 - 36.0, 1e-4);
         near(moved(&ring, -2.0, Join::Miter).area(), 26.0 * 26.0 - 14.0 * 14.0, 1e-4);
         near(moved(&ring, 6.0, Join::Miter).area(), 42.0 * 42.0, 1e-4);
+    }
+
+    #[test]
+    fn an_outline_with_two_counters_keeps_both() {
+        // An 8, whose counters lie one over the other, and an ampersand, whose crossing strokes part them on a slope.
+        let eight = svg(
+            "M36 39 Q52 45 52 59 Q52 80 28 80 Q4 80 4 59 Q4 45 20 39 Q7 33 7 21 Q7 3 28 3 Q49 3 49 21 Q49 33 36 39 Z \
+             M28 12 Q16 12 16 22 Q16 34 28 35 Q40 34 40 22 Q40 12 28 12 Z M28 43 Q13 44 13 58 Q13 71 28 71 Q43 71 43 58 Q43 44 28 43 Z",
+        );
+        let ampersand = svg(
+            "M54 80 L46 70 Q38 80 25 80 Q5 80 5 60 Q5 46 22 37 Q13 27 13 18 Q13 3 29 3 Q44 3 44 17 Q44 29 31 37 L46 56 Q50 50 50 42 \
+             L58 42 Q58 54 51 63 L64 80 Z M26 32 Q36 26 36 17 Q36 10 29 10 Q21 10 21 18 Q21 25 26 32 Z \
+             M26 43 Q13 50 13 60 Q13 73 26 73 Q35 73 41 64 Z",
+        );
+        for (name, letter) in [("an 8", eight), ("an ampersand", ampersand)] {
+            let area = combine(Operation::Unite, &[(&letter, Fill::NonZero)]).unwrap();
+            let edge = sigil_picture::length(&area);
+            for distance in [0.5, 1.0, 1.5, 2.5, -0.5, -1.0, -1.5, -2.5] {
+                for turned in [0.0, 0.4, PI / 2.0, 2.0] {
+                    let moved = moved(&(Affine::rotate(turned) * &letter), distance, Join::Round);
+                    let areas: Vec<f64> = sigil_picture::subpaths(&moved).iter().map(Shape::area).collect();
+                    assert_eq!(areas.len(), 3, "{name} turned {turned} and moved {distance}: {areas:?}");
+                    assert_eq!(areas.iter().filter(|area| **area < 0.0).count(), 2);
+                    // The area grows by the length of its edge, but for what the corners make of it.
+                    near(moved.area(), area.area() + edge * distance, 8.0 * distance * distance);
+                }
+            }
+        }
     }
 
     #[test]

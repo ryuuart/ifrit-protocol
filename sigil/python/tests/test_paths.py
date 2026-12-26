@@ -6,6 +6,7 @@ import numpy
 import pytest
 
 from sigil import Graphics, Path, Transform, paths, render_cpu, shapes
+from sigil.text import layout
 
 
 def test_an_ellipse_is_closed_as_a_circle_is():
@@ -225,6 +226,18 @@ def test_an_offset_moves_the_edge_out_and_in():
     assert paths.offset(ONE, 2, linejoin="round").area() == pytest.approx(180 + 4 * math.pi, rel=1e-3)
     assert paths.offset(ONE, 2, miterlimit=1).area() == pytest.approx(paths.offset(ONE, 2, linejoin="bevel").area())
     assert paths.offset(ONE, -6) == Path()
+
+
+@pytest.mark.parametrize("letter", "8&")
+@pytest.mark.parametrize("weight", [400, 700])
+def test_a_letter_with_two_counters_keeps_both_as_its_edge_moves(letter, weight):
+    outline = paths.union(layout(letter, font_family="sans-serif", font_size=200, font_weight=weight).outline())
+    counters = [each for each in outline.subpaths() if each.area() < 0]
+    assert counters
+    for distance in (1, 3, -1, -3):
+        moved = paths.offset(outline, distance)
+        assert sum(each.area() < 0 for each in moved.subpaths()) == len(counters)
+        assert moved.area() == pytest.approx(outline.area() + distance * outline.length(), rel=0.02)
 
 
 def test_a_line_is_moved_sideways_by_a_distance_a_run_or_a_function_of_the_way_along():
