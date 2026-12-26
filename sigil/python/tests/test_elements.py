@@ -1098,6 +1098,53 @@ def test_a_composition_carries_the_edge_of_its_box_on_where_the_shape_reaches_pa
     assert nearly(drawn.pixel(120, 120), (255, 255, 0, 255), 8)
 
 
+def test_a_pattern_goes_on_past_its_box_every_way_where_the_shape_or_the_stroke_reaches_out_of_it(needs_device):
+    from sigil import Graphics, Path, fills
+    from sigil.compositor import solid, stack
+
+    leaf = Graphics(14, 14)
+    leaf.no_stroke()
+    leaf.fill("#7fd1b0")
+    leaf.rect(2, 3, 8, 5)
+    # Each laid from a point, so that it may be laid from the same place of a larger box.
+    patterns = {
+        "stripes": lambda x, y: fills.stripes("#ff0000", "#0000ff", size=6, angle="90deg", x=x, y=y),
+        "checker": lambda x, y: fills.checker("#ff0000", "#0000ff", size=7, x=x, y=y),
+        "turbulence": lambda x, y: fills.turbulence("#000000", "#ffffff", base_frequency=0.05, seed=3, x=x, y=y),
+        "tile": lambda x, y: fills.tile(leaf, position=(x, y)),
+        "a stack": lambda x, y: stack(solid("#101820"), fills.stripes("#ff0000", "transparent", size=5, x=x, y=y)),
+    }
+
+    def shown(**declared):
+        tree = Tree(160, 160)
+        tree.render(box(position="absolute", **declared))
+        return numpy.frombuffer(composed(tree).rgba8(), numpy.uint8).astype(int)
+
+    out = lambda width, height: Path.rect(-20, -30, width + 45, height + 60)
+    for name, laid in patterns.items():
+        reaching = shown(left=60, top=50, width=50, height=40, border_shape=out, background=laid(0, 0))
+        larger = shown(left=40, top=20, width=95, height=100, background=laid(20, 30))
+        assert abs(reaching - larger).max() <= 2, name
+        stroked = shown(left=60, top=50, width=50, height=40, stroke=laid(0, 0), stroke_width=12, stroke_align="outside")
+        larger = shown(left=48, top=38, width=74, height=64, stroke=laid(12, 12), stroke_width=12, stroke_align="inside")
+        assert abs(stroked - larger).max() <= 2, name
+
+
+def test_tiles_that_are_laid_once_or_fitted_to_the_box_are_laid_so_where_the_shape_reaches_past_it(needs_device):
+    from sigil import Graphics, Path
+    from sigil.fills import tile
+
+    leaf = Graphics(10, 10)
+    leaf.clear("#7fd1b0")
+    tree = Tree(160, 160)
+    tree.render(box(position="absolute", left=60, top=50, width=40, height=30, background=tile(leaf, size="50%", repeat="no-repeat"),
+                    border_shape=lambda width, height: Path.rect(-5000, -40, 10000, 120)))
+    drawn = composed(tree)
+    # One tile, half as wide as the box, and nothing of it past its own edges.
+    assert drawn.pixel(61, 51)[3] == drawn.pixel(79, 69)[3] == 255
+    assert [drawn.pixel(x, y)[3] for x, y in ((58, 55), (82, 55), (65, 48), (65, 72), (5, 55), (155, 79))] == [0] * 6
+
+
 def test_a_composition_that_is_a_stroke_is_laid_against_the_box_as_a_gradient_is(needs_device):
     from sigil import Path
     from sigil.compositor import shader

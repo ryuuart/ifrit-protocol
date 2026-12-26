@@ -215,11 +215,15 @@ def draw(graphics: Graphics, placed, listed: tuple[Stroke, ...], shape=None) -> 
             continue
         paint, placing = laying.laid(placed.color if one.paint == ink.CURRENT else one.paint, width, height,
                                      placed.color)
-        # A shape that is a line may lie in a box with no height, which is a unit high to what is made in it.
-        paint = graphics._paint_of(paint, width or 1.0, height or 1.0)
-        line = _Line(graphics, one, paint, None if placing is None else coefficients(placing))
         near, far = {"inside": (-one.width, 0.0), "center": (-one.width / 2, one.width / 2),
                      "outside": (0.0, one.width)}[one.align]
+        # How far it stands out from the outline, more so at a sharp corner.
+        out = far if path is None else far * max(one.miterlimit, 2.0)
+        x, y, wide, high = (0.0, 0.0, width, height) if path is None else path.bounds()
+        # A shape that is a line may lie in a box with no height, which is a unit high to what is made in it.
+        paint, moved = graphics._paint_against(paint, width or 1.0, height or 1.0,
+                                               (x - out, y - out, wide + 2 * out, high + 2 * out))
+        line = _Line(graphics, one, paint, moved if placing is None else coefficients(placing))
         if path is None:
             middle = band.middle(width, height, radii, near, far)
             outer = band.traced(0.0, 0.0, width, height, radii)
