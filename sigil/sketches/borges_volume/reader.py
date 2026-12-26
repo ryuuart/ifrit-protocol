@@ -1,6 +1,6 @@
 """What the reader does with the book, and when: he lays its quires, carries the stone to a word, reads and turns the leaf."""
 
-from math import atan2, cos
+from math import atan2, cos, radians, tan
 
 import numpy as np
 from borges_library.numbering import PAGES
@@ -10,6 +10,8 @@ from .pages import QUIRE
 
 LAID = (0.8, 6.8)                                            # when the quires are laid, in seconds
 CARRY, READS, TURN = 1.3, 6.5, 3.0                           # how long the stone is on its way, a page is read, a leaf goes over
+STEEP = radians(15)                                          # a stone slides off a page that leans more, and is held over it instead
+TYPES = 24                                                   # how many keys are struck in a second
 REST = (30.5, 0.5)                                           # where the stone lies when it is not wanted
 
 
@@ -34,12 +36,13 @@ def quires(since, page):
 class Reader:
     """What is done with the book: the quires are laid, the stone is carried to a word, leaves are turned, and the pointer may do either."""
 
-    def __init__(self, lying, stone, sight, book, now, at_stone, begun, address, opens_at, others, put_away, tall):
-        self.lying, self.stone, self.sight, self.book, self.now, self.at_stone = lying, stone, sight, book, now, at_stone
+    def __init__(self, lying, stone, sight, book, now, at_stone, struck, begun, address, opens_at, others, put_away, tall):
+        self.lying, self.stone, self.sight, self.book, self.now, self.at_stone, self.struck = lying, stone, sight, book, now, at_stone, struck
         self.begun, self.address, self.opens_at, self.others, self.put_away, self.tall = begun, address, opens_at, others, put_away, tall
         self.begins, self.down = 0.0, False
         self.rests, self.turning, self.asked = None, None, 0
         self.place, self.lift, self.carried, self.held = np.array(REST, float), 0.0, None, None
+        self.over, self.found = 0.0, None                    # how far over the page it is held, and when the word was found
 
     def height(self, x, z):
         """How high the ground is on the desk under a place, and how it slopes."""
@@ -58,11 +61,19 @@ class Reader:
         along, down = self.book.peek().stands(line, column + len(word) / 2 - 0.5)
         (x, y), slope = along_leaf(self.lying.lies(LEAVES - page // 2, 1)[-1], along / 10)
         z = down / 10 - self.lying.long / 2
-        by = self.stone.stands_for(self.sight.eye, np.array([x, y, z]), slope)
-        return np.array([x + by[0] * cos(slope), z + by[1]])
+        lies = float(np.clip(slope, -STEEP, STEEP))
+        over = self.stone.foot * (tan(abs(slope)) - tan(abs(lies)))
+        by = self.stone.stands_for(self.sight.eye, np.array([x, y, z]), lies, over)
+        return np.array([x + by[0] * cos(lies), z + by[1]]), over
 
-    def carry(self, to, time, long=CARRY):
-        self.carried = self.place.copy(), np.asarray(to, float), time, long, self.lift
+    def carry(self, to, time, long=CARRY, over=0.0):
+        self.carried, self.over = (self.place.copy(), np.asarray(to, float), time, long, self.lift), over
+
+    def seek(self, page, time):
+        """Carries the stone to the word that is known on a page."""
+        to, over = self.for_word(page)
+        self.carry(to, time, over=over)
+        self.found = time + CARRY
 
     def met(self, x, y):
         """Where the look at a place of the sheet comes to the desk or what lies open on it."""
@@ -89,7 +100,7 @@ class Reader:
                     to = np.array([place[0], place[2]]) - self.held
                     self.place += (np.clip(to, (-44, -20), (47, 28)) - self.place) * (1 - np.exp(-18 * frame.delta))
                 self.lift += (0.35 - self.lift) * (1 - np.exp(-14 * frame.delta))
-                self.carried = None
+                self.carried, self.over = None, 0.0
             else:
                 self.held = None
                 self.carry(self.place, frame.time, 0.35)
@@ -98,7 +109,7 @@ class Reader:
             self.now.set((laid, page, 0.0, 1))
         elif self.rests is None:
             self.rests = frame.time
-            self.carry(self.for_word(page), frame.time + 0.3)
+            self.seek(page, frame.time + 0.3)
         elif self.turning is not None:
             way, start = self.turning
             share = (frame.time - start) / TURN
@@ -106,7 +117,7 @@ class Reader:
                 page, share, self.turning, self.rests = page + 2 * way, 0.0, None, frame.time
                 self.now.set((LEAVES, page, 0.0, 1))
                 if self.held is None:
-                    self.carry(self.for_word(page), frame.time)
+                    self.seek(page, frame.time)
             elif share > 0:
                 self.now.set((LEAVES, page, share, way))
         elif self.held is None and (self.asked or frame.time - self.rests > CARRY + READS):
@@ -116,7 +127,7 @@ class Reader:
                 over_page = abs(self.place[1]) < self.lying.long / 2 + 4 and abs(self.place[0]) < self.lying.wide + 5
                 if over_page:
                     self.carry(REST, frame.time)
-                self.turning = way, frame.time + (CARRY * 0.75 if over_page else 0.0)
+                self.turning, self.found = (way, frame.time + (CARRY * 0.75 if over_page else 0.0)), None
             self.now.set((LEAVES, page, 0.0, 1))
         else:
             self.now.set((LEAVES, page, 0.0, 1))
@@ -125,12 +136,14 @@ class Reader:
             part = eased((frame.time - since) / long)
             self.place = start + (to - start) * part
             far = np.linalg.norm(to - start)
-            self.lift = high * (1 - part) + min(far * 0.22, 5.0) * np.sin(np.pi * part)
+            self.lift = high * (1 - part) + self.over * part + min(far * 0.22, 5.0) * np.sin(np.pi * part)
             if frame.time - since >= long:
-                self.carried, self.lift = None, 0.0
+                self.carried, self.lift = None, self.over
         ground, slope = self.height(*self.place)
         # On its way it stays level, and only as it is set down does it take the slope of the page.
-        near = np.exp(-self.lift * 2.5)
+        near = np.exp(-abs(self.lift - self.over) * 2.5)
+        slope = np.clip(slope, -STEEP, STEEP)
+        self.struck.set(0 if self.found is None else int(max(frame.time - self.found, 0) * TYPES))
         self.at_stone.set((float(self.place[0]), float(ground), float(self.place[1]), float(slope * near), float(self.lift)))
 
     def pressed(self, pointer, time):
@@ -159,6 +172,6 @@ class Reader:
         self.put_away(index, volume)
         self.address.set((room, wall, shelf, wanted))
         self.begun["page"], self.begun["at"], self.begins = self.opens_at(), time, time
-        self.rests, self.turning, self.asked = None, None, 0
+        self.rests, self.turning, self.asked, self.found = None, None, 0, None
         self.now.set((0, self.begun["page"], 0.0, 1))
         self.carry(REST, time)

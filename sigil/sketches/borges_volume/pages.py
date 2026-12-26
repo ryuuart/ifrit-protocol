@@ -22,8 +22,9 @@ QUIRE = 8                                                    # leaves that are f
 class Book:
     """The volume of an address, as a page of it is read and as it is seen."""
 
-    def __init__(self, room, place, page, words):
-        self.words = words
+    def __init__(self, room, place, page, words, lies_well):
+        """``lies_well`` answers whether a stone may lie on a page so far from its back, in centimetres."""
+        self.words, self.lies_well = words, lies_well
         self.number = number_of(room, *place)
         self.signs = text_of(self.number).reshape(PAGES, LINES, COLUMNS)
         self.wide, self.long = page[0] * 1000, page[1] * 1000
@@ -38,18 +39,28 @@ class Book:
         return ["".join(chance.choice(list(SYMBOLS[1:23]), size)).upper() for size in (4, 5)]
 
     def known(self, page, words):
-        """The first of some words that stands on a page, and its line and column; or, where none does, as much of the first one as
-        there is."""
+        """The first of some words that stands where the page lies nearly level, or else the first that is on it at all, and its line and
+        column; or, where none is, as much of the first one as there is."""
         signs = self.signs[page - 1].ravel()
         text = np.frombuffer(SYMBOLS.encode(), np.uint8)[signs].tobytes()
-        for word in (*words, *(words[0][:most] for most in range(len(words[0]) - 1, 0, -1))):
-            # The word may not run over the end of a line, where nobody would read it as one.
-            at = text.find(word.encode())
-            while at >= 0:
-                if at % COLUMNS + len(word) <= COLUMNS:
-                    return word, *divmod(at, COLUMNS)
-                at = text.find(word.encode(), at + 1)
+        for some in (words, [words[0][:most] for most in range(len(words[0]) - 1, 0, -1)]):
+            steep = None
+            for word in some:
+                at = text.find(word.encode())
+                while at >= 0:
+                    line, column = divmod(at, COLUMNS)
+                    if column + len(word) <= COLUMNS:        # past the end of a line nobody would read it as one word
+                        if self.lies_well(page, self.from_back(page, column + len(word) / 2)):
+                            return word, line, column
+                        steep = steep or (word, line, column)
+                    at = text.find(word.encode(), at + 1)
+            if steep:
+                return steep
         return "", LINES // 2, COLUMNS // 2
+
+    def from_back(self, page, column):
+        """How far from the back a column stands, in centimetres: the first of a page on the right, the last of one on the left."""
+        return (self.inner + (column if page % 2 else COLUMNS - column) * self.body) / 10
 
     def stands(self, line, column):
         """Where on a page on the right a sign stands: from the back, and from the head."""
@@ -120,18 +131,23 @@ class Book:
         for low, thick, strong in ((2.1, 0.55, 0.85), (2.9, 0.4, 0.6)):
             pen.stroke(color.with_alpha("#b3261c", strong))
             pen.stroke_width(thick)
-            pen.bezier(start, down + low, start + 3, down + low - 0.35, end - 4, down + low + 0.4, end + low * 0.4, down + low - 0.3)
+            pen.bezier(start, down + low, start + 3, down + low - 0.35, end - 4, down + low + 0.4, end - 0.2, down + low - 0.3)
 
     def page(self, page, density=3):
         """A page as a surface wears it. The last few that were asked for are kept."""
         if page not in self.kept:
             pen = Graphics(self.wide, self.long)
             self.printed(pen, min(max(page, 1), PAGES))
-            self.kept[page] = texture(pen, density=density)
+            self.kept[page] = pen, texture(pen, density=density)
             while len(self.kept) > 10:
                 self.kept.popitem(last=False)
         self.kept.move_to_end(page)
-        return self.kept[page]
+        return self.kept[page][1]
+
+    def drawn(self, page):
+        """The same page as a drawing."""
+        self.page(page)
+        return self.kept[page][0]
 
     def close(self, page, times):
         """A page drawn so many times larger, for a glass to be held over."""

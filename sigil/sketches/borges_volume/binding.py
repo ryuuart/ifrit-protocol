@@ -10,7 +10,7 @@ from math import cos, pi, sin
 
 import numpy as np
 
-from sigil import Graphics, Path, paths
+from sigil import Graphics, Path, color, paths
 from sigil.compositor import shader
 from sigil.curves import curve, tube
 from sigil.solids import extrude
@@ -18,7 +18,7 @@ from sigil.surface import normal
 from sigil.world import cuboid, group, material, model, plane, texture
 
 from .lying import LEAVES
-from .pages import ROMAN, edges
+from .pages import QUIRE, ROMAN, edges
 from .surface import lengths, sheet
 
 BOARD, SQUARE, SKIN = 0.3, 0.4, 0.1                          # the pasteboard, how far it stands out past the leaves, and the calf
@@ -266,28 +266,89 @@ class Shut:
 # The volume that lies open: its boards, its back and what the quires are sewn to.
 
 
+def pasteboard(lying, side):
+    """The bare board, in millimetres: sheets of rag pulp pasted together. In the pulp are hairs and flecks of what the rags were. The
+    skin that is turned in over the rim was wet with paste, and its tan has crept into the board and stopped at a brown line. The
+    cords come over the edge at the joint, are frayed out and pasted down, and the paste round each has dried to a mark; and the
+    board is creased along the joint, for there the cover is opened."""
+    wide, long = lying.wide * 10 - 12, lying.long * 10 - 22
+    pen, chance = Graphics(wide, long), np.random.default_rng(3 + side)
+    joint, outward = (0, 1) if side > 0 else (wide, -1)
+    pen.no_stroke()
+    pen.fill("#ab9870")
+    pen.rect(0, 0, wide, long)
+    # Hairs lie every way, and more of them along the sheet, as it was drawn from the vat.
+    hair = [Path.from_svg("M -1 0 C -0.4 0.35 0.3 -0.3 1 0.1"), Path.from_svg("M -1 0.2 C -0.2 -0.4 0.5 0.3 1 -0.2")]
+    pen.stroke_linecap("round")
+    pen.no_fill()
+    for shape, tone, many, thick in ((hair[0], "#6d5636", 2600, 0.10), (hair[1], "#d6c79f", 2600, 0.12), (hair[0], "#4b5a6b", 170, 0.13), (hair[1], "#8a4436", 110, 0.13)):
+        for longest in (1.6, 3.4):
+            pen.stroke(color.with_alpha(tone, 0.55))
+            pen.stroke_width(thick / longest * 1.6)
+            pen.instances(shape, chance.uniform((0, 0), (wide, long), (many // 2, 2)), rotate=chance.normal(pi / 2, 0.9, many // 2), scale=chance.uniform(0.4, 1, many // 2) * longest)
+    pen.no_stroke()
+    fleck = Path.polygon([(-1, -0.2), (0.1, -0.7), (1, 0.2), (-0.1, 0.6)])
+    for tone, many in (("#5a4327", 900), ("#cdbb8e", 700), ("#3e3a34", 160)):
+        pen.fill(color.with_alpha(tone, 0.7))
+        pen.instances(fleck, chance.uniform((0, 0), (wide, long), (many, 2)), rotate=chance.uniform(0, 6.3, many), scale=np.minimum(chance.pareto(2.4, many) * 0.16 + 0.10, 0.9))
+
+    def front(start, end, inward, deep):
+        """How far the tan has come from a rim, unevenly: a line of places from one corner to the other."""
+        share = np.linspace(0, 1, 90)[:, None]
+        steps = np.cumsum(chance.normal(0, 0.55, 90))
+        off = deep + steps - np.linspace(steps[0], steps[-1], 90) + 1.2 * np.sin(share[:, 0] * 40 + chance.uniform(0, 6))
+        return np.asarray(start) * (1 - share) + np.asarray(end) * share + np.asarray(inward) * np.maximum(off, 1.0)[:, None]
+    rim = wide - joint
+    for start, end, inward in (((0, 0), (wide, 0), (0, 1)), ((0, long), (wide, long), (0, -1)), ((rim, 0), (rim, long), (-outward, 0))):
+        for deep, strong, soft in ((12, 0.30, 2.2), (6, 0.42, 1.6)):
+            line = front(start, end, inward, deep)
+            with pen.layer(blur=soft):
+                pen.no_stroke()
+                pen.fill(color.with_alpha("#5d3714", strong))
+                pen.path(Path.polygon(np.concatenate([line, [end - np.multiply(inward, 9), start - np.multiply(inward, 9)]])))
+        with pen.layer(blur=0.35):                           # it dried last at the line where it stopped, and left the most there
+            pen.no_fill()
+            pen.stroke("#4a2a0e58")
+            pen.stroke_width(0.7)
+            pen.path(Path.polygon(front(start, end, inward, 12.5), closed=False))
+    for cord in CORDS:
+        at = cord * (long + 30) - 15
+        turn = np.linspace(0, 2 * pi, 60, endpoint=False)
+        far = 1 + 0.10 * np.sin(3 * turn + chance.uniform(0, 6)) + 0.07 * np.sin(7 * turn + chance.uniform(0, 6)) + chance.normal(0, 0.015, 60)
+        for size, tone, strong in ((1.0, "#7b6238", 0.45), (0.94, "#c3b286", 0.55)):
+            pen.no_stroke()
+            pen.fill(color.with_alpha(tone, strong))
+            pen.path(Path.polygon(np.column_stack([joint + outward * (24 + 31 * far * size * np.cos(turn)), at + 17 * far * size * np.sin(turn)])))
+        pen.no_fill()
+        for start in (-2.1, 2.1):                            # the two strands of a cord, and the hemp that each comes apart into
+            many = 34
+            spread, reach = chance.normal(start * 0.03, 0.17, many), chance.uniform(20, 44, many)
+            foot = np.array([joint, at + start])
+            neck = foot + np.array([outward * 8, 0])
+            tips = neck + np.column_stack([np.cos(spread) * reach * outward, np.sin(spread) * reach])
+            for off, tone in ((0.25, "#5c472470"), (0.0, "#dccb9ec0")):
+                pen.stroke(tone)
+                pen.stroke_width(3.0)
+                pen.line(foot[0], foot[1] + off, neck[0], neck[1] + off)
+                pen.stroke_width(0.42)
+                for tip in tips:
+                    bend = (neck + tip) / 2 + chance.normal(0, 0.9, 2)
+                    pen.bezier(neck[0], neck[1] + off, *(bend + (0, off)), *(bend + (0, off)), tip[0], tip[1] + off)
+    for off, tone, thick in ((5.0, "#4a341c90", 0.7), (5.8, "#e0d1a880", 0.5), (3.2, "#4a341c50", 0.4)):
+        pen.stroke(tone)
+        pen.stroke_width(thick)
+        places = np.column_stack([joint + outward * (off + np.cumsum(chance.normal(0, 0.05, 40))), np.linspace(0, long, 40)])
+        pen.path(Path.polygon(places, closed=False))
+    return texture(pen, density=3)
+
+
 def inside(lying, side):
-    """The inside of a board: the skin turned in over its rim with a gilt roll, the bare pasteboard, and the ends of the cords,
-    which are laced through it, frayed out and pasted down."""
+    """The inside of a board: the skin turned in over its rim with a gilt roll, and what it leaves bare of the pasteboard."""
     wide, long = (lying.wide + SQUARE + 0.1) * 10, (lying.long + 2 * SQUARE) * 10
     skin, pressed = Graphics(wide, long), Graphics(wide, long)
-    chance = np.random.default_rng(3 + side)
     skin.no_stroke()
     skin.fill("#5c3419")
     skin.rect(0, 0, wide, long)
-    outer = wide if side > 0 else 0
-    skin.fill("#9c8a68")
-    skin.rect(0 if side > 0 else 17, 15, wide - 17, long - 30)
-    skin.no_fill()
-    for cord in CORDS:                                       # each strand goes its own way
-        for start in (-2.1, 2.1):
-            many = 26
-            spread, reach = chance.normal(0, 0.16, many), chance.uniform(22, 46, many)
-            foot = np.array([wide - outer, cord * long + start])
-            tips = foot + np.column_stack([np.cos(spread) * reach * side, np.sin(spread) * reach])
-            skin.stroke("#d2bf93b0")
-            skin.stroke_width(0.5)
-            skin.lines(np.column_stack([np.tile(foot, (many, 1)), tips]))
     pressed.no_stroke()
     pressed.fill("#003000")
     pressed.rect(0, 0, wide, long)
@@ -298,7 +359,9 @@ def inside(lying, side):
     pressed.stroke_width(1.0)
     pressed.stroke_dasharray([0.7, 0.9])
     pressed.rect(2.4, 2.4, wide - 4.8, long - 4.8)
-    return plane(wide / 10, long / 10, position=(side * wide / 20, BOARD + 0.004, 0), rotation=(-pi / 2, 0, 0), material=calf(skin, pressed, 5 + side, density=2, depth=0.3))
+    bare = lying.wide - 1.2, lying.long - 2.2
+    return [plane(wide / 10, long / 10, position=(side * wide / 20, BOARD + 0.004, 0), rotation=(-pi / 2, 0, 0), material=calf(skin, pressed, 5 + side, density=2, depth=0.3)),
+            plane(*bare, position=(side * bare[0] / 2, BOARD + 0.010, 0), rotation=(-pi / 2, 0, 0), material=material(roughness=0.95, specular=0.15, color_texture=pasteboard(lying, side)))]
 
 
 def boards(lying):
@@ -307,29 +370,59 @@ def boards(lying):
     for side in (-1, 1):
         wide, long = lying.wide + SQUARE + 0.1, lying.long + 2 * SQUARE
         slab = cuboid(wide, BOARD, long, position=(side * wide / 2, BOARD / 2, 0), radius=0.07, material=material("#4f2a13", roughness=0.5, clearcoat=0.2))
-        made.append(group(slab, inside(lying, side)))
+        made.append(group(slab, *inside(lying, side)))
     return made
 
 
-def back_lines(lying, left):
-    """The skin of the back as it is bent up under the fold, and over it the line on which the quires stand."""
+def back_lines(lying, left, thrown_up=None):
+    """The line on which the quires stand, and the skin of the back as it is bent up under them: lower by the cords, which lie between
+    the two, and which are beaten flat toward the boards. The leaves throw the back up at the fold, ``thrown_up`` so far while they are
+    not all there."""
     _, corner, up, _ = lying.part(left)
+    up = up if thrown_up is None else thrown_up
     _, near, _, _ = lying.part(LEAVES - left)
     fold, foot = np.array([0, BOARD + up]), BOARD - 0.02
     line = np.concatenate([np.linspace((-corner - 0.25, 0.12), (-corner, foot), 5), np.linspace((-corner, foot), fold - (0.12, 0.03), 14)[1:],
                            np.linspace(fold + (0.12, -0.03), (near, foot), 10), np.linspace((near, foot), (near + 0.25, 0.12), 5)[1:]])
-    return line, np.concatenate([line, (line - (0, 0.16))[::-1]])
+    deep = np.clip((line[:, 1] - foot) / max(up, 0.1), 0, 1)
+    return line, line - np.column_stack([0 * deep, 0.10 + 0.26 * deep])
 
 
-def back_meshes(lying, left):
-    """The shapes of the back: the skin, the double cords that the quires are sewn round, and the bands sewn over at head and tail."""
-    line, outline = back_lines(lying, left)
+def flesh(lying):
+    """The inside of the skin of the back, in millimetres across and along: the pale side of it, rough, with the paste that held it to
+    the quires brushed over it, and in the paste the print of their folds."""
+    wide, long = 60.0, (lying.long + 2 * SQUARE) * 10
+    pen, chance = Graphics(wide, long), np.random.default_rng(6)
+    pen.no_stroke()
+    pen.fill("#8d6238")
+    pen.rect(0, 0, wide, long)
+    for tone, many in (("#c79a66", 2600), ("#5d3a1c", 1800)):    # the nap of it
+        pen.fill(color.with_alpha(tone, 0.35))
+        pen.instances(Path.rect(-0.5, -0.06, 1, 0.12), chance.uniform((0, 0), (wide, long), (many, 2)), rotate=chance.normal(pi / 2, 0.5, many), scale=chance.uniform(0.6, 2.2, many))
+    for at in np.arange(2, long, 7.5):                       # the brush went across
+        pen.fill(color.with_alpha("#d9c79a", float(chance.uniform(0.05, 0.20))))
+        pen.rect(chance.uniform(0, 5), at + chance.normal(0, 1), wide - chance.uniform(4, 12), chance.uniform(3, 6.5))
+    pen.no_fill()
+    for at in np.linspace(3, wide - 3, LEAVES // QUIRE + 1) + chance.normal(0, 0.25, LEAVES // QUIRE + 1):
+        for off, tone in ((0, "#4c2f1660"), (0.5, "#e6d6aa38")):
+            pen.stroke(tone)
+            pen.stroke_width(0.4)
+            pen.line(at + off, 6, at + off, long - 6)
+    return texture(pen, density=3)
+
+
+def back_meshes(lying, left, thrown_up=None):
+    """The shapes of the back: the skin, the side of it that is turned to the quires, the double cords that these are sewn round, and the
+    bands sewn over at head and tail."""
+    line, skin = back_lines(lying, left, thrown_up)
     long = lying.long + 2 * SQUARE
     along = lambda run, z, thick: tube(curve([(x, y, z) for x, y in run]), thick, radial_segments=10)
-    cords = [along(line[2:-2] - (0, 0.06), (cord - 0.5) * long + beside, 0.2) for cord in CORDS for beside in (0, 0.42)]
+    outline = np.concatenate([skin, (skin - (0, 0.16))[::-1]])
+    inner = sheet(np.stack([np.column_stack([skin[:, 0], skin[:, 1] + 0.012, np.full(len(skin), z)]) for z in np.linspace(-long / 2, long / 2, 3)]))
+    cords = [along(line[4:-4] - (0, 0.15), (cord - 0.5) * long + beside, 0.13) for cord in CORDS for beside in (0, 0.30)]
     # The band sits on the ends of the quires, just over the skin, so that it is seen in the fold.
     bands = [along(line[4:-4] + (0, 0.10), end * (lying.long / 2 + 0.05), 0.12) for end in (1, -1)]
-    return extrude(Path.polygon(np.column_stack([outline[:, 0], -outline[:, 1]])), long, bevel_size=0.03), *cords, *bands
+    return extrude(Path.polygon(np.column_stack([outline[:, 0], -outline[:, 1]])), long, bevel_size=0.03), inner, *cords, *bands
 
 
 def back(lying, left):
@@ -339,8 +432,23 @@ def back(lying, left):
     for index in range(100):                                 # two threads by turns, each wound twice before it goes under
         silk.fill("#9c2b20" if index % 4 < 2 else "#e6d08c")
         silk.rect(index * 2, 0, 1.7, 8)
-    looks = [material("#6b3a1a", roughness=0.55, clearcoat=0.2), *[material("#c9b48a", roughness=0.95)] * 10, *[material(roughness=0.6, color="#ffffff", color_texture=texture(silk, density=4))] * 2]
+    hemp = material("#c9b48a", roughness=0.95)
+    looks = [material("#6b3a1a", roughness=0.55, clearcoat=0.2), material(roughness=0.95, specular=0.15, color_texture=flesh(lying)), *[hemp] * 10,
+             *[material(roughness=0.6, color_texture=texture(silk, density=4))] * 2]
     return [model(mesh, material=look) for mesh, look in zip(back_meshes(lying, left), looks, strict=True)]
+
+
+def thread(lying):
+    """The linen thread of a quire, which is seen in the fold where the book lies open at its middle: it comes in through the fold beside
+    a cord, runs on to the next and goes out again round it."""
+    long, up = lying.long + 2 * SQUARE, BOARD + lying.part(LEAVES // 2)[2]
+    holes = np.concatenate([[-lying.long / 2 + 1.3], *[((cord - 0.5) * long - 0.05, (cord - 0.5) * long + 0.35) for cord in CORDS], [lying.long / 2 - 1.3]])
+    # The lamps do not reach down there: what light it has the two pages throw on it.
+    linen, runs = material("#d9cba4", roughness=0.8, emissive="#d9b884", emissive_strength=7 / (998 * pi)), []
+    for start, end in zip(holes[::2], holes[1::2], strict=True):
+        z = np.linspace(start, end, 12)
+        runs.append(model(tube(curve([(0.0, up + 0.075 - 0.16 * abs(2 * share - 1)**14, at) for share, at in zip(np.linspace(0, 1, 12), z, strict=True)]), 0.04, radial_segments=8), material=linen))
+    return group(*runs, visible=False)
 
 
 def fore_edges(lying):

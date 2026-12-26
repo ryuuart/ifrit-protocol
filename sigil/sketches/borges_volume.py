@@ -2,8 +2,8 @@
 
 Borges' tale of 1941 is of a library that holds every book that can be written with twenty-five signs in 410 pages of forty lines of
 eighty: a rail round a well, five shelves to a wall, thirty-two books to a shelf, two lamps, and beyond the door the same room
-again. This is what one reader there has before him. Behind the page are the rooms of his row, one within another; on the desk is one
-book, and in the book, at the page it lies open at, one word that he knows.
+again. This is what one reader there has before him. Behind the page are the rooms of his row, one within another, until the dust that
+hangs in them has taken the light; on the desk is one book, and in the book, at the page it lies open at, one word that he knows.
 
 Everything about the book follows from how thick a leaf is. 410 pages are 205 leaves; where it lies open some are on the left and the
 rest on the right, and that settles how thick either side is, at what angle its leaves come out of the back, how far each falls short
@@ -16,7 +16,8 @@ long; wound up it is the reel at the right, and the loose end has the last figur
 one letter and a book full of spaces, which is one sign more than a book holds, so that there is none in which it stands.
 
 The making is shown. Quire by quire the leaves are laid on their boards over the five cords they are sewn to, while the section grows
-beside them; then the reading stone is carried to the word. After that the book is read on: the leaf is taken by the corner at its
+beside them, and throw up its back; then the reading stone is carried to the word, and only when it is found there is it typed on the
+card. After that the book is read on: the leaf is taken by the corner at its
 tail and goes over, and the next page is the next of that book.
 
 Press the page on the right to turn it, and the one on the left to turn back. Take the stone and carry it where you like: it shows
@@ -38,15 +39,16 @@ from borges_library.numbering import PAGES
 from borges_volume import binding, card, glass, pages, rooms, slate
 from borges_volume.leaves import leaf, pile
 from borges_volume.lying import LEAVES, Lying
-from borges_volume.reader import REST, Reader, eased, quires
+from borges_volume.reader import REST, STEEP, Reader, eased, quires
 from borges_volume.strip import Strip
 from borges_volume.surface import lengths, sheet
+from borges_volume.thrown import MOST, Thrown
 
 from sigil import Gradient, Graphics, sketch, use_frame
 from sigil.compositor import shader
 from sigil.elements import Tree, box
 from sigil.signals import computed, signal
-from sigil.world import camera, environment, material, model, point_light, scene
+from sigil.world import camera, environment, material, model, scene, spot_light
 
 ROOM, PLACE, OPEN = 1941, (3, 3, 7), None
 WORDS = ("babel", "laberinto", "biblioteca", "espejo", "arena", "tigre", "noche", "sombra", "piedra", "libro", "letra", "orden", "fuego", "verde", "agua", "luna",
@@ -58,8 +60,10 @@ PUPIL = 0.012
 
 LUMENS, FLAME = 220, "#ffd9a6"
 LAMPS = [(-0.42, 1.365, 1.09), (0.42, 1.365, -1.09)]         # in the room, from the middle of its well: crosswise, on cords that a hand can reach
+SHINES = (((-20, 0, 5), 48), ((-5, 0, 10), 28))               # of what each sends, the cone that meets the desk: toward where, and how many degrees to its side
 STANDS = np.array([0, 0.80, 0.65])                           # where in the room the middle of the book is
 WHITE = 24.0                                                 # how many lux on white paper are shown as white
+TABLE = 40.0                                                 # and how many are white in the picture of the desk, which keeps what is brighter
 ROOMS = 1.9                                                  # and how much more an eye makes of what is dark beyond the lamp
 
 
@@ -80,6 +84,7 @@ class Sight:
         slant = self.slant = radians(SLOPE)
         self.turned = np.array([(1, 0, 0), (0, cos(slant), sin(slant)), (0, -sin(slant), cos(slant))])
         self.place = STANDS + self.in_room(self.eye / 100)
+        self.focal, self.far_off = HEIGHT / 2 / self.opening[1], float(np.linalg.norm(self.eye))
 
     def in_room(self, way):
         """A direction on the desk, as the room counts."""
@@ -104,13 +109,14 @@ def panorama():
     return pen
 
 
-@sketch(size=(WIDTH, HEIGHT), pixel_ratio=2, capture_at=9.6, tags=("Studies/Literature",))
+@sketch(size=(WIDTH, HEIGHT), pixel_ratio=2, capture_at=10.8, tags=("Studies/Literature",))
 def borges_volume():
     of, lying, sight = Library(LEAF, PAGE, LUMENS), Lying(LEAF, PAGE, binding.BOARD), Sight()
     stone, strip = glass.Stone(*STONE), Strip()
     lamps = [sight.on_desk(lamp) for lamp in LAMPS]
+    thrown = Thrown(lying, lamps, LUMENS)
     address = signal((ROOM, *PLACE))
-    book_of = cache(lambda room, *place: pages.Book(room, place, PAGE, WORDS))
+    book_of = cache(lambda room, *place: pages.Book(room, place, PAGE, WORDS, lambda page, along: lying.slant(page, along) < STEEP))
     book = computed(lambda: book_of(*address()))
 
     def opens_at():
@@ -120,19 +126,23 @@ def borges_volume():
         text = book.peek()
         for word in WORDS:
             for page in range(1, PAGES + 1, 2):
-                if text.known(page, (word,))[0] == word and LEAVES - page // 2 > 12 and page // 2 > 12:
-                    return page
+                if LEAVES - page // 2 > 12 and page // 2 > 12:
+                    found, _, column = text.known(page, (word,))
+                    if found == word and text.lies_well(page, text.from_back(page, column + len(word) / 2)):
+                        return page
         return PAGES // 2 | 1
 
     begun = {"page": opens_at()}
     now = signal((0, begun["page"], 0.0, 1))                 # leaves laid on a side, the page on the right, how far its leaf has gone over, and which way
     at_stone = signal((REST[0], 0.0, REST[1], 0.0, 0.0))     # where the stone is, how the page slopes there, and how high it is carried
+    struck = signal(0)                                       # and how many letters are typed of what he has found
     left_of = lambda laid: (min(laid, begun["page"] // 2), min(laid, LEAVES - begun["page"] // 2))
 
     # The bodies of the book. What of it moves with a leaf is made anew when one has come to lie, and not on its way.
     boards, spine = binding.boards(lying), binding.back(lying, begun["page"] // 2)
+    sewn = binding.thread(lying)
     looks = [material(roughness=0.95, specular=0.2, double_sided=True, color_texture=drawing) for drawing in binding.fore_edges(lying)]
-    paper = lambda page: material(roughness=0.94, specular=0.22, double_sided=True, color_texture=book.peek().page(page))
+    paper = lambda page: material(roughness=0.94, specular=0.22, double_sided=True, color_texture=book.peek().page(page), emissive="white", emissive_strength=MOST / (998 * np.pi))
     flat = lying.lies(1, 1)
     piles = {side: [model(sheet(np.dstack([flat, flat[..., :1]])), material=looks[index // 2]) for index in range(3)] for side in (-1, 1)}
     tops = {side: model(leaf(lying, flat[-1], side > 0), material=paper(begun["page"] - (side < 0))) for side in (-1, 1)}
@@ -162,12 +172,20 @@ def borges_volume():
                 body.mesh, body.visible = mesh, count > 0
             tops[side].mesh, tops[side].visible = leaf(lying, curves[-1] + (0, 0.012), side > 0), count > 0
             tops[side].material.color_texture = book.peek().page(max(page, 1))
+            shown[side] = curves[-1], max(page, 1)
             board.position.x = side * lying.part(count if left + right >= LEAVES - 1 else (begun["page"] // 2, LEAVES - begun["page"] // 2)[side > 0])[1] - side * 0.1
         goes_left = left if left + right >= LEAVES - 1 else begun["page"] // 2
-        if shown.get("back") != goes_left:
-            for body, mesh in zip(spine, binding.back_meshes(lying, goes_left), strict=True):
+        back = goes_left, None if left + right >= LEAVES - 1 else min(lying.part(left)[2], lying.part(right)[2])
+        if shown.get("back") != back:
+            for body, mesh in zip(spine, binding.back_meshes(lying, *back), strict=True):
                 body.mesh = mesh
-            shown["back"] = goes_left
+            shown["back"] = back
+        sewn.visible = left + right == LEAVES and left % pages.QUIRE == pages.QUIRE // 2
+
+    def throw(*given):
+        """Has bodies be lit by the paper across from them: each with the page it wears, whether it is one on the right, and the light."""
+        for body, page, recto, light in given:
+            thrown.lay(body.material, book.peek().drawn(page), light, recto)
 
     def make(frame):
         """The leaves as they lie in this frame."""
@@ -185,14 +203,22 @@ def borges_volume():
         lies = left, right, verso, recto, begun["page"], address()
         if shown.get("lies") != lies:
             lay(left, right, verso, recto)
-            shown["lies"] = lies
-        for face, recto in zip(faces, (True, False), strict=True):
+            shown["lies"], shown["lit"] = lies, False
+        (one, verso), (other, recto) = shown[-1], shown[1]
+        if laid >= LEAVES and not turns and not shown["lit"]:
+            on_left, on_right = thrown.between(one, other)
+            throw((tops[-1], verso, False, on_left), (tops[1], recto, True, on_right))
+            shown["lit"] = True
+        for face in faces:
             face.visible = turns
-            if turns:
-                goes = page if way > 0 else page - 2         # the page on the front of the leaf that goes
-                face.material.color_texture = book.peek().page(goes if recto else goes + 1)
-                rows = lying.going_over(goes // 2, eased(share), back=way < 0)
-                face.mesh = leaf(lying, rows[0], recto, [row + (0, 0.02) for row in rows])
+        if turns:
+            goes = page if way > 0 else page - 2             # the page on the front of the leaf that goes
+            rows = lying.going_over(goes // 2, eased(share), back=way < 0)
+            for face, front in zip(faces, (True, False), strict=True):
+                face.material.color_texture = book.peek().page(goes if front else goes + 1)
+                face.mesh = leaf(lying, rows[0], front, [row + (0, 0.02) for row in rows])
+            on_left, on_right, on_front, on_back = thrown.between(one, other, rows[[0, len(rows) // 2, -1]])
+            throw((tops[-1], verso, False, on_left), (tops[1], recto, True, on_right), (faces[0], goes, True, on_front), (faces[1], goes + 1, False, on_back))
         lower(frame.time)
         ready(page + 1, page + 2, None if turns or laid < LEAVES else frame.time)
 
@@ -219,12 +245,17 @@ def borges_volume():
             body.visible, body.position.y = 0 < fall < 1 and laid < most, 0.0
             if body.visible:
                 comes = min(laid + pages.QUIRE, most)
-                body.material.color_texture = book.peek().page(2 * comes if side < 0 else 2 * (LEAVES - comes) + 1)
+                page = 2 * comes if side < 0 else 2 * (LEAVES - comes) + 1
+                body.material.color_texture = book.peek().page(page)
                 curve = lying.lies(comes, side)[-1]
                 high = (1 - fall)**2
-                body.mesh = leaf(lying, curve, side > 0, [curve * (1, 1 + 0.5 * high) + (0, 9 * high * (1 + 0.4 * end)) for end in np.linspace(-1, 1, 5)])
+                rows = [curve * (1, 1 + 0.5 * high) + (0, 9 * high * (1 + 0.4 * end)) for end in np.linspace(-1, 1, 5)]
+                body.mesh = leaf(lying, curve, side > 0, rows)
+                across = lying.lies(comes, -side)[-1]        # what comes down on the other side is as high
+                light = thrown.between(*((curve, across) if side < 0 else (across, curve)))
+                throw((body, page, side > 0, light[side > 0]), (tops[side], shown[side][1], side > 0, thrown.under(shown[-1][0], shown[1][0], rows[2], side > 0)))
 
-    reader = Reader(lying, stone, sight, book, now, at_stone, begun, address, opens_at, others, put_away, shut.tall)
+    reader = Reader(lying, stone, sight, book, now, at_stone, struck, begun, address, opens_at, others, put_away, shut.tall)
     use_frame(reader.step)                                   # first what is done, and then how the book lies for it
     use_frame(make)
 
@@ -235,17 +266,18 @@ def borges_volume():
         slate.chalked(slate.section(lying, left_of_now(now, begun, left_of)), slate.SECTION, follows=computed(lambda: (now()[0], now()[1]))),
         slate.chalked(slate.ninths(lying, book.peek()), (-1, 16.6, 30, 2), follows=computed(lambda: (now()[0], now()[1]))),
         slate.chalked(slate.too_long, (-47, -9, 19, 16)), slate.chalked(slate.wound_up(strip), (26, 7, 11, 5.5)),
-        *boards, *spine, *piles[-1], *piles[1], *tops.values(), *faces, *coming, *neighbours,
-        card.slip(computed(lambda: card.typed(book(), address(), now()[1], book().known(now()[1], WORDS))), -39.9, 5.9, 0.04),
+        *boards, *spine, sewn, *piles[-1], *piles[1], *tops.values(), *faces, *coming, *neighbours,
+        card.slip(computed(lambda: card.typed(book(), address(), now()[1], book().known(now()[1], WORDS), struck())), -39.9, 5.9, 0.04),
         strip.body((41, -29), (37.0, -12), slate.NEAR),
-        *[point_light(tuple(lamp), color=FLAME, intensity=LUMENS * 1e4, radius=of.globe * 100, shadows=lamp[1] > 0) for lamp in lamps],
+        *[spot_light(tuple(lamp), at, color=FLAME, intensity=LUMENS * 1e4, radius=of.globe * 100, shadows=True, inner_cone_angle=radians(wide - 1), outer_cone_angle=radians(wide)) for lamp, (at, wide) in zip(lamps, SHINES, strict=True)],
         camera(tuple(sight.eye), tuple(sight.aim), fov=radians(SEES)),
-        environment=environment(panorama(), intensity=1.3, diffuse=0.9, specular=4), exposure=998 * np.pi / 40, tonemap="none", samples=4,
+        environment=environment(panorama(), intensity=1.3, diffuse=0.9, specular=4), exposure=998 * np.pi / TABLE, tonemap="none", samples=4,
         position="absolute", inset=0), width=WIDTH, height=HEIGHT, position="relative"))
-    behind = rooms.seen(of, sight, LAMPS, WIDTH, HEIGHT, PUPIL)
+    behind = rooms.seen(of, sight, LAMPS, WIDTH, HEIGHT, PUPIL, ROOM)
+    veils = [(*way, glare / WHITE) for way, glare in rooms.glares(of, sight, LAMPS)]
     strength = [LUMENS / np.linalg.norm(lamp)**2 * lamp[1] / np.linalg.norm(lamp) for lamp in lamps]
     share = np.array(strength) / sum(strength) * 0.94
-    room = dict(turned=[(*way, 0) for way in sight.turned], stands_in=tuple(sight.place),
+    room = dict(turned=[(*way, 0) for way in sight.turned], stands_in=tuple(STANDS + (0, 0.05, 0)), spread=2 / sight.focal * sight.far_off / stone.ball,
                 room=(of.reach - of.deep, of.high, of.door, of.rise), lamps_in=[(*lamp, 0) for lamp in LAMPS], dusk=(1.6, 1.25, 0.8))
     times = min(WIDTH / PAGE[0], HEIGHT / PAGE[1]) / 1000      # as large as the sheet is, for what a shader is given is laid over all of it
     close = cache(lambda number, page: book().close(page, times))
@@ -259,7 +291,7 @@ def borges_volume():
         along = float(np.interp(x, curve[:, 0], lengths(curve))) * 10 if lies else 0.0
         return shader(glass.LOOK, stage, behind, stone.light, close(book().number, page) if lies else blank,
                       eye=tuple(sight.eye), across=tuple(sight.across), up=tuple(sight.up), ahead=tuple(sight.ahead), opening=tuple(sight.opening),
-                      rooms=ROOMS * rooms.MOST * rooms.DIM / WHITE, table=40 / WHITE, **room, flame=(30.0, 23.0, 14.0), globe=of.globe * 100,
+                      rooms=ROOMS * rooms.MOST * rooms.DIM / WHITE, table=TABLE / WHITE, **room, flame=(1.0, 0.78, 0.48), glows=9.0, veils=veils, globe=of.globe * 100,
                       foot=(x, y, z), lies=(cos(slope), sin(slope), 0), stands=(-sin(slope), cos(slope), 0), lifted=lifted,
                       lamps=[(*(lamp - (x, y, z)), part) for lamp, part in zip(lamps, share, strict=True)], lamps_share=float(share.sum()),
                       close=(along, (z + lying.long / 2) * 10, float(lies)), sheet=(WIDTH / times, HEIGHT / times), **stone.said)

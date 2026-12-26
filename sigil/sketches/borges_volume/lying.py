@@ -7,7 +7,7 @@ nothing on it and stands off by its own stiffness as far as its weight lets it.
 """
 
 from functools import cache
-from math import atan2, cos, pi, sin, sqrt
+from math import asin, atan2, cos, pi, sin, sqrt
 
 import numpy as np
 from borges_library.numbering import PAGES
@@ -97,6 +97,12 @@ class Lying:
         top, _ = self.settle(root, angle if side > 0 else pi - angle, self.over(leaves, side))
         lifted = top - fan(thick)
         return np.array([fan(index * self.leaf) + lifted * (index / leaves)**2.2 for index in range(leaves + 1)])
+
+    def slant(self, page, along):
+        """How steep a page of the open book is so far from the back, as an angle: one with an odd number lies on the right."""
+        side = 1 if page % 2 else -1
+        curve = self.lies(LEAVES - page // 2 if side > 0 else page // 2, side)[-1]
+        return asin(min(abs(sin(along_leaf(curve, along)[1])), 1.0))
 
     def turning(self, left):
         """How a leaf goes over when it is drawn by its edge from the right to lie on ``left`` others: at each moment the curve

@@ -12,8 +12,9 @@ WIDE, LONG, PITCH = 12.5, 7.5, 2.54                          # five inches by th
 BLACK, RED = "#231d1a", "#a5301f"
 
 
-def typed(book, address, page, found):
-    """The slip as a drawing. The keys do not strike alike, and none stands quite on its line."""
+def typed(book, address, page, found, struck):
+    """The slip as a drawing. The keys do not strike alike, and none stands quite on its line. What was found is typed only when it has
+    been: of that so many letters are ``struck``."""
     room, wall, shelf, volume = address
     word, line, column = found
     back = book.lettering()
@@ -36,6 +37,10 @@ def typed(book, address, page, found):
         for start, words in ((0, name), (13, told)):
             layout = pen.text_layout(words, font_family="Courier New", font_size=PITCH / 0.6, font_weight=700)
             for glyph in layout.glyphs:
+                if ink == RED:
+                    struck -= 1
+                    if struck < 0:
+                        break
                 pen.fill(color.with_alpha(ink, float(chance.uniform(0.6, 0.97))))
                 with pen.state():
                     pen.translate(4 + (start + glyph.character) * PITCH, 9.0 + row * 7.6 + chance.normal(0, 0.12))

@@ -1699,6 +1699,17 @@ sketch's own. So are the widths of the paper's margins, by ninths.
 - **A dark corner at the tail.** That is where a leaf is taken.
 - **Faint letters.** The other side of the leaf shows through.
 - **A red line under a word.** It was found before.
+- **Light in the fold.** Paper sends back most of what falls on it, so a page
+  that is turned from the lamps has the light of the page across from it.
+- **A brown line inside the boards.** The turned-in skin was wet with paste, and
+  its tan went into the board as far as the wet did. Paste dried to a like line
+  round each frayed cord.
+- **Thread in the fold.** It is seen only where the book is open at the middle
+  of a quire, which is one opening in eight.
+- **Broad and dry strokes in the chalk.** A round stick is pressed on the way
+  down and let go on the way up. Between letters it may drag.
+- **Halos, and a row that fades.** An eye spreads the light of a lamp, and dust
+  takes light from what is far and gives some of the lamps' own.
 - **Bows on the slate.** Sand when it was rubbed flat, and a sleeve that wiped
   off a sum. Chalk takes only on what stands up.
 - **Bright patch by the stone.** It gathers the light of the lamp.
@@ -1711,8 +1722,11 @@ sketch's own. So are the widths of the paper's margins, by ninths.
 | Leaves as bodies | `leaf`, `pile`, `sheet` | `sigil.world.Mesh` |
 | A page set in type | `Book.set_type` | `Graphics.text_layout`, `TextLayout.outline`, `Graphics.instances` |
 | Calf and its wear | `CALF`, `Shut.dyed`, `Shut.tooled` | `sigil.compositor.shader`, `sigil.surface.normal`, `material` |
-| Cords, bands and back | `back_meshes` | `sigil.curves.tube`, `sigil.solids.extrude` |
+| Cords, bands, back, thread | `back_meshes`, `thread` | `sigil.curves.tube`, `sigil.solids.extrude` |
+| Inside of the boards and the back | `pasteboard`, `flesh` | `Graphics.instances`, `Graphics.layer` |
+| Light from leaf to leaf | `handed`, `Thrown` | `numpy`, `material(emissive_texture=)` |
 | Slate, chalk, the cut title | `STONE`, `chalked`, `title` | `sigil.compositor.shader`, `sigil.masks` |
+| The hand in chalk | `LETTERS`, `write` | `sigil.brush` |
 | The number and its strip | `count`, `Strip` | `decimal`, `sigil.solids.lathe` |
 | The stone | `LOOK`, `gathering` | `sigil.compositor.shader` |
 | Rooms out of focus | `PUPIL`, `rooms.seen` | `Tree`, `sigil.world.scene`, `sigil.compositor.shader` |
@@ -1734,7 +1748,8 @@ sketch's own. So are the widths of the paper's margins, by ninths.
 
 The quires come down on both boards, over the cords, and the section on the
 slate grows by as many leaves, with its thickness, its angle and how far it
-falls short. The stone is then carried to the word. From there the book is read
+falls short. The back starts flat and is thrown up as leaves are laid. The stone
+is then carried to the word, and the card is typed when it lies there. From there the book is read
 on, a leaf at a time. The pointer carries the stone, turns a leaf forward or
 back, and has a volume that lies behind laid open in its place.
 
@@ -1749,6 +1764,9 @@ back, and has a volume that lies behind laid open in its place.
 - A texture made ready before a body wears it. The next pages are worn inside
   the slab, where nobody sees them.
 - Light brighter than white between a scene and the shader over it.
+- Light from surface to surface in a scene. What paper throws on paper is worked
+  out in one plane and worn as light that the page gives off.
+- A scene drawn at fewer pixels than the page while it moves.
 - The moment at which the pointer is pressed. The sketch keeps whether it was
   down in the frame before.
 

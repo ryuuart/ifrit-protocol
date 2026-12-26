@@ -32,20 +32,26 @@ def count():
 
 
 def over_the_edge(last, near):
-    """The rest of the strip from where the last fold ends: along the slate, over its edge at ``near``, and down."""
-    near, bend = near + 0.05, 0.9
-    z = np.linspace(last[2], near, 70)[1:]
+    """The rest of the strip from where the last fold ends: along the slate, over its edge at ``near``, and down, with which way it is
+    headed at each place, as an angle from straight toward the reader."""
+    near, bend = near + 0.55, 0.9                            # it comes to the edge a little aslant, and one side of it is past that first
+    z = np.linspace(last[2], near, 90)[1:]
     share = (z - z[0]) / (z[-1] - z[0])
-    x = last[0] - 5.2 * share + 1.0 * np.sin(share * 5.0)
-    y = 0.03 + 0.6 * np.sin(np.pi * share)**2 * (0.5 + 0.5 * np.sin(share * 9 - 1.2)) + 0.12 * share
-    turn = np.linspace(0, np.pi / 2, 12)[1:]
-    places = np.concatenate([np.column_stack([x, y, z]), np.column_stack([np.full(11, x[-1]), 0.15 - bend * (1 - np.cos(turn)), near + bend * np.sin(turn)]),
-                             np.column_stack([np.full(9, x[-1]), 0.15 - bend - np.linspace(0, 14, 10)[1:], np.full(9, near + bend)])])
-    way = np.gradient(places[:, [0, 2]], axis=0)
-    level = np.column_stack([way[:, 1], np.zeros(len(places)), -way[:, 0]])
-    level = np.where(np.linalg.norm(level, axis=1, keepdims=True) > 1e-6, level, (1.0, 0, 0))
-    level[-20:] = level[-21]
-    return places, level / np.linalg.norm(level, axis=1, keepdims=True)
+    x = last[0] - 5.0 * share + 0.8 * np.sin(share * 5.0)
+    y = last[1] * (1 - share) + 0.6 * np.sin(np.pi * share)**2 * (0.5 + 0.5 * np.sin(share * 9 - 1.2)) + 0.12 * share
+    heads = np.arctan2(np.gradient(x), np.gradient(z))
+    # Paper bends over an edge about a line square to itself, and hangs straight from there.
+    turn = np.linspace(0, np.pi / 2, 16)[1:]
+    ahead = np.concatenate([bend * np.sin(turn), np.full(9, bend)])
+    down = np.concatenate([bend * (1 - np.cos(turn)), bend + np.linspace(0, 14, 10)[1:]])
+    past = np.column_stack([x[-1] + np.sin(heads[-1]) * ahead, y[-1] - down, z[-1] + np.cos(heads[-1]) * ahead])
+    return np.concatenate([np.column_stack([x, y, z]), past]), np.concatenate([heads, np.full(len(past), heads[-1])])
+
+
+def steadied(along, values, over=1.6):
+    """Values along a line, each the mean of those about it, so many centimetres either way."""
+    near = np.exp(-0.5 * ((along[:, None] - along[None]) / over)**2) * np.gradient(along)
+    return near @ values / near.sum(1)
 
 
 class Strip:
@@ -95,27 +101,29 @@ class Strip:
         run = run + up * np.sin(np.pi * share) * 0.9
         wide = up * np.cos(smooth * pi / 2) + np.array([1.0, 0, 0]) * np.sin(smooth * pi / 2)
         # Back and forth, seen from its side: how far along, and how high, in bends.
-        fold = np.array([(0, 0.06), (3, 0.05), (6.5, 0.05), (9.0, 0.10), (10.6, 0.7), (10.4, 1.8), (8.8, 2.25), (6, 1.55), (2.5, 1.15), (-0.5, 1.3), (-2.6, 1.7), (-3.4, 2.6), (-2.4, 3.6),
-                         (0, 3.45), (3.5, 2.75), (7, 2.55), (9.6, 2.75), (12.2, 2.5), (14.4, 1.4), (16.4, 0.45), (18.6, 0.08), (20.5, 0.05)])
+        fold = np.array([(0, 0.06), (3, 0.05), (6.5, 0.05), (9.0, 0.10), (10.6, 0.7), (10.4, 1.8), (8.8, 2.25), (6.4, 1.6), (3.6, 1.25), (1.4, 1.35), (-0.2, 1.75), (-1.0, 2.65), (0.0, 3.6),
+                         (2.0, 3.5), (4.4, 2.85), (7, 2.55), (9.6, 2.75), (12.2, 2.5), (14.4, 1.4), (16.4, 0.45), (18.6, 0.08), (20.5, 0.05)])
         fold[:, 1] *= bend / BEND
         for _ in range(4):                                   # corners cut until there are none
             fold = np.concatenate([fold[:1], np.stack([0.75 * fold[:-1] + 0.25 * fold[1:], 0.25 * fold[:-1] + 0.75 * fold[1:]], axis=1).reshape(-1, 2), fold[-1:]])
         gone = lengths(fold)
         slew = np.interp(gone / gone[-1], (0, 0.22, 0.34, 0.60, 0.72, 1), (0, 0.02, 0.10, 0.26, 0.20, 0.06))
-        aside = np.interp(gone / gone[-1], (0, 0.25, 0.36, 0.62, 0.75, 1), (0, 0, 0.3, 1.3, 1.0, 0.9))
+        aside = np.interp(gone / gone[-1], (0, 0.25, 0.36, 0.62, 0.75, 1), (0, 0, 0.7, 2.7, 2.3, 2.1))
         middle = first + (0, 0, 4)
         ahead = np.column_stack([np.sin(slew), np.zeros(len(fold)), np.cos(slew)])
         folded = middle + ahead * (fold[:, :1] - 4) + np.outer(fold[:, 1] - 0.06, up) + np.column_stack([aside, np.zeros((len(fold), 2))])
-        across = np.column_stack([np.cos(slew), np.zeros(len(fold)), -np.sin(slew)])
-        rest, over = over_the_edge(folded[-1], near)
-        places, sides = np.concatenate([run[:-1], folded, rest]), np.concatenate([wide[:-1], across, over])
+        rest, heads = over_the_edge(folded[-1], near)
+        lying = np.concatenate([folded, rest])
+        heads = steadied(lengths(lying), np.concatenate([slew, heads]))
+        across = np.column_stack([np.cos(heads), np.zeros(len(heads)), -np.sin(heads)])
+        places, sides = np.concatenate([run[:-1], lying]), np.concatenate([wide[:-1], across])
         return places, sides / np.linalg.norm(sides, axis=1, keepdims=True)
 
     def body(self, reel, falls, near):
         """The strip as it lies, and the reel."""
         places, sides = self.way(reel, falls, near)
         gone = lengths(places)
-        across = np.array([-0.5, 0, 0.5])
+        across = np.linspace(-0.5, 0.5, 9)
         grid = places[:, None] + sides[:, None] * (across[None, :, None] * WIDE)
         uv = np.dstack(np.meshgrid(across + 0.5, gone / gone[-1]))
         # Only one side of it goes under the keys.

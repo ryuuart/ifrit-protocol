@@ -17,13 +17,13 @@ from sigil.signals import computed
 from sigil.surface import normal
 from sigil.world import cuboid, group, material, plane, texture
 
+from .chalk import long_as, write
 from .lying import LEAVES, along_leaf
 from .pages import QUIRE
 from .strip import count
 
 LEFT, FAR, RIGHT, NEAR = -72, -46, 72, 26.3                  # the slab, in centimetres from the middle of the book
 CHALK, RED = "#e9e6da", "#e8765a"
-HAND = "Hoefler Text"
 #: The stone stands up where this is over about a half: the same for what is chalked and for the slab under it.
 TOOTH = dict(type="fractalNoise", base_frequency=1.3, num_octaves=2, seed=4)
 
@@ -111,17 +111,16 @@ def used():
                   fill=np.column_stack([np.zeros(520), chance.uniform(0.3, 0.9, 520), np.zeros(520)]))
     room = (SIDES - FREE) * SHELVES * BOOKS
     pen.translate(-LEFT * 10, -FAR * 10)
-    pen.text_align("right")
-    for x, y, turned, size, lines in ((-335, -150, -0.05, 21, (f"{SIDES - FREE} × {SHELVES} × {BOOKS}", grouped(room))),
-                                      (470, 40, 0.04, 23, (grouped(LETTERS), f"× {room}", grouped(LETTERS * room))),
-                                      (-400, 215, 0.03, 19, (f"{LINES} × {COLUMNS}", grouped(LINES * COLUMNS)))):
-        with pen.state(), pen.layer(blur=0.9, blend_mode="plus-lighter"):
+    for x, y, turned, size, lines in ((-335, -150, -0.05, 9.4, (f"{SIDES - FREE} × {SHELVES} × {BOOKS}", grouped(room))),
+                                      (470, 40, 0.04, 10.4, (grouped(LETTERS), f"× {room}", grouped(LETTERS * room))),
+                                      (-400, 215, 0.03, 8.6, (f"{LINES} × {COLUMNS}", grouped(LINES * COLUMNS)))):
+        with pen.state(), pen.layer(blur=0.7, blend_mode="plus-lighter"):
             pen.fill("#ff0000")
             pen.translate(x, y)
             pen.rotate(turned)
             for index, line in enumerate(lines):
-                pen.text(line, 0, index * size * 1.12, font_family=HAND, font_size=size, font_style="italic")
-            pen.rect(-size * 4.6, (len(lines) - 1.78) * size * 1.12, size * 4.7, 0.9)
+                write(pen, line, -long_as(line, size), index * size * 2.4, size, "#ff0000", seed=index, thick=size * 0.22)
+            pen.rect(-size * 9.5, (len(lines) - 1.72) * size * 2.4, size * 9.7, 0.9)
     return pen
 
 
@@ -136,7 +135,8 @@ def slab():
     lines.no_stroke()
     lines.fill(fills.turbulence(("#141a1d", 0.25), ("#3b474c", 0.6), ("#6a777a", 0.85), type="fractalNoise", base_frequency=(0.012, 0.55), num_octaves=5, seed=9))
     lines.rect(0, 0, lines.width, lines.height)
-    side = material(color_texture=texture(lines, density=2), roughness=0.8)
+    # The edge is turned from both lamps, and has what the floor and the reader before it send back.
+    side = material(color_texture=texture(lines, density=2), roughness=0.8, emissive="#ffd2a0", emissive_texture=texture(lines, density=2), emissive_strength=9 / (998 * pi))
     middle = (LEFT + RIGHT) / 2, (FAR + NEAR) / 2
     return group(cuboid(wide, thick - 0.02, long, position=(middle[0], -thick / 2 - 0.02, middle[1]), radius=0.2, material=side),
                  plane(wide - 0.3, long - 0.3, position=(middle[0], 0, middle[1]), rotation=(-pi / 2, 0, 0), material=top, cast_shadow=False))
@@ -191,11 +191,9 @@ def section(lying, left_of):
         pen.no_stroke()
         for leaves, x, y in zip(parts, (-287, 236), (186, 193), strict=True):
             thick, _, _, angle = lying.part(leaves)
-            pen.text_style(HAND, 6.6, font_style="italic")
-            pen.fill(CHALK)
-            pen.text(f"{leaves} leaves, {thick * 10:.1f} mm", x, y)
-            pen.fill(RED)
-            pen.text(f"turned {degrees(angle):.0f}°, {thick * angle * 10:.0f} mm short" if leaves else "", x, y + 8.4)
+            write(pen, f"{leaves} leaves, {thick * 10:.1f} mm", x, y, 3.3, CHALK)
+            if leaves:
+                write(pen, f"turned {degrees(angle):.0f}°, {thick * angle * 10:.0f} mm short", x, y + 9.6, 3.3, RED)
     return draw
 
 
@@ -213,37 +211,27 @@ def ninths(lying, book):
         pen.line(at[0], top, at[-1], top)
         for place in at:
             pen.line(place, top - 7, place, top + 2.5)
-        pen.no_stroke()
-        pen.fill(CHALK)
-        pen.text_style(HAND, 6.0, font_style="italic")
-        pen.text_align("center")
         for start, end, told in zip(at, at[1:], (f"{book.inner:.0f}", f"{COLUMNS} letters of {book.body:.2f} mm are {book.wide * 2 / 3:.0f}", f"{book.wide * 2 / 9:.0f}"), strict=False):
-            pen.text(told, (start + end) / 2, top - 2.6)
+            write(pen, told, (start + end - long_as(told, 3.0)) / 2, top - 3.0, 3.0, CHALK)
     return draw
 
 
 def too_long(pen):
     """What the count of the books is in their own letters, in which a space is nothing and an a is one."""
-    pen.no_stroke()
-    pen.fill(CHALK)
-    pen.text_style(HAND, 14.5, font_style="italic")
     lines = "How many books", "there are, in their", "own letters, is an a", f"and {grouped(LETTERS)} spaces:", "one letter too long", "for any of them."
     chance = np.random.default_rng(3)
     for row, told in enumerate(lines):
         with pen.state():
             pen.translate(-452 + 7 * row * 0.4 + chance.normal(0, 1.2), -62 + row * 17.5)
             pen.rotate(-0.035 + chance.normal(0, 0.004))
-            pen.text(told, 0, 0)
+            write(pen, told, 0, 0, 5.6, CHALK, seed=row)
 
 
 def wound_up(strip):
     """What came of writing the count out in figures: how many, how long the strip is, and how wide it is wound."""
     def draw(pen):
-        pen.no_stroke()
-        pen.fill(CHALK)
-        pen.text_style(HAND, 8.4, font_style="italic")
         for row, told in enumerate(("Written in figures", f"it takes {grouped(len(count()))},", f"{strip.long / 100:.0f} m of strip,", f"a reel {2 * strip.reel:.0f} cm across.")):
-            pen.text(told, 268 + 4.4 * row, 86 + 10.6 * row)
+            write(pen, told, 268 + 3.4 * row, 84 + 11.4 * row, 3.8, CHALK, seed=row)
     return draw
 
 

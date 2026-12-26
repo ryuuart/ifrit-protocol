@@ -38,9 +38,15 @@ fn table(uv: vec2<f32>) -> vec3<f32> { return light(sample(input0, uv).rgb) * pa
 // To the ways of the stone and back: along the page across it, out of the page, and along the page toward the reader.
 fn own(way: vec3<f32>) -> vec3<f32> { return vec3(dot(way, params.lies), dot(way, params.stands), way.z); }
 fn out_of(way: vec3<f32>) -> vec3<f32> { return params.lies * way.x + params.stands * way.y + vec3(0.0, 0.0, way.z); }
-fn dusk(from_eye: vec3<f32>) -> vec3<f32> {
-    // The room about the reader, by its measures: six walls, four of them of books, five shelves high, lit from the two lamps.
-    let way = mat3x3<f32>(params.turned[0].xyz, params.turned[1].xyz, params.turned[2].xyz) * from_eye;
+// A strip of a pattern that is repeated, whose edges are as wide as what one point of the picture sees of it.
+fn strip(at: f32, first: f32, last: f32, wide: f32) -> f32 {
+    let soft = clamp(wide * 0.5, 0.004, 0.5);
+    return smoothstep(first - soft, first + soft, at) * (1.0 - smoothstep(last - soft, last + soft, at));
+}
+fn dusk(from_stone: vec3<f32>) -> vec3<f32> {
+    // The room about the reader, by its measures: six walls, four of them of books, five shelves high, lit from the two lamps. A round
+    // glass shows it so small that one point of the picture has a good part of a shelf in it, so no single book is seen.
+    let way = mat3x3<f32>(params.turned[0].xyz, params.turned[1].xyz, params.turned[2].xyz) * from_stone;
     let from_ = params.stands_in;
     var far = 100.0; var out = vec3(0.0); var free = false;
     for (var side = 0; side < 6; side++) {
@@ -64,24 +70,52 @@ fn dusk(from_eye: vec3<f32>) -> vec3<f32> {
     var color = vec3(0.30, 0.26, 0.19);
     if level { color = vec3(0.07, 0.058, 0.042); }
     else if free {
-        if abs(place.x) < params.room.z { color = vec3(0.03); }
+        color = mix(color, vec3(0.045, 0.085, 0.062), 1.0 - smoothstep(0.98, 1.10, place.y));
+        color = mix(vec3(0.05, 0.036, 0.02), color, smoothstep(params.room.z - 0.06, params.room.z + 0.06, abs(place.x)));
     } else {
         let rise = fract(place.y / params.room.w);
-        let along = dot(place, vec3(out.z, 0.0, -out.x)) / 0.049;
-        color = mix(vec3(0.16, 0.075, 0.035), vec3(0.42, 0.25, 0.10), step(0.84, abs(fract(rise * 6.5) * 2.0 - 1.0))) * (0.55 + 0.45 * sin(along * 6.2831853));
-        color = mix(color, vec3(0.30, 0.05, 0.03), smoothstep(0.58, 0.60, rise) * smoothstep(0.72, 0.70, rise));
-        color = mix(color, vec3(0.13, 0.08, 0.045), step(0.86, rise));
+        let wide = params.spread * far / params.room.w;
+        color = mix(vec3(0.095, 0.050, 0.024), vec3(0.120, 0.018, 0.011), strip(rise, 0.58, 0.71, wide));
+        color = mix(color, vec3(0.055, 0.030, 0.016), max(strip(rise, 0.86, 1.6, wide), 1.0 - strip(rise, 0.0, 1.6, wide)));
     }
     return color * falls * params.dusk;
 }
+// What is around the stone, a way it sends the look: the desk and the page, the rooms behind the desk as they are seen from here, and
+// for the rest the room about the reader. All of it is small in a round glass, so a few places of a picture stand for one point.
 fn around(way: vec3<f32>) -> vec3<f32> {
     let there = out_of(way);
+    let foot = params.foot + params.stands * 1.5;
+    if there.y < -0.03 {
+        let on_desk = foot + there * min(-foot.y / there.y, 60.0);
+        let uv = shown_at(on_desk);
+        let near = clamp(uv, vec2(0.01), vec2(0.99));
+        var sum = vec3(0.0);
+        for (var index = 0; index < 6; index++) {
+            let turn = f32(index) * 1.0471976;
+            sum += table(clamp(near + vec2(cos(turn), sin(turn)) * vec2(0.012, 0.016), vec2(0.004), vec2(0.996))) / 6.0;
+        }
+        return sum * exp(-9.0 * length(uv - near)) * smoothstep(0.03, 0.12, -there.y);
+    }
     var seen = dusk(there);
+    let deep = dot(there, params.ahead);
+    if deep > 0.05 {
+        let uv = shown_at(foot + there * 400.0);
+        let within = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+        if within > 0.0 {
+            var sum = vec3(0.0);
+            for (var index = 0; index < 8; index++) {
+                let turn = f32(index) * 2.3999632;
+                sum += rooms(uv + vec2(cos(turn), sin(turn)) * sqrt(f32(index) + 0.5) * vec2(0.0036, 0.0048)) / 8.0;
+            }
+            seen = mix(seen, sum, smoothstep(0.0, 0.10, within));
+        }
+    }
     for (var index = 0u; index < params.lamps_count; index++) {
         let to_lamp = own(params.lamps[index].xyz) - vec3(0.0, 1.5, 0.0);
         let far = length(to_lamp);
-        let off = acos(clamp(dot(way, to_lamp / far), -1.0, 1.0));
-        seen += params.flame * (1.0 - smoothstep(0.8, 1.2, off * far / params.globe));
+        // Milk glass is dimmer toward its rim, and what is so small has no edge.
+        let off = acos(clamp(dot(way, to_lamp / far), -1.0, 1.0)) * far / params.globe;
+        seen += mix(vec3(1.0, 0.44, 0.14), params.flame, exp(-1.6 * off * off)) * params.glows * (1.0 - smoothstep(0.35, 1.75, off));
     }
     return seen;
 }
@@ -187,9 +221,21 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
             seen = mix(seen, sum.rgb / max(sum.a, 1.0), sum.a / 4.0);
         }
     }
-    // A glare about what is bright is in the eye, not in the room; here it is only that bright light is brought into range by a shoulder.
+    // An eye is no clear glass: some of the light of a lamp is thrown about in it and lies as a veil over all that is seen near that lamp,
+    // ten parts of what reaches the eye over the square of how many degrees away it is.
+    let gaze = normalize(params.ahead + params.across * (uv.x * 2.0 - 1.0) * params.opening.x + params.up * (1.0 - uv.y * 2.0) * params.opening.y);
+    for (var index = 0u; index < params.veils_count; index++) {
+        let off = length(gaze - params.veils[index].xyz) * 57.29578;
+        seen += vec3(1.0, 0.66, 0.33) * params.veils[index].w / (off * off + 0.6);
+    }
+    // Bright light is brought into range by a shoulder: of paper each colour by itself, and of a lamp all three together, so that
+    // it stays the colour of its flame.
     let past = max(seen - 0.45, vec3(0.0));
-    seen = select(0.45 + past / (1.0 + past * 1.45), seen, seen <= vec3(0.45));
+    let each = select(0.45 + past / (1.0 + past * 1.45), seen, seen <= vec3(0.45));
+    let top = max(max(seen.r, seen.g), max(seen.b, 0.0001));
+    let over_ = max(top - 0.45, 0.0);
+    let kept = pow(seen / top, vec3(0.62)) * select(0.45 + over_ / (1.0 + over_ * 1.72), top, top <= 0.45);
+    seen = mix(each, kept, smoothstep(0.9, 1.8, top));
     let color = select(1.055 * pow(seen, vec3(1.0 / 2.4)) - 0.055, seen * 12.92, seen <= vec3(0.0031308));
     let grain = fract(52.9829189 * fract(dot(floor(uv * frame.resolution), vec2(0.06711056, 0.00583715)))) - 0.5;
     return vec4(color + grain / 255.0, 1.0);
@@ -253,9 +299,10 @@ class Stone:
     def said(self):
         return dict(ball=(self.ball, -self.sunk), index=INDEX, wide=self.wide, heights=(LOW, HIGH, STEPS, MOST))
 
-    def stands_for(self, eye, wanted, slope):
+    def stands_for(self, eye, wanted, slope, lifted=0.0):
         """How far from a place of the page the middle of the stone has to be, across and toward the reader, for the place to be seen
-        in the middle of what the stone shows of the page. ``wanted`` is that place and ``eye`` where the eye is."""
+        in the middle of what the stone shows of the page. ``wanted`` is that place, ``eye`` where the eye is, and ``lifted`` how far
+        over the page the stone is held."""
         lies, stands = np.array([cos(slope), sin(slope), 0]), np.array([-sin(slope), cos(slope), 0])
         away = np.asarray(eye) - wanted
         look = -np.array([away @ lies, away @ stands, away[2]])
@@ -269,5 +316,7 @@ class Stone:
         up = face[:, 1] * self.ball - self.sunk
         comes = (into[:, 1] < 0) & ((face @ look) < 0) & (1 - into[:, 1]**2 < 1 / INDEX**2)
         lands = np.column_stack([x, z]) - into[:, ::2] * (up / np.minimum(into[:, 1], -1e-6))[:, None]
+        out = bent(into, np.array([0, 1.0, 0]), INDEX)
+        lands += np.nan_to_num(out[:, ::2] * (lifted / np.maximum(-out[:, 1], 0.05))[:, None])
         lands = lands[comes & (np.hypot(*lands.T) < self.foot)]
         return -lands.mean(0) if len(lands) else np.zeros(2)
