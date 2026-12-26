@@ -1,68 +1,93 @@
-"""A door for browsers: one address that hands out the pages of a folder, tells them all the same, and hears what each says.
+"""A door for browsers: one address that hands out the pages of a folder, hears what each hand says, answers it, and tells.
 
 A browser that opens the address is given ``index.html``, and any other file of
-the folder by its name. The page then speaks to the address it came from, by
-three words every browser has:
+the folder by its name. The page then speaks to the address it came from, with
+a token of its own in it, which is how one hand is known from another:
 
-    new EventSource(".").onmessage = ({data}) => ...    what is told, as it is told
-    fetch(".", {method: "POST", body: "..."})           something said
+    new EventSource("?hand=" + token)                       what is told, to all or to this one
+    fetch("?hand=" + token, {method: "POST", body})         something said, answered with what the wall made of it
 
 The door knows nothing of what is said: what it is given to tell is text, and
 what it hears is bytes. Whoever can reach the port can do both, so what is heard
 is to be read as what a stranger said.
 """
 
+import json
 import socket
+from collections import defaultdict, deque
 from collections.abc import Callable
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Condition, Event, Thread
+from threading import Condition, Event, Lock, Thread
+from time import monotonic
 from typing import NamedTuple
+from urllib.parse import parse_qs, urlsplit
 
-LONGEST = 65536             # bytes of what is said at once: more is refused
+LONGEST = 4096              # bytes of what is said at once: more is refused
 AGAIN = 0.5                 # seconds until a port that another program holds is tried again
 LOOK = 0.1                  # seconds from one look to the next at whether the door is to be shut
+WAITING = 2000              # messages of one hand that wait for the wall. Past it that hand's own oldest are let go, and nobody else's
 
 
 class Said(NamedTuple):
-    """What came through the door: from which machine, and the bytes."""
+    """What came through the door: whose it is, the bytes, when, and from which machine."""
 
-    who: str
+    token: str
     raw: bytes
+    at: float
+    address: str
 
 
 class Door:
-    """``Feed(door.open)`` opens it, and ``door.tell(text)`` tells every page that is open."""
+    """``open()`` it, take what was ``heard()``, and ``tell`` everybody, or one by its token."""
 
-    def __init__(self, port: int, path: str, pages: Path, bind: str = "") -> None:
+    def __init__(self, port: int, path: str, pages: Path, bind: str) -> None:
         self.port, self.path, self.pages, self.bind = port, path.rstrip("/"), pages, bind
-        self.news, self.told, self.count = Condition(), "", 0
-        #: Where a phone finds it while it is open, why it is not open, and how many pages are listening.
+        self.news, self.common, self.count = Condition(), "", 0
+        self.own: dict[str, tuple[int, str]] = {}
+        self.waiting: dict[str, deque[Said]] = defaultdict(partial(deque, maxlen=WAITING))
+        self.turns: dict[str, Lock] = defaultdict(Lock)
+        #: Where a phone finds it while it is open, why it is not open, and whose pages are listening.
         self.address: str | None = None
         self.error: str | None = None
-        self.phones = 0
+        self.listening: set[str] = set()
 
-    def tell(self, text: str) -> None:
-        """Tells every page. One that is slow is told the newest next, and what it missed not at all."""
+    def url(self) -> str:
+        """Where a phone finds it, or will."""
+        return f"http://{self.bind or own_address()}:{self.port}{self.path}/"
+
+    def tell(self, text: str, to: str | None = None) -> None:
+        """Tells every page, or one. A page that is slow is told the newest next, and what it missed not at all."""
         with self.news:
-            self.told, self.count = text, self.count + 1
+            self.count += 1
+            if to is None:
+                self.common = text
+            else:
+                self.own[to] = self.count, text
             self.news.notify_all()
 
-    def open(self, arrive: Callable[[Said], None]) -> Callable[[], None]:
+    def heard(self) -> list[Said]:
+        """What came since it was last asked, in the order it came. A hand that says too much loses of its own and of nobody else's."""
+        with self.news:
+            came = sorted((said for line in self.waiting.values() for said in line), key=lambda said: said.at)
+            self.waiting.clear()
+        return came
+
+    def open(self) -> Callable[[], None]:
+        """Listens from now on, on a thread of its own, and answers what shuts it."""
         ended = Event()
 
         def run() -> None:
             while not ended.is_set():
                 try:
-                    server = ThreadingHTTPServer((self.bind, self.port), partial(_Answer, self, arrive, ended))
+                    server = ThreadingHTTPServer((self.bind, self.port), partial(_Answer, self, ended))
                 except OSError as error:
                     self.error = f"port {self.port}: {error.strerror}"
                     ended.wait(AGAIN)
                     continue
                 with server:
-                    server.timeout, self.error = LOOK, None
-                    self.address = f"http://{self.bind or own_address()}:{server.server_port}{self.path}/"
+                    server.timeout, self.error, self.address = LOOK, None, self.url()
                     while not ended.is_set():
                         server.handle_request()
                     self.address = None
@@ -82,55 +107,76 @@ def own_address() -> str:
 
 
 class _Answer(SimpleHTTPRequestHandler):
-    """One request, on a thread of its own."""
+    """One line that a browser keeps, on a thread of its own."""
 
-    timeout = 10            # seconds a phone that takes nothing is waited for
+    protocol_version = "HTTP/1.1"           # so that a line is kept, and no hand waits for a new one at each word
+    disable_nagle_algorithm = True
+    timeout = 10                            # seconds a phone that takes nothing is waited for
 
-    def __init__(self, door: Door, arrive: Callable[[Said], None], ended: Event, *request) -> None:
-        self.door, self.arrive, self.ended = door, arrive, ended
+    def __init__(self, door: Door, ended: Event, *request) -> None:
+        self.door, self.ended = door, ended
         super().__init__(*request, directory=str(door.pages))
+
+    def token(self) -> str:
+        return parse_qs(urlsplit(self.path).query).get("hand", [""])[0][:40]
 
     def do_GET(self) -> None:
         if not self.path.startswith(f"{self.door.path}/"):
             self.send_response(302)
             self.send_header("Location", f"{self.door.path}/")
+            self.send_header("Content-Length", "0")
             self.end_headers()
         elif "text/event-stream" in self.headers.get("Accept", ""):
-            self.tell()
+            self.tell(self.token())
         else:
             self.path = self.path.removeprefix(self.door.path)
             super().do_GET()
 
     def do_POST(self) -> None:
-        length = self.headers.get("Content-Length", "")
-        if not (length.isascii() and length.isdigit() and int(length) <= LONGEST):
-            self.send_error(413)
+        length, token = self.headers.get("Content-Length", ""), self.token()
+        if not token or not (length.isascii() and length.isdigit() and int(length) <= LONGEST):
+            self.close_connection = True
+            self.send_error(413 if token else 400)
             return
-        self.arrive(Said(self.client_address[0], self.rfile.read(int(length))))
-        self.send_response(204)
+        raw = self.rfile.read(int(length))
+        # A browser may use several lines at once. Those of one hand are taken one at a time.
+        with self.door.turns[token], self.door.news:
+            self.door.waiting[token].append(Said(token, raw, monotonic(), self.client_address[0]))
+        try:
+            answer = json.dumps({"heard": json.loads(raw)["n"]}).encode()
+        except (ValueError, KeyError, TypeError):
+            self.send_error(400)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(answer)))
         self.end_headers()
+        self.wfile.write(answer)
 
-    def tell(self) -> None:
+    def tell(self, token: str) -> None:
         """Sends each thing told as an event, until the page is closed or the door is."""
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        door, seen = self.door, 0
+        self.close_connection = True
+        door, seen, own = self.door, 0, 0
         with door.news:
-            door.phones += 1
+            door.listening.add(token)
         try:
             while not self.ended.is_set():
                 with door.news:
                     door.news.wait_for(lambda: door.count != seen, timeout=1)
-                    is_new, seen, told = door.count != seen, door.count, door.told
-                if is_new:
-                    lines = "\n".join(f"data: {line}" for line in told.splitlines())
-                    self.wfile.write(f"{lines}\n\n".encode())
+                    is_new, seen, common = door.count != seen, door.count, door.common
+                    since, mine = door.own.get(token, (0, ""))
+                for text in (common if is_new else "", mine if since > own else ""):
+                    if text:
+                        self.wfile.write(f"data: {text}\n\n".encode())
+                own = max(own, since)
         except OSError:
-            self.close_connection = True
+            pass
         finally:
             with door.news:
-                door.phones -= 1
+                door.listening.discard(token)
 
     def end_headers(self) -> None:
         if self.command == "GET":

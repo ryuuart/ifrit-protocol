@@ -1,99 +1,186 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>phone sky</title>
 
 <!--
-  The page a phone is handed. It talks to the address it came from, ".", so
-  nothing in it says a port or a path, and it fetches nothing from anywhere else.
+  The page a phone is handed. It talks to the address it came from, so nothing
+  in it says a port or a path, and it fetches nothing from anywhere else.
 
-  A button sends the words of its data-says when it is pressed. Another button is
-  one more line here, and the sheet lists it and the stand-in phone presses it too.
+  It is told two things: the sky, as everybody is, and its own kite, which
+  nobody else is. It says where a finger is, how far the phone leans, a gust, an evening
+  and a wish to be shown, each under a number of its own.
+
+  Whatever has data-says says it when it is pressed. Another button is a line here.
 -->
 
 <style>
   :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   body {
-    margin: 0;
-    padding: 16px;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    background: #090913;
-    color: #8f909c;
-    font: 15px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif;
+    margin: 0; padding: 0 16px 16px; height: 100dvh; overflow: hidden;
+    display: flex; flex-direction: column; gap: 10px;
+    background: #0d0c12; color: #f4ead4; touch-action: none;
+    font: 15px/1.3 "Helvetica Neue", Helvetica, Arial, sans-serif;
   }
-  * { box-sizing: border-box; }
-  canvas { display: block; width: 100%; aspect-ratio: auto 16 / 9; border-radius: 4px; }
-  #hand { display: flex; flex-wrap: wrap; gap: 10px; }
+  #kite { display: block; width: 100vw; height: 270px; margin: 0 -16px; }
+  .number { position: absolute; left: 14px; top: 14px; font-size: 76px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
+  .greeting { position: absolute; left: 16px; top: 226px; font-size: 19px; font-weight: 700; line-height: 1.1; color: #16141c; }
+  .line { height: 18px; font-size: 13px; color: #a7a3b2; }
+  #pad { flex: 1; min-height: 120px; width: 100%; border-radius: 10px; background: #1a1922; }
+  .row { display: flex; gap: 8px; }
+  #lean { flex: 1; min-width: 0; height: 44px; border-radius: 10px; background: #1a1922; }
   button {
-    flex: 1 1 28%;
-    min-height: 64px;
-    border: 1px solid #34353f;
-    border-radius: 4px;
-    background: #15151f;
-    color: #dcdde4;
-    font: inherit;
-    touch-action: manipulation;
+    flex: 1; height: 44px; border: 0; border-radius: 10px; background: #2b2935; color: inherit;
+    font: inherit; font-weight: 500; touch-action: manipulation;
   }
-  button:active { background: #34353f; }
-  button.wide { flex-basis: 100%; }
-  #state { font-size: 13px; }
+  button:active { background: #57536a; }
+  button.wide, .wide { flex: 0 0 72px; height: 72px; background: #f4ead4; color: #16141c; font-size: 21px; font-weight: 700; }
+  button.evening { height: 40px; color: #fff; }
+  .dusk { background: linear-gradient(#101c46, #7d86c8 60%, #f0a08a); }
+  .ember { background: linear-gradient(#2a1030, #d8603f 60%, #ffd27a); }
+  .tide { background: linear-gradient(#06283a, #2f9aa0 60%, #d8efa6); }
 </style>
 
-<canvas id="sky"></canvas>
-<div id="hand">
-  <button data-says='{"kind": "Palette", "colors": [[0.44, 0.60, 0.90], [0.54, 0.50, 0.86], [0.38, 0.72, 0.84]]}'>dusk</button>
-  <button data-says='{"kind": "Palette", "colors": [[0.95, 0.62, 0.35], [0.92, 0.42, 0.42], [0.99, 0.80, 0.45]]}'>ember</button>
-  <button data-says='{"kind": "Palette", "colors": [[0.40, 0.85, 0.68], [0.30, 0.72, 0.80], [0.70, 0.90, 0.55]]}'>tide</button>
-  <button data-says='{"kind": "Gust", "strength": 140, "seconds": 1.6}' class="wide">gust</button>
+<canvas id="kite"></canvas>
+<div class="number" id="number"></div>
+<div class="greeting" id="greeting"></div>
+<div class="line" id="follow">Follow your string up the wall.</div>
+<canvas id="pad"></canvas>
+<div class="row">
+  <canvas id="lean"></canvas>
+  <button id="tilt" style="flex: 0 0 96px">Use tilt</button>
 </div>
-<div id="state"></div>
+<button class="wide" id="gust" data-says='{"kind": "Gust"}'>Gust</button>
+<div class="row">
+  <button class="evening dusk" data-says='{"kind": "Palette", "evening": "dusk"}'>dusk</button>
+  <button class="evening ember" data-says='{"kind": "Palette", "evening": "ember"}'>ember</button>
+  <button class="evening tide" data-says='{"kind": "Palette", "evening": "tide"}'>tide</button>
+</div>
+<div class="row"><button id="find" data-says='{"kind": "Find"}'>Which one is mine?</button></div>
+<div class="line" id="state"></div>
 
 <script>
-  const canvas = document.getElementById("sky");
-  const paint = canvas.getContext("2d");
-  const state = document.getElementById("state");
-  let sky = null;
-  state.textContent = "opening the sky…";
+  const at = (id) => document.getElementById(id);
+  // Whoever comes back is known by this and by nothing else: two phones behind one router have one address.
+  const token = localStorage.token ??= [...crypto.getRandomValues(new Uint8Array(8))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const wall = "?hand=" + token;
+  let count = Number(localStorage.count ?? 0), heard = 0, mine = null, sky = null;
+  let finger = { x: 0, y: 0, down: false }, lean = 0, moved = false, leaned = false;
 
-  const told = new EventSource(".");
-  told.onmessage = (event) => {
-    sky = JSON.parse(event.data);
-    state.textContent = "the sky, " + sky.bands.length + " bands";
-    draw();
+  // A state is said once, and the next makes up for one that is lost. An event is said again under the same number until
+  // it is answered, so that it is never lost, and the wall can tell that it had it already.
+  async function say(what, again) {
+    const said = JSON.stringify({ n: (localStorage.count = ++count), at: Date.now(), ...what });
+    for (let turn = 0; turn < (again ? 8 : 1); turn++) {
+      try {
+        const answer = await fetch(wall, { method: "POST", body: said, signal: AbortSignal.timeout(again ? 400 : 2000) });
+        if (answer.ok) { heard++; at("state").textContent = "heard " + heard; return; }
+        break;                                             // it was answered, and could not be read
+      } catch { at("state").textContent = "not heard yet"; }
+    }
+  }
+
+  let told = null;
+  function listen() {
+    told = new EventSource(wall);
+    told.onmessage = ({ data }) => {
+      const said = JSON.parse(data);
+      if (said.kind === "Sky") sky = said;
+      if (said.kind === "You") {
+        mine = said;
+        at("number").textContent = said.number;
+        at("greeting").textContent = said.back ? `You were ${said.number}. You still are.` : `You are ${said.number}.`;
+      }
+      draw();
+    };
+    told.onerror = () => { at("state").textContent = "the wall cannot be reached"; };
+  }
+
+  // A page that is put away says nothing and is told nothing. The wall can only see that it is silent.
+  document.onvisibilitychange = () => {
+    if (document.hidden) told?.close();
+    else { listen(); say({ kind: "Here", down: finger.down }); }
   };
-  // The browser tries again by itself for as long as the page is open.
-  told.onerror = () => { state.textContent = sky ? "the sky is gone" : "the sky cannot be reached"; };
+  listen();
+  say({ kind: "Here", down: false });
+  setInterval(() => document.hidden || say({ kind: "Here", down: finger.down }), 500);
+  // However fast a finger or a sensor is, a phone says no more than thirty states a second.
+  setInterval(() => {
+    if (moved) { moved = false; say({ kind: "Pull", ...finger }); }
+    if (leaned) { leaned = false; say({ kind: "Lean", lean }); }
+  }, 1000 / 30);
 
   for (const button of document.querySelectorAll("[data-says]"))
-    button.onclick = () => fetch(".", { method: "POST", body: button.dataset.says })
-      .catch(() => { state.textContent = "the sky did not hear"; });
+    button.onclick = () => { navigator.vibrate?.(12); say(JSON.parse(button.dataset.says), true); };
 
-  // What is drawn is what was told, in the wall's own lengths and never a guess
-  // at where the sky would be by now. The pieces of a band are one outline, so
-  // that where a gust runs them together none is seen through another.
+  // Where a finger is on a canvas, from -1 to 1 each way. What it does shows here at once, before the wall has heard of it.
+  function drag(canvas, takes) {
+    const take = (event, down) => {
+      const box = canvas.getBoundingClientRect(), one = (share) => Math.max(-1, Math.min(1, 2 * share - 1));
+      takes(one((event.clientX - box.left) / box.width), one((event.clientY - box.top) / box.height), down);
+      draw();
+    };
+    canvas.onpointerdown = (event) => { canvas.setPointerCapture(event.pointerId); take(event, true); };
+    canvas.onpointermove = (event) => event.buttons && take(event, true);
+    canvas.onpointerup = canvas.onpointercancel = (event) => take(event, false);
+  }
+  drag(at("pad"), (x, y, down) => { finger = { x, y, down }; moved = true; });
+  drag(at("lean"), (x) => { lean = x; leaned = true; });
+
+  // A browser tells how a phone is held only to a page that came by https, and an iPhone asks for a press first.
+  if (!window.isSecureContext || !window.DeviceOrientationEvent) at("tilt").hidden = true;
+  at("tilt").onclick = async () => {
+    if ((await DeviceOrientationEvent.requestPermission?.()) === "denied") return;
+    window.ondeviceorientation = ({ gamma }) => { lean = Math.max(-1, Math.min(1, gamma / 35)); leaned = true; draw(); };
+  };
+
+  function paintOn(canvas) {
+    const scale = window.devicePixelRatio || 1, wide = canvas.clientWidth, high = canvas.clientHeight;
+    if (canvas.width !== Math.round(wide * scale)) [canvas.width, canvas.height] = [wide * scale, high * scale];
+    const paint = canvas.getContext("2d");
+    paint.setTransform(scale, 0, 0, scale, 0, 0);
+    paint.clearRect(0, 0, wide, high);
+    return [paint, wide, high];
+  }
+
   function draw() {
-    if (!sky) return;
-    const across = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1));
-    const down = Math.round(across * sky.height / sky.width);
-    if (canvas.width !== across || canvas.height !== down) [canvas.width, canvas.height] = [across, down];
-    paint.setTransform(across / sky.width, 0, 0, across / sky.width, 0, 0);
-    paint.fillStyle = css(sky.ground);
-    paint.fillRect(0, 0, sky.width, sky.height);
-    sky.bands.forEach((band, index) => {
-      paint.fillStyle = css(sky.colors[index % sky.colors.length]);
-      paint.beginPath();
-      for (let middle = band.at - sky.period; middle < sky.width + sky.length; middle += sky.period)
-        paint.roundRect(middle - sky.length / 2, band.y, sky.length, band.height, band.height / 2);
-      paint.fill();
-    });
+    let [paint, wide, high] = paintOn(at("kite"));
+    if (sky) {
+      const air = paint.createLinearGradient(0, 0, 0, high);
+      sky.sky.forEach((color, place) => air.addColorStop(place / 2, color));
+      paint.fillStyle = air;
+      paint.fillRect(0, 0, wide, high);
+    }
+    if (mine) {                         // its paper, bamboo and crest are told as outlines, so a new form needs nothing here
+      const size = 190;
+      paint.save();
+      paint.translate(wide * 0.6, high * 0.46);
+      paint.rotate(0.62 * mine.lean);
+      paint.scale(size * Math.cos(0.95 * mine.lean), size);
+      paint.lineWidth = 1.6 / size;
+      paint.fillStyle = mine.color;
+      paint.fill(new Path2D(mine.paper));
+      paint.fillStyle = mine.ink;
+      paint.fill(new Path2D(mine.crest));
+      paint.strokeStyle = "#1d1b2288";
+      paint.stroke(new Path2D(mine.bamboo));
+      paint.restore();
+    }
+    [paint, wide, high] = paintOn(at("pad"));
+    paint.strokeStyle = "#ffffff22";
+    paint.strokeRect(wide / 2, 0, 0, high);
+    paint.strokeRect(0, high / 2, wide, 0);
+    paint.fillStyle = "#f4ead4";
+    paint.beginPath();
+    paint.arc((finger.x + 1) * wide / 2, (finger.y + 1) * high / 2, finger.down ? 26 : 13, 0, 7);
+    paint.fill();
+    [paint, wide, high] = paintOn(at("lean"));
+    paint.fillStyle = "#f4ead4";
+    paint.fillRect(Math.min(wide / 2, (lean + 1) * wide / 2), high / 2 - 2, Math.abs(lean) * wide / 2, 4);
+    paint.beginPath();
+    paint.arc((lean + 1) * (wide - 28) / 2 + 14, high / 2, 12, 0, 7);
+    paint.fill();
   }
-
-  function css([red, green, blue, alpha = 1]) {
-    return `rgb(${red * 255} ${green * 255} ${blue * 255} / ${alpha})`;
-  }
-
   window.onresize = draw;
 </script>
