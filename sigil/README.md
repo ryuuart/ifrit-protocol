@@ -461,6 +461,7 @@ run by its path:
 .venv/bin/python -m sigil render sketches/plaque.py -o plaque.png
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.mp4   # its duration, as a video
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.webp --width 480 --max-size 2MB   # as a clip to share
+.venv/bin/python -m sigil render sketches/foil_paragraphs.py -o sheet.png --region 40,160,1360,900   # a part of it
 .venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
 hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window

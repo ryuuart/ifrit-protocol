@@ -1,4 +1,5 @@
 import gc
+import math
 import subprocess
 import sys
 import weakref
@@ -6,9 +7,10 @@ import weakref
 import pytest
 
 import sigil
-from sigil import Graphics, Session, page, sketch
+from sigil import Graphics, Session, page, sketch, use_time
 from sigil.compositor import layer, previous, shader, solid, stack
-from sigil.elements import Tree, box, linear_gradient, row, rule, text, var
+from sigil.elements import Shadow, Tree, box, column, linear_gradient, row, rule, text, var
+from sigil.signals import computed
 from sigil.session import _FewerCollections
 
 
@@ -395,6 +397,103 @@ def test_a_run_of_frames_draws_each_once_from_the_time_it_begins_at():
     drawn.clear()
     assert [frame.index for frame in Session(Counted).frames(2, 0.2)] == [2, 3]
     assert drawn == [(0, 0.0, 0.0, 0), (1, 0.1, 0.1, 1), (2, 0.2, 0.1, 2), (3, 0.3, 0.1, 3)]
+
+
+def cut(image, region, ratio):
+    """What a whole still has where a region of it is."""
+    left, top = (int(side * ratio + 1e-6) for side in region[:2])
+    width, height = (math.ceil(side * ratio) for side in region[2:])
+    return [image.pixel(x, y) for y in range(top, top + height) for x in range(left, left + width)]
+
+
+def every(image):
+    return [image.pixel(x, y) for y in range(image.height) for x in range(image.width)]
+
+
+# Lines, a gradient, a cast shadow and letters, none of which stands on whole pixels.
+SHEET = lambda self: column(
+    text("PART", classes="title", margin=(6.3, 0, 0, 7.7), box_shadow=Shadow(3, 2, 5, color="#203050"), background="#ffd060"),
+    box(classes="ground", width=50.5, height=16, margin=(4.2, 0, 0, 11.1), background=linear_gradient("90deg", "#e03060", "#2060e0"),
+        rotate=9, border="1.5px solid #101010"), width=90, height=60)
+RIPPLE = "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv + vec2<f32>(sin(uv.y * 40.0) * 0.02, 0.0)); }"
+
+
+@pytest.mark.parametrize("target", ["cpu", "device"])
+def test_a_region_of_a_still_has_the_pixels_of_the_whole_there(target, request):
+    if target == "device":
+        request.getfixturevalue("needs_device")
+    drawings = {"elements": SHEET}
+    if target == "device":
+        drawings["shaded"] = lambda self: shader(RIPPLE, self.shown(SHEET(self)))
+        drawings["blurred"] = lambda self: stack(solid("#f4efe6"), layer(self.shown(SHEET(self)), blur=2))
+        drawings["fed back"] = lambda self: stack(solid("#000000"), previous(), layer(self.shown(SHEET(self)), opacity=0.2))
+
+    def shown(self, element):
+        self.context.tree.render(element)
+        return self.context.tree
+
+    for name, draw in drawings.items():
+        sheet = sketch(size=(90, 60), fps=10, capture_at=0.3)(type("Sheet", (), {"draw": draw, "shown": shown}))
+        for ratio in (1.0, 1.5, 2.0):
+            whole = sigil.render(sheet, to=target, pixel_ratio=ratio)
+            for region in ((10, 5, 40, 30), (3.3, 8.9, 61.7, 20.2), (0, 0, 90, 60), (70.5, 40.5, 19.5, 19.5)):
+                part = sigil.render(sheet, to=target, pixel_ratio=ratio, region=region)
+                assert (part.width, part.height) == tuple(math.ceil(side * ratio) for side in region[2:])
+                off = [abs(one - other) for pair in zip(every(part), cut(whole, region, ratio), strict=True) for one, other in zip(*pair)]
+                # A colour between two levels may be rounded to either.
+                assert max(off) <= 1, (name, ratio, region)
+
+
+def test_a_small_region_is_drawn_larger_than_the_whole_could_be(needs_device):
+    sheet = sketch(size=(1000, 1000))(type("Sheet", (), {"draw": lambda self: self.context.canvas.no_stroke() or self.context.canvas.rect(500, 500, 1, 1)}))
+    for target in ("cpu", "device"):
+        still = sigil.render(sheet, to=target, pixel_ratio=100, region=(499, 499, 3, 3))
+        assert (still.width, still.height) == (300, 300)
+        assert still.pixel(150, 150)[3] == 255 and still.pixel(80, 150)[3] == 0, target
+
+
+def test_a_region_is_where_an_element_is_seen_by_a_selector():
+    @sketch(size=(100, 60), fps=10)
+    def Sheet():
+        time = use_time()
+        return box(box(classes="hidden mark", width=9, height=9, display="none"),
+                   box(classes="mark", width=20, height=10, margin=(8, 0, 0, 5), background="#ff0000",
+                       translate_x=computed(lambda: time() * 10)),
+                   box(classes="wide", width=300, height=10, background="#0000ff"))
+
+    for selector, size, corner in ((".mark", (20, 10), (255, 0, 0, 255)), (".wide", (100, 10), (0, 0, 255, 255)),
+                                   ("text, .wide.wide", (100, 10), (0, 0, 255, 255))):
+        still = sigil.render(Sheet, 2.0, region=selector)
+        assert (still.width, still.height) == size
+        assert still.pixel(0, 0) == still.pixel(size[0] - 1, size[1] - 1) == corner, selector
+    session = Session(Sheet)
+    first = session.run_to(0.0)
+    assert first.render(region=".mark").width == 20
+    session.run_to(1.0)
+    with pytest.raises(ValueError, match="one before it"):
+        first.render(region=".mark")
+
+
+def test_a_region_that_is_no_part_of_the_sketch_is_refused_with_the_size_it_has():
+    ran = []
+    plain = sketch(size=(100, 60))(type("Plain", (), {"draw": lambda self: ran.append(self)}))
+    for region, words in (((90, 0, 20, 10), "outside the sketch; the sketch is 100 by 60 units"),
+                          ((-1, 0, 20, 10), "outside the sketch; the sketch is 100 by 60 units"),
+                          ((0, 0, 20, 0), "has no size: .* the sketch is 100 by 60 units"),
+                          ((0, 0, float("inf"), 5), "'region'"), ("#mark", "an id")):
+        with pytest.raises(ValueError, match=words):
+            sigil.render(plain, region=region)
+    for region in ((0, 0, 20), 20, (0, 0, "20", 10)):
+        with pytest.raises(TypeError, match="'region' takes"):
+            sigil.render(plain, region=region)
+    assert ran == []
+    with pytest.raises(ValueError, match="shows elements and nothing round them"):
+        sigil.render(plain, region=".mark")
+    sheet = sketch(size=(100, 60))(type("Sheet", (), {"draw": lambda self: box(classes="past", width=5, height=5, margin=(70, 0, 0, 0))}))
+    for region, words in ((".mark", "none that it finds is in the sketch, which is 100 by 60 units"),
+                          (".past", "none that it finds is seen in the sketch")):
+        with pytest.raises(ValueError, match=words):
+            sigil.render(sheet, region=region)
 
 
 def test_a_composition_that_needs_a_device_says_so_on_the_cpu():

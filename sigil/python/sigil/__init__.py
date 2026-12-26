@@ -81,8 +81,9 @@ import math
 import os
 from collections.abc import Callable
 
-from . import _native
+from . import _native, _region
 from ._checked import count, number
+from ._region import Region
 
 # An engine library placed beside the extension is found there.
 _native.set_page_engine_directory(os.path.dirname(_native.__file__))
@@ -121,22 +122,30 @@ def load(path):
     return sketchbook.load(path)
 
 
-def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: float | None = None) -> Image:
+def render(target, time: float | None = None, *, to: str = "auto", pixel_ratio: float | None = None,
+           region: Region | None = None) -> Image:
     """A still of a sketch, given as it was declared or as the path of its file.
 
     ``time`` is in seconds on the sketch's clock, the sketch's own
     ``capture_at`` when left out; ``to`` is the render target, as
     :meth:`~sigil.session.ComposedFrame.render` takes it.
+
+    ``region`` is the part of the sketch to write, all of it when left out:
+    ``(x, y, width, height)`` in the sketch's units, or a selector such as
+    ``".title"``, for where the first element it finds is seen at that time.
+    The still is as large as the part, at the same ``pixel_ratio``, and has
+    the pixels the whole one has there.
     """
     if not declared(target):
         target = load(target)
-    return Session(target).render(time, to, pixel_ratio)
+    return Session(target).render(time, to, pixel_ratio, region)
 
 
 def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, frames: int | None = None,
                  duration: float | None = None, fps: float | None = None, to: str = "auto",
                  pixel_ratio: float | None = None, width: int | None = None, quality: float | None = None,
-                 max_size: int | str | None = None, progress_callback: Callable[[int, int], object] | None = None,
+                 max_size: int | str | None = None, region: Region | None = None,
+                 progress_callback: Callable[[int, int], object] | None = None,
                  attempt_callback: Callable[[int], object] | None = None) -> video.Written:
     """Writes a sketch, given as :func:`render` takes one, as the video file ``path``, and says what it wrote.
 
@@ -157,6 +166,10 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
     that does not say how long it runs it has 4 seconds, where any other
     video has to be told. ``width`` is how many pixels wide the video is,
     instead of a ``pixel_ratio``; the sketch is drawn at that size.
+    ``region`` is the part of the sketch to write, as :func:`render` takes
+    it, and ``width`` is then how wide the part is. A selector stands for
+    where its element is seen in the first frame, and the video stays there.
+    To find that out the sketch is run up to that frame once more, before.
     ``quality``, from 0 to 1, and ``max_size``, such as ``"2MB"``, are said
     of a clip and mean what they do to :func:`sigil.video.save`.
 
@@ -190,26 +203,32 @@ def render_video(target, path: str | os.PathLike[str], time: float = 0.0, *, fra
     total = count("frames", frames, least=1)
     if to == "auto" and has_device():
         to = "device"
+    if region is not None:
+        region = _region.read(region, settings.size)
+        if isinstance(region, str):
+            looking = Session(chosen)
+            region = looking.run_to(time)._part(region)
+            looking.finish()
+    _, _, across, down = (0.0, 0.0, *settings.size) if region is None else region
     if width is None and pixel_ratio is None and most_width is not None:
-        width = most_width if settings.size[0] * settings.pixel_ratio > most_width else None
+        width = most_width if across * settings.pixel_ratio > most_width else None
     if width is not None:
         if pixel_ratio is not None:
             raise ValueError("'width' and 'pixel_ratio' both say how large a video is: give one of them")
         width = count("width", width, least=1)
-        pixel_ratio = width / settings.size[0]
-        while math.ceil(settings.size[0] * pixel_ratio) > width:
+        pixel_ratio = width / across
+        while math.ceil(across * pixel_ratio) > width:
             pixel_ratio = math.nextafter(pixel_ratio, 0)
     pixel_ratio = settings.pixel_ratio if pixel_ratio is None else pixel_ratio
 
     def drawn():
         for index, frame in enumerate(Session(chosen).frames((total - 1) * step + 1, time, pixel_ratio)):
             # One that is not written is drawn all the same, for the next may read it.
-            shown = frame.draw(to, pixel_ratio)
+            shown = frame.draw(to, pixel_ratio, region)
             if index % step:
                 continue
             yield shown
             if progress_callback is not None:
                 progress_callback(index // step + 1, total)
 
-    across, down = (side * pixel_ratio for side in settings.size)
-    return video._save(drawn(), path, settings.fps / step, (across, down), width, quality, max_size, total, attempt_callback)
+    return video._save(drawn(), path, settings.fps / step, (across * pixel_ratio, down * pixel_ratio), width, quality, max_size, total, attempt_callback)

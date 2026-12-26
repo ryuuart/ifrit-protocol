@@ -378,6 +378,11 @@ class Placed:
         self._tree._refuse_while_busy("placed.set")
         self._tree._restate(self, self._described.replace(content=content, **declared))
 
+    def _answers(self) -> tuple[str, frozenset[str], bool, frozenset[str]]:
+        """What a selector asks of an element: its kind, its classes, whether it is a stylesheet's root, and its states."""
+        states = frozenset() if self._thing is None else self._thing._states
+        return self.element.kind.name, self.element.classes, self.element.stylesheet is not None, states
+
     @property
     def _described(self) -> _Element:
         """The element as it was described, with the signals it follows in their places."""

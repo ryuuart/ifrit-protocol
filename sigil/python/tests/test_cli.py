@@ -180,6 +180,73 @@ def test_a_video_is_as_wide_as_it_is_told(tmp_path, written, needs_device):
                                   tmp_path / "plain.webp", width=48).width == 48
 
 
+# A square that goes right by its width in every frame, on a ground of three colours.
+MOVES = """
+    from sigil import sketch, use_time
+    from sigil.elements import box, row
+    from sigil.signals import computed
+
+    @sketch(size=(1000, 60), fps=10, duration=0.4)
+    def Moves():
+        time = use_time()
+        return row(box(width=400, background="#ff0000"),
+                   box(classes="middle", width=300, background="#00ff00",
+                       translate_x=computed(lambda: round(time() * 10) * 100)),
+                   box(width=300, background="#0000ff"))
+"""
+
+
+def test_a_part_of_a_sketch_is_written_by_a_region(tmp_path, written, capsys, needs_device):
+    moves, still = written(MOVES), tmp_path / "still.png"
+
+    def rendered(*flags):
+        assert cli.main(["render", moves, "-o", str(still), *flags]) == 0, flags
+        capsys.readouterr()
+
+    rendered("--region", "350,10,100,40", "--pixel-ratio", "2")
+    opened = sigil.io.image(still)
+    assert (opened.width, opened.height) == (200, 80)
+    assert opened.pixel(99, 40) == (255, 0, 0, 255) and opened.pixel(100, 40) == (0, 255, 0, 255)
+    rendered("--region", ".middle", "--time", "0.2")
+    opened = sigil.io.image(still)
+    assert (opened.width, opened.height, opened.pixel(0, 0)) == (300, 60, (0, 255, 0, 255))
+    # Of several frames an element is found in the first, and the rest stay there.
+    rendered("--region", ".middle", "--frames", "2")
+    first, second = (sigil.io.image(tmp_path / f"still_000{number}.png") for number in (1, 2))
+    assert (first.width, second.width) == (300, 300)
+    assert first.pixel(50, 30) == (0, 255, 0, 255) != second.pixel(50, 30)
+    for region, words in (("950,0,100,60", "outside the sketch; the sketch is 1000 by 60 units"),
+                          ("1,2,3", "--region takes four numbers with commas between them, as in 0,0,100,50, or a selector"), (".none", "none that it finds is in the sketch")):
+        for name in ("no.png", "no.webp"):
+            assert cli.main(["render", moves, "-o", str(tmp_path / name), "--region", region]) == 2
+            told = capsys.readouterr().err
+            assert words in told and told.startswith("sigil: "), region
+    assert not list(tmp_path.glob("no*"))
+
+
+def test_a_video_of_a_region_is_as_wide_as_is_said_of_the_region(tmp_path, written, needs_device):
+    moves = written(MOVES)
+    for name, said, size in (("usual.webp", {"region": (0, 0, 1000, 60)}, (640, 38)), ("small.webp", {"region": (0, 10, 500, 40)}, (500, 40)),
+                             ("told.webp", {"region": (100, 10, 400, 50), "width": 200}, (200, 25)),
+                             ("large.webp", {"region": (100, 10, 100, 50), "width": 1000}, (1000, 500)),
+                             ("named.mov", {"region": ".middle", "width": 150}, (150, 30)),
+                             ("odd.mp4", {"region": (0.5, 0, 101.3, 60), "width": 90}, (90, 52)),
+                             ("ratio.mov", {"region": ".middle", "pixel_ratio": 2}, (600, 120))):
+        clip = sigil.render_video(moves, tmp_path / name, **said)
+        assert (clip.width, clip.height, clip.frames) == (*size, 4), name
+    with pytest.raises(ValueError, match="both sides are even: 101 by 60"):
+        sigil.render_video(moves, tmp_path / "odd.mp4", region=(0, 0, 101, 60))
+    # The middle has gone from the left of where it was by as much in each frame, and the video has not gone with it.
+    film = Video(tmp_path / "ratio.mov")
+    screen = sketch(size=(600, 120))(type("Screen", (), {"draw": lambda self: film.frame(self.at)}))
+    greens = []
+    for index in range(4):
+        screen.at = (index + 0.5) / film.fps
+        shown = sigil.render(screen)
+        greens.append([shown.pixel(x, 60)[1] > 200 for x in (100, 300, 500)])
+    assert greens == [[True, True, True], [False, True, True], [False, False, True], [False, False, False]]
+
+
 def test_a_clip_whose_shape_is_no_whole_number_of_rows_is_not_seen_through(tmp_path, needs_device):
     # Drawn 32 wide it is 24.5 high, so the row that its ground covers by half is left out.
     ground = sketch(size=(64, 49), fps=20, duration=1)(type("Ground", (), {

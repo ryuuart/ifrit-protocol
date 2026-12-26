@@ -7851,6 +7851,37 @@ takes it away, every frame drawn on it from then on is refused with a
 `RuntimeError` that says so, and the program is started again: running the
 sketch again within it draws on the same one.
 
+**A part of a sketch.** `region=` writes one part alone, and is the same word of
+`sigil.render`, `sigil.render_video`, `frame.draw`, `frame.render` and the
+command:
+
+```sh
+python -m sigil render foil_paragraphs.py --region 40,160,1360,900 -o sheet.png
+python -m sigil render foil_paragraphs.py --region scene -o sheet.webp --max-size 2MB
+```
+
+It is `(x, y, width, height)` in the sketch's own units, or a selector as a
+rule of a stylesheet takes one, a kind or a class such as `".title"`, for
+where the first element it finds is seen. An element that moves is looked for
+in the first frame written, and every frame is of that place. A selector
+needs a sketch that shows elements and nothing round them; a video by one
+runs the sketch up to its first frame once more, before, to find the place.
+
+A still is as large as the part at the same `pixel_ratio`, and has the pixels
+the whole one has there, but that a few colours are rounded a level or two
+otherwise. It begins at the pixel the part's corner falls in and has as many
+as hold its size, so where an edge falls inside a pixel that pixel is whole
+and may show a little of what is beside the part. A video leaves out the row
+or the column that its part does not fill.
+
+No more than the part is drawn where the frame is one picture with no `filter`
+in it, as most are, so a small part can be written at a `pixel_ratio` at which
+the whole would be too large, as with `--region 499,499,3,3 --pixel-ratio 100`.
+Every other frame, such as one of a shader, a blur, feedback or a world, is
+drawn whole and the part taken from it. The surfaces and scenes that a picture
+shows are made whole either way. A region that reaches outside the sketch, or
+has no size, is refused with the sketch's size.
+
 **A sketch as a video.** `sigil.render_video(sketch, path)`, and at the
 command line `sigil render SKETCH -o hello.mp4`, writes the sketch's own
 `duration` at its own `fps`, each frame the sketch at exactly its time
@@ -7891,13 +7922,14 @@ A `.webp` has every colour, soft edges where the sketch is clear, and is
 mostly the smaller of the two, by twice and more with flat colour and type.
 Where a fine grain or line moves over a still ground the `.gif` can be the
 smaller, so try the other where one comes out large. A `.gif` is taken
-everywhere. Three words make either smaller, the same
+everywhere. Four words make either smaller, the same
 as flags of the command:
 
 | Word | What it says |
 | --- | --- |
 | `width=480` | how many pixels wide it is, with the sketch's own shape. The sketch is drawn at that size, so nothing is blurred. It is said of every kind of video, in place of `pixel_ratio`. A part of a row at the bottom is left out, and in an `.mp4`, which takes an even width, the row that would make its height odd |
 | `max_size="2MB"` | how large the file may be, in bytes or with a unit: `KB`, `MB` and `GB` are thousands, `KiB`, `MiB` and `GiB` are of 1024 |
+| `region=(40, 160, 1360, 900)` | the part of the sketch to write; `width` is then how wide the part is. An `.mp4` of a part with an odd side takes a `width` too, an even one |
 | `quality=0.5` | how good it is, from 0, the smallest file, to 1; 0.75 where nothing is said. At 1 a `.webp` keeps every pixel |
 
 A clip that would be larger than `max_size` gives up quality first, down to
@@ -8323,7 +8355,8 @@ numbers.
 
 ```
 python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]      a still, a video or a clip as OUT ends
-                              [--target auto|cpu|device] [--frames N] [--fps F] [--transcript]
+                              [--region X,Y,WIDTH,HEIGHT|SELECTOR] [--target auto|cpu|device]
+                              [--frames N] [--fps F] [--transcript]
                               [--duration S] [--width W] [--quality Q] [--max-size SIZE]      of a video or a clip
 python -m sigil watch  SKETCH [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
                               [--target T] [--pixel-ratio R] [--duration N] [--until-eof]
@@ -8338,7 +8371,7 @@ python -m sigil info
 
 `render` writes a still, with `--frames` that many numbered ones, and where
 `OUT` ends in `.mp4`, `.mov` or `.webm` a video, or in `.webp` or `.gif` a
-clip to share. Of a video or a clip it says on standard error what it came
+clip to share; with `--region` it writes that part of the sketch alone. Of a video or a clip it says on standard error what it came
 to: its pixels, its length, its frames, its quality and its bytes. `SKETCH` is a file,
 a folder holding a file of its own name, or the name
 of a sketch the sketchbook keeps. `new` with no name makes one from

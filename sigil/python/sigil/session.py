@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 
 from sigil.signals import owner as owners
 from sigil.signals.rows import Failure, joined, newly
-from . import _files, _native
+from . import _files, _native, _region
 from . import compositor as composition
 from ._delivering import Delivery
 from ._device import device, forget, has_device
@@ -42,6 +42,7 @@ from .compositor import is_maker
 from .context import Context
 from .draw import Graphics
 from .elements.element import Element
+from .elements.tree import Tree
 from .keys import Keys
 from .painter import Deferred, Names, Painter, Staged, sources, waits_to_know
 from .pointer import Pointer
@@ -50,6 +51,8 @@ from .sketch import Sketch, as_sketch
 
 if TYPE_CHECKING:
     from ._native import _Source
+    from ._region import Region
+    from .arrange import Rectangle
 
 __all__ = ["ComposedFrame", "Drawn", "Session", "device", "has_device"]
 
@@ -164,6 +167,8 @@ class ComposedFrame:
     # surfaces shows from textures there, by the surface's name.
     _live: float | None = field(default=None, init=False, repr=False, compare=False)
     _parts: dict = field(default_factory=dict, init=False, repr=False, compare=False)
+    # The tree of elements it is a picture of and of nothing else, where it is.
+    _tree: Tree | None = field(default=None, init=False, repr=False, compare=False)
 
     def worlds(self) -> dict[str, Staged]:
         """The worlds among the frame's surfaces, as staged when the frame was painted."""
@@ -255,7 +260,7 @@ class ComposedFrame:
                 parts.append("  missing")
         return "\n".join(part for part in parts if part) + "\n"
 
-    def draw(self, target: str = "auto", pixel_ratio: float | None = None) -> Drawn:
+    def draw(self, target: str = "auto", pixel_ratio: float | None = None, region: Region | None = None) -> Drawn:
         """Draws the frame.
 
         ``cpu`` draws with the reference rasteriser, whose pixels are the
@@ -278,6 +283,12 @@ class ComposedFrame:
         ratio. Drawn any other way, such a frame shows every part from
         its picture, and the next frames are painted as vectors
         throughout.
+
+        ``region`` is the part of the frame to draw, all of it when left
+        out: ``(x, y, width, height)`` in the sketch's units, or a selector
+        such as ``".title"``, for where the first element it finds is seen.
+        What is drawn has the pixels the whole frame has there, from the one
+        the region's corner falls in and as many as hold its size.
         """
         pixel_ratio = self.pixel_ratio if pixel_ratio is None else pixel_ratio
         if target not in ("auto", "cpu", "device", "live"):
@@ -286,6 +297,7 @@ class ComposedFrame:
             raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing, "
                              "a texture on the device or a world in it, which only a graphics device draws: "
                              "render it with target='device'")
+        part = None if region is None else self._part(region)
         live = target == "live"
         if live:
             target = "device" if self.needs_device or has_device() else "fast"
@@ -293,15 +305,30 @@ class ComposedFrame:
             self._session._live = pixel_ratio if live and target == "device" else None
         if target == "device" or (target == "auto" and self.needs_device):
             composed, surfaces = self._for_device(pixel_ratio)
-            texture = device().render(composed, surfaces, self.width, self.height, pixel_ratio, self.time, self.stream)
+            texture = device().render(composed, surfaces, self.width, self.height, pixel_ratio, self.time, self.stream,
+                                      part)
             return Drawn(texture=texture, behind=any(isinstance(shown, Deferred) and shown.behind
                                                      for shown in self.surfaces.values()))
         return Drawn(image=_native.render_cpu(self.picture(), self.width, self.height, pixel_ratio, None,
-                                              target != "fast"))
+                                              target != "fast", part))
 
-    def render(self, target: str = "auto", pixel_ratio: float | None = None) -> _native.Image:
+    def _part(self, region: Region) -> Rectangle:
+        """The part of the frame a region is, that of a selector where the element is seen in it."""
+        size = (self.width, self.height)
+        region = _region.read(region, size)
+        if not isinstance(region, str):
+            return region
+        if self._tree is None:
+            raise ValueError(f"the region '{region}' is where an element is seen, and this frame is not of a sketch that shows "
+                             "elements and nothing round them: give it as (x, y, width, height)")
+        if self._session.context.clock.frame_count != self.index + 1:
+            raise ValueError(f"the region '{region}' is where an element is seen in the last frame its session made, and this is "
+                             "one before it: give it as (x, y, width, height)")
+        return _region.found(region, self._tree, size)
+
+    def render(self, target: str = "auto", pixel_ratio: float | None = None, region: Region | None = None) -> _native.Image:
         """The frame's pixels: :meth:`draw`, read back where it was drawn on the device."""
-        return self.draw(target, pixel_ratio).image()
+        return self.draw(target, pixel_ratio, region).image()
 
     def feed(self, pixel_ratio: float | None = None) -> None:
         """Draws the frame on the device only so that the next one can read it as the frame before."""
@@ -631,6 +658,7 @@ class Session:
         frame = ComposedFrame(width, height, clock.time, clock.frame_count, painter.surfaces, composed,
                       self.settings.pixel_ratio, self._stream)
         frame._session = self
+        frame._tree = product if isinstance(product, Tree) else None
         if painter.parts:
             frame._live, frame._parts = painter.pixel_ratio, painter.parts
         clock.frame_count += 1
@@ -697,9 +725,11 @@ class Session:
             yield self._frame(moment, None, pixel_ratio) if index else self.run_to(moment, pixel_ratio)
 
     def render(self, time: float | None = None, target: str = "auto",
-               pixel_ratio: float | None = None) -> _native.Image:
-        """A still of the sketch at ``time``, in seconds, or at the time its settings ask for."""
-        return self.run_to(self.settings.capture_at if time is None else time, pixel_ratio).render(target, pixel_ratio)
+               pixel_ratio: float | None = None, region: Region | None = None) -> _native.Image:
+        """A still of the sketch at ``time``, in seconds, or at the time its settings ask for, or of a ``region`` of it."""
+        if region is not None:
+            region = _region.read(region, self.settings.size)
+        return self.run_to(self.settings.capture_at if time is None else time, pixel_ratio).render(target, pixel_ratio, region)
 
     # -- input -----------------------------------------------------------
 

@@ -646,8 +646,7 @@ def _matched(each: Placed | SceneThing) -> tuple[str, frozenset[str], bool, froz
     """What a selector is held against: the kind of one, its classes, whether it is a stylesheet's root, and its states."""
     if isinstance(each, SceneThing):
         return each._called, frozenset(), False, frozenset()
-    states = frozenset() if each._thing is None else each._thing._states
-    return each.element.kind.name, each.element.classes, each.element.stylesheet is not None, states
+    return each._answers()
 
 
 def _key(each: Placed | SceneThing) -> Any:

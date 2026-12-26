@@ -48,13 +48,15 @@ def main(arguments: list[str] | None = None) -> int:
     render.add_argument("--time", type=float, help="seconds on the sketch's clock; when left out its capture_at for a still, and "
                                                    "0 for the first of several frames")
     render.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
+    render.add_argument("--region", metavar="X,Y,WIDTH,HEIGHT", help="write this part of the sketch alone, in the sketch's units; or a "
+                                                                     "selector such as .title, for where the first element it finds is seen")
     render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
     render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
     render.add_argument("--duration", type=float, help="how many seconds of the sketch a video or a clip shows; as long as the "
                                                        "sketch says it runs when left out, or 4 of a clip where it does not say")
     render.add_argument("--fps", type=float, help="frames a second; the sketch's own when left out, and of a clip at most 30")
     render.add_argument("--width", type=int, help="how many pixels wide a video or a clip is, in place of --pixel-ratio; "
-                                                  "of a clip at most 640 when both are left out")
+                                                  "of a clip at most 640 when both are left out; of a --region, how wide that is")
     render.add_argument("--quality", type=float, help="how good a clip is, from 0, the smallest file, to 1; 0.75 when left out")
     render.add_argument("--max-size", metavar="SIZE", help="how large the file of a clip may be, such as 2MB; it is made less good, "
                                                            "then of fewer frames, then narrower until it is no larger")
@@ -152,7 +154,7 @@ def _list(options) -> int:
 
 
 def _render(options) -> int:
-    from . import io, loader, sketchbook
+    from . import _region, io, loader, sketchbook
     from .session import Session
 
     sketch = loader.load(sketchbook.find(options.sketch))
@@ -168,19 +170,23 @@ def _render(options) -> int:
         sys.stdout.write(session.run_to(start).transcript())
         return 0
     out = options.out or sketch.name + ".png"
+    region = None if options.region is None else _region.read(_region.from_text(options.region), session.size)
     if not options.frames:
-        io.save(session.run_to(start, options.pixel_ratio).render(options.target, options.pixel_ratio), out)
+        io.save(session.run_to(start, options.pixel_ratio).render(options.target, options.pixel_ratio, region), out)
         print(out)
         return 0
     stem, extension = os.path.splitext(out)
     for number, frame in enumerate(session.frames(options.frames, options.time, options.pixel_ratio), start=1):
-        io.save(frame.render(options.target, options.pixel_ratio), f"{stem}_{number:04d}{extension}")
+        # An element is looked for in the first, and the others are of the same part.
+        region = None if region is None else frame._part(region)
+        io.save(frame.render(options.target, options.pixel_ratio, region), f"{stem}_{number:04d}{extension}")
     print(f"{stem}_0001{extension} to {stem}_{options.frames:04d}{extension}")
     return 0
 
 
 def _render_video(sketch, options) -> int:
     from sigil import render_video
+    from sigil._region import from_text
 
     def progress(written: int, total: int) -> None:
         print(f"\rframe {written} of {total}", end="", file=sys.stderr, flush=True)
@@ -194,6 +200,7 @@ def _render_video(sketch, options) -> int:
         written = render_video(sketch, options.out, options.time or 0.0, frames=options.frames, duration=options.duration,
                                fps=options.fps, to=options.target, pixel_ratio=options.pixel_ratio, width=options.width,
                                quality=options.quality, max_size=options.max_size,
+                               region=None if options.region is None else from_text(options.region),
                                progress_callback=progress if shown else None, attempt_callback=attempt if shown else None)
     finally:
         if shown:
