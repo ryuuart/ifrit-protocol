@@ -59,6 +59,19 @@ def test_clear_wipes_the_surface_and_its_placement_but_not_its_paint():
             graphics.clear()
 
 
+def test_a_surface_is_cleared_to_a_composition_as_it_is_filled_with_one():
+    cleared, filled = Graphics(20, 10), Graphics(20, 10)
+    shown = Graphics(20, 10)
+    cleared.clear(shown)
+    filled.no_stroke()
+    filled.fill(shown)
+    filled.rect(0, 0, 20, 10)
+    for graphics in (cleared, filled):
+        [name] = graphics.finish().surfaces()
+        graphics.picture.rename_surfaces({name: "shown"})
+    assert cleared.picture.transcript() == filled.picture.transcript()
+
+
 def test_push_and_pop_restore_paint_type_and_placement():
     pen = Graphics(100, 100)
     pen.no_stroke()

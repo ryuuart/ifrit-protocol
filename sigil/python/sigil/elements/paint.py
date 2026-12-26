@@ -74,6 +74,10 @@ from .style import TYPE
 __all__ = ["Shape", "Step", "USUAL", "bevel", "border", "box", "children", "clips", "content", "content_outline", "fill", "layer", "outline",
            "shadow", "shown", "started", "stroke", "strokes", "subtree"]
 
+#: One mark of an element: the paints that stand in it side by side, and what draws it. One with none is in no paint
+#: that a graphics is asked for as it is: a shadow, fills blended into one another, what is behind the words of a text.
+_Mark: TypeAlias = tuple[tuple, Callable[[Graphics], object]]
+
 #: A step of an element's painting: a function of the graphics and the placed element, whose answer is not read.
 Step: TypeAlias = Callable[[Graphics, Placed], object]
 
@@ -224,22 +228,38 @@ def box(graphics: Graphics, placed: Placed) -> None:
     corners on both its edges: the outer is the box's own outline and the
     inner stands in from it by the border's width on each side.
     """
+    for _, draw in _marks(placed):
+        draw(graphics)
+
+
+def _marks(placed: Placed) -> list[_Mark]:
+    """The marks of an element's box as it declares it, the lowest first.
+
+    :func:`box` draws one after the other. Whoever prints an element in
+    something else than its colours goes by the same list, and tells by the
+    paints of a mark what that is to be.
+    """
     own = placed.own
+    marks: list[_Mark] = []
     cast = own.get("box_shadow", ())
     if cast:
-        _cast(graphics, placed, cast, None, False)
+        marks.append(((), lambda graphics: _cast(graphics, placed, cast, None, False)))
     filled = own.get("background")
     if filled is not None:
-        try:
-            _fills(graphics, placed, filled, None, own.get("background_blend_mode", _UNBLENDED))
-        except Exception as problem:
-            # It may be a function, which is asked only here, as each below that takes one is.
-            raise about(problem, "background")
+        listed = ink.several(filled)
+        if listed and "background_blend_mode" in own:
+            marks.append(((), lambda graphics: _background(graphics, placed, filled, own["background_blend_mode"])))
+        else:
+            for each in reversed(filled) if listed else (filled,):
+                marks.append(((placed.color if each == ink.CURRENT else each,),
+                              lambda graphics, each=each: _background(graphics, placed, each, _UNBLENDED)))
     if cast:
-        _cast(graphics, placed, cast, None, True)
+        marks.append(((), lambda graphics: _cast(graphics, placed, cast, None, True)))
     edges = borders.drawn(own)
     if edges is not None:
-        _border(graphics, placed, *edges, None, None)
+        marks.append((tuple(placed.color if each == ink.CURRENT else each for each in edges[0]),
+                      lambda graphics: _border(graphics, placed, *edges, None, None)))
+    return marks
 
 
 def content(graphics: Graphics, placed: Placed) -> None:
@@ -498,6 +518,14 @@ def _fills(graphics: Graphics, placed: Placed, filled, shape, blends: tuple) -> 
                 _fill(graphics, placed, paint, shape)
 
 
+def _background(graphics: Graphics, placed: Placed, filled, blends: tuple) -> None:
+    try:
+        _fills(graphics, placed, filled, None, blends)
+    except Exception as problem:
+        # It may be a function, which is asked only here, as each other part that takes one is.
+        raise about(problem, "background")
+
+
 def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
     width, height = placed.place[2:4]
     if width <= 0 or height <= 0:
@@ -513,10 +541,16 @@ def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
     else:
         # A paint with a placing of its own is recorded with it: the
         # outline stays where the box is and only the paint is moved.
-        graphics.picture.fill(path, paint, coefficients(graphics.transform), False, coefficients(placing))
+        graphics.picture.fill(path, graphics._ink(paint), coefficients(graphics.transform), False, coefficients(placing))
 
 
 def _cast(graphics: Graphics, placed: Placed, cast, shape, inward: bool) -> None:
+    """Paints the shadows among ``cast`` that fall ``inward``, or those that fall outside."""
+    if any(shadow.inset == inward for shadow in cast):
+        graphics._in_its_colors(lambda: _shadows(graphics, placed, cast, shape, inward))
+
+
+def _shadows(graphics: Graphics, placed: Placed, cast, shape, inward: bool) -> None:
     width, height = placed.place[2:4]
     if not _boxed(placed, shape):
         if width > 0 and height > 0:

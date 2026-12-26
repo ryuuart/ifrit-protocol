@@ -43,6 +43,7 @@ from sigil.painter import Painter, extent
 from . import breaks
 from . import columns as columned
 from . import decorating
+from . import ink
 from . import lettering
 from . import naming
 from . import paint as painting
@@ -503,23 +504,43 @@ class _Text(Kind):
 
     def paint(self, graphics: Graphics, placed: Placed) -> None:
         set_text, x, y = self.placed(placed)
-        rule, room = getattr(placed.settings, "column_rule", None), placed.inner
-        columns = None if rule is None or self.vertical(placed) else columned.of(placed, self.extent(placed, room[2]))
-        if columns is not None:
-            columned.rules(graphics, rule, columns, set_text, room, placed.color)
-        shown = threads.of(placed)
-        if shown is not None and shown[0].source is not None:
-            # What is shown of another text is in the colour that text was written in.
-            placed = shown[0].source
+        for _, draw in self._beneath(placed, set_text, x, y):
+            draw(graphics)
+        self._letters(graphics, self._written(placed), set_text, x, y)
+
+    @staticmethod
+    def _letters(graphics: Graphics, placed: Placed, set_text: typesetting.TextLayout, x: float, y: float) -> None:
+        """Paints the letters of a text, and what they cast, as the element they were written in declares them."""
         inherited = placed.inherited
         if (placed.element.options["move"] is None and not inherited.get("text_stroke")
                 and not inherited.get("text_shadow")):
             # Letters that are filled where they were set, and nothing more.
-            where = graphics.transform @ Transform.translate(x, y)
-            set_text._draw_backgrounds(graphics.picture, where)
-            set_text._draw(graphics.picture, where, graphics._paint_of(placed.color))
+            set_text._draw(graphics.picture, graphics.transform @ Transform.translate(x, y), graphics._paint_of(placed.color))
             return
         lettering.draw(graphics, placed, set_text, x, y)
+
+    def _beneath(self, placed: Placed, set_text: typesetting.TextLayout, x: float, y: float) -> list[painting._Mark]:
+        """The marks under the letters, the lowest first: the rules between columns, and what is behind the words of spans.
+
+        Those words are where they were set, whatever a ``move`` does with
+        the pieces of the text. Their backgrounds are drawn by the text, all
+        in one mark whose colours it keeps to itself.
+        """
+        marks: list[painting._Mark] = []
+        rule, room = getattr(placed.settings, "column_rule", None), placed.inner
+        columns = None if rule is None or self.vertical(placed) else columned.of(placed, self.extent(placed, room[2]))
+        if columns is not None:
+            marks.append(((placed.color if rule[2] == ink.CURRENT else rule[2],),
+                          lambda graphics: columned.rules(graphics, rule, columns, set_text, room, placed.color)))
+        marks.append(((), lambda graphics: set_text._draw_backgrounds(
+            graphics.picture, graphics.transform @ Transform.translate(x, y))))
+        return marks
+
+    @staticmethod
+    def _written(placed: Placed) -> Placed:
+        """The element the letters shown were written in, whose colour they are in: another one where they are of a flow."""
+        shown = threads.of(placed)
+        return placed if shown is None or shown[0].source is None else shown[0].source
 
 
 # What a text keeps in its element's state: the text ready to be set, the

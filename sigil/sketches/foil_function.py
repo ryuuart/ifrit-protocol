@@ -7,34 +7,32 @@ creased and soft until a stone has rubbed it to a mirror. A die and its counter 
 sheet itself up or down. Varnish is a film with a gloss of its own. The bronze of an ink
 is flakes in a varnish, which never mirror. The paper is what makes any of them seen.
 
-So there is one drawing of a die, one drawing of the grain, and for each property of the
-material a drawing in which the die is filled with the amount its finish has there.
+``sigil.finishing`` makes one material of all of it: one drawing of a die, one of the grain,
+and for each property a drawing in which the die is filled with the amount its finish has there.
+The table on the sheet is read from those finishes.
 
 EDIT THESE FIRST
-  FINISHES: the numbers of each finish. The table on the sheet is read from them.
   card(): what is stamped on the large sheet, and with what.
-  GRAIN: how far the peaks of the sheet stand over its valleys, which is where foil breaks.
+  sheet(..., stock=): the paper it is stamped on, whose ``tooth`` is where foil breaks.
   lamp_at(), sheet_at(): where the lamp stands, and how the sheet is turned before it.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from math import atan, cos, degrees, pi, radians, sin, tau
-from random import Random
 
-from sigil import Gradient, Graphics, Path, fills, kit, paths, sketch, use_time
-from sigil.compositor import layer, shader, stack
+from sigil import Gradient, Graphics, Path, kit, paths, sketch, use_time
 from sigil.elements import box, canvas, grid, image, rule, text
+from sigil.finishing import (
+    BLIND_EMBOSS, BURNISHED_LEAF, CLAY, COTTON, DEBOSS, FILMED_FOIL, FOIL, INK, LAID, MATT_LEAF, METALLIC_INK, RAISED_FOIL,
+    SMOOTH, VARNISH, Finish, Stock, sheet,
+)
 from sigil.signals import Readable, computed
-from sigil.surface import amount, relief
 from sigil.text import layout
-from sigil.world import camera, directional_light, environment, lumens, material, plane, rect_light, scene, texture
+from sigil.world import camera, directional_light, environment, lumens, material, plane, rect_light, scene
 
-STOCK, GOLD, BOLE = "#f1eadc", "#ffd679", "#7d2f1c"  # the sheet, the metal, the red clay under leaf
-NIGHT = "#15171f"                                    # the ink of the dark half
-RANGE = 8                                            # units from the lowest the sheet is pushed to the highest
-STEEPEST = 0.3                                       # the most a face leans at its rim, a rise of so many units in one
-GRAIN = 0.38                                         # units from the valleys of the sheet to its peaks
+GOLD = "#ffd679"
+NIGHT = "#15171f"  # the ink of the dark half
 
 
 @sketch(size=(1440, 2220), capture_at=0.45)
@@ -53,87 +51,31 @@ def sheet_at(seconds: float) -> float:
     return radians(5.5) * sin(0.9 * seconds)
 
 
-IMPORTS = """from dataclasses import replace
-from math import cos, sin
-from sigil import Graphics, kit
+IMPORTS = """from math import cos, sin
+from sigil import Graphics, kit, sketch, use_time
+from sigil.finishing import FOIL, sheet
 from sigil.signals import computed
-from sigil.surface import amount, relief
 from sigil.world import camera, lumens, plane, rect_light
 """
 
 
-def gilt(turn):
-    die = Graphics(440, 110)
-    die.fill("#ffd679")
-    die.text("Gold foil", 22, 82, font_family="Didot", font_size=92)
-    foil = replace(relief(die, depth=-0.4, shoulder=1, background="#f1eadc"),
-                   metallic_texture=amount(die),
-                   roughness_texture=amount(die, outside=0.95, inside=0.17))
+def gilt():
+    title = Graphics(440, 110)
+    title.text("Gold foil", 22, 82, font_family="Didot", font_size=92)
+    time = use_time()
+    turn = computed(lambda: 0.56 * sin(0.4 * time()))
     lamp = rect_light(computed(lambda: (4 * sin(turn()), 0, 4 * cos(turn()))),
                       width=1.6, height=4,
                       intensity=lumens(900, 4, width=1.6, height=4))
-    return kit.studio(plane(4.4, 1.1, material=foil), lamp,
+    return kit.studio(plane(4.4, 1.1, material=sheet((title, FOIL))), lamp,
                       camera((0, 0, 4), fov=0.273))
 
 
-# What a finish is. A drawing for each property is the die, filled with the number here.
-
-
-def noise(low: float, high: float, **how):
-    return fills.turbulence((grey(low), 0.3), (grey(high), 0.7), type="fractalNoise", **how)
-
-
-def level(units: float) -> str:
-    """A height over the sheet, which is a middle grey, as a drawing of heights has it."""
-    return grey(0.5 + units / RANGE)
-
-
-def grey(share: float) -> str:
-    light = 255 * min(max(share, 0), 1)
-    return f"rgb({light:.2f} {light:.2f} {light:.2f})"
-
-
-STROKES = 24  # degrees from level that a stone is drawn to and fro at
-
-SKINS = {  # what the face of a film is shaped as, about its middle height
-    "flakes": noise(0.32, 0.68, base_frequency=0.9, num_octaves=2, seed=5),  # of bronze, lying every way in the ink
-    "pull": noise(0.44, 0.56, base_frequency=(0.09, 0.002), seed=3),         # of the carrier, toward the printer
-    "creases": fills.turbulence((grey(0.15), 0), (grey(0.95), 0.5), base_frequency=0.03, num_octaves=4, seed=8),
-    "rubbed": noise(0.485, 0.515, base_frequency=(0.006, 0.14), angle=f"{-STROKES}deg", seed=9),  # by the stone, to and fro
+FINISHES = {
+    "Ink": INK, "Metallic ink": METALLIC_INK, "Foil": FOIL, "Foil, raised": RAISED_FOIL, "Leaf, matt": MATT_LEAF,
+    "Leaf, burnished": BURNISHED_LEAF, "Varnish": VARNISH, "Blind emboss": BLIND_EMBOSS, "Deboss": DEBOSS,
+    "Foil with a film": FILMED_FOIL,
 }
-
-
-@dataclass(frozen=True)
-class Finish:
-    name: str
-    color: str | None = None    # of the ink or the metal; none leaves the sheet as it is
-    metallic: float = 0.0
-    roughness: float = 0.95
-    raised: float = 0.0         # units the sheet itself is pushed up, by a die with a round shoulder
-    struck: float = 0.0         # units the film lies over the sheet, or under it, with a sharp edge
-    bowed: float = 0.0          # how much its face leans away at the rim: a cushion of gesso does, and a pressed sheet a little
-    pressed: float = 0.0        # how much of the grain the die has flattened
-    reach: float | None = None  # units below the middle of the grain that the film goes down to; an ink goes all the way
-    skin: str | None = None
-    drawn: float = 0.0          # how far rubbing draws a shine out across its strokes
-    coat: float = 0.0           # of clear varnish
-    film: tuple[float, float] | None = None  # nanometres of a clear film on the metal, where it is least and most
-    leaves: bool = False        # laid by hand in squares over red clay
-
-
-INK = Finish("Ink", "#1c1b18", roughness=0.8)
-BRONZE = Finish("Metallic ink", "#b29866", metallic=0.6, roughness=0.6, skin="flakes")
-STAMPED = Finish("Foil", GOLD, metallic=1, roughness=0.17, struck=-0.7, bowed=0.07, pressed=0.92, reach=0.1, skin="pull")
-RAISED = replace(STAMPED, name="Foil, raised", raised=3, struck=0, bowed=0.14)
-LEAF = Finish("Leaf, matt", GOLD, metallic=1, roughness=0.36, raised=3, bowed=0.16, pressed=1, skin="creases", leaves=True)
-BRIGHT = replace(LEAF, name="Leaf, burnished", roughness=0.08, skin="rubbed", drawn=0.7)
-VARNISH = Finish("Varnish", "#5c42181c", bowed=0.16, coat=1)  # mostly clear, so it darkens whatever it is laid on
-BLIND = Finish("Blind emboss", raised=4, bowed=0.03, pressed=0.93)
-SUNK = Finish("Deboss", raised=-4, bowed=-0.03, pressed=0.93)
-FILMED = replace(STAMPED, name="Foil with a film", color="#b4bac5", reach=0.17, film=(150, 300))
-
-FINISHES = [INK, BRONZE, STAMPED, RAISED, LEAF, BRIGHT, VARNISH, BLIND, SUNK, FILMED]
-CLAY = Finish("Bole", BOLE, roughness=0.5, raised=3, bowed=0.16, pressed=1)
 
 
 # The die: a sun, cut once. Its middle and its rays are apart, for they may be finished apart.
@@ -178,208 +120,10 @@ def word(said: str, middle: float, line: float) -> Path:
     return letters.outline().transformed((1, 0, 0, 1, middle + 7 - letters.width / 2, line - letters.lines[0].baseline))
 
 
-Stamp = tuple[Path, Finish]
-
-
-def sun(x: float, y: float, radius: float, finish: Finish, leaf: float, seed: int = 0) -> list[Stamp]:
+def sun(x: float, y: float, radius: float, finish: Finish, leaf: float = 24, seed: int = 0) -> list[tuple[Path, Finish]]:
     """The whole die in one finish. Leaf is laid on its heart alone, for a ray is narrower than a tear."""
-    middle = heart(x, y, radius)
-    return [*(gilded(middle, finish, leaf, seed) if finish.leaves else [(middle, finish)]), (rays(x, y, radius), finish)]
-
-
-def gilded(shape: Path, finish: Finish, leaf: float, seed: int) -> list[Stamp]:
-    """Leaf over its ground, in squares ``leaf`` wide that lap one another. Where one is torn the red clay is seen."""
-    chance, laid, laps = Random(seed), Path(), Path()
-    left, top, wide, high = shape.bounds()
-    down = top - 0.3 * leaf
-    while down < top + high:
-        place = left - chance.uniform(0.2, 0.6) * leaf
-        while place < left + wide:
-            ragged = [(place + step * leaf / 6, down + chance.uniform(-0.5, 0.5)) for step in range(7)]
-            ragged += [(place + leaf + chance.uniform(-0.7, 0.7), down + leaf + chance.uniform(-0.6, 0.6)), (place, down + leaf)]
-            laid.extend(Path.polygon(ragged))
-            step = leaf * chance.uniform(0.9, 1.012)
-            if step < leaf:
-                laps.extend(Path.rect(place + step, down, leaf - step, leaf))
-            place += step
-        down += leaf * chance.uniform(0.93, 1.01)
-    return [(shape, replace(CLAY, raised=finish.raised, bowed=finish.bowed)), (paths.intersect(shape, laid), finish),
-            (paths.intersect(shape, laps), replace(finish, struck=0 if finish.drawn else LAPS.struck, roughness=LAPS.roughness * finish.roughness))]
-
-
-LAPS = Finish("Where two leaves lie one on the other", struck=0.35, roughness=0.8)
-
-
-# The sheet: one plane, one material, and the drawings it wears.
-
-# A layer of ``sigil.compositor`` is masked by ``destination-in``, which weakens it by degrees as the mask greys. A film
-# holds or it does not, by whether the grain is higher than a floor that each finish has of its own, so that is asked here.
-LAID = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let grain = sample(input2, uv).r - 0.5;
-    let reach = sample(input3, uv).r;
-    // The film holds where the grain stands higher than it reaches down, and one that sinks in holds everywhere.
-    let holds = select(smoothstep(-0.03, 0.03, grain * params.grain + reach), 1.0, reach > 0.996);
-    let film = sample(input0, uv);
-    let under = sample(input1, uv).rgb * (1.0 + params.tone * grain);
-    return vec4<f32>(mix(under, film.rgb / max(film.a, 0.001), film.a * holds), 1.0);
-}
-"""
-
-FACING = """
-// A blur mixes what is drawn at the edge of the sheet with the nothing past it.
-fn drawn(seen: vec4<f32>) -> f32 { return seen.r / max(seen.a, 0.001) - 0.5; }
-fn sharp(uv: vec2<f32>) -> f32 {
-    return (sample(input0, uv).r - 0.5) * params.grain * (1.0 - sample(input3, uv).r)
-        + drawn(sample(input2, uv)) * params.range + (sample(input4, uv).r - 0.5) * params.skin;
-}
-fn round(uv: vec2<f32>) -> f32 { return drawn(sample(input1, uv)) * params.range; }
-fn chance(at: vec2<f32>) -> f32 { return fract(sin(dot(at, vec2<f32>(12.9898, 78.233))) * 43758.5453); }
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let pixel = 1.0 / frame.resolution;
-    let right = vec2<f32>(pixel.x, 0.0);
-    let down = vec2<f32>(0.0, pixel.y);
-    var climb = vec2<f32>(sharp(uv + right) - sharp(uv - right), sharp(uv + down) - sharp(uv - down)) * 0.5 * frame.pixel_ratio;
-    // A round shoulder is asked at several distances, or its 256 levels would be seen as steps in a mirror.
-    for (var step = 1.0; step < 5.0; step += 1.0) {
-        let far = 0.4 * step * frame.pixel_ratio;
-        climb += vec2<f32>(round(uv + far * right) - round(uv - far * right), round(uv + far * down) - round(uv - far * down)) / (3.2 * step);
-    }
-    // The face of what is bowed leans away from its middle, and no sheet lies quite flat.
-    climb -= vec2<f32>(sample(input5, uv).r - 0.5, sample(input6, uv).r - 0.5) * 2.0 * params.steepest;
-    let at = uv * frame.resolution / frame.pixel_ratio;
-    climb += params.lie * vec2<f32>(sin(at.x / 47.0 + at.y / 120.0 + 0.6) + sin(at.y / 71.0 - at.x / 190.0), sin(at.y / 53.0 - at.x / 88.0 + 2.0));
-    let facing = normalize(vec3<f32>(-climb.x, climb.y, 1.0));
-    // A level more or less by chance, so that a long gentle slope is not a flight of steps in a mirror.
-    let shaken = (vec3<f32>(chance(at), chance(at + 7.3), 0.5) - 0.5) / 255.0;
-    return vec4<f32>(facing * 0.5 + vec3<f32>(0.5) + shaken, 1.0);
-}
-"""
-
-
-def sheet(stamps: list[Stamp], wide: float, high: float, *, close: float = 1.0, stocks=("cotton",)):
-    """What a sheet of paper is made of once it has been under the press, drawn with ``close`` pixels to a unit.
-
-    ``sigil.surface.normal`` makes the way a surface faces from one drawing of heights. Here the heights of a shoulder,
-    of a struck edge, of the grain and of a skin are added, each with a depth and an edge of its own, and what is pressed
-    weakens the grain alone, which one drawing cannot say.
-    """
-    def plate(read, under: str | None = None, only=lambda finish: True) -> Graphics:
-        pen = Graphics(wide, high)
-        pen.no_stroke()
-        if under:
-            pen.clear(under)
-        for shape, finish in stamps:
-            if only(finish) and (paint := read(finish)) is not None:
-                pen.fill(paint(shape) if callable(paint) else paint)
-                pen.path(shape)
-        return pen
-
-    def worn(composed):
-        return texture(composed, wide, high, density=close)
-
-    def laid(read, under: str, tone: float = 0.0):
-        """Ink first, which sinks to the bottom of the grain, then what is pressed on and only reaches so far."""
-        return worn(shader(LAID, plate(read, None, lambda finish: finish.reach is not None),
-                           plate(read, under, lambda finish: finish.reach is None), grain, reaches, grain=GRAIN, tone=tone))
-
-    def seen(value):
-        """Of what a finish leaves bare nothing is drawn, and the sheet keeps what it had."""
-        return lambda finish: grey(value(finish)) if finish.color else None
-
-    def faces(raised, struck, bowed, skin, *, grain_height: float):
-        return worn(shader(
-            FACING, grain, stack(layer(plate(lambda finish: level(raised(finish)), level(0)), blur=0.95)),
-            stack(layer(plate(lambda finish: level(struck(finish)), level(0)), blur=0.45)),
-            plate(lambda finish: grey(finish.pressed), "black"), plate(skin, grey(0.5)),
-            plate(lambda finish: leaning(bowed(finish), 1, 0), grey(0.5)), plate(lambda finish: leaning(bowed(finish), 0, 1), grey(0.5)),
-            grain=grain_height, range=float(RANGE), skin=SKIN, steepest=STEEPEST, lie=LIE))
-
-    grain = paper(wide, high, stocks)
-    reaches = plate(lambda finish: grey(1 if finish.reach is None else finish.reach), "white")
-    films = max((finish.film[1] for _, finish in stamps if finish.film), default=0)
-    rubbed, coated = (any(getattr(finish, given) for _, finish in stamps) for given in ("drawn", "coat"))
-    return material(
-        color_texture=laid(lambda finish: finish.color, STOCK, tone=0.14),
-        metallic_texture=laid(seen(lambda finish: finish.metallic), "black"),
-        roughness_texture=laid(seen(lambda finish: finish.roughness), grey(0.95)),
-        normal_texture=faces(lambda finish: finish.raised, lambda finish: finish.struck, lambda finish: finish.bowed,
-                             lambda finish: SKINS[finish.skin] if finish.skin else grey(0.5), grain_height=GRAIN),
-        anisotropy=1 if rubbed else 0,
-        anisotropy_texture=worn(plate(lambda finish: along(finish.drawn) if finish.drawn else "black", "black")) if rubbed else None,
-        clearcoat=1 if coated else 0, clearcoat_roughness=GLOSS,
-        clearcoat_texture=worn(plate(lambda finish: grey(finish.coat), "black")) if coated else None,
-        clearcoat_normal_texture=faces(lambda finish: 0.8 * finish.coat, lambda finish: 0, lambda finish: finish.bowed * finish.coat,
-                                       lambda finish: grey(0.5), grain_height=0.0) if coated else None,
-        iridescence=1 if films else 0, iridescence_ior=FILM_INDEX, iridescence_thickness=films or 400,
-        iridescence_thickness_texture=worn(plate(lambda finish: wedge(finish.film, films) if finish.film else None, "black")) if films else None)
-
-
-# What is one number for the whole sheet.
-SKIN = 1.0         # units from the lowest to the highest a skin could be
-LIE = 0.012        # how much a sheet leans of itself, for none lies flat
-GLOSS = 0.05       # how rough the varnish is
-FILM_INDEX = 2.3   # how much a clear film bends light: that of the zinc sulphide such a foil is coated with
-
-
-def leaning(bowed: float, across: int, down: int):
-    """A paint that says how far a face leans, from one side of what it fills to the other."""
-    def over(shape: Path):
-        left, top, wide, high = shape.bounds()
-        share = 0.5 * bowed / STEEPEST
-        return Gradient.linear(left, top, left + across * wide, top + down * high, [(grey(0.5 - share), 0), (grey(0.5 + share), 1)])
-
-    return over
-
-
-def along(drawn: float) -> str:
-    """The way a shine is drawn out, in red and green, and in blue how far: it runs across the strokes of the stone."""
-    way = radians(STROKES + 90)
-    return f"rgb({127.5 + 127.5 * cos(way):.1f} {127.5 + 127.5 * sin(way):.1f} {255 * drawn:.1f})"
-
-
-def wedge(film: tuple[float, float], most: float):
-    """A paint for a film that was laid thinner at the upper left of what it covers than at the lower right."""
-    def over(shape: Path):
-        left, top, wide, high = shape.bounds()
-        return Gradient.linear(left, top, left + wide, top + high, [(grey(film[0] / most), 0), (grey(film[1] / most), 1)])
-
-    return over
-
-
-@dataclass(frozen=True)
-class Stock:
-    valley: float = 0.0  # a grain is drawn from black to white, and a smooth one keeps near the middle
-    peak: float = 1.0
-    fibres: float = 1.0
-    wires: bool = False  # of the mould a laid sheet was lifted on
-
-
-STOCKS = {"smooth": Stock(0.44, 0.56, fibres=0), "cotton": Stock(), "laid": Stock(0.1, 0.9, wires=True)}
-
-
-def paper(wide: float, high: float, stocks) -> Graphics:
-    """The heights of a sheet, white at its peaks: a felt of short fibres, some long ones lying in it, and a mould's wires."""
-    pen, chance, share = Graphics(wide, high), Random(4), wide / len(stocks)
-    for place, stock in enumerate(STOCKS[name] for name in stocks):
-        left = share * place
-        pen.no_stroke()
-        pen.fill(fills.turbulence((grey(stock.valley), 0.2), (grey(stock.peak), 0.8), type="fractalNoise",
-                                  base_frequency=(0.62, 0.45), num_octaves=3, seed=2))
-        pen.rect(left, 0, share, high)
-        if stock.wires:
-            pen.fill(fills.stripes(("#00000098", 1.4), ("#ffffff78", 2.2), angle="90deg", softness=1))
-            pen.rect(left, 0, share, high)
-        pen.no_fill()
-        for _ in range(int(0.012 * stock.fibres * share * high)):
-            x, y = chance.uniform(left, left + share), chance.uniform(0, high)
-            way, bend = chance.gauss(1.4, 0.9), chance.gauss(0, 0.6)
-            long = chance.uniform(6, 13) if chance.random() < 0.2 else chance.uniform(1.5, 4)
-            pen.stroke("#ffffffa0" if chance.random() < 0.65 else "#00000080")
-            pen.stroke_width(chance.uniform(0.3, 0.6))
-            pen.bezier(x, y, x + long * cos(way), y + long * sin(way), x + 2 * long * cos(way + bend),
-                       y + 2 * long * sin(way + bend), x + 3 * long * cos(way + bend), y + 3 * long * sin(way + bend))
-    return pen
+    laid = replace(finish, leaf=leaf, seed=seed) if finish.leaf else finish
+    return [(heart(x, y, radius), laid), (rays(x, y, radius), replace(finish, leaf=None))]
 
 
 # The light: a tall lamp that goes to and fro, one low at the left for the grain, and a room for metal to mirror.
@@ -445,7 +189,7 @@ WELL = (900, 648)  # what is seen of the table it is held over, in units of the 
 DARK = 560         # where the ink begins
 
 
-def card() -> list[Stamp]:
+def card() -> list[tuple[Path, Finish]]:
     middle, moon = (281, 246, 166), (731, 246)
     night, orbits, points = Path.rect(DARK, 0, WIDE - DARK, HIGH), Path(), Path()
     for radius in range(20, 460, 26):
@@ -455,23 +199,23 @@ def card() -> list[Stamp]:
     crescent = paths.subtract(Path.circle(*moon, 96), Path.circle(moon[0] + 37, moon[1] - 14, 78))
     border = paths.union(*(paths.subtract(Path.rect(near, near, WIDE - 2 * near, HIGH - 2 * near),
                                           Path.rect(far, far, WIDE - 2 * far, HIGH - 2 * far)) for near, far in ((22, 27), (33, 34.8))))
-    lettered = replace(STAMPED, reach=0.16, bowed=0.12)  # small work is pressed harder, and little of it breaks
+    lettered = replace(FOIL, reach=0.16, bowed=0.12)  # small work is pressed harder, and little of it breaks
     return [
         (night, replace(INK, color=NIGHT)),
         (paths.intersect(orbits, Path.rect(DARK, 44, WIDE - DARK - 44, HIGH - 88)), VARNISH),
-        (petals(*middle), BLIND), (border, lettered), (rays(*middle), STAMPED),
-        *gilded(heart(*middle), BRIGHT, 62, seed=3), (points, replace(BRIGHT, struck=-1.6)),
-        (crescent, FILMED),
+        (petals(*middle), BLIND_EMBOSS), (border, lettered), (rays(*middle), FOIL),
+        (heart(*middle), replace(BURNISHED_LEAF, leaf=62, seed=3)), (points, replace(BURNISHED_LEAF, leaf=None, struck=-1.6)),
+        (crescent, FILMED_FOIL),
         (word("SOL", middle[0], 530), lettered), (word("LUNA", moon[0], 530), replace(lettered, color="#f4f4f6")),
     ]
 
 
-def strip() -> list[Stamp]:
+def strip() -> list[tuple[Path, Finish]]:
     """The one die under every finish, each in a column of the table."""
-    stamps: list[Stamp] = []
-    for place, finish in enumerate(FINISHES):
+    stamps = []
+    for place, finish in enumerate(FINISHES.values()):
         middle = CELL * (place + 0.5)
-        if finish.coat:  # varnish is laid over the sheet and over ink, for it shows best on what is dark
+        if finish.clearcoat:  # varnish is laid over the sheet and over ink, for it shows best on what is dark
             stamps.append((Path.rect(middle, 4, 0.5 * CELL - 4, 124), replace(INK, color=NIGHT)))
         stamps += sun(middle, 66, 0.46 * min(CELL, 122), finish, leaf=27, seed=place)
     return stamps
@@ -481,6 +225,25 @@ def strip() -> list[Stamp]:
 
 CELL = 1210 / len(FINISHES)  # how wide a column of the table is
 STILL = radians(17), radians(4)  # where the lamp and the sheet are held for the figures
+
+
+def grey(share: float) -> str:
+    light = 255 * min(max(share, 0), 1)
+    return f"rgb({light:.2f} {light:.2f} {light:.2f})"
+
+
+def level(units: float) -> str:
+    """A height over the sheet, which is a middle grey, white being 4 units up."""
+    return grey(0.5 + units / 8)
+
+
+def running(first: float, last: float, down: int = 0):
+    """A grey that runs across what it fills, or across and down it."""
+    def over(shape: Path):
+        left, top, wide, high = shape.bounds()
+        return Gradient.linear(left, top, left + wide, top + down * high, [(grey(first), 0), (grey(last), 1)])
+
+    return over
 
 
 def signed(units: float) -> str:
@@ -493,7 +256,7 @@ def nothing_or(value: float) -> str:
 
 # A property, what of the material takes it, how a bare sheet is painted, how much each finish has, how that is painted and said.
 ROWS = [
-    ("Colour", "color_texture", STOCK, lambda finish: finish.color, str, str),
+    ("Colour", "color_texture", COTTON.color, lambda finish: finish.color, str, str),
     ("Metal", "metallic_texture", "black", lambda finish: finish.metallic if finish.color else None, grey, "{:g}".format),
     ("Roughness", "roughness_texture", grey(0.95), lambda finish: finish.roughness if finish.color else None, grey, "{:g}".format),
     ("Reach into the grain", "in the three above", "white", lambda finish: (finish.reach or 1) if finish.color else None, grey,
@@ -501,25 +264,25 @@ ROWS = [
     ("Grain pressed flat", "normal_texture", "black", lambda finish: finish.pressed, grey, nothing_or),
     ("Struck, sharp", "normal_texture", level(0), lambda finish: finish.struck or None, level, signed),
     ("Raised, round", "normal_texture", level(0), lambda finish: finish.raised or None, level, signed),
-    ("Bowed face", "normal_texture", grey(0.5), lambda finish: finish.bowed or None, lambda bowed: leaning(bowed, 1, 0), signed),
-    ("Face of the film", "normal_texture", grey(0.5), lambda finish: finish.skin, SKINS.get, str),
-    ("Drawn out", "anisotropy_texture", "black", lambda finish: finish.drawn or None, grey, "{:g}".format),
-    ("Varnish", "clearcoat_texture", "black", lambda finish: finish.coat or None, grey, "{:g}".format),
+    ("Bowed face", "normal_texture", grey(0.5), lambda finish: finish.bowed or None, lambda bowed: running(0.5 - bowed / 0.6, 0.5 + bowed / 0.6), signed),
+    ("Face of the film", "normal_texture", grey(0.5), lambda finish: finish.skin, None, str),
+    ("Drawn out", "anisotropy_texture", "black", lambda finish: finish.anisotropy or None, grey, "{:g}".format),
+    ("Varnish", "clearcoat_texture", "black", lambda finish: finish.clearcoat or None, grey, "{:g}".format),
     ("Clear film, nm", "iridescence_thickness_texture", "black", lambda finish: finish.film,
-     lambda film: wedge(film, film[1]), lambda film: f"{film[0]}–{film[1]}"),
+     lambda film: running(film[0] / film[1], 1, 1), lambda film: f"{film[0]}–{film[1]}"),
 ]
 
 
 def page(turn: Readable[float], held: Readable[float]):
-    made = sheet(card(), WIDE, HIGH, close=2)
+    made = sheet(card(), width=WIDE, height=HIGH, density=2)
     return kit.stage(
         kit.columns(
             kit.section("One sheet, stamped, gilded, embossed and varnished", held_up(made, WIDE, HIGH, turn, held),
-                        code="plane(9, 5.9, material=sheet(card(), 900, 590))"),
+                        code="plane(9, 5.9, material=sheet(card(), width=900, height=590))"),
             kit.columns(
-                kit.section("The fewest lines", kit.listing(IMPORTS, kit.source(gilt), font_size=8.6, line_height=1.36,
-                                                            marked=("relief", "metallic_texture", "roughness_texture", "rect_light")),
-                            box(gilt(turn), height=110)),
+                kit.section("The fewest lines", kit.listing(IMPORTS + "\n@sketch(size=(1100, 275))\n" + kit.source(gilt), font_size=9.2, line_height=1.425,
+                                                            marked=("FOIL", "sheet", "rect_light")),
+                            box(gilt(), height=110)),
                 kit.section("The lamp", kit.numeral(computed(lambda: f"{round(degrees(turn())) + 0}°"), font_size=92,
                                                     aside=canvas(lambda pen: seen_from_above(pen, turn(), held()), width=250, height=98)),
                             text("from the middle. The sheet is turned to and fro as well. Where the line of "
@@ -532,22 +295,22 @@ def page(turn: Readable[float], held: Readable[float]):
         kit.section(f"One die, {len(FINISHES)} finishes", table(turn, held), index=1,
                     note="In every row the same die is filled with another amount. That is the drawing the property takes."),
         kit.columns(
-            figure(2, "What the sheet does to the foil", 'sheet(…, stocks=("laid",))', ["smooth", "cotton", "laid"], [STAMPED] * 3,
-                   "Foil bridges the valleys of the grain. On a rough sheet it breaks there.", stocks=("smooth", "cotton", "laid")),
-            figure(3, "How far down the die drives it", "Finish(…, reach=0.03)", ["0.03", "0.07", "0.15"],
-                   [replace(STAMPED, reach=reach) for reach in (0.03, 0.07, 0.15)],
+            figure(2, "What the sheet does to the foil", "sheet(…, stock=LAID)", ["smooth", "cotton", "laid"], [FOIL] * 3,
+                   "Foil bridges the valleys of the grain. On a rough sheet it breaks there.", stocks=(SMOOTH, COTTON, LAID)),
+            figure(3, "How far down the die drives it", "replace(FOIL, reach=0.03)", ["0.03", "0.07", "0.15"],
+                   [replace(FOIL, reach=reach) for reach in (0.03, 0.07, 0.15)],
                    "A light or a cool die leaves pinholes. A hot one closes them."),
-            figure(4, "Leaf, from the clay up", "gilded(…, LEAF, leaf=24)", ["red clay", "laid", "burnished"], [CLAY, LEAF, BRIGHT],
+            figure(4, "Leaf, from the clay up", "replace(MATT_LEAF, leaf=24)", ["red clay", "laid", "burnished"], [CLAY, MATT_LEAF, BURNISHED_LEAF],
                    "The stone presses the creases out. Points are struck after it.", tooled=True),
         ),
         kit.columns(
-            figure(5, "A die and its counter", 'Finish("Deboss", raised=-4, …)', ["4", "−4", "in the press"], [BLIND, SUNK],
-                   "Nothing is printed. On a smooth sheet only the shoulder is seen, lit on one side.", stocks=("smooth",),
+            figure(5, "A die and its counter", "Finish(raised=-4, …)", ["4", "−4", "in the press"], [BLIND_EMBOSS, DEBOSS],
+                   "Nothing is printed. On a smooth sheet only the shoulder is seen, lit on one side.", stocks=(SMOOTH,),
                    beside=canvas(in_the_press, width=140, height=180)),
             figure(6, "The same metal under a clear film", "film=(200, 200)", ["200 nm", "240 nm", "280 nm"],
-                   [replace(FILMED, film=(thick, thick)) for thick in (200, 240, 280)],
+                   [replace(FILMED_FOIL, film=(thick, thick)) for thick in (200, 240, 280)],
                    "Light from both faces of the film meets, and one colour is lost."),
-            figure(7, "Foil is not metallic ink", 'metallic=0.6, skin="flakes"', ["ink", "metallic ink", "foil"], [INK, BRONZE, STAMPED],
+            figure(7, "Foil is not metallic ink", 'metallic=0.6, skin="flakes"', ["ink", "metallic ink", "foil"], [INK, METALLIC_INK, FOIL],
                    "Flakes lie every way in a varnish: they shine dully, and never mirror."),
         ),
         kit.columns(
@@ -588,10 +351,11 @@ def broken(name: str) -> str:
 def table(turn: Readable[float], held: Readable[float]):
     """The dies on their sheet, and under each what it is filled with for every property."""
     wide = CELL * len(FINISHES)
+    made = sheet(strip(), width=wide, height=132, density=2)
     cells = []
     for title, word, _, read, _, says in ROWS:
         cells.append(box(text(title, font_weight=500, line_height=1.1), text(word, classes="code", font_size=8.2, letter_spacing=-0.1), classes="property"))
-        for finish in FINISHES:
+        for finish in FINISHES.values():
             value = read(finish)
             said = "–" if value is None else says(value)
             cells.append(box(text(said), classes="property amount" + (" bare" if said == "–" else "")))
@@ -599,12 +363,13 @@ def table(turn: Readable[float], held: Readable[float]):
         grid(box(image(artwork(), width=78, height=78),
                  text("The die: a heart, 8 wedges, 16 hairlines and 16 points, cut once.", classes="caption", line_height=1.2),
                  gap=6, padding=(0, 16, 0, 0)),
-             box(lit(sheet(strip(), wide, 132, close=2), wide, 132, turn, held), grid_column=f"span {len(FINISHES)}"),
-             text(""), *(text(finish.name, classes="named") for finish in FINISHES), *cells, classes="finishes"),
+             box(lit(made, wide, 132, turn, held), grid_column=f"span {len(FINISHES)}"),
+             text(""), *(text(name, classes="named") for name in FINISHES), *cells, classes="finishes"),
         image(fillings(wide), position="absolute", left=150, top=156, width=wide, height=29 * len(ROWS)),
-        text(f"Leaf is laid in squares: where two lap it is {LAPS.struck:g} higher until it is burnished, and {LAPS.roughness:g} times as rough; where one is torn "
-             f"the clay is seen. Varnish wets the fibres, so its colour is a faint brown that darkens what is under it. For the whole sheet: grain {GRAIN:g} units from valley to peak, a skin {SKIN:g} from low to high, varnish "
-             f"{GLOSS:g} rough, a film that bends light {FILM_INDEX:g} times.", classes="caption", padding_top=8),
+        text(f"Leaf is laid in squares: where two lap it is a little higher until it is burnished, and smoother; where one is torn "
+             f"the clay is seen. Varnish wets the fibres, so its colour is a faint brown that darkens what is under it. For the whole sheet: "
+             f"grain {COTTON.tooth:g} units from valley to peak, varnish {made.clearcoat_roughness:g} rough, a film that bends light "
+             f"{made.iridescence_ior:g} times.", classes="caption", padding_top=8),
         position="relative")
 
 
@@ -620,36 +385,48 @@ def fillings(wide: float) -> Graphics:
     pen = Graphics(wide, 29 * len(ROWS))
     pen.no_stroke()
     for down, (_, _, bare, read, paint, _) in enumerate(ROWS):
-        for across, finish in enumerate(FINISHES):
+        for across, finish in enumerate(FINISHES.values()):
             left, top = CELL * across, 29 * down + 4
             pen.fill(bare)
             pen.rect(left, top, 25, 22)
             if (value := read(finish)) is not None:
                 die = paths.union(heart(left + 12.5, top + 11, 10.5), rays(left + 12.5, top + 11, 10.5))
+                if paint is None:  # what a face is shaped as is seen in the drawing the sheet has of it
+                    worn = sheet((die.transformed((1, 0, 0, 1, -left, -top)), Finish(GOLD, skin=value)), stock=SMOOTH, width=25, height=22, density=2)
+                    pen.image(worn.normal_texture.source, left, top, 25, 22)
+                    continue
                 filled = paint(value)
                 pen.fill(filled(die) if callable(filled) else filled)
                 pen.path(die)
     return pen
 
 
-def figure(index: int, heading: str, word: str, says: list[str], finishes: list[Finish], note: str, stocks=("cotton",),
+def figure(index: int, heading: str, word: str, says: list[str], finishes: list[Finish], note: str, stocks=(COTTON,),
            tooled: bool = False, beside=None):
-    """A corner of the die, close to, once for each finish on one sheet."""
+    """A corner of the die, close to, once for each finish on one sheet, or each on a sheet of its own stock."""
     close, high = 2.5, 72
     share = 176 / len(says)
-    wide, stamps = share * len(finishes), []
-    for place, finish in enumerate(finishes):
-        at = (share * (place + 0.5), high - 21, 50 if beside else 58)
-        cell = Path.rect(share * place + 2, -9, share - 4, at[1] - 8)
-        *middle, (beams, _) = sun(*at, finish, leaf=24, seed=place)
-        stamps += [*middle, (paths.intersect(beams, cell), finish)]
-        if tooled and finish is BRIGHT:
+
+    def cell(place: int, finish: Finish, column: int) -> list[tuple[Path, Finish]]:
+        at = (share * (column + 0.5), high - 21, 50 if beside else 58)
+        (middle, laid), (beams, pressed) = sun(*at, finish, seed=place)
+        stamps = [(middle, laid), (paths.intersect(beams, Path.rect(share * column + 2, -9, share - 4, at[1] - 8)), pressed)]
+        if tooled and finish is BURNISHED_LEAF:
             points = Path()
             for step in range(24):
                 points.extend(Path.circle(*around(*at, tau * step / 24)(0.36, 0), 0.75))
-            stamps.append((points, replace(BRIGHT, struck=-1.2)))
-    shown = lit(sheet(stamps, wide, high, close=close, stocks=stocks), wide, high, *STILL, close)
-    return kit.section(heading, grid(shown, beside, grid_template_columns="auto 1fr") if beside else shown,
+            stamps.append((points, replace(BURNISHED_LEAF, leaf=None, struck=-1.2)))
+        return stamps
+
+    def shown(stamps: list, stock: Stock, wide: float):
+        return lit(sheet(stamps, stock=stock, width=wide, height=high, density=close), wide, high, *STILL, close)
+
+    if len(stocks) == 1:
+        seen = shown([cell(place, finish, place) for place, finish in enumerate(finishes)], stocks[0], share * len(finishes))
+    else:
+        seen = grid(*(shown(cell(place, finish, 0), stock, share) for place, (finish, stock) in enumerate(zip(finishes, stocks))),
+                    grid_template_columns=f"repeat({len(stocks)}, 1fr)")
+    return kit.section(heading, grid(seen, beside, grid_template_columns="auto 1fr") if beside else seen,
                        grid(*(text(each, font_weight=500, font_size=12.5) for each in says),
                             grid_template_columns=f"repeat({len(says)}, 1fr)"),
                        text(note, classes="caption"), index=index, code=word)
@@ -714,7 +491,7 @@ def seen_from_above(pen: Graphics, turn: float, held: float):
 
 def passed(degree: float):
     """Foil and ink with the lamp at one place, on a sheet that is held still."""
-    return lit(sheet([*sun(38, 36, 33, STAMPED, 0), *sun(103, 36, 33, INK, 0)], 140, 72, close=2), 140, 72, radians(degree), 0.0)
+    return lit(sheet(sun(38, 36, 33, FOIL), sun(103, 36, 33, INK), width=140, height=72, density=2), 140, 72, radians(degree), 0.0)
 
 
 def shows(drawing) -> Graphics:
