@@ -45,6 +45,7 @@ How to read it:
 | [Iron book stack and lead line](#iron-book-stack-and-lead-line) | France and the United States, 1860s and 1870s; the lead line is far older | Every floor one casting repeated, open in the middle for the light, and a line let down it whose marks a hand can tell in the dark | `borges_well.py` |
 | [Engraved plan on linen, surveyed](#engraved-plan-on-linen-surveyed) | Western Europe, chiefly the 17th to 19th centuries | A plate cut the wrong way round, what is solid ruled along its shore; the print cut in squares and pasted on cloth a little apart; a line plotted from angles and lengths, checked only where it closes | `borges_survey.py` |
 | [Etched plate and its prints](#etched-plate-and-its-prints) | Western Europe; the plates and prints looked at are of the 1560s to 1761 | No grey anywhere: a place is as dark as its lines are wide, a second set crosses where one is not enough, and the picture is cut the wrong way round | `borges_plate.py` |
+| [Volume sewn on raised cords](#volume-sewn-on-raised-cords) | Western Europe; the frames, bands and calf bindings looked at bear no date here | Leaves of one thickness that all leave the back square, turn about one corner and lie down, so that each falls short of the one under it | `borges_volume.py` |
 | [Constructivist poster](#constructivist-poster) | Soviet Russia, 1919 to the early 1930s | One climbing slope for the title, the bars and the street, in two flat inks that make a third where they lie over each other | `constructivist_radio.py` |
 | [Swiss concert poster](#swiss-concert-poster) | Zürich 1955, Basel in the 1970s | Rings that double in width, cut on thirty-seconds of a circle; then dots, films and strips on eight verticals | `tonhalle_posters.py` |
 
@@ -1606,6 +1607,135 @@ and round from its middle, and is thick where it is dark.
   shader is made again with it in every frame, unless it is first drawn into a
   `Graphics`.
 
+## Volume sewn on raised cords
+
+`sketches/borges_volume.py`: one volume of the endless library of a tale by
+Jorge Luis Borges, open on a desk at a true page. Its text is by the numbering
+of `borges_library`, and the rooms behind it are that building. What the
+sketch is made of is in the folder of the same name.
+
+### The tradition
+
+What is said here was seen in pictures of the things.
+
+A sewing frame is a bed with two upright screws and a beam across them. Cords
+are stretched from the beam to the bed, and the folded quires are laid against
+them and sewn, one on top of the other. The frames looked at have three cords
+and five.
+
+On a finished book the cords stand up under the leather of the back as bands,
+with gilt panels between them and the title on a piece of red leather. The gold
+is rubbed on the bands and whole in the panels. A calf cover looked at has a
+frame within a frame, its fields mottled unlike, and its tooled lines are
+mostly rubbed away. At head and tail is a band sewn over in two colours by
+turns.
+
+A slate that was written on is dark and matt. It is crossed by pale straight
+scratches at every slant, has rust-brown patches and is chipped along its edge.
+
+A reading stone is a piece of glass, round above and flat below. Over a part of
+it the print stands large and clear; the rest is silver, and there are coloured
+fringes at the rim.
+
+A slab with a title cut in it, the chalked section, a strip with the number of
+all the books, and the making of the book leaf by leaf on its own desk are the
+sketch's own. So are the widths of the paper's margins, by ninths.
+
+### Its rule
+
+1. Start from the thickness of a leaf, 0.2 millimetres (`LEAF`). 410 pages are
+   205 leaves, and the block is 41 millimetres.
+2. Open it at a page. So many leaves lie on the left and the rest on the right,
+   and the back of either part slopes up to the fold.
+3. Every leaf leaves the back square to it, turns about the outer corner of its
+   part and lies down. The one on top goes round the widest bend, so its edge
+   falls short of the lowest by the thickness times the angle.
+4. The topmost has nothing on it. How far it stands off comes from its
+   stiffness against its weight, and so does each shape of a leaf that goes
+   over: that which bends least while its edge is held.
+5. Divide the page by nine each way: one part to the back and to the head, two
+   to the fore edge and to the tail, and the type in the six between.
+6. Give each of eighty signs in a line a body of the same width. A space is a
+   sign here and may not be widened; a letter too wide for its body is cut
+   narrower.
+7. Look for a word that is known, and open the book where it stands.
+8. Write out how many books there are, 25 to the power of 1,312,000. It has
+   1,834,098 figures. Twelve to a row on the strip of an adding machine, it is
+   718 metres, and wound up a reel 25 centimetres across.
+9. Look through the stone by following the look: bent into the glass, down to
+   the flat face, and there out to the page, or back up where it comes too
+   aslant.
+10. See the rooms from places all over the pupil and add them up, with the page
+    kept still. What is far is drawn out to a disc, and no blur is laid on.
+
+### Its material, and the cause of each mark
+
+- **Mottled calf.** The sketch takes it that iron water was knocked off a
+  brush, and that a frame of pasteboard kept a part of the cover plain.
+- **Dark lines.** A hot tool with no gold browns what it presses.
+- **Rubbed gold.** It goes first from what stands proud: bands, caps, joints.
+  The grain of the skin goes after it, and then the pale flesh shows.
+- **Frayed cords.** Their ends come through the board and are pasted down.
+- **Bands on the edges of the leaves.** Every eighth leaf a quire ends, and
+  there is a gap.
+- **Red specks on the edges.** Colour sprinkled on the shut book.
+- **Brown margins.** Air comes to a shut book from its edges.
+- **A dark corner at the tail.** That is where a leaf is taken.
+- **Faint letters.** The other side of the leaf shows through.
+- **A red line under a word.** It was found before.
+- **Bows on the slate.** Sand when it was rubbed flat, and a sleeve that wiped
+  off a sum. Chalk takes only on what stands up.
+- **Bright patch by the stone.** It gathers the light of the lamp.
+
+### In the sketch
+
+| Step | In the sketch | In the library |
+| --- | --- | --- |
+| How leaves lie and go over | `Lying.lies`, `Lying.turning` | `numpy` |
+| Leaves as bodies | `leaf`, `pile`, `sheet` | `sigil.world.Mesh` |
+| A page set in type | `Book.set_type` | `Graphics.text_layout`, `TextLayout.outline`, `Graphics.instances` |
+| Calf and its wear | `CALF`, `Shut.dyed`, `Shut.tooled` | `sigil.compositor.shader`, `sigil.surface.normal`, `material` |
+| Cords, bands and back | `back_meshes` | `sigil.curves.tube`, `sigil.solids.extrude` |
+| Slate, chalk, the cut title | `STONE`, `chalked`, `title` | `sigil.compositor.shader`, `sigil.masks` |
+| The number and its strip | `count`, `Strip` | `decimal`, `sigil.solids.lathe` |
+| The stone | `LOOK`, `gathering` | `sigil.compositor.shader` |
+| Rooms out of focus | `PUPIL`, `rooms.seen` | `Tree`, `sigil.world.scene`, `sigil.compositor.shader` |
+| What the reader does | `Reader` | `use_frame`, `frame.pointer` |
+
+### What an author changes, and what follows
+
+- **`ROOM`, `PLACE`.** Another book: its text, the letters on its back, the
+  card, and the volumes that lie behind.
+- **`WORDS`, `OPEN`.** Where the book is opened, and so how thick either side
+  is and the whole section.
+- **`LEAF`, `PAGE`.** A thicker leaf makes a thicker book that stands off
+  farther. The room is built to the size of its books.
+- **`STONE`.** A taller stone of the same width enlarges more.
+- **`SLOPE`, `EYE`, `AIM`, `PUPIL`.** What is seen, and how much of what is far
+  is drawn out.
+
+### How its making is shown
+
+The quires come down on both boards, over the cords, and the section on the
+slate grows by as many leaves, with its thickness, its angle and how far it
+falls short. The stone is then carried to the word. From there the book is read
+on, a leaf at a time. The pointer carries the stone, turns a leaf forward or
+back, and has a volume that lies behind laid open in its place.
+
+### What the library lacked
+
+- A scene drawn into a picture from inside a sketch that is a function. It is
+  an element in a tree of its own, and the shader reads the tree.
+- A camera with an opening. The rooms are gathered over the pupil by a shader
+  that has to know how far away each wall is.
+- A drawing given to a shader at its own size. It is laid over all of the
+  shader's area, so the page is drawn as large as the sheet is.
+- A texture made ready before a body wears it. The next pages are worn inside
+  the slab, where nobody sees them.
+- Light brighter than white between a scene and the shader over it.
+- The moment at which the pointer is pressed. The sketch keeps whether it was
+  down in the frame before.
+
 # Poster
 
 ## Constructivist poster
@@ -2098,8 +2228,9 @@ tooth, ribs, stains, folds, worn corners.
 - Printed stock that was handled: `PRESS` in `constructivist_radio`, `handled`
   in `tonhalle_posters`, `paper` in `nightingale_coxcomb`.
 - What is on the other side, reversed and faint: `behind` in `book_of_hours`,
-  `other_side` in `chaucer_astrolabe`, and the mirrored plate of
-  `nightingale_coxcomb`.
+  `other_side` in `chaucer_astrolabe`, the mirrored plate of
+  `nightingale_coxcomb`, and `set_type` in `borges_volume`, which sets the next
+  page of the book.
 - The dent of a plate: `fludd_monochord`, `engine_turning` and `SHOWN` in
   `borges_survey`, which also has the linen behind and the folds.
 
@@ -2123,11 +2254,14 @@ lit picture, through a shader.
 | `book_of_hours` | How far a place is gilded, from gesso to burnished gold, and how its leaf leans | `LIGHT` |
 | `borges_library` | Red the coats of light, green the floors over a place, blue the coat of one man; pigments, lines and the way he took are drawings beside it | `SHOWN` |
 | `borges_survey` | Red the stage at which a line is cut, green how late its room comes; what is solid, the washes and their hours are drawings beside it | `SHOWN` |
+| `borges_volume` | Red where gold was laid, green how proud a place stands, blue how deep a tool went; what the skin was dyed is a drawing beside it | `CALF` |
 
 Each has its own channels and its own shader, and in each the drawing is kept
 while what the light does to it changes. In `chaucer_astrolabe` the light is
 fixed and the part turns under it, and in `borges_library` the lamps are fixed
-and the coats are laid; in the other three the light moves.
+and the coats are laid. `CALF` lights nothing itself: it answers the colour,
+the relief and the shine of a material, and the scene lights that. In the other
+three the light moves.
 
 ### Small errors by seeded chance
 
@@ -2146,8 +2280,8 @@ must close.
 
 `setting_out` in `zellige`, `skins` in `book_of_hours`, `ruling` in
 `chaucer_astrolabe`, `lead_work` in `command_of_hand`, `draw_scale` in
-`fludd_monochord`, `train_in_line` in `engine_turning` and `Sheet.lead` in
-`borges_library` draw the lines,
+`fludd_monochord`, `train_in_line` in `engine_turning`, `Sheet.lead` in
+`borges_library` and `section` with `ninths` in `borges_volume` draw the lines,
 pricks, stops and wheels that the finished work was set out by. In each they
 are computed from the same numbers as the work.
 
