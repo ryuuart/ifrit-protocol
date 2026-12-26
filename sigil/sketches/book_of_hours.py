@@ -1,37 +1,54 @@
 """An opening of a book of hours of Paris, about 1410: the calendar of December, and a lesson in a border of ivy.
 
-What it is made of, and where its marks come from. The skin is a calf's: both
-pages show the flesh side, for like is folded to like, with the nap the knife
-left and a vein or two where blood stayed; it is held at the fold and has
-cockled across from there. An awl pricked the outer margins, lines were ruled
-from prick to prick, and the writing hangs between them. The ink is iron and
-gall, which goes on pale and turns brown where the quill had little to give.
-Gold is leaf on a cushion of gesso under red earth, rubbed with a tooth until
-it is a mirror; so it has no colour of its own but shows the room, dark, with
-one window in it, and earth where the leaf broke at an edge. A colour is one
-ground stone laid flat, glazed deeper with itself, and closed with hairs of
-lead white. The pen that goes round the gold is cut fine and held aslant, so
-its line is thin one way and thick the other.
+The volume lies open at a slant on a desk of oak, in boards covered in red
+sheepskin, and every mark on it has a cause. The skin is a calf's: both pages
+show the flesh side, for like is folded to like, with the nap the knife left
+and a vein or two where blood stayed; it is held at the fold and has cockled
+across from there, and its lower corners are dark with thumbs. The other side
+of each leaf shows through it, the wrong way round and grey: that sheet was
+written and painted first, with November and with the page the lesson goes on
+to. An awl pricked the outer margins, lines were ruled from prick to prick,
+and the writing hangs between them. The ink is iron and gall, which goes on
+pale and turns brown where the quill had little to give. Gold is leaf on a
+thin cushion of gesso under red earth, rubbed with a tooth until it is a
+mirror; so it has no colour of its own but shows the room, a warm wall and one
+window, and earth where the leaf broke at an edge. No two cushions dry level,
+so of two leaves side by side one burns and the other is a deep yellow. A
+colour is one ground stone laid flat, glazed deeper with itself, and closed
+with hairs of lead white; the grains of the blue sank while it was wet. The
+pen that goes round the gold is cut fine and held aslant, so its line is thin
+one way and thick the other.
 
-It is made here in that order, one hand at each part of the work: ruled,
-written, planned in lead, then gesso, earth, leaf, burnish, the pen, colour,
-glaze, white. The vine is grown: a stem waves down each margin with a coil at
-every bend, leaves go forwards from it on stalks of their own, and then the
-hand looks for what is bare and brings a leaf to it. At the foot of the
+It is made here in that order: ruled, written, planned in lead, then gesso,
+earth, leaf laid on in loose squares, the burnish that rubs away what had
+nothing under it, the pen, colour, glaze, white. The vine is grown: a stem
+waves down each margin with a coil at every bend, leaves go forwards from it
+on stalks of their own, then the hand looks for what is bare and brings a leaf
+to it, and last come the hairs and dots that hang on nothing. A snail with the
+head of a man walks on it at the foot and blows a horn. At the foot of the
 calendar is one spray in its eight states, as a book of models has it, and
-under that what is owed for, counted. When all is done the book tilts slowly
-under its window and the light goes over the gold; a pointer tilts it by hand.
+under that what is owed for, counted. When all is done the light goes over the
+opening from the fold to one fore-edge and across to the other, and some of
+the gold is always burning; a pointer moves it by hand.
 
 December has the feasts, the golden numbers and the letters of a Paris
 calendar of that time; the lesson is Ecclesiasticus 24, where wisdom speaks
 as a vine.
 
 EDIT THESE FIRST
-  LESSON, FEASTS: what is written.
+  LESSON, LESSON_BEHIND: what is written, and what shows through it. Either is
+    to have as many lines as LINES.
+  DECEMBER, NOVEMBER, FEASTS, NUMBERS: the same for the calendar.
+  The hand writes every small letter, the points . : - and, after a ^, the
+    capitals A to I, K to V. A verse begins with a gold letter a d e i k l m o
+    p q s t, or with the great Q. Any other is refused by name.
   SEED: another vine.
-  WORK: how long each part of the making takes.
-  INKS, BLUE, ROSE, RED, GREEN: the pots.
-  LIGHT, in `room`: the window that the gold shows, and the wall round it.
+  WORK: how long each part of the making takes; the still and the length of
+    the piece follow it.
+  INKS, BLUE, ROSE, RED, GREEN: the pots, with SHADES and TINTS of each.
+  FRAME, SLANT, PLACED: how the book lies in the picture.
+  SNAIL: where he walks. SWEEP: how long the light takes to go and come back.
+  `room`, in LIGHT: the window that the gold shows, and the wall round it.
 """
 
 import math
@@ -45,11 +62,13 @@ from sigil.compositor import shader, stack
 from sigil.elements import box, canvas
 from sigil.signals import signal
 
-LEAF_WIDTH, HEIGHT, DESK = 920, 1290, 44
+LEAF_WIDTH, HEIGHT = 920, 1290
 FOLD, WIDTH = LEAF_WIDTH, 2 * LEAF_WIDTH
+#: The picture, and how the book lies in it: turned by so much, its middle so far off the picture's.
+FRAME, SLANT, PLACED = (1920, 1372), math.radians(-3.4), (6, 2)
 SEED = 11
 
-SKIN, RULING, LEAD = "#efe7d6", "#cf8f80", "#8d8a88"
+SKIN, RULING, LEAD = "#f3ede0", "#cf8f80", "#8d8a88"
 INKS = ["#22180f", "#2a1d13", "#332417", "#3e2c1b", "#4b3521", "#5a4128", "#6a4e31"]
 LINE = "#1f1712"
 BLUE, ROSE, RED, GREEN = "#1f45a0", "#b0596b", "#d23c22", "#4f7f52"
@@ -64,11 +83,14 @@ RECTO, VERSO = 1068, 332                # where the writing begins on each page
 NIB, SMALL_NIB = 6.4, 3.25
 
 #: The order of the work, and when each part of it begins and ends.
-WORK = {"rule": (0.2, 3), "write": (2.6, 11), "plan": (10.4, 12.6), "ground": (12, 15.2), "leaf": (14.6, 17.6), "burnish": (16.8, 20.4),
-        "pen": (19.6, 28.6), "colour": (27.4, 33), "shade": (32, 34.6), "white": (34, 37.4)}
-STILL = 39
+WORK = {"rule": (0.2, 3), "write": (2.6, 11), "plan": (10.4, 12.6), "ground": (12, 15.2), "leaf": (14.6, 18), "burnish": (17.2, 21),
+        "pen": (20.2, 28.6), "colour": (27.4, 33), "shade": (32, 34.6), "white": (34, 37.4)}
+DONE = WORK["white"][1] + 1.6           # when the light begins to go over the page
+SWEEP = 26                              # how long it takes to go from one edge to the other and back
 
 
+#: Each verse by its first letter, how many lines deep that is, and its lines, one ending in a bar where the rest of the
+#: line is filled up. "red" is a rubric and "Q" the great letter. They are to fill the page's ruling, line for line.
 LESSON = [
     ("red", 0, "^lectio libri sapiencie."),
     ("Q", 5, "uasi cedrus", "exaltata sum", "in libano et", "quasi cipres", "sus in monte"),
@@ -77,78 +99,119 @@ LESSON = [
     ("e", 1, "go quasi terebintus exten", "di ramos meos. et rami mei", "honoris et gracie.|"),
     ("e", 1, "go quasi uitis fructificaui", "suauitatem odoris. et flores", "mei fructus honoris et hone", "statis.|"),
 ]
+#: What stands on the other side of that leaf, and shows through it.
+LESSON_BEHIND = [
+    ("e", 1, "go mater pulcre dilectionis", "et timoris et agnicionis et", "sancte spei.|"),
+    ("i", 1, "n me gracia omnis uie et", "ueritatis. in me omnis spes", "uite et uirtutis.|"),
+    ("t", 1, "ransite ad me omnes qui", "concupiscitis me. et a gene", "rationibus meis implemini.|"),
+    ("s", 1, "piritus enim meus super", "mel dulcis. et hereditas mea", "super mel et fauum.|"),
+    ("m", 1, "emoria mea in generationes", "seculorum. qui edunt me", "adhuc esurient. et qui bi", "bunt me adhuc sicient.|"),
+    ("red", 0, "^responsorium."),
+]
 #: The golden numbers of December, and the feast of each of its days; one that begins with a star is written in gold.
 NUMBERS = "xiij ij . x . xviij vij . xv iiij . xij i . ix . xvij vj . xiiij iij . xj xix . viij . xvj v . xiij".split()
 FEASTS = """*^saint eloy;^saint flami;^saint claudrien;^saint ambroise;^sainte barbe;*^saint nicholas;^sainte farre;*^nostre dame;
 ^saint cyprien;^sainte eulalie;^saint fuscien;^saint ualeri;^sainte luce;^saint nicaise;^saint maxime;^sainte sapience;^saint ladre;
 ^saint gracien;^saint auit;^sainte emille;*^saint thomas apostre;^saint uictor;^saint bertin;^vigile;*^le iour de noel;
 *^saint estienne;*^saint iehan;*^les innocens;^saint thomas;^saint soupplice;^saint siluestre""".replace("\n", "").split(";")
+#: And those of November, on the other side.
+NUMBERS_BEHIND = ". xiij ij . x . xviij vij . xv iiij . xij i . ix . xvij vj . xiiij iij . xj xix . viij . xvj v".split()
+FEASTS_BEHIND = """*^toussains;^les mors;^saint marcel;^saint cler;^saint lie;^saint lienart;^saint florens;^les quatre martirs;
+^saint mathurin;^saint martin pape;*^saint martin;^saint rene;^saint brice;^saint maclou;^saint eugene;^saint edme;^saint aignan;
+^saint mande;^sainte elisabeth;^saint edmont;^saint columban;^sainte cecile;*^saint clement;^saint grisogone;*^sainte katherine;
+^sainte geneuieue;^saint uital;^saint ruf;^uigile;*^saint andrieu""".replace("\n", "").split(";")
 
 
-X = 4.3                      # x-height, in widths of the nib
-A = 6.0                      # the centre of the nib at the head of an ascender
-T, B, D = X - .32, .32, -1.7
+X_HEIGHT = 4.3               # of the letters, in widths of the nib
+WAIST, FEET = X_HEIGHT - .32, .32                       # where the middle of the nib is at the head of a short letter, and at its foot
+ASCENDER, DESCENDER = 6.0, -1.7                         # and at the end of a long one
 EDGE = math.cos(math.radians(40)) / 2, math.sin(math.radians(40)) / 2
 
-def minim(x, top=T): return [(x - .44, top), (x, top - .55), (x, B + .5), (x + .42, B)]
-LEFT = [(1.5, T), (.8, T - .62), (.8, B + .58), (1.45, B)]
+
+def minim(x, top=WAIST):
+    return [(x - .44, top), (x, top - .55), (x, FEET + .5), (x + .42, FEET)]
+
+
+LEFT = [(1.5, WAIST), (.8, WAIST - .62), (.8, FEET + .58), (1.45, FEET)]
+#: Every letter as its width and the ways the nib goes for it, one list of places for each stroke.
 HANDS = {
- 'a': (2.8, [(.72, T - .5), (1.12, T), (2.05, T - .72), (2.05, B + .5), (2.47, B)], [(2.0, T - 1.45), (.8, T - 2.25), (.8, B + .55), (1.3, B), (1.95, B + .55)]),
- 'b': (3.0, [(.42, A), (.8, A - .5), (.8, B + .5), (1.45, B)], [(.95, T - .7), (1.65, T), (2.35, T - .65), (2.35, B + .6), (1.5, B)]),
- 'c': (2.25, LEFT + [(2.05, B + .5)], [(1.4, T), (1.98, T - .5)]),
- 'd': (2.95, LEFT, [(.75, A - .3), (1.35, T + .75), (2.3, T - .65), (2.3, B + .6), (1.45, B)]),
- 'e': (2.4, LEFT + [(2.1, B + .55)], [(1.35, T), (2.08, T - .62), (.95, T - 1.6)]),
- 'f': (1.75, [(1.15, A - .02), (.8, A - .4), (.8, B + .15)], [(1.1, A), (1.75, A - .5)], [(.3, T), (1.75, T)]),
- 'g': (2.95, [(1.5, T), (.8, T - .62), (.8, B + 1.3), (1.4, B + .75), (2.1, B + 1.35)], [(1.35, T), (2.2, T - .6), (2.2, -.55), (1.35, -1.3)], [(.35, -.7), (1.35, -1.3)], [(2.0, T - .12), (2.85, T - .12)]),
- 'h': (3.0, [(.42, A), (.8, A - .5), (.8, B + .5), (1.2, B)], [(.95, T - .7), (1.85, T), (2.38, T - .6), (2.38, B + .4), (1.6, -.95)]),
+ 'a': (2.8, [(.72, WAIST - .5), (1.12, WAIST), (2.05, WAIST - .72), (2.05, FEET + .5), (2.47, FEET)], [(2.0, WAIST - 1.45), (.8, WAIST - 2.25), (.8, FEET + .55), (1.3, FEET), (1.95, FEET + .55)]),
+ 'b': (3.0, [(.42, ASCENDER), (.8, ASCENDER - .5), (.8, FEET + .5), (1.45, FEET)], [(.95, WAIST - .7), (1.65, WAIST), (2.35, WAIST - .65), (2.35, FEET + .6), (1.5, FEET)]),
+ 'c': (2.25, LEFT + [(2.05, FEET + .5)], [(1.4, WAIST), (1.98, WAIST - .5)]),
+ 'd': (2.95, LEFT, [(.75, ASCENDER - .3), (1.35, WAIST + .75), (2.3, WAIST - .65), (2.3, FEET + .6), (1.45, FEET)]),
+ 'e': (2.4, LEFT + [(2.1, FEET + .55)], [(1.35, WAIST), (2.08, WAIST - .62), (.95, WAIST - 1.6)]),
+ 'f': (1.75, [(1.15, ASCENDER - .02), (.8, ASCENDER - .4), (.8, FEET + .15)], [(1.1, ASCENDER), (1.75, ASCENDER - .5)], [(.3, WAIST), (1.75, WAIST)]),
+ 'g': (2.95, [(1.5, WAIST), (.8, WAIST - .62), (.8, FEET + 1.3), (1.4, FEET + .75), (2.1, FEET + 1.35)], [(1.35, WAIST), (2.2, WAIST - .6), (2.2, -.55), (1.35, -1.3)], [(.35, -.7), (1.35, -1.3)], [(2.0, WAIST - .12), (2.85, WAIST - .12)]),
+ 'h': (3.0, [(.42, ASCENDER), (.8, ASCENDER - .5), (.8, FEET + .5), (1.2, FEET)], [(.95, WAIST - .7), (1.85, WAIST), (2.38, WAIST - .6), (2.38, FEET + .4), (1.6, -.95)]),
  'i': (1.62, minim(.8)),
- 'j': (1.62, [(.36, T), (.8, T - .55), (.8, B), (.05, -1.0)]),
- 'k': (2.75, [(.42, A), (.8, A - .5), (.8, B + .5), (1.2, B)], [(.95, T - .75), (1.55, T), (2.0, T - .5), (.95, T - 1.65)], [(1.15, T - 1.65), (2.2, B)]),
- 'l': (1.62, [(.36, A), (.8, A - .55), (.8, B + .5), (1.22, B)]),
- 'm': (4.86, minim(.8), [(.95, T - .72), (1.95, T)] + minim(2.42)[1:], [(2.57, T - .72), (3.57, T)] + minim(4.04)[1:]),
- 'n': (3.24, minim(.8), [(.95, T - .72), (1.95, T)] + minim(2.42)[1:]),
- 'o': (2.95, LEFT, [(1.35, T), (2.25, T - .65), (2.25, B + .6), (1.45, B)]),
- 'p': (3.0, [(.36, T), (.8, T - .55), (.8, D)], [(.95, T - .7), (1.65, T), (2.35, T - .65), (2.35, B + .6), (1.5, B)], [(.42, B + .5), (1.5, B)]),
- 'q': (3.0, LEFT + [(2.1, B + .55)], [(1.35, T), (2.2, T - .6), (2.2, D)]),
- 'r': (2.2, minim(.8), [(.95, T - .72), (1.66, T), (2.06, T - .45)]),
- 'R': (2.05, [(.3, T - .4), (.68, T), (1.4, T - .6), (1.32, T - 1.4), (.45, B + .75), (.62, B + .52), (1.62, B)]),
- 's': (2.55, [(1.35, T), (.8, T - .5), (.8, T - 1.2), (2.0, B + 1.45), (2.0, B + .75), (1.3, B)], [(1.3, T), (2.05, T - .6)], [(.42, B + .62), (1.3, B)]),
- 'S': (1.72, [(1.15, A - .02), (.8, A - .4), (.8, B + .15)], [(1.1, A), (1.75, A - .5)]),
- 't': (2.0, [(.95, T + .75), (.8, T + .5), (.8, B + .55), (1.32, B), (1.85, B + .45)], [(.35, T - .04), (1.75, T - .04)]),
- 'u': (3.24, minim(.8) + [(2.2, B + .72)], minim(2.42)),
- 'v': (3.0, [(.45, T + .65), (.85, T), (.8, B + .6), (1.5, B)], [(1.3, T), (2.25, T - .65), (2.25, B + .65), (1.5, B)]),
- 'x': (2.35, [(.52, T), (.95, T - .55), (.95, B + .5), (1.4, B)], [(1.1, T - .72), (1.7, T), (2.05, T - .45)], [(.9, B + .5), (.1, -.35)], [(.45, 2.15), (1.5, 2.15)]),
- 'y': (3.1, minim(.8) + [(2.2, B + .72)], [(1.98, T), (2.42, T - .55), (2.42, B + .3), (1.5, -.95)]),
- 'z': (2.5, [(.55, T - .1), (2.0, T - .1), (.55, B + .3), (1.0, B + .12), (2.1, B + .12)]),
+ 'j': (1.62, [(.36, WAIST), (.8, WAIST - .55), (.8, FEET), (.05, -1.0)]),
+ 'k': (2.75, [(.42, ASCENDER), (.8, ASCENDER - .5), (.8, FEET + .5), (1.2, FEET)], [(.95, WAIST - .75), (1.55, WAIST), (2.0, WAIST - .5), (.95, WAIST - 1.65)], [(1.15, WAIST - 1.65), (2.2, FEET)]),
+ 'l': (1.62, [(.36, ASCENDER), (.8, ASCENDER - .55), (.8, FEET + .5), (1.22, FEET)]),
+ 'm': (4.86, minim(.8), [(.95, WAIST - .72), (1.95, WAIST)] + minim(2.42)[1:], [(2.57, WAIST - .72), (3.57, WAIST)] + minim(4.04)[1:]),
+ 'n': (3.24, minim(.8), [(.95, WAIST - .72), (1.95, WAIST)] + minim(2.42)[1:]),
+ 'o': (2.95, LEFT, [(1.35, WAIST), (2.25, WAIST - .65), (2.25, FEET + .6), (1.45, FEET)]),
+ 'p': (3.0, [(.36, WAIST), (.8, WAIST - .55), (.8, DESCENDER)], [(.95, WAIST - .7), (1.65, WAIST), (2.35, WAIST - .65), (2.35, FEET + .6), (1.5, FEET)], [(.42, FEET + .5), (1.5, FEET)]),
+ 'q': (3.0, LEFT + [(2.1, FEET + .55)], [(1.35, WAIST), (2.2, WAIST - .6), (2.2, DESCENDER)]),
+ 'r': (2.2, minim(.8), [(.95, WAIST - .72), (1.66, WAIST), (2.06, WAIST - .45)]),
+ 'R': (2.05, [(.3, WAIST - .4), (.68, WAIST), (1.4, WAIST - .6), (1.32, WAIST - 1.4), (.45, FEET + .75), (.62, FEET + .52), (1.62, FEET)]),
+ 's': (2.55, [(1.35, WAIST), (.8, WAIST - .5), (.8, WAIST - 1.2), (2.0, FEET + 1.45), (2.0, FEET + .75), (1.3, FEET)], [(1.3, WAIST), (2.05, WAIST - .6)], [(.42, FEET + .62), (1.3, FEET)]),
+ 'S': (1.72, [(1.15, ASCENDER - .02), (.8, ASCENDER - .4), (.8, FEET + .15)], [(1.1, ASCENDER), (1.75, ASCENDER - .5)]),
+ 't': (2.0, [(.95, WAIST + .75), (.8, WAIST + .5), (.8, FEET + .55), (1.32, FEET), (1.85, FEET + .45)], [(.35, WAIST - .04), (1.75, WAIST - .04)]),
+ 'u': (3.24, minim(.8) + [(2.2, FEET + .72)], minim(2.42)),
+ 'v': (3.0, [(.45, WAIST + .65), (.85, WAIST), (.8, FEET + .6), (1.5, FEET)], [(1.3, WAIST), (2.25, WAIST - .65), (2.25, FEET + .65), (1.5, FEET)]),
+ 'w': (4.5, [(.45, WAIST + .65), (.85, WAIST), (.8, FEET + .6), (1.5, FEET)], [(1.9, WAIST + .65), (2.3, WAIST), (2.25, FEET + .6), (3.0, FEET)], [(2.75, WAIST), (3.7, WAIST - .65), (3.7, FEET + .65), (3.0, FEET)]),
+ 'x': (2.35, [(.52, WAIST), (.95, WAIST - .55), (.95, FEET + .5), (1.4, FEET)], [(1.1, WAIST - .72), (1.7, WAIST), (2.05, WAIST - .45)], [(.9, FEET + .5), (.1, -.35)], [(.45, 2.15), (1.5, 2.15)]),
+ 'y': (3.1, minim(.8) + [(2.2, FEET + .72)], [(1.98, WAIST), (2.42, WAIST - .55), (2.42, FEET + .3), (1.5, -.95)]),
+ 'z': (2.5, [(.55, WAIST - .1), (2.0, WAIST - .1), (.55, FEET + .3), (1.0, FEET + .12), (2.1, FEET + .12)]),
  '.': (1.5, [(.55, 1.05), (.98, .55)]),
  ':': (1.5, [(.55, 1.05), (.98, .55)], [(.55, 3.4), (.98, 2.9)]),
  '-': (1.2, [(.3, 1.6), (1.1, 2.3)]),
  ' ': (1.35,),
  # letters that head a line, taller and with a hairline down the counter
- '1S': (3.35, [(1.7, A - .1), (.85, A - .85), (.85, A - 1.7), (2.6, B + 1.9), (2.6, B + .85), (1.6, B)], [(1.6, A - .1), (2.75, A - 1.0)], [(.4, B + .8), (1.6, B)]),
- '1N': (3.5, [(.35, A - .6), (.95, A - 1.2), (.95, B + .5), (1.4, B)], [(1.1, T - .1), (2.05, T + .95), (2.85, T), (2.85, B + .7), (1.95, -.6)]),
- '1L': (3.0, [(.45, A), (.95, A - .6), (.95, B + .6)], [(.45, B + .45), (1.35, B), (2.6, B + .35)], [(2.0, A - .7), (2.0, B + 1.5)]),
- '1V': (3.4, [(.35, A - .3), (.95, A - 1.0), (.95, B + .75), (1.75, B)], [(1.3, T + .75), (2.65, T - .3), (2.65, B + .8), (1.75, B)]),
- '1D': (3.6, [(1.8, T + .4), (.9, T - .5), (.9, B + .7), (1.7, B)], [(.8, A + .1), (1.6, T + 1.2), (2.75, T - .4), (2.75, B + .8), (1.7, B)]),
- '1E': (3.0, [(1.9, A - .7), (.9, A - 1.7), (.9, B + .7), (1.7, B), (2.6, B + .7)], [(1.8, A - .7), (2.7, A - 1.4)], [(1.1, 2.6), (2.3, 2.6)]),
+ '1S': (3.35, [(1.7, ASCENDER - .1), (.85, ASCENDER - .85), (.85, ASCENDER - 1.7), (2.6, FEET + 1.9), (2.6, FEET + .85), (1.6, FEET)], [(1.6, ASCENDER - .1), (2.75, ASCENDER - 1.0)], [(.4, FEET + .8), (1.6, FEET)]),
+ '1N': (3.5, [(.35, ASCENDER - .6), (.95, ASCENDER - 1.2), (.95, FEET + .5), (1.4, FEET)], [(1.1, WAIST - .1), (2.05, WAIST + .95), (2.85, WAIST), (2.85, FEET + .7), (1.95, -.6)]),
+ '1L': (3.0, [(.45, ASCENDER), (.95, ASCENDER - .6), (.95, FEET + .6)], [(.45, FEET + .45), (1.35, FEET), (2.6, FEET + .35)], [(2.0, ASCENDER - .7), (2.0, FEET + 1.5)]),
+ '1V': (3.4, [(.35, ASCENDER - .3), (.95, ASCENDER - 1.0), (.95, FEET + .75), (1.75, FEET)], [(1.3, WAIST + .75), (2.65, WAIST - .3), (2.65, FEET + .8), (1.75, FEET)]),
+ '1D': (3.6, [(1.8, WAIST + .4), (.9, WAIST - .5), (.9, FEET + .7), (1.7, FEET)], [(.8, ASCENDER + .1), (1.6, WAIST + 1.2), (2.75, WAIST - .4), (2.75, FEET + .8), (1.7, FEET)]),
+ '1E': (3.0, [(1.9, ASCENDER - .7), (.9, ASCENDER - 1.7), (.9, FEET + .7), (1.7, FEET), (2.6, FEET + .7)], [(1.8, ASCENDER - .7), (2.7, ASCENDER - 1.4)], [(1.1, 2.6), (2.3, 2.6)]),
+ '1A': (3.4, [(1.5, ASCENDER - .3), (.9, ASCENDER - 1.1), (.9, FEET + .5), (1.35, FEET)], [(1.3, ASCENDER - .2), (2.5, ASCENDER - 1.1), (2.5, FEET + .5), (2.95, FEET)], [(.9, 2.7), (2.5, 2.7)]),
+ '1B': (3.5, [(.4, ASCENDER - .4), (.95, ASCENDER - 1), (.95, FEET + .6), (1.7, FEET)], [(1.1, ASCENDER - .6), (1.8, ASCENDER - .1), (2.5, ASCENDER - .9), (2.3, 3.5), (1.2, 3.0)], [(1.2, 3.1), (2.0, 3.4), (2.75, 2.5), (2.75, FEET + .7), (1.7, FEET)]),
+ '1C': (3.0, [(1.9, ASCENDER - .5), (.9, ASCENDER - 1.5), (.9, FEET + .7), (1.7, FEET), (2.6, FEET + .7)], [(1.8, ASCENDER - .5), (2.7, ASCENDER - 1.3)]),
+ '1F': (2.7, [(1.7, ASCENDER - .6), (.9, ASCENDER - 1.5), (.9, FEET + .2), (.5, -.8)], [(1.6, ASCENDER - .6), (2.6, ASCENDER - 1.2)], [(.9, 3.1), (2.2, 3.1)]),
+ '1G': (3.5, [(1.9, ASCENDER - .5), (.9, ASCENDER - 1.5), (.9, FEET + .7), (1.8, FEET)], [(1.8, ASCENDER - .5), (2.7, ASCENDER - 1.3)], [(1.8, 3.0), (2.7, 2.6), (2.7, FEET + .7), (1.8, FEET)]),
+ '1H': (3.4, [(.4, ASCENDER), (.95, ASCENDER - .6), (.95, FEET + .5), (1.4, FEET)], [(1.1, WAIST - .5), (2.0, WAIST + .2), (2.65, WAIST - .6), (2.65, FEET + .4), (1.8, -.95)]),
+ '1I': (2.2, [(1.9, ASCENDER - .4), (.9, ASCENDER - .8), (1.2, ASCENDER - 1.5), (1.2, FEET + .9), (.4, FEET + .2)], [(.3, 2.7), (1.2, 3.0)]),
+ '1K': (3.3, [(.4, ASCENDER), (.95, ASCENDER - .6), (.95, FEET + .5), (1.4, FEET)], [(1.1, 3.2), (1.8, 4.6), (2.5, WAIST), (1.2, 2.9)], [(1.4, 2.9), (2.5, FEET + .5), (3, FEET)]),
+ '1M': (4.7, [(1.7, ASCENDER - .7), (.85, ASCENDER - 1.6), (.85, FEET + .6), (1.5, FEET)], [(1.55, ASCENDER - .7), (2.5, ASCENDER - 1.5), (2.5, FEET + .5), (2.9, FEET)], [(2.6, ASCENDER - 1.5), (3.3, ASCENDER - .7), (4.0, ASCENDER - 1.6), (4.0, FEET + .6), (3.3, -.7)]),
+ '1O': (3.5, [(1.8, WAIST + .7), (.9, WAIST - .3), (.9, FEET + .7), (1.75, FEET)], [(1.7, WAIST + .7), (2.7, WAIST - .3), (2.7, FEET + .7), (1.75, FEET)], [(1.8, WAIST), (1.8, FEET + 1.1)]),
+ '1P': (3.4, [(.4, WAIST + 1.2), (.95, WAIST + .6), (.95, DESCENDER)], [(1.1, WAIST + .4), (1.9, WAIST + 1.1), (2.7, WAIST + .1), (2.7, FEET + .7), (1.6, FEET)], [(.5, FEET + .5), (1.6, FEET)]),
+ '1Q': (3.5, [(1.8, WAIST + .7), (.9, WAIST - .3), (.9, FEET + .7), (1.75, FEET)], [(1.7, WAIST + .7), (2.7, WAIST - .3), (2.7, FEET + .7), (1.75, FEET)], [(1.7, FEET + .3), (2.9, -.8)]),
+ '1R': (3.4, [(.4, ASCENDER - .4), (.95, ASCENDER - 1), (.95, FEET + .5), (1.4, FEET)], [(1.1, ASCENDER - .6), (1.8, ASCENDER - .1), (2.5, ASCENDER - 1), (2.4, 3.6), (1.2, 3.0)], [(1.5, 3.1), (2.5, FEET + .7), (3.0, FEET)]),
+ '1T': (3.2, [(.4, ASCENDER - 1.2), (1.0, ASCENDER - .5), (2.0, ASCENDER - .9), (2.9, ASCENDER - .4)], [(1.9, ASCENDER - 1.0), (1.0, ASCENDER - 1.9), (1.0, FEET + .7), (1.8, FEET), (2.7, FEET + .7)]),
+ '1U': (3.4, [(.35, ASCENDER - .3), (.95, ASCENDER - 1.0), (.95, FEET + .75), (1.75, FEET)], [(1.3, WAIST + .75), (2.65, WAIST - .3), (2.65, FEET + .8), (1.75, FEET)]),
 }
 ROUND = {'o', 'b', 'p', 'd'}
 
-def rounded(points, radius=.3, steps=3):
-    out = [points[0]]
-    for a, b, c in zip(points, points[1:], points[2:]):
-        la, lc = math.dist(a, b), math.dist(b, c)
-        r = min(radius, la * .45, lc * .45)
-        p = (b[0] + (a[0] - b[0]) * r / la, b[1] + (a[1] - b[1]) * r / la)
-        q = (b[0] + (c[0] - b[0]) * r / lc, b[1] + (c[1] - b[1]) * r / lc)
-        for i in range(steps + 1):
-            t = i / steps
-            out.append(tuple((1 - t) ** 2 * p[k] + 2 * t * (1 - t) * b[k] + t * t * q[k] for k in (0, 1)))
-    out.append(points[-1])
-    return out
+
+def rounded(points, radius=.3):
+    """The same way with its corners taken round, as a hand takes them."""
+    way = [points[0]]
+    for before, corner, after in zip(points, points[1:], points[2:]):
+        back, ahead = math.dist(before, corner), math.dist(corner, after)
+        cut = min(radius, back * .45, ahead * .45)
+        enters = [at + (to - at) * cut / back for at, to in zip(corner, before)]
+        leaves = [at + (to - at) * cut / ahead for at, to in zip(corner, after)]
+        for share in (0, 1 / 3, 2 / 3, 1):
+            way.append(tuple((1 - share) ** 2 * a + 2 * share * (1 - share) * b + share ** 2 * c for a, b, c in zip(enters, corner, leaves)))
+    return [*way, points[-1]]
+
 
 def quill(points):
-    """The places a nib held at forty degrees covers as it is drawn along: one four-sided patch a step."""
+    """The places a nib held at forty degrees covers as it is drawn along: one four-sided patch a step.
+
+    `brush.nib` lays the same edge, as one stroke of one paint; here each patch is wanted by itself, since the ink in it
+    depends on how the edge went there and has a moment of its own.
+    """
     quads = []
     dx, dy = EDGE
     points = rounded(points)
@@ -158,30 +221,43 @@ def quill(points):
         quads.append(quad if area > 0 else quad[::-1])
     return quads
 
+
 def spell(words):
     """A line's letters by the names of their forms: the long s but at a word's end, the round r after a bow, a capital after `^`."""
-    out, i = [], 0
-    while i < len(words):
-        c = words[i]
-        if c == '^': i += 1; c = '1' + words[i].upper()
-        elif c == 's' and i + 1 < len(words) and words[i + 1].isalpha(): c = 'S'
-        elif c == 'r' and i and words[i - 1] in ROUND: c = 'R'
-        out.append(c); i += 1
-    return out
+    names, place = [], 0
+    while place < len(words):
+        letter = words[place]
+        if letter == '^' and place + 1 < len(words):
+            place += 1
+            letter = '1' + words[place].upper()
+        elif letter == 's' and words[place + 1:place + 2].isalpha():
+            letter = 'S'
+        elif letter == 'r' and place and words[place - 1] in ROUND:
+            letter = 'R'
+        if letter not in HANDS:
+            small = " ".join(sorted(name for name in HANDS if name.islower()))
+            large = " ".join(sorted(name[1] for name in HANDS if len(name) == 2))
+            raise ValueError(f"this hand has no {words[place]!r} for {words!r}: it writes {small}, the points . : -, and after a ^ the capitals {large}")
+        names.append(letter)
+        place += 1
+    return names
+
 
 def advance(words, space=1.35):
-    return sum(space if c == ' ' else HANDS[c][0] for c in spell(words))
+    return sum(space if name == ' ' else HANDS[name][0] for name in spell(words))
+
 
 def write(words, x, y, nib, space=1.35):
     """The pen strokes of a line whose foot is at `(x, y)`, each a list of four-sided patches, in the order they are made."""
     strokes = []
-    for index, name in enumerate(spell(words)):
+    names = spell(words)
+    for index, name in enumerate(names):
         width, *lines = HANDS[name]
         lift = .05 * math.sin(index * 2.3 + y)
+        if name == 'i' and names[index + 1:index + 2] in (['i'], ['n'], ['m'], ['u']):      # a hair over an i that would be lost among minims
+            lines = [*lines, [(.75, WAIST + .75), (1.35, WAIST + 1.3)]]
         for line in lines:
-            strokes.append([[(x + px * nib, y - (py + lift) * nib) for px, py in quad] for quad in quill(line)])
-        if name == 'i' and 'inmu' .count((spell(words) + ['', ''])[index + 1][:1] or '-'):
-            strokes.append([[(x + px * nib, y - py * nib) for px, py in quad] for quad in quill([(.75, T + .75), (1.35, T + 1.3)])])
+            strokes.append([[(x + across * nib, y - (up + lift) * nib) for across, up in quad] for quad in quill(line)])
         x += (space if name == ' ' else width) * nib
     return strokes
 
@@ -193,6 +269,11 @@ def hour(part: str, share):
 
 
 # ---- lines and the pen ----------------------------------------------------------------------------------------------
+
+# A line is an array of places here and a band of it an array of patches, where the library has `shapes.curve`,
+# `shapes.spiral`, `shapes.sector` and `brush.ribbon`: each of those gives one path, and a stroke of a pen that is seen
+# to be drawn is laid a few patches at a time, each in an ink of its own, while the vine asks of every place on a line
+# whether there is room for it.
 
 def bend(*points, step: float = 3.0) -> np.ndarray:
     """A Bezier curve of two to four control points, as places about `step` apart."""
@@ -251,7 +332,7 @@ def contour(points: np.ndarray, width: float, out: float = .3) -> np.ndarray:
 
 
 def outline(points: np.ndarray, width) -> Path:
-    """A line of that width as one shape."""
+    """A line of that width as one shape, cut square at its ends and with its corners left as they fall."""
     points = np.asarray(points, float)
     width = np.interp(np.linspace(0, 1, len(points)), np.linspace(0, 1, np.size(width)), np.ravel(width))[:, None]
     ahead = headings(points)
@@ -269,6 +350,15 @@ def sent(shape: Path, x: float, y: float, size: float = 1) -> Path:
     return shape.transformed((size, 0, 0, size, x, y))
 
 
+def laid(pen: Graphics) -> Graphics:
+    """A pen that draws where the book lies: in the measure of its pages, from the top of its left leaf."""
+    pen.translate(FRAME[0] / 2 + PLACED[0], FRAME[1] / 2 + PLACED[1])
+    pen.rotate(SLANT)
+    pen.translate(-WIDTH / 2, -HEIGHT / 2)
+    pen.no_stroke()
+    return pen
+
+
 class Sheet:
     """A drawing that marks are only added to, in the order they are made, so that what is done is never drawn again.
 
@@ -277,9 +367,7 @@ class Sheet:
     """
 
     def __init__(self):
-        self.pen = Graphics(WIDTH + 2 * DESK, HEIGHT + 2 * DESK)
-        self.pen.translate(DESK, DESK)
-        self.pen.no_stroke()
+        self.pen = laid(Graphics(*FRAME))
         self.marks: list[tuple] = []
         self.done = 0
 
@@ -295,40 +383,48 @@ class Sheet:
         for start in range(0, len(patches), piece):
             self.marks.append((float(times[start]), colour, patches[max(start - joined, 0):start + piece]))
 
-    def draw(self, time: float):
-        """Adds what has been done since it was last drawn."""
+    def draw(self, time: float) -> bool:
+        """Adds what has been done since it was last drawn, and says whether there was anything."""
         if not self.done:
             self.marks.sort(key=lambda mark: mark[0])
         elif self.marks[self.done - 1][0] > time:       # begun again
             self.pen.clear()
-            self.pen.translate(DESK, DESK)
+            laid(self.pen)
             self.done = 0
-        held, colour = [], None
+        first = self.done
         while self.done < len(self.marks) and self.marks[self.done][0] <= time:
-            _, paint, shape = self.marks[self.done]
             self.done += 1
-            if held and (paint != colour or not isinstance(shape, np.ndarray)):
-                self.flush(held, colour)
-                held = []
-            colour = paint
-            if isinstance(shape, tuple):
-                with self.pen.state():
-                    self.pen.no_fill()
-                    self.pen.stroke(paint)
-                    self.pen.stroke_width(shape[1])
-                    self.pen.stroke_linejoin("round")
-                    self.pen.path(shape[0])
-            elif isinstance(shape, Path):
-                self.pen.fill(paint)
-                self.pen.path(shape)
-            else:
-                held += list(shape)
-        if held:
-            self.flush(held, colour)
+        put(self.pen, [mark[1:] for mark in self.marks[first:self.done]])
+        return self.done > first
 
-    def flush(self, polygons, colour):
-        self.pen.fill(colour)
-        self.pen.path(Path.polygons(polygons))
+
+def put(pen: Graphics, marks: list):
+    """Draws marks in their order, those of one colour that follow each other as one shape."""
+    held, colour = [], None
+
+    def flush():
+        if held:
+            pen.fill(colour)
+            pen.path(Path.polygons(held))
+            held.clear()
+    for paint, shape in marks:
+        if paint != colour or not isinstance(shape, np.ndarray):
+            flush()
+        colour = paint
+        if isinstance(shape, np.ndarray):
+            held += list(shape)
+        elif isinstance(shape, Path):
+            pen.fill(paint)
+            pen.path(shape)
+        else:
+            path, line = shape
+            with pen.state():
+                pen.no_fill()
+                pen.stroke(paint)
+                pen.stroke_width(line)
+                pen.stroke_linejoin("round")
+                pen.path(path)
+    flush()
 
 
 # How far the work on a piece of gold has come, as the third number of its colour.
@@ -338,12 +434,12 @@ ASSISE, BOLE, MAT, SHELL, BRUNI = .1, .3, .5, .7, 1.0
 class Bench:
     """The two pages as four drawings: what lies on the skin, the gold, what is drawn and painted over it, and the glazes on that."""
 
-    def __init__(self):
+    def __init__(self, seed: int = SEED):
         self.page, self.gold, self.over, self.glaze = Sheet(), Sheet(), Sheet(), Sheet()
-        self.chance = np.random.default_rng(SEED)
-        self.count = {"gold": 0, "colour": 0, "letters": 0, "flowers": 0, "champies": 0}
+        self.chance = np.random.default_rng(seed)
+        self.count = {"leaves": 0, "buds": 0, "colour": 0, "letters": 0, "flowers": 0, "champies": 0}
         self.now = 0.0, 1.0
-        self.hand: dict[str, list] = {part: [] for part in WORK}       # where each tool is, and when
+        self.loose: list[tuple] = []        # leaf that lies past the edge of its gesso until it is rubbed away
 
     @contextmanager
     def turn(self, first: float, last: float):
@@ -352,99 +448,110 @@ class Bench:
         yield
         self.now = before
 
+    @contextmanager
+    def uncounted(self):
+        """What is made within this is for show, and is left out of the reckoning."""
+        before = self.count.copy()
+        yield
+        self.count = before
+
     def hour(self, part: str, share):
         first, last = self.now
         return hour(part, first + (last - first) * np.asarray(share, float))
 
-    def at(self, part: str, share: float, x: float, y: float) -> float:
-        time = float(self.hour(part, share))
-        self.hand[part].append((time, x, y))
-        return time
-
-    def gild(self, shape, x: float, y: float, share: float, stages: int = 4, lean: float = .5, under: float = .8):
-        """A piece of gold: gesso, a red earth over it that comes a hair past its edge, leaf, and the leaf burnished."""
-        across, down = np.clip(self.chance.normal(.5, .1 * lean, 2), .05, .95)
+    def ground(self, shape, share: float, under: float = .8):
+        """What gold is laid on: gesso, and a red earth over it that comes a hair past its edge."""
         slip = self.chance.normal(0, under * .5, 2)
         moved = shape.transformed((1, 0, 0, 1, *slip)) if isinstance(shape, Path) else np.asarray(shape) + slip
-        for stage, part, late, piece in ((ASSISE, "ground", 0, moved), (BOLE, "ground", .25, moved), (MAT, "leaf", 0, shape), (BRUNI, "burnish", 0, shape))[:stages]:
-            self.gold.lay(piece, (across, down, stage), self.at(part, share, x, y) + late)
+        self.gold.lay(moved, (.5, .5, ASSISE), self.hour("ground", share))
+        self.gold.lay(moved, (.5, .5, BOLE), self.hour("ground", share) + .25)
+
+    def leaf(self, shape, share: float, lean: float = 1):
+        """A leaf of gold on its ground, and that rubbed bright. No two cushions dry quite level, so each piece leans its own way, by `lean` of what is usual."""
+        across, down = np.clip(self.chance.normal(.5, .085 * lean, 2), .2, .8)
+        self.gold.lay(shape, (across, down, MAT), self.hour("leaf", share))
+        self.gold.lay(shape, (across, down, BRUNI), self.hour("burnish", share))
+        left, top, wide, high = shape.bounds() if isinstance(shape, Path) else (*np.min(shape, 0), *np.ptp(shape, 0))
+        self.loose.append((float(self.hour("leaf", share)), float(self.hour("burnish", share)), ragged(left, top, wide, high, self.chance)))
+
+    def gild(self, shape, share: float, lean: float = 1, under: float = .8):
+        self.ground(shape, share, under)
+        self.leaf(shape, share, lean)
 
     def ink(self, points, width, share: float):
         self.over.lay(inked(points, width, self.chance), LINE, self.hour("pen", share))
 
     def trace(self, points, width, share: float):
         """A line of lead white."""
-        points = np.asarray(points, float)
-        self.over.lay(ribbon(points, width), WHITE, self.at("white", share, *points[-1]))
+        self.over.lay(ribbon(points, width), WHITE, self.hour("white", share))
 
     def dot(self, x: float, y: float, radius: float, share: float):
-        self.over.lay(Path.circle(x, y, radius), WHITE, self.at("white", share, x, y))
+        self.over.lay(Path.circle(x, y, radius), WHITE, self.hour("white", share))
 
-    def paint(self, shape, colour: str, share: float, x: float, y: float, part: str = "colour"):
-        (self.glaze if part == "shade" else self.over).lay(shape, colour, self.at(part, share, x, y))
+    def paint(self, shape, colour: str, share: float, part: str = "colour"):
+        (self.glaze if part == "shade" else self.over).lay(shape, colour, self.hour(part, share))
+
+
+def ragged(left: float, top: float, wide: float, high: float, chance: np.random.Generator) -> np.ndarray:
+    """A square of leaf cut to go well past what it is for, with the torn edge it has from the cushion it was cut on."""
+    past = chance.uniform(4, 10, 4)
+    corners = np.array([(left - past[0], top - past[1]), (left + wide + past[2], top - past[1]), (left + wide + past[2], top + high + past[3]), (left - past[0], top + high + past[3])])
+    corners = corners + chance.normal(0, 1.6, (4, 2))
+    sides = [np.linspace(a, b, max(3, int(math.dist(a, b) / 6)))[:-1] for a, b in zip(corners, np.roll(corners, -1, 0))]
+    edge = np.concatenate(sides)
+    return edge + chance.normal(0, .8, edge.shape)
 
 
 # ---- the leaves -----------------------------------------------------------------------------------------------------
 
-def lobed(chance: np.random.Generator, kind: str) -> tuple[np.ndarray, list, np.ndarray]:
+#: The leaves by name: how far its side lobes reach and how far they look back, and how broad its long one is at the shoulder.
+LEAVES = {"painted": (.56, 1.5, .245), "gilt": (.55, 1.55, .22), "trefoil": (.52, 1.75, .2), "slender": (.5, 1.4, .175)}
+
+
+def ivy(chance: np.random.Generator, kind: str) -> tuple[np.ndarray, list, np.ndarray]:
     """A leaf one unit long, its stalk at the origin and its tip along x: its outline, its points and which way each looks, its middle.
 
-    Every leaf is drawn afresh: three lobes about a middle, of a length, a breadth and a lean of their own, each brought
-    from the hollow beside it out over a shoulder to its end, which is a point or is cut off square.
+    Three lobes drawn out to sharp points, with a waist between the two at the stalk and the shoulders of the long one.
+    Each is drawn afresh, and no side is the mirror of the other.
     """
-    def about(value, spread):
-        return value * chance.uniform(1 - spread, 1 + spread)
-    if kind == "painted":               # ivy proper, with a sharp shoulder on every lobe
-        lobes = [(about(1.62, .1) * -1, about(.5, .12), .15, .5, "sharp"), (chance.normal(0, .1), .8, .17, .5, "sharp"), (about(1.62, .1), about(.5, .12), .15, .5, "sharp")]
-        hollow = .15
-    elif kind == "gilt":                # the same with fuller lobes
-        lobes = [(about(1.75, .12) * -1, about(.52, .14), .15, .55, "sharp"), (chance.normal(0, .16), .8, .16, .5, "sharp"), (about(1.75, .12), about(.52, .14), .15, .55, "sharp")]
-        hollow = .15
-    else:                               # the small trefoil of the pen's vine: two lobes of it cut square, or none
-        square = "cut" if kind == "trefoil" else "full"
-        lobes = [(about(2.0, .12) * -1, about(.46, .16), .165, .6, square), (chance.normal(0, .2), about(.78, .08), .165, .42, "full"), (about(2.0, .12), about(.46, .16), .165, .6, square)]
-        hollow = .16
-    middle = np.array([hollow, 0.0])
-    pieces, points = [], []
-    for index, (angle, long, wide, shoulder, end) in enumerate(lobes):
-        before = lobes[index - 1][0] - (math.tau if not index else 0)
-        after = lobes[(index + 1) % 3][0] + (math.tau if index == 2 else 0)
-        u = np.array([math.cos(angle), math.sin(angle)])
-        n = np.array([-u[1], u[0]])
-        def bay(turn):
-            return middle + hollow * np.array([math.cos(turn), math.sin(turn)])
-        first, last = bay((before + angle) / 2), bay((angle + after) / 2)
-        for side, foot in ((-1, first), (1, last)):
-            out = middle + u * long * shoulder + n * side * wide * about(1, .15)
-            tip = middle + u * long + (n * side * wide * .8 if end == "cut" else 0)
-            rise = bend(foot, middle + u * long * shoulder * .5 + n * side * wide * (.7 if end != "sharp" else .5), out, step=.05)
-            run = bend(out, middle + u * long * (shoulder + (1 - shoulder) * .5) + n * side * wide * {"sharp": .3, "full": .95, "cut": 1.0}[end], tip, step=.05)
-            half = np.concatenate([rise, run[1:]])
-            if side < 0:
-                pieces.append(half)
-                if end == "cut":
-                    pieces.append(bend(tip, middle + u * long * .86, middle + u * long + n * wide * .8, step=.05)[1:-1])
-            else:
-                pieces.append(half[::-1])
-        for corner in (-.8, .8) if end == "cut" else (0,):      # the hairs of an end that is cut off part from its two corners
-            points.append((middle + u * long + n * wide * corner, (u + n * corner) / math.hypot(1, corner)))
-    return np.concatenate(pieces), points, middle
+    reach, back, broad = LEAVES[kind]
+    tip = np.array([1.0, chance.normal(0, .06)])
+    halves, points = [], [(tip, tip / np.hypot(*tip))]
+    for side in (-1, 1):
+        def about(x, y, spread=.012):
+            return np.array([x, side * y]) + chance.normal(0, spread, 2)
+        turn, long = back * chance.uniform(.93, 1.07), reach * chance.uniform(.88, 1.12)
+        way = np.array([math.cos(turn), side * math.sin(turn)])
+        horn = np.array([.1, 0]) + way * long
+        waist, shoulder = about(.37, .1), about(.56, broad, .02)
+        halves.append(np.concatenate([
+            bend((0, 0), about(-.05, .1), horn - way * .3 - (.13, 0), horn, step=.05),
+            bend(horn, horn - way * .16 + (.03, 0), about(.33, .27), waist, step=.05)[1:],
+            bend(waist, about(.41, .1), about(.44, broad), shoulder, step=.05)[1:],
+            bend(shoulder, about(.7, broad * .95), tip - (.2, -side * .035), tip, step=.05)[1:]]))
+        points.append((horn, way))
+    return np.concatenate([halves[0], halves[1][-2:0:-1]]), points, np.array([.2, 0.0])
+
+
+def barb(chance: np.random.Generator, tip, way, long: float, bent: float) -> np.ndarray:
+    """The line with which the pen runs out past the point of a leaf, to one side or the other."""
+    aside = np.array([-way[1], way[0]]) * chance.choice([-1, 1])
+    return bend(tip - way * .1, tip + way * long * .6, tip + way * long + aside * .02, tip + way * long * .92 + aside * bent, step=.05)
 
 
 def small(chance: np.random.Generator, kind: str) -> tuple[list[np.ndarray], list]:
     """What else grows on the pen's vine, one unit long: its pieces of gold, and the hairs the pen gives them."""
     hairs = []
-    if kind == "burr":
-        wide = chance.uniform(.26, .34)
-        top = bend((0, 0), (.08, -wide * 1.35), (.6, -wide * 1.2), (1, 0), step=.08)
-        shape = np.concatenate([top, (top * (1, -1))[::-1][1:-1]])
-        for place in np.linspace(.12, .82, 6):
+    if kind == "burr":                          # a seed-case with hairs all round and a longer one at its point
+        wide = chance.uniform(.27, .34)
+        top = bend((0, 0), (.06, -wide * 1.35), (.6, -wide * 1.25), (1, 0), step=.08)
+        for place in np.linspace(.12, .86, 6):
             root = top[int(place * (len(top) - 1))]
             for side in (-1, 1):
                 x, y = root * (1, -side)
-                hairs.append(bend((x, y), (x + .02, y + side * .1), (x + .1, y + side * .16), step=.05))
-        hairs.append(bend((1, 0), (1.12, .03), (1.25, -.04), step=.05))
-        return [shape], hairs
+                hairs.append(bend((x, y), (x + .02, y + side * .1), (x + .1, y + side * .18), step=.05))
+        hairs.append(bend((.98, 0), (1.14, .03), (1.3, -.05), step=.05))
+        return [np.concatenate([top, (top * (1, -1))[::-1][1:-1]])], hairs
     if kind == "four":
         petals = []
         for turn in range(4):
@@ -452,18 +559,22 @@ def small(chance: np.random.Generator, kind: str) -> tuple[list[np.ndarray], lis
             petals.append(turned(np.concatenate([bend((.05, 0), (.14, -.26), (.44, -.24), (.48, 0), step=.08), bend((.48, 0), (.44, .24), (.14, .26), (.05, 0), step=.08)[1:-1]]), .48, 0, angle))
             hairs.append(turned(bend((.16, 0), (.4, .03), (.62, -.05), step=.06), .48, 0, angle + .785))
         return petals, hairs
-    if kind == "bean":
-        shape = np.concatenate([bend((.05, -.1), (-.1, -.6), (.5, -.75), (.55, -.35), step=.08), bend((.55, -.35), (.63, 0), (.55, .35), step=.08)[1:],
-                                bend((.55, .35), (.5, .75), (-.1, .6), (.05, .1), step=.08)[1:], bend((.05, .1), (.16, 0), (.05, -.1), step=.05)[1:-1]])
-        return [shape], [bend((.12, 0), (.3, .05), (.5, 0), step=.06), bend((.6, 0), (.78, .05), (.98, -.05), step=.05)]
     angle = np.linspace(0, math.tau, 22)[:-1]
-    shape = np.stack([.4 - .4 * np.cos(angle), -.4 * np.sin(angle)], 1)
-    for turn in (-1.15, -.4, .4, 1.15) if kind == "ball" else ():
-        c, s = math.cos(turn), math.sin(turn)
-        hairs.append(bend((.4 + .4 * c, .4 * s), (.4 + .62 * c, .6 * s), (.4 + .74 * c + .08 * s, .76 * s), step=.05))
-    if kind == "barred":
-        hairs += [bend((.12, -.12), (.4, -.02), (.7, -.12), step=.06), bend((.1, .08), (.4, .16), (.7, .08), step=.06)]
-    return [shape], hairs
+    count = chance.integers(3, 5)
+    around = np.arange(count) * math.tau / count + chance.uniform(0, 1) if kind == "alone" else np.arange(4) * 1.25 - 1.9
+    for turn in around:
+        curl = [(.4, 0), (.6, .16), (.74, -.26), (.95, -.02), (1.05, .12)][:5 if kind == "alone" else 4]
+        hairs.append(turned(through(np.array(curl) * (1, chance.choice([-1, 1])), .05), .4, 0, turn))
+    return [np.stack([.4 - .4 * np.cos(angle), -.4 * np.sin(angle)], 1)], hairs
+
+
+def flourish(chance: np.random.Generator) -> tuple[list, list]:
+    """What a pen puts where nothing else will go, one unit long: a curl, a few strokes after it one by one, and a hair that ends in a hook."""
+    curl, hook = [(.12, 0), (0, .02), (.01, .2), (.14, .16)], [(.6, .12), (.76, -.1), (.84, .26), (1, .02)]
+    strokes = [[(x, .0), (x + .03, .07), (x - .01, .15)] for x in (.26, .37, .48)]
+    choices = [[curl, *strokes, hook], [curl, *strokes[:2], [(.44, .13), (.62, -.1), (.8, .24), (1, .0)]], [*strokes, hook],
+               [[(0, 0), (.3, -.22), (.7, .3), (.95, .02), (.86, -.08)]], [[(.05, .16), (.4, .0), (.72, .26), (.9, .12)], [(.1, -.04), (.4, -.18), (.7, .06), (.84, -.06)]]]
+    return [], [bend(*line, step=.05) for line in choices[chance.integers(5)]]
 
 
 # ---- the vine -------------------------------------------------------------------------------------------------------
@@ -493,6 +604,7 @@ class Vine:
         self.painted = painted
         self.stems: list[dict] = []
         self.leaves: list[dict] = []
+        self.strewn: list[tuple] = []           # what hangs on no stem: its kind, its place, its angle and its size
 
     def is_free(self, places: np.ndarray) -> bool:
         x, y = np.round(places).astype(int).T
@@ -579,13 +691,12 @@ class Vine:
         rows, columns = np.nonzero(~self.taken[::apart, ::apart])
         spots = np.stack([columns, rows], 1) * float(apart)
         self.chance.shuffle(spots)
+        stems = [stem for stem in self.every() if stem["order"] < 4]
+        places, ways = (np.concatenate([stem[each] for stem in stems]) for each in ("points", "ahead"))
+        owner = np.repeat(np.arange(len(stems)), [len(stem["points"]) for stem in stems])
         for spot in spots:
             if not self.is_free(spot + disc(int(size * .33))):
                 continue
-            stems = [stem for stem in self.every() if stem["order"] < 4]
-            places = np.concatenate([stem["points"] for stem in stems])
-            ways = np.concatenate([stem["ahead"] for stem in stems])
-            owner = np.repeat(np.arange(len(stems)), [len(stem["points"]) for stem in stems])
             toward = spot - places
             far = np.hypot(*toward.T)
             forward = (toward * ways).sum(1) / np.maximum(far, 1)
@@ -604,7 +715,33 @@ class Vine:
                 grown = self.stem(line, width, stem["order"] + 1, stem, stem["along"][first])
                 self.bear(str(self.chance.choice(kinds)), grown, end, last, size)
                 self.cover(end, last, size)
+                if grown["order"] < 4:
+                    places, ways = np.concatenate([places, grown["points"]]), np.concatenate([ways, grown["ahead"]])
+                    owner = np.append(owner, np.full(len(line), len(stems)))
+                    stems.append(grown)
                 break
+
+    def strew(self, sizes, apart: int = 5):
+        """Puts gold dots with hairs and the pen's own flourishes where nothing would grow, the larger first, until the white between is even."""
+        for size in sizes:
+            rows, columns = np.nonzero(~self.taken[::apart, ::apart])
+            spots = np.stack([columns, rows], 1) * float(apart)
+            self.chance.shuffle(spots)
+            for spot in spots:
+                if self.is_free(spot + disc(int(size * .5))):
+                    if self.chance.random() < .3 and self.is_free(spot + disc(int(size * .5) + 3)):
+                        long = min(size * .8, 12) * self.chance.uniform(.8, 1.1)
+                        self.strewn.append(("alone", spot - (long * .4, 0), 0.0, long))
+                        self.take(spot[None], int(size * .5) + 3)
+                        continue
+                    for angle in self.chance.uniform(0, math.tau, 4):       # a flourish is longer than it is broad
+                        way = np.array([math.cos(angle), math.sin(angle)])
+                        long = min(size * 1.6, 30)
+                        line = spot + way * np.linspace(-.5, .5, 8)[:, None] * long
+                        if self.is_free((line[:, None] + disc(3)).reshape(-1, 2)):
+                            self.strewn.append(("flourish", line[0], angle, long))
+                            self.take(line, 5)
+                            break
 
     def wisp(self, every: float, reaches: tuple, gap: float = 3):
         """The short hairs between the leaves, that end in a hook and a blot."""
@@ -620,7 +757,7 @@ class Vine:
                         curl = 1 if self.chance.random() < .6 else -1
                         angles = heading + way * (.5 + 1.0 * share + curl * 3.6 * np.maximum(share - .72, 0) / .28)
                         line = stem["points"][index] + np.concatenate([[[0, 0]], np.cumsum(np.stack([np.cos(angles), np.sin(angles)], 1)[1:] * reach / (len(share) - 1), axis=0)])
-                        tested = line[2:]
+                        tested = line[5:]              # clear of the stem it leaves
                         if self.is_free(tested) and self.is_free(tested + (gap, 0)) and self.is_free(tested - (gap, 0)) and self.is_free(tested + (0, gap)) and self.is_free(tested - (0, gap)):
                             stem.setdefault("wisps", []).append(line)
                             self.take(line, 2)
@@ -674,89 +811,77 @@ def pen_vine(bench: Bench, vine: Vine, span: tuple[float, float]):
     """The vine of hairlines and gold: the gold is laid first, where the leaves will be, and the pen finds it afterwards."""
     chance = vine.chance
     order, whole = in_order(vine)
+    last = span[0] + (span[1] - span[0]) * .82
+
+    def gold_and_hairs(shapes, hairs, x, y, angle, size, share):
+        for shape in shapes:
+            placed = turned(shape, x, y, angle, size)
+            bench.gild(placed, share)
+            bench.over.lay(contour(placed, 1.0), LINE, bench.hour("pen", share))
+        for hair in hairs:
+            bench.ink(turned(hair, x, y, angle, size), (1.15, .6), share)
     for stem, gone in order:
         def share(run, gone=gone):
-            return span[0] + (span[1] - span[0]) * (gone + run) / whole
+            return span[0] + (last - span[0]) * (gone + run) / whole
         points = stem["points"]
         shares = share(stem["along"])
         width = {0: (1.45, 1.05, 1.15), 1: (1.1, .75, .85)}.get(stem["order"], stem["width"])
-        times = bench.hour("pen", shares)
-        bench.over.run(inked(points, width, chance), LINE, times)
-        bench.hand["pen"] += list(zip(times[::6], *points[::6].T))
+        bench.over.run(inked(points, width, chance), LINE, bench.hour("pen", shares))
         if stem["order"] < 2:
             bench.page.run(ribbon(points, .7), LEAD, bench.hour("plan", shares), 12)
-            bench.hand["plan"] += list(zip(bench.hour("plan", shares[::8]), *points[::8].T))
         end = share(stem["along"][-1])
         for line in stem.get("wisps", ()):
             bench.ink(line, (.95, .7, .75), end)
             bench.over.lay(Path.circle(*line[-1], chance.uniform(.8, 1.15)), LINE, bench.hour("pen", end))
         for leaf in stem.get("leaves", ()):
             kind, (x, y), angle, size = leaf["kind"], leaf["place"], leaf["angle"], leaf["size"]
-            if kind == "node":
-                shape = turned(np.stack([np.cos(np.linspace(0, math.tau, 18)[:-1]), np.sin(np.linspace(0, math.tau, 18)[:-1])], 1), x, y, 0, size)
-                bench.gild(shape, x, y, end, under=.5)
-                bench.over.lay(contour(shape, 1.1), LINE, bench.hour("pen", end))
-                continue
             if kind.startswith("flower"):
                 flower(bench, kind, x, y, angle, size, end)
-                continue
-            if kind in ("trefoil", "full"):
-                shape, points_out, _ = lobed(chance, kind)
-                shapes, hairs = [shape], []
-                for tip, way in points_out:
-                    out = 1 if chance.random() < .5 else -1
-                    n = np.array([-way[1], way[0]]) * out
-                    long = chance.uniform(.16, .3)
-                    hairs.append(bend(tip - way * .02, tip + way * long * .5, tip + way * long * .7 + n * .02, tip + way * long + n * .1, step=.05))
-                bench.count["gold"] += 1
+            elif kind == "node":
+                bench.count["buds"] += 1
+                gold_and_hairs(small(chance, "node")[0], [], x - size, y, 0, size * 2.5, end)
+            elif kind in LEAVES:
+                shape, points_out, _ = ivy(chance, kind)
+                bench.count["leaves"] += 1
+                gold_and_hairs([shape], [barb(chance, tip, way, chance.uniform(.2, .34), .12) for tip, way in points_out], x, y, angle, size, end)
             else:
-                size *= {"ball": .5, "barred": .5, "burr": .95, "bean": .5, "four": .92}[kind]
-                shapes, hairs = small(chance, kind)
-                bench.count["gold"] += 1
-            for shape in shapes:
-                placed = turned(shape, x, y, angle, size)
-                middle = placed.mean(0)
-                bench.gild(placed, *middle, end)
-                bench.over.lay(contour(placed, 1.0), LINE, bench.hour("pen", end))
-            for hair in hairs:
-                bench.ink(turned(hair, x, y, angle, size), (1.1, .65), end)
+                bench.count["buds"] += 1
+                gold_and_hairs(*small(chance, kind), x, y, angle, size * {"ball": .55, "burr": .95, "four": .92}[kind], end)
+    strewn = sorted(vine.strewn, key=lambda each: each[1][1])       # and down the page again for what is left bare
+    for index, (kind, (x, y), angle, size) in enumerate(strewn):
+        bench.count["buds"] += kind == "alone"
+        gold_and_hairs(*(flourish(chance) if kind == "flourish" else small(chance, "alone")), x, y, angle, size, last + (span[1] - last) * index / len(strewn))
 
 
-def painted_leaf(bench: Bench, x: float, y: float, angle: float, size: float, colour: str, share: float, chance: np.random.Generator,
-                 stages: tuple = ("pen", "colour", "shade", "white"), hairs: bool = True, gild_to: int = 4):
+def painted_leaf(bench: Bench, x: float, y: float, angle: float, size: float, colour: str | None, share: float, chance: np.random.Generator,
+                 stages: tuple = ("pen", "colour", "shade", "white"), hairs: bool = True, gilt: bool = True):
     """A leaf in colour, or, for no colour, in gold: the pen's line and barbs, a flat coat, a deeper glaze of the same, pale tips, and white."""
-    shape, points, middle = lobed(chance, "painted" if colour else "gilt")
+    shape, points, middle = ivy(chance, "painted" if colour else "gilt")
     placed = turned(shape, x, y, angle, size)
-    centre = turned(middle[None], x, y, angle, size)[0]
-    if colour:
-        bench.count["colour"] += 1
-    else:
-        bench.count["gold"] += 1
-        bench.gild(placed, *centre, share, gild_to)
+    bench.count["colour" if colour else "leaves"] += 1
+    if not colour:
+        (bench.gild if gilt else bench.ground)(placed, share)
     if "pen" in stages:
-        bench.over.lay(contour(placed, 1.55), LINE, bench.hour("pen", share))
+        bench.over.lay(contour(placed, 1.5), LINE, bench.hour("pen", share))
         for tip, way in points if hairs else ():
-            out = 1 if chance.random() < .5 else -1
-            n, long = np.array([-way[1], way[0]]) * out, chance.uniform(.24, .44)
-            barb = bend(tip - way * .05, tip + way * long * .6, tip + way * long + n * .02, tip + way * long * .9 + n * .16, step=.05)
-            bench.over.lay(ribbon(turned(barb, x, y, angle, size), (2.0, 1.1, .8)), LINE, bench.hour("pen", share))
+            bench.over.lay(ribbon(turned(barb(chance, tip, way, chance.uniform(.26, .44), .16), x, y, angle, size), (2.0, 1.1, .8)), LINE, bench.hour("pen", share))
     if not colour:
         return
     if "colour" in stages:
-        bench.paint(placed, colour, share, *centre)
+        bench.paint(placed, colour, share)
     if "shade" in stages:                       # the glaze lies where the lobes meet and down one side of each
         for tip, way in points:
-            n = np.array([-way[1], way[0]])
-            side = bend(middle + n * .06, middle + (tip - middle) * .5 + n * .11, tip - way * .2 + n * .03, step=.05)
-            bench.paint(ribbon(turned(side, x, y, angle, size), (size * .16, size * .09, size * .02)), SHADES[colour], share, *centre, "shade")
+            aside = np.array([-way[1], way[0]])
+            side = bend(middle + aside * .06, middle + (tip - middle) * .5 + aside * .11, tip - way * .2 + aside * .03, step=.05)
+            bench.paint(ribbon(turned(side, x, y, angle, size), (size * .16, size * .09, size * .02)), SHADES[colour], share, "shade")
         for tip, way in points:                 # and the ends are left pale
-            n = np.array([-way[1], way[0]])
-            pale = np.stack([tip, tip - way * .16 + n * .08, tip - way * .27 - n * .01, tip - way * .16 - n * .08])
+            aside = np.array([-way[1], way[0]])
+            pale = np.stack([tip, tip - way * .16 + aside * .08, tip - way * .27 - aside * .01, tip - way * .16 - aside * .08])
             bench.glaze.lay(turned(pale, x, y, angle, size), TINTS[colour], bench.hour("shade", share) + .2)
     if "white" in stages:
-        bench.trace(turned(bend((.09, -.17), (.0 + .15, -.03), (.0 + .15, .03), (.09, .17), step=.05), x, y, angle, size), (.7, 1.2, .7), share)
-        side = 1 if chance.random() < .5 else -1
-        bench.trace(turned(bend((.26, .05 * side), (.42, .1 * side), (.68, .03 * side), step=.06), x, y, angle, size), (.9, .5), share)
+        bench.trace(turned(bend((.06, -.2), (.16, -.03), (.16, .03), (.06, .2), step=.05), x, y, angle, size), (.7, 1.2, .7), share)
+        side = chance.choice([-1, 1])
+        bench.trace(turned(bend((.28, .04 * side), (.44, .1 * side), (.72, .03 * side), step=.06), x, y, angle, size), (.9, .5), share)
 
 
 def painted_stem(bench: Bench, points: np.ndarray, width, colour: str, span: tuple[float, float], stages: tuple = ("pen", "colour", "white"), crossed: bool = False):
@@ -764,41 +889,35 @@ def painted_stem(bench: Bench, points: np.ndarray, width, colour: str, span: tup
     points = np.asarray(points, float)
     broad = np.interp(np.linspace(0, 1, len(points)), np.linspace(0, 1, np.size(width)), np.ravel(width))
     shares = np.linspace(*span, len(points))
+    ahead = headings(points)
+    across = np.stack([-ahead[:, 1], ahead[:, 0]], 1) * broad[:, None]
     if crossed:
         bench.over.lay(ribbon(points, broad + 2.3), LINE, bench.hour("colour", span[0]))
     elif "pen" in stages:
-        ahead = headings(points)
-        across = np.stack([-ahead[:, 1], ahead[:, 0]], 1) * (broad[:, None] / 2 + .5)
         for side in (1, -1):
-            bench.over.run(inked(points + across * side, 1.35, bench.chance), LINE, bench.hour("pen", shares))
-        bench.hand["pen"] += list(zip(bench.hour("pen", shares[::6]), *points[::6].T))
+            bench.over.run(inked(points + (across * .5 + across / broad[:, None] * .5) * side, 1.35, bench.chance), LINE, bench.hour("pen", shares))
     if "colour" in stages:
+        shade = ribbon(points + across * .28, broad * .34)
         if crossed:
-            bench.over.lay(ribbon(points, broad), colour, bench.hour("colour", span[0]))
+            bench.paint(ribbon(points, broad), colour, span[0])
+            bench.paint(shade, SHADES[colour], span[0])
         else:
             bench.over.run(ribbon(points, broad), colour, bench.hour("colour", shares))
-        bench.hand["colour"] += list(zip(bench.hour("colour", shares[::6]), *points[::6].T))
-        ahead = headings(points)
-        low = points + np.stack([-ahead[:, 1], ahead[:, 0]], 1) * broad[:, None] * .28
-        (bench.over if crossed else bench.glaze).lay(ribbon(low, broad * .34), SHADES[colour], bench.hour("shade" if not crossed else "colour", span[0]))
+            bench.paint(shade, SHADES[colour], span[0], "shade")
     if "white" in stages:
-        ahead = headings(points)
-        high = points - np.stack([-ahead[:, 1], ahead[:, 0]], 1) * broad[:, None] * .1
-        bench.trace(high, (.7, 1.05, .7), span[1])
+        bench.trace(points - across * .1, (.7, 1.05, .7), span[1])
 
 
 def painted_vine(bench: Bench, vine: Vine, span: tuple[float, float], colour_of):
     """A vine of coloured stems. Its leaves are gold and colour by turns, and where no leaf had room there is a cut thorn."""
-    chance = vine.chance
     order, whole = in_order(vine)
     seen = 0
     drawn = []
     for stem, gone in order:
         first, last = (span[0] + (span[1] - span[0]) * (gone + run) / whole for run in (0, stem["along"][-1]))
-        colour = colour_of(stem)
-        drawn.append((stem, first, last, colour))
+        drawn.append((stem, first, last, colour_of(stem)))
     for stem, first, last, colour in sorted(drawn, key=lambda each: -each[0]["order"]):     # what is thin first, so the main stem lies whole over it
-        width = {0: (5.4, 4.4, 3.6), 1: (4.0, 3.2, 2.6)}.get(stem["order"], (2.6, 2.4)) if "flower" not in stem else (3, 2)
+        width = {0: (5.4, 4.6, 3.8), 1: (4.4, 3.4, 2.8)}.get(stem["order"], (2.6, 2.4)) if stem["order"] == 0 or stem.get("coil") else (2.8, 2.4)
         painted_stem(bench, stem["points"], width, colour, (first, last))
         for line in stem.get("wisps", ()):
             painted_stem(bench, line, (1.9, 2.9), colour, (first, last))
@@ -806,81 +925,69 @@ def painted_vine(bench: Bench, vine: Vine, span: tuple[float, float], colour_of)
         for leaf in stem.get("leaves", ()):
             seen += 1
             pot = (None, RED, None, BLUE if colour != BLUE else ROSE, None, ROSE if colour != ROSE else RED)[seen % 6]
-            painted_leaf(bench, *leaf["place"], leaf["angle"], leaf["size"], pot, last, chance)
+            painted_leaf(bench, *leaf["place"], leaf["angle"], leaf["size"], pot, last, vine.chance)
 
 
 def flower(bench: Bench, kind: str, x: float, y: float, angle: float, size: float, share: float):
-    """A flower at the end of its stem, drawn round by the pen, coated, glazed and lit with white: a periwinkle, a pink, a strawberry or a daisy."""
+    """A flower on the end of its stalk, made as the leaves are: the pen's line, a flat coat, a glaze down one side, hairs of white.
+
+    A periwinkle or a pink is four petals about a ball of gold, seen from above; a strawberry and a daisy hang in a green cup.
+    """
     chance = bench.chance
     bench.count["flowers"] += 1
 
-    def petal(turn, reach, wide, colour, foot=.1, notch=0.0, shade=True):
-        turn = turn + chance.normal(0, .05)
-        reach = reach * chance.uniform(.93, 1.07)
-        edge = bend((foot, 0), (reach * .35, -wide * 1.1), (reach * 1.05, -wide * 1.1), (reach - notch, 0), step=.07)
-        shape = np.concatenate([edge, (edge * (1, -1))[::-1][1:-1]])
-        placed = turned(shape, x, y, angle + turn, size)
-        middle = placed.mean(0)
-        bench.over.lay(contour(placed, 1.3), LINE, bench.hour("pen", share))
-        bench.paint(placed, colour, share, *middle)
-        if shade:
-            deep = np.array([foot, 0]) + (shape - (foot, 0)) * (.62, .6)
-            bench.paint(turned(deep, x, y, angle + turn, size), SHADES[colour], share, *middle, "shade")
-            rim = bend((reach * .62, -wide * .62), (reach * 1.0, -wide * .72), (reach * .94 - notch, -.02), step=.07)
-            bench.glaze.lay(ribbon(turned(rim, x, y, angle + turn, size), size * .16), TINTS[colour], bench.hour("shade", share) + .2)
-        return angle + turn
+    def here(points, turn=0.0):
+        return turned(turned(points, 0, 0, turn), x, y, angle, size)
 
-    def light(way, *points):
-        bench.trace(turned(bend(*points, step=.08), x, y, way, size), (.5, 1.1, .4), share)
+    def leaf_of(shape, colour, turn=0.0, line=1.2):
+        bench.over.lay(contour(here(shape, turn), line), LINE, bench.hour("pen", share))
+        bench.paint(here(shape, turn), colour, share)
+
+    def light(turn, *points):
+        bench.trace(here(bend(*points, step=.08), turn), (.5, 1.0, .4), share)
 
     if kind in ("flower periwinkle", "flower pink"):
-        colour = BLUE if kind == "flower periwinkle" else ROSE
-        for turn in range(5):                    # sepals first, seen between the petals
-            petal((turn + .5) * math.tau / 5, .92, .1, GREEN, .3, shade=False)
-        for turn in range(5):
-            way = petal(turn * math.tau / 5, 1.0, .46, colour, .08, .1)
-            light(way, (.3, 0), (.6, .06), (.84, .02))
-        bench.over.lay(Path.circle(x, y, size * .2), "#e8b23a", bench.hour("shade", share) + .3)
-        for turn in range(5):
-            spot = turned([(.13, 0)], x, y, turn * math.tau / 5, size)[0]
-            bench.over.lay(Path.circle(*spot, size * .045), LINE, bench.hour("white", share))
-    elif kind == "flower berry":
-        body = np.concatenate([bend((-.05, 0), (.0, -.62), (.75, -.62), (1.05, 0), step=.07), bend((1.05, 0), (.75, .62), (.0, .62), (-.05, 0), step=.07)[1:-1]])
-        placed = turned(body, x, y, angle, size)
-        bench.over.lay(contour(placed, 1.4), LINE, bench.hour("pen", share))
-        bench.paint(placed, RED, share, x, y)
-        bench.paint(turned(np.array([.05, .1]) + body * (.86, .62), x, y, angle, size), SHADES[RED], share, x, y, "shade")
-        bench.paint(turned(np.array([.04, .02]) + body * (.84, .6), x, y, angle, size), RED, share, x, y, "shade")
-        for a in np.arange(.2, 1.0, .19):
-            for b in np.arange(-.36, .4, .18) + .09 * (round(a / .19) % 2):
-                if abs(b) < .46 * math.sin(math.pi * (a * .85 + .1)):
-                    seed = turned([(a - .035, b), (a + .045, b)], x, y, angle, size)
-                    bench.over.lay(ribbon(np.linspace(*seed, 3), (1.3, .6)), "#f8dc9c", bench.hour("white", share))
-        for turn in (-2.0, 2.0, -.85, .85, 0):
-            petal(turn, .52, .15, GREEN, -.02, shade=False)
-        for turn in (-.85, .85, 0):
-            light(angle + turn, (.06, 0), (.4, .02))
-    else:                                       # a daisy from the side: white rays tipped with red in a green cup
-        cup = np.concatenate([bend((-.05, 0), (.02, -.42), (.42, -.36), step=.07), bend((.42, .36), (.02, .42), (-.05, 0), step=.07)[:-1]])
-        for turn in np.linspace(-.66, .66, 7):
-            ray = turned(np.concatenate([bend((.3, -.02), (.7, -.09), (1.0, -.07), (1.06, 0), step=.07), bend((1.06, 0), (1.0, .07), (.7, .09), (.3, .02), step=.07)[1:]]), 0, 0, turn, 1)
-            placed = turned(ray, x, y, angle, size)
-            bench.over.lay(contour(placed, 1.0), LINE, bench.hour("pen", share))
-            bench.paint(placed, "#f7f1e4", share, x, y)
-            tip = turned(np.array([(.86, -.07), (1.0, -.05), (1.05, 0), (1.0, .05), (.86, .07)]), 0, 0, turn, 1)
-            bench.over.lay(turned(tip, x, y, angle, size), RED, bench.hour("shade", share))
-        placed = turned(cup, x, y, angle, size)
-        bench.over.lay(contour(placed, 1.3), LINE, bench.hour("pen", share))
-        bench.paint(placed, GREEN, share, x, y)
-        bench.paint(turned(cup * (.9, .5) + (.02, .1), x, y, angle, size), SHADES[GREEN], share, x, y, "shade")
-        light(angle, (.06, -.1), (.2, -.2), (.36, -.22))
+        colour, first = (BLUE if kind == "flower periwinkle" else ROSE), chance.uniform(-.12, .12)
+        for turn in np.arange(4) * math.tau / 4 + first + math.pi / 4:       # a green tooth between each two petals
+            leaf_of(np.concatenate([bend((.12, -.07), (.6, -.1), (1.02, 0), step=.08), bend((1.02, 0), (.6, .1), (.12, .07), step=.08)[1:]]), GREEN, turn, 1.0)
+        for turn in np.arange(4) * math.tau / 4 + first:
+            turn, wide, long = turn + chance.normal(0, .06), chance.uniform(.5, .57), chance.uniform(.93, 1.05)
+            edge = bend((.12, -.05), (.26, -wide), (long, -wide * 1.25), (long * .93, -.02), step=.06)
+            low = edge * (1, -1)
+            leaf_of(np.concatenate([edge, low[::-1][1:-1]]), colour, turn)
+            bench.paint(here(np.concatenate([low, bend((long * .9, .04), (.6, .17), (.14, .02), step=.06)]), turn), SHADES[colour], share, "shade")       # the glaze, down one side
+            for lean, reach in ((-.24, .74), (-.1, .84), (.03, .76)):
+                light(turn, (.3, lean * .4), (.5, lean * .8), (reach * long, lean))
+        ball = Path.circle(x, y, size * .19)
+        bench.gild(ball, share, under=.3)
+        bench.over.lay(ball, LINE, bench.hour("colour", share) + .1, 1.1)
+        return
+    if kind == "flower berry":
+        body = np.concatenate([bend((-.05, 0), (.0, -.6), (.72, -.6), (1.08, 0), step=.07), bend((1.08, 0), (.72, .6), (.0, .6), (-.05, 0), step=.07)[1:-1]])
+        leaf_of(body, RED)
+        bench.paint(here(np.concatenate([bend((.02, .1), (.05, .5), (.68, .56), (1.04, .02), step=.07), bend((1.04, .02), (.6, .24), (.02, .1), step=.07)[1:-1]])), SHADES[RED], share, "shade")
+        for row, along in enumerate(np.arange(.24, .98, .17)):
+            for across in np.arange(-.36, .4, .18) + .09 * (row % 2):
+                if abs(across) < .4 * math.sin(math.pi * (along * .85 + .1)):
+                    bench.trace(here(np.array([(along - .035, across), (along + .045, across)])), (1.3, .6), share)
+        cup, teeth, long = GREEN, (-2.0, 2.0, -.8, .8, 0), .5
+    else:                                       # white rays tipped with red
+        for turn in np.linspace(-.62, .62, 6):
+            ray = np.concatenate([bend((.26, -.03), (.7, -.11), (1.0, -.1), (1.08, 0), step=.07), bend((1.08, 0), (1.0, .1), (.7, .11), (.26, .03), step=.07)[1:]])
+            leaf_of(ray, "#f7f1e4", turn, 1.0)
+            bench.paint(here([(.84, -.08), (1.0, -.07), (1.06, 0), (1.0, .07), (.84, .08)], turn), RED, share)
+        cup, teeth, long = GREEN, (-.75, .75, -.25, .25), .44
+    for turn in teeth:
+        leaf_of(np.concatenate([bend((-.06, -.06), (.2, -.2), (long, 0), step=.07), bend((long, 0), (.2, .2), (-.06, .06), step=.07)[1:]]), cup, turn, 1.0)
+        light(turn, (.04, -.02), (long * .8, -.02))
 
 
 LEFT_BAR, RIGHT_BAR, FOOT_BAR = RECTO - 41, RECTO + MEASURE + 44, FOOT + 36
 CROWN, ROOT = 138, FOOT + 62            # where the bars fork, above the writing and below it
 STAFF = VERSO - 30
-GILT = ["trefoil", "trefoil", "full", "full", "burr", "four"]
-SMALL = ["trefoil", "burr", "ball", "barred", "bean", "ball"]
+GILT = ["trefoil", "slender", "trefoil", "gilt", "burr", "slender", "four"]
+SMALL = ["trefoil", "burr", "ball", "slender", "ball"]
+SNAIL = 1378, 1233, 1.0                 # where the snail stands, and how large it is
 
 
 def tips(x: float, y: float, way: int) -> list[tuple[float, float]]:
@@ -888,10 +995,28 @@ def tips(x: float, y: float, way: int) -> list[tuple[float, float]]:
     return [(x - 30, y + 34 * way), (x + 30, y + 34 * way)]
 
 
-def grow_recto() -> Vine:
-    """The vine of the lesson: a stem from each horn of the bars, waving along its margin, with a coil in the hollow of every bend."""
+def coiled(vine: Vine, stem: dict, place, side: int, radius: float, turns: float, left: float) -> dict:
+    """A coil that leaves a stem at the place on it nearest to `place`, and winds in on one side of it."""
+    near = int(np.argmin(np.hypot(*(stem["points"] - place).T)))
+    start, ahead = stem["points"][near], stem["ahead"][near]
+    hub = start + np.array([-ahead[1], ahead[0]]) * side * radius
+    grown = vine.stem(coil(start, hub, side, turns, left), 1, 1, stem, stem["along"][near])
+    grown["coil"], grown["hub"] = True, hub
+    return grown
+
+
+def end_of(stem: dict) -> tuple[np.ndarray, float]:
+    """The last place of a stem and the way it goes there."""
+    return stem["points"][-1], math.atan2(stem["ahead"][-1][1], stem["ahead"][-1][0])
+
+
+def grow_recto(seed: int, seen_through: bool = False) -> Vine:
+    """The vine of the lesson: a stem from each horn of the bars, waving along its margin, with a coil in the hollow of every bend.
+
+    One that is only `seen_through` the skin has no snail, and none of the hairs, which do not show there.
+    """
     fields = [(948, 34, 868, 86), (946, 118, 52, 970), (1598, 116, 212, 956), (946, 1066, 864, 190)]
-    vine = Vine(fields, SEED)
+    vine = Vine(fields, seed)
     for x, y, way in ((LEFT_BAR, CROWN, -1), (RIGHT_BAR, CROWN, -1), (LEFT_BAR, ROOT, 1), (RIGHT_BAR, ROOT, 1)):
         horns = np.array([[x, y + 18 * way], [x - 14, y + 26 * way], [x + 14, y + 26 * way]])
         vine.take(horns, 17)
@@ -899,85 +1024,99 @@ def grow_recto() -> Vine:
     (sw, se), (SW, SE) = tips(LEFT_BAR, ROOT, 1), tips(RIGHT_BAR, ROOT, 1)
     flowers = iter(["flower periwinkle", "flower berry", "flower pink", "flower daisy"] * 4)
 
-    def along(places, coils):
+    def along(places, coils=()):
         stem = vine.stem(through(places), 1.3)
         for index, side, radius in coils:
-            x, y = places[index]
-            near = int(np.argmin(np.hypot(*(stem["points"] - (x, y)).T)))
-            start, ahead = stem["points"][near], stem["ahead"][near]
-            hub = start + np.array([-ahead[1], ahead[0]]) * side * radius
             kind = next(flowers)
-            size = {"flower berry": 20, "flower daisy": 23}.get(kind, 19)
-            wound_in = vine.stem(coil(start, hub, side, 1.18 if kind in ("flower berry", "flower daisy") else 1.32, .4 if kind in ("flower berry", "flower daisy") else .16), 1, 1, stem, stem["along"][near])
-            wound_in["coil"] = True
-            last = wound_in["ahead"][-1]
-            angle = math.atan2(last[1], last[0])
-            vine.bear(kind, wound_in, wound_in["points"][-1], angle , size)
-            low, high = (0, 1.05) if kind in ("flower berry", "flower daisy") else (0, 0)
-            vine.take(wound_in["points"][-1] + last * size * np.linspace(low, high, 6)[:, None], int(size * (.7 if high else 1.25)))
-            vine.bear("node", stem, stem["points"][max(0, near - 5)], 0, 3.5)
-        end, last = stem["points"][-1], math.atan2(*stem["ahead"][-1][::-1])
-        vine.bear("trefoil", stem, end, last, 26)
-        vine.cover(end, last, 26)
-        return stem
-    along([NE, (1662, 112), (1756, 196), (1652, 372), (1756, 548), (1652, 724), (1756, 900), (1690, 1040)], [(2, 1, 40), (3, -1, 40), (4, 1, 40), (5, -1, 40), (6, 1, 40)])
-    along([SW, (1438, 1082), (1384, 1206), (1262, 1108), (1160, 1206), (1100, 1150)], [(2, 1, 40), (3, -1, 40), (4, 1, 38)])
-    along([SE, (1610, 1092), (1690, 1212), (1776, 1130), (1768, 1066)], [(2, -1, 38)])
-    along([NW, (1420, 74), (1330, 92), (1240, 66), (1150, 90)], [])
-    along([ne, (1090, 74), (1130, 60)], [])
-    along([nw, (976, 92), (970, 230), (978, 350), (964, 470), (978, 590)], [])
-    along([sw, (978, 1050), (966, 940), (978, 820), (966, 700)], [])
-    along([se, (1072, 1092), (1062, 1130)], [])
-    along([sw, (974, 1110), (988, 1190), (1040, 1226)], [])
-    fill(vine)
+            hanging = kind in ("flower berry", "flower daisy")
+            size = radius * (.95 if hanging else .66)
+            wound_in = coiled(vine, stem, places[index], side, radius, .98 if hanging else 1.06, .56 if hanging else .24)
+            end, last = end_of(wound_in)
+            if hanging:                         # it hangs across the eye of the coil from where the stalk stops
+                last += side * .75
+            vine.bear(kind, wound_in, end, last, size)
+            way = np.array([math.cos(last), math.sin(last)])
+            vine.take(end + way * size * np.linspace(0, .9 if hanging else 0, 6)[:, None], int(size * (.62 if hanging else 1.12)))
+            vine.take(wound_in["hub"][None], int(radius * .82))
+            vine.bear("node", stem, stem["points"][int(np.argmin(np.hypot(*(stem["points"] - places[index]).T)))], 0, 3.2)
+        end, last = end_of(stem)
+        vine.bear("trefoil", stem, end, last, 22)
+        vine.cover(end, last, 22)
+    along([NE, (1662, 112), (1756, 196), (1652, 372), (1756, 548), (1652, 724), (1756, 900), (1690, 1040)], [(2, 1, 38), (3, -1, 47), (4, 1, 40), (5, -1, 46), (6, 1, 42)])
+    along([SW, (1498, 1150), (1450, 1230), (1318, 1238), (1222, 1184), (1130, 1094), (1050, 1150), (1022, 1222)], [(4, -1, 34), (5, -1, 43)])
+    along([SW, (1450, 1098), (1372, 1088), (1290, 1098), (1262, 1086)])
+    along([SE, (1610, 1092), (1690, 1214), (1778, 1130), (1768, 1066)], [(2, -1, 46)])
+    along([NW, (1420, 74), (1330, 92), (1240, 66), (1150, 90)])
+    along([ne, (1090, 74), (1130, 60)])
+    along([nw, (976, 92), (970, 230), (978, 350), (964, 470), (978, 590)])
+    along([sw, (978, 1050), (966, 940), (978, 820), (966, 700)])
+    along([se, (1072, 1092), (1062, 1130)])
+    along([sw, (974, 1110), (988, 1190), (1002, 1232)])
+    if not seen_through:                        # and room for whoever is walking on it
+        x, y, size = SNAIL
+        for across, up, reach in ((-15, 42, 44), (45, 72, 36), (-15, 92, 20), (92, 76, 32), (-52, 8, 14), (40, 22, 26)):
+            vine.take(np.array([[x + across * size, y - up * size]]), int(reach * size))
+    fill(vine, hairs=not seen_through)
     return vine
 
 
-def fill(vine: Vine, size: float = 27):
-    """Sprays into what is left, the long ones first; then what is smaller; then the hairs between."""
-    vine.sprout(size, (62, 52), 62, range(0, 1), GILT)
-    vine.sprout(size, (20, 28), 36, range(0, 2), GILT)
-    vine.seek(size * .98, GILT)
-    vine.seek(size * .84, GILT)
-    vine.wisp(26, (22, 16, 11))
-    vine.seek(size * .66, SMALL, 50)
-    vine.wisp(10, (20, 14, 9))
-    vine.wisp(8, (13, 8), 2)
+def fill(vine: Vine, size: float = 21, hairs: bool = True):
+    """Sprays into what is left, the long ones first; then what is smaller; then the hairs, and what hangs on nothing, until no place is bare."""
+    vine.sprout(size, (54, 44), 50, range(0, 1), GILT)
+    vine.sprout(size, (17, 25), 29, range(0, 2), GILT)
+    vine.seek(size, GILT)
+    vine.seek(size * .86, GILT)
+    if not hairs:
+        return
+    vine.wisp(26, (27, 20, 14))
+    vine.seek(size * .72, SMALL, 50)
+    vine.wisp(15, (24, 17, 11), 2.5)
+    vine.strew((20, 16, 13))
 
 
-def grow_verso() -> tuple[Vine, Vine]:
-    """The vines of the calendar: coloured stems from the horns of its bar, a spray over the writing and one under it, and by the fold a vine of the pen."""
-    over, under = tips(STAFF, CROWN, -1), tips(STAFF, ROOT, 1)
-    outer = Vine([(34, 36, 250, 1218), (285, 36, 530, 92), (285, 992, 520, 160)], SEED + 1, painted=True)
+def grow_verso(seed: int, long: float = 1, seen_through: bool = False) -> tuple[Vine, Vine]:
+    """The vines of the calendar: coloured stems from the horns of its bar, a spray over the writing and one under it, and by the fold a vine of the pen.
+
+    Down the outer margin one climbs from the foot and one comes down from the head, coiling now wide and now close, and
+    they all but meet.
+    """
+    outer = Vine([(34, 36, 250, 1218), (285, 36, 530, 92), (285, 992, 520, 160)], seed, painted=True)
     for y, way in ((CROWN, -1), (ROOT, 1)):
         outer.take(np.array([[STAFF, y + 18 * way], [STAFF - 14, y + 26 * way], [STAFF + 14, y + 26 * way]]), 17)
     outer.take(np.array([[STAFF, y] for y in range(int(CROWN), int(ROOT), 8)]), 13)
-    (nw, ne), (sw, se) = over, under
+    (nw, ne), (sw, se) = tips(STAFF, CROWN, -1), tips(STAFF, ROOT, 1)
 
-    def along(places, hub, way, turns=1.12, left=.42):
+    def along(places, hub, way, turns=1.12, left=.42, coils=()):
+        *places, hub = np.array([*places, hub], float) * (1, long) + (0, places[0][1] * (1 - long))
         stem = outer.stem(np.concatenate([through(places), coil(places[-1], hub, way, turns, left)[1:]]), 4)
-        end, last = stem["points"][-1], stem["ahead"][-1]
-        outer.bear("painted", stem, end, math.atan2(last[1], last[0]), 32)
-        outer.cover(end, math.atan2(last[1], last[0]), 32)
-        return stem
-    along([nw, (232, 74), (196, 52)], (178, 94), -1, 1.1)
-    along([nw, (236, 128), (208, 220), (226, 330), (206, 440)], (166, 440), 1)
-    along([sw, (236, 1056), (214, 960), (228, 850), (206, 740)], (166, 742), -1)
-    along([sw, (232, 1106), (226, 1180)], (184, 1178), 1, 1.1)
+        for index, side, radius in coils:
+            wound_in = coiled(outer, stem, places[index], side, radius, 1.08, .4)
+            end, last = end_of(wound_in)
+            size = min(32, radius * .72)
+            outer.bear("painted", wound_in, end, last, size)
+            outer.cover(end, last, size)
+        end, last = end_of(stem)
+        size = min(32, math.dist(places[-1], hub) * .74)
+        outer.bear("painted", stem, end, last, size)
+        outer.cover(end, last, size)
+    along([nw, (234, 74), (194, 50)], (172, 95), -1, 1.1)
+    along([nw, (240, 132), (212, 222), (232, 330), (206, 430), (226, 520), (206, 592)], (164, 592), 1, coils=((2, 1, 56), (4, 1, 37)))
+    along([sw, (240, 1050), (212, 968), (232, 880), (206, 796), (228, 728), (202, 694)], (176, 720), -1, coils=((2, -1, 38), (4, -1, 57)))
+    along([sw, (234, 1106), (228, 1172)], (176, 1172), 1, 1.12)
     along([ne, (400, 74), (520, 96), (640, 72), (738, 60)], (742, 90), 1, 1.0, .4)
     along([se, (396, 1088), (500, 1064), (610, 1090), (700, 1098)], (704, 1062), -1, 1.05, .42)
-    outer.sprout(31, (17, 21), 22, range(0, 1), ["painted"], room=1.02, turn=(.3, .9), leave=.65)
-    outer.sprout(29, (14, 24), 14, range(0, 1), ["painted"], room=1.02, turn=(.1, 1.2), leave=.65)
+    outer.sprout(30, (17, 21), 21, range(0, 2), ["painted"], room=1.02, turn=(.3, .9), leave=.65)
+    outer.sprout(28, (14, 24), 13, range(0, 2), ["painted"], room=1.0, turn=(.1, 1.2), leave=.65)
     for stem in list(outer.every()):            # a thorn wherever there is no leaf
-        if stem["order"] == 0:
+        if not stem["order"] or stem.get("coil"):
             thorns(outer, stem)
 
-    inner = Vine([(800, 140, 96, 850)], SEED + 2)
+    inner = Vine([(800, 140, 96, 850)], seed + 1)
     inner.stem(through([(846, 975), (858, 860), (838, 740), (858, 620), (838, 500), (858, 380), (838, 260), (850, 160)]), 1.3)
-    inner.bear("trefoil", inner.stems[0], np.array([850, 160]), -1.2, 25)
-    inner.cover((850, 160), -1.2, 25)
-    inner.bear("node", inner.stems[0], np.array([846, 975]), 0, 4)
-    fill(inner, 25)
+    inner.bear("trefoil", inner.stems[0], np.array([850, 160]), -1.2, 22)
+    inner.cover((850, 160), -1.2, 22)
+    inner.bear("node", inner.stems[0], np.array([846, 975]), 0, 3.6)
+    fill(inner, 20, hairs=not seen_through)
     return outer, inner
 
 
@@ -995,6 +1134,74 @@ def thorns(vine: Vine, stem: dict, gap: float = 14, long: float = 9):
                 vine.take(line[3:], 3)
                 side = -way
                 break
+
+
+def snail(bench: Bench, x: float, y: float, size: float, share: float):
+    """Who walks on the vine: a snail as far as the shell, and from there a man in a red hood who blows a horn of gold.
+
+    He is made in the order everything else is.
+    """
+    def here(points):
+        return np.asarray(points, float) * size + (x, y)
+
+    def part(shape, colour, line=1.4):
+        bench.over.lay(contour(here(shape), line), LINE, bench.hour("pen", share))
+        bench.paint(here(shape), colour, share)
+
+    def glaze(shape, colour):
+        bench.paint(here(shape), colour, share, "shade")
+
+    def light(*points, width=(.5, 1.1, .4)):
+        bench.trace(here(bend(*points, step=1.5)), width, share)
+    flesh, slime = "#edcfb4", "#b9a26c"
+    body = np.concatenate([bend((-66, -1), (-50, -7), (-34, -12), (10, -12), step=2), bend((10, -12), (30, -14), (28, -34), (34, -48), step=2)[1:],
+                           bend((34, -48), (48, -50), (56, -44), step=2)[1:], bend((56, -44), (58, -22), (52, 0), (28, 0), step=2)[1:]])
+    part(body, slime)
+    glaze(np.concatenate([bend((-60, -1), (-10, -5), (36, -3), (50, -34), step=2), bend((50, -34), (56, -12), (46, 0), (28, 0), step=2)[1:]]), "#76622f")
+    for along in np.linspace(-44, 40, 12):      # the wrinkles of the foot
+        light((along, -1.6), (along + 1, -5), (along + 3.5, -7.5), width=(.8, .4))
+    angle = np.linspace(0, math.tau, 46)[:-1]
+    shell = np.stack([-15 + 35 * np.cos(angle), -42 + 33 * np.sin(angle)], 1)
+    part(shell, BLUE, 1.7)
+    turns = np.linspace(0, math.tau * 2.35, 90)
+    reach = 33 * (1 - turns / turns[-1]) ** .86
+    whorl = np.stack([-15 + reach * np.cos(1.2 - turns), -42 + reach * .95 * np.sin(1.2 - turns)], 1)
+    bench.over.lay(ribbon(here(whorl[4:]), np.array([2.2, 1.5, 1.1]) * size), LINE, bench.hour("colour", share) + .1)
+    inside = np.stack([-15 + (reach - 4.6) * np.cos(1.2 - turns), -42 + (reach - 4.6) * .95 * np.sin(1.2 - turns)], 1)[6:66]
+    bench.glaze.lay(ribbon(here(inside), np.array([3, 7, 5, 2]) * size), SHADES[BLUE], bench.hour("shade", share))
+    middle = np.stack([-15 + reach * np.cos(1.2 - turns), -42 + reach * .95 * np.sin(1.2 - turns)], 1)
+    for step in range(8, 66, 4):                # white across each whorl, the finer the further in
+        across = np.array([-15, -42]) - middle[step]
+        out = across / np.hypot(*across)
+        light(middle[step] + out * 2.4, middle[step] + out * (3 + reach[step] * .16), width=(.5, 1.0))
+    horn = bend((68, -66), (84, -67), (100, -76), (112, -96), step=2)
+    wide = np.interp(np.linspace(0, 1, len(horn)), [0, .6, .85, 1], [2.4, 5, 8, 17]) / 2
+    ahead = headings(horn)
+    across = np.stack([-ahead[:, 1], ahead[:, 0]], 1) * wide[:, None]
+    trumpet = np.concatenate([horn + across, (horn - across)[::-1]])
+    bench.gild(here(trumpet), share, .6)
+    bench.over.lay(contour(here(trumpet), 1.3), LINE, bench.hour("pen", share))
+    face = np.array([(48, -84), (58, -86), (63.5, -81), (64.5, -77), (69.5, -72.5), (65.6, -70.6), (67.4, -68), (66.6, -65.4), (65.6, -61), (60, -57.6), (52, -58), (46, -66)])
+    part(face, flesh, 1.2)
+    glaze([(52, -72), (58, -73), (60, -68), (56, -64), (51, -66)], "#cf7f6a")
+    bench.over.lay(ribbon(here([(58.6, -77.4), (60.6, -78.2), (62.8, -77.2)]), (.8, 1.5, .8)), LINE, bench.hour("white", share))       # his eye, and its brow
+    bench.over.lay(ribbon(here([(58, -80.6), (60.6, -82), (63.4, -80.4)]), (.5, 1.0, .5)), LINE, bench.hour("white", share))
+    hood = np.concatenate([bend((62, -84), (56, -100), (36, -98), (33, -78), step=2), bend((33, -78), (31, -66), (24, -58), (20, -46), step=2)[1:],
+                           [(27, -41), (31, -47), (37, -38), (41, -46), (48, -37), (51, -46), (58, -39)], bend((58, -39), (62, -48), (60, -55), (56, -57), step=2)[1:],
+                           bend((56, -57), (46, -62), (46, -78), (62, -84), step=2)[1:-1]])
+    tail = np.concatenate([bend((38, -91), (20, -112), (-2, -92), (-26, -104), step=2), bend((-26, -104), (-4, -84), (18, -100), (34, -82), step=2)[1:]])
+    part(tail, RED)
+    part(hood, RED)
+    glaze(np.concatenate([bend((36, -90), (34, -70), (28, -56), (24, -46), step=2), bend((24, -46), (38, -44), (44, -60), (42, -80), step=2)[1:]]), SHADES[RED])
+    glaze(bend((-20, -101), (-2, -88), (20, -103), (34, -84), step=2), SHADES[RED])
+    light((42, -92), (52, -96), (58, -86))
+    light((44, -58), (50, -50), (54, -44))
+    light((30, -92), (16, -105), (2, -95), width=(.4, 1.0, .4))
+    sleeve = np.concatenate([bend((44, -50), (58, -36), (70, -46), (82, -63), step=2), bend((82, -63), (86, -66), (87, -70), step=2)[1:], bend((87, -70), (72, -58), (62, -54), (52, -56), step=2)[1:]])
+    part(sleeve, GREEN)
+    light((52, -50), (64, -46), (76, -60))
+    hand = turned(np.array([(0, -3), (5, -3.6), (8, -2), (8, 2), (4, 3.4), (0, 3)]), 82, -67.5, -.7)
+    part(hand, flesh, 1.0)
 
 
 # ---- the bars and the initials ---------------------------------------------------------------------------------------
@@ -1015,7 +1222,7 @@ def fork(bench: Bench, x: float, y: float, way: int, share: float, colours=(BLUE
         one, other = cusped(horn, 6, 6.5, 3)
         point = horn[-1] * 1.9 - horn[-6] * .9
         shape = np.concatenate([one, [point], other[::-1]])
-        bench.gild(shape, *horn[len(horn) // 2], share)
+        bench.gild(shape, share)
         for edge in (np.concatenate([one, [point]]), np.concatenate([other, [point]])):     # left open at the foot, where it grows out of the bar
             edge = edge if crossing else edge[((edge[:, 1] - y) * way > 8) | (abs(edge[:, 0] - x) > 10)]      # clear of the clasp
             bench.over.lay(inked(edge, 1.8, bench.chance), LINE, bench.hour("pen", share))
@@ -1029,7 +1236,7 @@ def fork(bench: Bench, x: float, y: float, way: int, share: float, colours=(BLUE
         (ax, ay), (bx, by) = horn[-1], horn[-4]
         stone = turned([(-.62, -.16), (-.2, -.42), (.75, 0), (-.2, .42), (-.62, .16)], *horn[-8], math.atan2(ay - by, ax - bx), 15)
         bench.over.lay(contour(stone, 1.4), LINE, bench.hour("pen", share))
-        bench.paint(stone, RED, share, *horn[-8])
+        bench.paint(stone, RED, share)
         bench.trace(turned([(-.5, -.1), (-.18, -.26), (.45, 0)], *horn[-8], math.atan2(ay - by, ax - bx), 15), .8, share)
         bench.dot(*horn[-8], .9, share)
 
@@ -1058,11 +1265,10 @@ def twined_bar(bench: Bench, start, end, first: int = 0, met: tuple[int, float] 
     place = np.interp(runs, knots, np.arange(count + 1))
     edge = 6.2 + 8.6 * (1 - abs(np.sin(math.pi * place))) ** 2.4 * np.interp(place, np.arange(count + 1), chance.uniform(.8, 1.15, count + 1))
     whole = np.concatenate([at(runs, edge), at(runs, -edge)[::-1]])
-    for piece in range(count + 1):              # one cushion of gesso, gilded a length at a time
-        within = (runs >= knots[max(piece - 1, 0)]) & (runs <= knots[piece])
-        if within.any():
-            bench.at("burnish", piece / count, *at(knots[piece], 0))
-    bench.gild(whole, *at(long / 2, 0), .5)
+    bench.ground(whole, .5)                     # one cushion of gesso, gilded a length at a time
+    for piece in range(count):
+        within = (runs >= knots[piece] - 2) & (runs <= knots[piece + 1] + 2)
+        bench.leaf(np.concatenate([at(runs[within], edge[within]), at(runs[within], -edge[within])[::-1]]), piece / count)
     for side in (1, -1):
         for piece in range(count):
             within = (place >= piece - .1) & (place <= piece + 1.1)
@@ -1090,7 +1296,7 @@ def twined_bar(bench: Bench, start, end, first: int = 0, met: tuple[int, float] 
             share = (index + .5) / count
             swell = broad[index]
             foot, head = at(along - 6, side * swell * .9), at(along + chance.uniform(-1, 2), side * (14 + chance.uniform(-.8, 1)))
-            strand = BLUE if side * (-1) ** (index + first * 0) > 0 else ROSE
+            strand = BLUE if side * (-1) ** index > 0 else ROSE
             painted_stem(bench, bend(foot, (foot + head) / 2 + ahead * 3.5, head, step=1), 2.6, strand, (share,) * 2, ("colour",), crossed=True)
             lean = math.atan2(*(across * side + ahead * chance.normal(.12, .16))[::-1])
             painted_leaf(bench, *head, lean, 23 * chance.uniform(.9, 1.08), colours[(index * 3 + (side > 0) * 2 + first) % 7], share, chance)
@@ -1099,7 +1305,9 @@ def twined_bar(bench: Bench, start, end, first: int = 0, met: tuple[int, float] 
 def staff(bench: Bench, x: float, top: float, bottom: float):
     """The plainer bar of the calendar: a strip of gold beside a rod that is blue, then rose, then blue."""
     shape = Path.polygon(np.concatenate([bend((x - 8, top), (x - 7.4, (top + bottom) / 2), (x - 8.2, bottom), step=20), bend((x + .6, bottom), (x + .2, (top + bottom) / 2), (x + .6, top), step=20)]))
-    bench.gild(shape, x - 4, (top + bottom) / 2, .5, lean=0)
+    bench.ground(shape, .5)
+    for y in np.arange(top, bottom, 118):
+        bench.leaf(paths.intersect(shape, Path.rect(x - 20, y - 1, 40, 121)), (y - top) / (bottom - top), .6)
     third = (bottom - top) / 3
     for index, colour in enumerate((BLUE, ROSE, BLUE)):
         first, last = top + third * index + 8, top + third * (index + 1) - 8        # with room for the clasps of gold
@@ -1111,7 +1319,7 @@ def staff(bench: Bench, x: float, top: float, bottom: float):
     for index in range(4):
         y = top + third * index
         clasp = np.array([(x - 11, y - 9), (x + 9.6, y - 9), (x + 6.4, y), (x + 9.6, y + 9), (x - 11, y + 9), (x - 7, y)])
-        bench.gild(clasp, x, y, .5)
+        bench.gild(clasp, .5)
         bench.over.lay(contour(clasp, 1.6), LINE, bench.hour("pen", .5))
 
 
@@ -1124,15 +1332,29 @@ def arc(x, y, across, down, start, end) -> np.ndarray:
     return np.stack([x + across * np.cos(angle), y + down * np.sin(angle)], 1)
 
 
+def serif(x: float, y: float, wide: float) -> Path:
+    """The hairline that closes the end of an upright."""
+    return outline(bend((x - wide / 2, y + .02), (x, y - .02), (x + wide / 2, y + .02), step=.04), .05)
+
+
 @cache
 def lombard(letter: str) -> Path:
     """A versal in a square of one unit: strokes that swell, closed by hairlines."""
+    upright, round_bow = outline(bend((.2, .03), (.22, .5), (.2, .97), step=.05), (.2, .15, .15, .2)), outline(arc(.4, .5, .42, .44, -100, 100), (.05, .15, .26, .15, .05))
     strokes = {
+        "d": [upright, serif(.2, .02, .34), serif(.2, .96, .34), round_bow],
+        "i": [outline(bend((.5, .03), (.52, .5), (.5, .97), step=.05), (.26, .18, .18, .26)), serif(.5, .02, .46), serif(.5, .96, .46), Path.ellipse(.5, .5, .15, .09)],
+        "m": [outline(arc(.36, .52, .3, .44, -95, -265), (.05, .14, .22, .14, .05)), outline(arc(.62, .52, .32, .44, -85, 85), (.05, .14, .22, .14, .05)),
+              outline(bend((.5, .06), (.5, .5), (.5, .97), step=.05), (.12, .15, .2)), serif(.5, .96, .36)],
+        "o": [ring(.5, .5, .46, .46, .26, .38)],
+        "p": [upright, serif(.2, .02, .34), serif(.2, .96, .34), outline(arc(.36, .32, .42, .29, -100, 100), (.05, .14, .24, .14, .05))],
+        "s": [outline(bend((.86, .24), (.7, -.02), (.14, .02), (.14, .3), step=.03), (.12, .06, .16)), outline(bend((.14, .28), (.14, .56), (.84, .44), (.84, .72), step=.03), (.16, .28, .16)),
+              outline(bend((.84, .7), (.84, 1.02), (.26, 1.0), (.12, .76), step=.03), (.16, .06, .12))],
+        "t": [outline(arc(.56, .56, .38, .4, -100, -300), (.06, .14, .26, .16, .05)), outline(bend((.06, .2), (.3, .0), (.66, .2), (.96, .04), step=.04), (.03, .15, .15, .03))],
         "q": [ring(.46, .46, .44, .45, .25, .37), outline(bend((.4, .7), (.62, .74), (.66, 1.02), (1.02, .9), step=.03), (.02, .17, .13, .03))],
         "e": [outline(arc(.54, .5, .36, .43, -52, -308), (.05, .1, .24, .24, .1, .05)), outline(bend((.2, .5), (.5, .52), (.9, .47), step=.05), (.07, .06, .1)),
               outline(bend((.76, .1), (.98, .3), (.98, .7), (.76, .9), step=.05), (.09, .03, .09))],
-        "k": [outline(bend((.2, .02), (.22, .5), (.2, .98), step=.05), (.2, .15, .15, .2)), outline(bend((.02, .03), (.2, .06), (.4, .02), step=.05), .05),
-              outline(bend((.02, .97), (.2, .94), (.4, .98), step=.05), .05),
+        "k": [upright, serif(.2, .02, .38), serif(.2, .96, .38),
               outline(bend((.26, .52), (.62, .46), (.4, .06), (.92, .08), step=.03), (.03, .1, .17, .04)),
               outline(bend((.4, .47), (.7, .5), (.56, .98), (1, .9), step=.03), (.03, .2, .16, .04))],
         "l": [outline(bend((.24, .02), (.26, .5), (.24, .9), step=.05), (.2, .15, .15, .18)), outline(bend((.04, .03), (.24, .06), (.46, .02), step=.05), .05),
@@ -1140,8 +1362,10 @@ def lombard(letter: str) -> Path:
         "a": [outline(bend((.52, .06), (.34, .5), (.1, .94), step=.04), (.06, .09, .1)), outline(bend((.44, .06), (.68, .5), (.82, .94), step=.04), (.12, .22, .22)),
               outline(bend((.24, .62), (.5, .56), (.72, .62), step=.04), .06), outline(bend((.1, .1), (.4, .0), (.66, .08), step=.04), .07),
               outline(bend((0, .95), (.12, .92), (.26, .95), step=.04), .05), outline(bend((.64, .95), (.82, .92), (1, .95), step=.04), .05)],
-    }[letter]
-    return paths.union(*strokes)
+    }
+    if letter not in strokes:
+        raise ValueError(f"there is no gold letter {letter!r} for the head of a verse: there are {' '.join(sorted(strokes))}")
+    return paths.union(*strokes[letter])
 
 
 def curlicue(x, y, size, turn=1, lean=0.0) -> np.ndarray:
@@ -1173,11 +1397,10 @@ def champie(bench: Bench, letter: str, x: float, y: float, size: float, share: f
              "a": Path.polygon([(x + size * .5, y + inset), (x + size * .82, y + size * .86), (x + size * .2, y + size * .86)])}.get(
                  letter, Path.polygon(arc(x + size * .28, y + size * .5, size * .6, size * .37, -90, 90)))
     outside, inside = (BLUE, ROSE) if blue_ground else (ROSE, BLUE)
-    middle = x + size / 2, y + size / 2
-    bench.gild(shape, *middle, share)
+    bench.gild(shape, share, .5)
     line = min(1.5, size * .036)
-    bench.paint(paths.subtract(ground, field, shape), outside, share, *middle)
-    bench.paint(paths.subtract(field, shape), inside, share, *middle)
+    bench.paint(paths.subtract(ground, field, shape), outside, share)
+    bench.paint(paths.subtract(field, shape), inside, share)
     for each in (paths.subtract(field, shape), shape, ground):
         bench.over.lay(each, LINE, bench.hour("colour", share) + .1, line)
     if not tracery:
@@ -1189,7 +1412,7 @@ def champie(bench: Bench, letter: str, x: float, y: float, size: float, share: f
     room = paths.offset(paths.subtract(field, shape), -line - size * .03)      # the ground inside the letter: a line within its edge, and circles
     bench.over.lay(room, WHITE, bench.hour("white", share) + .1, .8)
     for across, down, reach, turn, lean in {"q": ((.47, .47, .12, 1, 0),), "e": ((.52, .32, .08, 1, 0), (.52, .69, .08, -1, 2)),
-                                            "k": (), "l": ((.55, .43, .11, 1, 2.2),)}[letter]:
+                                            "k": (), "l": ((.55, .43, .11, 1, 2.2),)}.get(letter, ((.5, .5, .09, 1, 0),)):
         sprig(bench, x + size * across, y + size * down, size * reach, turn, lean, share)
     for across, down in ((.415, .28), (.42, .755), (.76, .47)) if letter == "k" else ():
         bench.trace(arc(x + size * across, y + size * down, size * .034, size * .034, 0, 360), .8, share)
@@ -1216,23 +1439,27 @@ def great_initial(bench: Bench, x: float, y: float, wide: float, high: float):
     right, bottom, cx, cy = x + wide, y + high, x + wide * .47, y + high * .475
     chance, band = bench.chance, 7
     plate = Path.rect(x + band, y + band, wide - 2 * band, high - 2 * band)
-    bench.gild(paths.subtract(Path.rect(x, y, wide, high), plate), x + wide / 2, y, .2, lean=0)
+    bench.gild(paths.subtract(Path.rect(x, y, wide, high), plate), .2, .6)
     across, down = 70, 88
     eye = Path.ellipse(cx, cy, across, down)
     tail = outline(bend((cx + 26, cy + 82), (cx + 66, cy + 66), (cx + 62, cy + 116), (right - 11, cy + 88), step=2), (2, 15, 22, 17, 2))
     body = paths.subtract(paths.union(Path.ellipse(cx, cy, 99, 101), tail), eye)
-    bench.gild(eye, cx, cy, .3, lean=0)
-    for turn in range(76):                      # pressed with a point round the edge, where the light catches in each
+    bench.ground(eye, .3)                       # one cushion, and it takes four leaves to cover it, each lapped over the last
+    for index, (side, up) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+        torn = ragged(min(cx, cx + side * across) - 2, min(cy, cy + up * down) - 2, across + 2, down + 2, chance)
+        bench.leaf(paths.intersect(eye, Path.polygon(torn)), .3 + index * .02, .32)
+    for turn in range(76):                      # pressed with a point round the edge: a pit, whose sides look every way, so that one of them always finds the window
         angle = math.tau * turn / 76
-        for reach, radius in ((.945, 1.15),):
-            spot = cx + across * reach * math.cos(angle), cy + down * reach * math.sin(angle)
-            bench.gold.lay(Path.circle(*spot, radius), (.5, .5, .86), bench.hour("burnish", .32) + .004 * turn)
-    bench.paint(paths.subtract(plate, body, eye), BLUE, .05, cx, cy)
-    bench.paint(body, ROSE, .12, cx, cy)
+        spot = np.array([cx + across * .94 * math.cos(angle), cy + down * .94 * math.sin(angle)])
+        for side in np.arange(6) * math.tau / 6:
+            wedge = spot + 1.5 * np.array([(0, 0), (math.cos(side), math.sin(side)), (math.cos(side + 1.05), math.sin(side + 1.05))])
+            bench.gold.lay(wedge, (.5 - .17 * math.cos(side + .52), .5 - .17 * math.sin(side + .52), BRUNI), bench.hour("burnish", .38) + .004 * turn)
+    bench.paint(paths.subtract(plate, body, eye), BLUE, .05)
+    bench.paint(body, ROSE, .12)
     # The letter is glazed deeper toward both its edges, and the middle of it is left as it was laid.
     for shape in (ring(cx, cy, 99, 101, 95, 97.5), ring(cx, cy, 73, 91, across, down)):
-        bench.paint(shape, SHADES[ROSE], .1, cx, cy, "shade")
-    bench.paint(ring(cx, cy, 91.5, 98.5, 77.5, 90), "#c98287", .12, cx, cy, "shade")
+        bench.paint(shape, SHADES[ROSE], .1, "shade")
+    bench.paint(ring(cx, cy, 91.5, 98.5, 77.5, 90), "#c98287", .12, "shade")
     for shape, line in ((body, 2.2), (plate, 1.6), (Path.rect(x, y, wide, high), 2.2)):
         bench.over.lay(shape, LINE, bench.hour("colour", .14), line)
 
@@ -1261,12 +1488,12 @@ def great_initial(bench: Bench, x: float, y: float, wide: float, high: float):
         painted_stem(bench, stem["points"], (8.5, 5, 4.2, 3.4) if main else (3, 2.6), BLUE, (.3, .34))
     for index, leaf in enumerate(vine.leaves):
         painted_leaf(bench, *leaf["place"], leaf["angle"], leaf["size"], (RED, ROSE)[index % 2], .4 + index * .01, chance, hairs=False)
-    for spot in np.argwhere(~vine.taken[int(cy - down):int(cy + down), int(cx - across):int(cx + across)])[::1]:
+    for spot in np.argwhere(~vine.taken[int(cy - down):int(cy + down), int(cx - across):int(cx + across)]):
         place = spot[::-1] + (int(cx - across), int(cy - down))
         if vine.is_free(place + disc(6)):       # and a berry wherever nothing would go
             vine.take(place[None], 9)
             bench.over.lay(Path.circle(*map(float, place), 3.4), LINE, bench.hour("pen", .5), 2.4)
-            bench.paint(Path.circle(*map(float, place), 3.4), (BLUE, RED)[int(place[1]) % 2], .5, *place)
+            bench.paint(Path.circle(*map(float, place), 3.4), (BLUE, RED)[int(place[1]) % 2], .5)
             bench.dot(*map(float, place), 1, .5)
 
     # The white: a line inside every edge, scallops and rings on the broad parts, sprigs in the corners.
@@ -1306,16 +1533,16 @@ def line_filler(bench: Bench, left: float, right: float, y: float, high: float, 
     """What closes a line that the words leave short: a bar of blue and rose between ends of gold."""
     cap, middle, half = 9, (left + right) / 2, high / 2
     for edge in (left, right - cap):
-        bench.gild(Path.rect(edge, y - half, cap, high), edge, y, share)
+        bench.gild(Path.rect(edge, y - half, cap, high), share)
         bench.over.lay(Path.rect(edge, y - half, cap, high), LINE, bench.hour("colour", share) + .1, 1.4)
     a, b = left + cap, right - cap
 
     def coat(shape, colour):
-        bench.paint(shape, colour, share, middle, y)
+        bench.paint(shape, colour, share)
         bench.over.lay(shape, LINE, bench.hour("colour", share) + .05, 1.3)
     if pattern == 0:                                            # two lengths that meet at a ball of gold
         ball = Path.ellipse(middle, y, high * .62, half)
-        bench.gild(ball, middle, y, share)
+        bench.gild(ball, share)
         for start, end, colour in ((a, middle, ROSE), (middle, b, BLUE)):
             coat(paths.subtract(Path.rect(start, y - half, end - start, high), ball), colour)
             inner = np.linspace(start + 7, end - 7, 60) + (high * .5 if start == middle else -high * .5) * np.linspace(1 if start == middle else 0, 0 if start == middle else 1, 60)
@@ -1332,7 +1559,7 @@ def line_filler(bench: Bench, left: float, right: float, y: float, high: float, 
         for index in range(count):
             x = a + (index + .5) * wide
             eye = Path.circle(x, y, 2.6)
-            bench.gild(eye, x, y, share, under=.2)
+            bench.gild(eye, share, under=.2)
             coat(paths.subtract(Path.rect(x - wide / 2, y - half, wide, high), eye), (BLUE, ROSE)[index % 2])
             for turn in range(4):
                 petal = np.concatenate([bend((.3, 0), (.45, -.42), (.8, -.3), (.8, 0), step=.1), bend((.8, 0), (.8, .3), (.45, .42), (.3, 0), step=.1)])
@@ -1345,14 +1572,16 @@ def line_filler(bench: Bench, left: float, right: float, y: float, high: float, 
         for index in range(count):
             left_x, lean = a + index * wide, wide * .36
             gap = Path.polygon([(left_x + wide * .55, y - half), (left_x + wide, y - half), (left_x + wide + min(lean, b - left_x - wide), y + half), (left_x + wide * .55 + lean, y + half)])
-            bench.gild(gap, left_x + wide, y, share)
+            bench.gild(gap, share)
             coat(Path.polygon([(left_x, y - half), (left_x + wide * .55, y - half), (left_x + wide * .55 + lean, y + half), (left_x + lean, y + half)]), (BLUE, ROSE)[index % 2])
             for spot in (.2, .5, .8):
                 bench.trace(bend((left_x + lean * spot + wide * .16, y - half + high * spot + 1.6), (left_x + lean * spot + wide * .4, y - half + high * spot - 1.6), step=1), (.6, 1.2), share)
     else:                                                       # teeth of the two colours, that bite across a line of gold
         count = max(4, round((b - a) / 20))
         wide = (b - a) / count
-        bench.gild(Path.rect(a, y - half, b - a, high), middle, y, share)
+        bench.ground(Path.rect(a, y - half, b - a, high), share)
+        for index in range(math.ceil((b - a) / 60)):
+            bench.leaf(Path.rect(a + index * 60, y - half, min(61, b - a - index * 60), high), share)
         for index in range(count):
             x0, x1, up = a + index * wide, a + (index + 1) * wide, index % 2
             coat(Path.polygon([(x0 + 2, y + half - 1), ((x0 + x1) / 2, y - half + 5), (x1 - 2, y + half - 1)]), BLUE if up else ROSE)
@@ -1397,7 +1626,6 @@ class Script:
             self.bench.count["letters"] += sum(letter.isalpha() for letter in word)
             for index, stroke in enumerate(strokes):
                 time = float(self.bench.hour(part, span[0] + (span[1] - span[0]) * ((x - begun) + wide * index / len(strokes)) / (total * nib)))
-                self.bench.hand[part].append((time, *np.mean(stroke[-1], 0)))
                 if colour == "gold":
                     self.bench.gold.lay(np.array(stroke), (0, .5, SHELL), time)
                 elif colour:
@@ -1417,16 +1645,21 @@ class Script:
         return x - space * nib
 
 
-def write_lesson(script: Script, bench: Bench):
+def write_lesson(script: Script, bench: Bench, lesson: list):
+    lines_given = sum(len(lines) for _, _, *lines in lesson)
+    if lines_given != LINES:
+        raise ValueError(f"the page is ruled for {LINES} lines and the lesson has {lines_given}")
     row, share, pattern = 0, 0, 0
-    last = .86
-    pace = last / (LINES - 1)
-    for letter, deep, *lines in LESSON:
+    pace = .86 / (LINES - 1)
+    for letter, deep, *lines in lesson:
         for index, words in enumerate(lines):
             y = HEAD + (row + 1) * PITCH - 11
             left = RECTO
             if letter == "Q":
                 left += 249
+                if not index:
+                    with bench.turn(.6, .68):
+                        great_initial(bench, RECTO, HEAD + row * PITCH + 6, 236, 5 * PITCH - 12)
             elif letter and letter != "red" and index < deep:
                 left += PITCH + 5
             closes = words.endswith("|")
@@ -1440,32 +1673,36 @@ def write_lesson(script: Script, bench: Bench):
                 end = script.line(words, left, y, NIB, (start, start + pace), None, space)
                 if closes:
                     with bench.turn(.68, .72):
-                        line_filler(bench, end + 9, RECTO + MEASURE, y - NIB * X / 2, 25, pattern % 4, row / LINES)
+                        line_filler(bench, end + 9, RECTO + MEASURE, y - NIB * X_HEIGHT / 2, 25, pattern % 4, row / LINES)
                     pattern += 1
             if letter and letter not in ("red", "Q") and not index:
                 share += 1
                 with bench.turn(.68, .72):
-                    champie(bench, letter, RECTO, y - NIB * X / 2 - (PITCH - 5) / 2, PITCH - 5, row / LINES, share % 2 == 0)
+                    champie(bench, letter, RECTO, y - NIB * X_HEIGHT / 2 - (PITCH - 5) / 2, PITCH - 5, row / LINES, share % 2 == 0)
             row += 1
-    with bench.turn(.6, .68):
-        great_initial(bench, RECTO, HEAD + PITCH + 6, 236, 5 * PITCH - 12)
 
 
-def write_calendar(script: Script, bench: Bench):
+#: A month as its name, its days, the feasts and the golden numbers of them, the letter of its first day, and the days its nones and its ides fall on.
+DECEMBER = "^decembre", 31, FEASTS, NUMBERS, "f", 5, 13
+NOVEMBER = "^nouembre", 30, FEASTS_BEHIND, NUMBERS_BEHIND, "d", 5, 13
+
+
+def write_calendar(script: Script, bench: Bench, month: tuple):
+    name, days, feasts, numbers, first, nones, ides = month
     side = 2 * PITCH - 10
     with bench.turn(.3, .38):
         champie(bench, "k", VERSO, HEAD + 3, side, 0, True)
         champie(bench, "l", VERSO + side + 3, HEAD + 3, side, .2, False)
     left = VERSO + 2 * side + 18
-    script.line("^decembre a .xxxj.", left, HEAD + PITCH - 11, 6, (.8, .83), RUBRIC)
+    script.line(f"{name} a .{roman(days)}.", left, HEAD + PITCH - 11, 6, (.8, .83), RUBRIC)
     script.line("iours. la lune .xxx.", left, HEAD + 2 * PITCH - 11, 5.7, (.83, .86), RUBRIC)
     top = HEAD + 2 * PITCH + 6
     pitch = (FOOT - top) / 31
     nib = SMALL_NIB
-    for day in range(1, 32):
+    for day in range(1, days + 1):
         y = top + day * pitch - 5.5
         when = .79 * (day - 1) / 31
-        number, letter = NUMBERS[day - 1], "gabcdef"[(day + 5) % 7]
+        number, letter = numbers[day - 1], "abcdefg"[("abcdefg".index(first) + day - 1) % 7]
         if number != ".":
             script.line(number, VERSO + 2, y, nib, (.86 + day * .0008, .8608 + day * .0008), (AZURE, RUBRIC)[day % 2])
         if letter == "a":
@@ -1473,10 +1710,10 @@ def write_calendar(script: Script, bench: Bench):
                 champie(bench, "a", VERSO + 61, y - 17, 19, day / 31, day % 2 == 0, False)
         else:
             script.line(letter, VERSO + 66, y, nib, (when, when + .006))
-        ahead, name = ((6 - day, "no") if day < 6 else (14 - day, "id") if day < 14 else (33 - day, "kl"))
-        words = "kl" if day == 1 else {"no": "nonas", "id": "idus"}[name] if ahead == 1 else f"{roman(ahead)} {name}"
+        ahead, before = (nones + 1 - day, "no") if day <= nones else (ides + 1 - day, "id") if day <= ides else (days + 2 - day, "kl")
+        words = "kl" if day == 1 else {"no": "nonas", "id": "idus"}[before] if ahead == 1 else f"{roman(ahead)} {before}"
         script.line(words, VERSO + 100, y, nib, (when + .006, when + .02))
-        feast = FEASTS[day - 1]
+        feast = feasts[day - 1]
         colour = "gold" if feast[0] == "*" else (RUBRIC, AZURE)[day % 2]
         late = {RUBRIC: .885, AZURE: .92, "gold": .955}[colour]
         script.line(feast.lstrip("*"), VERSO + 192, y, nib, (late + day * .001, late + .001 + day * .001), colour)
@@ -1506,8 +1743,7 @@ def model(script: Script, bench: Bench):
             stalk = bend(root, root + (5, 4 * up), foot, step=1.5)
             lean = up * 1.35
             seed = np.random.default_rng(SEED + 9 + up)
-            before = bench.count.copy()
-            shape = turned(lobed(np.random.default_rng(SEED + 9 + up), "painted" if colour else "gilt")[0], *foot, lean, 34)
+            shape = turned(ivy(np.random.default_rng(SEED + 9 + up), "painted" if colour else "gilt")[0], *foot, lean, 34)
             bench.page.lay(contour(shape, .8), LEAD, bench.hour("plan", share))
             bench.page.lay(ribbon(stalk, .8), LEAD, bench.hour("plan", share))
             if index >= 4:
@@ -1515,11 +1751,10 @@ def model(script: Script, bench: Bench):
             if index == 2 and not colour:       # leaf is laid in a square larger than its place, and what has no size under it is brushed away
                 x0, y0 = shape.mean(0)
                 rag = np.concatenate([np.linspace(a, b, 9)[:-1] + chance.normal(0, 1.0, (8, 2)) for a, b in zip([(-18, -20), (19, -18), (18, 20), (-19, 19)], [(19, -18), (18, 20), (-19, 19), (-18, -20)])])
-                bench.gild(shape, x0, y0, share, 2)
+                bench.ground(shape, share)
                 bench.gold.lay(rag + (x0, y0), (.5, .5, MAT), bench.hour("leaf", share))
             elif index or colour:
-                painted_leaf(bench, *foot, lean, 34, colour, share, seed, done, gild_to={1: 2}.get(index, 4))
-            bench.count = before                # these are for show, and are not in the reckoning
+                painted_leaf(bench, *foot, lean, 34, colour, share, seed, done, gilt=index != 1)
         words = f"{roman(index + 1)}. {name}"
         nib = 2.15
         script.line(words, x - advance(words) * nib / 2, y + 66, nib, (index / 8, index / 8 + .1), RUBRIC)
@@ -1528,35 +1763,42 @@ def model(script: Script, bench: Bench):
 def reckoning(script: Script, bench: Bench):
     """What the illuminator is owed for, counted: written small in lead at the foot of the leaf, as it was for whoever paid."""
     count = bench.count
-    words = (f"cy sont fueilles dor .{roman(count['gold'])}. de couleur .{roman(count['colour'])}. fleurs .{roman(count['flowers'])}. "
+    words = (f"cy sont fueilles dor .{roman(count['leaves'])}. boutons dor .{roman(count['buds'])}. fueilles de couleur .{roman(count['colour'])}. fleurs .{roman(count['flowers'])}. "
              f"champies .{roman(count['champies'])}. lettres .{roman(count['letters'])}.")
     script.line(words, VERSO, 1276, 1.9, (.5, 1), "#77706a", part="white")
 
 
-# ---- the skin and the light ------------------------------------------------------------------------------------------
+# ---- the skin and what shows through it -------------------------------------------------------------------------------
 
-def leaf_edge(side: int, slip: float, chance: np.random.Generator) -> np.ndarray:
+def leaf_edge(side: int, slip: float, chance: np.random.Generator, rough: float = 1.0) -> np.ndarray:
     """The outline of a leaf of skin, `slip` further out than the one over it: cut straight, and moved since by the damp."""
     fold, fore = FOLD, FOLD + side * (LEAF_WIDTH + slip)
-    top, foot = -2 + slip * .25, HEIGHT + slip * .55
+    top, foot = -2 + slip * .2, HEIGHT + slip * .34
+
     def wander(a, b, much):
-        line = np.linspace(a, b, 40)
-        share = np.linspace(0, 1, 40)
-        off = sum(much / k * math.sin(chance.uniform(0, 6)) * np.sin(math.pi * k * share) for k in range(1, 5))
+        line, share = np.linspace(a, b, 60), np.linspace(0, 1, 60)
+        off = sum(much / k ** .8 * chance.uniform(-1, 1) * np.sin(math.pi * k * share) for k in range(1, 8))
         way = (np.array(b, float) - a) / math.dist(a, b)
         return line + off[:, None] * np.array([-way[1], way[0]])
-    return np.concatenate([wander((fold, top + 3), (fore, top), 4), wander((fore, top), (fore - side * 2, foot), 3), wander((fore - side * 2, foot), (fold, foot - 4), 4)])
+    return np.concatenate([wander((fold, top + 3), (fore, top), 3 * rough), wander((fore, top), (fore - side * 2, foot), 2.4 * rough), wander((fore - side * 2, foot), (fold, foot - 4), 3 * rough)])
 
 
 def skins(bench: Bench):
-    """The leaves of the book under the two that are open, and those, pricked down their margins and ruled from prick to prick."""
+    """The boards of the book, its leaves under the two that are open, and those, pricked down their margins and ruled from prick to prick."""
     chance = np.random.default_rng(SEED + 6)
     page = bench.page
     for side in (-1, 1):
-        for under in range(5, 0, -1):
-            shape = leaf_edge(side, under * 3.4, chance)
-            page.lay(shape, "#8a7a5e", 0)
-            page.lay(shape - (side * 1.0, .8), ("#ddd0b4", "#e9dfca")[under % 2], 0)
+        for out, colour in ((37, "#4a150f"), (35.5, "#7d2a1d"), (33.5, "#8f3322")):         # sheepskin over oak, dyed red and turned over the edge
+            page.lay(leaf_edge(side, out, chance, .3), colour, 0)
+        slips = np.sort(chance.uniform(1.5, 25, 17))[::-1]       # the leaves lie fanned toward the fore-edge, no two gaps alike
+        for index, slip in enumerate(slips):
+            shape = leaf_edge(side, slip, chance, .8)
+            page.lay(shape, "#6f5b3e", 0)
+            thick = chance.uniform(.45, 1.1)
+            page.lay(shape - (side * thick, thick * .8), ("#d9c9a6", "#e6dac0", "#cdb98f", "#e2d3b2")[chance.integers(4)], 0)
+            if index % 5 == 2:                  # the gilding of the cut edge, on the few leaves that catch it
+                edge = shape[62:118]
+                page.lay(ribbon(edge[int(chance.integers(0, 12)):int(chance.integers(30, 56))] - (side * .3, 0), (.1, 1.0, .7, .1)), "#d9a63f", 0)
         page.lay(leaf_edge(side, .8, chance), "#a3947a", 0)
         page.lay(leaf_edge(side, 0, chance), SKIN, 0)
     page.lay(np.array([(FOLD - .7, 0), (FOLD + .7, 0), (FOLD + .7, HEIGHT - 3), (FOLD - .7, HEIGHT - 3)]), "#4a3d2b", 0)
@@ -1567,25 +1809,22 @@ def skins(bench: Bench):
 
     def rule(ax, ay, bx, by, first, last):
         line = np.linspace((ax, ay), (bx, by), max(8, int(math.dist((ax, ay), (bx, by)) / 14)))
-        times = hour("rule", np.linspace(first, last, len(line)))
-        page.run(ribbon(line, chance.uniform(.45, .95, len(line))), RULING, times, 4)
-        bench.hand["rule"] += list(zip(times, *line.T))
+        page.run(ribbon(line, chance.uniform(.45, .95, len(line))), RULING, hour("rule", np.linspace(first, last, len(line))), 4)
     for sheet, (origin, inner, outer) in enumerate(((VERSO, FOLD - 6, 22), (RECTO, FOLD + 6, WIDTH - 22))):
         for index in range(LINES + 1):                      # an awl through the whole gathering: a hole, and the lip it raised
-            for x in (outer + (6 if sheet == 0 else -6),):
-                y = HEAD + index * PITCH
-                time = hour("rule", .06 * (sheet + index / LINES))
-                page.lay(Path.circle(x + .7, y + .8, 1.8), "#fbf6ea", time)
-                page.lay(Path.circle(x, y, 1.45), "#5d4c36", time)
-        near, far = (origin - 5, origin + MEASURE + 5)
+            x, y = outer + (6 if sheet == 0 else -6), HEAD + index * PITCH
+            time = hour("rule", .06 * (sheet + index / LINES))
+            page.lay(Path.circle(x + .7, y + .8, 1.8), "#fbf6ea", time)
+            page.lay(Path.circle(x, y, 1.45), "#5d4c36", time)
+        near, far = origin - 5, origin + MEASURE + 5
         for index, x in enumerate((near, far)):
             rule(x, 18, x, HEIGHT - 18, .14 + sheet * .4 + .04 * index, .18 + sheet * .4 + .04 * index)
         for index in range(LINES + 1):
             y = HEAD + index * PITCH
-            through_ = index in (0, 1, LINES - 1, LINES)
-            if sheet == 0 and 1 < index < LINES:
+            across = index in (0, 1, LINES - 1, LINES)      # the first and the last two lines run to the edge of the leaf
+            if sheet == 0 and not across:
                 continue
-            a, b = (inner, outer) if through_ else ((near, far) if sheet else (far, near))
+            a, b = (inner, outer) if across else (near, far)
             rule(min(a, b), y, max(a, b), y, .22 + sheet * .4 + index * .018, .236 + sheet * .4 + index * .018)
     top = HEAD + 2 * PITCH + 6
     for day in range(1, 31):
@@ -1595,11 +1834,52 @@ def skins(bench: Bench):
         rule(x, top, x, FOOT, .96 + index * .01, .97 + index * .01)
 
 
+def behind() -> Graphics:
+    """What is on the other side of the two leaves, as it is seen from this one: November, and the page the lesson goes on to.
+
+    The two leaves are one sheet, which was written and painted on its other face first. Both faces were ruled from the
+    same holes, so the lines and the bars of one lie on those of the other, and only the writing runs the other way.
+    """
+    ghost = laid(Graphics(*FRAME))
+    grown = Bench(SEED + 20)
+    outer, inner = grow_verso(SEED + 21, .86, seen_through=True)
+    painted_vine(grown, outer, (0, 1), lambda stem: BLUE)
+    pen_vine(grown, inner, (0, 1))
+    staff(grown, STAFF, CROWN - 2, ROOT + 2)
+    pen_vine(grown, grow_recto(SEED + 22, seen_through=True), (0, 1))
+    for bar in (LEFT_BAR, RIGHT_BAR):
+        twined_bar(grown, (bar, CROWN), (bar, ROOT))
+    twined_bar(grown, (LEFT_BAR + 6, FOOT_BAR), (RIGHT_BAR - 6, FOOT_BAR))
+    calendar, lesson = Bench(SEED + 23), Bench(SEED + 24)
+    write_calendar(Script(calendar), calendar, NOVEMBER)
+    write_lesson(Script(lesson), lesson, LESSON_BEHIND)
+
+    def through_skin(colour):
+        """How much of a colour the skin lets by: metal and azurite stop the light altogether, a lake hardly."""
+        if isinstance(colour, tuple):
+            return "#a08f6e70" if colour[2] in (BRUNI, SHELL) else None
+        if colour in (LEAD, WHITE):
+            return None
+        return {LINE: "#4f4840d8", BLUE: "#64749868", AZURE: "#4f5a78b0", ROSE: "#b88f9660", RED: "#c08c7c60", RUBRIC: "#b9877c90", GREEN: "#71826ca0"}.get(colour, "#4e4a4698" if colour in INKS else None)
+    for bench, middle in ((grown, None), (calendar, VERSO + MEASURE / 2), (lesson, RECTO + MEASURE / 2)):
+        with ghost.state():
+            if middle is not None:
+                ghost.translate(2 * middle, 0)
+                ghost.scale(-1, 1)
+            for sheet in (bench.page, bench.gold, bench.over):
+                put(ghost, [(paint, mark[2]) for mark in sorted(sheet.marks, key=lambda mark: mark[0]) if (paint := through_skin(mark[1]))])
+    return ghost
+
+
+# ---- the light -------------------------------------------------------------------------------------------------------
+
+# Two passes, because only the gold shows the room. GROUND is all the rest, and is made again only when a mark was added:
 # `input0` is the page with its ruling and its ink, `input1` the gold, `input2` the paint and the pen, `input3` the
-# gold blurred, which is how high its cushion stands. The surface of a world would light a drawing in relief too, but
-# it takes one roughness and one relief from a drawing laid over a body, and leaves out what is wanted here: an edge
-# of earth where the leaf stopped, a leaf not yet burnished beside one that is, and a hair of ink kept to its pixel.
-LIGHT = """
+# glazes, spread a little, `input4` what is on the other side. It leaves a hole where gold is to be seen, which LIGHT
+# fills in every frame. The surface of a world would light a drawing in relief too, but it takes one roughness and one
+# relief from a drawing laid over a body, and leaves out what is wanted here: an edge of earth where the leaf stopped, a
+# leaf not yet burnished beside one that is, a lean for every piece, and a hair of ink kept to its pixel.
+COMMON = """
 fn chance(p: vec2<f32>) -> f32 {
     var q = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
     q += dot(q, q.yzx + 33.33);
@@ -1611,9 +1891,16 @@ fn noise(p: vec2<f32>) -> f32 {
     return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
                mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
+// Where a place in the picture is on the opening, from the top of the left leaf.
+fn on_page(uv: vec2<f32>) -> vec2<f32> {
+    let f = uv * frame.resolution / frame.pixel_ratio - params.middle;
+    return vec2<f32>(params.slant.x * f.x + params.slant.y * f.y, params.slant.x * f.y - params.slant.y * f.x) + params.half;
+}
+"""
+GROUND = COMMON + """
 // How high the skin lies: it is drawn into the fold, and it has cockled across from where it was held.
 fn lie(p: vec2<f32>) -> f32 {
-    let away = abs(p.x - params.fold);
+    let away = abs(p.x - params.half.x);
     let gutter = -26.0 * exp(-away / 26.0) + 9.0 * exp(-(away - 120.0) * (away - 120.0) / 14000.0);
     let warp = noise(vec2<f32>(p.x * 0.0035 + 3.0, p.y * 0.0085 + p.x * 0.0012)) * 9.0
              + noise(vec2<f32>(p.x * 0.006 - 7.0, p.y * 0.021)) * 2.6;
@@ -1624,191 +1911,208 @@ fn vessel(p: vec2<f32>) -> f32 {
     let drift = p + 38.0 * vec2<f32>(noise(p * 0.017 + 5.0), noise(p * 0.017 + 71.0));
     return noise(drift * vec2<f32>(0.0092, 0.0070) + 13.0) - 0.5;
 }
-// The room a burnished thing sees, by where in it a ray goes: a dim wall, and one window, warm where it is dim.
-fn room(ray: vec2<f32>, soft: f32) -> vec3<f32> {
-    let q = ray - params.light;
-    let wide = vec2<f32>(0.17, 0.24);
-    let edge = vec2<f32>(0.05 + soft);
-    let inside = smoothstep(wide + edge, wide - edge, abs(q));
-    let window = inside.x * inside.y;
-    let wall = pow(smoothstep(-0.75, 0.85, dot(ray, vec2<f32>(-0.62, -0.78))), 1.5);
-    return vec3<f32>(0.060, 0.036, 0.020) + vec3<f32>(1.05, 0.90, 0.66) * wall + vec3<f32>(3.1, 3.0, 2.8) * window / (1.0 + soft * 3.0);
+// The slope of oak the book lies on: a board sawn beside the heart of its log, so that the rings of the tree, near
+// enough round, are cut through as long lines that crowd together where the cut runs across them.
+fn desk(f: vec2<f32>) -> vec3<f32> {
+    let board = floor((f.y + 1000.0) / 430.0);
+    let across = fract((f.y + 1000.0) / 430.0) * 430.0;
+    let own = board * 37.0;
+    let heart = vec2<f32>(across - 150.0 - 60.0 * chance(vec2<f32>(board, 3.0)) + f.x * 0.035 + 12.0 * noise(vec2<f32>(f.x * 0.004 + own, own)), 46.0 + 0.05 * f.x);
+    let ring = length(heart) / 11.0 + 0.5 * noise(vec2<f32>(f.x * 0.01, across * 0.05) + own);
+    let year = fract(ring);
+    let pores = exp(-year * 4.5) * (0.55 + 0.45 * noise(vec2<f32>(f.x * 0.10, across * 1.6) + own));      // the wood of spring is open, and dirt has filled it
+    let seam = smoothstep(2.6, 0.4, min(across, 430.0 - across));
+    return vec3<f32>(0.37, 0.255, 0.165) * (0.92 + 0.16 * chance(vec2<f32>(floor(ring), own))) * (1.0 - 0.38 * pores) * (1.0 - 0.7 * seam);
 }
 
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let unit = frame.pixel_ratio / frame.resolution;
-    let p = uv / unit - params.desk;
+    let p = on_page(uv);
+    let toward = normalize(vec2<f32>(-0.62, -0.78));
     let page = sample(input0, uv);
-    if page.a < 0.004 { return vec4<f32>(0.0); }
-    let toward = normalize(vec2<f32>(-0.62, -0.78) + params.light * 0.5);
+    let beyond = p - params.half - toward * -13.0;
+    let clear = length(max(abs(beyond) - params.half - vec2<f32>(24.0, 0.0), vec2<f32>(0.0)));
+    let wood = desk(uv / unit - params.middle) * mix(0.16, 1.0, smoothstep(-6.0, 46.0, clear)) * (1.25 - 0.36 * dot(uv - 0.5, -toward) - 0.1);
+    if page.a < 0.004 { return vec4<f32>(wood, 1.0); }
     let slope = vec2<f32>(lie(p + vec2<f32>(2.0, 0.0)) - lie(p - vec2<f32>(2.0, 0.0)), lie(p + vec2<f32>(0.0, 2.0)) - lie(p - vec2<f32>(0.0, 2.0))) / 4.0;
+    let out = max(abs(p.x - params.half.x) - params.half.x, max(-p.y, p.y - params.half.y * 2.0));
+    let leaf = smoothstep(2.0, 0.0, out);                   // the open leaves, and not the edges of the ones under them
 
     // The nap of the flesh side, scraped one way, and the skin a little yellower where it was thick.
     let nap = noise(p * vec2<f32>(1.1, 0.8)) * 0.5 + noise(p * vec2<f32>(2.3, 2.0) + 9.0) * 0.5 - 0.5;
     let thick = noise(p * 0.004 + 2.0) * 0.6 + noise(p * 0.013) * 0.4;
     var skin = page.rgb / page.a;
-    let bare = smoothstep(0.72, 0.84, min(skin.r, min(skin.g, skin.b)));
+    let bare = smoothstep(0.72, 0.84, min(skin.r, min(skin.g, skin.b))) * leaf;
     skin *= 1.0 + 0.030 * nap * bare;
-    skin *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.965, 0.945, 0.900), vec3<f32>(1.015, 1.015, 1.02), thick), bare);
+    skin *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.970, 0.955, 0.922), vec3<f32>(1.012, 1.014, 1.02), thick), bare);
+    // What is on the other side comes through as a grey, the more of it the thinner the skin, and not where ink lies over it.
+    let other = sample(input4, uv);
+    skin *= 1.0 - (vec3<f32>(1.0) * other.a - other.rgb * 0.72) * bare * mix(0.25, 0.09, smoothstep(0.30, 0.70, thick));
     // A vein that the blood was not all out of: a faint line that forks, where the skin was thin.
-    let own = p + select(0.0, 517.0, p.x > params.fold);
+    let own = p + select(0.0, 517.0, p.x > params.half.x);
     let at = vessel(own);
     let steep = length(vec2<f32>(vessel(own + vec2<f32>(3.0, 0.0)) - at, vessel(own + vec2<f32>(0.0, 3.0)) - at)) / 3.0;
     let vein = smoothstep(2.6, 0.2, abs(at) / max(steep, 0.0012)) * smoothstep(0.0012, 0.0030, steep) * smoothstep(0.50, 0.32, thick);
     skin *= 1.0 - vein * bare * vec3<f32>(0.026, 0.042, 0.062);
+    // The corner a leaf is turned by is dark with thumbs, on it and on every leaf under it, and the dirt sits in the nap.
+    let corner = (vec2<f32>(params.half.x - abs(p.x - params.half.x), params.half.y * 2.0 - p.y) - vec2<f32>(6.0, 78.0)) / vec2<f32>(64.0, 104.0);
+    let thumbed = exp(-dot(corner, corner)) * (0.55 + 0.9 * noise(p * 0.06 + 3.0) * noise(p * 0.8));
+    skin *= 1.0 - thumbed * (0.6 + 0.8 * (1.0 - leaf)) * vec3<f32>(0.17, 0.22, 0.29);
     // Ink of iron and gall bites where it lay wet and leaves the nap bare between.
-    let bitten = (1.0 - bare) * smoothstep(0.52, 0.95, noise(p * 1.35 + 31.0));
+    let bitten = (1.0 - bare) * leaf * smoothstep(0.52, 0.95, noise(p * 1.35 + 31.0));
     skin += bitten * vec3<f32>(0.085, 0.066, 0.045) * smoothstep(0.55, 0.25, skin.r);
-    var lit = clamp(1.0 + 0.54 * dot(slope, toward), 0.35, 1.03);
+    let lit = clamp(1.0 + 0.54 * dot(slope, toward), 0.35, 1.03);
     var color = skin;
 
-    let height = sample(input3, uv).a;
+    // A leaf stands off the skin by the thickness of a card: a hair of shade on the side away from the light, and no more.
     let gold = sample(input1, uv);
-    let hop = unit * 1.0;
-    // The cushion stands off the skin and keeps the light from it on the far side.
-    let thrown = sample(input3, uv + hop * toward * 1.9);
-    let unraised = 1.0 - smoothstep(0.08, 0.20, thrown.r / max(thrown.a, 0.01));     // gold used as ink has no cushion
-    let behind = thrown.a * (1.0 - unraised);
-    color *= 1.0 - 0.34 * clamp(behind - height * 0.55, 0.0, 1.0) * (1.0 - gold.a);
-    if gold.a > 0.004 {
-        let made = gold.rgb / gold.a;
-        let stage = made.b;
-        let rise = vec2<f32>(sample(input3, uv + vec2<f32>(hop.x, 0.0)).a - sample(input3, uv - vec2<f32>(hop.x, 0.0)).a,
-                             sample(input3, uv + vec2<f32>(0.0, hop.y)).a - sample(input3, uv - vec2<f32>(0.0, hop.y)).a);
-        let fine = unit * 0.5;
-        let press = vec2<f32>(made.b - sample(input1, uv - vec2<f32>(fine.x, 0.0)).b / max(sample(input1, uv - vec2<f32>(fine.x, 0.0)).a, 0.01),
-                              made.b - sample(input1, uv - vec2<f32>(0.0, fine.y)).b / max(sample(input1, uv - vec2<f32>(0.0, fine.y)).a, 0.01));
-        let facing = clamp(dot(rise, toward), -1.0, 1.0);
-        let gesso = vec3<f32>(0.90, 0.83, 0.77) * (1.0 + 0.5 * facing);
-        let bole = vec3<f32>(0.60, 0.285, 0.20) * (1.0 + 0.7 * facing) * (0.93 + 0.14 * noise(p * 0.9));
+    let side = sample(input1, uv + unit * toward * 1.5);
+    let raised = 1.0 - smoothstep(0.02, 0.10, abs(side.b / max(side.a, 0.01) - 0.7));                      // gold used as ink has no cushion
+    color *= 1.0 - 0.42 * side.a * (1.0 - raised) * (1.0 - gold.a);
 
-        // The tooth goes to and fro and leaves its ways in the leaf; the ground under it is never quite level.
-        let along = p.x * 0.42 + p.y * 0.91 + 5.0 * noise(p * 0.03);
-        let ways = (noise(vec2<f32>(along * 1.5, (p.x - p.y) * 0.05)) - 0.5) * 0.10 + (noise(vec2<f32>(along * 0.35, 4.0)) - 0.5) * 0.10;
-        let uneven = vec2<f32>(noise(p * 0.026 + 11.0) - 0.5, noise(p * 0.026 + 47.0) - 0.5) * 0.20;
-        let normal = normalize(vec3<f32>(-rise * 1.15 + (made.rg - 0.5) * 1.5 + uneven + vec2<f32>(0.42, 0.91) * ways - press * 2.2, 1.0));
-        let eye = normalize(vec3<f32>(params.fold - p.x, 620.0 - p.y, 2300.0));
-        let ray = 2.0 * dot(normal, eye) * normal - eye;
-        let burnished = vec3<f32>(1.0, 0.64, 0.165) * room(ray.xy, 0.0);
-        // Leaf that was only laid down, and gold ground to powder in gum, send the light every way.
-        let mat = vec3<f32>(1.0, 0.62, 0.17) * (0.62 + 0.22 * facing) * (0.85 + 0.3 * noise(p * 1.7));
-        let shell = vec3<f32>(0.47, 0.232, 0.026) * (0.85 + 1.5 * smoothstep(0.62, 0.95, noise(p * 2.6)));
-        var metal = select(select(mat, shell, stage > 0.6), burnished, stage > 0.78);
-        metal = pow(metal / (1.0 + metal * 0.22), vec3<f32>(1.0 / 2.2));
-        // At the edge the leaf had least to hold to, and there the earth comes through it.
-        let torn = smoothstep(0.62, 0.86, noise(p * 0.75 + 5.0) + (0.62 - height) * 0.75) * select(0.0, 0.85, stage > 0.78);
-        let laid = mix(select(bole, gesso, stage < 0.2), mix(metal, bole, torn), select(0.0, 1.0, stage > 0.4));
-        color = mix(color, laid, gold.a);
-        lit = mix(lit, mix(lit, 1.0, 0.5), gold.a);
-    }
-
-    // The pots: ground stone lies in grains, the coarser the bluer; lead white stands up and takes the light along one edge.
+    // The pots. Azurite is ground coarse, or it is grey: its grains sank while the coat was wet, and lie thickest along the
+    // lower edge of a field and where the skin is hollow. Lead white stands up and keeps the light from what is under it.
     let over = sample(input2, uv);
     if over.a > 0.004 {
         var paint = over.rgb / over.a;
         // A glaze is the same colour with more gum, drawn out wet over the flat coat, and stays off the ink.
-        let wet = sample(input4, uv);
+        let wet = sample(input3, uv);
         if wet.a > 0.004 {
             let coat = smoothstep(0.24, 0.40, max(paint.r, max(paint.g, paint.b))) * (1.0 - smoothstep(0.72, 0.86, min(paint.r, min(paint.g, paint.b))));
             paint = mix(paint, wet.rgb / wet.a, wet.a * coat * 0.9);
         }
         let blue = clamp((paint.b - paint.r) * 1.8, 0.0, 1.0);
-        let grain = noise(p * 2.1 + 3.0) - 0.5;
-        paint *= 1.0 + grain * (0.10 + 0.34 * blue);
-        paint += blue * smoothstep(0.80, 0.98, noise(p * 2.7 + 17.0)) * vec3<f32>(0.10, 0.14, 0.16);
+        let below = sample(input2, uv + vec2<f32>(0.0, unit.y * 7.0));
+        let ended = 1.0 - clamp((below.b - below.r) * 1.8, 0.0, 1.0);
+        let settled = clamp(0.85 * ended + 1.5 * (noise(p * 0.045 + 8.0) - 0.42), 0.0, 1.0);
+        let grain = noise(p * 1.7 + 3.0) - 0.5;
+        paint *= 1.0 - blue * settled * (0.10 - 0.42 * grain) + 0.07 * (noise(p * 0.11 + 21.0) - 0.5) + 0.05 * grain;
         let white = smoothstep(0.80, 0.93, min(paint.r, min(paint.g, paint.b)));
-        let nearer = sample(input2, uv + hop * toward * 0.7);
+        let nearer = sample(input2, uv + unit * toward * 0.7);
         let shut = smoothstep(0.80, 0.93, min(nearer.r, min(nearer.g, nearer.b))) * (1.0 - white);
         paint *= 1.0 - 0.30 * shut;
         color = mix(color, paint, over.a);
     }
-    let fall = 1.03 - 0.10 * length((p - vec2<f32>(params.fold * 0.75, 330.0)) / vec2<f32>(1500.0, 1300.0));
-    return vec4<f32>(clamp(color * pow(vec3<f32>(lit * fall), vec3<f32>(0.86, 1.0, 1.24)), vec3<f32>(0.0), vec3<f32>(1.0)) * page.a, page.a);
+    color = clamp(color * pow(vec3<f32>(lit), vec3<f32>(0.86, 1.0, 1.24)), vec3<f32>(0.0), vec3<f32>(1.0));
+    let shown = 1.0 - gold.a * (1.0 - over.a);
+    let kept = mix(select(color, vec3<f32>(0.0), gold.a > 0.99 && over.a < 0.01), color, shown);
+    return vec4<f32>(mix(wood, kept, page.a) * shown, shown);
+}
+"""
+
+# `input0` is GROUND, `input1` the gold and `input2` the gold spread a little, which is how its cushion falls away at
+# the edge.
+LIGHT = COMMON + """
+// The room a burnished thing sees, by where in it a ray goes: a limewashed wall, warm with the light on it, and one
+// tall window. Leaf that faces the wall is a deep yellow, since what comes back from it has been gold twice over.
+fn room(ray: vec2<f32>) -> vec3<f32> {
+    let q = abs(ray - params.light) / vec2<f32>(1.0, 1.9);
+    let window = smoothstep(0.58, 0.10, length(q)) * 0.66 + smoothstep(0.25, 0.15, max(q.x, q.y)) * 0.50 + smoothstep(0.15, 0.03, length(q)) * 0.45;       // the sky in it, and what it lights round about
+    let wall = smoothstep(-0.8, 0.9, dot(ray - params.light * 0.5, vec2<f32>(-0.62, -0.78)));
+    return mix(vec3<f32>(0.52, 0.40, 0.16), vec3<f32>(0.80, 0.68, 0.42), wall) + vec3<f32>(1.02, 1.04, 1.02) * window;
+}
+fn lean_at(uv: vec2<f32>) -> vec3<f32> {
+    let there = sample(input1, uv);
+    return there.rgb / max(there.a, 0.01);
+}
+
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let unit = frame.pixel_ratio / frame.resolution;
+    let ground = sample(input0, uv);
+    let p = on_page(uv);
+    let f = uv / unit - params.middle;
+    // The window falls on the skin too, broad and faint, and goes over it with the light on the gold.
+    let away = (f - vec2<f32>(params.light.x * 1150.0, params.light.y * 1150.0 - 120.0)) / vec2<f32>(1500.0, 1300.0);
+    let fall = 1.035 - 0.13 * dot(away, away) / (0.35 + length(away));
+    if ground.a > 0.998 { return vec4<f32>(ground.rgb * fall, 1.0); }
+
+    let toward = normalize(vec2<f32>(-0.62, -0.78) + params.light * 0.5);
+    let made = lean_at(uv);
+    let stage = made.b;
+    let hop = unit * 0.6;
+    let height = sample(input2, uv).a;
+    let rise = vec2<f32>(sample(input2, uv + vec2<f32>(hop.x, 0.0)).a - sample(input2, uv - vec2<f32>(hop.x, 0.0)).a,
+                         sample(input2, uv + vec2<f32>(0.0, hop.y)).a - sample(input2, uv - vec2<f32>(0.0, hop.y)).a);
+    let wide = unit * 2.2;
+    let crown = vec2<f32>(sample(input2, uv + vec2<f32>(wide.x, 0.0)).a - sample(input2, uv - vec2<f32>(wide.x, 0.0)).a,
+                          sample(input2, uv + vec2<f32>(0.0, wide.y)).a - sample(input2, uv - vec2<f32>(0.0, wide.y)).a);     // gesso sinks a little toward its edge as it dries
+    let facing = clamp(dot(rise, -toward), -1.0, 1.0);      // light comes from above, and on the near side the edge turns up to it
+    var metal = vec3<f32>(0.90, 0.83, 0.77) * (1.0 - 0.4 * facing);                                       // gesso
+    let bole = vec3<f32>(0.60, 0.285, 0.20) * (1.0 - 0.5 * facing) * (0.93 + 0.14 * noise(p * 0.9));
+    if stage > 0.2 { metal = bole; }
+    if stage > 0.4 {                                        // leaf only laid down, which sends the light every way
+        metal = pow(vec3<f32>(1.0, 0.62, 0.17) * (0.62 - 0.22 * facing) * (0.85 + 0.3 * noise(p * 1.7)), vec3<f32>(1.0 / 2.2));
+    }
+    if stage > 0.6 {                                        // and gold ground to powder in gum
+        metal = pow(vec3<f32>(0.47, 0.232, 0.026) * (0.85 + 1.5 * smoothstep(0.62, 0.95, noise(p * 2.6))), vec3<f32>(1.0 / 2.2));
+    }
+    if stage > 0.78 {
+        // The tooth followed the shape until no stroke of it was left; what is left is that the gesso was never quite level.
+        let uneven = vec2<f32>(noise(p * 0.028 + 11.0) - 0.5, noise(p * 0.028 + 47.0) - 0.5) * 0.17 + vec2<f32>(noise(p * 0.10 + 5.0) - 0.5, noise(p * 0.10 + 83.0) - 0.5) * 0.10;
+        // A bubble in the gesso is a pit in the gold.
+        let cell = floor(p / 15.0);
+        let bubble = (cell + 0.2 + 0.6 * vec2<f32>(chance(cell + 3.0), chance(cell + 57.0))) * 15.0 - p;
+        let pit = select(0.0, smoothstep(1.3, 0.3, length(bubble)), chance(cell + 91.0) < 0.07);
+        let here = made.rg;
+        let lap = abs(here - lean_at(uv - vec2<f32>(hop.x, 0.0)).rg) + abs(here - lean_at(uv - vec2<f32>(0.0, hop.y)).rg);      // where one leaf ends upon another
+        let normal = normalize(vec3<f32>(-rise * 0.40 - crown * 0.10 + (here - 0.5) * 1.5 + uneven + bubble * 0.35 * pit, 1.0));
+        let eye = normalize(vec3<f32>(-f.x, -f.y - 30.0, 1650.0));
+        let ray = 2.0 * dot(normal, eye) * normal - eye;
+        let seen = room(ray.xy);
+        metal = vec3<f32>(1.0, 0.640, 0.170) * seen;
+        metal = pow(metal / (1.0 + metal * 0.13), vec3<f32>(1.0 / 2.2)) * (1.0 - 0.35 * smoothstep(0.01, 0.06, lap.x + lap.y) * step(lap.x + lap.y, 0.13));
+        // At the edge the leaf had least to hold to, and there the earth comes through it.
+        let torn = smoothstep(0.66, 0.90, noise(p * 0.75 + 5.0) + (0.80 - height) * 0.85) * 0.85;
+        metal = mix(metal, bole, max(torn, pit * 0.35));
+    }
+    return vec4<f32>(clamp((ground.rgb + metal * (1.0 - ground.a)) * fall, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 """
 
 
-# ---- the tools -------------------------------------------------------------------------------------------------------
-
-def tool(pen: Graphics, part: str):
-    """What makes the marks of that part of the work, its working end at the origin, lying away to the right hand."""
-    def shaft(points, width, colour):
-        pen.fill(colour)
-        pen.path(outline(bend(*points, step=6), width))
-    if part in ("write", "pen", "white", "rule"):           # a goose quill, stripped of its barbs and cut
-        curve = [(0, 0), (90, -10), (190, -8), (330, 34)]
-        blade = bend((120, -9), (215, -8), (325, 32), step=7)
-        for side, wide, colour in ((-1, 15, "#cfc8ba"), (1, 24, "#a89f90")):        # what is left of the barbs, up by the end
-            reach = np.sin(np.linspace(0, math.pi, len(blade)) ** 1.15 / math.pi ** .15) * wide * side
-            ahead = headings(blade)
-            pen.fill(colour)
-            pen.path(Path.polygon(np.concatenate([blade, (blade + np.stack([-ahead[:, 1], ahead[:, 0]], 1) * reach[:, None] + ahead * abs(reach)[:, None] * .7)[::-1]])))
-        shaft(curve, (1.2, 9, 9, 7, 5, 3, 1.2), "#dfd3b2")
-        shaft([(6, 2.4), (90, -7), (190, -5), (300, 22)], (.6, 2.4, 2.2, 1.4, .5), "#a8966c")
-        stained = {"rule": RULING, "white": "#f7f1e2"}.get(part, "#2a2019")
-        shaft([(0, 0), (14, -1.4), (30, -3)], (1.0, 4.6, 7.4), stained)
-        pen.fill("#8f7f5a")
-        pen.path(outline(bend((9, -.6), (24, -2), step=3), .7))
-    elif part in ("ground", "colour", "shade"):             # hair of a squirrel's tail in the barrel of a small quill, on a stick
-        shaft([(40, -2), (170, 2), (320, 14)], (7, 7.5, 6, 3), "#8b5a35")
-        shaft([(24, -1), (58, -1.4)], (7, 8.6), "#e7dcb9")
-        shaft([(0, 0), (12, -.4), (27, -1)], (.6, 5.6, 6.6), "#4b3425")
-        shaft([(0, 0), (8, -.2)], (.6, 4), {"ground": "#a2553a", "colour": BLUE, "shade": SHADES[ROSE]}[part])
-    elif part == "burnish":                                 # a dog's tooth set in a handle
-        shaft([(52, -14), (190, -6), (330, 16)], (12, 15, 13, 6), "#6d4527")
-        shaft([(40, -14), (58, -14)], (11, 13.5), "#b99a4e")
-        shaft([(-3, 2), (4, -16), (26, -16), (44, -14)], (3, 9, 11, 10), "#f2ead6")
-        shaft([(2, -3), (9, -15), (28, -14)], (.8, 2.4, 1), "#ffffff")
-    elif part == "leaf":                                    # a square of gold on a pad
-        shaft([(4, -10), (120, -8), (250, 8)], (26, 9, 7, 5), "#d8c6a0")
-    else:                                                   # a point of lead
-        shaft([(0, 0), (30, -2), (200, 6)], (.8, 6, 6, 5), "#75736f")
-        shaft([(6, -1.6), (30, -3.6), (190, 3)], (.5, 1.4, .6), "#b3b1ab")
+# Leaf that nothing holds down: thinner than breath, it falls in folds, and each face between them looks another way.
+CRUMPLED = COMMON + """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let p = on_page(uv) + params.lot * vec2<f32>(311.0, 173.0);
+    let drawn = p + 7.0 * vec2<f32>(noise(p * 0.05), noise(p * 0.05 + 40.0));
+    var nearest = 9.0;
+    var next = 9.0;
+    var face = vec2<f32>(0.0);
+    let cell = floor(drawn / 15.0);
+    for (var i = -1; i <= 1; i++) {
+        for (var j = -1; j <= 1; j++) {
+            let there = cell + vec2<f32>(f32(i), f32(j));
+            let away = length(there + vec2<f32>(chance(there), chance(there + 19.0)) - drawn / 15.0);
+            if away < nearest {
+                next = nearest;
+                nearest = away;
+                face = there;
+            } else if away < next { next = away; }
+        }
+    }
+    let looks = 0.5 * chance(face + 7.0) + 0.5 * noise(p * 0.02 + 60.0);
+    let fold = smoothstep(0.07, 0.0, next - nearest);
+    let light = 0.50 + 0.34 * looks + 0.20 * fold * (chance(face + 31.0) - 0.3) + 0.05 * params.lot + 0.06 * (noise(p * 0.9) - 0.5);
+    return vec4<f32>(pow(vec3<f32>(1.0, 0.62, 0.17) * light, vec3<f32>(1.0 / 2.2)), 1.0);
+}
+"""
 
 
-STAYS = .25
-
-
-class Hands:
-    """Where the tool of each part of the work is: at the mark it is making, and between two on its way from one to the other."""
-
-    def __init__(self, bench: Bench):
-        self.ways = {}
-        for part, marks in bench.hand.items():
-            marks = np.array(sorted(marks))
-            moment, first = np.unique(np.round(marks[:, 0] / .02), return_index=True)
-            self.ways[part] = np.column_stack([moment * .02] + [np.add.reduceat(marks[:, axis], first) / np.diff(np.append(first, len(marks))) for axis in (1, 2)])
-
-    def draw(self, pen: Graphics, time: float):
-        for part, way in self.ways.items():
-            if way[0, 0] - STAYS < time < way[-1, 0] + STAYS:
-                x, y = np.interp(time, way[:, 0], way[:, 1]), np.interp(time, way[:, 0], way[:, 2])
-                shown = min(1.0, (time - way[0, 0] + STAYS) / STAYS, (way[-1, 0] + STAYS - time) / STAYS)
-                for shadow in (True, False):
-                    with pen.layer(opacity=shown * (.34 if shadow else 1), blur=4 if shadow else 0), pen.state():
-                        pen.translate(x, y)
-                        pen.rotate(-.72 + (.13 if shadow else 0))       # the shadow meets the tool where that meets the page
-                        if shadow:
-                            pen.fill("#20160c")
-                            pen.path(outline(bend((0, 0), (90, 0), (320, 24), step=9), (1, 9, 12, 8)))
-                        else:
-                            tool(pen, part)
-
-
-@sketch(size=(WIDTH + 2 * DESK, HEIGHT + 2 * DESK), pixel_ratio=2, capture_at=STILL, duration=64, tags=("ornament", "lettering"))
+@sketch(size=FRAME, pixel_ratio=2, capture_at=DONE, duration=DONE + SWEEP, tags=("ornament", "lettering"))
 def book_of_hours():
     clock = use_time()
     bench = Bench()
     script = Script(bench)
     skins(bench)
     with bench.turn(0, .42):
-        write_calendar(script, bench)
+        write_calendar(script, bench, DECEMBER)
     with bench.turn(.42, .97):
-        write_lesson(script, bench)
+        write_lesson(script, bench, LESSON)
         script.line("xiiij", WIDTH - 74, 32, 3.4, (.95, .99), RUBRIC)
 
-    outer, inner = grow_verso()
+    outer, inner = grow_verso(SEED + 1)
     pots = {}
+
     def colour_of(stem):
         while stem["root"]:
             stem = stem["root"]
@@ -1829,49 +2133,54 @@ def book_of_hours():
     with bench.turn(.51, .55):
         twined_bar(bench, (LEFT_BAR + 6, FOOT_BAR), (RIGHT_BAR - 6, FOOT_BAR), 1)
     with bench.turn(.72, .97):
-        pen_vine(bench, grow_recto(), (0, 1))
-    with bench.turn(.97, 1):
+        pen_vine(bench, grow_recto(SEED), (0, 1))
+        snail(bench, *SNAIL, .9)
+    with bench.turn(.97, 1), bench.uncounted():
         model(script, bench)
     reckoning(script, bench)
-    hands = Hands(bench)
+    lots = [bench.loose[lot::4] for lot in range(4)]        # which of four crumplings a square of leaf has
+    laid_first, rubbed_last = min(square[0] for square in bench.loose), max(square[1] for square in bench.loose)
 
-    window = signal((-.12, -.2))
-    held = {"at": None}
-    sheets = bench.page, bench.gold, bench.over, bench.glaze
+    window = signal((0.0, 0.0))
+    held = {"at": None, "whole": False}
+    where = dict(middle=(FRAME[0] / 2 + PLACED[0], FRAME[1] / 2 + PLACED[1]), half=(WIDTH / 2, HEIGHT / 2), slant=(math.cos(SLANT), math.sin(SLANT)))
+    onto = np.array([(math.cos(SLANT), math.sin(SLANT)), (-math.sin(SLANT), math.cos(SLANT)), (0, 0)])      # from the page to the picture, whose own pen the crumpled leaf is laid with
+    onto[2] = where["middle"] - np.array(where["half"]) @ onto[:2]
+    ghost, cushion, ground = behind(), Graphics(*FRAME), Graphics(*FRAME)
 
     @use_frame
     def work(frame: Frame):
-        """Adds what is done by now, and tilts the book a little under its window; a pointer on it tilts it by hand."""
-        for sheet in sheets:
-            sheet.draw(frame.time)
-        turn = max(0, frame.time - STILL) * .35
-        rest = -.10 + .30 * math.sin(turn), -.16 + .22 * math.sin(turn * .73)
+        """Adds what is done by now, and once all is, sends the light over the gold; a pointer on the page moves it by hand."""
+        page, gold, over, glaze = [sheet.draw(frame.time) for sheet in (bench.page, bench.gold, bench.over, bench.glaze)]
+        if gold or not held["whole"]:
+            cushion.clear()
+            cushion.image(stack(bench.gold.pen).blurred(.62), 0, 0, *FRAME)
+        if page or gold or over or glaze or not held["whole"]:
+            ground.clear()
+            ground.image(shader(GROUND, bench.page.pen, bench.gold.pen, bench.over.pen, stack(bench.glaze.pen).blurred(.8), stack(ghost).blurred(.5), **where), 0, 0, *FRAME)
+        held["whole"] = True
+        turn = math.tau * max(0, frame.time - DONE) / SWEEP
+        rest = .40 * math.sin(turn + .2), -.03 + .10 * math.sin(turn * 2)       # from the fold to one fore-edge, and across to the other
         target = ((frame.pointer.x / frame.size[0] - .5) * 1.1, (frame.pointer.y / frame.size[1] - .5) * .9) if frame.pointer.inside else rest
         at = held["at"] or rest
         near = 1 - math.exp(-4 * frame.delta) if frame.pointer.inside or math.dist(at, rest) > .02 else 1
         held["at"] = at[0] + (target[0] - at[0]) * near, at[1] + (target[1] - at[1]) * near
         window.set(held["at"])
 
-    def draw_desk(pen: Graphics):
-        """The slope the book lies on, in its own shade, and the shade of the book on it."""
-        pen.no_stroke()
-        pen.fill("#1d1814")
-        pen.rect(0, 0, pen.width, pen.height)
-        with pen.layer(blur=14, opacity=.8):
-            pen.fill("#060403")
-            pen.rect(DESK - 8, DESK + 6, WIDTH + 34, HEIGHT + 30)
-
     def draw_book(pen: Graphics):
         clock()
-        page, gold, over, glaze = (sheet.pen for sheet in sheets)
-        pen.image(shader(LIGHT, page, gold, over, stack(gold).blurred(1.5), stack(glaze).blurred(.9), light=window(), fold=float(FOLD), desk=float(DESK)), 0, 0, pen.width, pen.height)
+        pen.image(shader(LIGHT, ground, bench.gold.pen, cushion, light=window(), **where), 0, 0, *FRAME)
 
-    def draw_hands(pen: Graphics):
+    def draw_loose(pen: Graphics):
+        """The leaf that lies about the page before it is burnished: laid in squares over the gesso, and gone where the tooth has been."""
         time = clock()
-        if time < WORK["white"][1] + STAYS:
-            pen.translate(DESK, DESK)
-            pen.no_stroke()
-            hands.draw(pen, time)
+        if laid_first <= time <= rubbed_last:
+            for lot, squares in enumerate(lots):
+                lying = [edge for laid_at, rubbed, edge in squares if laid_at <= time < rubbed]
+                if lying:
+                    pen.fill(shader(CRUMPLED, lot=float(lot), **where))
+                    pen.no_stroke()
+                    pen.path(Path.polygons([edge @ onto[:2] + onto[2] for edge in lying]))
 
     whole = dict(position="absolute", inset=0)
-    return box(canvas(draw_desk, **whole), canvas(draw_book, **whole), canvas(draw_hands, **whole))
+    return box(canvas(draw_book, **whole), canvas(draw_loose, **whole))
