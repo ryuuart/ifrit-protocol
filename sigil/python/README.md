@@ -8493,15 +8493,16 @@ the sketch's own lines, and the command answers 2.
   out alone, but is reported once and no more, and the functions of that row are called all the
   same. It was meant to be told of for as long as it is left out, as on a page. A test should
   assert that ten frames later the status of the host names the row still.
-- A drawing that a scene wears stays on the graphics device three times, each at the
-  `pixel_ratio` of the frame: as it was drawn, as the composition that the material reads,
-  and as the scene's own copy with its smaller sizes, which is the only one the scene
-  is drawn with. A sketch whose scene wears many large ones, such as `sketches/borges_well.py`,
-  comes to many gigabytes in its first frame at its own `pixel_ratio`, and keeps them.
-  The first two should be let go of once the scene has its copy and nothing else shows
-  them. A test should assert that after twenty frames of a page with nothing but a scene
-  that wears one drawing, the device keeps as many surfaces as for one whose scene wears
-  none. Until then give such a sketch a lower `--pixel-ratio`.
+- A pattern or a shader that a drawing paints with is made on the graphics device as large
+  as the whole drawing, however small the shape it fills, and all of those of one drawing
+  are there at once. The boards that the scene of `sketches/borges_well.py` wears are painted
+  with some sixty, so the first frame of it at its own `pixel_ratio` takes many gigabytes,
+  which may be more than the machine has; eight frames later, when the scene has its copy of the
+  boards, they are let go of. Each should be made no larger than what is painted with it.
+  A test should assert that the textures made for the first frame of a drawing with
+  thirty small squares, each filled with a `turbulence` of a seed of its own, have together no more
+  pixels than the drawing and those squares. Until then give such a sketch a lower
+  `--pixel-ratio`.
 - A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
   whose elements are values and hear nothing, and nothing is said. It was meant to be
   refused there with what to write. A test should assert that the first picture of a

@@ -367,6 +367,10 @@ impl Draw for Staging<'_> {
         Some(Version::of("world", self.world.version()))
     }
 
+    fn copies(&self) -> HashMap<String, u64> {
+        self.world.copies()
+    }
+
     fn draw(&mut self, pass: &mut Pass<'_>) -> sigil_core::Result<()> {
         // The world's renderer hands its own commands to the device, so
         // what the frame has recorded so far, the surfaces the world wears
