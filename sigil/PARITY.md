@@ -56,7 +56,7 @@ operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 4 with something by
 hand and 1 with something absent.
 
-162 of the 216 are [written here](#written-here). 70 of the sketches that
+167 of the 216 are [written here](#written-here). 74 of the sketches that
 draw them want a word that no row above counts, told under
 [what the ports found](#what-the-ports-found).
 
@@ -95,7 +95,7 @@ counted as lacking it.
 | Messages sent back, a WebSocket served, MIDI, Art-Net and shared memory | `Connection::send`, `reply`, `ws://:`, `midi:`, `artnet:`, `shm:` | 5 | a Python library of the sketch's choosing |
 | Effects that reach inside a glyph: an axis of a variable font swept glyph by glyph, a program over a line that knows each glyph's box, a glyph changed without the text being set again | `variableAxisSweep`, `textFx::pass` | 5 | `font_variation_settings` of `Piece.draw`, and so of what a `move=` answers, in a text set once, or a `span` a letter where the room is to follow the axis (`axis_ripple`, `kinetic_card`); the text set again for any other change of a glyph; a `shader` handed the boxes `sigil.glyphs.split` answers, painted as a second drawing (`ember_decode`); one `graphics.instances` for each character, its mark the letter's outline (`matrix_rain`) |
 | Edges of a box stroked with its corners left open | `edges` | 3 | a paint step that strokes the four lines |
-| Outlines roughened, zigzagged, puckered or twirled | `Roughen`, `Zigzag`, `PuckerBloat`, `Twirl` | 3 | `sigil.paths.displace` moves an outline sideways by a function of the way along it, a sine for a zigzag or `motion.noise` for a roughened edge; puckered and twirled, the points of `Path.points` moved by a function of the sketch's own, and a path made of them |
+| Outlines roughened, zigzagged, puckered or twirled | `Roughen`, `Zigzag`, `PuckerBloat`, `Twirl` | 3 | `sigil.paths.displace` moves an outline sideways by a function of the way along it, a sine for a zigzag or `motion.noise` for a roughened edge; puckered and twirled, the points of `Path.points` moved by a function of the sketch's own, and a path made of them; an edge cut to teeth may be in the `shader` that fills the shape (`black_watch`) |
 | A light seen as a panel | `kit::visibleLight` | 3 | an `unlit` sheet of the light's size and colour where the light stands |
 | Surfaces that add their light: flames with a soft foot, a pane that only adds its reflection, heat haze | `PlusLighter`, `depthFade`, `depthWrite`, `distortion` | 3 | the flames in a second world over black, the bodies before them `unlit` and black, laid over the first with `blend_mode="plus-lighter"`; a pane or a haze is a sheet with `transmission=1` and no thickness, a haze with a `normal_texture` of noise |
 | Points scattered inside a region by chance or evenly | `path::sample`, `path::distribution` | 2 | points drawn by chance over the bounds and kept where `Path.contains` says they are inside, and for even ones where no point kept before is too near |
@@ -159,9 +159,9 @@ well, 181; and with washes that bleed and lines bent by a field as well,
 | Curves through points, and frames set along one | `curve::Spline`, `Frame`, `frames`, `hangFrames`, `project`, `poseAlong` | 9 | in the plane, `sigil.shapes.curve` through the points and `sigil.arrange.along` it; in space, `sigil.curves.curve`, `curves.along` and `curves.on_curve` for frames that do not flip, `curves.tube` and `curves.ribbon` swept along it, and the path a camera sees. Not said: an outline of the sketch's own swept along a curve |
 | Paths united, cut, offset and woven over and under | `operations::`, `path::Region`, `crossingPatch`, `path::crossing` | 9 | `sigil.paths`: `union`, `intersect`, `subtract`, `exclude` and `offset`, each a `Path`; `displace`, a line moved sideways by a distance that varies; `weave`, strands drawn over and under one another by a rule (`alternate`, `sequence`, `pairs`, `pinned` or a function); and `crossings`, which answers where they cross and what to draw again there |
 | Finding the element under a point | `hitTestable`, `boundsOf` | 8 | `Tree.hit_test`, by an element's outline and its `pointer_events`, and `Tree.find`; in a sketch that is a function `thing.elements_from_point`, `contains_point` and `intersects`, by the shape on the page, and `bounds`, the box round it as it is painted, `shape`, `place`, `to_local` and `to_global` for where a thing is, with `use_bounds(thing)` a live value of that for a wire, a text or a width to follow, `text_rects` and `text` for where its words are, `measure` for how large it would be in another room and `computed_style` for what each declaration has come to, and any element, body or group of one is told of the pointer, the wheel and the keys by `on_click`, `on_pointer_enter` and the DOM's other words, let through by `pointer_events="none"` and lit by `:hover`; in a test `sigil.testing.mount(...)`, whose `find` answers the thing by its words, a selector or its key |
-| Bands whose width varies along a line, filled with one paint | `brush::ribbon`, `Ribbon`, `presets::taper`, `presets::calligraphic`, `bodyOf` | 8 | `sigil.brush.ribbon(path, width)`, a `Path` to fill, stroke or clip by, `width` one number or a run along the line, driven besides by what the hand did. Not said: a band with mitred corners, and one as wide as a nib held at one angle makes it, which the stroke of `sigil.brush.nib` is |
+| Bands whose width varies along a line, filled with one paint | `brush::ribbon`, `Ribbon`, `presets::taper`, `presets::calligraphic`, `bodyOf` | 8 | `sigil.brush.ribbon(path, width)`, a `Path` to fill, stroke or clip by, `width` one number or a run along the line, and along each line of a path of many, driven besides by what the hand did. Not said: a band with mitred corners, and one as wide as a nib held at one angle makes it, which the stroke of `sigil.brush.nib` is |
 | Messages from outside | `data::connect`, `Connection`, `Message` | 8 | `sigil.feed.Feed`, opened on a `udp:`, `tcp:`, `ws:`, `wss:` or `file:` address: the newest message, every one since the last read, whether it is open, and how many came, were dropped and could not be decoded; JSON, text, bytes, Open Sound Control or a function of the bytes. One that the body of a sketch that is a function opens, or of a component in it, belongs to that and is closed with it, `on_message` hears every message in order at the start of a frame, a save hands its line on with what nobody had heard yet, as one component does to another that takes its place at the same port, `feed.listen` has other components hear them too, and `feed.open`, `feed.error` and `feed.latest` are live values there. It listens and calls out; sending back, serving a WebSocket, MIDI and shared memory are a Python library of the sketch's choosing, whose messages a feed brings where it is given a function that starts it, `Feed(source)` |
-| Extruded solids and meshes read from files | `extrude`, `solids::`, `mesh::codec` | 7 | `sigil.solids`: `extrude` pushes a path into a solid with its holes kept and its edges bevelled, `cuboid(radius=)` is a box with its edges rounded, `lathe` turns a profile, `superellipsoid` is a box rounded over, `read` reads glTF, `.obj`, `.stl` and `.ply`; each answers a `sigil.world.Mesh`. Not said: writing a mesh out, Alembic and `.geo`, and a page projected down an extrusion's walls |
+| Extruded solids and meshes read from files | `extrude`, `solids::`, `mesh::codec` | 7 | `sigil.solids`: `extrude` pushes a path into a solid with its holes kept and its edges bevelled, whose front and sides are bodies of their own by `parts=` where each is to have its material, `cuboid(radius=)` is a box with its edges rounded, `lathe` turns a profile, `superellipsoid` is a box rounded over, `read` reads glTF, `.obj`, `.stl` and `.ply`; each answers a `sigil.world.Mesh`. Not said: writing a mesh out, Alembic and `.geo`, and a page projected down an extrusion's walls |
 | Several strokes laid over one another as one: a rope, a filament, a cased rule | `LayeredBrush`, `brush::layers`, `presets::rope`, `pulse`, `filament`, `circuit`, `dottedCore`, `heavyHairHeavy` | 6 | a list of `Stroke` on an element, the first on top, each with its width and dashes; on the pen, `stroke` given a list of paints and widths, the first on top |
 | Text in outline | `textStroke` | 5 | `text_stroke` on an element, with `paint_order`; the pen's `stroke` with `no_fill`, before `text`, in all its strokes with their cap, join and dash |
 | Regions covered by a brush: hatchings, washes, dry strokes | `wash`, `hatch` and `Mass` of a brush engine | 5 | `sigil.brush.fill` covers a region with the strokes of any brush, cut off at its outline, with `edge` for colour gathered along it; `sigil.brush.hatch` is lines at an angle cut to a region by either fill rule, evenly spaced or crowding to one side, painted with any brush or the pen |
@@ -198,8 +198,8 @@ README beside its code.
 
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |
-| Layers of a noise summed in the program of a `shader`, each finer and weaker than the one before. Each of these writes three to five, in shares and at sizes of its own | one function over `noise`, in the program given to `sigil.compositor.shader` | `cosmati`, `fallout2_charsheet`, `fludd_monochord`, `material_children`, `minard_1869`, `penrose_paving`, `text_paints` |
-| A flat drawing lit by its own relief: metal that is cut, a leaf of gold on its cushion, a coat of paint, glazed clay. Each reads a drawing of heights in a program of its own; `surface.normal` makes such a map for a body of a scene alone | `diffuse_lighting(heights, ...)` and `specular_lighting(heights, ...)`, after SVG's `feDiffuseLighting` and `feSpecularLighting`, in `sigil.filters` | `book_of_hours`, `chaucer_astrolabe`, `engine_turning`, `fallout2_charsheet`, `zellige` |
+| Layers of a noise summed in the program of a `shader`, each finer and weaker than the one before. Each of these writes three to five, in shares and at sizes of its own | one function over `noise`, in the program given to `sigil.compositor.shader` | `chladni_tab1`, `cosmati`, `fallout2_charsheet`, `fludd_monochord`, `kumiko_asanoha`, `material_children`, `minard_1869`, `penrose_paving`, `shahnameh_folio`, `text_paints` |
+| A flat drawing lit by its own relief: metal that is cut, a leaf of gold on its cushion, a coat of paint, glazed clay. Each reads a drawing of heights in a program of its own; `surface.normal` makes such a map for a body of a scene alone | `diffuse_lighting(heights, ...)` and `specular_lighting(heights, ...)`, after SVG's `feDiffuseLighting` and `feSpecularLighting`, in `sigil.filters` | `book_of_hours`, `chaucer_astrolabe`, `chladni_tab1`, `engine_turning`, `fallout2_charsheet`, `shahnameh_folio`, `voyager_instruction_plate`, `zellige` |
 | Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for four of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `spacejam_1996`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
 | Letters as the strokes a hand or a cutter makes, in their order | a font of single lines whose layout answers its strokes, in `sigil.text` | `book_of_hours`, `command_of_hand`, `engine_turning`, `hitman_verlet`, `severance_macrodata` |
 | A recording of a feed played by the sketch's clock in the place of its address, so that a still needs no sender and opens no port | `Feed(url, replay=path)` in `sigil.feed` | `channel_bind`, `cue_deck`, `feed_events`, `python_market_tape` |
@@ -277,6 +277,8 @@ README beside its code.
 | A list with its markers. A text with a tab after each marker, a hanging `text_indent` and a tab stop draws the same | a list as a piece of `sigil.kit`, with CSS's `list_style_type` | `bullets_dropcap` |
 | An emphasis mark at another size than half of its base | a size beside `text_emphasis_position`, in `sigil.text` and `sigil.elements`; CSS has none | `ruby_kenten` |
 | Where each character of a reading stands and each emphasis mark. `layout.annotations` answers one box for a whole reading and one for a run of marks, which the sketch divides by how many there are | `glyphs` of an `Annotation`, in `sigil.text` | `ruby_kenten` |
+| Lines of Arabic or Persian brought to their measure by drawing out the joins between letters, as a scribe does. A justified line opens between its words alone, so each half-line of the verse is let out there and some stand loose | a value of `text_justify` that lengthens letters, beside those that open spaces, in `sigil.text` | `shahnameh_folio` |
+| The piece of a texture that a body wears, as a strip wears the part of the plank that it was sawn from. A texture covers the front of a `solids.extrude` from edge to edge, and every copy of `instances` wears the same of it. So the sketch puts its strips together from their corners, saying of each where on the plank it was, and makes every kind of strip up to four times, from other rows of the plank | `texture_offset=` and `texture_scale=` of a material, after glTF's `KHR_texture_transform`, and an array of offsets for `instances`, in `sigil.world` | `kumiko_asanoha` |
 
 ## What is not weighed
 
@@ -606,6 +608,7 @@ host, Grimoire.
 | `andromeda_optical_lab.py` | `andromeda_optical_lab` |
 | `astral_tome.py` | `astral_tome` |
 | `axis_ripple.py` | `axis_ripple` |
+| `black_watch.py` | `black_watch` |
 | `blend_options.py` | `blend_options` |
 | `borges_library.py` | `borges_library` |
 | `bound_lane.py` | `bound_lane` |
@@ -615,6 +618,7 @@ host, Grimoire.
 | `channel_bind.py` | `channel_bind` |
 | `chaucer_astrolabe.py` | `chaucer_astrolabe` |
 | `chevreul_circle.py` | `chevreul_circle` |
+| `chladni_tab1.py` | `chladni_tab1` |
 | `chrome_type.py` | `chrome_type` |
 | `composer_queries.py` | `composer_queries` |
 | `constructivist_radio.py` | `constructivist_radio` |
@@ -644,6 +648,7 @@ host, Grimoire.
 | `hitman_verlet.py` | `hitman_verlet` |
 | `kinetic_card.py` | `kinetic_card` |
 | `ksp_mapview.py` | `ksp_mapview` |
+| `kumiko_asanoha.py` | `kumiko_asanoha` |
 | `lain_navi.py` | `lain_navi` |
 | `loot_grid.py` | `loot_grid` |
 | `material_children.py` | `material_children` |
@@ -670,6 +675,7 @@ host, Grimoire.
 | `scene_surfaces.py` | `scene_surfaces` |
 | `service_map.py` | `service_map` |
 | `severance_macrodata.py` | `severance_macrodata` |
+| `shahnameh_folio.py` | `shahnameh_folio` |
 | `slang_portable.py` | `slang_portable` |
 | `spacejam_1996.py` | `spacejam_1996` |
 | `stargate_slit_scan.py` | `stargate_slit_scan` |
@@ -683,6 +689,7 @@ host, Grimoire.
 | `vagrant_story_target.py` | `vagrant_story_target` |
 | `vertigo_titles.py` | `vertigo_titles` |
 | `video_compose.py` | `video_compose` |
+| `voyager_instruction_plate.py` | `voyager_instruction_plate` |
 | `web_panel.py` | `web_panel` |
 | `winamp_base.py` | `winamp_base` |
 | `world_hud.py` | `world_hud` |
