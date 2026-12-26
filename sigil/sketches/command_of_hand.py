@@ -2,17 +2,19 @@
 
 An aurelia was the word for a chrysalis. The sheet is the master's own, written
 for an engraver to cut after, and all of it is written: there is no type on it.
-It is ruled in lead. A pen cut very broad writes the word in black letter; a lesser one,
-cut the same way, comes on at the worm, goes out from it in three great ovals,
-winds two scrolls over the word, coils down the aurelia, lies down in three
-eights that run beside one another, and climbs to the body of the fly, whose
-wings it makes before it goes off by a feeler. A finer pen writes the rest in
-round hand. A scholar copies the last line, and everything he is told not to do
-is what he does.
+It lies on the green baize of his desk, as it came from the mould, and is ruled
+in lead. A reed writes the word in black letter; a goose quill cut broad comes
+on at the worm, goes out from it in three great ovals, winds two scrolls over
+the word, coils down the aurelia, lies down in three eights that run beside one
+another, and climbs to the body of the fly, whose wings it makes before it goes
+off by a feeler. Then a hand for each thing that is said: German text for what
+the sheet is, round hand for the verses and the copy, a small upright print for
+the directions. A scholar copies the last line, and everything he is told not
+to do is what he does.
 
-What makes each mark. The broad pen lies at one slope and is never turned, so
-the way it goes is what makes a full or a hair. The fine one lies level and is
-pressed: its slit opens coming down and closes going up. Both carry iron-gall
+What makes each mark. A broad pen lies at one slope and is never turned, so the
+way it goes is what makes a full or a hair. A fine one lies level and is
+pressed: its slit opens coming down and closes going up. All carry iron-gall
 ink, which goes on pale and wet and turns black in the air; it is thicker where
 two strokes cross, gathers along the edges of a stroke and at its foot, for the
 desk slopes, and thins out as the pen empties, until it catches only on the
@@ -21,10 +23,13 @@ so it is black at the worm and dry at the fly. In two hundred years the ink
 goes brown and stains the paper round it.
 
 EDIT THESE FIRST
-  SWINGS: the great line, as the ovals the arm goes round.
-  BROAD, FINE, BLUNT: the three pens, as they are cut and as they lie.
-  VERSES, RULES, COPY: what is written.
-  HOURS: when each piece of it is.
+  SWINGS: the great line, as the ovals the arm goes round. An oval that ends in
+    "over", "under" or "in" is measured in lead, and that is where it is said.
+  REED, BROAD, TEXT, PRINT, FINE, BLUNT: the pens, as they are cut, as they lie
+    and how much they hold.
+  VERSES, RULES, COPY, HEADING: what is written. What has no room is refused, and
+    so is a letter that its hand has no strokes for: HEADING's has few capitals.
+  HOURS: when each piece of it is written.
 """
 
 import math
@@ -33,13 +38,15 @@ from functools import cache
 
 import numpy as np
 
-from sigil import Frame, Gradient, Graphics, Path, filters, motion, sketch, use_frame, use_time
+from sigil import Frame, Graphics, Path, filters, motion, paths, sketch, use_frame, use_time
 from sigil.compositor import shader
 from sigil.elements import box, canvas
 from sigil.signals import signal
 
-WIDTH, HEIGHT = 1900, 1400
-INCH = 100                                                   # the sheet is nineteen inches by fourteen
+WIDTH, HEIGHT = 1900, 1400                                   # the sheet, which is nineteen inches by fourteen
+INCH = 100
+DESK = 46, 36                                                # how much of the desk is seen at the left of it and over it
+PICTURE = WIDTH + 116, HEIGHT + 92
 LEFT, RIGHT = 122, 1778
 
 VERSES = [["Wound in one Thread the patient Worm shall lie,", "Till Time unwinds it, and sends forth the Fly;",
@@ -54,35 +61,43 @@ RULES = ["Hold the Pen full to the Paper, and turn it not: the Nib, lying always
          "Come upon the Paper moving, and so go off it; a Pen that stands will blot.",
          "Mend nothing. What is once struck is struck; take a new Sheet."]
 COPY = "Let not the Pen be turn’d in the Stroke."
-#: When the pen begins each piece of the sheet and when it is done, in seconds.
-HOURS = {"word": (.6, 4), "line": (4.4, 14.4), "figures": (15, 19.4), "heading": (19.6, 21.4), "verses": (21.6, 25.6),
-         "rules": (25.8, 29.4), "names": (29.6, 31.6), "copy": (31.8, 33.2), "scholar": (33.8, 37.6)}
-STANDS, AGES, OLD, AGAIN = 39, 51, 59, 66                    # done, begins to brown, is brown, and a new sheet is taken
-PASSES = 42, 50                                              # the pen goes over the great line once more, in the air
+HEADING = "The Worm, its Covering, and the Fly; struck in one continued Line by Command of Hand."
+#: When the pen begins each piece of the sheet and when it is done, in seconds. The hand goes down the sheet, so that it never lies on wet ink.
+HOURS = {"word": (.6, 4), "line": (4.4, 14.4), "note": (14.7, 16.2), "heading": (16.5, 19.5), "verses": (19.8, 23.6), "rules": (23.9, 27.4),
+         "figures": (27.8, 31.4), "names": (31.6, 32.6), "copy": (32.9, 34.3), "imprint": (34.5, 35.3), "scholar": (35.8, 39.6)}
+STANDS = max(end for _, end in HOURS.values()) + 1.4         # done, and dry
+PASSES = STANDS + 3, STANDS + 11                             # the pen goes over the great line once more, in the air
+AGES, OLD, AGAIN = STANDS + 12, STANDS + 20, STANDS + 27     # it begins to brown, is brown, and a new sheet is taken
 DRYING = 2.6
 
 
 @dataclass(frozen=True)
 class Pen:
-    """A quill as it is cut and as it is held."""
+    """A pen as it is cut and as it is held."""
     full: float                                              # the breadth of its nib
     hair: float                                              # the thickness of its edge
     lies: float                                              # the slope of the nib on the paper, in degrees
     holds: float                                             # how much paper one dip will cover
     pressed: bool = False                                    # a full is got by bearing on it, not by its breadth
+    cane: bool = False                                       # cut from a reed, and not from the quill of a goose
 
 
-BROAD = Pen(8.8, .95, -42, 26000)
+REED = Pen(45.8, 1.9, -42, 26000, cane=True)                 # no goose has a quill so wide
+BROAD = Pen(8.8, .95, -42, 112000)
+TEXT = Pen(8.4, .6, -42, 6400)
+PRINT = Pen(1.62, .44, -32, 1500)
 FINE = Pen(.20, .034, -12, 2600, pressed=True)               # its full and its hair are shares of the height of an o
 BLUNT = Pen(.21, .062, -12, 1500, pressed=True)
+PENS = [REED, BROAD, TEXT, PRINT, FINE, BLUNT]
 
 
 # ---- curves
 
 def velocity(theta, phi):
-    st, ct, sp, cp = math.sin(theta), math.cos(theta), math.sin(phi), math.cos(phi)
-    top = 2 + math.sqrt(2) * (st - sp / 16) * (sp - st / 16) * (ct - cp)
-    return min(4.0, max(0.15, top / (3 * (1 + 0.5 * (math.sqrt(5) - 1) * ct + 0.5 * (3 - math.sqrt(5)) * cp))))
+    """How far off the hold of a knot stands, as Hobby gives it: theta is how the way out of it lies to the chord, and phi the way into the next."""
+    top = 2 + math.sqrt(2) * (math.sin(theta) - math.sin(phi) / 16) * (math.sin(phi) - math.sin(theta) / 16) * (math.cos(theta) - math.cos(phi))
+    under = 3 * (1 + .5 * (math.sqrt(5) - 1) * math.cos(theta) + .5 * (3 - math.sqrt(5)) * math.cos(phi))
+    return min(4.0, max(.15, top / under))
 
 
 def curve(knots, spacing):
@@ -165,51 +180,209 @@ class Stroke:
         return self.points + tip, self.points - tip
 
 
-# ---- black letter, in widths of a stem, y upwards from the line
+# ---- the hands of a broad pen, which is held one way and never pressed: black letter, in widths of a stem, y upwards from the line
 
-STEM = 34.0
+STEM = REED.full * math.cos(math.radians(REED.lies))             # what a full comes to where the pen goes straight down
 WORD_AT = 583, 520
 
 
 def foot(x):
-    return [(x - .04, 1.2, -92, -52), (x + .50, .62, -42, 42), (x + 1.15, 1.22, 42)]
+    return [(x - .02, 1.45, -92, -84), (x + .46, .60, -44, 42), (x + 1.15, 1.26, 42)]
 
 
 def minim(x):
-    return [(x - .55, 4.50, -40), (x, 3.95, -52, -88), *foot(x)]
+    return [(x - .58, 4.52, -40), (x, 3.75, -80, -89), *foot(x)]
 
 
+def arched(x):
+    return [(x - 1.75, 3.50, 42), (x - .58, 4.52, 42, -40), *minim(x)[1:]]
+
+
+def ascender(x):
+    return [(x - .58, 7.25, -40), (x, 6.45, -80, -89)]
+
+
+HEAD = [(.25, 3.75, 42), (.95, 4.40, 42, -28)]               # the hair out of a stem, and the turn at the top of it
+LEFT_SIDE = [(.62, 4.28, 222), (0, 3.5, -100, -89), *foot(0)[:2], (1.35, 1.35, 42)]
+RIGHT_SIDE = [*HEAD, (2.0, 3.6, -80, -89), (2.0, 1.6, -92, -138), (.62, .46, -138)]
 #: How far on the next letter stands, and the strokes, each a run of knots.
 BLACK = {
-    "u": (4.05, [minim(0), minim(2.0)]),
-    "r": (2.75, [minim(0), [(.25, 3.75, 42), (.95, 4.40, 42, -28), (1.70, 4.0, -42)]]),
-    "e": (2.85, [[(.0, 3.65, 42), (.80, 4.40, 42, -36), (1.42, 3.72, -62, 222), (.05, 2.45, 222)],
-                 [(0, 3.7, -90), *foot(0)[:2], (1.45, 1.5, 42)]]),
-    "l": (2.1, [[(-.55, 7.35, -40), (0, 6.8, -52, -88), *foot(0)]]),
-    "i": (2.1, [minim(0), [(-.25, 6.2, -42), (.15, 5.82, -42, 42), (.75, 6.4, 42)]]),
-    "a": (3.7, [[(-.35, 3.75, 42), (.45, 4.50, 38, -28), (1.6, 3.80, -62, -88), *foot(1.6)],
+    "a": (3.7, [[(-.35, 3.75, 42), (.45, 4.50, 38, -28), (1.6, 3.62, -80, -89), *foot(1.6)],
                 [(1.5, 2.85, 222), (.12, 1.85, 226, -85), (.10, 1.3, -88, -50), (.62, .68, -42, 42), (1.35, 1.32, 42)]]),
+    "b": (3.1, [[*ascender(0), *foot(0)[:2]], RIGHT_SIDE]),
+    "c": (2.6, [[(.0, 3.65, 42), (.75, 4.40, 42, -36), (1.42, 3.80, -46)], [(0, 3.7, -90), *foot(0)[:2], (1.45, 1.5, 42)]]),
+    "d": (3.1, [LEFT_SIDE, [(-.55, 6.75, -26), (.9, 5.35, -50), (2.0, 3.2, -84, -90), (2.0, 1.6, -92, -138), (.62, .46, -138)]]),
+    "e": (2.75, [[(.0, 3.65, 42), (.80, 4.40, 42, -36), (1.42, 3.72, -62, 222), (.05, 2.45, 222)],
+                 [(0, 3.7, -90), *foot(0)[:2], (1.45, 1.5, 42)]]),
+    "f": (2.2, [[(0, 5.9, -90), *foot(0)], [(-.02, 5.9, 74), (.72, 7.05, 30, -32), (1.5, 6.45, -44)], [(-.75, 4.02, 4), (1.25, 4.12, 4)]]),
+    "g": (3.2, [LEFT_SIDE, [(1.4, 4.52, -40), (2.0, 3.75, -80, -89), (2.0, .2, -92), (1.35, -1.35, -138), (.55, -1.75, 190)],
+                [(-.35, -.95, -44), (.5, -1.7, -40)]]),
+    "h": (3.15, [[*ascender(0), *foot(0)[:2]], [*HEAD, (2.0, 3.6, -80, -89), (1.98, .9, -94), (1.35, -.95, -132)]]),
+    "i": (2.1, [minim(0), [(-.25, 6.2, -42), (.15, 5.82, -42, 42), (.75, 6.4, 42)]]),
+    "k": (2.9, [[*ascender(0), *foot(0)[:2]], [*HEAD, (1.5, 3.85, -52, -128), (.3, 2.62, 212)], [(.55, 2.75, -30), (1.35, 1.9, -76, -86), *foot(1.4)[1:]]]),
+    "l": (2.1, [[*ascender(0), *foot(0)]]),
+    "m": (6.1, [minim(0)[:-1], arched(2.0)[:-1], arched(4.0)]),
+    "n": (4.05, [minim(0)[:-1], arched(2.0)]),
+    "o": (3.15, [LEFT_SIDE[:-1], RIGHT_SIDE]),
+    "p": (3.15, [[(-.58, 4.52, -40), (0, 3.75, -80, -89), (0, -1.9, -90)], RIGHT_SIDE]),
+    "r": (2.75, [minim(0), [*HEAD, (1.70, 4.0, -42)]]),
+    "s": (2.75, [[(.1, 3.62, 42), (.75, 4.40, 42, -36), (1.5, 3.86, -44)],
+                 [(.08, 3.75, -89), (.10, 3.2, -84, -44), (1.52, 1.95, -46, -86), (1.55, 1.5, -92, -138), (.62, .46, -138)], [(-.25, 1.35, -44), (.55, .58, -42)]]),
+    "t": (2.3, [[(0, 5.35, -90), *foot(0)], [(-.75, 4.02, 4), (1.2, 4.12, 4)]]),
+    "u": (4.05, [[*minim(0)[:-1], (1.72, 1.84, 42)], [(1.62, 4.36, -40), (2.0, 3.6, -84, -89), *foot(2.0)]]),
+    "v": (3.1, [[(-.58, 4.52, -40), (0, 3.75, -80, -89), (0, 1.5, -90, -80), (.62, .50, -44)],
+                [(1.4, 4.72, -40), (2.0, 3.75, -80, -89), (2.0, 1.6, -92, -138), (.62, .46, -138)]]),
+    "w": (5.1, [[(-.58, 4.52, -40), (0, 3.75, -80, -89), (0, 1.5, -90, -80), (.62, .50, -44, 42), (1.5, 1.3, 42)], minim(2.0)[:2] + [(2.0, 1.5, -90, -80), (2.62, .50, -44)],
+                [(3.4, 4.72, -40), (4.0, 3.75, -80, -89), (4.0, 1.6, -92, -138), (2.62, .46, -138)]]),
+    "y": (3.2, [[(-.58, 4.52, -40), (0, 3.75, -80, -89), *foot(0)[:2], (1.5, 1.45, 42)],
+                [(1.4, 4.52, -40), (2.0, 3.75, -80, -89), (2.0, .7, -92), (1.2, -1.3, -134), (.2, -2.0, 200)]]),
+    ",": (1.3, [[(-.15, .92, -42), (.25, .50, -48, -100), (-.15, -.75, -128)]]),
+    ".": (1.3, [[(-.15, .92, -42), (.27, .52, -42)]]),
+    ";": (1.3, [[(-.15, .92, -42), (.25, .50, -48, -100), (-.15, -.75, -128)], [(-.15, 3.72, -42), (.27, 3.32, -42)]]),
+    " ": (2.0, []),
+    "C": (3.9, [[(1.5, 6.35, 222), (.05, 4.0, -94), (.35, 1.75, -72), (1.45, .55, -36, 42), (2.75, 1.7, 46)], [(1.0, 5.85, 42), (1.95, 6.75, 34, -32), (2.85, 6.05, -44)]]),
+    "F": (3.6, [[(1.15, 5.9, -92), (1.15, 1.7, -91), (.75, .62, -128)], [(-.95, .42, 42), (-.15, 1.18, 8), (.85, .55, -36)],
+                [(-.75, 5.35, 66), (.35, 6.72, 18), (1.7, 6.2, -20), (2.95, 6.85, 40)], [(1.2, 3.55, 42), (1.8, 4.1, 42, -32), (2.45, 3.6, -44)]]),
+    "H": (3.95, [[*ascender(.2), *foot(.2)], [(.35, 6.4, 42), (1.05, 7.0, 34, -30), (1.9, 6.45, -44)],
+                 [(.45, 3.75, 42), (1.6, 4.85, 34, -28), (2.8, 3.6, -80, -90), (2.76, .9, -94), (1.9, -1.15, -130)]]),
+    "L": (3.8, [[(1.75, 6.55, 214), (.62, 5.3, -108, -90), (.66, 2.1, -92), (.30, 1.0, -132)], [(-1.05, .35, 42), (-.15, 1.30, 8), (1.65, .50, -30, 42), (2.85, 1.75, 44)],
+                [(.85, 6.0, 42), (1.55, 6.75, 34, -34), (2.45, 6.05, -44)]]),
+    "T": (3.9, [[(-.95, 5.55, 62), (.15, 6.55, 18), (1.75, 6.15, -16), (3.35, 7.0, 42)], [(1.55, 5.45, 222), (.15, 3.7, -94), (.42, 1.70, -72), (1.45, .55, -36, 42), (2.75, 1.7, 46)],
+                [(1.62, 5.9, -90), (1.62, 2.0, -90)]]),
+    "W": (5.9, [[(-1.0, 5.3, 66), (-.1, 6.72, 22, -40), (.5, 5.6, -86, -90), (.5, 1.6, -90, -78), (1.2, .5, -44, 42), (2.4, 1.6, 42)],
+                [(1.75, 7.0, -40), (2.35, 6.1, -82, -89), (2.35, 1.6, -90, -78), (3.05, .5, -44)],
+                [(3.7, 7.0, -40), (4.45, 5.7, -80, -90), (4.4, 2.1, -92, -134), (3.0, .44, -138)]]),
 }
-#: The capital: the strokes of the full nib, and the hairs made with its corner.
-CAPITAL = [[(-1.7, 5.0, 70), (-.4, 6.75, 28), (1.5, 6.7, -28), (3.6, 5.0, -62), (4.1, 3.6, -86), *foot(4.1)],
-           [(1.15, 6.0, -108), (.62, 4.0, -94), (.60, 1.75, -92)],
-           [(-1.9, .25, 42), (-.75, 1.35, 6), (.6, .98, -34), (1.35, .42, -42, 42), (2.2, 1.2, 42)]]
-CORNER = [[(1.15, 3.33, 8), (2.2, 3.45, -6), (4.0, 3.35, 8)], [(2.10, 6.3, -90), (2.10, 1.0, -90)], [(2.60, 6.2, -90), (2.60, 1.3, -90)]]
+#: The capital of the word: the strokes of the full nib, those made with less of it, and the hairs made with its corner. It is built as a master
+#: builds it: a crest that pours into the stem, a sickle for the bowl, a wave that carries both, and hairs that hang from the one to the other.
+CAPITAL = [[(-1.95, 5.25, 46), (-.55, 6.62, 24), (.9, 6.45, -14), (2.6, 6.05, -30), (3.95, 4.3, -80), (4.02, 2.6, -90), *foot(4.0)],
+           [(1.75, 6.15, 224), (.32, 4.2, -98), (.42, 2.2, -82), (.98, .82, -52)],
+           [(-1.95, .30, 42), (-.80, 1.42, 10), (.55, .92, -30), (1.65, .40, -30, 42), (3.95, 2.35, 48)]]
+LESSER = [[(1.98, 3.72, -46), (2.42, 3.26, -46)], [(-1.02, 3.7, -46), (-.62, 3.3, -46)]]
+CORNER = [[(.84, 3.50, 4), (2.2, 3.50, 0), (3.52, 3.50, 4)], [(2.05, 5.66, -90), (2.05, .80, -90)], [(2.38, 5.52, -90), (2.38, 1.02, -90)],
+          [(-.82, 3.5, 20), (-.5, 3.60, 4), (-.14, 3.5, -20)]]
 
 
-def black_letter(x, y):
-    nib, lies = STEM / math.cos(math.radians(BROAD.lies)), math.radians(BROAD.lies)
+def broad(knots, x, y, unit, pen, breadth=None, waist=0.0):
+    """A stroke of a broad pen: nothing makes its breadth but the way it goes, and how far the nib is let down, which is less at the waist of a full."""
+    points = curve([(x + unit * a, y - unit * b, *(-h for h in turns)) for a, b, *turns in knots], 2 if unit > 12 else .7)
+    share = walked(points) / max(walked(points)[-1], 1e-6)
+    let_down = 1 - waist * np.sin(math.pi * share) ** 2
+    return Stroke(points, (breadth or pen.full) * let_down, pen.hair, math.radians(pen.lies))
 
-    def struck(knots, breadth):
-        points = curve([(x + STEM * a, y - STEM * b, *(-h for h in turns)) for a, b, *turns in knots], 2)
-        return Stroke(points, np.full(len(points), breadth), 1.9, lies)
-    strokes = [struck(knots, nib) for knots in CAPITAL] + [struck(knots, .8) for knots in CORNER]
-    x += STEM * 6.6
-    for letter in "urelia":
-        advance, parts = BLACK[letter]
-        strokes += [struck(knots, nib) for knots in parts]
-        x += STEM * advance
+
+# ---- the upright print hand, in heights of an o
+
+def post(x, high=1.0):
+    return [(x - .14, high - .10, 32), (x, high, 32, -90), (x, .14, -90), (x + .20, .06, 32)]
+
+
+def shoulder(x, wide=.56):
+    return [(x + .02, .74, 58), (x + .32, 1.0, -8), (x + wide, .66, -90)]
+
+
+ROUND_LEFT = [(.62, .86, 150), (.34, 1.0, 190), (0, .48, -90), (.34, 0, 0), (.64, .16, 36)]
+UPRIGHT = {
+    "a": (.80, [[(.06, .80, 40), (.32, 1.0, 0), (.56, .70, -90), (.56, .14, -90), (.76, .06, 32)], [(.56, .58, 180), (.02, .26, -90), (.26, .0, 0), (.56, .20, 45)]]),
+    "b": (.86, [[(-.14, 1.46, 32), (0, 1.56, 32, -90), (0, .10, -90)], [(.02, .74, 58), (.36, 1.0, -8), (.68, .50, -90), (.32, 0, 180), (0, .12, 150)]]),
+    "c": (.72, [ROUND_LEFT]),
+    "d": (.92, [[(.60, .92, 160), (.34, 1.0, 190), (0, .48, -90), (.30, 0, 0), (.62, .20, 46)], post(.64, 1.56)]),
+    "e": (.76, [[(.03, .50, 12), (.60, .66, 82), (.35, 1.0, 180), (0, .48, -90), (.36, 0, 0), (.66, .16, 36)]]),
+    "f": (.52, [[(.54, 1.46, 150), (.36, 1.58, 180), (.12, 1.22, -90), (.12, 0, -90)], [(-.12, .96, 0), (.44, .96, 0)]]),
+    "g": (.90, [[(.60, .92, 160), (.34, 1.0, 190), (0, .48, -90), (.30, .02, 0), (.62, .24, 46)],
+                [(.50, .92, 32), (.64, 1.0, 32, -90), (.64, -.10, -90), (.30, -.48, 180), (-.02, -.34, 150)]]),
+    "h": (.88, [[(-.14, 1.46, 32), (0, 1.56, 32, -90), (0, 0, -90)], [*shoulder(0, .60), (.60, .14, -90), (.80, .06, 32)]]),
+    "i": (.42, [post(0), [(-.06, 1.34, -40), (.05, 1.24, -40)]]),
+    "j": (.42, [[(-.14, .90, 32), (0, 1.0, 32, -90), (0, -.20, -90), (-.24, -.48, 200)], [(-.06, 1.34, -40), (.05, 1.24, -40)]]),
+    "k": (.80, [[(-.14, 1.46, 32), (0, 1.56, 32, -90), (0, 0, -90)], [(.54, 1.0, 215), (.03, .46, 220)], [(.14, .56, -44), (.66, .02, -44)]]),
+    "l": (.42, [post(0, 1.56)]),
+    "m": (1.34, [post(0)[:2] + [(0, 0, -90)], [*shoulder(0, .54), (.54, 0, -90)], [*shoulder(.54, .54)[:2], (1.08, .66, -90), (1.08, .14, -90), (1.28, .06, 32)]]),
+    "n": (.88, [post(0)[:2] + [(0, 0, -90)], [*shoulder(0, .60), (.60, .14, -90), (.80, .06, 32)]]),
+    "o": (.86, [[(.36, 1.0, 184), (0, .50, -90), (.36, 0, 0)], [(.34, 1.0, -4), (.70, .50, -90), (.34, 0, 184)]]),
+    "p": (.86, [[(-.14, .90, 32), (0, 1.0, 32, -90), (0, -.50, -90)], [(.02, .74, 58), (.36, 1.0, -8), (.68, .50, -90), (.32, 0, 180), (0, .12, 150)]]),
+    "q": (.90, [[(.60, .92, 160), (.34, 1.0, 190), (0, .48, -90), (.30, 0, 0), (.62, .20, 46)], [(.52, .92, 32), (.64, 1.0, 32, -90), (.64, -.50, -90)]]),
+    "r": (.62, [post(0)[:2] + [(0, 0, -90)], [(.02, .72, 56), (.30, .98, 10), (.48, .90, -36)]]),
+    "s": (.66, [[(.50, .86, 150), (.26, 1.0, 180), (.06, .76, -90), (.28, .50, -30), (.50, .24, -90), (.24, 0, 180), (.0, .14, 140)]]),
+    "ſ": (.50, [[(.54, 1.46, 150), (.36, 1.58, 180), (.12, 1.22, -90), (.12, 0, -90)], [(-.06, .90, 20), (.10, .96, 20)]]),
+    "t": (.54, [[(-.02, 1.22, -70), (.04, 1.10, -90), (.04, .24, -90), (.24, 0, 0), (.46, .12, 36)], [(-.14, .96, 0), (.38, .96, 0)]]),
+    "u": (.92, [[(-.14, .90, 32), (0, 1.0, 32, -90), (0, .30, -90), (.26, 0, 0), (.60, .26, 52)], post(.62)]),
+    "v": (.82, [[(-.14, .94, 24), (-.02, 1.0, 0, -66), (.34, .02, -68)], [(.64, 1.0, -112), (.36, .04, -110)]]),
+    "w": (1.20, [[(-.14, .94, 24), (-.02, 1.0, 0, -68), (.29, .02, -70)], [(.54, 1.0, -112), (.31, .04, -110)], [(.54, 1.0, -68), (.83, .02, -70)], [(1.08, 1.0, -112), (.85, .04, -110)]]),
+    "x": (.80, [[(-.10, .96, 16), (.02, 1.0, 0, -58), (.62, 0, -56)], [(.60, 1.0, -122), (.02, 0, -124)]]),
+    "y": (.82, [[(-.14, .94, 24), (-.02, 1.0, 0, -66), (.34, .06, -68)], [(.64, 1.0, -112), (.12, -.44, -116), (-.12, -.44, 160)]]),
+    "z": (.74, [[(0, .96, 0), (.56, .96, 0, -122), (0, .04, -122, 0), (.60, .04, 0)]]),
+    "A": (1.10, [[(.44, 1.46, -112), (-.06, 0, -112)], [(.40, 1.50, -68), (.94, 0, -70)], [(.14, .50, 0), (.72, .50, 0)]]),
+    "B": (.96, [[(0, 1.46, -90), (0, 0, -90)], [(-.12, 1.46, 0), (.34, 1.46, 0), (.62, 1.12, -90), (.30, .80, 180)], [(.06, .80, 0), (.36, .80, 0), (.74, .40, -90), (.34, .0, 180), (-.10, 0, 180)]]),
+    "C": (1.08, [[(.92, 1.24, 140), (.56, 1.48, 180), (0, .74, -90), (.58, 0, 0), (.96, .22, 42)]]),
+    "D": (1.16, [[(0, 1.46, -90), (0, 0, -90)], [(-.12, 1.46, 0), (.34, 1.46, 0), (.98, .74, -90), (.36, 0, 180), (-.12, 0, 180)]]),
+    "E": (.88, [[(0, 1.46, -90), (0, 0, -90)], [(-.12, 1.46, 0), (.60, 1.46, 0)], [(.04, .78, 0), (.50, .78, 0)], [(-.10, 0, 0), (.68, .02, 6)]]),
+    "F": (.84, [[(0, 1.46, -90), (0, 0, -90)], [(-.12, 1.46, 0), (.64, 1.46, 0)], [(.04, .78, 0), (.52, .78, 0)]]),
+    "G": (1.18, [[(.92, 1.26, 140), (.56, 1.48, 180), (0, .74, -90), (.58, 0, 0), (.96, .14, 24)], [(.96, .68, -90), (.96, .06, -90)]]),
+    "H": (1.18, [[(0, 1.46, -90), (0, 0, -90)], [(.94, 1.46, -90), (.94, 0, -90)], [(.02, .76, 0), (.92, .76, 0)]]),
+    "I": (.46, [[(.04, 1.46, -90), (.04, 0, -90)], [(-.12, 1.46, 0), (.22, 1.46, 0)], [(-.12, .0, 0), (.22, .0, 0)]]),
+    "J": (.60, [[(.28, 1.46, -90), (.28, .2, -90), (.0, -.12, 190)], [(.08, 1.46, 0), (.42, 1.46, 0)]]),
+    "K": (1.02, [[(0, 1.46, -90), (0, 0, -90)], [(.78, 1.46, 222), (.04, .70, 224)], [(.24, .86, -46), (.90, .0, -50)]]),
+    "L": (.82, [[(0, 1.46, -90), (0, .02, -90)], [(-.10, 0, 0), (.62, .02, 6)]]),
+    "M": (1.44, [[(.10, 1.46, -94), (-.02, 0, -94)], [(.10, 1.46, -66), (.60, .10, -68)], [(1.08, 1.46, -112), (.62, .12, -110)], [(1.08, 1.46, -88), (1.20, 0, -88)]]),
+    "N": (1.22, [[(0, 1.46, -90), (0, 0, -90)], [(.0, 1.46, -56), (.96, .02, -56)], [(.96, 1.46, -90), (.96, 0, -90)]]),
+    "O": (1.26, [[(.58, 1.48, 184), (0, .74, -90), (.58, 0, 0)], [(.54, 1.48, -4), (1.12, .74, -90), (.54, 0, 184)]]),
+    "P": (.90, [[(0, 1.46, -90), (0, 0, -90)], [(-.12, 1.46, 0), (.34, 1.46, 0), (.72, 1.06, -90), (.34, .66, 180), (.06, .68, 178)]]),
+    "Q": (1.26, [[(.58, 1.48, 184), (0, .74, -90), (.58, 0, 0)], [(.54, 1.48, -4), (1.12, .74, -90), (.54, 0, 184)], [(.56, .06, -30), (1.20, -.28, -16)]]),
+    "R": (1.02, [[(0, 1.46, -90), (0, 0, -90)], [(-.12, 1.46, 0), (.34, 1.46, 0), (.68, 1.10, -90), (.34, .74, 180), (.06, .76, 178)], [(.34, .74, -46), (.92, 0, -50)]]),
+    "S": (.84, [[(.68, 1.28, 146), (.38, 1.48, 180), (.08, 1.12, -90), (.38, .76, -30), (.70, .38, -90), (.34, 0, 180), (.0, .20, 138)]]),
+    "T": (.98, [[(.42, 1.46, -90), (.42, 0, -90)], [(-.06, 1.42, 6), (.90, 1.48, 4)]]),
+    "U": (1.14, [[(0, 1.46, -90), (0, .5, -90), (.44, 0, 0), (.88, .5, 90), (.88, 1.46, 90)]]),
+    "V": (1.02, [[(-.06, 1.46, -68), (.44, .02, -70)], [(.90, 1.46, -112), (.46, .04, -110)]]),
+    "W": (1.50, [[(-.06, 1.46, -72), (.36, .02, -74)], [(.74, 1.46, -108), (.38, .04, -106)], [(.70, 1.46, -72), (1.08, .02, -74)], [(1.44, 1.46, -108), (1.10, .04, -106)]]),
+    "X": (1.02, [[(-.02, 1.46, -56), (.90, 0, -58)], [(.84, 1.46, -122), (-.02, 0, -122)]]),
+    "Y": (.94, [[(-.06, 1.46, -60), (.40, .70, -62)], [(.86, 1.46, -122), (.42, .68, -110, -90), (.42, 0, -90)]]),
+    "Z": (.98, [[(0, 1.42, 0), (.80, 1.42, 0, -122), (0, .04, -122, 0), (.86, .04, 0)]]),
+    ",": (.40, [[(.0, .10, -40), (.10, .0, -50, -100), (-.02, -.26, -120)]]), ".": (.40, [[(.0, .10, -40), (.10, .02, -40)]]),
+    ";": (.42, [[(.0, .10, -40), (.10, .0, -50, -100), (-.02, -.26, -120)], [(.0, .80, -40), (.10, .72, -40)]]),
+    ":": (.42, [[(.0, .10, -40), (.10, .02, -40)], [(.0, .80, -40), (.10, .72, -40)]]), "’": (.30, [[(.0, 1.52, -40), (.09, 1.42, -50, -100), (-.02, 1.18, -120)]]),
+    "-": (.60, [[(.06, .48, 0), (.42, .48, 0)]]), "!": (.40, [[(.05, 1.46, -90), (.05, .44, -90)], [(.0, .10, -40), (.10, .02, -40)]]),
+    "?": (.72, [[(.02, 1.26, 60), (.28, 1.48, 0), (.54, 1.14, -90), (.24, .66, -120), (.24, .42, -90)], [(.19, .10, -40), (.29, .02, -40)]]),
+    "(": (.44, [[(.32, 1.62, 215), (.04, .60, -90), (.32, -.40, -40)]]), ")": (.44, [[(.0, 1.62, -35), (.28, .60, -90), (.0, -.40, 215)]]), " ": (.50, []),
+    "0": (.86, [[(.32, 1.34, 184), (0, .68, -90), (.32, 0, 0)], [(.30, 1.34, -4), (.62, .68, -90), (.30, 0, 184)]]),
+    "1": (.58, [[(-.02, 1.12, 40), (.20, 1.34, 40, -90), (.20, 0, -90)]]),
+    "2": (.80, [[(.02, 1.10, 60), (.30, 1.34, 0), (.56, 1.0, -90), (.0, .04, -130, 0), (.64, .04, 0)]]),
+    "3": (.78, [[(.04, 1.18, 50), (.28, 1.34, 0), (.52, 1.04, -90), (.20, .74, 190)], [(.20, .74, 0), (.58, .36, -90), (.24, 0, 180), (-.02, .14, 140)]]),
+    "4": (.86, [[(.46, 1.34, -124), (.0, .38, -124, 0), (.70, .38, 0)], [(.48, .80, -90), (.48, 0, -90)]]),
+    "5": (.80, [[(.56, 1.30, 180), (.12, 1.30, 180, -94), (.06, .76, -94, 30), (.30, .84, 0), (.60, .42, -90), (.24, 0, 180), (-.02, .12, 140)]]),
+    "6": (.84, [[(.56, 1.30, 196), (0, .46, -90), (.32, 0, 0), (.62, .40, 90), (.34, .78, 180), (.03, .54, -120)]]),
+    "7": (.76, [[(.0, 1.28, 0), (.60, 1.28, 0, -116), (.16, 0, -110)]]),
+    "8": (.84, [[(.32, 1.34, 184), (.06, 1.04, -90), (.32, .72, -24), (.62, .36, -90), (.32, 0, 180), (.0, .34, 90), (.32, .74, 24), (.56, 1.06, 90), (.30, 1.34, 176)]]),
+    "9": (.84, [[(.58, .80, -120), (.28, .54, 180), (0, .92, 90), (.30, 1.34, 0), (.62, .88, -90), (.06, .04, 200)]]),
+}
+
+
+def lettered(table, words, wide):
+    """The letters of some words, each with how far on it stands, refused by name where a hand has none for one."""
+    words = words.replace("'", "’")
+    if absent := sorted(set(words) - set(table)):
+        raise ValueError(f"no stroke is given for {' '.join(absent)} in {words!r}: this hand has {''.join(table).strip()}; write it another way or give its strokes in the table")
+    ends = np.cumsum([0, *(table[letter][0] * wide for letter in words)])
+    return list(zip(words, ends)), float(ends[-1])
+
+
+def broad_hand(table, words, x, y, unit, pen, wide=1.0, waist=.06, sway=.012):
+    """Words in a hand of the broad pen, whose letters are never twice quite the same."""
+    chance, strokes = np.random.default_rng(len(words)), []
+    for letter, at in lettered(table, words, wide)[0]:
+        rise, along, leans = chance.normal(0, sway, 3)
+        for knots in table[letter][1]:
+            stroke = broad(knots, x + unit * (at + along), y - unit * rise, unit, pen, waist=waist)
+            stroke.points[:, 0] += leans * (y - stroke.points[:, 1])
+            strokes.append(stroke)
     return strokes
+
+
+def the_word(x, y):
+    """Aurelia, whose capital has more in it than any letter of the table, and the drawing that each stroke of it is laid in."""
+    capital = [broad(knots, x, y, STEM, REED, waist=.07) for knots in CAPITAL] + [broad(knots, x, y, STEM, REED, 1.2) for knots in CORNER]
+    capital += [broad(knots, x, y, STEM, REED, STEM * .55) for knots in LESSER]
+    rest = broad_hand(BLACK, "urelia", x + STEM * 6.5, y, STEM, REED, sway=0)
+    return capital + rest, [WORD, ONE, *[OTHER] * (len(capital) - 2), *(WORD if index % 2 else ONE for index in range(len(rest)))]
 
 
 # ---- round hand, in heights of an o, y upwards from the line and upright; the slant is given to it after
@@ -230,13 +403,18 @@ def tail(x):
 
 
 def stem(x):
-    return [(x + .10, 1.86, -94), (x, .95, -88), (x - .34, 0, 180), (x - .62, .22, 84)]
+    """The full of a T, an F or a P, which stops short of the stroke over it and turns up at the foot into a ball."""
+    return [(x + .05, 1.66, -92), (x, .70, -90), (x - .17, 0, 180), (x - .36, .15, 88)]
+
+
+def crest(x, end):
+    """The stroke over a T, an F or an I: a loop that closes at the left, and a wave out of it."""
+    return [(x + .16, 1.50, -96), (x - .06, 1.22, 180), (x - .30, 1.50, 90), (x + .06, 1.94, 4), (x + .5 * end, 1.86, -4), (x + end, 2.06, 44)]
 
 
 BOWL = [(.55, .84, 118), (.34, 1, 180), (0, .46, -90), (.22, 0, 0), (.60, .66, 70)]
 LINK = [(.40, .97, -55), (.62, .80, 0), (.90, .92, 40)]
 LOOP = [(.10, 1.05, 66), (.44, 1.70, 82), (.33, 1.88, 180), (.05, 1.35, -94)]
-WAVE = [(-.02, 1.32, 108), (.20, 1.84, 22), (.62, 1.88, -8), (1.24, 2.02, 34)]
 RISE = [(-.18, 1.42, 88), (.02, 1.88, 0), (.20, 1.55, -88)]
 
 #: How far on the next letter stands, the strokes in the order they are made, and the dots: a place and a radius.
@@ -250,6 +428,7 @@ ROUND = {
     "g": (1.24, [BOWL, tail(.62)], []),
     "h": (1.22, [[(0, 1.88, -90), (0, 0, -90)], [*arch(0), *turn(.60)]], []),
     "i": (.62, [[(0, 1, -90), *turn(0)]], [(0, 1.46, .08)]),
+    "j": (.62, [tail(0)], [(0, 1.46, .08)]),
     "k": (1.10, [[(0, 1.88, -90), (0, 0, -90)], [(0, .2, 78), (.36, 1.0, 0), (.50, .80, -95), (.16, .52, 185)],
                  [(.16, .52, 15), (.42, .30, -88), (.58, 0, 0), (.90, .60, 60)]], []),
     "l": (.62, [[(0, 1.88, -90), *turn(0)]], []),
@@ -274,36 +453,52 @@ ROUND = {
     "y": (1.24, [[(0, 1, -90), (0, .30, -90), (.17, 0, 0), (.62, .80, 64)], tail(.62)], []),
     "z": (.92, [[(-.04, .76, 70), (.12, 1.0, 0), (.34, .92, -12), (.62, 1.02, 30)], [(.62, 1.02, -132), (0, 0, -132)],
                 [(0, 0, 60), (.18, .13, 0), (.44, 0, -10), (.84, .60, 60)]], []),
-    "A": (1.76, [[(.26, .52, 90), (.06, .60, 200), (-.10, .28, -90), (.18, 0, 0), (.76, 1.0, 68), (1.16, 1.88, 74)],
-                 [(1.16, 1.88, -90), *turn(1.16)], [(.54, .60, 40), (.84, .72, -8), (1.26, .84, 30)]], []),
+    "A": (1.62, [[(-.16, .20, -90), (.04, 0, 0), (.62, .92, 66), (1.06, 1.92, 72)], [(1.06, 1.92, -90), *turn(1.04)],
+                 [(.34, .70, 0), (.74, .78, 6), (1.20, .72, 0)]], [(-.12, .21, .085)]),
+    "B": (1.22, [stem(.34), [(.16, 1.06, 160), (-.16, 1.42, 90), (.42, 1.98, 0), (.92, 1.54, -90), (.40, 1.06, 184)],
+                 [(.40, 1.06, 0), (1.02, .54, -90), (.56, 0, 180), (.24, .20, 110)]], [(.02, .16, .08)]),
     "C": (.98, [[(.80, 1.5, 100), (.58, 1.90, 180), (0, .74, -90), (.36, 0, 0), (.88, .60, 56)]], [(.80, 1.54, .085)]),
     "D": (1.26, [[(.44, 1.72, -95), (.32, .8, -90), (.0, 0, 180), (-.24, .13, 80), (.12, .19, -14), (.52, 0, 0), (1.10, .95, 90),
                   (.52, 1.92, 180), (-.04, 1.50, -90), (.16, 1.24, 10)]], []),
     "E": (.98, [[(.80, 1.56, 90), (.58, 1.90, 180), (.24, 1.46, -90), (.56, 1.02, 0)],
                 [(.56, 1.02, 180), (0, .48, -90), (.34, 0, 0), (.88, .60, 56)]], [(.80, 1.60, .08)]),
-    "F": (1.02, [stem(.62), WAVE, [(.38, .96, -12), (.66, .98, 12), (.88, 1.10, 50)]], [(.05, .23, .085), (.02, 1.33, .06)]),
+    "F": (1.10, [stem(.44), crest(-.02, 1.16), [(.16, .90, -4), (.58, .94, 8), (.76, 1.12, 66)]], [(.12, .16, .08)]),
     "G": (1.14, [[(.84, 1.54, 90), (.60, 1.90, 180), (0, 1.02, -90), (.32, .52, 0), (.80, 1.10, 82)],
                  [(.80, 1.10, -90), (.74, .45, -92), (.40, 0, 180), (.10, .22, 86)]], [(.84, 1.58, .085), (.13, .22, .085)]),
     "H": (1.48, [[(-.08, 1.30, 112), (.10, 1.80, 34), (.34, 1.84, -72), (.28, 1.0, -90), (-.04, 0, 180), (-.30, .20, 84)],
                  [(1.26, 1.70, 100), (1.10, 1.90, 180), (.90, 1.4, -90), (.86, .32, -90), (1.03, 0, 0), (1.33, .60, 60)],
                  [(.28, .90, 8), (.87, 1.0, 8)]], [(-.26, .22, .08), (1.24, 1.72, .08)]),
-    "I": (.96, [stem(.62), [(.02, 1.20, 120), (.08, 1.64, 52), (.40, 1.72, -8), (.72, 1.86, 40)]], [(.05, .23, .085)]),
-    "L": (1.10, [[(.30, 1.42, 170), (.16, 1.60, 90), (.48, 1.92, 0), (.60, 1.62, -96), (.42, .75, -92), (.06, .0, 180),
-                  (-.18, .13, 84), (.06, .23, 0), (.56, 0, -8), (1.04, .50, 58)]], []),
+    "I": (.86, [[(.34, 1.86, -92), (.28, .9, -90), (.22, .02, -92)], [(.08, 1.74, 44), (.36, 1.90, 0), (.70, 1.98, 28)], [(-.06, .12, -50), (.20, .0, 0), (.56, .12, 40)]], []),
+    "J": (1.00, [[(.44, 1.66, -92), (.38, .4, -90), (.30, -.50, -96), (.0, -.95, 180), (-.22, -.72, 90), (.36, -.06, 42), (.80, .56, 54)],
+                 crest(.08, .90)], []),
+    "K": (1.42, [[(-.08, 1.40, 100), (.10, 1.86, 20), (.32, 1.60, -90), (.26, .85, -90), (.02, 0, 180), (-.20, .19, 86)],
+                 [(1.18, 1.72, 100), (1.02, 1.92, 180), (.70, 1.34, -104), (.28, .96, 190)],
+                 [(.28, .96, 14), (.60, .72, -82), (.72, .20, -84), (.94, 0, 0), (1.28, .60, 60)]], [(-.16, .19, .08), (1.15, 1.74, .08)]),
+    "L": (1.12, [[(.10, 1.12, 24), (.62, 1.62, 86), (.44, 1.94, 180), (.22, 1.58, -92), (.20, .60, -92), (-.04, -.01, 190), (-.32, .12, 88),
+                  (-.14, .25, 0), (.22, .10, -24), (.60, .0, 2), (1.04, .48, 60)]], []),
     "M": (1.84, [[(-.14, .22, -80), (.06, 0, 0), (.42, .95, 74), (.62, 1.88, 80)], [(.62, 1.88, -88), (.66, 0, -88)],
                  [(.66, 0, 72), (1.22, 1.88, 78)], [(1.22, 1.88, -90), *turn(1.22)]], [(-.11, .22, .085)]),
     "N": (1.42, [[(-.14, .22, -80), (.06, 0, 0), (.44, 1.0, 76), (.60, 1.88, 82)], [(.60, 1.88, -84), (.88, 0, -84)],
                  [(.88, 0, 80), (1.10, 1.50, 80), (1.32, 1.90, 0), (1.44, 1.76, -80)]], [(-.11, .22, .085), (1.41, 1.77, .085)]),
-    "O": (1.24, [[(.84, 1.82, 158), (.62, 1.90, 180), (0, .84, -90), (.40, 0, 0), (1.02, 1.05, 90), (.62, 1.90, 180), (.26, 1.40, -92)]], []),
-    "P": (1.10, [[(.40, 1.72, -95), (.30, .8, -90), (.0, 0, 180), (-.26, .12, 80), (.02, .20, 0), (.5, .0, -8)],
-                 [(.06, .98, 160), (-.20, 1.28, 90), (.40, 1.93, 0), (.98, 1.46, -90), (.40, .90, 190)]], []),
-    "S": (.94, [[(.44, .98, 52), (.86, 1.66, 88), (.66, 1.90, 180), (.36, 1.50, -90), (.52, .95, -72), (.50, .40, -96),
-                 (.12, 0, 180), (-.16, .22, 84)]], [(-.12, .22, .085)]),
-    "T": (1.06, [stem(.62), WAVE], [(.05, .23, .085), (.02, 1.33, .06)]),
+    "O": (1.24, [[(.62, 1.90, 180), (0, .84, -90), (.40, 0, 0), (1.02, 1.05, 90), (.60, 1.91, 180), (.24, 1.50, -96)]], []),
+    "P": (1.10, [stem(.34), [(.16, 1.06, 160), (-.16, 1.42, 90), (.42, 1.98, 0), (1.0, 1.46, -90), (.62, .92, 190), (.36, 1.04, 140)]], [(.02, .16, .08)]),
+    "Q": (1.24, [[(.62, 1.90, 180), (0, .84, -90), (.40, 0, 0), (1.02, 1.05, 90), (.60, 1.91, 180), (.24, 1.50, -96)],
+                 [(.20, .16, 50), (.44, .28, -14), (.84, -.14, -20), (1.24, .10, 56)]], []),
+    "R": (1.24, [stem(.34), [(.16, 1.06, 160), (-.16, 1.42, 90), (.42, 1.98, 0), (.94, 1.50, -90), (.36, .98, 184)],
+                 [(.36, .98, 4), (.66, .72, -82), (.74, .22, -84), (.94, 0, 0), (1.26, .60, 60)]], [(.02, .16, .08)]),
+    "S": (.98, [[(.28, .92, 38), (.88, 1.60, 90), (.66, 1.94, 180), (.40, 1.60, -90), (.58, 1.0, -70), (.60, .42, -94),
+                 (.26, 0, 180), (-.06, .22, 84)]], [(-.02, .22, .085)]),
+    "T": (1.12, [stem(.44), crest(-.02, 1.16)], [(.12, .16, .08)]),
     "U": (1.52, [[*RISE[:2], (.18, 1.5, -90), (.16, .45, -90), (.42, 0, 0), (.90, .9, 80)], [(.92, 1.88, -90), *turn(.92)]], []),
     "V": (1.02, [[*RISE, (.26, 0, -88)], [(.26, 0, 72), (.62, 1.35, 78), (.88, 1.90, 0), (1.0, 1.76, -80)]], [(.97, 1.77, .085)]),
     "W": (1.54, [[*RISE, (.24, 0, -88)], [(.24, 0, 70), (.82, 1.88, 78)], [(.82, 1.88, -88), (.86, 0, -88)],
                  [(.86, 0, 72), (1.22, 1.35, 78), (1.48, 1.90, 0), (1.60, 1.76, -80)]], [(1.57, 1.77, .085)]),
+    "X": (1.34, [[(-.06, 1.50, 90), (.14, 1.90, 0), (.42, 1.40, -84), (.62, .40, -84), (.86, 0, 0), (1.18, .58, 60)],
+                 [(1.20, 1.70, 96), (1.04, 1.90, 180), (.52, .95, -112), (.04, 0, 180), (-.14, .18, 88)]], [(1.17, 1.72, .08), (-.10, .18, .08)]),
+    "Y": (1.36, [[*RISE[:2], (.20, 1.5, -90), (.18, .98, -90), (.38, .66, 0), (.88, 1.30, 78)],
+                 [(.92, 1.88, -90), (.90, -.30, -92), (.58, -.95, 180), (.38, -.74, 90), (.94, -.06, 44), (1.36, .56, 54)]], []),
+    "Z": (1.16, [[(-.04, 1.44, 90), (.20, 1.90, 0), (.56, 1.80, -8), (.92, 1.92, 24)], [(.92, 1.92, -124), (-.06, 0, -128)],
+                 [(-.06, 0, 58), (.18, .16, 0), (.56, 0, -8), (1.04, .60, 60)]], []),
     "0": (.84, [[(.30, 1.30, 180), (0, .62, -90), (.24, 0, 0), (.54, .68, 90), (.30, 1.30, 180)]], []),
     "1": (.60, [[(-.18, .98, 45), (.05, 1.30, 60)], [(.05, 1.30, -90), (.05, 0, -90)]], []),
     "2": (.88, [[(.02, 1.02, 90), (.28, 1.32, 0), (.52, 1.0, -90), (0, 0, -132)], [(0, 0, 55), (.18, .12, 0), (.44, 0, -8), (.62, .24, 75)]],
@@ -325,13 +520,18 @@ ROUND = {
     ";": (.42, [[(.10, .06, -70), (.02, -.22, -120)]], [(.06, .06, .08), (.06, .72, .08)]),
     ":": (.42, [], [(.06, .06, .08), (.06, .72, .08)]),
     "’": (.26, [[(.06, 1.66, -70), (-.02, 1.40, -120)]], [(.02, 1.66, .075)]),
+    "-": (.60, [[(.0, .48, 6), (.38, .52, 6)]], []),
+    "!": (.46, [[(.10, 1.88, -92), (.02, .48, -90)]], [(0, .06, .08)]),
+    "?": (.80, [[(.02, 1.52, 90), (.30, 1.88, 0), (.58, 1.52, -90), (.22, .92, -104), (.24, .46, -82)]], [(.05, 1.53, .075), (.20, .06, .08)]),
+    "(": (.50, [[(.44, 1.96, 200), (.04, .9, -90), (.24, -.30, -50)]], []),
+    ")": (.50, [[(.06, 1.96, -20), (.30, 1.0, -90), (-.10, -.30, 215)]], []),
     " ": (.68, [], []),
 }
 
 
 def measure(words, wide=1.1):
-    """How long words are, in heights of an o."""
-    return sum(ROUND[letter][0] * wide for letter in words)
+    """How long words are in round hand, in heights of an o."""
+    return lettered(ROUND, words, wide)[1]
 
 
 @cache
@@ -342,8 +542,10 @@ def formed(letter):
         points = curve(knots, 1 / 12)
         leant = ways(np.stack([points[:, 0] + SLANT * points[:, 1], -points[:, 1]], axis=1))
         press = np.clip((leant @ (-math.sin(math.radians(33)), math.cos(math.radians(33))) - .30) / .55, 0, 1)
-        # A wave that lies along is struck by leaning on it, since the hand does not come down there.
-        press = .6 * np.sin(np.linspace(0, math.pi, len(points))) ** 1.5 if knots is WAVE else press ** 2 * (3 - 2 * press)
+        press = press ** 2 * (3 - 2 * press)
+        if len(knots) == 6 and knots[-1][1] == 2.06:
+            # A crest lies along, and is struck by leaning on it, since the hand does not come down there.
+            press = np.maximum(.5 * press, .72 * np.sin(np.clip(np.linspace(-1.1, 1, len(points)), 0, 1) * math.pi) ** 1.5)
         formed.append((points, np.clip(smooth(press, 1.6), 0, 1)))
     return formed
 
@@ -351,8 +553,8 @@ def formed(letter):
 def round_hand(words, x, y, size, pen=FINE, wide=1.1, chance=None):
     """Words in round hand from a place on the line, by a master, whose letters are never twice quite the same."""
     chance = chance or np.random.default_rng(len(words))
-    strokes, at = [], 0.0
-    for letter in words:
+    strokes = []
+    for letter, at in lettered(ROUND, words, wide)[0]:
         rise, grown, leans = chance.normal(0, .012, 3)
         lean = SLANT * (1 + leans)
         for points, press in formed(letter):
@@ -361,13 +563,12 @@ def round_hand(words, x, y, size, pen=FINE, wide=1.1, chance=None):
                                   pen.full * size * press, max(.62, pen.hair * size), math.radians(pen.lies)))
         for across, up, radius in ROUND[letter][2]:
             strokes.append(Stroke(np.array([[x + size * (at + across * wide + lean * up), y - size * up]]), np.zeros(1), 0, 0, radius * size))
-        at += ROUND[letter][0] * wide
     return strokes
 
 
 def copied(words, x, y, size, width):
     """The same line by a scholar: he draws the letters, turns the pen, goes heavily, and runs out of room."""
-    chance = np.random.default_rng(23)
+    chance, words = np.random.default_rng(23), "".join(letter for letter, _ in lettered(ROUND, words, 1)[0])
     strokes, at, lies, share = [], 0.0, 0.0, 0.0
     plan = np.linspace(1.24, .84, len(words))                # what he gives each letter, before he has seen how far the line will go
     plan *= width / size / sum(ROUND[letter][0] * wide for letter, wide in zip(words, plan))
@@ -395,7 +596,7 @@ def copied(words, x, y, size, width):
 
 def on(oval, angle):
     """The place on an oval at an angle, and the way there with the angle growing."""
-    x, y, across, down, tilt = oval
+    x, y, across, down, tilt = oval[:5]
     c, s = math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
     a, b, u, v = across * math.cos(angle), down * math.sin(angle), -across * math.sin(angle), down * math.cos(angle)
     return np.array([x + a * c - b * s, y + a * s + b * c]), np.array([u * c - v * s, u * s + v * c])
@@ -411,24 +612,27 @@ def labour(points):
 
 def crossing(one, sense, other, other_sense):
     """At what angle the arm leaves one oval and meets the next, for the S between them to be the easiest."""
-    best = math.inf, 0, 0
-    for leave in np.radians(np.arange(0, 360, 12)):
-        for meet in np.radians(np.arange(0, 360, 12)):
-            (start, away), (end, into) = on(one, leave), on(other, meet)
-            away, into, across = away * sense, into * other_sense, end - start
-            reach = math.hypot(*across)
-            if min(away @ across / math.hypot(*away), into @ across / math.hypot(*into)) < .35 * reach:
-                continue
-            link = curve([(*start, heading(away)), (*end, heading(into))], reach / 14)
-            before = [on(one, leave - sense * t)[0] for t in (.36, .27, .18, .09)]
-            after = [on(other, meet + other_sense * t)[0] for t in (.09, .18, .27, .36)]
-            best = min(best, (labour(np.concatenate([before, link, after])), leave, meet))
-    return best[1:]
+    leaves = meets = np.arange(0, 360, 12.0)
+    for finer in (3.0, .75, 0):
+        best = math.inf, 0, 0
+        for leave in leaves:
+            for meet in meets:
+                (start, away), (end, into) = on(one, math.radians(leave)), on(other, math.radians(meet))
+                away, into, across = away * sense, into * other_sense, end - start
+                reach = math.hypot(*across)
+                if min(away @ across / math.hypot(*away), into @ across / math.hypot(*into)) < .35 * reach:
+                    continue
+                link = curve([(*start, heading(away)), (*end, heading(into))], reach / 14)
+                before = [on(one, math.radians(leave) - sense * t)[0] for t in (.36, .27, .18, .09)]
+                after = [on(other, math.radians(meet) + other_sense * t)[0] for t in (.09, .18, .27, .36)]
+                best = min(best, (labour(np.concatenate([before, link, after])), leave, meet))
+        leaves, meets = (best[at] + finer * np.arange(-3, 4) for at in (1, 2))
+    return math.radians(best[1]), math.radians(best[2])
 
 
 def between(rows, share):
     """The oval at each share of the way through a list of them, by Catmull and Rom's cubic."""
-    rows = np.array(rows, dtype=float)
+    rows = np.array([row[:5] for row in rows], dtype=float)
     if len(rows) == 1:
         return np.repeat(rows, len(share), axis=0)
     padded = np.concatenate([2 * rows[:1] - rows[1:2], rows, 2 * rows[-1:] - rows[-2:-1]])
@@ -464,57 +668,56 @@ WORM = [(244 + 20 * i, 418 - 34 * math.sin(math.pi * i / 8), 9 + 12 * math.sin(m
          14 + 19 * math.sin(math.pi * (.1 + .8 * i / 8)), 12) for i in range(9)]
 AURELIA = [(1488 + 5 * math.sin(i), 318 + 37.5 * i, across, max(across * .35, 9), -9)
            for i, across in enumerate((20, 46, 62, 68, 64, 53, 38, 23, 14))]
-FLY = 1702, 352, 156, -14                                    # the middle of its body, its size and how far it leans
+FLY = 1712, 336, -14                                         # the middle of its body, and how far it leans
 BODY = [(FLY[0] + 26 * (1 - i / 7), FLY[1] + 14 + 66 * (1 - i / 7), 4 + 9 * math.sin(math.pi * (.1 + .55 * i / 7)),
          2.5 + 3.5 * math.sin(math.pi * (.1 + .6 * i / 7)), -8) for i in range(8)]
+
+
+def wing(way, far, along, across):
+    """An oval that lies out from the body of the fly: which way, how far off its middle is, and its two radii."""
+    angle = math.radians(way + FLY[2] - 90)
+    return FLY[0] + far * math.cos(angle), FLY[1] + far * math.sin(angle), along, across, way + FLY[2] - 90
+
+
 #: Each group turns one way: with the sun or against it, how often more than it must, and its ovals, as a middle, two radii and a tilt.
+#: An oval that is to be measured on the sheet says where its measure is written: "over" it, "under" it or "in" its white.
 SWINGS = [
-    (1, 9, [*WORM, (392, 428, 48, 42, 0), (324, 420, 162, 110, 22), (314, 402, 188, 142, 19), (292, 412, 221, 194, 17), (380, 378, 290, 270, 6)]),
-    (-1, 3, [(960, 160, 270, 98, 5), (944, 170, 206, 74, 5), (965, 172, 152, 54, 5), (925, 182, 96, 34, 5), (940, 186, 50, 18, 5)]),
-    (1, 2, [(1278, 160, 214, 104, 5), (1262, 172, 156, 74, 5), (1290, 176, 104, 48, 5), (1262, 186, 56, 26, 5)]),
-    (-1, 0, [(1440, 196, 40, 26, 0)]),
-    (1, 0, [(1520, 146, 104, 86, 10)]),
-    (-1, 12, AURELIA),
-    (1, 0, [(1352, 704, 80, 38, 8)]), (-1, 0, [(850, 702, 176, 88, 8)]),
-    (1, 0, [(1336, 712, 124, 60, 8)]), (-1, 0, [(840, 704, 126, 58, 8)]),
-    (1, 0, [(1320, 712, 172, 90, 8)]), (-1, 0, [(830, 706, 76, 30, 8)]),
-    (1, 0, [(1396, 704, 190, 106, 8)]),
-    (-1, 0, [(1654, 680, 118, 140, 0)]),
+    (1, 9, [*WORM, (386, 428, 44, 42, 0), (308, 420, 148, 104, 22), (292, 406, 180, 142, 19), (284, 412, 212, 192, 17, "under"), (380, 378, 290, 270, 6)]),
+    (-1, 3, [(930, 162, 232, 98, 5, "over"), (934, 164, 168, 70, 5), (938, 166, 104, 42, 5), (940, 166, 62, 24, 5)]),
+    (1, 2, [(1262, 160, 206, 98, 5, "over"), (1264, 163, 142, 66, 5), (1266, 165, 76, 34, 5)]),
+    (-1, 11, [(1530, 150, 92, 88, 0), (1497, 268, 42, 26, -6), *AURELIA[1:]]),
+    (1, 0, [(1328, 685, 58, 50, 8)]), (-1, 0, [(926, 677, 142, 122, 8, "in")]),
+    (1, 0, [(1326, 685, 68, 59, 8), (1322, 685, 106, 92, 8)]), (-1, 0, [(926, 677, 106, 92, 8)]),
+    (1, 0, [(1322, 685, 112, 97, 8), (1318, 685, 143, 124, 8, "in")]), (-1, 0, [(926, 677, 68, 59, 8)]),
+    (1, 0, [(1320, 685, 152, 130, 8)]),
+    (-1, 0, [(1654, 672, 118, 134, 0)]),
     (-1, 8, BODY),
+    (1, 0, [wing(52, 108, 78, 46)]), (-1, 0, [wing(218, 84, 58, 36)]), (1, 0, [wing(52, 84, 48, 25)]), (-1, 0, [wing(218, 64, 32, 18)]),
+    (-1, 0, [wing(-54, 100, 72, 43)]), (1, 0, [wing(140, 84, 58, 37)]), (-1, 0, [wing(-54, 76, 43, 22)]), (1, 0, [wing(140, 64, 32, 18)]),
 ]
-#: The fly over its body, in its own size: each place, the way the pen goes there and how full it is let be.
-WINGS = [
-    (.02, .02, 40, .3), (.50, .64, 48, 1), (.94, .98, 10, 1), (1.08, .82, -92, 1), (.92, .40, -118, .9), (.50, .14, 196, .6), (.12, .10, 170, .3),
-    (.18, .15, 40, .3), (.50, .42, 38, .6), (.80, .60, -20, .7), (.80, .46, -120, .6), (.54, .22, 208, .4), (.10, .05, 215, .2),
-    (-.10, .06, 150, .2), (-.40, .62, 112, .8), (-.60, .86, 180, 1), (-.80, .54, -88, 1), (-.46, .10, -28, .5), (-.10, .02, -10, .1),
-    (-.05, .12, 110, .1), (-.38, .46, 124, .5), (-.56, .52, -120, .5), (-.40, .22, -40, .3), (.02, -.04, -36, .1),
-    (.40, -.16, 0, .6), (.84, -.46, -88, 1), (.52, -.82, 185, 1), (.20, -.44, 112, .5), (.10, -.10, 74, .2), (.20, -.08, -16, .2),
-    (.56, -.30, -60, .5), (.46, -.52, -170, .6), (.24, -.30, 122, .4), (.0, -.06, 150, .1),
-    (-.34, -.14, 192, .5), (-.62, -.44, -90, 1), (-.40, -.70, 0, 1), (-.16, -.36, 78, .4), (-.03, .06, 72, .1),
-    (-.09, .50, 108, .1), (-.23, .74, 150, .2), (-.27, .67, -60, .1), (-.11, .48, -72, .1), (.01, .14, -40, .1), (.05, .20, 80, .1),
-    (.10, .60, 80, .15), (.28, .82, 0, .3), (.32, .70, 215, .1)]
+#: The feelers, from the body up: each place across it and along it, and the way the pen goes there.
+FEELERS = [(-3, 24, 104), (-22, 76, 114), (-46, 116, 160), (-55, 108, -84), (-46, 104, 30), (-16, 66, -62), (0, 34, -84), (5, 28, 60), (15, 74, 72),
+           (42, 116, 14), (51, 107, -96), (43, 104, 150)]
 
 
 def struck_line():
     """The whole line, and how full the hand lets each point of it be."""
-    line = swung(SWINGS, 200, -60)
-    x, y, size, lean = FLY
-    c, s = math.cos(math.radians(lean)), math.sin(math.radians(lean))
-    knots = [(*line[-1], heading(line[-1] - line[-2])),
-             *((x + size * (u * c + v * s), y - size * (v * c - u * s), lean - way) for u, v, way, _ in WINGS)]
-    fly = curve(knots, 2)
+    line = swung(SWINGS, 200, 210)
+    x, y, lean = FLY
+    along_it, across_it = math.cos(math.radians(lean)), math.sin(math.radians(lean))
+    fly = curve([(*line[-1], heading(line[-1] - line[-2])),
+                 *((x + u * along_it + v * across_it, y - v * along_it + u * across_it, lean - way) for u, v, way in FEELERS)], 2)
     points = even(np.concatenate([line, fly[1:]]))
-    begins = walked(line)[-1]
     # An arm has weight, so no bend begins at once; tight work is left to the fingers.
     radius = 1 / np.maximum(smooth(np.abs(turning(points)) / 2.4, 12), 1e-4)
     place = np.arange(len(points)) * 2.4
-    free = smooth(np.clip((radius - 38) / 40, 0, 1), 10) * np.clip(np.minimum(place, begins - place) / 60, 0, 1)
+    free = smooth(np.clip((radius - 38) / 40, 0, 1), 10) * np.clip(np.minimum(place, place[-1] - place) / 60, 0, 1)
     for axis in (0, 1):
         points[:, axis] += (smooth(points[:, axis], 8.3) - points[:, axis]) * free
-    bear = smooth(np.clip(radius / 110, .1, 1) ** .5, 14)
-    knot_at = begins + walked(np.array([knot[:2] for knot in knots])) / walked(np.array([knot[:2] for knot in knots]))[-1] * (place[-1] - begins)
-    winged = np.interp(place, knot_at[1:], [knot[3] for knot in WINGS])
-    bear = np.where(place > begins, .72 * smooth(winged, 6), bear)
+    # It is let go too where the wings meet, or all their roots would run together.
+    root = np.clip(np.linalg.norm(points - (x, y), axis=1) / 70, .3, 1)
+    root[len(even(line)):] *= .55
+    bear = smooth(np.clip(radius / 110, .1, 1) ** .5 * root, 14)
     # The hand is let go lighter wherever the pen runs along its own edge, which is what makes a hair fine.
     along = ways(points)
     lie = np.abs(along[:, 0] * math.sin(math.radians(BROAD.lies)) - along[:, 1] * math.cos(math.radians(BROAD.lies)))
@@ -527,23 +730,11 @@ def turns(points):
     return round(turned[turned > 0].sum()), round(-turned[turned < 0].sum())
 
 
-def crossings(points, run=32):
-    """The steps of a line that cross one another, in pairs: every step against every other, but run against run by the rooms they fill."""
-    starts, steps = points[:-1], np.diff(points, axis=0)
-    rooms = np.arange(0, len(steps), run)
-    low = np.array([points[r:r + run + 1].min(axis=0) for r in rooms])
-    high = np.array([points[r:r + run + 1].max(axis=0) for r in rooms])
-    met = np.triu((low[:, None] <= high[None]).all(axis=2) & (high[:, None] >= low[None]).all(axis=2))
-    pairs = []
-    for i, j in rooms[np.argwhere(met)]:
-        p, r, q, s = starts[i:i + run, None], steps[i:i + run, None], starts[None, j:j + run], steps[None, j:j + run]
-        area = r[..., 0] * s[..., 1] - r[..., 1] * s[..., 0]
-        area = np.where(area == 0, np.inf, area)
-        gap = q - p
-        t, u = (gap[..., 0] * s[..., 1] - gap[..., 1] * s[..., 0]) / area, (gap[..., 0] * r[..., 1] - gap[..., 1] * r[..., 0]) / area
-        pairs.append(np.argwhere((t >= 0) & (t < 1) & (u >= 0) & (u < 1)) + (i, j))
-    pairs = np.concatenate(pairs)
-    return pairs[pairs[:, 1] - pairs[:, 0] > 1]
+def crossings(points):
+    """Where a line crosses itself, as the two steps of it that meet there."""
+    met = paths.crossings(Path.polygon(points, closed=False), width=1.0)
+    along = walked(points)
+    return np.searchsorted(along, [(each.first.distance, each.second.distance) for each in met], "right") - 1
 
 
 RUN = 5
@@ -564,7 +755,7 @@ def parted(pairs, count):
 
 # ---- the figures to be practised
 
-FIGURES_Y, NAMES_Y = 1144, 1213
+FIGURES_Y, NAMES_Y = 1149, 1219
 
 
 def struck(points, full, hair=.8, taper=14):
@@ -579,12 +770,12 @@ def struck(points, full, hair=.8, taper=14):
 def comma(x, y, size):
     """The fat little wave that stands in a white."""
     return struck(curve([(x - size, y + .30 * size, -62), (x - .45 * size, y - .22 * size, 8), (x + .45 * size, y + .22 * size, 8),
-                         (x + size, y - .30 * size, -62)], 1), 9, taper=4)
+                         (x + size, y - .30 * size, -62)], 1), BROAD.full, taper=4)
 
 
 def figures():
-    """Each figure: the middle of its name, the name, and its strokes."""
-    y = FIGURES_Y
+    """Each figure: the middle of its name, the name, and its strokes, whose fulls are shares of the broad pen's."""
+    y, full = FIGURES_Y, BROAD.full
     direct = swung([(1, 5, [(222, y, 98, 47, -15), (222, y, 62, 28, -15), (222, y, 22, 8, -15)])], 170, 200)
     back = swung([(-1, 4, [(402, y + 2, 64, 36, 14), (402, y + 2, 40, 21, 14), (402, y + 2, 14, 6, 14)])], 10, -20)
     screw = swung([(1, 10, [(502, y + 14, 8, 14, 20), (548, y + 4, 15, 30, 20), (606, y - 2, 21, 44, 20),
@@ -593,26 +784,27 @@ def figures():
                              for i, across in enumerate((6, 24, 35, 38, 33, 24, 13, 5))])], 200, 0)
     volute = swung([(1, 3, [(882, y + 4, 5, 4, 0), (884, y + 3, 26, 20, 4), (892, y, 50, 40, 6)]),
                     (-1, 3, [(992, y + 2, 50, 40, 6), (998, y + 2, 26, 20, 4), (1000, y, 5, 4, 0)])], 0, 180)
-    eight = swung([(-1, 0, [(1116, y - 2, 46, 42, 6)]), (1, 0, [(1240, y - 6, 34, 24, 6)]), (-1, 0, [(1114, y - 1, 34, 28, 6)]),
-                   (1, 0, [(1238, y, 46, 36, 6)]), (-1, 0, [(1112, y, 21, 13, 6)]), (1, 0, [(1236, y + 1, 58, 48, 6)])], -30, 100)
+    eight = swung([(-1, 0, [(1119, y - 1, 58, 47, 6)]), (1, 0, [(1241, y - 1, 24, 20, 6), (1241, y - 1, 42, 34, 6)]), (-1, 0, [(1119, y - 1, 42, 34, 6)]),
+                   (1, 0, [(1241, y - 1, 44, 36, 6), (1241, y - 1, 59, 48, 6)]), (-1, 0, [(1119, y - 1, 26, 21, 6)]), (1, 0, [(1241, y - 1, 60, 50, 6)])], -30, 60)
     great = curve([(1322, y + 26, -84), (1386, y - 32, 0), (1458, y + 8, 40), (1514, y + 44, 0), (1556, y - 26, -80)], 2)
     beside = [curve([(1350, y + 24, -84), (1390, y - 16, 0), (1452, y + 22, 40), (1500, y + 50, 14)], 2),
               curve([(1420, y - 46, 20), (1464, y - 9, 42), (1504, y + 24, 0), (1537, y - 20, -80)], 2)]
     spokes = [np.array([1704, y]) + np.array([math.cos(a), math.sin(a)]) * np.linspace(17, 50, 24)[:, None]
               for a in np.arange(24) * math.tau / 24]
-    return [(222, "Oval direct", [struck(direct, 6)]), (402, "Oval reverse", [struck(back, 4.6)]),
-            (602, "Screw, or Worm", [struck(screw, 4.6)]), (784, "Column, or Aurelia", [struck(column, 3.6)]),
-            (940, "Volute, in & out", [struck(volute, 6)]), (1176, "Eight, laid down", [struck(eight, 5.4)]),
-            (1460, "The great Stroke", [struck(great, 15, 1), *(struck(line, 2, .7) for line in beside)]),
+    return [(222, "Oval direct", [struck(direct, .68 * full)]), (402, "Oval reverse", [struck(back, .52 * full)]),
+            (602, "Screw, or Worm", [struck(screw, .52 * full)]), (784, "Column, or Aurelia", [struck(column, .41 * full)]),
+            (940, "Volute, in & out", [struck(volute, .68 * full)]), (1176, "Eight, laid down", [struck(eight, .61 * full)]),
+            (1460, "The great Stroke", [struck(great, 1.7 * full, 1), *(struck(line, .23 * full, .7) for line in beside)]),
             (1590, "Commas", [comma(1604, y - 28, 13), comma(1596, y, 17), comma(1604, y + 30, 13)]),
-            (1704, f"Nib, at {-BROAD.lies} Degrees", [struck(line, 7, .8, taper=.5) for line in spokes])]
+            (1704, f"Nib, at {-BROAD.lies} Degrees", [struck(line, .8 * full, .8, taper=.5) for line in spokes])]
 
 
 # ---- the sheet as it is planned: what is ruled, what is written, and when
 
-HEADING_Y, RULED_1, RULED_2, RULED_3, COPY_Y = 868, 890, 1080, 1230, 1296
-VERSE, VERSE_Y, LEADING = 10.9, 928, 43
-SMALL, COPY_SIZE = 7.0, 22.5
+HEADING_Y, RULED_1, RULED_2, RULED_3, COPY_Y, IMPRINT_Y = 866, 888, 1087, 1235, 1301, 1366
+VERSE, VERSE_Y, LEADING, VERSE_COLUMNS = 10.3, 931, 40, ((LEFT + 8, 505), (650, 510))
+RULES_AT, RULE, RULE_LEADING, BETWEEN_RULES = (1186, 916), 7.5, 17, 6.2
+COPY_SIZE = 22.5
 
 
 def straight(x0, y0, x1, y1, breadth):
@@ -620,69 +812,118 @@ def straight(x0, y0, x1, y1, breadth):
     return Stroke(points, np.zeros(40), breadth, 0)
 
 
-def lines_of(words, room):
+def fits(what, takes, has, unit="units across"):
+    """Refuses what is longer than its room, since on a sheet that is written nothing gives way."""
+    if takes > has:
+        raise ValueError(f"{what} takes {takes:.0f} {unit} and its room on the sheet is {has:.0f}: make it shorter")
+
+
+def lines_of(words, room, long=measure):
     """Words broken into lines no longer than a room, in heights of an o."""
     lines = [""]
     for word in words.split():
         longer = f"{lines[-1]} {word}".strip()
-        lines[-1:] = [longer] if measure(longer) <= room else [lines[-1], word]
+        lines[-1:] = [longer] if long(longer) <= room else [lines[-1], word]
     return lines
-
-
-def block(words, x, y, size, room, leading):
-    strokes = []
-    for index, line in enumerate(lines_of(words, room / size)):
-        strokes += round_hand(line, x, y + index * leading, size)
-    return strokes
 
 
 def centred(words, x, y, size):
     return round_hand(words, x - measure(words) * size / 2, y, size)
 
 
-def eighths(length):
-    """A length in inches as a rule gives it."""
-    whole, part = divmod(round(length / INCH * 8), 8)
-    top, under = (part, 8) if part % 2 else (part // 2, 4) if part % 4 else (part // 4, 2)
-    return f"{whole} {top}/{under}" if part else f"{whole}"
+def seven_rules():
+    """The directions in the print hand, a space between one and the next."""
+    (x, y), indent, wide, strokes = RULES_AT, 20, 1.09, []
+    for index, words in enumerate(RULES):
+        strokes += broad_hand(UPRIGHT, f"{index + 1}.", x, y, RULE, PRINT, wide, waist=0, sway=.022)
+        for line in lines_of(words, (RIGHT - x - indent) / RULE, lambda line: lettered(UPRIGHT, line, wide)[1]):
+            strokes += broad_hand(UPRIGHT, line, x + indent, y, RULE, PRINT, wide, waist=0, sway=.022)
+            y += RULE_LEADING
+        y += BETWEEN_RULES
+    fits("RULES", y - RULE_LEADING - BETWEEN_RULES, RULED_2 - 8, "units down")
+    return strokes
+
+
+LEAD = replace(FINE, full=.17, hair=.12)
+
+
+def measured(across, down, x, y, size, middle=False):
+    """A length by a breadth in lead, in inches and eighths as a rule gives them, each fraction with its numbers small, one over the other."""
+    parts, at = [], 0.0
+    for length in (across, None, down):
+        if length is None:
+            parts.append((" by ", 0, 1))
+            continue
+        whole, part = divmod(round(length / INCH * 8), 8)
+        top, under = (part, 8) if part % 2 else (part // 2, 4) if part % 4 else (part // 4, 2)
+        parts.append((f"{whole}", 0, 1))
+        parts += [(f"{top}", .72, .66), ("/", 0, 1), (f"{under}", -.12, .66)] if part else []
+    strokes = []
+    for words, rise, small in [*parts, (" In.", 0, 1)]:
+        strokes += round_hand(words, x + (at + rise * SLANT) * size, y - rise * size, size * small, LEAD)
+        at += measure(words) * small * (.62 if words == "/" else 1)
+    if middle:
+        for stroke in strokes:
+            stroke.points[:, 0] -= at * size / 2
+    return strokes
+
+
+def met(middle, toward, near):
+    """How far from the middle of an oval the line, as it was struck, goes over one of its axes, nearest to where it was ruled to."""
+    reach = LINE.points - middle
+    along, across = reach @ toward, reach @ np.array([-toward[1], toward[0]])
+    at = np.flatnonzero((across[:-1] * across[1:] <= 0) & (along[:-1] > 0))
+    return along[at[np.argmin(np.abs(along[at] - near))]] if len(at) else near
 
 
 def lead_work():
-    """What is ruled and pricked before a pen is dipped, and the ovals set out: their middles, their lengths and breadths."""
-    lines = [straight(x, 850, x, 1372, .8) for x in (LEFT, RIGHT)]
-    lines += [straight(LEFT, y, RIGHT, y, .7) for y in (HEADING_Y, HEADING_Y - 19)]
+    """What is ruled and pricked before a pen is dipped: the lines to write on, light, and then the ovals' axes and their measures, darker."""
+    lines = [straight(x, HEADING_Y - 28, x, HEIGHT, .8) for x in (LEFT, RIGHT)]
+    lines += [straight(LEFT, y, RIGHT, y, .7) for y in (HEADING_Y, HEADING_Y - 28)]
     lines += [straight(450, WORD_AT[1] - STEM * up, 1430, WORD_AT[1] - STEM * up, .8) for up in (.16, 5.0)]
-    for row in range(4):
-        for left, right in ((LEFT, 616), (656, 1166)):
-            lines += [straight(left, y, right, y, .6) for y in (VERSE_Y + LEADING * row, VERSE_Y + LEADING * row - VERSE)]
+    for column, (left, room) in zip(VERSES, VERSE_COLUMNS):
+        for y in (VERSE_Y + LEADING * row for row in range(len(column))):
+            lines += [straight(left - 8, y, left + room, y, .6), straight(left - 8, y - VERSE, left + room, y - VERSE, .6)]
     lines += [straight(LEFT, COPY_Y - COPY_SIZE * up, RIGHT, COPY_Y - COPY_SIZE * up, .8) for up in (-.9, 0, 1, 1.88)]
     lines += [straight(x, COPY_Y + 22, x + 69 * SLANT, COPY_Y - 47, .5) for x in range(LEFT, RIGHT - 40, 69)]
-    for index, which, x, y in ((0, -2, 262, 592), (1, 0, 986, 50), (2, 0, 1300, 44), (7, 0, 852, 818), (10, 0, 1322, 822)):
-        oval = SWINGS[index][2][which]
-        middle, (a, _), (b, _) = np.array(oval[:2]), on(oval, 0), on(oval, math.pi / 2)
-        for end, over in ((a, 14), (b, 10)):
-            reach = (end - middle) * (1 + over / math.hypot(*(end - middle)))
-            lines.append(straight(*(middle - reach), *(middle + reach), .7))
-            tick = np.array([-reach[1], reach[0]]) / math.hypot(*reach) * 4
-            lines += [straight(*(middle + way * (end - middle) - tick), *(middle + way * (end - middle) + tick), .7) for way in (-1, 1)]
-        words = f"{eighths(2 * oval[2])} by {eighths(2 * oval[3])} In."
-        lines += round_hand(words, x, y, 8, replace(FINE, hair=.10))
-    return lines
+    pricks = [(x, y) for x in (LEFT, RIGHT) for y in (HEADING_Y - 28, HEADING_Y, COPY_Y - COPY_SIZE, COPY_Y)]
+    measures = []
+    for oval in (oval for *_, ovals in SWINGS for oval in ovals if len(oval) == 6):
+        middle, tilt, spans = np.array(oval[:2]), math.radians(oval[4]), []
+        for angle, radius, over in ((tilt, oval[2], 14), (tilt + math.pi / 2, oval[3], 10)):
+            toward, tick = np.array([math.cos(angle), math.sin(angle)]), 4 * np.array([-math.sin(angle), math.cos(angle)])
+            far, back = met(middle, toward, radius), met(middle, -toward, radius)
+            spans.append(far + back)
+            lines.append(straight(*(middle - (back + over) * toward), *(middle + (far + over) * toward), .7))
+            measures += [straight(*(middle + reach * toward - tick), *(middle + reach * toward + tick), .8) for reach in (far, -back)]
+            top, foot = middle - (back + over) * toward, middle + (far + over) * toward
+        # In the white of an oval it stands clear of the innermost lap, on the side where that is wider.
+        toward = np.array([math.cos(tilt), math.sin(tilt)])
+        white = .36 * (met(middle, toward, 0) - met(middle, -toward, 0)) * toward
+        x, y, centre = {"over": (top[0] + 14, top[1] - 4, False), "under": (foot[0] + 16, foot[1] + 32, False), "in": (*(middle + white + (0, 4)), True)}[oval[5]]
+        measures += measured(*spans, x, y, 9.5 if centre else 11, centre)
+    return lines, measures, pricks
 
 
 def set_out():
-    """What does not change: all that is ruled in lead, and the room that is written in the scholar's ink."""
-    pen = Graphics(WIDTH, HEIGHT)
+    """What does not change: what is ruled in lead (red), the room that is written in the scholar's ink (green), and the pricks (blue)."""
+    pen = Graphics(*PICTURE)
+    pen.translate(*DESK)
     pen.no_stroke()
     pen.fill((0, 1, 0))
     pen.rect(950, COPY_Y - 60, WIDTH - 950, 90)
-    pen.fill((.8, 0, 0))
-    for stroke in lead_work():
-        if stroke.drop:
-            pen.path(Path.circle(*stroke.points[0], stroke.drop + .3))
-        else:
-            one, other = stroke.edges()
-            pen.path(Path.polygon(np.concatenate([one, other[::-1]])))
+    lines, measures, pricks = lead_work()
+    for strokes, weight in ((lines, .55), (measures, 1)):
+        pen.fill((weight, 0, 0))
+        for stroke in strokes:
+            if stroke.drop:
+                pen.path(Path.circle(*stroke.points[0], stroke.drop + .3))
+            else:
+                one, other = stroke.edges()
+                pen.path(Path.polygon(np.concatenate([one, other[::-1]])))
+    pen.fill((0, 0, 1))
+    for x, y in pricks:
+        pen.circle(x, y, 1.5)
     return pen
 
 
@@ -690,9 +931,18 @@ LINE = struck_line()
 FEET, INCHES = divmod(round(walked(LINE.points)[-1] / INCH), 12)
 SUNWISE, AGAINST = turns(LINE.points)
 CROSSINGS = crossings(LINE.points)
-NOTE = (f"Note. This Line is {FEET} Feet {INCHES} Inch{'es' * (INCHES != 1)} long, and struck with one Dip of the Pen. "
-        f"It goes {SUNWISE} times about with the Sun and {AGAINST} against it, and croſses itself {len(CROSSINGS)} times; yet the Pen never quits the Paper.")
-HEADING = "The Worm, its Covering, and the Fly; struck in one continued Line by Command of Hand."
+
+
+def covered(stroke):
+    """How much paper a stroke covers, from its beginning to each of its points."""
+    return np.concatenate([[0], np.cumsum((stroke.breadth[1:] + stroke.hair) * np.diff(walked(stroke.points)))])
+
+
+DIPS = math.ceil(covered(LINE)[-1] / BROAD.holds)
+NOTE = (f"Note. This Line is {FEET} Feet {INCHES} Inch{'es' * (INCHES != 1)} long, and struck with "
+        f"{['one', 'two', 'three', 'four', 'five', 'six'][DIPS - 1] if DIPS < 7 else DIPS} Dip{'s' * (DIPS > 1)} of the Pen. "
+        f"It goes {SUNWISE} times about with the Sun and {AGAINST} against it, and croſses itself {len(CROSSINGS)} times; "
+        + ("yet the Pen never quits the Paper." if DIPS == 1 else "and the Pen quits the Paper but to be dipped."))
 
 
 def blot(x, y, size):
@@ -716,8 +966,8 @@ class Laid:
     def __init__(self):
         self.pieces, self.pen = [], []
 
-    def write(self, strokes, hours, holds=math.inf, full=.34, least=.16, run=99, bead=.12, breadth=3.0, channels=(ONE, OTHER), channel=None):
-        """Strokes made one after another within some hours. A hand slows in a tight turn, and so by the cube root of its bend."""
+    def write(self, strokes, hours, pen, full=.34, least=.16, run=99, bead=.12, sinks=.10, channels=(ONE, OTHER), channel=None):
+        """Strokes made one after another with a pen within some hours. A hand slows in a tight turn, and so by the cube root of its bend."""
         spent, clock = [], 0.0
         for index, stroke in enumerate(strokes):
             if index:
@@ -730,23 +980,27 @@ class Laid:
                 spent.append(np.array([clock]))
             clock = spent[-1][-1] + 1
         begins, ends = hours
-        area = sum(((s.breadth[1:] + s.hair) * np.diff(walked(s.points))).sum() for s in strokes if len(s.points) > 1)
-        holds, used = area if holds == math.inf else holds, 0.0
+        used = 0.0
         for index, (stroke, at) in enumerate(zip(strokes, spent)):
-            into = channels[index % 2] if channel is None else channel
+            into = channels[index % len(channels)] if channel is None else channel
             at = begins + (ends - begins) * at / clock
-            self.pen.append(np.column_stack([at, stroke.points, np.degrees(stroke.lies) * np.ones(len(at)), np.full(len(at), breadth)]))
-            if used > holds:
-                used = 0.0                                   # he dips
+            self.pen.append(np.column_stack([at, stroke.points, np.degrees(stroke.lies) * np.ones(len(at)), np.full(len(at), PENS.index(pen))]))
             if stroke.drop or len(stroke.points) == 1:
                 self.pieces.append((at[0], Path.circle(*stroke.points[0], max(stroke.drop, .8)), full * 1.1, into))
                 continue
-            place = walked(stroke.points)
-            left = 1 - (used + np.concatenate([[0], np.cumsum((stroke.breadth[1:] + stroke.hair) * np.diff(place))])) / holds
-            used = holds * (1 - left[-1])
+            if used and used + .92 * covered(stroke)[-1] > pen.holds:
+                used = 0.0                                   # he dips between two strokes, and in one only if it is longer than a dip
+            place, left = walked(stroke.points), 1 - (used + covered(stroke)) / pen.holds
+            used = pen.holds * (1 - left[-1])
+            left = np.where(left < 0, left % 1, left)
             # A full comes to rest with a bead of ink before the pen, and leaves it there.
-            rest = bead * np.exp(-(place[-1] - place) / (stroke.breadth[-3:].mean() * .5 + .8)) * (stroke.breadth[-3:].mean() > 2 * stroke.hair)
-            volume = least + (full - least) * np.clip(left, 0, 1) ** .6 + rest
+            stood = stroke.breadth[-3:].mean()
+            rest = bead * np.exp(-(place[-1] - place) / (stood * .5 + .8)) * (stood > 2 * stroke.hair)
+            # The desk slopes, so while it is wet the ink of a stroke sinks to the lowest of it.
+            low = stroke.points[:, 1] - stroke.points[:, 1].mean() if len(place) < 900 else stroke.points[:, 1] - smooth(stroke.points[:, 1], 40)
+            sunk = sinks * low / max(abs(low).max(), 20.0)
+            volume = least + (full - least) * np.clip(left, 0, 1) ** .6
+            volume = np.maximum(volume * (1 + sunk * 2) + rest, .02)
             (one, other), along = stroke.edges(), ways(stroke.points)
             for number, i in enumerate(range(0, len(place) - 1, run)):
                 # A piece runs on under the next, so that no paper shows at the joint, but where that is in the other drawing by a hair.
@@ -765,39 +1019,45 @@ class Laid:
         return self
 
 
+def verses():
+    strokes = []
+    for column, (x, room) in zip(VERSES, VERSE_COLUMNS, strict=True):
+        fits("A column of VERSES", len(column), (RULED_2 - VERSE_Y) // LEADING + 1, "lines")
+        for row, words in enumerate(column):
+            fits(f"The verse {words!r}", measure(words) * VERSE, room)
+            strokes += round_hand(words, x, VERSE_Y + LEADING * row, VERSE)
+    return strokes
+
+
 @cache
 def sheet():
     """Everything that will be on the sheet."""
     laid = Laid()
-    laid.write(black_letter(*WORD_AT), HOURS["word"], holds=BROAD.holds, full=.38, least=.19, bead=.07,
-               breadth=STEM / math.cos(math.radians(BROAD.lies)), run=1, channels=(WORD, ONE))
-    laid.write([LINE], HOURS["line"], full=.40, least=.11, breadth=BROAD.full, run=RUN, channel=parted(CROSSINGS, len(LINE.points)))
+    word, channels = the_word(*WORD_AT)
+    laid.write(word, HOURS["word"], REED, full=.31, least=.13, bead=.13, sinks=.26, run=1, channels=channels)
+    laid.write([LINE], HOURS["line"], BROAD, full=.40, least=.11, run=RUN, channel=parted(CROSSINGS, len(LINE.points)))
+    note = [stroke for x, y, words in ((284, WORM[4][1] + 80, "a. the Worm"), (AURELIA[7][0] + 64, AURELIA[7][1] + 26, "b. the Aurelia"),
+                                       (FLY[0] + 6, FLY[1] + 186, "c. the Fly")) for stroke in round_hand(words, x, y, 9)]
+    for index, words in enumerate(lines_of(NOTE, 470 / 9)):
+        note += round_hand(words, LEFT + 8, 700 + 23 * index, 9)
+    laid.write(note + round_hand("27", RIGHT - 34, 84, 15), HOURS["note"], FINE)
+    unit = TEXT.full * math.cos(math.radians(TEXT.lies))
+    long = lettered(BLACK, HEADING, 1)[1] * unit
+    fits("HEADING", long, RIGHT - LEFT)
+    laid.write(broad_hand(BLACK, HEADING, (LEFT + RIGHT - long) / 2 + unit, HEADING_Y, unit, TEXT), HOURS["heading"], TEXT, full=.38, least=.22, run=6)
+    laid.write(verses(), HOURS["verses"], FINE)
+    laid.write(seven_rules(), HOURS["rules"], PRINT, full=.36, least=.24)
     shown = figures()
     laid.write([straight(LEFT, y, RIGHT, y, thick) for ruled in (RULED_1, RULED_2, RULED_3) for y, thick in ((ruled, 2.6), (ruled + 5.4, .8))]
-               + [stroke for *_, strokes in shown for stroke in strokes], HOURS["figures"], holds=9000, breadth=BROAD.full, run=8)
-    laid.write(centred(HEADING, WIDTH / 2, HEADING_Y, 19), HOURS["heading"], holds=FINE.holds, run=5)
-    laid.write([stroke for column, x in zip(VERSES, (LEFT + 8, 662)) for row, words in enumerate(column)
-                for stroke in round_hand(words, x, VERSE_Y + LEADING * row, VERSE)], HOURS["verses"], holds=FINE.holds)
-    strokes, y = [], 916
-    for index, words in enumerate(RULES):
-        lines = lines_of(words, 540 / SMALL)
-        strokes += round_hand(f"{index + 1}.", 1204, y, SMALL)
-        for line in lines:
-            strokes += round_hand(line, 1228, y, SMALL)
-            y += 17.2
-    laid.write(strokes, HOURS["rules"], holds=FINE.holds)
-    names = [stroke for index, (x, name, _) in enumerate(shown) for stroke in centred(f"{index + 1}. {name}", x, NAMES_Y, 6.8)]
-    names += [stroke for x, y, words in ((290, 472, "a. the Worm"), (1552, 606, "b. the Aurelia"), (1706, 520, "c. the Fly"))
-              for stroke in round_hand(words, x, y, 9)]
-    names += block(NOTE, LEFT + 8, 712, 9, 470, 23)
-    names += round_hand("27", RIGHT - 34, 84, 15)
-    names += round_hand("For the Engraver. Cut this as it stands, and place it after Page 26.", LEFT + 8, 1360, SMALL)
+               + [stroke for *_, strokes in shown for stroke in strokes], HOURS["figures"], BROAD, run=8)
+    laid.write([stroke for index, (x, name, _) in enumerate(shown) for stroke in centred(f"{index + 1}. {name}", x, NAMES_Y, 6.8)], HOURS["names"], FINE)
+    fits("COPY", measure(COPY) * COPY_SIZE, 836)
+    laid.write(round_hand(COPY, LEFT + 14, COPY_Y, COPY_SIZE), HOURS["copy"], FINE, run=4)
     maker = "Invented, written and struck by the Author, for the Use of Schools."
-    names += round_hand(maker, RIGHT - 8 - measure(maker) * SMALL, 1360, SMALL)
-    laid.write(names, HOURS["names"], holds=FINE.holds)
-    laid.write(round_hand(COPY, LEFT + 14, COPY_Y, COPY_SIZE), HOURS["copy"], holds=FINE.holds * 2, run=4)
+    laid.write(round_hand("For the Engraver. Cut this as it stands, and place it after Page 26.", LEFT + 8, IMPRINT_Y, 7)
+               + round_hand(maker, RIGHT - 8 - measure(maker) * 7, IMPRINT_Y, 7), HOURS["imprint"], FINE)
     begins, ends = HOURS["scholar"]
-    laid.write(copied(COPY, 966, COPY_Y, COPY_SIZE, RIGHT - 976), (begins, ends), holds=BLUNT.holds, full=.52, least=.115, bead=.2, run=4)
+    laid.write(copied(COPY, 966, COPY_Y, COPY_SIZE, RIGHT - 976), (begins, ends), BLUNT, full=.52, least=.115, bead=.2, run=4)
     laid.pieces += [(begins + .55 * (ends - begins), shape, .8, ONE) for shape in blot(1478, COPY_Y + 14, 10)]
     return laid.done()
 
@@ -807,8 +1067,8 @@ def sheet():
 GATHERED = """
 fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(sample(input0, uv).r, sample(input1, uv).r, sample(input2, uv).r, 1.0); }
 """
-#: `input0` is how much ink lies where, by drawing; `input1` the same, spread; `input2` how lately it was laid; `input3` what is ruled in
-#: lead, and which ink is the scholar's.
+#: `input0` is how much ink lies where, by drawing; `input1` what has soaked into the paper round it; `input2` how lately it was laid;
+#: `input3` what is ruled in lead, which ink is the scholar's, and where the sheet is pricked.
 SHEET = """
 fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
 fn noise(p: vec2<f32>) -> f32 {
@@ -817,16 +1077,32 @@ fn noise(p: vec2<f32>) -> f32 {
     return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
                mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
 }
-// How high the paper stands: a felt of fibres, on the ribs that the wires of the mould left in it, tied at every inch.
+// How far a place is from the nearest of the chains that tie the wires of the mould, an inch apart.
+fn chain(p: vec2<f32>) -> f32 { return (fract(p.x / 100.0 + 0.27) - 0.5) * 100.0 + 1.2 * (noise(vec2<f32>(p.y * 0.01, floor(p.x / 100.0 + 0.27))) - 0.5); }
+// How high the paper stands: a felt of fibres, on the ribs that the wires left in it.
 fn tooth(p: vec2<f32>) -> f32 {
     let felt = 0.5 * noise(p * vec2<f32>(0.55, 0.9)) + 0.3 * noise(p.yx * vec2<f32>(1.3, 0.8) + 40.0) + 0.2 * noise(p * 2.1);
     let ribs = 0.5 + 0.5 * cos(p.y * 1.32 + 0.6 * noise(p * 0.02) * 6.28);
-    let tied = exp(-pow((fract(p.x / 100.0 + 0.5) - 0.5) * 100.0 / 1.6, 2.0));
-    return 0.78 * felt + 0.16 * ribs + 0.06 * tied;
+    return 0.78 * felt + 0.16 * ribs + 0.06 * exp(-pow(chain(p) / 1.2, 2.0));
+}
+// How far inside the sheet a place is. The pulp ran out under the deckle of the mould, a little here and a little there, so no edge was cut.
+fn inside(p: vec2<f32>) -> f32 {
+    let near = min(p, params.sheet - p);
+    let square = min(near.x, near.y) - 5.0 * exp(-(abs(near.x) + abs(near.y)) / 9.0);
+    return square + 3.4 * (noise(p * 0.035) - 0.5) + 2.6 * (noise(p * 0.13 + 9.0) - 0.5) + 1.3 * (noise(p * 0.55 + 3.0) - 0.5);
 }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let unit = frame.pixel_ratio / frame.resolution;
-    let p = uv / unit;
+    let p = uv / unit - params.desk;
+    let within = inside(p);
+    // The desk is lined with green baize: wool that was fulled and shorn, so its nap is short hairs that lie every way.
+    let nap = 0.5 * noise(vec2<f32>(p.x + p.y, p.x - p.y) * vec2<f32>(0.95, 0.28)) + 0.5 * noise(vec2<f32>(p.x - 0.6 * p.y, 0.6 * p.x + p.y) * vec2<f32>(0.24, 0.9) + 31.0);
+    var baize = params.baize.rgb * (0.72 + 0.56 * nap) * (0.94 + 0.12 * noise(p * 0.012));
+    // The sheet is as thick as it is and lies close: the window at the left lets fall a line of shadow past its right side and its foot.
+    let shaded = inside(p - vec2<f32>(3.0, 2.2));
+    baize *= 1.0 - 0.62 * smoothstep(-5.0, 1.5, shaded);
+    if (within < -1.5) { return vec4<f32>(baize, 1.0); }
+
     let height = tooth(p);
     // Ink creeps a hair's breadth along the fibres it meets.
     let crept = uv + (vec2<f32>(noise(p * 0.7), noise(p * 0.7 + 17.0)) - 0.5) * 0.4 * unit;
@@ -836,82 +1112,164 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     var full = ink;
     for (var i = 0; i < 6; i++) {
         let toward = vec2<f32>(cos(f32(i) * 1.0472), sin(f32(i) * 1.0472)) * unit;
-        near += sample(input0, crept + toward * 1.6).rgb / 6.0;
+        near += sample(input0, crept + toward * 1.5).rgb / 6.0;
         full = max(full, sample(input0, crept + toward * 0.6).rgb);
     }
     let one = vec3<f32>(1.0);
     let laid = dot(ink, one);
-    let fall = vec2<f32>(0.0, 1.0) * unit;
-    // As it dries ink goes to the edges of what is wet; and since the desk slopes, it has run down to the lowest of them.
-    let edge = clamp(dot(ink - near, one) / max(laid, 0.02), 0.0, 1.0);
-    let fallen = sample(input1, crept - fall * 7.0).rgb - sample(input1, crept + fall * 7.0).rgb;
-    let run = clamp(vec3<f32>(fallen.rr + fallen.gg, fallen.b) / max(full, vec3<f32>(0.02)), -one, one);
-    let settled = 0.84 + 0.6 * edge + 0.42 * run + 0.10 * (noise(p * 0.45) - 0.5);
+    // As it dries ink goes to the edges of what is wet, and stays there as a rim. Where little lies it takes the grain of the paper.
+    let edge = clamp((ink - near) / max(full, vec3<f32>(0.02)), vec3<f32>(0.0), one);
+    let thin = one - smoothstep(vec3<f32>(0.10), vec3<f32>(0.30), full);
+    let settled = one * 0.86 + 1.4 * edge + 0.42 * thin * (0.5 - height);
     // A pen that has little left touches only what stands up.
     let caught = smoothstep(vec3<f32>(height - 0.12), vec3<f32>(height + 0.12), full * 4.4 + 0.06);
     let lately = sample(input2, crept);
     let wet = clamp(lately.r, 0.0, 1.0) * step(0.02, laid);
     let master = 1.0 - apart.g;
+    // Age comes in with the air, from the edges.
+    let old = clamp(params.old * (1.0 + 0.5 * exp(-max(within, 0.0) / 90.0)) - 0.10 * noise(p * 0.006) * params.old, 0.0, 1.3);
     // What it takes out of the light: fresh from the oak gall it is a pale grey, then the iron blackens, then it rusts.
-    let black = mix(vec3<f32>(4.6, 6.4, 8.2), vec3<f32>(7.6, 8.4, 9.2), master);
+    let black = mix(vec3<f32>(4.6, 6.4, 8.2), vec3<f32>(8.0, 8.4, 8.6), master);
     let rust = mix(vec3<f32>(2.9, 5.0, 7.4), vec3<f32>(4.9, 7.0, 9.4), master);
     let takes = mix(mix(black, rust, params.old), vec3<f32>(2.7, 2.75, 2.6), pow(wet, 0.6));
-    let stained = dot(sample(input1, uv).rgb, vec3<f32>(1.0));
+    let stained = sample(input1, uv).r;
 
     let lit = tooth(p + vec2<f32>(0.7, 0.7)) - height;
-    var paper = mix(params.fresh.rgb, params.aged.rgb, params.old);
-    paper *= 1.0 - 0.045 * lit + 0.012 * (noise(p * 0.035) - 0.5);
-    paper *= exp(-stained * (0.08 + 0.5 * params.old) * vec3<f32>(0.16, 0.42, 0.86));
-    // Lead is rubbed off on the tops of the grain and nowhere else.
-    paper *= 1.0 - apart.r * 0.95 * smoothstep(0.30, 0.58, height) * vec3<f32>(0.62, 0.60, 0.56);
+    var paper = mix(params.fresh.rgb, params.aged.rgb, old);
+    // The ribs under the chains dragged the pulp, so it lies a little thicker for a finger's breadth on both sides of each.
+    let beside = abs(chain(p));
+    paper *= 1.0 - 0.055 * lit - 0.016 * exp(-pow(beside / 13.0, 2.0)) + 0.030 * exp(-pow(beside / 1.1, 2.0)) + 0.014 * (noise(p * 0.03) - 0.5);
+    // It was hung on a rope to dry, and has never been quite flat since.
+    paper *= 1.0 + 0.022 * (noise(p * vec2<f32>(0.006, 0.0035) + 5.0) - 0.5);
+    paper *= exp(-stained * (0.04 + 0.5 * params.old) * vec3<f32>(0.16, 0.42, 0.86));
+    // Lead is rubbed off on the tops of the grain, and further down between them the harder it is borne on.
+    let rubbed = smoothstep(0.46 - 0.34 * apart.r, 0.66 - 0.24 * apart.r, height) * step(0.04, apart.r);
+    paper *= 1.0 - min(apart.r * 1.5, 1.0) * rubbed * vec3<f32>(0.60, 0.58, 0.54);
+    paper *= 1.0 - 0.75 * apart.b;
     // Each drawing holds the ink of one stroke here: how much of the place it covers, and how it darkens what it covers.
     let covers = clamp(ink / max(full, vec3<f32>(0.004)), vec3<f32>(0.0), one) * caught;
     var color = paper;
     for (var i = 0; i < 3; i++) { color *= mix(one, exp(-full[i] * settled[i] * takes), covers[i]); }
-    // While it is wet it stands up in the light of a window at the left.
-    let rim = clamp(dot(ink - sample(input0, crept - fall * 1.5).rgb, one) * 3.0, 0.0, 1.0);
+    // While it is wet it stands up in the light of the window.
+    let rim = clamp(dot(ink - sample(input0, crept - vec2<f32>(1.0, 1.0) * unit).rgb, one) * 3.0, 0.0, 1.0);
     color += wet * wet * rim * 0.35 * vec3<f32>(0.95, 0.98, 1.0) * (1.0 - color);
-    return vec4<f32>(color, 1.0);
+    // At the edge the pulp thins to nothing, and the green comes through it before it ends.
+    let thick = smoothstep(-1.5, 1.0, within) * (0.72 + 0.28 * smoothstep(0.0, 7.0, within));
+    return vec4<f32>(mix(baize, color, thick), 1.0);
 }
 """
-FRESH_PAPER, AGED_PAPER = "#f2eee4", "#e9dfc9"
+FRESH_PAPER, AGED_PAPER, BAIZE = "#eff1ef", "#e5d5b4", "#435549"
 
 
 # ---- the pen itself
 
-def quill(pen, x, y, slope, breadth, up):
-    """A goose quill stripped of its barbs, seen from over the hand: it stands square to its nib and leans to the shoulder."""
-    half, barrel = breadth / 2, max(8.2, breadth * .42)
+SHAFT = math.radians(47)                                     # it leans to the shoulder of a man who sits at the foot of the sheet
+AIR = 60                                                     # how much is painted over and before the nib
+#: A goose quill stripped of its barbs, or a cane, as it is seen from over the hand. It leans, so it is seen shorter than it is.
+QUILL = """
+fn chance(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let u = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
+    return mix(mix(chance(i), chance(i + vec2<f32>(1.0, 0.0)), u.x),
+               mix(chance(i + vec2<f32>(0.0, 1.0)), chance(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+// Half its breadth, so far from the nib.
+fn half(s: f32) -> f32 {
+    if (params.cane > 0.5) {
+        let knot = exp(-pow((s - 372.0) / 9.0, 2.0)) - 0.5 * exp(-pow((s - 366.0) / 3.0, 2.0));
+        return mix(params.nib, 25.0, smoothstep(26.0, 128.0, s)) + 1.8 * knot - 1.2 * smoothstep(380.0, 640.0, s);
+    }
+    // The barrel is hollow and round; past it is the shaft, which is squarer and goes to nothing.
+    let barrel = mix(params.nib, 11.5, 0.55 * smoothstep(12.0, 50.0, s) + 0.45 * smoothstep(40.0, 150.0, s));
+    return barrel - 1.8 * smoothstep(240.0, 300.0, s) - 6.2 * clamp((s - 290.0) / 400.0, 0.0, 1.0);
+}
+// How the shaft is bent from the straight line that its barrel lies on.
+fn bent(s: f32) -> f32 { return -34.0 * (1.0 - params.cane) * pow(s / params.long, 2.0); }
+fn ramp(v: f32) -> f32 { return smoothstep(-1.0, 1.0, v); }
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let q = uv * params.size - params.tip;
+    let forward = params.forward;
+    let sideways = vec2<f32>(-forward.y, forward.x);
+    let hair = 0.5 / frame.pixel_ratio;
+    // It hides the window from the paper: hard at the nib, where it stands on it, and the softer the higher the shaft has risen.
+    let falls = vec2<f32>(0.46, 0.13);
+    let down = forward + 0.85 * falls;
+    let ground = q - params.up * falls;
+    let s0 = dot(ground, down) / dot(down, down);
+    let height = params.up + 0.85 * max(s0, 0.0);
+    let soft = 0.5 + 0.055 * height;
+    let away = (down.x * ground.y - down.y * ground.x) / length(down) - 0.9 * bent(max(s0, 0.0));
+    let wide = half(max(s0, 0.0)) * 0.97;
+    var shadow = (ramp((away + wide) / soft) - ramp((away - wide) / soft)) * ramp(s0 / soft) * (1.0 - ramp((s0 - params.long) / soft));
+    // Some of the light comes through the horn, and none through the shaft or the cane.
+    shadow *= mix(0.34, 0.46, max(params.cane, smoothstep(250.0, 300.0, s0)));
+    var out = vec4<f32>(vec3<f32>(0.07, 0.075, 0.10) * shadow, shadow);
 
-    def outline():
-        return Path.polygon([(0, -half), (0, half), (30, half + .6), (52, barrel * .94), (96, barrel), (390, barrel * .62), (398, 0),
-                             (390, -barrel * .62), (96, -barrel), (52, -barrel * .94), (30, -half - .6)])
-    # The light is at the left, so its shadow falls to the right, and meets it at the nib when that is down.
-    with pen.state():
-        pen.translate(x + up * .8, y + up * .3)
-        with pen.layer(blur=4 + up * .15, opacity=.20):
-            pen.rotate(math.radians(slope + 90 - 11))
-            pen.fill("#3a2c1c")
-            pen.path(outline())
-    with pen.state():
-        pen.translate(x, y - up * .5)
-        pen.rotate(math.radians(slope + 90))
-        pen.fill(Gradient.linear(0, barrel, 0, -barrel, [("#8d7449", 0), ("#cdb685", .3), ("#efe3c2", .62), ("#d8c499", .86), ("#a78c5c", 1)]))
-        pen.path(outline())
-        # The scoop that makes the nib, the ink that stands in it, and the slit.
-        pen.fill(Gradient.linear(0, 0, 80, 0, [("#17120d", 0), ("#2a2018", .45), ("#8f7a50", .8), ("#b9a26f", 1)]))
-        pen.path(Path.polygon([(.5, .4 - half), (.5, half - .4), (30, half - .4), (50, barrel * .7), (70, barrel * .6), (84, 0),
-                               (70, -barrel * .6), (50, -barrel * .7), (30, .4 - half)]))
-        pen.fill("#0b0806")
-        pen.rect(0, -.35, 36, .7)
+    let r = q + vec2<f32>(0.0, 0.5 * params.up);
+    let straight = dot(r, forward);
+    let beside = dot(r, sideways) - bent(clamp(straight, 0.0, params.long));
+    // The nib is cut off along its own slope, and the barrel is square to the shaft by the shoulder of the cut.
+    let s = straight - beside * params.skew * (1.0 - clamp(straight / 40.0, 0.0, 1.0));
+    let w = half(clamp(s, 0.0, params.long));
+    let n = clamp(beside / w, -1.0, 1.0);
+    let round = sqrt(max(1.0 - n * n, 0.0));
+    let covers = clamp((w - abs(beside)) / hair * 0.5 + 0.5, 0.0, 1.0) * clamp(s / hair * 0.5 + 0.5, 0.0, 1.0)
+               * clamp((params.long + 5.0 * params.cane * round - s) / hair * 0.5 + 0.5, 0.0, 1.0);
+    if (covers <= 0.0) { return out; }
+    let window = max(0.62 * n + 0.70 * round, 0.0);
+    var color: vec3<f32>;
+    var solid = 1.0;
+    if (params.cane > 0.5) {
+        let fibre = noise(vec2<f32>(s * 0.012, beside * 1.4)) * 0.6 + noise(vec2<f32>(s * 0.05, beside * 3.1)) * 0.4;
+        color = mix(vec3<f32>(0.68, 0.55, 0.34), vec3<f32>(0.84, 0.74, 0.53), fibre) * (0.34 + 0.78 * window);
+        color *= 1.0 - 0.45 * exp(-pow((s - 366.0) / 2.2, 2.0)) - 0.22 * smoothstep(330.0, 366.0, s) * (1.0 - smoothstep(366.0, 370.0, s));
+        color += vec3<f32>(0.24, 0.22, 0.17) * exp(-pow((n - 0.42) / 0.13, 2.0));
+    } else {
+        // The hollow shows the page through it, least at its sides, where the wall is seen along itself; light that has gone in at one side
+        // gathers on the other. Past the barrel the shaft is white pith in a skin, with a groove down it and the stubs of the barbs.
+        let horn = vec3<f32>(0.90, 0.80, 0.58) * (0.52 + 0.52 * window) + vec3<f32>(0.22, 0.17, 0.09) * exp(-pow((n + 0.58) / 0.20, 2.0));
+        let pith = vec3<f32>(0.95, 0.92, 0.85) * (0.60 + 0.42 * pow(window, 0.7)) * (1.0 - 0.36 * exp(-pow((n + 0.08) / 0.16, 2.0)))
+                 * (1.0 - 0.24 * smoothstep(0.66, 0.98, abs(n)) * smoothstep(0.3, 0.7, noise(vec2<f32>(s * 0.5, sign(n) * 7.0))));
+        let past = smoothstep(236.0, 296.0, s + 26.0 * round);
+        color = mix(horn, pith, past) + vec3<f32>(0.40, 0.39, 0.36) * exp(-pow((n - 0.40) / 0.10, 2.0)) * (1.0 - 0.8 * past);
+        solid = mix(0.62 + 0.36 * pow(abs(n), 3.0), 1.0, past);
+        // Ink has gone up inside it as far as it was dipped.
+        color *= mix(vec3<f32>(1.0), vec3<f32>(0.46, 0.42, 0.42), (1.0 - smoothstep(70.0, 118.0, s + 14.0 * noise(vec2<f32>(beside * 0.4, 2.0)))) * 0.8);
+    }
+    // The scoop that makes the nib, hollow, and so lit on the side that is away from the window; the ink that stands in it; the slit that feeds it.
+    let scoop = mix(70.0, 118.0, params.cane);
+    let room = mix(w * 0.90, half(scoop * 0.45) * 0.70, smoothstep(0.0, scoop * 0.45, s)) * sqrt(clamp(1.0 - pow(s / scoop, 3.0), 0.0, 1.0));
+    let open = clamp((room - abs(beside)) / hair * 0.5 + 0.5, 0.0, 1.0) * step(s, scoop);
+    let hollow = mix(vec3<f32>(0.66, 0.55, 0.36), vec3<f32>(0.62, 0.47, 0.25), params.cane) * (0.62 - 0.42 * beside / max(room, 0.5));
+    let filled = 1.0 - smoothstep(-0.8, 0.8, s - scoop * 0.56 - 7.0 * pow(abs(beside) / max(room, 0.5), 2.0));
+    var inner = mix(hollow, vec3<f32>(0.055, 0.055, 0.075), filled);
+    inner += filled * vec3<f32>(0.42, 0.45, 0.50) * exp(-pow((beside / max(room, 0.5) + 0.45) / 0.16, 2.0)) * smoothstep(5.0, 16.0, s) * (1.0 - smoothstep(0.30, 0.54, s / scoop));
+    inner *= 1.0 - 0.85 * (1.0 - smoothstep(0.2, 0.7, abs(beside))) * (1.0 - step(scoop * 0.92, s));
+    color = mix(color, inner, open);
+    solid = mix(solid, 1.0, open);
+    let kept = covers * solid;
+    out = vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(1.0)) * kept + out.rgb * (1.0 - kept), kept + out.a * (1.0 - kept));
+    return out;
+}
+"""
+
+
+def quill(pen, x, y, slope, cut, up):
+    """The pen over the sheet and its shadow on it: where its nib is, how that lies, which it is, and how far it is off the paper."""
+    size, forward, edge = (980, 780), (math.cos(SHAFT), math.sin(SHAFT)), math.radians(slope)
+    skew = math.cos(edge - SHAFT) / math.sin(edge - SHAFT)
+    nib = max(1.1 if cut.pressed else cut.full / 2, 1.1)
+    painted = shader(QUILL, size=size, tip=(AIR, AIR), forward=forward, skew=skew, nib=nib, cane=float(cut.cane), long=650.0 if cut.cane else 690.0, up=float(up))
+    pen.image(painted, x - AIR, y - AIR, *size)
 
 
 def held(laid, now):
-    """Where the pen is, how its nib lies, how broad that is and how far it is off the paper; nothing when no one holds it."""
+    """Where the pen is, how its nib lies, which pen it is and how far it is off the paper; nothing when no one holds it."""
     if PASSES[0] < now < PASSES[1]:
         # Nothing is to be mended, so the hand goes over its line in the air and leaves none.
         at = motion.tween(now, 0, len(LINE.points) - 1, PASSES[1] - PASSES[0], delay=PASSES[0])
-        return *LINE.points[int(at)], BROAD.lies, BROAD.full, 26
+        return *LINE.points[int(at)], BROAD.lies, BROAD, 26
     if not laid.pen[0, 0] <= now <= laid.pen[-1, 0]:
         return None
     after = int(np.clip(np.searchsorted(laid.pen[:, 0], now, "right"), 1, len(laid.pen) - 1))
@@ -919,19 +1277,22 @@ def held(laid, now):
     share = (now - one[0]) / max(other[0] - one[0], 1e-6)
     far = math.hypot(*(other[1:3] - one[1:3]))
     x, y, slope, _ = one[1:] + (other[1:] - one[1:]) * share
-    return x, y, slope, one[4], min(34, far * .25) * math.sin(math.pi * share) if far > 8 else 0
+    return x, y, slope, PENS[int(one[4])], min(34, far * .25) * math.sin(math.pi * share) if far > 8 else 0
 
 
 # ---- what moves
 
-@sketch(size=(WIDTH, HEIGHT), pixel_ratio=2, capture_at=STANDS + 1.2, duration=AGAIN)
+@sketch(size=PICTURE, pixel_ratio=2, capture_at=STANDS + 1.2, duration=AGAIN)
 def command_of_hand():
     laid = sheet()
-    drawings, lately, apart = [Graphics(WIDTH, HEIGHT) for _ in range(3)], Graphics(WIDTH, HEIGHT), set_out()
+    drawings, lately, apart = [Graphics(*PICTURE) for _ in range(3)], Graphics(*PICTURE), set_out()
+    soaked, stain = Graphics(*PICTURE), Graphics(*PICTURE)
     ink = shader(GATHERED, *drawings)
     clock = use_time()
-    shown = {"count": 0, "wet": 0}
+    shown = {"count": 0, "wet": 0, "soaked": 0}
     old = signal(0.0)
+    #: The ink soaks into the paper about it slowly, and is taken to have done so when the piece that it is of has been written.
+    ends = sorted(end for _, end in HOURS.values())
 
     @use_frame
     def lay(frame: Frame):
@@ -939,32 +1300,44 @@ def command_of_hand():
         now = clock() % AGAIN
         count = int(np.searchsorted(laid.times, now, "right"))
         if count < shown["count"]:
-            for drawing in drawings:
+            for drawing in (*drawings, soaked, stain):
                 drawing.clear()
-            shown["count"] = 0
+            shown["count"] = shown["soaked"] = 0
         for _, shape, volume, channel in laid.pieces[shown["count"]:count]:
-            drawings[channel].no_stroke()
-            drawings[channel].fill((volume, volume, volume))
-            drawings[channel].path(shape)
+            put(drawings[channel], shape, (volume, volume, volume))
+        dry = int(np.searchsorted(laid.times, max((end for end in ends if end <= now), default=-1), "right"))
+        if dry != shown["soaked"]:
+            for _, shape, volume, _ in laid.pieces[shown["soaked"]:dry]:
+                put(soaked, shape, (volume, volume, volume))
+            stain.clear()
+            stain.image(filters.blur(soaked, 5), 0, 0, *PICTURE)
+            shown["soaked"] = dry
         first = int(np.searchsorted(laid.times, now - DRYING))
         lately.clear()
-        lately.no_stroke()
         for at, shape, *_ in laid.pieces[first:count]:
-            lately.fill((1 - (now - at) / DRYING, 0, 0))
-            lately.path(shape)
+            put(lately, shape, (1 - (now - at) / DRYING, 0, 0))
         if shown["count"] != count or shown["wet"]:
             written.repaint()
         shown["count"], shown["wet"] = count, count - first
         old.set(motion.tween(now, 0, 1, OLD - AGES, delay=AGES, easing="sine-in-out"))
 
+    def put(drawing: Graphics, shape: Path, paint):
+        with drawing.state():
+            drawing.translate(*DESK)
+            drawing.no_stroke()
+            drawing.fill(paint)
+            drawing.path(shape)
+
     def show(pen: Graphics):
-        pen.image(shader(SHEET, ink, filters.blur(ink, 5), lately, apart, old=old(), fresh=FRESH_PAPER, aged=AGED_PAPER), 0, 0, WIDTH, HEIGHT)
+        pen.image(shader(SHEET, ink, stain, lately, apart, old=old(), desk=DESK, sheet=(WIDTH, HEIGHT), fresh=FRESH_PAPER, aged=AGED_PAPER, baize=BAIZE),
+                  0, 0, *PICTURE)
 
     def hold(pen: Graphics):
         pen.no_stroke()
+        pen.translate(*DESK)
         if place := held(laid, clock() % AGAIN):
             quill(pen, *place)
 
     whole = dict(position="absolute", inset=0)
     written = canvas(show, **whole)
-    return box(written, canvas(hold, **whole), background=FRESH_PAPER)
+    return box(written, canvas(hold, **whole), background=BAIZE)
