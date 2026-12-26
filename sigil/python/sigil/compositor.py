@@ -533,17 +533,28 @@ def _is_rows(parts: tuple) -> bool:
     return not parts or any(hasattr(part, "__len__") for part in parts)
 
 
+def _check_still(name: str, parts) -> None:
+    """Refuses a signal, or anything else that is asked for its value, among the ``parts`` of a uniform."""
+    live = next((part for part in parts if callable(part)), None)
+    if live is not None:
+        raise TypeError(f"the uniform '{name}' is given a value, not {live!r}: for one that changes, give what shows the "
+                        f"shader a computed that reads it, as in background=computed(lambda: shader(PROGRAM, "
+                        f"{name}=level())), which makes the shader again when level is another") from None
+
+
 def _uniform(name: str, value) -> float | tuple:
     """A uniform as a program is given it: a number, two to four of them, or a tuple of rows of one to four."""
     if isinstance(value, str):
         return _premultiplied(value)
     if isinstance(value, (int, float)):
         return float(value)
+    _check_still(name, (value,))
     try:
         parts = tuple(value)
     except TypeError:
         raise TypeError(f"the uniform '{name}' is a number, two to four numbers, a colour as CSS text, or a list of "
                         f"such rows, not {value!r}") from None
+    _check_still(name, parts)
     if not _is_rows(parts):
         if 2 <= len(parts) <= 4:
             return tuple(float(part) for part in parts)
@@ -555,6 +566,7 @@ def _uniform(name: str, value) -> float | tuple:
         try:
             row = _premultiplied(part) if isinstance(part, str) else tuple(float(number) for number in part)
         except TypeError:
+            _check_still(name, part if hasattr(part, "__iter__") else ())
             raise TypeError(f"row {index} of the uniform '{name}' is one to four numbers, or a colour as CSS text, "
                             f"not {part!r}") from None
         rows.append(row)

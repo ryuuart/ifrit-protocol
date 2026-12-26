@@ -9,6 +9,7 @@ from sigil import Graphics, Transform
 from sigil.compositor import Composed, _flatten, layer, previous, shader, solid, stack
 from sigil.painter import Painter
 from sigil.session import ComposedFrame
+from sigil.signals import signal
 
 
 def square(color, x=0.0, size=20.0, width=40.0, height=20.0):
@@ -213,6 +214,14 @@ def test_a_list_of_two_to_four_numbers_is_one_value_and_a_list_reads_as_text():
 def test_a_uniform_no_program_can_read_is_refused_with_what_to_write(value, words):
     with pytest.raises((TypeError, ValueError), match=words):
         shader(ROWS, rows=value)
+
+
+def test_a_signal_given_to_a_uniform_is_refused_with_the_computed_that_follows_it():
+    level = signal(1.0)
+    words = r"the uniform 'rows' is given a value, not Signal\(1.0\): .*computed\(lambda: shader\(PROGRAM, rows=level\(\)\)\)"
+    for value in (level, [level], [level, level], [(level,)], [(1, 2), level]):
+        with pytest.raises(TypeError, match=words):
+            shader(ROWS, rows=value)
 
 
 def test_a_program_that_counts_the_rows_of_plain_numbers_is_told_how_a_list_of_them_is_written(needs_device):

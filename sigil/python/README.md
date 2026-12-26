@@ -6081,6 +6081,10 @@ no longer than a device's uniform buffer, which holds how many there are and
 every other uniform too: where it is the usual 64 KiB, 4095 rows and nothing
 else, or 3839 beside others.
 
+A uniform is a value and refuses a signal. An element's shader that follows one
+is a computed that reads it, made again when it is another:
+`background=computed(lambda: shader(FIELD, size=(640, 360), balls=balls(), inks=INKS))`.
+
 **An image is an input as a maker is**: `shader(LOOKUP, picture, photograph)`.
 It is stretched over the whole that `uv` spans and keeps the pixels it has,
 so `sample(input1, uv)` mixes those beside one another, and
