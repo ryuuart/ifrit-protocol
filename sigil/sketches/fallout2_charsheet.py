@@ -4,12 +4,12 @@ The sheet is arithmetic. A player shares forty points among seven primaries, tak
 game's rules turn that into every other figure, and each level gives points to spend on skills at a price that rises
 with the skill. A card says how a figure is come by. The screen is 640 by 480 pixels, each a colour out of a table.
 
-It is drawn as a machine someone built to last in the future the nineteen-fifties imagined: coated steel sheets with a strip riveted
-over each seam and plates screwed on, letters cast in brass, counters whose wheels turn each other by a pin, tubes let
-in from behind and a lamp under a cap for a button. So it is put together here in that order. The steel is one height
-map, cut and stacked a piece at a time; water is run down it from the top and rusts what it finds bare, and only then
-is it lit. The tubes show the screen's own table of pixels, a line at a time, on glass that is a piece of a ball. The
-cards are stock torn off a block, folded in four and laid too near the lamps.
+It is drawn as a machine someone built to last in the future the nineteen-fifties imagined: coated steel sheets with a
+strip riveted over each seam and plates screwed on, letters cast in brass, counters whose wheels turn each other by a
+pin, tubes let in from behind and a lamp under a cap for a button. So it is put together here in that order. The steel
+is one height map, cut and stacked a piece at a time; water is run down it from the top and rusts what it finds bare,
+and only then is it lit. The tubes show the screen's own table of pixels, a line at a time, on glass that is a piece of
+a ball. The cards are stock torn off a block, folded in four and laid too near the lamps.
 
 `character.json` holds only what a player chose, `cards.json` the words and the pose of each card, and `art.json` the
 dots of the tubes' letters.
