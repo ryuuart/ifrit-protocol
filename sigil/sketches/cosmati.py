@@ -8,30 +8,36 @@ cut to fit its field, with a joint of mortar round it: a tessera of a
 tiling, a length of fillet, a square of the band, a lozenge of a roundel, a
 slab of the Purbeck between them, a letter.
 
-It goes down in the order such a floor is laid. The lines are struck on the
-bare mortar with cord and compass. The Purbeck slabs are set round them,
-then the roundels from the middle outward, the small stones likewise, the
-band once round, and the brass letters one at a time: the date and the
-makers round the edge, the age of the world round the turned square, and
-round the onyx what the floor claims to be. Last it is rubbed down and
-polished. From then on the light of a window goes over it every eight
-seconds, and each stone, set a hair out of true, breaks it its own way.
+It goes down in an order that such a floor could be laid in. The lines are
+struck on the bare mortar with cord and compass. The Purbeck slabs are set
+round them, then the roundels from the middle outward, the small stones
+likewise, the band once round, and the brass letters one at a time: the date
+and the makers round the edge, the age of the world round the turned square,
+and round the onyx what the floor claims to be. Last it is rubbed down and
+polished, and then it is walked on, and loses a stone here and there, more of
+them near the middle. From then on the light of a window goes over it every
+eight seconds, and each stone, set a hair out of true, breaks it its own way.
 
 The ledger shows the same lines with what each comes to, a piece of every
-quarry with how many the floor took of it, and the sum its letters hold.
-Beside this file, `pavement.json` holds the quarries with their two tones,
-and the words.
+quarry with how many the floor took of it and how many are gone, and the sum
+its letters hold. The order of the work, which tiling fills which field, where
+the verses of the age of the world stand and the letters themselves, which are
+constructed here, are the sketch's own; the plan, the stones and the words are
+those of the floor of 1268. Beside this file, `pavement.json` holds the
+quarries with their two tones, and the words.
 
 EDIT THESE FIRST
   cosmati/pavement.json: the tones of a quarry in `quarries`, the brass letters in `inscription`.
   QUADRANTS, CORNERS, PANELS: the tiling of every field, its size and its stones.
   ORBITING, GREAT, ROSETTES: how the roundels round the middle, in the corners and in the border are cut.
   LAYING: when each part of the floor goes down, in seconds.
+  WORN: how many of a hundred small stones are gone, far from the middle and close to it.
   JOINT, TILT, EVENNESS: how wide the mortar is, how far a stone lies out of true and how alike two of one quarry are.
   LIGHT_EVERY, THROW: how long the light takes to cross, and how far aside a leaning stone sends it.
 """
 
 import json
+from functools import cache
 from math import acos, ceil, cos, degrees, hypot, pi, sin, sqrt, tau
 from pathlib import Path as File
 
@@ -43,7 +49,7 @@ from sigil.text import layout
 
 WORDS = json.loads((File(__file__).with_suffix("") / "pavement.json").read_text())
 QUARRIES, INK = WORDS["quarries"], WORDS["ink"]
-LOMBARDIC, BOOK = "Luminari, 'Zapf Dingbats', serif", "'Plantagenet Cherokee', Palatino, serif"
+BOOK = "'Plantagenet Cherokee', Palatino, serif"
 
 WIDTH, HEIGHT, MARGIN = 1240, 800, 40
 # The setting-out, in units from the pavement's corner.
@@ -61,9 +67,10 @@ NEAR = BORDER + (MIDDLE - BORDER) * (2 - 2 ** 0.5) / 2  # a great roundel touche
 REACH = MIDDLE - BORDER - GAP * 2 ** 0.5  # from the middle to a point of the turned square
 
 JOINT, TILT, EVENNESS = 0.75, 0.13, 0.8
+WORN = 1.0, 6.0
 THROW = 260  # how far aside, in units, a stone that leans as far as one can throws the light
 LAYING = dict(struck=(0, 1.0), slabs=(0.75, 1.25), roundels=(1.1, 2.4), fields=(1.9, 3.1), band=(2.5, 4.2),
-              letters=(3.7, 5.3), rubbed=(4.7, 5.8))
+              letters=(3.7, 5.3), rubbed=(4.7, 5.8), worn=(5.6, 5.95))
 LIGHT_EVERY, LIGHT_FROM = 8, 2.4
 CLOCK = 6.4  # what a setting-time of 1 stands for, in seconds
 STONES = [*QUARRIES, "touch", "brass"]
@@ -100,14 +107,30 @@ fn crystal(p: vec2<f32>, size: f32, share: f32, slender: f32) -> vec2<f32> {
     let away = max(lying.x - long, lying.y - long / slender);
     return vec2<f32>(select(0.0, 1.0 - smoothstep(-0.2, 0.3, away), chance(cell) < share), kept);
 }
-// The section of a snail shell: whorls round a middle, each thinner than the one outside it.
-fn shell(p: vec2<f32>, size: f32, share: f32) -> f32 {
+// Long crystals grown across one another, three to a star.
+fn star(p: vec2<f32>, size: f32, share: f32) -> f32 {
     let cell = floor(p / size);
-    let wide = size * (0.26 + 0.2 * chance(cell + 7.0));
-    let out = turned(p - (cell + 0.5) * size, chance(cell + 3.0) * 6.28) * vec2<f32>(1.0, 1.0 + chance(cell + 5.0));
-    let far = length(out) / wide;
-    let whorl = abs(fract(far * 2.0 - atan2(out.y, out.x) / 6.283) - 0.5) * 2.0;
-    return select(0.0, smoothstep(0.62, 0.95, whorl) * (1.0 - smoothstep(0.85, 1.0, far)), chance(cell) < share);
+    if chance(cell) > share { return 0.0; }
+    let aside = vec2<f32>(chance(cell + 17.0), chance(cell + 31.0)) - 0.5;
+    let from_middle = p - (cell + 0.5 + aside * 0.7) * size;
+    var covered = 0.0;
+    for (var lath = 0.0; lath < 3.0; lath += 1.0) {
+        let lying = turned(from_middle, 6.28 * chance(cell + 3.0) + lath * (0.8 + 0.5 * chance(cell + 5.0)));
+        let long = size * (0.12 + 0.30 * chance(cell + 7.0 + lath));
+        let away = max(abs(lying.x + long * 0.3) - long, abs(lying.y) - 0.26);
+        covered = max(covered, (1.0 - smoothstep(-0.15, 0.25, away)) * (0.55 + 0.45 * chance(cell + 41.0 + lath)));
+    }
+    return covered;
+}
+// Pond snails cut through, packed edge to edge: a pale rim, 1, round a darker heart, below 0.
+fn snail(p: vec2<f32>, size: f32, share: f32) -> f32 {
+    let cell = floor(p / size);
+    if chance(cell) > share { return 0.0; }
+    let aside = vec2<f32>(chance(cell + 17.0), chance(cell + 31.0)) - 0.5;
+    let wide = size * (0.26 + 0.20 * chance(cell + 7.0));
+    let from_middle = turned(p - (cell + 0.5 + aside * 0.35) * size, chance(cell + 3.0) * 6.28);
+    let far = length(from_middle * vec2<f32>(1.0, 1.0 + 0.5 * chance(cell + 5.0))) / wide;
+    return smoothstep(0.5, 0.72, far) * (1.0 - smoothstep(0.86, 1.08, far)) - 0.8 * (1.0 - smoothstep(0.25, 0.6, far));
 }
 fn vein(p: vec2<f32>, fine: f32) -> f32 {
     return pow(1.0 - abs(2.0 * cloud(p + 2.0 * cloud(p * 0.7)) - 1.0), fine);
@@ -133,20 +156,17 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let dark = params.shade[kind].rgb;
     var color = mix(dark, light, 0.5);
     var polish = 0.5;
-    if kind == 0 {  // porphyry: a purple paste, thick with small pale crystals
-        color = mix(dark, light, 0.25 + 0.6 * cloud(q * 0.12));
-        let small = crystal(q, 1.7, 0.62, 1.7);
-        let large = crystal(q + 40.0, 3.6, 0.3, 1.5);
-        color = mix(color, mix(color, vec3<f32>(0.80, 0.63, 0.57), 0.62), max(small.x * 0.75, large.x));
-        color *= 1.0 - 0.45 * crystal(q + 90.0, 2.3, 0.3, 1.2).x;
+    if kind == 0 {  // porphyry: a deep purple paste, peppered with small pale crystals
+        color = mix(dark, light, 0.05 + 0.4 * cloud(q * 0.12)) * vec3<f32>(0.90, 0.74, 0.92);
+        let small = max(crystal(q, 1.15, 0.75, 1.6).x, crystal(q + 70.3, 1.4, 0.5, 1.3).x);
+        let large = crystal(q + 40.0, 2.3, 0.26, 1.5).x;
+        color = mix(color, vec3<f32>(0.60, 0.46, 0.45), max(small * 0.55, large * 0.75));
+        color *= 1.0 - 0.5 * crystal(q + 90.0, 1.5, 0.3, 1.2).x;
         polish = 1.0;
     } else if kind == 1 {  // green porphyry: long pale crystals that lie across one another
-        color = mix(dark, light, 0.1 + 0.55 * cloud(q * 0.15)) * vec3<f32>(0.90, 0.98, 0.88);
-        let first = crystal(q, 2.7, 0.9, 2.6);
-        let second = crystal(q + 1.7, 3.9, 0.8, 3.0);
-        let third = crystal(q + 60.0, 1.8, 0.6, 2.0);
-        let laths = max(max(first.x * (0.6 + 0.4 * first.y), second.x * (0.55 + 0.45 * second.y)), third.x * 0.45);
-        color = mix(color, vec3<f32>(0.62, 0.70, 0.52), laths * 0.55);
+        color = mix(dark, light, 0.05 + 0.4 * cloud(q * 0.15)) * vec3<f32>(0.86, 0.98, 0.86);
+        let laths = max(max(star(q, 4.6, 0.8), star(q + 31.7, 5.6, 0.7)), 0.8 * star(q * 1.03 + 83.0, 3.2, 0.7));
+        color = mix(color, vec3<f32>(0.66, 0.74, 0.56), laths * 0.62);
         polish = 1.0;
     } else if kind == 2 {  // giallo antico: yellow, cut through by veins of a redder earth
         color = mix(dark, light, 0.35 + 0.85 * cloud(q * 0.09));
@@ -170,11 +190,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         color = mix(color, vec3<f32>(0.45, 0.24, 0.12), 0.6 * vein(p * 0.026 + 14.0, 22.0));
         color *= 0.86 + 0.26 * exp(-far * far / 1500.0) + 0.1 * (cloud(p * 0.16) - 0.5);
         polish = 0.95;
-    } else if kind == 5 {  // Purbeck marble: no marble but a limestone, packed with pond snails
-        color = mix(dark, light, 0.42 + 0.8 * cloud(q * 0.035)) * vec3<f32>(1.02, 1.0, 0.96);
-        let shells = max(shell(q, 5.2, 0.8), max(shell(q + 91.3, 7.4, 0.6), 0.8 * shell(q * 1.02 + 40.7, 3.6, 0.7)));
-        color = mix(color, vec3<f32>(0.70, 0.67, 0.58), shells * 0.46 * smoothstep(0.34, 0.66, cloud(q * 0.04 + 60.0)));
-        color *= 1.0 - 0.28 * smoothstep(0.55, 0.8, cloud(q * 0.21 + 20.0));
+    } else if kind == 5 {  // Purbeck marble: no marble but a limestone, packed with pond snails, thicker in some beds
+        let packed = 0.62 + 0.38 * chance(vec2<f32>(piece.g * 97.0, 4.0));
+        color = mix(dark, light, 0.62 + 0.24 * (cloud(q * 0.35) - 0.5)) * vec3<f32>(1.03, 1.0, 0.94);
+        var shells = snail(q, 3.3, packed);
+        let beside = snail(q + 91.3, 2.5, packed);
+        if abs(beside) > abs(shells) { shells = beside; }
+        color *= 1.0 + 0.30 * max(shells, 0.0) + 0.26 * min(shells, 0.0);
         polish = 0.34;
     } else if kind < 9 {  // glass: opaque, poured on a slab, with a stream in it and the pits of its bubbles
         let hue = light / max(light.r, max(light.g, light.b));
@@ -183,14 +205,21 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         polish = 0.92;
     } else if kind == 9 {  // black Tournai limestone: a few white fossils, a hair of calcite
         color = mix(dark, light, 0.2 + 0.9 * cloud(q * 0.02));
-        let fossils = 0.42 * crystal(q, 13.0, 0.03, 6.0).x;
-        color = mix(color, vec3<f32>(0.42, 0.41, 0.38), fossils + 0.4 * vein(q * 0.004, 700.0));
+        // The joints of sea lilies lie where the current left them, a handful here and there; none was let under words.
+        let bank = floor(q / 74.0);
+        let middle = (bank + 0.3 + 0.4 * vec2<f32>(chance(bank + 2.0), chance(bank + 8.0))) * 74.0;
+        let near = step(chance(bank), 0.4) * (1.0 - smoothstep(5.0, 17.0, distance(q, middle)));
+        let joint = snail(q, 3.4, near * 0.8);
+        let unwritten = any(p < params.written.xy) || any(p > params.written.zw);
+        if unwritten { color = mix(color, vec3<f32>(0.40, 0.39, 0.36), 0.75 * max(joint, 0.0)); }
         polish = 0.5;
     } else {  // brass: cast, filed one way and rubbed
         color = mix(dark, light, 0.45 + 0.5 * noise(q * vec2<f32>(0.12, 1.7)));
         polish = 1.0;
     }
-    color *= params.evenness + (1.0 - params.evenness) * 2.0 * piece.b;
+    color *= params.evenness + (1.0 - params.evenness) * 2.0 * min(piece.b, 0.6);
+    // One that the floor is to lose is known by a polish of nothing.
+    if piece.b > 0.99 { polish = 0.0; }
     // The arris of a piece is ground off a little.
     color *= mix(0.72, 1.0, smoothstep(0.35, 1.0, covered));
     return vec4<f32>(clamp(color, vec3<f32>(0.0), vec3<f32>(1.0)), polish);
@@ -266,18 +295,25 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         // The window over the floor, thrown long by a low light. The floor has settled a little, and no two stones lie
         // alike.
         let crossed = fract((time - params.light_from) / params.light_every);
-        let settled = vec2<f32>(cloud(p * 0.011), cloud(p * 0.011 + 40.0)) - 0.5;
-        var thrown = p - vec2<f32>(-190.0 + 1620.0 * crossed, 400.0) + lean * params.aside + settled * 90.0;
+        let settled = vec2<f32>(cloud(p * 0.007), cloud(p * 0.007 + 40.0)) - 0.5;
+        var thrown = p - vec2<f32>(-190.0 + 1620.0 * crossed, 400.0) + lean * params.aside + settled * 70.0;
         thrown = turned(thrown, 0.24) / vec2<f32>(86.0, 128.0);
         let up = smoothstep(params.light_from - 0.6, params.light_from + 0.6, time);
-        let shone = window(thrown, mix(0.34, 0.07, stone.a)) * up;
+        let shone = window(thrown, mix(0.30, 0.018, stone.a)) * up;
         let glow = exp(-dot(thrown, thrown * vec2<f32>(0.32, 0.055)));
         let gloss = stone.a * mix(0.25, 1.0, rubbed);
         let tint = mix(vec3<f32>(1.0), params.sun.rgb, glow);
-        let gain = (0.94 + glow * 0.46) * (1.0 + 0.95 * shone * (0.25 + 0.75 * gloss)) * tint;
+        let gain = (1.0 + glow * 0.24) * (1.0 + 0.95 * shone * (0.25 + 0.75 * gloss)) * tint;
         laid = laid * gain / (1.0 + laid * max(gain - 1.0, vec3<f32>(0.0)) * 0.8);
         laid += (1.0 - laid) * params.sun.rgb * shone * 0.10 * gloss * gloss;
         color = mix(color, laid, smoothstep(0.1, 1.0, lies.a));
+        // Where a stone is gone its bed shows, a stone's depth down, dark under the edge that stands toward the light.
+        if stone.a < 0.02 && time > mix(params.worn.x, params.worn.y, chance(lies.rg / lies.a)) {
+            let edge = vec2<f32>(1.5, 1.9) * frame.pixel_ratio / frame.resolution;
+            let under = max(step(0.02, sample(input0, uv - edge).a), step(0.02, sample(input0, uv - edge * 0.5).a));
+            let lime = vec3<f32>(0.62, 0.585, 0.51) * (1.0 + 0.4 * (cloud(p * 0.5) - 0.5)) * (0.9 + 0.3 * chance(floor(p * 1.6)));
+            color = lime * (1.0 - 0.6 * under) * (0.85 + 0.3 * glow);
+        }
     }
     if outside { color = color * (1.0 - lines.a) + lines.rgb; }
     let written = sample(input3, uv);
@@ -564,29 +600,33 @@ class Floor:
     def __init__(self, seed):
         self.cut_from, self.lies = Graphics(WIDTH, HEIGHT), Graphics(WIDTH, HEIGHT)
         self.chance = np.random.default_rng(seed)
-        self.counted = dict.fromkeys(STONES, 0)
+        self.counted, self.lost = dict.fromkeys(STONES, 0), dict.fromkeys(STONES, 0)
         self.first = dict.fromkeys(STONES, CLOCK)
         for pen in (self.cut_from, self.lies):
             pen.no_stroke()
             pen.stroke_linejoin("round")
             pen.translate(MARGIN, MARGIN)
 
-    def lay(self, pieces, stone, when, tilt=TILT, thickened=0.0):
-        """Sets pieces of a stone, each from its own place in the quarry, at one moment or at one for each."""
+    def lay(self, pieces, stone, when, tilt=TILT, gone=None):
+        """Sets pieces of a stone, each from its own place in the quarry, at one moment or at one for each.
+
+        ``gone`` is how likely it is of each that the floor loses it again.
+        """
         pieces = list(pieces)
         moments = np.broadcast_to(when, len(pieces))
-        slabs, tones = self.chance.uniform(0, 1, len(pieces)), self.chance.beta(2, 2, len(pieces))
+        slabs = self.chance.uniform(0, 1, len(pieces))
+        tones = np.minimum(self.chance.beta(2, 2, len(pieces)), 0.95)
+        if gone is not None:
+            lost = self.chance.uniform(0, 1, len(pieces)) < gone
+            tones[lost] = 1
+            self.lost[stone] += int(lost.sum())
         leans = np.clip(0.5 + self.chance.normal(0, tilt, (len(pieces), 2)) / 2, 0, 1)
         for piece, moment, slab, tone, lean in zip(pieces, moments, slabs, tones, leans):
             outline = piece if isinstance(piece, Path) else Path.polygon(piece)
             for pen, numbers in ((self.cut_from, ((STONES.index(stone) + 0.5) / 16, slab, tone)),
                                  (self.lies, (*lean, min(moment / CLOCK, 1)))):
                 pen.fill(numbers)
-                if thickened:
-                    pen.stroke(numbers)
-                    pen.stroke_width(thickened)
                 pen.path(outline)
-                pen.no_stroke()
         if pieces:
             self.counted[stone] += len(pieces)
             self.first[stone] = min(self.first[stone], float(moments.min()))
@@ -618,7 +658,9 @@ class Floor:
             cut = trimmed(set_down[near], region)
             if cut:
                 middles = np.array([piece.mean(0) for piece in cut])
-                self.lay(cut, stone, outward(middles, *LAYING["fields"]))
+                far, close = WORN
+                near = np.exp(-np.hypot(*(middles - MIDDLE).T) / 90)
+                self.lay(cut, stone, outward(middles, *LAYING["fields"]), gone=(far + (close - far) * near) / 100)
 
 
 def outward(places, start, stop):
@@ -796,12 +838,130 @@ def lay_band(floor, line, wide, stones, start, stop):
         floor.lay(kept, stone, when)
 
 
-def letters(floor, line, places, start, stop, thick=0.5):
+# The brass letters. They are Lombardic capitals, made of what a cutter of plate saws them from: a stem drawn in at its
+# waist, a bow between two ellipses, a tapered bar and a wedge at the end of it. Each stands on its baseline, a hundred
+# units high.
+
+
+def stem(x, top=-100, foot=0, wide=23):
+    share = np.linspace(-1, 1, 13)
+    half = wide / 2 * (0.86 + 0.16 * share ** 2 + 0.42 * share ** 12)
+    down = (top + foot) / 2 + (foot - top) / 2 * share
+    return Path.polygon([*zip(x - half, down), *zip((x + half)[::-1], down[::-1])])
+
+
+def bow(x, y, across, down, wide=25, side=0, hair=6):
+    """The ring between two ellipses: thick to the left of it at -1, to the right at 1, on both at 0."""
+    inner = across - (wide if side == 0 else (wide + hair) / 2)
+    return paths.subtract(Path.ellipse(x, y, across, down),
+                          Path.ellipse(x - side * (wide - hair) / 2, y, inner, down - hair))
+
+
+def leg(x, top, wide=22):
+    """What an arch comes down in: the thickness of its bow, drawn in below and turned out at the foot."""
+    share = np.linspace(0, 1, 9)
+    left = x - wide / 2 + wide * (0.30 * share ** 1.5 - 0.34 * share ** 12)
+    right = x + wide / 2 - wide * (0.16 * share ** 1.5 - 0.40 * share ** 12)
+    down = top * (1 - share)
+    return Path.polygon([*zip(left, down), *zip(right[::-1], down[::-1])])
+
+
+def bar(x, y, end_x, end_y, wide=7, end_wide=None):
+    way = np.array((end_x - x, end_y - y)) / hypot(end_x - x, end_y - y)
+    out = np.array((-way[1], way[0])) / 2
+    start, end = out * wide, out * (end_wide or wide)
+    return Path.polygon([(x, y) + start, (end_x, end_y) + end, (end_x, end_y) - end, (x, y) - start])
+
+
+def wedge(*corners):
+    return Path.polygon(corners)
+
+
+def kept(path, left=-50, top=-150, right=200, foot=50):
+    return paths.intersect(path, Path.rect(left, top, right - left, foot - top))
+
+
+@cache
+def alphabet():
+    """Every letter the floor has, by its name."""
+    c = [kept(bow(44, -50, 42, 50, 26, -1), right=62), wedge((56, -100), (78, -92), (74, -62), (64, -84)),
+         wedge((56, 0), (80, -10), (76, -34), (62, -12))]
+    p = [stem(14), kept(bow(24, -71, 46, 29, 23, 1), left=14)]
+    v = [bar(14, -98, 46, 0, 27, 13), bar(78, -98, 48, 0, 8, 10), bar(-2, -97, 31, -97, 6), bar(64, -97, 92, -97, 6)]
+    spine = Path()
+    spine.move_to(66, -82)
+    spine.bezier_curve_to(60, -104, 13, -104, 13, -75)
+    spine.bezier_curve_to(13, -46, 71, -58, 71, -26)
+    spine.bezier_curve_to(71, 5, 18, 3, 11, -17)
+    parts = {
+        "A": [stem(66), bar(56, -98, 14, 0, 8, 9), wedge((2, 0), (28, 0), (17, -14)), bar(27, -36, 60, -36, 6),
+              bar(26, -97, 66, -97, 6), wedge((18, -100), (34, -100), (24, -84))],
+        "B": [stem(14), kept(bow(22, -76, 40, 24, 21, 1), left=14), kept(bow(24, -28, 48, 28, 24, 1), left=14)],
+        "C": c,
+        "D": [stem(14), kept(bow(22, -50, 58, 50, 26, 1), left=14)],
+        "E": [*c, bar(26, -50, 66, -50, 6), wedge((48, -50), (60, -64), (70, -50), (60, -36))],
+        "F": [stem(14), bar(14, -97, 66, -97, 6), wedge((52, -100), (72, -100), (68, -74)), bar(14, -53, 50, -53, 6),
+              wedge((44, -53), (56, -68), (54, -38))],
+        "G": [*c[:2], stem(68, -46, -2, 19), bar(48, -44, 72, -44, 6), bar(44, -3, 68, -3, 6)],
+        "H": [stem(14), kept(bow(36, -26, 36, 34, 22, 1), left=14, foot=-26), leg(61, -26)],
+        "I": [stem(14)],
+        "L": [stem(14), bar(14, -3, 62, -3, 6), wedge((44, 0), (68, 0), (66, -28))],
+        "M": [kept(bow(44, -50, 42, 50, 24, -1), right=52), stem(52, wide=19),
+              kept(bow(70, -56, 38, 44, 22, 1), left=52, foot=-56), leg(97, -56)],
+        "N": [stem(14), kept(bow(38, -56, 42, 44, 24, 1), left=14, foot=-56), leg(68, -56, 24)],
+        "O": [bow(44, -50, 44, 50)],
+        "P": p,
+        "Q": [bow(44, -50, 44, 50), bar(46, -20, 86, 10, 14, 5), wedge((76, 0), (94, 4), (80, 16))],
+        "R": [*p, bar(38, -46, 72, -2, 22, 25), wedge((54, 0), (92, 0), (70, -18))],
+        "S": [brush.ribbon(spine, (6, 6, 13, 20, 26, 26, 20, 13, 6, 6)), wedge((52, -99), (72, -96), (71, -66), (62, -84)),
+              wedge((5, -34), (16, -16), (26, -1), (7, -4))],
+        "T": [stem(42), bar(4, -97, 80, -97, 6), wedge((0, -100), (22, -100), (3, -72)),
+              wedge((84, -100), (62, -100), (81, -72))],
+        "U": [wedge((4, -100), (30, -100), (27, -84), (27, -38), (4, -38), (7, -84)),
+              kept(bow(46, -42, 42, 42, 24, -1), top=-42, right=76), stem(76, wide=21)],
+        "V": v,
+        "X": [bar(14, -98, 74, -2, 25), bar(74, -98, 12, -2, 7), bar(-2, -97, 32, -97, 6), bar(58, -3, 92, -3, 6),
+              wedge((62, -100), (88, -100), (74, -84)), wedge((0, 0), (26, 0), (12, -16))],
+        "Y": [bar(14, -98, 44, -44, 26, 18), bar(78, -98, 48, -44, 8, 10), stem(46, -52), bar(-2, -97, 31, -97, 6),
+              bar(64, -97, 92, -97, 6)],
+        "-": [wedge((0, -46), (18, -58), (36, -46), (18, -34))],
+        "·": [wedge((0, -46), (12, -60), (24, -46), (12, -32))],
+        "✠": [Path.polygon(turned([(6, 0), (14, 30), (22, 44), (0, 40), (-22, 44), (-14, 30), (-6, 0)], turn * pi / 2)
+                           + (44, -48)) for turn in range(4)] + [Path.circle(44, -48, 10)],
+    }
+    parts["W"] = [part.transformed((0.86, 0, 0, 1, shift, 0)) for shift in (0, 54) for part in v]
+    # All but the tail of the Q are filed level with the two lines they stand between.
+    return {letter: paths.union(*pieces) if letter == "Q" else kept(paths.union(*pieces), top=-100, foot=0)
+            for letter, pieces in parts.items()}
+
+
+def spelled(words, size, line, start=None, spacing=16.0, narrow=1.0, fill=None):
+    """The outlines of words along a line, their letters ``size`` high, from a start or about the middle of the line.
+
+    With ``fill`` the room between the letters is what makes the words that share of the line long.
+    """
+    scale, space = size / 100, 44
+    boxes = [None if letter == " " else alphabet()[letter].bounds() for letter in words]
+    wide = [(space if box is None else box[2]) * scale * narrow for box in boxes]
+    between = (fill * line.length() - sum(wide)) / (len(words) - 1) if fill else spacing * scale
+    along = (line.length() - sum(wide) - between * (len(words) - 1)) / 2 if start is None else start
+    outlines = []
+    for letter, box, width in zip(words, boxes, wide):
+        if box is not None:
+            x, y, turn = line.point_at_length(along + width / 2)
+            across, down = cos(turn), sin(turn)
+            middle = box[0] + box[2] / 2
+            outlines.append(alphabet()[letter].transformed(
+                (scale * narrow * across, scale * narrow * down, -scale * down, scale * across,
+                 x - middle * scale * narrow * across, y - middle * scale * narrow * down)))
+        along += width + between
+    return outlines
+
+
+def letters(floor, outlines, start, stop, bed=0.55):
     """Brass letters let into the stone one after another, each in a bed cut to its outline."""
-    outlines = [line.outline(glyph).transformed(placed.transform.coefficients)
-                for glyph, placed in zip(line.glyphs, places) if line.outline(glyph).segments()]
-    floor.sink(*outlines, grown=0.55 + thick / 2)
-    floor.lay(outlines, "brass", np.linspace(start, stop, len(outlines)), tilt=TILT * 1.6, thickened=thick)
+    floor.sink(*outlines, grown=bed)
+    floor.lay(outlines, "brass", np.linspace(start, stop, len(outlines)), tilt=TILT * 1.6)
 
 
 # The verses round the turned square give the age of the world: each of nine lives three times as long as the last.
@@ -819,27 +979,19 @@ def inscriptions(floor):
     third = (stop - start) / 3
     for side in range(4):
         begins = side * third / 4
-        words = layout(WORDS["inscription"]["sides"][side], font_family=LOMBARDIC, font_size=17, letter_spacing="0.2em")
-        edge = Path.polygon(turned_about(side, [(0, 21), (SIDE, 21)]), closed=False)
-        letters(floor, words, words.on_path(edge, "50%", text_anchor="middle"), start + begins,
+        edge = Path.polygon(turned_about(side, [(0, 21.5), (SIDE, 21.5)]), closed=False)
+        letters(floor, spelled(WORDS["inscription"]["sides"][side], 13, edge, spacing=30), start + begins,
                 start + begins + third / 2)
         # The channel runs between the fillet of the turned square and that of the corner; the letters stand in its
         # middle.
-        out = REACH + GAP * sqrt(2) - 5.2
-        run = turned_about(side, [(MIDDLE - out, MIDDLE), (MIDDLE, MIDDLE - out)])
-        unit = layout(VERSES[side], font_family=LOMBARDIC, font_size=1, letter_spacing="0.04em").width
-        size = 0.9 * out * sqrt(2) / unit
-        words = layout(VERSES[side], font_family=LOMBARDIC, font_size=size, letter_spacing="0.04em")
-        letters(floor, words, words.on_path(Path.polygon(run, closed=False), "50%", text_anchor="middle"),
-                start + third + begins, start + third + begins + third / 2, thick=0.3)
+        out = REACH + GAP * sqrt(2) - 5.6
+        run = Path.polygon(turned_about(side, [(MIDDLE - out, MIDDLE), (MIDDLE, MIDDLE - out)]), closed=False)
+        letters(floor, spelled(VERSES[side], 8.6, run, narrow=0.86, fill=0.93), start + third + begins,
+                start + third + begins + third / 2, bed=0.4)
     # The ring stops a little short of where its reading begins, at twelve o'clock.
     ring = shapes.sector(start=-pi / 2, end=1.5 * pi, inner_radius=1, radius=ONYX + 5.6, x=MIDDLE, y=MIDDLE)
-    words, spacing = WORDS["inscription"]["ring"].strip(), 0.12
-    # At a size of one unit, the run from the first letter to the last, without the spacing after it.
-    run = layout(words, font_family=LOMBARDIC, font_size=1, letter_spacing=spacing).width - spacing
-    size = 0.977 * ring.length() / run
-    line = layout(words, font_family=LOMBARDIC, font_size=size, letter_spacing=spacing * size)
-    letters(floor, line, line.on_path(ring), start + 2 * third, stop, thick=0.3)
+    letters(floor, spelled(WORDS["inscription"]["ring"].strip(), 7.2, ring, start=1, narrow=0.86, fill=0.985),
+            start + 2 * third, stop, bed=0.4)
 
 
 # What is struck before a stone is laid.
@@ -883,25 +1035,17 @@ def strike(pen, lines, reached):
 # The ledger beside the pavement: a slab of black Tournai, with brass and samples of the stones let into it.
 
 LEFT, RIGHT = SIDE + 48, SIDE + 440
-DRAWN = 180  # how wide the setting-out is drawn
+DRAWN = 152  # how wide the setting-out is drawn
 FLOOR_SIDE = 298  # the side of the floor at Westminster, 24 feet 10 inches
-# Where a stone was quarried, for those whose entry says something else.
-WHENCE = {"porphyry": "Mons Porphyrites", "giallo": "Simitthus, Numidia", "purbeck": "Dorset; the slabs"}
+UNIT, OVER, UNDER = 18, 29, 11  # what the slab keeps between its frame and its words, over a heading and under it
 
 
 def write(pen, words, x, y, size, width=None, color=LIME, family=BOOK, **style):
     """Letters cut in the slab and filled, from a top left corner; answers how far down they come."""
     lines = layout(words, width=width, font_family=family, font_size=size, **style)
     pen.fill(color)
-    pen.text(lines, x, y)
+    pen.text(lines, x, y + lines.baseline)
     return y + lines.height
-
-
-def brass(floor, words, x, baseline, size, thick=0.4, spacing="0.02em"):
-    """A line of letters cast in brass and let into the slab; answers where it ends."""
-    line = layout(words, font_family=LOMBARDIC, font_size=size, letter_spacing=spacing)
-    letters(floor, line, line.on_path(Path.line(x, baseline, x + 600, baseline)), 0, 0, thick=thick)
-    return x + line.width
 
 
 def sample(index, x, y, half=16):
@@ -928,58 +1072,60 @@ def ground(floor):
 def ledger(floor, pen):
     """What the slab beside the pavement says: its name, its lines, its quarries and the sum in its letters."""
     words, wide = WORDS["apparatus"], RIGHT - LEFT
-    counted, first = dict(floor.counted), dict(floor.first)
-    edge = [(LEFT - 20, 0), (RIGHT + 12, 0), (RIGHT + 12, SIDE), (LEFT - 20, SIDE)]
+    counted, lost, first = dict(floor.counted), dict(floor.lost), dict(floor.first)
+    edge = [(LEFT - UNIT, 0), (RIGHT + UNIT, 0), (RIGHT + UNIT, SIDE), (LEFT - UNIT, SIDE)]
     floor.sink(paths.subtract(Path.polygon(edge), paths.offset(Path.polygon(edge), -2.4)), grown=0.3)
     floor.lay(frame(edge, 2.4, 120), "brass", 0)
 
-    def heading(words, baseline):
-        """A name in brass, and a hair of brass from it to the end of the line."""
-        end = brass(floor, words.upper(), LEFT, baseline, 13, thick=0.25, spacing="0.07em")
-        top, bottom = baseline - 4.4, baseline - 3.6
-        floor.lay([[(end + 8, top), (RIGHT, top), (RIGHT, bottom), (end + 8, bottom)]], "brass", 0)
+    def heading(words, over):
+        """A name in brass under what stands over it, with a hair of brass to the end of the line; answers where
+        what it heads begins."""
+        baseline = over + OVER + 8.6
+        line = Path.line(LEFT, baseline, RIGHT, baseline)
+        name = spelled(words.upper(), 8.6, line, start=0, spacing=26)
+        letters(floor, name, 0, 0, bed=0.3)
+        left, _, width, _ = name[-1].bounds()
+        end, middle = left + width + 9, baseline - 4.3
+        floor.lay([[(end, middle - 0.4), (RIGHT, middle - 0.4), (RIGHT, middle + 0.4), (end, middle + 0.4)]], "brass", 0)
+        return baseline + UNDER
 
-    write(pen, words["eyebrow"], LEFT, 18, 12.4, letter_spacing="0.04em")
-    brass(floor, words["title"], LEFT - 2, 70, 47, thick=0.9)
-    write(pen, words["lead"], LEFT, 91, 12.4)
-    foot = write(pen, words["reading"], LEFT, 113, 12.2, wide, line_height="15.5px", text_wrap="pretty")
+    foot = write(pen, words["eyebrow"], LEFT, UNIT, 12.4, letter_spacing="0.04em")
+    letters(floor, spelled(words["title"], 37, Path.line(LEFT, foot + 47, RIGHT, foot + 47), fill=1), 0, 0)
+    foot = write(pen, words["lead"], LEFT, foot + 57, 12.4)
+    foot = write(pen, words["reading"], LEFT, foot + 5, 12, wide, line_height="14.8px", text_wrap="pretty")
 
-    drawn, beside = foot + 34, LEFT + DRAWN + 18
-    heading(words["settingOut"], drawn - 14)
-    write(pen, words["settingOutNote"], beside, drawn - 2, 10.8, RIGHT - beside, line_height="13.4px",
-          text_wrap="pretty")
+    drawn, beside = heading(words["settingOut"], foot), LEFT + DRAWN + UNIT
+    write(pen, words["settingOutNote"], beside, drawn - 3, 10.8, RIGHT - beside, line_height="13px", text_wrap="balance")
     figures = [("the side, in parts", f"{SIDE}"), ("one part, on the floor itself", f"{FLOOR_SIDE / SIDE:.2f} in"),
-               ("the border", f"{BORDER}"), ("the turned square", f"{REACH * sqrt(2):.0f}"),
-               ("the great roundels", f"{GREAT_ROUNDEL}"),
-               ("the circle of the four", f"{ORBIT}"), ("the loops of the band", f"{LOOP}, {SATELLITE_LOOP}"),
+               ("the border, across", f"{BORDER}"), ("the turned square, a side", f"{REACH * sqrt(2):.0f}"),
+               ("the great roundels, radius", f"{GREAT_ROUNDEL}"), ("the circle of the four, radius", f"{ORBIT}"),
+               ("the loops of the band, radius", f"{LOOP}, {SATELLITE_LOOP}"),
                ("where it leaves a loop", f"{degrees(acos((LOOP + SATELLITE_LOOP) / ORBIT)):.1f}°")]
     for index, (name, figure) in enumerate(figures):
-        line = drawn + DRAWN - 13.2 * (len(figures) - index)
+        line = drawn + DRAWN + 2.6 - 14 * (len(figures) - index)
         write(pen, name, beside, line, 11)
         write(pen, figure, RIGHT - layout(figure, font_family=BOOK, font_size=11).width, line, 11, color=INK["rule"])
 
-    top = drawn + DRAWN + 42
-    heading(words["key"], top - 17)
+    top = heading(words["key"], drawn + DRAWN)
     for index, (quarry, told) in enumerate(QUARRIES.items()):
-        x, y = LEFT + index % 3 * wide / 3, top + index // 3 * 42
-        outline = sample(index, x + 16, y + 17)
+        x, y = LEFT + index % 3 * (wide + 8) / 3, top + index // 3 * 40
+        outline = sample(index, x + 16, y + 16)
         floor.sink(Path.polygon(outline), grown=JOINT)
         floor.lay([outline], quarry, first[quarry], tilt=0)
-        write(pen, told["name"], x + 39, y - 1, 11.2)
-        write(pen, WHENCE.get(quarry, told["source"]), x + 39, y + 11, 10.2, color=INK["ash"])
-        write(pen, f"{counted[quarry]:,} cut", x + 39, y + 23, 10.2, color=INK["rule"])
+        write(pen, told["name"], x + 38, y - 3, 10.7)
+        write(pen, told["source"], x + 39, y + 9, 10.2, color=INK["ash"])
+        gone = f", {lost[quarry]} gone" if lost[quarry] else ""
+        write(pen, f"{counted[quarry]:,} cut{gone}", x + 39, y + 21, 10.2, color=INK["rule"])
 
-    top += 3 * 42 + 34
-    heading("The age of the world, in years", top - 18)
+    top = heading("The age of the world in years", top + 2 * 40 + 34)
     for index, life in enumerate(LIVES):
-        x = LEFT + index * (wide - 47) / (len(LIVES) - 1)
+        x = LEFT + index * (wide - 39) / (len(LIVES) - 1)
         latin, english = life.split()
-        write(pen, latin, x, top - 5, 11.8, color=INK["rule"], family=LOMBARDIC)
-        write(pen, english, x, top + 10, 10.6)
-        write(pen, f"{3 ** (index + 1):,}", x, top + 22, 11.6)
-    foot = write(pen, words["quote"], LEFT, top + 44, 11.6, wide, line_height="14.4px", text_wrap="pretty",
+        for line, (said, color) in enumerate(((latin, INK["rule"]), (english, LIME), (f"{3 ** (index + 1):,}", LIME))):
+            write(pen, said, x, top - 3 + 12.4 * line, 11, color=color)
+    foot = write(pen, words["quote"], LEFT, top + 42, 11.2, wide, line_height="13.4px", text_wrap="pretty",
                  font_style="italic")
-    write(pen, words["attribution"], LEFT, foot + 2, 10.2, color=INK["ash"])
+    write(pen, words["attribution"], LEFT, foot + 1, 10.2, color=INK["ash"])
     return drawn
 
 
@@ -1008,7 +1154,8 @@ class Cosmati:
         self.drawn = ledger(self.floor, self.words)
         lit, shade = zip(*(TONES[stone] for stone in STONES))
         self.stone = shader(STONE, self.floor.cut_from, lit=lit, shade=shade, evenness=EVENNESS,
-                            hollow=(MARGIN + MIDDLE - 9, MARGIN + MIDDLE + 6))
+                            hollow=(MARGIN + MIDDLE - 9, MARGIN + MIDDLE + 6),
+                            written=(MARGIN + LEFT - UNIT, MARGIN, MARGIN + RIGHT + UNIT, MARGIN + SIDE))
 
     def draw(self):
         time = self.context.clock.time
@@ -1027,5 +1174,5 @@ class Cosmati:
             strike(self.bed, self.lines, reached)
         return shader(LIGHT, self.stone, self.floor.lies, self.bed, self.words, mortar=INK["mortar"], sun=SUN,
                       middle=(MARGIN + MIDDLE, MARGIN + MIDDLE), margin=MARGIN, clock=CLOCK, drop=0.16,
-                      finished=LAYING["letters"][1] + 0.3, rubbed=LAYING["rubbed"],
+                      finished=LAYING["letters"][1] + 0.3, rubbed=LAYING["rubbed"], worn=LAYING["worn"],
                       light_from=LIGHT_FROM, light_every=LIGHT_EVERY, aside=THROW)
