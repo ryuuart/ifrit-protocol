@@ -6092,8 +6092,8 @@ so `sample(input1, uv)` mixes those beside one another, and
 `textureDimensions(input1)` there are. A table longer than a uniform can be
 goes in so, as `sigil.io.image` of an array. The pixels of an image reach the
 program premultiplied, as a colour does, so an image that is a table keeps its
-alpha at 255: a fourth number kept there would scale the other three, and is
-lost with them where it is 0. An image laid otherwise, at its
+alpha at 255: a fourth number kept there scales the other three, and a 0
+there loses them. An image laid otherwise, at its
 own size or over and over, is `sigil.fills.tile` of it.
 
 The blends `normal`, `plus-lighter`, `multiply` and `screen` are each as the
