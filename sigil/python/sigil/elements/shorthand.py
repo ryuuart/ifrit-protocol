@@ -79,8 +79,11 @@ def _flex(value) -> tuple:
 
     One number is how much it grows and two how much it grows and shrinks,
     and a size stands before them or after. Each number that is not said
-    is 1. A size that is not said is none at all, so that elements share
-    the whole room and not what is left of it.
+    is 1. A size that is not said is 0% of the room, so that elements share
+    the whole of it and not what is left. In a row or a column that is as
+    large as what it holds a percentage is of nothing yet known, and there
+    an element starts from the size of its contents, where a length of 0
+    would leave one that cuts them off with no size at all.
     """
     if value == "none":
         return 0, 0, "auto"
@@ -98,7 +101,7 @@ def _flex(value) -> tuple:
             or isinstance(value, str) and isinstance(basis, float) and basis != 0.0):
         raise ValueError(f"'flex' takes {_FLEX_TAKES}, not {value!r}")
     grows, shrinks = [*(lengths.number("flex", part, _FLEX_TAKES, least=0.0) for part in parts), 1, 1][:2]
-    return grows, shrinks, 0 if basis is None else basis
+    return grows, shrinks, "0%" if basis is None else basis
 
 
 def several(name: str, value) -> dict:

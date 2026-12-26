@@ -508,9 +508,9 @@ THREE = ("flex_grow", "flex_shrink", "flex_basis")
 
 
 @pytest.mark.parametrize("written, three", [
-    (1, (1, 1, 0)), ("2.5", (2.5, 1, 0)), ("1 0", (1, 0, 0)), ("1 200px", (1, 1, "200px")), ("200px 1", (1, 1, "200px")),
+    (1, (1, 1, "0%")), ("2.5", (2.5, 1, "0%")), ("1 0", (1, 0, "0%")), ("1 200px", (1, 1, "200px")), ("200px 1", (1, 1, "200px")),
     ("30%", (1, 1, "30%")), ("2 1 200px", (2, 1, "200px")), ("1 1 0", (1, 1, 0)), ("0 auto", (0, 1, "auto")),
-    ((1, 0), (1, 0, 0)), ((1, 0, 200), (1, 0, 200)), ([1, "10em"], (1, 1, "10em")),
+    ((1, 0), (1, 0, "0%")), ((1, 0, 200), (1, 0, 200)), ([1, "10em"], (1, 1, "10em")),
     ("auto", (1, 1, "auto")), ("none", (0, 0, "auto")), ("initial", (0, 1, "auto")),
 ])
 def test_a_flex_states_how_much_an_element_grows_and_shrinks_and_from_what_size_as_css_reads_it(written, three):
@@ -531,9 +531,22 @@ def test_elements_of_a_flex_share_the_whole_room_and_of_an_auto_what_their_conte
     assert widths("0 0 45%", "1 10px") == (45, 55)
 
 
+def test_a_flex_that_cuts_off_what_it_holds_keeps_its_height_in_a_column_as_tall_as_its_contents():
+    def heights(flex, **column_of):
+        tree = Tree(100, 100)
+        tree.render(box(box(box(box(height=30), key="body", flex=flex, overflow="hidden"), box(height=10), key="card",
+                            flex_shrink=0, **column_of)))
+        tree.lay_out()
+        return tuple(tree.find(key).place.height for key in ("card", "body"))
+
+    assert heights(1) == heights("2 3") == heights("1 1 0%") == (40, 30)
+    # A length of 0 is none in either, and where the column has a height both share all of it.
+    assert heights("1 1 0px") == (10, 0) and heights(1, height=60) == heights("1 1 0px", height=60) == (60, 50)
+
+
 def test_of_a_flex_and_the_three_it_states_the_last_written_stands_and_none_takes_them_back():
     assert box(flex=1, flex_basis=20).declared == {"flex_grow": 1, "flex_shrink": 1, "flex_basis": 20}
-    assert box(flex_basis=20, flex=2).declared == {"flex_grow": 2, "flex_shrink": 1, "flex_basis": 0}
+    assert box(flex_basis=20, flex=2).declared == {"flex_grow": 2, "flex_shrink": 1, "flex_basis": "0%"}
     assert box(flex=None).declared == {} == box(flex="2 1 10px").replace(flex=None).declared
     # A stronger rule's stands over what a weaker one said of one of them.
     tree = Tree(100, 10, stylesheet=[rule("box", flex_basis=70, flex_grow=5), rule(".own", flex="none")])

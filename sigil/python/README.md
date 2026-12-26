@@ -2581,8 +2581,12 @@ Keyword arguments are declarations, of three groups:
   only what the contents leave, `"auto"` is `"1 1 auto"`, `"none"`,
   `"0 0 auto"`, keeps an element at its own size, and `"initial"` is
   `"0 1 auto"`, which is how one that says nothing is laid out. A number that is
-  left out is 1, and a size that is, 0. The three are `flex_grow`, `flex_shrink`
-  and `flex_basis`, each a word of its own. The surface is the tree's width by height at its
+  left out is 1. A size that is left out is `"0%"`: nothing of a row or a
+  column that has a size, and in one as large as what it holds, where a
+  percentage is of nothing, the size of the element's contents. So a card as
+  tall as its text keeps a body of `flex=1, overflow="hidden"`, which
+  `flex="1 1 0px"` would leave no height. The three are `flex_grow`,
+  `flex_shrink` and `flex_basis`, each a word of its own. The surface is the tree's width by height at its
   corner, whatever its own declarations or a rule state of its size or where
   it stands; what it states inside it, such as `padding` or `gap`, it keeps.
   The box layout puts every edge it places on the whole unit of the surface

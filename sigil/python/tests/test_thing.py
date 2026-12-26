@@ -104,7 +104,7 @@ def test_what_is_read_can_be_written_back_and_is_no_change(name, value):
     ("stylesheet", [rule(".a", width=3)], Stylesheet(rule(".a", width=3))),
     ("text_decoration", "2px red underline", "underline red 2px"), ("text_decoration", "none", "none"),
     ("text_emphasis", "filled dot", "filled dot"), ("white_space", "nowrap", "nowrap"), ("white_space", "normal", "normal"),
-    ("flex", "1 auto", (1, 1, "auto")), ("flex", 2, (2, 1, 0)), ("flex_basis", None, "auto"),
+    ("flex", "1 auto", (1, 1, "auto")), ("flex", 2, (2, 1, "0%")), ("flex_basis", None, "auto"),
     ("padding", "1px 2px", "1px 2px"), ("border_width", (1, 2), (1, 2)), ("background", "red", "red"),
 ])
 def test_what_is_read_is_what_was_written_or_what_its_text_says_before_and_after_a_picture(name, value, read):
