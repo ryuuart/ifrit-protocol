@@ -67,7 +67,15 @@ an operation means.
 - **`gpu::Rasteriser`** (feature `gpu`) draws into a texture view on a
   wgpu device the caller owns, encoding into the caller's command
   encoder, so several pictures and whatever else the caller records
-  share one submission in the order they were encoded. The encoder is
+  share one submission in the order they were encoded. A device takes only
+  so many passes at once, and a layer that blends, as each mark does that
+  overlaps another in a call with a blend, takes several: a picture of more
+  is drawn in several goes, each over the pixels of the one before, and what
+  the encoder holds is submitted as it goes, in its order, with another
+  encoder put in its place. A layer cannot be handed over in its middle, so
+  one that would take too many by itself shows a texture that what it holds
+  was drawn into first, as a picture is, and has the pixels it would have
+  had. The encoder is
   submitted after a picture is refused too, since what was recorded into
   it before may be kept for the draws after. What a light picture costs
   to draw, one whose edges are short whatever pixels it covers, does not

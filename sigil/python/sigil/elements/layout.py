@@ -35,7 +35,6 @@ from weakref import WeakSet
 from sigil import _native
 from sigil import text as typesetting
 from sigil import _length as lengths
-from sigil._bound import bind
 from sigil._reports import begins, blame
 from . import baseline as baselines
 from . import clean, covering
@@ -444,7 +443,6 @@ class BoxLayout(Layout):
         # What a subclass has a box start from where neither it nor its kind states otherwise.
         self._started = {name: value for name, value in self._unstated().items() if name in LAYOUT and value is not None}
         self._boxes = _native.Boxes()
-        bind(self, self._boxes)
         self._placed: dict[int, object] = {}
         # What each box was last given, by its handle: the settings object and its stated fields.
         self._applied: dict[int, tuple[object, dict]] = {}

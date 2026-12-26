@@ -2,13 +2,15 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 
 use crate::device::{Device, Texture};
+#[cfg(target_os = "macos")]
+use crate::own_thread::OwnThread;
 
 /// A publication through Syphon: frames offered, as textures, to every
 /// program on this Mac that reads Syphon.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Syphon {
     #[cfg(target_os = "macos")]
-    server: sigil_syphon::Server,
+    server: OwnThread<sigil_syphon::Server>,
     name: String,
 }
 
@@ -25,7 +27,7 @@ impl Syphon {
             let server = sigil_syphon::Server::new(&device.gpu().device, name)
                 .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))?;
             Ok(Self {
-                server,
+                server: OwnThread::new("a Syphon publication", server),
                 name: name.to_owned(),
             })
         }
@@ -46,6 +48,7 @@ impl Syphon {
         #[cfg(target_os = "macos")]
         {
             self.server
+                .get()?
                 .identity()
                 .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))
         }
@@ -55,13 +58,13 @@ impl Syphon {
 
     /// Whether any program is reading the publication now.
     #[getter]
-    fn has_clients(&self) -> bool {
+    fn has_clients(&self) -> PyResult<bool> {
         #[cfg(target_os = "macos")]
         {
-            self.server.has_clients()
+            Ok(self.server.get()?.has_clients())
         }
         #[cfg(not(target_os = "macos"))]
-        false
+        Ok(false)
     }
 
     /// Publishes a finished frame as it stands on the device.
@@ -71,6 +74,7 @@ impl Syphon {
         {
             let (gpu, texture) = frame.on_device();
             self.server
+                .get()?
                 .publish(&gpu.queue, texture)
                 .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))
         }
@@ -107,10 +111,10 @@ impl Syphon {
 
 /// A reader of a publication through Syphon: another program's newest
 /// frame, kept as a texture on the graphics device.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct SyphonReader {
     #[cfg(target_os = "macos")]
-    reader: sigil_syphon::Reader,
+    reader: OwnThread<sigil_syphon::Reader>,
     #[cfg(target_os = "macos")]
     gpu: sigil_compositor::Gpu,
     /// The frame last read as the texture a frame takes, with the count
@@ -135,7 +139,7 @@ impl SyphonReader {
             let client = sigil_syphon::Client::named(name, application)
                 .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))?;
             Ok(Self {
-                reader: sigil_syphon::Reader::new(client, sigil_compositor::FORMAT),
+                reader: OwnThread::new("a reader of Syphon", sigil_syphon::Reader::new(client, sigil_compositor::FORMAT)),
                 gpu: device.gpu().clone(),
                 read: None,
             })
@@ -154,14 +158,15 @@ impl SyphonReader {
     fn read(&mut self, py: Python<'_>) -> PyResult<Option<Py<Texture>>> {
         #[cfg(target_os = "macos")]
         {
-            self.reader
+            let reader = self.reader.get_mut()?;
+            reader
                 .read(&self.gpu.device, &self.gpu.queue)
                 .map_err(|problem| PyRuntimeError::new_err(problem.message().to_owned()))?;
-            let Some(kept) = self.reader.texture() else {
+            let Some(kept) = reader.texture() else {
                 self.read = None;
                 return Ok(None);
             };
-            let changes = self.reader.changes();
+            let changes = reader.changes();
             if !self.read.as_ref().is_some_and(|(wrapped, _)| *wrapped == changes) {
                 let texture = Py::new(py, Texture::holding(&self.gpu, kept.clone()))?;
                 self.read = Some((changes, texture));
@@ -178,16 +183,14 @@ impl SyphonReader {
     /// The publication frames arrive from, as its name and the name of
     /// the program that offers it, or `None` while none stands.
     #[getter]
-    fn publication(&self) -> Option<(String, String)> {
+    fn publication(&self) -> PyResult<Option<(String, String)>> {
         #[cfg(target_os = "macos")]
         {
-            self.reader
-                .client()
-                .publication()
-                .map(|publication| (publication.name, publication.application))
+            let publication = self.reader.get()?.client().publication();
+            Ok(publication.map(|publication| (publication.name, publication.application)))
         }
         #[cfg(not(target_os = "macos"))]
-        None
+        Ok(None)
     }
 
     /// Every publication this program has heard of, each as its name and
@@ -208,10 +211,10 @@ impl SyphonReader {
         Vec::new()
     }
 
-    fn __repr__(&self) -> String {
-        match self.publication() {
+    fn __repr__(&self) -> PyResult<String> {
+        Ok(match self.publication()? {
             Some((name, application)) => format!("SyphonReader({name:?} from {application:?})"),
             None => "SyphonReader(waiting)".to_owned(),
-        }
+        })
     }
 }

@@ -1363,39 +1363,6 @@ def test_matching_costs_a_lookup_and_an_equal_stylesheet_built_anew_each_frame_i
     assert len(tree.root._scope._matched) <= stylesheets._KEPT and tree.find("b").own == {"background": "#ff0000"}
 
 
-def test_a_tree_let_go_on_another_thread_is_let_go_on_its_own(monkeypatch):
-    import gc
-    import sys
-    import threading
-
-    from sigil import _bound
-
-    # What earlier work left to the collector is let go here first.
-    gc.collect()
-    _bound.release()
-    raised = []
-    monkeypatch.setattr(sys, "unraisablehook", raised.append)
-    tree = Tree(120, 60, padding=8)
-    tree.render(row(text("held"), box(width=20, height=20, background="#58a6ff")))
-    tree.paint()
-    # A tree holds itself in cycles, so the collector lets it go on
-    # whichever thread it runs on: here, one the tree was not made on.
-    held = [tree]
-    del tree
-
-    def let_go():
-        held.clear()
-        gc.collect()
-
-    thread = threading.Thread(target=let_go)
-    thread.start()
-    thread.join()
-    assert [str(problem.exc_value) for problem in raised] == []
-    # Its boxes waited for the thread that made them, and are let go there.
-    assert (_bound.release(), _bound.release()) == (1, 0)
-    assert raised == []
-
-
 def test_an_element_is_found_by_its_key_as_elements_come_go_and_move():
     tree, leaves = Tree(100, 100), dict(transition="opacity 1s", ending_style={"opacity": 0})
     a, b = (lambda **declared: box(box(key="twice", height=1), key="a", **declared)), box(box(key="twice", height=2), key="b")

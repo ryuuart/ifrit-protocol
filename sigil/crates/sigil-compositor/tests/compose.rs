@@ -207,6 +207,44 @@ fn a_shader_pass_reads_its_inputs_its_uniforms_and_the_clock() {
 }
 
 #[test]
+fn a_program_reads_the_rows_of_a_list_by_their_index_and_how_many_there_are() {
+    let Some(mut bench) = Bench::new(4, 1) else { return };
+    // Each pixel is the row of its own place, and green beyond the last.
+    let rows = |bench: &mut Bench, rows: Uniform| {
+        let node = Node::Shader(Shader {
+            wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> {
+                       let index = u32(uv.x * 4.0);
+                       if index >= params.inks_count { return vec4<f32>(0.0, 1.0, 0.0, 1.0); }
+                       return vec4<f32>(params.inks[index].rgb, params.alpha);
+                   }"
+            .to_owned(),
+            inputs: vec![],
+            uniforms: vec![("inks".to_owned(), rows), ("alpha".to_owned(), Uniform::Float(1.0))],
+        });
+        let pixels = bench.render(&node);
+        [0, 1, 2, 3].map(|x| pixels.at(x, 0))
+    };
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    let three = Uniform::list(&[[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0, 1.0]]).unwrap();
+    assert_eq!(rows(&mut bench, three), [RED, BLUE, WHITE, GREEN]);
+    assert_eq!(rows(&mut bench, Uniform::list(&[[1.0]]).unwrap()), [RED, GREEN, GREEN, GREEN]);
+    assert_eq!(rows(&mut bench, Uniform::List(vec![])), [GREEN; 4]);
+}
+
+#[test]
+fn a_list_longer_than_the_device_hands_a_program_is_refused_with_what_to_give_instead() {
+    let Some(mut bench) = Bench::new(4, 1) else { return };
+    let rows = bench.gpu.device.limits().max_uniform_buffer_binding_size as usize / 16;
+    let long = Shader {
+        wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> { return params.rows[0]; }".to_owned(),
+        inputs: vec![],
+        uniforms: vec![("rows".to_owned(), Uniform::List(vec![[0.0; 4]; rows]))],
+    };
+    let refused = bench.render_at(&Node::Shader(long), 0.0).err().expect("one row too many, with the count");
+    assert!(refused.message().contains("give a list as long as that as an input"), "{refused}");
+}
+
+#[test]
 fn a_shader_the_device_refuses_is_an_error_and_the_next_pass_still_runs() {
     let Some(mut bench) = Bench::new(4, 4) else { return };
     let broken = Shader {
@@ -925,4 +963,77 @@ fn a_texture_that_holds_blue_first_is_read_as_red_first() {
         texture.size(),
     );
     assert_eq!(bench.gpu.read(&texture).unwrap(), [255, 128, 0, 255, 255, 128, 0, 128]);
+}
+
+#[test]
+fn what_a_device_refuses_is_an_error_with_its_words_and_a_lost_device_says_so_ever_after() {
+    let Some(bench) = Bench::new(4, 4) else { return };
+    let gpu = &bench.gpu;
+    let wide = |label| {
+        let _ = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: 3,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::MAP_WRITE,
+            mapped_at_creation: true,
+        });
+    };
+    let refusal = gpu.watched(|| {
+        wide("the first");
+        wide("the second");
+        Ok(())
+    });
+    let said = refusal.unwrap_err().message().to_owned();
+    assert!(said.starts_with("the graphics device refused what it was handed:") && said.contains("the first"), "{said}");
+    // A texture nothing may be copied out of cannot be read, and the device goes on.
+    let held = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("held"),
+        size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: FORMAT,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    assert!(gpu.read(&held).unwrap_err().message().contains("held"));
+    let kept = gpu.upload(1, 1, &[255, 0, 0, 255]).unwrap();
+    assert_eq!(gpu.read(&kept).unwrap(), [255, 0, 0, 255]);
+
+    gpu.device.destroy();
+    for _ in 0..2 {
+        let refusal = gpu.read(&kept).unwrap_err();
+        assert!(refusal.message().contains("is lost and draws nothing more"), "{refusal:?}");
+    }
+}
+
+/// A device is lost once it is handed too many passes at once.
+#[test]
+fn any_number_of_layers_and_of_surfaces_made_for_a_frame_are_drawn() {
+    let Some(mut bench) = Bench::new(4, 4) else { return };
+    let mut layers = vec![Layer::new(Node::Solid(Color::BLACK))];
+    for index in 0..4000 {
+        let name = format!("surface {index}");
+        let red = Node::Solid(Color::rgb(1.0 / 255.0, 0.0, 0.0));
+        bench.composed(&name, Node::Stack(vec![Layer::new(red)]), 4, 4);
+        // One in forty adds the least red there is; the others change nothing.
+        let blend = if index % 40 == 0 { Blend::Add } else { Blend::Multiply };
+        let node = if blend == Blend::Add { Node::source(&name) } else { Node::Solid(Color::WHITE) };
+        layers.push(Layer { blend, ..Layer::new(node) });
+        if blend == Blend::Multiply {
+            layers.push(Layer { opacity: 0.0, ..Layer::new(Node::source(&name)) });
+        }
+    }
+    let pixels = bench.render(&Node::Stack(layers));
+    assert_eq!(pixels.at(2, 2), [100, 0, 0, 255]);
+}
+
+#[test]
+fn a_device_lost_while_it_is_drawn_on_is_an_error_whatever_became_of_the_drawing() {
+    let Some(bench) = Bench::new(4, 4) else { return };
+    let gpu = &bench.gpu;
+    let refusal = gpu.watched(|| -> sigil_core::Result<()> {
+        gpu.device.destroy();
+        panic!("a buffer of a lost device was written into");
+    });
+    assert!(refusal.unwrap_err().message().contains("is lost and draws nothing more"));
 }

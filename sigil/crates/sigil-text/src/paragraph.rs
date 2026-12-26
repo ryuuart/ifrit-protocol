@@ -427,6 +427,10 @@ pub struct Partial {
     /// Where the span stands against the text it is in, which is a span's own
     /// to say and no part of a [`Style`]. One within another is raised by both.
     pub vertical_align: Option<VerticalAlign>,
+    /// The colour painted behind the span's words, as CSS paints the
+    /// background of an inline box. It is a span's own to say, and one within
+    /// another is painted over the other's.
+    pub background: Option<Color>,
 }
 
 impl Partial {

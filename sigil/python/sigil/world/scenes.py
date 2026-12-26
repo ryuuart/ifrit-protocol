@@ -9,9 +9,8 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any, Unpack
 
 from sigil import _native
-from sigil._bound import bind
 from sigil._device import device
-from sigil._drawn import Drawing
+from sigil.compositor import Drawing
 from sigil.elements import Element
 from sigil.elements.keywords import BoxKeywords, Classes, Steps
 from sigil.painter import Painter, Staged, sources
@@ -259,6 +258,5 @@ class World:
             # A world renders on the device everything else in a frame is
             # drawn on, which is what lets each read the other's textures.
             self._renderer = _native.World(device(), *pixels)
-            bind(self, self._renderer)
         self._renderer.stage(lowered, wears, *pixels, samples_at(self.scene._setting, scale, *pixels))
         return self._renderer

@@ -47,8 +47,8 @@ __all__ = ["STATES", "Ruby", "Span", "bound", "flat", "holds_ruby", "resolved", 
 _WHOLE = frozenset(_native.Paragraph.WHOLE_STYLE)
 
 #: What a span may state: every text style property, the colour its stretch
-#: is painted in among them, but those of the lines of a whole text, and how
-#: it stands against the text it is in.
+#: is painted in among them, but those of the lines of a whole text, how
+#: it stands against the text it is in, and the colour behind it.
 STATES = (frozenset(STYLE) - _WHOLE) | frozenset(SPAN_STYLE)
 
 # What the annotation of a ruby does not state, which is one line by itself:
@@ -61,6 +61,13 @@ _LENGTHS = ("font_size", "letter_spacing", "word_spacing", "line_height", "text_
             "text_underline_offset", "vertical_align", "tab_size")
 
 
+# What of a span is a colour, and no paint.
+_COLOURS = ("color", "background")
+
+# How the names of what is of a box begin, of which a span has only what is behind it.
+_BOX = ("padding", "margin", "border", "outline", "box_shadow", "corner_shape")
+
+
 class Span:
     """A stretch of text and the type and colour it states for itself.
 
@@ -69,7 +76,8 @@ class Span:
     opened; ``None``, ``True`` and ``False`` are nothing, and a dict, a set
     and bytes are refused, as an element's children are. A span inside a
     span has what the outer one states wherever it states nothing
-    itself. ``color`` is a colour, never a gradient.
+    itself. ``color`` is a colour, never a gradient, and so is
+    ``background``, which is behind the span's own words.
 
     A part, and what the span states, may be a signal or a computed, whose
     present value the text that shows the span has in its place.
@@ -83,6 +91,10 @@ class Span:
             if name in _WHOLE:
                 raise TypeError(f"'{name}' is of a whole text and its lines: the text or an element round it states "
                                 f"it, and a span does not")
+            if name.startswith(_BOX):
+                raise TypeError(f"'{name}' is of an element's box, and a span has none: its background is as tall as its "
+                                f"type and as wide as its words, which a no-break space '\\u00a0' at either end of them "
+                                f"widens")
             if name not in STATES and name not in _SHORTHANDS:
                 known = STATES | _SHORTHANDS.keys()
                 near = get_close_matches(name, sorted(known), 1)
@@ -91,11 +103,11 @@ class Span:
             if value.__class__ is Var:
                 raise TypeError(f"a span takes no variable, and its '{name}' was given {value!r}: the text or an element "
                                 f"round it takes one")
-            if name == "color" and value is not None and value.__class__ not in following.LIVE:
+            if name in _COLOURS and value is not None and value.__class__ not in following.LIVE:
                 try:
                     colors.rgba(value)
                 except (TypeError, ValueError) as problem:
-                    raise unfollowed(type(problem)(f"a span's 'color' takes a colour, not {value!r}"
+                    raise unfollowed(type(problem)(f"a span's '{name}' takes a colour, not {value!r}"
                                                    f"{'' if callable(value) else f': {problem}'}"), value) from None
         if several := _SHORTHANDS.keys() & style.keys():
             live = any(following.holds(style[name]) for name in several)
@@ -227,6 +239,9 @@ def _parts(parts) -> Iterator:
 
 def _read(name: str, value) -> object:
     """What a span states, as painting takes it."""
+    if name == "background":
+        # An element's is a list of paints, and a span's a colour, which is read already.
+        return value
     try:
         return read(name, value)
     except (TypeError, ValueError) as problem:

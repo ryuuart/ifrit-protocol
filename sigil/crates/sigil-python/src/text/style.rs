@@ -38,8 +38,8 @@ pub(super) const STYLE: [&str; 65] = [
 ];
 
 /// The properties a span of a text holds beside those of [`STYLE`], which say
-/// how it stands against the text it is in.
-pub(super) const SPAN_STYLE: [&str; 2] = ["vertical_align", "initial_letter"];
+/// how it stands against the text it is in and what is behind it.
+pub(super) const SPAN_STYLE: [&str; 3] = ["vertical_align", "initial_letter", "background"];
 
 /// The properties the annotation of a ruby does not hold beside those of
 /// [`SPAN_STYLE`] and of the lines of a whole text: nothing stands beside it,
@@ -418,6 +418,9 @@ impl Of<'_> {
             Self::Text(_) if name == "initial_letter" => Some(
                 "'initial_letter' is of a span that starts a text or a paragraph of it: a whole text does not state it".into(),
             ),
+            Self::Text(_) if name == "background" => {
+                Some("'background' is of a span, whose words it is behind: a whole text does not state it".into())
+            }
             Self::Span if WHOLE.contains(&name) => {
                 Some(format!("'{name}' is of a whole text and its lines: a span of the text does not state it"))
             }
@@ -692,6 +695,7 @@ pub(super) fn read_style(style: &Bound<'_, PyDict>, mut of: Of<'_>) -> PyResult<
                 )?;
             }
             "vertical_align" => partial.vertical_align = Some(vertical_align(&value, "a span")?),
+            "background" => partial.background = Some(color(&value)?),
             name if WHOLE.contains(&name) => {
                 if let Of::Text(whole) = &mut of {
                     whole.read(name, &value)?;

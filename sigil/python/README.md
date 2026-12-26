@@ -1272,7 +1272,8 @@ were not there, so what is behind it is met: a grain laid over a page, a label o
 scene. One inside that says `pointer_events="auto"` is met all the same, and what
 holds it hears that. It is CSS's word, taken by an element, a rule, a body and a group,
 and may follow a signal. What is asked is no event: `elements_from_point` and
-`scene.raycast` go on answering such a thing.
+`scene.raycast` go on answering such a thing. A sketch that is a class hears no
+events and asks its tree what the pointer is over, so `tree.hit_test` passes over it.
 
 | When | What runs |
 | --- | --- |
@@ -1896,6 +1897,20 @@ A layout keeps what setting found, for an author to use:
   or a percentage of the height of its line. Its letters stay as large as they
   were, so an exponent made this way states a `font_size` too, and a span in a raised span is
   raised from there. A whole text and an element refuse it.
+- **Behind the words.** A span's `background=` is a colour behind its words, as
+  CSS paints an inline box: `text("read ", span("this", background="#ffd84d"), " first")`.
+  There is one stretch for each line the words are on, from the first of them
+  there to the last and not the spaces at either end of the line, which a browser
+  has in where white space is kept, as tall as the span's face reaches above and below its
+  baseline however far apart the lines are, and behind an initial from the top
+  of the letter to its baseline, so under none of the lines after. The letters of a larger span within it stand out of it, and that
+  span's own `background` lies over it. It is beneath the lines, the
+  letters and what they cast, a gradient on the text leaves it be, and it stays
+  where the words were set when a `move` draws them elsewhere. `graphics.glyphs`
+  and `graphics.text_on_path` place letters one by one and draw them alone,
+  without it and without the lines: draw it first, with `graphics.rect`. It is a colour and
+  no paint, and the rest of a box, `padding` and `border_radius` among it,
+  is refused: a no-break space, `"\u00a0"`, at either end of the words widens it.
 - **Ruby.** `ruby=` sets a short text small beside a part of the text, as
   HTML's `<ruby>` and `<rt>` do: how a word is read, or what it means. It is a
   list of `(start, end, annotation)`, over a range of characters that is its
@@ -2563,7 +2578,7 @@ Keyword arguments are declarations, of three groups:
   tree's layout reads them. Under the layout a tree has when given none,
   `sigil.elements.BoxLayout`, they are CSS's box model with underscores
   for hyphens (`sigil.elements.LAYOUT`): `width`, `min_height`,
-  `padding`, `margin`, `border_width`, `gap`, `flex_grow`, `align_items`,
+  `padding`, `margin`, `border_width`, `gap`, `flex`, `align_items`,
   `justify_content`, `grid_template_columns`, `position`, `inset`,
   `overflow` and the rest. A number is a length in the surface's units,
   text is CSS as written (`"50%"`, `"1fr 2fr"`, `"0 0 1px"`, a zero
@@ -2572,7 +2587,22 @@ Keyword arguments are declarations, of three groups:
   one side stands over the one for every side, in whatever order they are
   written: `padding_left` over `padding`, `bottom` over `inset`,
   `column_gap` over `gap`. Of a border's widths, colours and styles, the one
-  written last decides. The surface is the tree's width by height at its
+  written last decides, and so it does of `flex` and the three it states.
+  `flex` is how an element shares the room of the row or the column it is in,
+  as CSS writes it: how much it grows, how much it shrinks and the size it
+  does so from. `flex=1` has every element that says so take an equal part of
+  the whole room, `flex="2 1 200px"` states all three, `flex="1 auto"` shares
+  only what the contents leave, `"auto"` is `"1 1 auto"`, `"none"`,
+  `"0 0 auto"`, keeps an element at its own size, and `"initial"` is
+  `"0 1 auto"`, which is how one that says nothing is laid out. The size is a
+  length, a percentage or a word such as `"auto"`, `"content"` or `"min-content"`,
+  and not a `calc()`; what is none of them is refused where it is written. A number that is
+  left out is 1. A size that is left out is `"0%"`: nothing of a row or a
+  column that has a size, and in one as large as what it holds, where a
+  percentage is of nothing, the size of the element's contents. So a card as
+  tall as its text keeps a body of `flex=1, overflow="hidden"`, which
+  `flex="1 1 0px"` would leave no height. The three are `flex_grow`,
+  `flex_shrink` and `flex_basis`, each a word of its own. The surface is the tree's width by height at its
   corner, whatever its own declarations or a rule state of its size or where
   it stands; what it states inside it, such as `padding` or `gap`, it keeps.
   The box layout puts every edge it places on the whole unit of the surface
@@ -2652,8 +2682,8 @@ an element or a span, and a span's `vertical_align`; `line_margin`; `border_radi
 outline's, a stroke's and a `text_stroke`'s lengths;
 `blur`; `translate_x`, `translate_y` and `transform_origin`; and the lengths
 of a `Shadow`. A layout of a sketch's own is given its settings as written.
-A percentage is taken in CSS's box properties, in `translate_x`,
-`translate_y` and `transform_origin`, in a gradient's `at` and stops, in
+A percentage is taken in CSS's box properties, in `border_radius`, in `translate_x`,
+`translate_y` and `transform_origin`, in a gradient's `at`, stops and `size`, in
 `text_decoration_thickness`, `text_underline_offset` and `vertical_align`,
 and nowhere else. `line_height` is a multiple of the size, a number, a
 length as text, such as `"22px"` or `"1.5em"`, or `"normal"`, as tall as the
@@ -2876,7 +2906,9 @@ hit.
 
 `border_radius` is one radius for every corner or, as CSS writes them, up
 to four clockwise from the top left: `(8, 0)` rounds the top left and
-bottom right. Radii too large for the box are scaled down together until
+bottom right. A percentage is of the box's width across the corner and of its
+height down it, so `border_radius="50%"` makes a circle of a square box and an
+ellipse of any other, whatever size it comes to. Radii too large for the box are scaled down together until
 the two on every side fit it, and radii that fit are drawn as given. A
 border lies between the box's outline and the edge inside it, whatever
 width each side has: inside, a corner gives up the width of the side
@@ -2965,15 +2997,29 @@ as long as it takes for the first and last colours to reach the corners.
 `radial_gradient` spreads from `at`, a point written as `transform_origin` is
 but with no em or rem, since a fill has no type, as
 an `"ellipse"` of the box's proportions or a `"circle"`, out to the
-`closest-side`, `farthest-side`, `closest-corner` or `farthest-corner`.
+`closest-side`, `farthest-side`, `closest-corner` or `farthest-corner`, or
+as far as `size` says: one length is a circle's, `size="28px"`, and two are
+an ellipse's, across then down, each a length or a percentage of the box,
+`size=("60%", "40%")`.
 `conic_gradient` turns round `at` from `start`. A place may be a length too,
 such as `"12px"`, and on a `conic_gradient` an angle. `spread_method` is
 what lies before the first stop and past the last: `"pad"`, their colours
 carried on, `"repeat"`, the stops again, or `"reflect"`, back and forth.
+
+**The box a fill is laid against is the element's whole box, its border
+with it**: percentages, `closest-side`, the ends of a line and the corner a
+drawing or a tile starts from are all of that, and the border is painted
+over it. That is CSS's `background-origin: border-box`. CSS that says
+nothing of it starts a background inside the border and repeats it beneath,
+so round a border that is wide the same gradient comes out larger here. For
+CSS's, state the border on one element and the background on one inside it,
+with `width="100%"` and `height="100%"`.
+
 CSS's own text states the same fills, repeating ones among them:
 
 ```python
 box(background="repeating-linear-gradient(45deg, #ff5a4e 0 8px, #101820 8px 16px)")
+box(background="radial-gradient(60% 40% at 50% 46%, #ff5a4e, #101820)")
 box(background=linear_gradient("45deg", "#ff5a4e", ("#101820", "16px"), spread_method="repeat"))
 ```
 
@@ -3072,15 +3118,15 @@ drawing is opaque, or with `mask_mode="luminance"` where it is light. As
 in CSS it is laid over the box and nothing outside the box shows, it cuts
 what the filter made, and an image is as large as it is and repeats until
 `mask_size` says `"cover"`, `"contain"` or a width and a height. A drawing
-is laid once, from the box's corner. `blur()`, `drop-shadow()` and
+is laid once, from the box's corner, and a composition over the box. `blur()`, `drop-shadow()` and
 `opacity()` and a mask by alpha are recorded as any painting is; any other
 filter, a backdrop and a mask by luminance are made on the graphics
 device, as fine as the element is enlarged to, and are made anew in each
 frame for where the element then stands, from what it and what is beneath
 it kept.
 
-A shape changes what is painted and nothing else: layout places the box
-and a point hits the box. A shadow of a shape takes no `spread` and a
+A shape changes what is painted and where the element is hit, and nothing
+else: layout places the box, and a point hits the outline. A shadow of a shape takes no `spread` and a
 border round one is one width, colour and style on every side, since only
 a box is grown or has four sides.
 
@@ -3120,7 +3166,7 @@ where it stands. `placed.transform` is what they come to, as a
 A text shows strings and spans, in the order they read:
 `text("Signal ", span("lost", font_weight=700, color="#ff5a4e"))`. A
 `sigil.elements.span(*parts, **style)` states the type and colour of its
-stretch: `color`, a colour, and any style property of `sigil.text.layout` but
+stretch: `color`, a colour, `background`, another behind its words, and any style property of `sigil.text.layout` but
 those of the lines of a whole text, such as `text_indent`, `tab_stops` and
 `direction`, which are refused there, as the words of alignment, `text_stroke`
 and `paint_order` are. What it does not state is
@@ -3474,8 +3520,10 @@ so a sketch can stand between any two:
   `tree.bounds(key)` is where one is seen, the upright `Rectangle` of the surface
   round its box with every transform in it, and
   `tree.hit_test(x, y)` the topmost element with a key at a point: an element
-  is hit where its offset and its transform paint it, and not where a box
-  cuts it off.
+  is hit where its offset and its transform paint it, by its outline, so not in
+  the notch of a `border_shape`, outside a rounded corner or where a box, or the
+  edge of the surface, cuts it off. One whose `pointer_events` is `"none"` is passed over, and what is beneath
+  it is found.
 - `tree.measure(element, width=None)` answers the `(width, height)` an
   element would have on the tree's surface before it is described there,
   in the type, colour and stylesheets the tree was made with: in a box `width`
@@ -5057,13 +5105,18 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   fifths of the outer. An amount of light under 0 or that is no number, a
   place that is not three finite numbers and a colour that is none are refused
   where the light is made
-- cameras: `camera(position, target, fov=...)`, or `orthographic=height`;
+- cameras: `camera(position, target, fov="40deg")`, or `orthographic=height`;
   `sigil.world.fit_camera(height)` stands where that many units fill the frame.
   What is nearer than `near` is not seen. With a perspective nothing past
   `far` is cut off, and lights and shadows reach as deep as the scene does; an
   orthographic camera shows nothing past `far`. A `near` and a `far` with no
   depth between them are refused, and so is a `fov` that is not more than 0
-  and less than pi
+  and less than 180deg. It is the angle from the bottom of the frame to its top,
+  in radians or as text, as each angle of a scene is: a light's, an
+  `anisotropy_rotation`, the `rotation` of an environment, the angle of a
+  `curved_plane` and the turns given to `quaternion`. Only the three turns of a
+  body's `rotation` are numbers alone, and `rotation=quaternion("90deg", 0, 0)` says
+  one in degrees
 - the scene: `background` (a colour, the scene's `environment`, or none,
   which leaves the frame see-through for what a composition puts under it),
   `ambient_intensity`, `ambient_color`, `ambient_ground_color`,
@@ -5645,7 +5698,7 @@ else here in these:
   the order `"XYZ"`, each about the axes that the ones before it have carried round:
   about axes that stand still that is z, then y, then x. The order here is the one it
   calls `"ZYX"`. One turn alone is the same in both, and so is a `quaternion`.
-- A camera's `fov`, which is in radians, as every angle is, and in degrees there.
+- A number given for a camera's `fov`, which is radians, as of every angle, and degrees there: write `"40deg"`.
 - A light. A directional light is aimed by the `direction` its light goes, where
   there it shines from a `position` toward a `target`, and lights are stated in lux
   and lumens. There is no element for the light from all round, which is the
@@ -5987,16 +6040,62 @@ from sigil.compositor import layer, previous, shader, solid, stack
 ```
 
 A graphics, a page or a tree in a composition is drawn from the
-composition's top left corner in its own units, and a world is stretched
-over the whole of it. `solid(color)` fills all of it, `stack(...)` layers
-makers and nodes bottom to top,
-`layer(maker_or_node, opacity=, blend_mode=, transform=, blur=)` places one,
+composition's top left corner in its own units, and a world and an image
+are stretched over the whole of it. `solid(color)` fills all of it, `stack(...)` layers
+makers, nodes and images bottom to top,
+`layer(drawing, opacity=, blend_mode=, transform=, blur=)` places one,
 its `opacity` held to 0 to 1 and its `blur` a finite number of 0 or more,
 `node.blurred(std_deviation)` blurs a node, `node.faded(amount, toward)`
 moves it that much of the way to a colour, or to nothing, `previous()` is
 the last finished frame, and `shader(wgsl, *inputs, **uniforms)` runs a WGSL
 `fn shade(uv: vec2<f32>) -> vec4<f32>` over its inputs (`input0`,
 `input1`, read with `sample(input0, uv)`) and uniforms (`params.name`).
+
+A uniform is a number, two to four numbers, or a colour as CSS text, which
+reaches the program premultiplied. **A list of such rows is an array**,
+however many there are:
+
+```python
+FIELD = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let at = uv * params.size;
+    var pull = 0.0;
+    for (var index = 0u; index < params.balls_count; index++) {
+        let ball = params.balls[index];
+        pull += ball.z * ball.z / max(1.0, dot(at - ball.xy, at - ball.xy));
+    }
+    return mix(params.inks[0], params.inks[1], smoothstep(0.9, 1.1, pull));
+}
+"""
+field = shader(FIELD, size=(640, 360), balls=[(200, 180, 60), (420, 160, 90)], inks=["#0b0e14", "#7fd1b0"])
+```
+
+`params.balls[index]` is a `vec4<f32>` whatever a row holds, with zeros
+after the numbers given, and `params.balls_count` is a `u32`. A list may
+change its length from frame to frame: the array has room for more than the
+rows given, so a program goes by the count. The rows of a
+list are alike, a list may be empty, and a NumPy array of rows is one. A
+plain run of two to four numbers is one value and no list, so a list of
+single numbers is written `[(0.2,), (0.5,)]` and read with `.x`. A list is
+no longer than a device's uniform buffer, which holds how many there are and
+every other uniform too: where it is the usual 64 KiB, 4095 rows and nothing
+else, or 3839 beside others.
+
+A uniform is a value and refuses a signal. An element's shader that follows one
+is a computed that reads it, made again when it is another:
+`background=computed(lambda: shader(FIELD, size=(640, 360), balls=balls(), inks=INKS))`.
+
+**An image is an input as a maker is**: `shader(LOOKUP, picture, photograph)`.
+It is stretched over the whole that `uv` spans and keeps the pixels it has,
+so `sample(input1, uv)` mixes those beside one another, and
+`textureLoad(input1, vec2<i32>(column, row), 0)` reads one alone, of the
+`textureDimensions(input1)` there are. A table longer than a uniform can be
+goes in so, as `sigil.io.image` of an array. The pixels of an image reach the
+program premultiplied, as a colour does, so an image that is a table keeps its
+alpha at 255: a fourth number kept there scales the other three, and a 0
+there loses them. An image laid otherwise, at its
+own size or over and over, is `sigil.fills.tile` of it.
+
 The blends `normal`, `plus-lighter`, `multiply` and `screen` are each as the
 W3C compositing rules give it: the blend applies where a layer and what is
 beneath it are both present, and each shows alone where the other is
@@ -6077,6 +6176,22 @@ the pen's origin as a gradient is, so that every shape and every text is a
 window onto the one composition. A maker given to `fill` paints as the
 composition that shows it.
 
+**As an element's `background` or `stroke`, a composition or a maker is made
+at the size of the element's box**, its border with it, so the `uv`
+of a program is `(0, 0)` in one corner of the box and `(1, 1)` in the
+opposite one: `box(background=shader(MARBLE, low="#12382f", high="#7fd1b0"),
+border_radius=12)`. `paint.fill` and `paint.stroke` lay one in the same way,
+whatever shape they are given. As in any composition a graphics, a page or a
+tree keeps its own units, from the corner of the box, and a world, or
+an image in a `stack` or a `shader`, is stretched over the box. Past the box, where a `border_shape` reaches out of
+it or a stroke lies outside it, a pattern of `sigil.fills` goes on, tiles as
+far as they repeat, and so does a `stack` of patterns and solids, each for up
+to half the size of the tree. Any other composition, a `grain` over a drawing
+among them, carries the colours of the box's edge on there: a program of the
+sketch's own that is to go on is given to an element as large as the shape. The other paints of an element, its border, its outline and the `color`
+of a text, are laid as a pen's are: at the size of the tree, from the corner
+of the box.
+
 **A composition shown in a drawing is the same one from frame to frame
 while its steps, its programs and what it reads stay**, whatever numbers
 it is given, so one that reads `previous()` finds its own history and
@@ -6089,6 +6204,17 @@ other is not shown:
 trail = shader(TRAIL, previous(), decay=0.93)
 canvas.image(trail.keyed("left"), 0, 0, 200, 200)
 canvas.image(trail.keyed("right"), 220, 0, 200, 200)
+```
+
+A history is of one size: a composition that reads `previous()` and is shown
+at another size, in whole pixels, than the frame before begins anew, whatever
+its key. A `background` or an `image` whose box changes its size so forgets
+its trail, in every frame of a transition of `width`. Give the trail a box of
+a stated size and let another cut it, or enlarge it by its `scale`:
+
+```python
+box(box(background=trail, width=640, height=120, flex_shrink=0),
+    width=reached, height=120, overflow="hidden")
 ```
 
 `frame.resolution` in the program is the pixels of the size it was given,
@@ -6319,7 +6445,8 @@ def meter():
   `when(feed.open, dial)` or `text(feed.error)`. They are told at the start of a frame, before the
   messages are heard, and what follows them is brought up in the frames in which they are another and
   in no other: a thousand messages that came since the last frame bring a follower of `feed.latest` up
-  once. What needs every message has `on_message`. Of a source of your own, below, `open` says no more than
+  once. What needs every message has `on_message`. So are the three counts, `feed.received`,
+  `feed.dropped` and `feed.undecodable`, told below: `text("lost ", feed.dropped)`. Of a source of your own, below, `open` says no more than
   that it was started and is not closed, and `error` only that a message could not be read.
 - **Several components hear one feed** by `feed.listen(function)`, each written in its own body, with
   the feed given to it as any other argument is. A function hears for as long as the component that
@@ -6358,7 +6485,7 @@ def meter():
 
 A feed that is opened anywhere else, in a sketch that is a class, a program, a function given to
 `effect` or on another thread, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
-read, and its `open`, `error` and `latest` are the plain values there are at that moment, asked with no
+read, and its `open`, `error`, `latest` and counts are the plain values there are at that moment, asked with no
 call: `if self.feed.error:`. A function given to `effect` answers what closes it, `return feed.close`.
 What is called again and again opens no feed: a function under `@use_frame`, a handler, a drawing, the
 function of a computed and one that hears a message refuse it by name, as they refuse a `box(...)`, since it
@@ -6483,7 +6610,7 @@ message, and it keeps trying: a server that is not up yet or went away, a
 file that is not there and a port another program holds are tried again
 until they answer. `feed.open` says whether messages can arrive and
 `feed.error` why not, or why the last message could not be read; such a
-message is passed over and `latest` stands.
+message is passed over, `latest` stands, and `error` says so until the next one that can be read.
 
 Data is JSON where the bytes are JSON, else text, else the bytes.
 `decode=` takes a function of the bytes instead, and one that yields
@@ -6513,6 +6640,17 @@ The last line of a file is a message with nothing to end it, once the file
 has stood still for half a second.
 Up to `capacity` messages, 1024 unless it is said, wait to be heard or read, and past it the
 oldest are let go: warned of once where a function was to hear them, and in silence where they were only to be read.
+
+A feed counts what came to it, so that a sketch shows it with no counting in a `decode` of its own:
+`feed.received` is how many messages came, whatever became of them, `feed.dropped` how many of those were let go
+before any function heard them or `read()` answered them, and `feed.undecodable` how many `decode` raised on. What
+is left of the first is what was heard or read, or waits to be. One that `decode` makes several of is as many. A sketch
+that asks for `feed.latest` alone reads none, so those of its feed past `capacity` are dropped. The counts go on over
+a save as `latest` does:
+
+```python
+        canvas.text(f"{self.feed.received} came, {self.feed.dropped} lost, {self.feed.undecodable} not read", 16, 24)
+```
 
 Saving keeps a feed open: a sketch that is a class goes on with the one it has, and a function as
 told above. In a class a feed is closed by `feed.close()`, which belongs in `finish`, and otherwise once nothing holds it: a sketch
@@ -7318,7 +7456,9 @@ whole, every length in them, about where they are laid from. Each is laid
 from `x=` and `y=`, which move the fill and leave the shape; as any
 composition a pen paints with, it covers the size of the graphics from the
 pen's origin, so a fill for a shape left of or above that origin is shown
-with `image` under a `layer(clip=)`.
+with `image` under a `layer(clip=)`. An element's `background` or `stroke`
+needs none of that: it is laid from the corner of the box and goes on past it
+every way.
 
 The numbers are uniforms and only how many colours there are changes the
 program, so a fill that moves with the clock is compiled once:
@@ -7556,9 +7696,16 @@ graphics.image(filters.glow(filters.outline(badge, "white", width=2), radius=16)
 - `sigil.filters.displacement_map(drawing, by, scale=)` moves each point by
   the colours of another drawing; `turbulence()` of `sigil.fills` ripples it
 - `sigil.filters.glow(drawing, radius=, strength=, color=)` lays the
-  drawing over its own light, in its own colours or in one. Light that
-  falls over the drawing too is
-  `layer(drawing, blur=, blend_mode="plus-lighter")`
+  drawing over its own light, in its own colours or in one
+- `sigil.filters.bloom(drawing, radius=, strength=, threshold=, knee=)` lays
+  the light of what is bright in the drawing over it and round it, screened.
+  A pixel is as bright as the strongest of its three colours: darker than
+  `threshold` it gives none, `knee` brighter than that it gives all it has, and black gives none at any
+- `sigil.filters.bright_pass(drawing, threshold=, knee=)` is that bright part
+  by itself, for light spread otherwise: near and far at once is
+  `stack(lamps, layer(light, blur=2, opacity=0.3, blend_mode="screen"),
+  layer(light, blur=10, opacity=0.3, blend_mode="screen"))` where `light` is
+  `bright_pass(lamps, threshold=0.2, knee=0.1)`
 
 Lengths are in units and a filter looks the same at any scale. **A filter
 draws within the size it is shown at**, so leave room round a drawing for
@@ -7566,7 +7713,7 @@ what spreads out of it, or filter
 `stack(layer(drawing, transform=Transform.translate(20, 20)))`, which
 stands 20 units in, and show that 40 units larger.
 The numbers are uniforms, so a filter that moves with the clock is
-compiled once. A shadow, a bevel and a glow read their drawing twice, and
+compiled once. A shadow, a bevel, a glow and a bloom read their drawing twice, and
 a filter nested in one is worked out twice. A filter of the sketch's own
 is a `shader` over the drawing. A frame with a filter needs a graphics
 device. Every one is shown in `sketches/filters.py`.
@@ -7614,10 +7761,10 @@ graphics.image(masks.mask(leaves, linear_gradient("to right", "black", "transpar
   image as a square where it is laid larger than it is; a drawing is
   sharp at any size and refuses it
 - what depends on the room there is (`"space"`, `"round"`, percentages)
-  reads the rectangle `image` shows the tile in, and as a fill the whole
-  graphics or tree. An element's own box is stated:
-  `background=lambda width, height: fills.tile(leaf, repeat="round",
-  area=(width, height))`
+  reads the rectangle `image` shows the tile in, the box of an element whose
+  `background` it is, such as `background=fills.tile(leaf, repeat="round")`,
+  and as a pen's fill the whole graphics, unless `area=(width, height)` says
+  another
 - a region is one picture of a sheet of them, in whole pixels. It is
   copied once and kept, so it may be asked for in every frame, and nothing
   of its neighbours shows at its edges. For a window that slides over an
@@ -7669,7 +7816,11 @@ the first time they are asked for; off it, its pixels and no texture.
 | `auto` | `cpu` when the frame allows it, else `device` | the default |
 | `live` | the device if there is one, else the fast CPU route | showing frames as they come |
 
-`sigil.has_device()` says whether the machine has a graphics device.
+`sigil.has_device()` says whether the machine has a graphics device. A
+program has one for as long as it runs. Where that is lost, as when the machine
+takes it away, every frame drawn on it from then on is refused with a
+`RuntimeError` that says so, and the program is started again: running the
+sketch again within it draws on the same one.
 
 **A sketch as a video.** `sigil.render_video(sketch, path)`, and at the
 command line `sigil render SKETCH -o hello.mp4`, writes the sketch's own
@@ -8164,6 +8315,15 @@ the sketch's own lines, and the command answers 2.
   that `Live.step` answers `None` for the second frame of a body that returns
   `box(image(world))` of a still scene. Until then draw in a `canvas`, which
   knows what it read.
+- The function of a `canvas` in a `Tree` made in the body of a sketch that is a function,
+  for a shader to read or an `image` to show, is run in every picture that is painted,
+  though nothing it reads is another. The picture is right, and it is work for nothing.
+  It was meant to be run again only once what it read is another, as one in the sketch's
+  own tree is. A test should assert that with `inner = Tree(60, 60)`, which holds a
+  `canvas`, and a background of `computed(lambda: shader(PROGRAM, inner, level=time()))`
+  the function has run once after six frames. Until then record it in a computed,
+  `drawn = computed(record)`, where `record` draws on a `Graphics` of its own and answers
+  its `finish()`, and give `canvas(lambda pen: pen.draw(drawn()))`.
 - A scene in a sketch that is a function is drawn as it stands when its frame is
   drawn, and not as it stood when that was painted: of `first =
   session.frame(1)` and `second = session.frame(2)`, both rendered after, both
@@ -8353,27 +8513,6 @@ the sketch's own lines, and the command answers 2.
   of columns 50 down.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
-- A composition that is an element's `background`, or is given to
-  `paint.fill`, is made at the size of the tree and laid from the box's
-  corner, not at the size of the box, so the `uv` of a program does not span
-  the box it fills: in a tree 400 by 400 a box 100 by 100 shows the first
-  quarter of the way across and down. It was meant to be laid over the box,
-  as CSS sizes a background and as a gradient is. A test should assert that
-  in such a box, wherever it stands, a program that answers its `uv` as red
-  and green is within a pixel's step of black in the top left corner and of
-  yellow in the bottom right. Until then a pattern that is to fit the box is
-  a function of its width and height, which hands them to the program, or
-  the composition is shown by an `image` as large as the box.
-- A radial gradient of an element takes no size but `closest-side`,
-  `farthest-side`, `closest-corner` and `farthest-corner`: the CSS text
-  `"radial-gradient(circle 749px at 50% 46%, red, blue)"` is refused, and so
-  are `"radial-gradient(60% 40%, red, blue)"` and
-  `radial_gradient("red", "blue", size="28px")`. CSS's one length of a circle
-  and two lengths or percentages of an ellipse were meant to be taken, as the
-  rest of its text is. A test should assert that in a box 100 by 100
-  `"radial-gradient(circle 20px, red, blue)"` is blue 20 from the middle, and
-  that `size=("60%", "40%")` says the text of those two. Until then lay the
-  stops by lengths, or fill with a `Gradient.radial` in units.
 - `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
   array of two numbers: `route.through(numpy.array([[0, 0], [10, 10]]))` is
   told that its `stops` is a rectangle. A stop is a point or a rectangle, and
@@ -8392,23 +8531,29 @@ the sketch's own lines, and the command answers 2.
   frame. They were meant to turn over together. A test should assert that
   `loop(step * 0.2, 0.2)` is 0, to within a millionth, for every whole `step`
   up to 1000. Until then take the way through a period from `hold`.
-- Many marks that overlap, drawn in one call with a `blend_mode` over
-  something that needs a device, end the render with a panic of the device:
-  a thousand discs of radius 35 by `instances(..., blend_mode="screen")`, or a
-  thousand crossing lines by `lines(..., blend_mode="plus-lighter")`, over a
-  rectangle filled by `fills.turbulence`, where 250 are drawn. Any number
-  was meant to be, as they are over a plain colour. A test should assert that
-  five thousand of either are drawn over such a fill. Until then draw them in
-  several calls, each of marks that lie clear of one another, or in layers of
-  their own.
-- A uniform of a `shader` is a number or two to four of them, never a
-  longer run, and an input is a maker or a composition, never an `Image`. A
-  table goes in as a graphics one unit high that an image of one row,
-  `sigil.io.image` of an array, is painted into, which the program samples.
 - In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
   `crates/sigil-world`.
+- A gradient that repeats over no length at all is its last colour: a
+  `repeating-radial-gradient(0px, red, blue)`, or one whose stops all stand at
+  one place. It was meant to be the mean of its colours, as CSS has it, which
+  is what ever narrower rings come to. A test should assert that the first is
+  `(128, 0, 128)` everywhere. Until then keep a size that a signal moves above
+  zero.
+- A `border_radius` under way from a length to a percentage changes at once,
+  as every length and percentage neither of which is zero does: from 8 to
+  `"50%"` a box is round in one step. It was meant to pass through both added
+  up, as CSS mixes the two by `calc()`. A test should assert that half way
+  from 8 to `"50%"` a box 100 square has corners of a radius of 29. Until
+  then state both ends in units, 50 for that box.
+- A composition that reads `previous()` loses what it kept when it is shown
+  at a new size, so a trail that is the `background` of a box whose `width` is
+  under way never grows. It was meant to go on, the frame before stretched
+  over the new size as a program reads any input. A test should assert that a
+  program which adds a twentieth of red to the pixel it reads of `previous()`
+  is as red after six frames in a box a unit wider in each as in one that
+  stands still. Until then keep the size and cut or `scale` the box.
 - A composition shown in a drawing is made at its size in units times
   the pixels a unit the drawing is rasterised at. A transform that enlarges the drawing enlarges those
   pixels with it.

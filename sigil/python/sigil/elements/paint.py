@@ -508,7 +508,8 @@ def _fill(graphics: Graphics, placed: Placed, filled, shape) -> None:
         graphics.no_stroke()
         graphics.fill(paint)
         # As CSS fills a box, whatever fill rule the drawing round it has.
-        graphics.picture.fill(path, graphics._paint_of(paint), coefficients(graphics.transform), False)
+        paint, placing = graphics._paint_against(paint, width, height, None if _boxed(placed, shape) else path.bounds())
+        graphics.picture.fill(path, paint, coefficients(graphics.transform), False, placing)
     else:
         # A paint with a placing of its own is recorded with it: the
         # outline stays where the box is and only the paint is moved.

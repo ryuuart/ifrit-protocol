@@ -20,6 +20,18 @@ on the way.
 | `Blur` | a Gaussian blur of its input |
 | `Previous` | what the same composition was the frame before |
 
+A **`Uniform`** is a number, two to four numbers, or a `List` of rows of
+four, which `Uniform::list` makes of rows of one to four by widening each
+with zeros. A list named `balls` is `params.balls`, an
+`array<vec4<f32>, N>` in the uniform struct every program has, and
+`params.balls_count`, a `u32`, how many rows were given: WGSL's
+`arrayLength` answers only for an array sized at run time, which a uniform
+struct cannot hold. The length of that array is part of what a program is
+compiled for, so it has room for more rows than most lists hold, zeros past
+the last of them, and a list that grows or shrinks from frame to frame is
+read by a few programs and not by one for each length: `N` is one less than a
+power of two up to 255, and one less than a multiple of 256 past that.
+
 Every texture it touches holds premultiplied colour in sRGB encoding, and
 every node evaluates to a texture the size of what is being composed: the
 frame, or the size a composed surface states.
@@ -141,7 +153,14 @@ would have asked for itself; `from_device` takes one a host already
 owns. Every `Draw` of a frame records on that same device, which is what
 lets one surface be sampled in the making of another. A texture the
 compositor makes can also be viewed as sRGB, for a renderer that writes
-light and has the device encode it.
+light and has the device encode it. `watched` does work that hands the
+device commands and answers an error with the device's own words where it
+refuses any of them, and `read` is watched so; a device that is lost, which
+draws nothing from then on, says so to both and to `standing`. What was made on
+it is of no use to another device, so a program that goes on opens another
+`Gpu` and makes everything anew. A device is
+lost when it is handed too many passes at once, so a frame of many is
+submitted as it is recorded, in its order.
 
 ## Boundary
 

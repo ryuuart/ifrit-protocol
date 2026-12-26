@@ -11,7 +11,8 @@ clock's time, and a device evaluates the rest.
 A composition has no size of its own. Returned from ``draw`` it is the
 frame; shown in a drawing, with ``graphics.image(composition, x, y, width,
 height)``, it is made at the size it is shown at. Every node stands for
-the whole of that size, and a maker in one is drawn over it. A composition
+the whole of that size, and a maker in one is drawn over it. An image
+stands wherever a maker does, stretched over the whole. A composition
 is built from the functions here::
 
     frame = stack(solid("#101418"), canvas, layer(canvas, blur=12, blend_mode="plus-lighter", opacity=0.6))
@@ -26,12 +27,14 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, replace
+import weakref
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
-from typing import Callable, Sequence
+from typing import Callable, Sequence, TypeAlias
 
 from . import _native
 from ._length import number
+from ._native import Image
 from .color import Color, rgba
 from .geometry import IDENTITY, Transform
 
@@ -132,6 +135,14 @@ class Node:
         """Whether this may come out otherwise at ``time`` than it last did, though nobody changed anything of it."""
         return any(node._wants(time) for node in self._inputs_of())
 
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Node | None":
+        """This laid in a ``room``, a width and a height, as it goes on past it, from ``left`` and ``top`` of its corner.
+
+        ``None`` for a composition that ends with its room, as a program does whose ``uv`` runs from one
+        corner of it to the other.
+        """
+        return None
+
     def _native(self) -> _native.Node:
         """The composition as the device takes it. Lengths stay in units: the device knows the pixels a unit."""
         raise NotImplementedError
@@ -177,6 +188,10 @@ class Keyed(Node):
     @property
     def needs_device(self) -> bool:
         return self.node.needs_device
+
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Keyed | None":
+        node = self.node._past(left, top, room)
+        return None if node is None else replace(self, node=node)
 
     def _native(self) -> _native.Node:
         return self.node._native()
@@ -249,13 +264,51 @@ def wanted(maker, time: float) -> bool:
     return True if wants is None else bool(wants(time))
 
 
+#: What a composition is made of, and what is filtered, masked, repeated or lit: a composition, an image, or a maker of pictures, such as a graphics,
+#: a tree, a page or a world.
+Drawing: TypeAlias = Node | Image | object
+
+
+class Tile:
+    """A drawing alone in a texture of its own, ``width`` by ``height`` units of it and ``density`` times as fine."""
+
+    def __init__(self, drawing: Drawing, width: float, height: float, density: float):
+        self.drawing = drawing
+        self.width, self.height, self.density = width, height, density
+
+    def _paint(self, painter) -> Image | Composed:
+        if isinstance(self.drawing, Image):
+            return self.drawing
+        return Composed(painter.composition(self.drawing), self.width, self.height, self.density)
+
+    def _wants(self, time: float) -> bool:
+        return not isinstance(self.drawing, Image) and wanted(self.drawing, time)
+
+
+#: Each tile some composition shows, by what it is a tile of, so that a drawing shown twice is one texture. A
+#: tile holds its drawing, so no other object has the drawing's identity while the tile is here.
+_tiles: weakref.WeakValueDictionary[tuple, Shown] = weakref.WeakValueDictionary()
+
+
+def tiled(drawing: Drawing, width: float, height: float, density: float = 1.0) -> Shown:
+    """A drawing in a texture of its own, the same one for as long as something shows it."""
+    key = (id(drawing), width, height, density)
+    shown = _tiles.get(key)
+    if shown is None:
+        shown = _tiles[key] = Shown(Tile(drawing, width, height, density))
+    return shown
+
+
 def _node(item) -> Node:
-    """A node, or a maker as the node that shows it."""
+    """A drawing as a node: a composition as it is, a maker as what shows it, and an image shown whole."""
     if isinstance(item, Node):
         return item
+    if isinstance(item, Image):
+        # An image has no pen and paints nothing, so it is stood up as a maker: a tile as large as its pixels.
+        return tiled(item, float(item.width), float(item.height))
     if is_maker(item):
         return Shown(item)
-    raise TypeError(f"a composition is made of makers and nodes, not {item!r}")
+    raise TypeError(f"a composition is made of makers, nodes and images, not {item!r}")
 
 
 @dataclass(frozen=True)
@@ -287,6 +340,9 @@ class Solid(Node):
     @property
     def needs_device(self) -> bool:
         return False
+
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Solid":
+        return self
 
     def _native(self) -> _native.Node:
         return _native.Node.solid(self.color)
@@ -320,6 +376,13 @@ class Stack(Node):
     @property
     def needs_device(self) -> bool:
         return any(item.node.needs_device for item in self.layers)
+
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Stack | None":
+        nodes = [item.node._past(left, top, room) for item in self.layers]
+        # A layer with a placing of its own is placed from the corner of the room.
+        if None in nodes or any(item.transform != IDENTITY for item in self.layers):
+            return None
+        return Stack(tuple(replace(item, node=node) for item, node in zip(self.layers, nodes)))
 
     def _native(self) -> _native.Node:
         laid: list[tuple] = []
@@ -363,15 +426,23 @@ class Shader(Node):
     ``frame.pixel_ratio`` (pixels a unit, for a measure given in units) and
     ``frame.time`` (seconds), samples its inputs with
     ``sample(input0, uv)``, ``sample(input1, uv)`` and so on, and reads
-    each uniform as ``params.<name>``.
+    each uniform as ``params.<name>``: a list as ``params.<name>[index]``,
+    a ``vec4<f32>``, with ``params.<name>_count``, a ``u32``, for how many
+    rows it has.
     """
 
     wgsl: str
     inputs: tuple[Node, ...] = ()
     uniforms: tuple[tuple[str, object], ...] = ()
+    #: How a program that goes on past the room it is laid in does, answering for this what :meth:`_past` does.
+    _going_on: Callable[["Shader", float, float, tuple[float, float]], "Shader"] | None = field(
+        default=None, compare=False, repr=False)
 
     def _inputs_of(self) -> tuple[Node, ...]:
         return self.inputs
+
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Shader | None":
+        return None if self._going_on is None else self._going_on(self, left, top, room)
 
     def sources(self) -> set[str]:
         return set().union(*(node.sources() for node in self.inputs))
@@ -446,6 +517,8 @@ def _hex(color: Sequence[float]) -> str:
 def _uniform_text(value) -> str:
     if isinstance(value, (int, float)):
         return f"{value:g}"
+    if _is_rows(value):
+        return "[" + ", ".join(_uniform_text(row) for row in value) + "]"
     return "(" + ", ".join(f"{part:g}" for part in value) + ")"
 
 
@@ -455,6 +528,53 @@ def _premultiplied(color: Color) -> tuple[float, float, float, float]:
     return (red * alpha, green * alpha, blue * alpha, alpha)
 
 
+def _is_rows(parts: tuple) -> bool:
+    """Whether a uniform is a list of rows, which an empty one is, and not one row of numbers."""
+    return not parts or any(hasattr(part, "__len__") for part in parts)
+
+
+def _check_still(name: str, parts) -> None:
+    """Refuses a signal, or anything else that is asked for its value, among the ``parts`` of a uniform."""
+    live = next((part for part in parts if callable(part)), None)
+    if live is not None:
+        raise TypeError(f"the uniform '{name}' is given a value, not {live!r}: for one that changes, give what shows the "
+                        f"shader a computed that reads it, as in background=computed(lambda: shader(PROGRAM, "
+                        f"{name}=level())), which makes the shader again when level is another") from None
+
+
+def _uniform(name: str, value) -> float | tuple:
+    """A uniform as a program is given it: a number, two to four of them, or a tuple of rows of one to four."""
+    if isinstance(value, str):
+        return _premultiplied(value)
+    if isinstance(value, (int, float)):
+        return float(value)
+    _check_still(name, (value,))
+    try:
+        parts = tuple(value)
+    except TypeError:
+        raise TypeError(f"the uniform '{name}' is a number, two to four numbers, a colour as CSS text, or a list of "
+                        f"such rows, not {value!r}") from None
+    _check_still(name, parts)
+    if not _is_rows(parts):
+        if 2 <= len(parts) <= 4:
+            return tuple(float(part) for part in parts)
+        raise ValueError(f"the uniform '{name}' is a number or two to four numbers, and {len(parts)} were given: for a "
+                         f"list write each as a row, {name}=[(first,), (second,), ...], and read "
+                         f"params.{name}[index].x")
+    rows = []
+    for index, part in enumerate(parts):
+        try:
+            row = _premultiplied(part) if isinstance(part, str) else tuple(float(number) for number in part)
+        except TypeError:
+            _check_still(name, part if hasattr(part, "__iter__") else ())
+            raise TypeError(f"row {index} of the uniform '{name}' is one to four numbers, or a colour as CSS text, "
+                            f"not {part!r}") from None
+        rows.append(row)
+    # What rows a program can be handed is the engine's to say, and is asked here so that the author is told at the call.
+    _native.Node.shader("", [], [(name, rows)])
+    return tuple(rows)
+
+
 def solid(color: Color) -> Solid:
     """The whole frame in one colour."""
     return Solid(rgba(color))
@@ -462,7 +582,7 @@ def solid(color: Color) -> Solid:
 
 def layer(shown, *, opacity: float = 1.0, blend_mode: str = "normal", transform: Transform | None = None,
           blur: float | None = None) -> Layer:
-    """A maker or a node as one layer of a stack, placed by ``transform`` and blurred by ``blur`` units.
+    """A maker, a node or an image as one layer of a stack, placed by ``transform`` and blurred by ``blur`` units.
 
     ``blend_mode`` is one of :data:`BLEND_MODES`, and meets only what the
     stack itself holds beneath the layer: ``stack(photograph, layer(word,
@@ -479,40 +599,39 @@ def layer(shown, *, opacity: float = 1.0, blend_mode: str = "normal", transform:
 
 
 def stack(*layers) -> Stack:
-    """Makers, nodes and layers one over another, the first at the bottom; lists and tuples are taken apart, and None is passed over."""
+    """Makers, nodes, images and layers one over another, the first at the bottom; lists and tuples are taken apart, and None is passed over."""
     read: list[Layer] = []
     for item in layers:
         if isinstance(item, Layer):
             read.append(item)
-        elif isinstance(item, (Node, str)) or is_maker(item):
+        elif isinstance(item, (Node, Image)) or is_maker(item):
             read.append(Layer(_node(item)))
         elif item is None:
             continue
         elif isinstance(item, (list, tuple)):
             read.extend(stack(*item).layers)
         else:
-            raise TypeError(f"a stack takes makers, nodes, layers and lists of them, not {item!r}")
+            raise TypeError(f"a stack takes makers, nodes, images, layers and lists of them, not {item!r}")
     return Stack(tuple(read))
 
 
 def shader(wgsl: str, *inputs, **uniforms) -> Shader:
-    """A WGSL fragment pass over ``inputs``, makers or nodes, with each keyword a uniform.
+    """A WGSL fragment pass over ``inputs``, makers, nodes or images, with each keyword a uniform.
+
+    An image is stretched over the whole that ``uv`` spans, and has its own
+    pixels: ``textureDimensions(input0)`` is how many, and
+    ``textureLoad(input0, vec2<i32>(column, row), 0)`` reads one unmixed
+    with those beside it, so an image is a table too. Its pixels reach the
+    program premultiplied, so one that is a table keeps its alpha at 255.
 
     A uniform is a number, two to four numbers, or a colour as CSS text,
-    which reaches the shader premultiplied.
+    which reaches the shader premultiplied. A list of such rows, however
+    many, is an array: ``balls=[(x, y, radius), ...]`` is read as
+    ``params.balls[index]``, a ``vec4<f32>`` with zeros after the numbers
+    given, and ``params.balls_count``, a ``u32``, is how many there are.
     """
-    read = []
-    for name, value in uniforms.items():
-        if isinstance(value, str):
-            value = _premultiplied(value)
-        elif isinstance(value, (int, float)):
-            value = float(value)
-        else:
-            value = tuple(float(part) for part in value)
-            if not 2 <= len(value) <= 4:
-                raise ValueError(f"the uniform '{name}' is a number or two to four numbers")
-        read.append((name, value))
-    return Shader(wgsl, tuple(_node(item) for item in inputs), tuple(read))
+    read = tuple((name, _uniform(name, value)) for name, value in uniforms.items())
+    return Shader(wgsl, tuple(_node(item) for item in inputs), read)
 
 
 def previous() -> Previous:

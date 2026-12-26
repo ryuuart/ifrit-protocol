@@ -265,8 +265,6 @@ def test_whatever_shows_a_maker_shows_a_video_without_its_pixels_leaving_the_dev
     assert red < 60 and round(blue / 16) == 12
 
 
-# A thread that has ended lets go of nothing any more, so the textures it was given last are reported and kept.
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
 def test_another_thread_may_ask_while_one_waits_for_a_frame(tmp_path, needs_device):
     video = Video(saved(frames(), tmp_path / "asked.webm"))
     done, said = threading.Event(), []

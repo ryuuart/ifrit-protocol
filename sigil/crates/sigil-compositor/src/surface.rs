@@ -164,12 +164,7 @@ impl Pass<'_> {
     /// renderer that submits its own commands and does not record into the
     /// frame's: what it reads is then drawn before what it submits.
     pub fn submit(&mut self) {
-        let fresh = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil frame") });
-        let recorded = std::mem::replace(self.encoder, fresh);
-        let _ = self.gpu.queue.submit([recorded.finish()]);
+        self.gpu.submit(self.encoder);
     }
 }
 

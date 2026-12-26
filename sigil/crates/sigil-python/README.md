@@ -60,10 +60,7 @@ of the file, for as long as one turn after another asks for it.
 and told not to wait it never does. Any of them may ask the same `Video`
 for its size, its length and its rate meanwhile, or for a frame, which
 comes after the one waited for; told not to wait, it still waits its turn.
-A `Texture` is used and let go only on the thread it was made on, so each
-thread is given its own. Limit: a thread that ends leaves the last textures
-it was given with the `Video`, and they are reported and never freed when
-that is let go. `sigil-video` is no feature of this
+`sigil-video` is no feature of this
 crate that a build may leave out: on a Mac it reads through the system's
 own framework, and what it reads otherwise it reads through the program
 `ffmpeg`, looked for when a file is opened, so it asks nothing of whoever
@@ -128,6 +125,18 @@ as a buffer (`bytes`, a `memoryview`, an `array.array`, an array of
 NumPy's), and reads any other sequence a number at a time. `render_cpu`,
 `Image.to_png` and `Texture.image` let other Python threads run while
 they work.
+
+Python lets an object go on whichever thread drops the last name for it or
+runs the collector. A `Device` and a `Texture` are used and freed on any
+thread. `Boxes`, `Fonts`, a `Page`, a `World`, a `Syphon` and a `SyphonReader`
+hold what is tied to the thread that made it, so each is used on that thread
+alone, and another that uses it gets a `RuntimeError` that names it; what it holds is an `OwnThread`, which another
+thread hands back when it lets it go, and which is freed when its own next
+makes such an object, draws a frame on a device or ends. Limit: what is let go
+of after its own thread has ended is never freed, and a `Syphon` among them is
+seen by other programs until this one ends. It was meant to be freed. A test
+should assert that a publication made on a thread that has ended is gone once
+it is let go of.
 
 ## Boundary
 

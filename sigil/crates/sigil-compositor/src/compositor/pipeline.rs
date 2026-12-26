@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sigil_core::{Error, Result};
 
 use super::{Compositor, Scope};
-use crate::shader::{assemble, reads_clock, wgsl_type};
+use crate::shader::{Kind, assemble, meant_a_list, pack, reads_clock};
 use crate::{Blend, Uniform};
 
 /// How a pass's colour meets what its target holds. The colour of every
@@ -54,7 +54,7 @@ pub(super) struct Pipeline {
     /// hashes alike.
     body: String,
     inputs: usize,
-    uniforms: Vec<(String, &'static str)>,
+    uniforms: Vec<(String, Kind)>,
     mode: Mode,
     format: wgpu::TextureFormat,
 }
@@ -77,9 +77,17 @@ impl Pipeline {
                 .uniforms
                 .iter()
                 .zip(uniforms)
-                .all(|((name, kind), (given, uniform))| name == given.as_ref() && *kind == wgsl_type(uniform))
+                .all(|((name, kind), (given, uniform))| name == given.as_ref() && *kind == Kind::of(uniform))
     }
 }
+
+/// How many passes are recorded before they are handed to the device.
+//
+// workaround: under Metal `wgpu` puts each pass, and what makes its textures
+// ready, in a command buffer of its own, and takes having 4096 of them that
+// were not handed over for the loss of the device. What draws the surfaces
+// records passes of its own beside these.
+const HANDED_OVER: usize = 200;
 
 /// How many renders a pass's bindings are kept for after the last one
 /// that used them: enough for two runs of frames drawn in turn to each
@@ -113,7 +121,7 @@ fn signature<N: AsRef<str>>(
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (body, inputs, mode, format).hash(&mut hasher);
     for (name, uniform) in uniforms {
-        (name.as_ref(), wgsl_type(uniform)).hash(&mut hasher);
+        (name.as_ref(), Kind::of(uniform)).hash(&mut hasher);
     }
     hasher.finish()
 }
@@ -140,6 +148,13 @@ impl Compositor {
 
         let source = assemble(body, inputs, uniforms)?;
         let device = &self.gpu.device;
+        let (taken, room) = (pack(uniforms).len() as u64, device.limits().max_uniform_buffer_binding_size);
+        if taken > room {
+            return Err(Error::new(format!(
+                "the uniforms of a shader come to {taken} bytes, and this device hands a program {room}: \
+                 give a list as long as that as an input, an image with a pixel for each row, read by textureLoad"
+            )));
+        }
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("sigil pass"),
@@ -212,7 +227,8 @@ impl Compositor {
             cache: None,
         });
         if let Some(problem) = pollster::block_on(scope.pop()) {
-            return Err(Error::new(format!("the device refused a shader pass: {problem}")));
+            let meant = meant_a_list(body, uniforms).map_or(String::new(), |meant| format!("{meant}. "));
+            return Err(Error::new(format!("{meant}the device refused a shader pass: {problem}")));
         }
 
         let pipeline = Arc::new(Pipeline {
@@ -223,13 +239,23 @@ impl Compositor {
             inputs,
             uniforms: uniforms
                 .iter()
-                .map(|(name, uniform)| (name.as_ref().to_owned(), wgsl_type(uniform)))
+                .map(|(name, uniform)| (name.as_ref().to_owned(), Kind::of(uniform)))
                 .collect(),
             mode,
             format,
         });
         self.pipelines.entry(signature).or_default().push(pipeline.clone());
         Ok(pipeline)
+    }
+
+    /// Counts a pass that is recorded next, and hands the device what is
+    /// recorded once it is many.
+    pub(super) fn count_pass(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        self.recorded += 1;
+        if self.recorded > HANDED_OVER {
+            self.gpu.submit(encoder);
+            self.recorded = 0;
+        }
     }
 
     /// Records one pass over the whole of `target`.
@@ -242,6 +268,7 @@ impl Compositor {
         inputs: &[&wgpu::TextureView],
         encoder: &mut wgpu::CommandEncoder,
     ) {
+        self.count_pass(encoder);
         // A pass that does not read the clock is told no time, so that it
         // finds the binding of the frame before.
         let time = if pipeline.clocked { scope.time } else { 0.0 };
@@ -441,5 +468,33 @@ mod tests {
             render(&mut compositor, &node, (16, 4), 0.0);
         }
         assert_eq!(made(&compositor), alternating);
+    }
+
+    #[test]
+    fn a_list_that_changes_its_length_every_frame_is_read_right_by_a_few_programs() {
+        let Some(mut compositor) = compositor() else { return };
+        let mut lengths: Vec<usize> = (0..70).collect();
+        lengths.extend([255, 256, 257, 600, 700]);
+        for &length in &lengths {
+            // Red is how many there are, green the last of them, and blue a
+            // number after them all.
+            let node = Node::Shader(Shader {
+                wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> {
+                           let last = params.rows[max(params.rows_count, 1u) - 1u].x;
+                           return vec4<f32>(f32(params.rows_count) / 1000.0, last / 1000.0, params.after, 1.0);
+                       }"
+                .to_owned(),
+                inputs: vec![],
+                uniforms: vec![
+                    ("rows".to_owned(), Uniform::List((1..=length).map(|row| [row as f32, 0.0, 0.0, 0.0]).collect())),
+                    ("after".to_owned(), Uniform::Float(0.2)),
+                ],
+            });
+            let share = (length as f32 / 1000.0 * 255.0).round() as u8;
+            let drawn = render(&mut compositor, &node, (1, 1), 0.0);
+            assert_eq!(compositor.gpu.read(&drawn).unwrap(), [share, share, 51, 255], "{length} rows");
+        }
+        let programs = compositor.pipelines.values().flatten().filter(|pipeline| pipeline.body.contains("rows_count"));
+        assert_eq!(programs.count(), 10, "room for 1, 3, 7, 15, 31, 63, 127, 255, 511 and 767");
     }
 }

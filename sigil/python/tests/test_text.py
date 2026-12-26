@@ -105,9 +105,10 @@ def test_the_style_properties_are_the_ones_the_extension_reads_and_it_reads_ever
                 text.layout("ab", spans=[(0, 1, {name: value})])
         else:
             text.layout("ab", spans=[(0, 1, {name: value})])
-    assert text.SPAN_STYLE == tuple(sigil._native.Paragraph.SPAN_STYLE) == ("vertical_align", "initial_letter")
+    assert text.SPAN_STYLE == tuple(sigil._native.Paragraph.SPAN_STYLE) == ("vertical_align", "initial_letter", "background")
     for name, value, of in (("vertical_align", "super", "a span and the text it is in"),
-                            ("initial_letter", 3, "a span that starts a text or a paragraph of it")):
+                            ("initial_letter", 3, "a span that starts a text or a paragraph of it"),
+                            ("background", "#ffcc33", "a span, whose words it is behind")):
         text.layout("ab", spans=[(0, 1, {name: value})])
         with pytest.raises(ValueError, match=f"'{name}' is of {of}: a whole text does not state it"):
             text.layout("ab", **{name: value})
@@ -862,6 +863,34 @@ def lines_of(words, width=None, **style):
     """Each line of a text as it is written, without the white space it ends in: letters are 6 wide, a space 3, a hyphen 4."""
     set_text = text.layout(words, width=width, **{"font_size": 10, **style})
     return [words[line.start:line.end].rstrip(" \n") for line in set_text.lines]
+
+
+def test_the_background_of_a_span_is_behind_its_words_on_every_line_once_however_the_pen_paints_the_text(instrument):
+    set_text = text.layout("aa bb cc", width=40, font_size=10, font_family=instrument, line_height=3,
+                           spans=[(3, 8, {"background": "#ffcc33"})])
+    assert len(set_text.lines) == 2
+    for paint in (lambda pen: pen.fill("#101820"),
+                  lambda pen: (pen.no_fill(), pen.stroke([("#101820", 1), ("#ff0000", 3)]))):
+        graphics = Graphics(60, 80)
+        paint(graphics)
+        graphics.text(set_text, 0, 0)
+        drawn = graphics.finish().transcript().splitlines()
+        # One for each line the words are on, before all else of the text, and no taller than the type.
+        assert [line.startswith("fill") and "#ffcc33" in line for line in drawn[:3]] == [True, True, False], drawn
+        assert sum("#ffcc33" in line for line in drawn) == 2
+    with pytest.raises(ValueError, match="'gould' is not a colour"):
+        text.layout("ab", spans=[(0, 1, {"background": "gould"})])
+
+
+def test_glyphs_placed_one_by_one_are_drawn_without_the_background_and_the_lines_of_their_text(instrument):
+    set_text = text.layout("ab", font_size=10, font_family=instrument, text_decoration="underline",
+                           spans=[(0, 2, {"background": "#ffcc33"})])
+    placed, along = Graphics(60, 40), Graphics(60, 40)
+    placed.glyphs(set_text, [set_text.rest(glyph) for glyph in set_text.glyphs])
+    along.text_on_path(set_text, Path.line(0, 20, 60, 20))
+    for graphics in (placed, along):
+        drawn = graphics.finish().transcript().splitlines()
+        assert drawn and all(line.startswith("glyphs") for line in drawn), drawn
 
 
 def test_word_break_and_overflow_wrap_say_where_a_word_is_broken_and_a_span_says_it_for_itself(instrument):

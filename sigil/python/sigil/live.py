@@ -25,7 +25,7 @@ import sys
 import time
 from collections.abc import Callable
 
-from . import _bound, guest, loader, reload
+from . import guest, loader, reload
 from ._handing import Handing
 from ._keeping import Kept
 from ._native import Image
@@ -547,7 +547,6 @@ def _run(live: Live, host, fps: float | None, prompt, until) -> None:
     while not host.closed and not (until and until()):
         period = 1.0 / (fps or live.session.settings.fps)
         due += period
-        _bound.release()
         live.poll()
         if prompt is not None and prompt.drain():
             live.adopt()

@@ -393,7 +393,22 @@ impl Layout {
     /// over them, the letters, what is drawn through them, and after all of it
     /// what is set beside the lines.
     pub fn draw(&self, picture: &mut Picture, transform: Affine) {
+        self.draw_backgrounds(picture, transform);
         self.draw_in(picture, transform, None, false, None);
+    }
+
+    /// Whether [`Layout::draw_backgrounds`] records anything.
+    pub fn has_backgrounds(&self) -> bool {
+        self.decorations.iter().any(|decoration| decoration.kind == DecorationLine::Background)
+    }
+
+    /// Records the grounds behind the words of the spans that state one, and
+    /// nothing of the text, which whoever paints the text in more than one
+    /// pass lays down first and once.
+    pub fn draw_backgrounds(&self, picture: &mut Picture, transform: Affine) {
+        for ground in self.decorations.iter().filter(|decoration| decoration.kind == DecorationLine::Background) {
+            ground.draw(picture, &Paint::Solid(ground.color), self.vertical, transform);
+        }
     }
 
     /// [`Layout::draw`] in `paint`, whose coordinates are the layout's own,
@@ -401,6 +416,7 @@ impl Layout {
     /// decoration with a colour of its own keep that, unless the paint goes
     /// `over_spans`, as what a text casts does. With a `stroke` the letters'
     /// outlines are stroked instead of filled; decorations are not.
+    /// The grounds of the spans are left to [`Layout::draw_backgrounds`].
     pub fn draw_in(
         &self,
         picture: &mut Picture,

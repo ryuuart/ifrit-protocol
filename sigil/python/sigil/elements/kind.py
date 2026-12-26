@@ -515,8 +515,9 @@ class _Text(Kind):
         if (placed.element.options["move"] is None and not inherited.get("text_stroke")
                 and not inherited.get("text_shadow")):
             # Letters that are filled where they were set, and nothing more.
-            set_text._draw(graphics.picture, graphics.transform @ Transform.translate(x, y),
-                           graphics._paint_of(placed.color))
+            where = graphics.transform @ Transform.translate(x, y)
+            set_text._draw_backgrounds(graphics.picture, where)
+            set_text._draw(graphics.picture, where, graphics._paint_of(placed.color))
             return
         lettering.draw(graphics, placed, set_text, x, y)
 

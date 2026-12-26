@@ -146,7 +146,9 @@ def _radii(name: str, value) -> float | str | tuple:
     """Corner radii: one for every corner, or CSS's two, three or four, clockwise from the top left.
 
     Each is a length, so a radius in ems or rems stays text until the tree
-    brings it to units.
+    brings it to units, or a share of the box, ``(share, True)``: of its
+    width across the corner and of its height down it. Where one is a
+    share there are four, whether or not they are alike.
     """
     # One radius for every corner, written as a number, is read without a question.
     if value.__class__ is float or value.__class__ is int:
@@ -157,24 +159,25 @@ def _radii(name: str, value) -> float | str | tuple:
         return lengths.number(name, value, "radii")
     parts = value if isinstance(value, (tuple, list)) else (value,)
     takes = (f"'{name}' takes a length, or up to four for the corners clockwise from the top left, each a number "
-             f"or text such as '12px', '12pt', '1.5em' or '0.75rem', not {value!r}")
+             f"or text such as '12px', '12pt', '1.5em', '0.75rem' or '50%', not {value!r}")
     try:
         if not 1 <= len(parts) <= 4:
             raise TypeError
-        parts = tuple(lengths.read(name, part) for part in parts)
+        read = (positions.distance(name, part) for part in parts)
+        parts = tuple((amount, share) if share else amount for amount, share in read)
     except TypeError:
         raise TypeError(takes) from None
     except ValueError as problem:
         raise ValueError(f"{takes}: {problem}") from None
-    if any(lengths.resolved(part, 1.0, 1.0) < 0 for part in parts):
+    if any((part[0] if isinstance(part, tuple) else lengths.resolved(part, 1.0, 1.0)) < 0 for part in parts):
         raise ValueError(f"'{name}' takes radii of zero or more, not {value!r}")
     if len(parts) == 1:
-        return parts[0]
+        return parts * 4 if isinstance(parts[0], tuple) else parts[0]
     top_left, top_right, bottom_right, bottom_left = (
         (parts[0], parts[1], parts[0], parts[1]) if len(parts) == 2
         else (parts[0], parts[1], parts[2], parts[1]) if len(parts) == 3
         else parts)
-    if top_left == top_right == bottom_right == bottom_left:
+    if top_left == top_right == bottom_right == bottom_left and not isinstance(top_left, tuple):
         return top_left
     return (top_left, top_right, bottom_right, bottom_left)
 

@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from types import FunctionType, MethodType
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Literal, Never, ParamSpec, Sequence, TypeAlias, Unpack
 
+from sigil import _angle as angles
 from sigil import _instances as many
 from sigil import _native, solids
 from sigil._checked import Vector, _vector, number
@@ -664,15 +665,17 @@ def torus(radius: Amount, tube: Amount, *, position: Triple = (0.0, 0.0, 0.0), r
 
 
 @_shaped
-def curved_plane(width: Amount, height: Amount, angle: Amount, *, width_segments: int = 48,
+def curved_plane(width: Amount, height: Amount, angle: Amount | str, *, width_segments: int = 48,
                  position: Triple = (0.0, 0.0, 0.0), rotation: Triple | None = None, scale: Amount | Triple = 1.0,
                  key: Hashable = None, material: Worn = None, **said: Unpack[ThingKeywords]) -> Object:
     """A plane rolled about a vertical axis through ``angle``, as wide along its curve as a flat one.
 
+    The angle is in radians or text such as ``"90deg"``.
     A positive angle carries its edges away from the viewer, as a page
     wrapped on a column; a negative one brings them toward the viewer, as
     a screen that surrounds. It is drawn in ``width_segments`` flat strips.
     """
+    angle = angles.read("angle", angle)
     if abs(angle) < 1e-6:
         return _object(Mesh("rectangle", (float(width), float(height))), position=position, rotation=rotation, scale=scale, key=key, material=material)
     radius = width / angle

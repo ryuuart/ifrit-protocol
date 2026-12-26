@@ -15,6 +15,7 @@ mod device;
 mod elements;
 mod layout;
 mod outline;
+mod own_thread;
 mod page;
 mod paths;
 mod picture;

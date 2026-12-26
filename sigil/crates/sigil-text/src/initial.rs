@@ -11,6 +11,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use parley::PositionedLayoutItem;
+use sigil_picture::kurbo::Rect;
 
 use crate::annotation::square;
 use crate::decoration::extent_within;
@@ -389,6 +390,18 @@ impl Paragraph {
             centered,
             set,
         };
+        // 4. Its box is as tall as it reaches, where its face reaches further
+        //    and under the foot of it, behind the line after.
+        let (zero, over, under) = (f64::from(initial.zero()), f64::from(own_reach.0), f64::from(own_reach.1));
+        for ground in initial.set.decorations.iter_mut().filter(|line| line.kind == DecorationLine::Background) {
+            ground.rect = if initial.set.vertical {
+                Rect { x0: zero - under, x1: zero + over, ..ground.rect }
+            } else {
+                Rect { y0: zero - over, y1: zero + under, ..ground.rect }
+            };
+            ground.bars = vec![ground.rect];
+            ground.thickness = own_reach.0 + own_reach.1;
+        }
         let count = letter.stands_on() as usize;
         initial.insets = match style.initial_letter_wrap {
             InitialLetterWrap::None => vec![initial.advance; count],

@@ -728,41 +728,6 @@ def test_a_failure_of_any_kind_but_a_request_to_stop_leaves_the_last_good_frame(
         run(live, Host({"type": "key", "key": "a"}), fps=1000, until=lambda: False)
 
 
-def test_the_loop_lets_go_of_what_was_made_on_its_thread_and_dropped_on_another(tmp_path):
-    import threading
-
-    from sigil import _bound
-
-    class Holder:
-        pass
-
-    _bound.release()
-    live = Live(write(tmp_path / "dot.py", DOT), target="cpu")
-    holder = Holder()
-    made_here = object()
-    _bound.bind(holder, made_here)
-    held = [holder]
-    del holder
-    thread = threading.Thread(target=held.clear)
-    thread.start()
-    thread.join()
-    # Dropped on another thread, it waits for the loop's.
-    assert threading.get_ident() in _bound._waiting
-
-    class Host:
-        closed = False
-
-        def events(self):
-            return []
-
-        def show(self, drawn, status):
-            pass
-
-    frames = iter(range(2))
-    run(live, Host(), fps=1000, until=lambda: next(frames, None) is None)
-    assert threading.get_ident() not in _bound._waiting
-
-
 def test_the_loop_keeps_its_pace_through_frames_that_end_late(tmp_path, monkeypatch):
     import sigil.live
 

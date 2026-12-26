@@ -212,7 +212,7 @@ def test_what_was_assigned_names_the_line_that_assigned_it_where_nothing_could_t
 
 
 @pytest.mark.parametrize("word, value", [
-    ("align_items", "'centre'"), ("margin_top", "'lots'"), ("grid_template_columns", "'1fr 2frr'"),
+    ("align_items", "'centre'"), ("margin_top", "'lots'"), ("flex_basis", "'wide'"), ("grid_template_columns", "'1fr 2frr'"),
     ("starting_style", "dict(width='wide')"), ("ending_style", "dict(margin_left='wide')"), ("z_index", "'nan'"),
     ("transition", "'widht 1s'"), ("background", "lambda width, height: {}"),
     ("border_shape", "lambda width, height: 3"), ("filter", "lambda drawing: 3"), ("opacity", "signal('half')"),

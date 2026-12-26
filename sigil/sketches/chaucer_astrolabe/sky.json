@@ -1,0 +1,32 @@
+{
+  "stars": [
+    {"name": "Alkab", "modern": "Hassaleh", "ra": 63.397, "dec": 31.809, "shape": "flame", "root": [0, 0.225]},
+    {"name": "Alnath", "modern": "Elnath", "ra": 70.999, "dec": 27.717, "shape": "cut"},
+    {"name": "Alghul", "written": 143.6, "modern": "Algol", "ra": 36.358, "dec": 38.151, "shape": "man"},
+    {"name": "Alhabor", "written": 90, "modern": "Sirius", "ra": 93.767, "dec": -16.224, "shape": "hound"},
+    {"name": "Algomeisa", "modern": "Procyon", "ra": 105.842, "dec": 6.53, "shape": "flame", "root": [0.27, 0.6]},
+    {"name": "K. alasad", "modern": "Regulus", "ra": 142.986, "dec": 15.135, "shape": "tower", "root": [0.425, 0.53]},
+    {"name": "Alkaid", "modern": "Alkaid", "ra": 200.116, "dec": 52.757, "shape": "duck", "root": [0.128, -0.2], "arm": [0.168, -0.337]},
+    {"name": "Alramih", "modern": "Arcturus", "ra": 206.007, "dec": 22.436, "shape": "serpent"},
+    {"name": "Alpheta", "modern": "Alphecca", "ra": 226.578, "dec": 29.123, "shape": "flame", "root": [0.205, -0.4]},
+    {"name": "Alradif", "modern": "Deneb", "ra": 304.629, "dec": 42.994, "shape": "duck", "root": [-0.161, -0.335], "side": -1, "arm": [-0.205, -0.395]},
+    {"name": "Markab", "written": 203, "modern": "Markab", "ra": 337.846, "dec": 11.634, "shape": "bird"},
+    {"name": "Alnasir", "written": 186, "modern": "Alpheratz", "ra": 353.549, "dec": 25.339, "shape": ""}
+  ],
+  "letters": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "V", "X", "Y", "Z", "+"],
+  "signs": ["Aries", "Taurꝰ", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittariꝰ", "Capricornꝰ", "Aquariꝰ", "Pisces"],
+  "months": [
+    {"name": "Januariꝰ", "days": 31},
+    {"name": "Februariꝰ", "days": 28},
+    {"name": "Marciꝰ", "days": 31},
+    {"name": "Aprilis", "days": 30},
+    {"name": "Maiꝰ", "days": 31},
+    {"name": "Juniꝰ", "days": 30},
+    {"name": "Juliꝰ", "days": 31},
+    {"name": "Augustꝰ", "days": 31},
+    {"name": "Septemb'", "days": 30},
+    {"name": "Octob'", "days": 31},
+    {"name": "Novēb'", "days": 30},
+    {"name": "Decēb'", "days": 31}
+  ]
+}

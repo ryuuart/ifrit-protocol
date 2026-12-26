@@ -8,7 +8,7 @@ from typing import Any
 
 from sigil import _angle as angles
 from sigil._checked import number
-from sigil._drawn import Drawing
+from sigil.compositor import Drawing
 from sigil.elements import following
 from sigil.signals import computed
 from sigil.signals import owner as owners

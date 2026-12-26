@@ -1,6 +1,6 @@
 //! WGSL assembled around an author's `shade` function.
 
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 
 use sigil_core::{Error, Result};
 
@@ -33,6 +33,49 @@ const FRAGMENT: &str = "
 }
 ";
 
+/// What a uniform is declared as, which a program is compiled for: two
+/// lists with room for different numbers of rows are two programs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Kind {
+    Numbers(usize),
+    /// An array with [`room`] for this many rows.
+    List(usize),
+}
+
+/// How many rows the array of a list of `rows` has room for, more than it holds
+/// of most, so that one that grows or shrinks from frame to frame is read by a
+/// program compiled before: one less than a power of two, and past 255 one
+/// less than a multiple of 256. The number of rows fills the one left out, so
+/// a list of the last length a uniform buffer holds is still held. WGSL has no
+/// array of none, so an empty list has room for one.
+fn room(rows: usize) -> usize {
+    let taken = (rows + 1).max(2);
+    taken.next_multiple_of(taken.next_power_of_two().min(256)) - 1
+}
+
+impl Kind {
+    pub(crate) fn of(uniform: &Uniform) -> Kind {
+        match uniform {
+            Uniform::Float(_) => Kind::Numbers(1),
+            Uniform::Vec2(_) => Kind::Numbers(2),
+            Uniform::Vec3(_) => Kind::Numbers(3),
+            Uniform::Vec4(_) => Kind::Numbers(4),
+            Uniform::List(rows) => Kind::List(room(rows.len())),
+        }
+    }
+}
+
+/// The WGSL type.
+impl fmt::Display for Kind {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Kind::Numbers(1) => out.write_str("f32"),
+            Kind::Numbers(numbers) => write!(out, "vec{numbers}<f32>"),
+            Kind::List(rows) => write!(out, "array<vec4<f32>, {rows}>"),
+        }
+    }
+}
+
 /// The whole module for a pass with `inputs` textures and these uniforms.
 pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N, Uniform)]) -> Result<String> {
     let mut source = String::from(PRELUDE);
@@ -48,7 +91,16 @@ pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N,
                  starting with a letter"
             )));
         }
-        let _ = writeln!(source, "    {name}: {},", wgsl_type(uniform));
+        let _ = writeln!(source, "    {name}: {},", Kind::of(uniform));
+        if matches!(uniform, Uniform::List(_)) {
+            let count = format!("{name}_count");
+            if uniforms.iter().any(|(other, _)| other.as_ref() == count) {
+                return Err(Error::new(format!(
+                    "'{count}' is how many rows the list '{name}' has: give the uniform '{count}' another name"
+                )));
+            }
+            let _ = writeln!(source, "    {count}: u32,");
+        }
     }
     source.push_str("}\n@group(0) @binding(2) var<uniform> params: Params;\n");
     for index in 0..inputs {
@@ -61,6 +113,21 @@ pub(crate) fn assemble<N: AsRef<str>>(body: &str, inputs: usize, uniforms: &[(N,
     source.push_str(body);
     source.push_str(FRAGMENT);
     Ok(source)
+}
+
+/// What a program that the device refused evidently meant, where it reads how
+/// many rows a uniform has that is one value.
+pub(crate) fn meant_a_list<N: AsRef<str>>(body: &str, uniforms: &[(N, Uniform)]) -> Option<String> {
+    uniforms.iter().find_map(|(name, uniform)| {
+        let (name, kind) = (name.as_ref(), Kind::of(uniform));
+        let counted = matches!(kind, Kind::Numbers(_)) && body.contains(&format!("params.{name}_count"));
+        counted.then(|| {
+            format!(
+                "the program reads params.{name}_count, and '{name}' was given as one value, {kind}, and not as a list: \
+                 give a list as rows, each number in a row of its own"
+            )
+        })
+    })
 }
 
 /// Whether an assembled pass reads the frame's time anywhere in it, by
@@ -105,16 +172,6 @@ fn is_identifier(name: &str) -> bool {
         && characters.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
-/// The WGSL type a uniform is declared with.
-pub(crate) fn wgsl_type(uniform: &Uniform) -> &'static str {
-    match uniform {
-        Uniform::Float(_) => "f32",
-        Uniform::Vec2(_) => "vec2<f32>",
-        Uniform::Vec3(_) => "vec3<f32>",
-        Uniform::Vec4(_) => "vec4<f32>",
-    }
-}
-
 /// The bytes of a `Params` struct holding these uniforms, laid out as WGSL
 /// lays out a struct in a uniform buffer: each member on its alignment, the
 /// whole rounded up to sixteen bytes.
@@ -126,10 +183,15 @@ pub(crate) fn pack<N>(uniforms: &[(N, Uniform)]) -> Vec<u8> {
             Uniform::Vec2(values) => (values, 8),
             Uniform::Vec3(values) => (values, 16),
             Uniform::Vec4(values) => (values, 16),
+            Uniform::List(rows) => (rows.as_flattened(), 16),
         };
         bytes.resize(bytes.len().next_multiple_of(alignment), 0);
         for value in values {
             bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        if let Uniform::List(rows) = uniform {
+            bytes.resize(bytes.len() + (room(rows.len()) - rows.len()) * 16, 0);
+            bytes.extend_from_slice(&(rows.len() as u32).to_le_bytes());
         }
     }
     bytes.resize(bytes.len().next_multiple_of(16).max(16), 0);
@@ -160,6 +222,58 @@ mod tests {
             [1.0, 0.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0]
         );
         assert_eq!(pack::<&str>(&[]).len(), 16);
+    }
+
+    /// The count stands after the rows, and the whole is rounded up to a row.
+    #[test]
+    fn the_longest_list_a_uniform_buffer_of_the_usual_size_holds_is_one_short_of_its_rows() {
+        let taken = |rows: usize| pack(&[("rows", Uniform::List(vec![[0.0; 4]; rows]))]).len();
+        let usual = wgpu::Limits::default().max_uniform_buffer_binding_size as usize;
+        assert_eq!(usual, 65_536);
+        assert_eq!(taken(4095), usual);
+        assert!(taken(4096) > usual);
+    }
+
+    #[test]
+    fn a_list_is_an_array_with_room_for_its_rows_of_four_and_its_count_and_an_empty_one_is_a_row_of_zeros() {
+        let uniforms = vec![
+            ("size".to_owned(), Uniform::Float(9.0)),
+            ("balls".to_owned(), Uniform::list(&[[1.0, 2.0], [3.0, 4.0]]).unwrap()),
+            ("none".to_owned(), Uniform::List(vec![])),
+            ("last".to_owned(), Uniform::Float(5.0)),
+        ];
+        let source = assemble("", 0, &uniforms).unwrap();
+        assert!(source.contains("    balls: array<vec4<f32>, 3>,\n    balls_count: u32,\n"), "{source}");
+        assert!(source.contains("    none: array<vec4<f32>, 1>,\n    none_count: u32,\n"), "{source}");
+        let words: Vec<u32> = pack(&uniforms)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| u32::from_le_bytes(*bytes))
+            .collect();
+        let numbers = |values: [f32; 4]| values.map(f32::to_bits);
+        let expected = [
+            numbers([9.0, 0.0, 0.0, 0.0]),
+            numbers([1.0, 2.0, 0.0, 0.0]),
+            numbers([3.0, 4.0, 0.0, 0.0]),
+            [0; 4],
+            [2, 0, 0, 0],
+            [0; 4],
+            [0, 5.0_f32.to_bits(), 0, 0],
+        ];
+        assert_eq!(words, expected.concat());
+    }
+
+    #[test]
+    fn a_list_whose_rows_are_not_alike_or_whose_count_is_taken_is_refused() {
+        let refused = |rows: &[&[f32]]| Uniform::list(rows).unwrap_err().message().to_owned();
+        let unlike = refused(&[&[1.0], &[1.0, 2.0]]);
+        assert!(unlike.contains("row 1 holds 2 numbers where the first holds 1: give the shorter each number it lacks"), "{unlike}");
+        assert!(refused(&[&[0.0; 5]]).contains("row 0 holds 5"));
+        assert!(refused(&[&[]]).contains("row 0 holds 0"));
+        let taken = [("ball", Uniform::List(vec![])), ("ball_count", Uniform::Float(1.0))];
+        let refused = assemble("", 0, &taken).unwrap_err();
+        assert!(refused.message().contains("give the uniform 'ball_count' another name"), "{refused}");
     }
 
     #[test]

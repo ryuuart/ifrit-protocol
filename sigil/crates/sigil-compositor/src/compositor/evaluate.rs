@@ -94,6 +94,7 @@ impl Compositor {
             }
             Node::Solid(color) => {
                 let target = self.take(scope.size)?;
+                self.count_pass(encoder);
                 clear(encoder, &target.view, *color);
                 Ok(owned(target))
             }
@@ -111,6 +112,7 @@ impl Compositor {
                     }
                 }
                 let mut target = self.take(scope.size)?;
+                self.count_pass(encoder);
                 clear(encoder, &target.view, Color::TRANSPARENT);
                 for (layer, value) in layers.iter().zip(values) {
                     let drawn = match Mode::of(layer.blend) {
@@ -190,6 +192,7 @@ impl Compositor {
                 }),
                 _ => {
                     let target = self.take(scope.size)?;
+                    self.count_pass(encoder);
                     clear(encoder, &target.view, Color::TRANSPARENT);
                     Ok(owned(target))
                 }

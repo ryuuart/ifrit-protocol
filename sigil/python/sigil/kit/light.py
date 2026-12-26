@@ -38,7 +38,7 @@ def studio(*things: Any, reach: float = 2.0, floor: float | None = None, ground:
     scene that brings its own or whose subject hangs free. What else is
     stated is what :func:`sigil.world.scene` takes, a camera among it::
 
-        kit.studio(sphere(0.8, material=clay), camera((0, 3, 6), fov=0.5), reach=1.5, floor=-0.8)
+        kit.studio(sphere(0.8, material=clay), camera((0, 3, 6), fov="28deg"), reach=1.5, floor=-0.8)
 
     A face turned to the viewer is lit and shows the colour it was given.
     The lamps have a size, so shadows are soft and near a body they are
@@ -103,7 +103,7 @@ def three_point(azimuth: float | str = "-35deg", elevation: float | str = "38deg
 
 def orbit_camera(time: Amount, radius: Amount = 6.0, height: Amount = 2.0, *, period: Amount = 24.0,
                  target: Triple = (0.0, 0.0, 0.0), azimuth: Amount | str = 0.0,
-                 fov: Amount = math.radians(45.0), near: Amount = 0.1, far: Amount = 1000.0) -> CameraThing:
+                 fov: Amount | str = math.radians(45.0), near: Amount = 0.1, far: Amount = 1000.0) -> CameraThing:
     """A camera that goes round ``target`` once every ``period`` seconds, looking at it all the way.
 
     It stands ``radius`` units off to the side of the target and
@@ -119,7 +119,7 @@ def orbit_camera(time: Amount, radius: Amount = 6.0, height: Amount = 2.0, *, pe
 
 
 def _orbiting(time: float, radius: float, height: float, period: float, target: Sequence[float],
-              azimuth: float | str, fov: float, near: float, far: float) -> Camera:
+              azimuth: float | str, fov: float | str, near: float, far: float) -> Camera:
     if not (math.isfinite(radius) and radius > 0):
         raise ValueError(f"an orbit's radius is more than 0 units, not {radius!r}")
     if not math.isfinite(period) or period == 0:

@@ -1,6 +1,7 @@
 import subprocess
 import sys
 
+import numpy
 import pytest
 
 import sigil
@@ -8,6 +9,7 @@ from sigil import Graphics, Transform
 from sigil.compositor import Composed, _flatten, layer, previous, shader, solid, stack
 from sigil.painter import Painter
 from sigil.session import ComposedFrame
+from sigil.signals import signal
 
 
 def square(color, x=0.0, size=20.0, width=40.0, height=20.0):
@@ -48,10 +50,8 @@ def test_a_composition_takes_makers_and_reads_as_text_once_painted():
     assert not plain.needs_device and not plain.feeds_back
     with pytest.raises(ValueError, match="'dodge' is not a layer blend"):
         layer(canvas, blend_mode="dodge")
-    with pytest.raises(TypeError, match="made of makers and nodes, not 'canvas'"):
-        stack("canvas")
-    for written in (object(), 3, b"ab", [square("#f00"), object()]):
-        with pytest.raises(TypeError, match="a stack takes makers, nodes, layers and lists of them, not "):
+    for written in ("canvas", object(), 3, b"ab", [square("#f00"), object()]):
+        with pytest.raises(TypeError, match="a stack takes makers, nodes, images, layers and lists of them, not "):
             stack(written)
     assert len(stack([square("#f00"), (square("#0f0"), None)], square("#00f")).layers) == 3
 
@@ -171,6 +171,63 @@ def test_a_shader_reads_its_inputs_uniforms_and_clock(needs_device):
     assert image.pixel(4, 4) == (128, 255, 128, 255)
     with pytest.raises(ValueError, match="shade"):
         sigil.device().render(shader("fn wrong() {}", solid("#000"))._native(), {}, 8, 8)
+
+
+# Each of four pixels is the row of its own place, and green beyond the last.
+ROWS = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let index = u32(uv.x * 4.0);
+    if index >= params.rows_count { return vec4<f32>(0.0, 1.0, 0.0, 1.0); }
+    return vec4<f32>(params.rows[index].rgb, 1.0);
+}
+"""
+
+
+def test_a_uniform_that_is_a_list_is_read_by_index_with_how_many_there_are(needs_device):
+    green = (0, 255, 0, 255)
+
+    def read(rows):
+        image = sigil.device().render(shader(ROWS, rows=rows)._native(), {}, 4, 1).image()
+        return [image.pixel(x, 0) for x in range(4)]
+
+    assert read([(1, 0, 0), (0, 0, 1), (1, 1, 1)]) == [(255, 0, 0, 255), (0, 0, 255, 255), (255, 255, 255, 255), green]
+    assert read(["red", "#0000ff"]) == [(255, 0, 0, 255), (0, 0, 255, 255), green, green]
+    assert read(["#ff000080"])[0][0] == 128, "a colour of a list is premultiplied, as one alone is"
+    assert read(numpy.array([[0.0], [1.0]], dtype=numpy.float32)) == [(0, 0, 0, 255), (255, 0, 0, 255), green, green]
+    assert read([]) == [green] * 4
+
+
+def test_a_list_of_two_to_four_numbers_is_one_value_and_a_list_reads_as_text():
+    marked = shader(ROWS, rows=[(1, 2.5), (3, 4)], size=[8, 4, 2])
+    assert dict(marked.uniforms) == {"rows": ((1.0, 2.5), (3.0, 4.0)), "size": (8.0, 4.0, 2.0)}
+    assert str(marked).endswith("rows=[(1, 2.5), (3, 4)] size=(8, 4, 2)")
+
+
+@pytest.mark.parametrize(("value", "words"), [
+    ([1, 2, 3, 4, 5], r"write each as a row, rows=\[\(first,\), \(second,\), ...\], and read params.rows\[index\].x"),
+    ([(1, 2), (1, 2, 3)], "the uniform 'rows': the rows of a list are alike, and row 1 holds 3 numbers where the first holds 2: give the shorter each number"),
+    (["red", (0, 0, 1)], "row 1 holds 3 numbers where the first holds 4: .* a 1 for the alpha of a colour"),
+    ([(1, 2, 3, 4, 5)], "the uniform 'rows': a row of a list is one to four numbers, and row 0 holds 5: give a longer one as two lists"),
+    ([(1, 2), 3], "row 1 of the uniform 'rows' is one to four numbers"),
+    (None, "the uniform 'rows' is a number, two to four numbers, a colour"),
+])
+def test_a_uniform_no_program_can_read_is_refused_with_what_to_write(value, words):
+    with pytest.raises((TypeError, ValueError), match=words):
+        shader(ROWS, rows=value)
+
+
+def test_a_signal_given_to_a_uniform_is_refused_with_the_computed_that_follows_it():
+    level = signal(1.0)
+    words = r"the uniform 'rows' is given a value, not Signal\(1.0\): .*computed\(lambda: shader\(PROGRAM, rows=level\(\)\)\)"
+    for value in (level, [level], [level, level], [(level,)], [(1, 2), level]):
+        with pytest.raises(TypeError, match=words):
+            shader(ROWS, rows=value)
+
+
+def test_a_program_that_counts_the_rows_of_plain_numbers_is_told_how_a_list_of_them_is_written(needs_device):
+    words = r"reads params.rows_count, and 'rows' was given as one value, vec3<f32>, and not as a list: give a list as rows"
+    with pytest.raises(ValueError, match=words):
+        sigil.device().render(shader(ROWS, rows=[0.2, 0.5, 1.0])._native(), {}, 4, 1)
 
 
 # The left half of whatever it fills is red and the right half blue, and

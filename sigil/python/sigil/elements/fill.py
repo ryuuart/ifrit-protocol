@@ -3,12 +3,15 @@
 A colour, a :class:`sigil.Gradient` or an image fills a box in the
 surface's units, measured from the box's top left corner. A fill made here
 is laid against the box itself: it is worked out when the box is painted,
-from the size layout gave it, the way CSS lays a gradient::
+from the size layout gave it, the way CSS lays a gradient. The box is the
+whole of it, its border with it, which in CSS is what ``background-origin:
+border-box`` says::
 
     box(background=linear_gradient("#ff5a4e", "#5ad1ff"))                    # down the box
     box(background=linear_gradient("135deg", ("#ff5a4e", 0.2), "#5ad1ff"))   # toward the bottom right
     box(background=linear_gradient("to top right", "#ff5a4e", "#5ad1ff"))    # corner to corner
     box(background=radial_gradient("#ffffff", "#101820"))                    # out from the centre to the corners
+    box(background=radial_gradient("#ffffff", "#101820", size=("60%", "40%")))   # out to an ellipse of that size
     box(background=conic_gradient("#ff5a4e", "#5ad1ff", "#ff5a4e"))          # round the centre
 
 A stop is a colour, ``"currentcolor"`` being the colour of the element, or
@@ -36,6 +39,13 @@ Beneath these is one seam: a fill may be any function of the box's width
 and height that returns what a graphics fills with::
 
     box(background=lambda width, height: Gradient.linear(0, 0, width, 0, stops))
+
+A composition, such as a shader or a pattern of :mod:`sigil.fills`, and a
+maker of pictures need none of this: given as a fill one is made at the size
+of the box, so a program's ``uv`` runs from one corner of it to the other.
+Where a ``border_shape`` reaches past the box a pattern goes on, and of any
+other composition the colours at the box's edge are carried on, as those of
+a gradient past its last stop are.
 """
 
 from __future__ import annotations
@@ -138,7 +148,8 @@ class RadialGradient(Laid):
     stops: Stops
     at: tuple
     shape: str
-    size: str
+    #: One of :data:`SIZES`, or how far across and how far down it reaches, each a length or a share of the box.
+    size: str | tuple
     spread_method: str = "pad"
 
     __post_init__ = _hold
@@ -146,18 +157,7 @@ class RadialGradient(Laid):
     def lay(self, width, height, ink=None):
         stops = _inked(self.stops, ink)
         x, y = positions._along(self.at[0], width), positions._along(self.at[1], height)
-        sides = (abs(x), abs(width - x)), (abs(y), abs(height - y))
-        nearest = self.size.startswith("closest")
-        choose = min if nearest else max
-        across, down = choose(sides[0]), choose(sides[1])
-        if self.shape == "circle":
-            if self.size.endswith("side"):
-                across = down = choose(across, down)
-            else:
-                across = down = math.hypot(across, down)
-        elif self.size.endswith("corner"):
-            # The ellipse through the corner that keeps the shape of the one that touches the sides.
-            across, down = across * math.sqrt(2.0), down * math.sqrt(2.0)
+        across, down = self._reach(x, y, width, height)
         if across <= 0.0 or down <= 0.0:
             # Nothing to spread the colours over: the box is all the last one.
             return (stops[-1][0], None)
@@ -175,6 +175,20 @@ class RadialGradient(Laid):
             return (circle, None)
         squeeze = Transform.translate(x, y) @ Transform.scale(1.0, down / across) @ Transform.translate(-x, -y)
         return (circle, squeeze)
+
+    def _reach(self, x: float, y: float, width: float, height: float) -> tuple[float, float]:
+        """How far across and how far down its edge is from the point ``(x, y)`` of a box."""
+        if not isinstance(self.size, str):
+            return positions._along(self.size[0], width), positions._along(self.size[1], height)
+        choose = min if self.size.startswith("closest") else max
+        across, down = choose(abs(x), abs(width - x)), choose(abs(y), abs(height - y))
+        if self.shape == "circle":
+            reach = choose(across, down) if self.size.endswith("side") else math.hypot(across, down)
+            return reach, reach
+        if self.size.endswith("corner"):
+            # The ellipse through the corner that keeps the shape of the one that touches the sides.
+            return across * math.sqrt(2.0), down * math.sqrt(2.0)
+        return across, down
 
 
 @dataclass(frozen=True)
@@ -227,22 +241,56 @@ def _spread(value: str) -> str:
     return value
 
 
-def radial_gradient(*stops, at="center", shape: str = "ellipse", size: str = "farthest-corner",
+def radial_gradient(*stops, at="center", shape: str | None = None,
+                    size: str | float | tuple[float | str, float | str] = "farthest-corner",
                     spread_method: str = "pad") -> RadialGradient:
     """Colours outward from a point, as CSS's ``radial-gradient`` lays them.
 
     ``at`` is the point, written as ``transform_origin`` is: two parts,
-    across then down. ``shape`` is ``"ellipse"``, which takes the box's
-    proportions, or ``"circle"``. ``size`` says where the last colour is
-    reached: the ``closest-side`` or ``farthest-side`` of the box, or its
-    ``closest-corner`` or ``farthest-corner``. ``spread_method`` is as
-    :func:`linear_gradient` takes it.
+    across then down. ``size`` says where the last colour is reached: the
+    ``closest-side`` or ``farthest-side`` of the box, or its
+    ``closest-corner`` or ``farthest-corner``; or how far that is from the
+    point, one length for a circle, such as ``"28px"``, and two for an
+    ellipse, across then down, each a length or a percentage of the box's
+    width or height, such as ``("60%", "40%")``. ``shape`` is
+    ``"circle"`` or ``"ellipse"``; unsaid, it is what the lengths of
+    ``size`` are for, and by a word an ellipse, which takes the box's
+    proportions. ``spread_method`` is as :func:`linear_gradient` takes it.
     """
-    if shape not in SHAPES:
+    if shape is not None and shape not in SHAPES:
         raise ValueError(f"{shape!r} is not a shape of a radial fill: use {' or '.join(SHAPES)}")
-    if size not in SIZES:
-        raise ValueError(f"{size!r} is not how far a radial fill reaches: use {', '.join(SIZES)}")
+    if isinstance(size, str) and size in SIZES:
+        shape = shape or "ellipse"
+    else:
+        shape, size = _sized(shape, size)
     return RadialGradient(_stops(stops, inked=True), _point(at), shape, size, _spread(spread_method))
+
+
+def _sized(shape: str | None, size) -> tuple[str, tuple]:
+    """The shape of a radial fill whose size is lengths, and how far it reaches across and down."""
+    parts = tuple(size.split()) if isinstance(size, str) else tuple(size) if isinstance(size, (tuple, list)) else (size,)
+    if isinstance(size, str) and not all(map(_measures, parts)) or not 1 <= len(parts) <= 2:
+        raise ValueError(f"{size!r} is not how far a radial fill reaches: use {', '.join(SIZES)}, one length for a "
+                         f"circle, such as '28px', or two lengths or percentages for an ellipse, such as '60% 40%'")
+    reach = tuple(positions.distance("size", part, relative=False) for part in parts)
+    if any(amount < 0.0 for amount, _ in reach):
+        raise ValueError(f"'size' takes how far a radial fill reaches, zero or more, not {size!r}")
+    if len(reach) == 2:
+        if shape == "circle":
+            raise ValueError(f"a circle has one size and {size!r} is two: write one length, or the shape 'ellipse'")
+        return "ellipse", reach
+    if shape == "ellipse":
+        raise ValueError(f"an ellipse has two sizes, across then down, and {size!r} is one: write both, such as "
+                         f"'60% 40%', or the shape 'circle'")
+    if reach[0][1]:
+        raise ValueError(f"the size of a circle is a length and not {size!r}, since a box is as wide as one share of it "
+                         f"and as high as another: write a length, or two percentages for an ellipse")
+    return "circle", reach * 2
+
+
+def _measures(word: str) -> bool:
+    """Whether a word of CSS's text is a length or a percentage and no name: it begins as a number does."""
+    return word[0] in "0123456789+-."
 
 
 def conic_gradient(*stops, start=0.0, at="center", spread_method: str = "pad") -> ConicGradient:
@@ -305,7 +353,7 @@ def listed(text: str) -> list[str]:
 
 def _heads(words: list[str], kind: str) -> bool:
     """Whether the first part of a gradient says where it is laid, and is no stop."""
-    return words[0] in ("at", "from") or kind == "radial" and words[0] in SHAPES + SIZES
+    return words[0] in ("at", "from") or kind == "radial" and (words[0] in SHAPES + SIZES or _measures(words[0]))
 
 
 def _named(words: list[str], kind: str) -> dict:
@@ -323,8 +371,12 @@ def _named(words: list[str], kind: str) -> dict:
             index += 1
         elif kind == "radial" and word in SHAPES:
             named["shape"] = word
-        elif kind == "radial" and word in SIZES:
-            named["size"] = word
+        elif kind == "radial" and (word in SIZES or _measures(word)) and "size" not in named:
+            reach = [word]
+            if _measures(word) and index + 1 < len(words) and _measures(words[index + 1]):
+                index += 1
+                reach.append(words[index])
+            named["size"] = " ".join(reach)
         else:
             raise ValueError(f"'{word}' does not say where it is laid")
         index += 1

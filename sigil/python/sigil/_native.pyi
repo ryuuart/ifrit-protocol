@@ -213,9 +213,11 @@ class Node:
         """
 
     @staticmethod
-    def shader(wgsl: str, inputs: Sequence[Node], uniforms: Sequence[tuple[str, float | Sequence[float]]]) -> Node:
+    def shader(wgsl: str, inputs: Sequence[Node],
+               uniforms: Sequence[tuple[str, float | Sequence[float] | Sequence[Sequence[float]]]]) -> Node:
         """A WGSL fragment pass over `inputs`. Each uniform is `(name, value)`
-        with the value a number or two, three or four numbers.
+        with the value a number, two, three or four numbers, or a sequence
+        of rows of one to four numbers.
         """
 
     @staticmethod
@@ -1164,6 +1166,16 @@ class TextLayout:
     def rooms(self) -> list[tuple[float, float]]:
         """Where the room of each glyph starts and ends along its line, across
         it or down a column, in the order of `glyphs`.
+        """
+
+    @property
+    def has_backgrounds(self) -> bool:
+        """Whether `draw_backgrounds` records anything."""
+
+    def draw_backgrounds(self, picture: Picture, transform: _Transform | None = None) -> None:
+        """Records what is behind the words of the spans that state a
+        `background` into a picture, which `draw` leaves out: whoever paints
+        the text lays it down first, and once however often the text is painted.
         """
 
     def draw(self, picture: Picture, transform: _Transform | None = None, paint: _Paint | None = None,

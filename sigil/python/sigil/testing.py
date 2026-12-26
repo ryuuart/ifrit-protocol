@@ -37,7 +37,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Generic, overload
 from warnings import WarningMessage
 
-from . import _bound
 from ._checked import numbers
 from ._native import Image
 from ._reports import beside
@@ -160,7 +159,6 @@ class Mounted(Generic[Found]):
     def _step(self, time: float) -> bool:
         """One turn of the loop of a host, to a time; says whether it had a picture."""
         live = self._running()
-        _bound.release()
         drawn = live.step(time - live.playback.time)
         self._raise()
         return drawn is not None

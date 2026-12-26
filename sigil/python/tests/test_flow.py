@@ -194,6 +194,19 @@ def test_a_text_flows_through_the_elements_that_take_it_in_order_each_from_where
     assert tree.bounds("source")[2:] == (0, 0)
 
 
+def test_the_ground_of_a_span_is_behind_the_lines_an_element_shows_and_a_text_with_none_is_recorded_once(tree):
+    def recorded(*words):
+        tree.render([text(*words, WORDS, key="one", flow_into="story", flow_from="story", height=20),
+                     text(key="two", flow_from="story")])
+        return [line.strip() for line in tree.paint().transcript().splitlines()]
+
+    plain, grounded = recorded("aaa "), recorded(span("aaa ", background="#ffcc33"))
+    # Each element shows its lines through a cut of its own.
+    assert sum(line.startswith("layer clip") for line in plain) == 2
+    ground = next(index for index, line in enumerate(grounded) if "#ffcc33" in line)
+    assert ground < next(index for index, line in enumerate(grounded) if line.startswith("glyphs"))
+
+
 def test_a_text_that_flows_into_a_flow_it_also_shows_is_the_first_to_show_it(tree):
     tree.render([text(WORDS, key="one", flow_into="story", flow_from="story", height=20, text_overflow="ellipsis"),
                  text(key="two", flow_from="story", height=20, column_count=2, column_gap=10)])

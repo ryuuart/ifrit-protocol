@@ -17,12 +17,13 @@ from sigil.elements import (PAINT, BoxLayout, Counts, Tree, Element, Kind, LAYOU
 from sigil.elements.fill import LinearGradient
 from sigil.filters import drop_shadow, glow
 from sigil.elements.span import STATES as SPAN_STATES
-from sigil.elements import ink, selector, style
+from sigil.elements import ink, outline, selector, style
 from sigil import text as typesetting
 from sigil.elements.kind import IMAGE
 from sigil.elements.layout import length
 from sigil.geometry import Transform
 from sigil.masks import mask
+from sigil.signals import computed, signal
 
 from conftest import GAUGE, Lamp, boxed, each_shown, pixels
 
@@ -453,11 +454,136 @@ def test_corners_are_rounded_together_or_one_by_one():
 
     # Text that is not a length is a value it does not take; what is not text or a number is a type it does not.
     with pytest.raises(ValueError, match="'border_radius' takes a length, or up to four"):
-        box(border_radius="8%")
+        box(border_radius="wide")
     with pytest.raises(TypeError, match="'border_radius' takes a length, or up to four"):
         box(border_radius=(1, 2, 3, 4, 5))
     with pytest.raises(ValueError, match="'border_radius' takes radii of zero or more"):
         box(border_radius=-2)
+
+
+def test_a_radius_in_percent_is_of_the_width_across_and_of_the_height_down():
+    def drawn(width, height, **corners):
+        tree = Tree(80, 40)
+        tree.render(box(width=width, height=height, background="#ffffff", **corners))
+        return pixels(tree)
+
+    assert drawn(40, 40, border_radius="50%") == drawn(40, 40, border_radius=20)
+    assert drawn(80, 40, border_radius="50%") == drawn(80, 40, border_shape=lambda *size: Path.rounded_rect(0, 0, 80, 40, ((40, 20),) * 4))
+    assert drawn(80, 40, border_radius=("25%", 0)) == drawn(
+        80, 40, border_shape=lambda *size: Path.rounded_rect(0, 0, 80, 40, ((20, 10), 0, (20, 10), 0)))
+    # Beside lengths each corner is as it is written, and a corner is cut as well as rounded.
+    assert drawn(80, 40, border_radius=("50%", 4, "10%", 0)) != drawn(80, 40, border_radius=("50%", 4, "20%", 0))
+    assert drawn(80, 40, border_radius="50%", corner_shape="bevel") == drawn(
+        80, 40, border_shape=Path.polygon([(40, 0), (80, 20), (40, 40), (0, 20)]))
+
+
+def test_radii_in_percent_that_overlap_are_scaled_down_together_as_css_scales_them():
+    def corners(width, height, radius):
+        tree = Tree(200, 200)
+        tree.render(box(key="a", width=width, height=height, border_radius=radius))
+        tree.lay_out()
+        return outline.corners(tree.find("a"), width, height)
+
+    # All of the width and all of the height at every corner are twice what fits, across and down alike.
+    assert corners(100, 40, "100%") == ((50, 20),) * 4
+    # Three quarters of a side and three quarters more: each is two thirds of what it asked for, and so is the square one.
+    assert corners(60, 120, ("75%", "75%", 30, 0)) == ((30, 60), (30, 60), 20, 0)
+    assert corners(50, 50, "50%") == 25
+
+
+def test_a_box_with_a_radius_in_percent_that_changes_its_size_is_drawn_as_a_fresh_one():
+    def described(width):
+        return box(box(width=80, height=40, background="#0000ff"), width=width, height=40, overflow="hidden",
+                   border_radius="50%", border=("3px solid #ff0000"), box_shadow=Shadow(0, 0, spread=2, color="#ffffff"))
+
+    kept = Tree(80, 40)
+    for width in (40, 80, 30):
+        kept.render(described(width))
+        fresh = Tree(80, 40)
+        fresh.render(described(width))
+        assert pixels(kept) == pixels(fresh), width
+
+
+THREE = ("flex_grow", "flex_shrink", "flex_basis")
+
+
+@pytest.mark.parametrize("written, three", [
+    (1, (1, 1, "0%")), ("2.5", (2.5, 1, "0%")), ("1 0", (1, 0, "0%")), ("1 200px", (1, 1, "200px")), ("200px 1", (1, 1, "200px")),
+    ("30%", (1, 1, "30%")), ("2 1 200px", (2, 1, "200px")), ("1 1 0", (1, 1, 0)), ("0 auto", (0, 1, "auto")),
+    ((1, 0), (1, 0, "0%")), ((1, 0, 200), (1, 0, 200)), ([1, "10em"], (1, 1, "10em")),
+    ("auto", (1, 1, "auto")), ("none", (0, 0, "auto")), ("initial", (0, 1, "auto")),
+    ("content", (1, 1, "content")), ("1 min-content", (1, 1, "min-content")), ("1 12pt", (1, 1, "12pt")),
+])
+def test_a_flex_states_how_much_an_element_grows_and_shrinks_and_from_what_size_as_css_reads_it(written, three):
+    states = dict(zip(THREE, three))
+    assert box(flex=written).declared == states
+    assert rule(".a", flex=written).declared == states
+
+
+def test_elements_of_a_flex_share_the_whole_room_and_of_an_auto_what_their_contents_leave():
+    def widths(first, second):
+        tree = Tree(100, 10)
+        tree.render(row(box(box(width=40), key="a", flex=first), box(box(width=20), key="b", flex=second)))
+        tree.lay_out()
+        return tuple(tree.find(key).place.width for key in "ab")
+
+    assert widths(1, 1) == (50, 50) and widths(3, 2) == (60, 40)
+    assert widths("auto", "auto") == (60, 40) and widths("none", 1) == (40, 60) and widths("initial", None) == (40, 20)
+    assert widths("0 0 45%", "1 10px") == (45, 55)
+
+
+def test_a_flex_that_cuts_off_what_it_holds_keeps_its_height_in_a_column_as_tall_as_its_contents():
+    def heights(flex, **column_of):
+        tree = Tree(100, 100)
+        tree.render(box(box(box(box(height=30), key="body", flex=flex, overflow="hidden"), box(height=10), key="card",
+                            flex_shrink=0, **column_of)))
+        tree.lay_out()
+        return tuple(tree.find(key).place.height for key in ("card", "body"))
+
+    assert heights(1) == heights("2 3") == heights("1 1 0%") == (40, 30)
+    # A length of 0 is none in either, and where the column has a height both share all of it.
+    assert heights("1 1 0px") == (10, 0) and heights(1, height=60) == heights("1 1 0px", height=60) == (60, 50)
+
+
+def test_of_a_flex_and_the_three_it_states_the_last_written_stands_and_none_takes_them_back():
+    assert box(flex=1, flex_basis=20).declared == {"flex_grow": 1, "flex_shrink": 1, "flex_basis": 20}
+    assert box(flex_basis=20, flex=2).declared == {"flex_grow": 2, "flex_shrink": 1, "flex_basis": "0%"}
+    assert box(flex=None).declared == {} == box(flex="2 1 10px").replace(flex=None).declared
+    # A stronger rule's stands over what a weaker one said of one of them.
+    tree = Tree(100, 10, stylesheet=[rule("box", flex_basis=70, flex_grow=5), rule(".own", flex="none")])
+    tree.render(row(box(key="a", classes="own"), box(key="b", flex=1)))
+    tree.lay_out()
+    assert [tree.find(key).place.width for key in "ab"] == [0, 100]
+
+
+def test_a_flex_follows_a_signal_and_takes_a_variable_as_a_fresh_one_is_laid_out():
+    share = signal(1)
+
+    def described(first):
+        return row(box(key="a", flex=first), box(key="b", flex=var("rest")), variables=dict(rest="1 10px"))
+
+    def widths(tree):
+        tree.lay_out()
+        return [tree.find(key).place.width for key in "ab"]
+
+    kept = Tree(100, 10)
+    kept.render(described(share))
+    for value in (1, 3, (2, 0, 28), "none", None, "1 2"):
+        share.set(value)
+        fresh = Tree(100, 10)
+        fresh.render(described(value))
+        assert widths(kept) == widths(fresh), value
+    share.set((2, 0, 28))
+    assert widths(kept) == [69, 31]
+
+
+@pytest.mark.parametrize("wrong", ["1 2 3", "1 2 3 4", "10px 20px", "1 10px 2", "", -1, "1 -1", True, (1, None), [], {},
+                                   "wide", "1 none", "none 1", "1,2", "AUTO", "inherit", "1 calc(10px + 5px)", "1 1 -5px",
+                                   (1, 1, -5), "1 1 -1em", "inf"])
+def test_what_is_no_flex_is_refused_saying_what_to_write(wrong):
+    with pytest.raises((TypeError, ValueError), match="'flex' takes how much an element grows, how much it shrinks and the "
+                                                      "size it does so from, such as 1, '2 1 200px', '1 auto' or 'none'"):
+        box(flex=wrong)
 
 
 def test_a_border_lies_between_the_outline_and_the_edge_inside_it_whatever_its_width():
@@ -880,6 +1006,221 @@ def test_an_element_shows_a_composition_made_at_the_size_of_its_room(needs_devic
 
     # With no painter at work the picture names a composition nothing makes.
     assert tree.paint().surfaces()[0].startswith("unpainted composition")
+
+
+# What a program's place in what it fills is, as red across and green down.
+PLACE = "fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }"
+
+
+def composed(tree):
+    """A tree's picture, with what it shows made."""
+    from sigil.painter import Painter
+    from sigil.session import ComposedFrame
+
+    painter = Painter()
+    return ComposedFrame(int(tree.width), int(tree.height), 0.0, 0, painter.surfaces, painter.composition(tree)).render("auto")
+
+
+def nearly(pixel, other, most=4):
+    return max(abs(one - two) for one, two in zip(pixel, other)) <= most
+
+
+def test_a_composition_that_is_a_background_is_made_at_the_size_of_the_box_wherever_it_stands(needs_device):
+    from sigil.compositor import shader
+
+    place = shader(PLACE)
+    ways = {"a background": dict(background=place), "a listed one": dict(background=[place, "#0000ff"]),
+            "a function's": dict(background=lambda width, height: place),
+            "a step": dict(paint=[paint.fill(place)]), "a layer of steps": dict(paint=[paint.layer(paint.fill(place))])}
+    for name, declared in ways.items():
+        tree = Tree(400, 400)
+        tree.render([box(key="first", position="absolute", left=0, top=0, width=100, height=100, **declared),
+                     box(key="second", position="absolute", left=200, top=250, width=150, height=80, **declared)])
+        drawn = composed(tree)
+        for left, top, width, height in ((0, 0, 100, 100), (200, 250, 150, 80)):
+            assert nearly(drawn.pixel(left, top), (0, 0, 0, 255)), name
+            assert nearly(drawn.pixel(left + width - 1, top + height - 1), (255, 255, 0, 255)), name
+            assert nearly(drawn.pixel(left + width // 2, top), (128, 0, 0, 255)), name
+
+
+def test_a_fill_is_laid_against_the_whole_box_and_a_border_over_it(needs_device):
+    from sigil.compositor import shader
+
+    fills = {"a gradient": "radial-gradient(50% 50%, #ff0000 0 98%, #0000ff)", "a composition": shader(PLACE)}
+    for name, fill in fills.items():
+        bare, bordered = Tree(100, 60), Tree(100, 60)
+        bare.render(box(width=100, height=60, background=fill))
+        bordered.render(box(width=100, height=60, background=fill, border="10px solid transparent"))
+        assert composed(bare) == composed(bordered), name
+        # Inside the border the fill is the size of the room there, as CSS has it unasked.
+        inside, alone = Tree(100, 60), Tree(80, 40)
+        inside.render(box(box(width="100%", height="100%", background=fill), width=100, height=60,
+                          border="10px solid transparent"))
+        alone.render(box(width=80, height=40, background=fill))
+        shown, room = composed(inside), composed(alone)
+        assert [shown.pixel(10 + x, 10 + y) for x in range(0, 80, 9) for y in range(0, 40, 9)] == [
+            room.pixel(x, y) for x in range(0, 80, 9) for y in range(0, 40, 9)], name
+
+
+def test_tiles_that_are_a_background_are_fitted_to_the_box(needs_device):
+    from sigil import Graphics
+    from sigil.fills import tile
+
+    leaf = Graphics(24, 24)
+    leaf.no_stroke()
+    leaf.fill("#7fd1b0")
+    leaf.circle(12, 12, 9)
+
+    def shown(background):
+        tree = Tree(300, 200)
+        tree.render(box(position="absolute", left=40, top=30, width=130, height=70, background=background))
+        return composed(tree)
+
+    fitted = shown(tile(leaf, repeat="round"))
+    assert fitted == shown(lambda width, height: tile(leaf, repeat="round", area=(width, height)))
+    assert fitted != shown(tile(leaf, repeat="round", area=(300, 200)))
+    # Five across: each of the first and the last touches its side of the box.
+    assert fitted.pixel(40 + 13, 40)[3] == fitted.pixel(170 - 13, 40)[3] == 255
+
+
+def test_a_maker_that_is_a_background_lies_from_the_corner_of_the_box_in_its_own_units_and_a_world_over_it_all(needs_device):
+    from sigil import Graphics
+
+    badge = Graphics(20, 20)
+    badge.no_stroke()
+    badge.fill("#ff0000")
+    badge.rect(0, 0, 10, 20)
+    badge.fill("#0000ff")
+    badge.rect(10, 0, 10, 20)
+    tree = Tree(200, 200)
+    tree.render(box(width=100, height=60, background=badge))
+    drawn = composed(tree)
+    assert drawn.pixel(5, 10) == (255, 0, 0, 255) and drawn.pixel(15, 10) == (0, 0, 255, 255)
+    assert drawn.pixel(40, 10)[3] == drawn.pixel(5, 40)[3] == 0
+
+    from sigil.world import World, scene
+
+    room = World(40, 40)
+    room.render(scene(background="#336699"))
+    tree.render(box(position="absolute", left=60, top=20, width=100, height=60, background=room))
+    drawn = composed(tree)
+    assert drawn.pixel(62, 22) == drawn.pixel(158, 78) and drawn.pixel(158, 78)[3] == 255
+    assert drawn.pixel(50, 30)[3] == drawn.pixel(170, 90)[3] == 0
+
+
+def test_a_composition_carries_the_edge_of_its_box_on_where_the_shape_reaches_past_it(needs_device):
+    from sigil import Path
+    from sigil.compositor import shader
+
+    tree = Tree(200, 200)
+    tree.render(box(position="absolute", left=50, top=50, width=60, height=60, background=shader(PLACE),
+                    border_shape=lambda width, height: Path.rect(-20, -20, width + 40, height + 40)))
+    drawn = composed(tree)
+    assert nearly(drawn.pixel(35, 35), (0, 0, 0, 255), 8)
+    assert nearly(drawn.pixel(120, 120), (255, 255, 0, 255), 8)
+
+
+def test_a_pattern_goes_on_past_its_box_every_way_where_the_shape_or_the_stroke_reaches_out_of_it(needs_device):
+    from sigil import Graphics, Path, fills
+    from sigil.compositor import solid, stack
+
+    leaf = Graphics(14, 14)
+    leaf.no_stroke()
+    leaf.fill("#7fd1b0")
+    leaf.rect(2, 3, 8, 5)
+    # Each laid from a point, so that it may be laid from the same place of a larger box.
+    patterns = {
+        "stripes": lambda x, y: fills.stripes("#ff0000", "#0000ff", size=6, angle="90deg", x=x, y=y),
+        "checker": lambda x, y: fills.checker("#ff0000", "#0000ff", size=7, x=x, y=y),
+        "turbulence": lambda x, y: fills.turbulence("#000000", "#ffffff", base_frequency=0.05, seed=3, x=x, y=y),
+        "tile": lambda x, y: fills.tile(leaf, position=(x, y)),
+        "a stack": lambda x, y: stack(solid("#101820"), fills.stripes("#ff0000", "transparent", size=5, x=x, y=y)),
+        "one under a key": lambda x, y: fills.stripes("#ff0000", "#0000ff", size=6, x=x, y=y).keyed("a"),
+    }
+
+    def shown(**declared):
+        tree = Tree(160, 160)
+        tree.render(box(position="absolute", **declared))
+        return numpy.frombuffer(composed(tree).rgba8(), numpy.uint8).astype(int)
+
+    out = lambda width, height: Path.rect(-20, -30, width + 45, height + 60)
+    for name, laid in patterns.items():
+        reaching = shown(left=60, top=50, width=50, height=40, border_shape=out, background=laid(0, 0))
+        larger = shown(left=40, top=20, width=95, height=100, background=laid(20, 30))
+        assert abs(reaching - larger).max() <= 2, name
+        stroked = shown(left=60, top=50, width=50, height=40, stroke=laid(0, 0), stroke_width=12, stroke_align="outside")
+        larger = shown(left=48, top=38, width=74, height=64, stroke=laid(12, 12), stroke_width=12, stroke_align="inside")
+        assert abs(stroked - larger).max() <= 2, name
+
+
+def test_tiles_that_are_laid_once_or_fitted_to_the_box_are_laid_so_where_the_shape_reaches_past_it(needs_device):
+    from sigil import Graphics, Path
+    from sigil.fills import tile
+
+    leaf = Graphics(10, 10)
+    leaf.clear("#7fd1b0")
+    tree = Tree(160, 160)
+    tree.render(box(position="absolute", left=60, top=50, width=40, height=30, background=tile(leaf, size="50%", repeat="no-repeat"),
+                    border_shape=lambda width, height: Path.rect(-5000, -40, 10000, 120)))
+    drawn = composed(tree)
+    # One tile, half as wide as the box, and nothing of it past its own edges.
+    assert drawn.pixel(61, 51)[3] == drawn.pixel(79, 69)[3] == 255
+    assert [drawn.pixel(x, y)[3] for x, y in ((58, 55), (82, 55), (65, 48), (65, 72), (5, 55), (155, 79))] == [0] * 6
+
+
+def test_a_composition_that_is_a_stroke_is_laid_against_the_box_as_a_gradient_is(needs_device):
+    from sigil import Path
+    from sigil.compositor import shader
+
+    tree = Tree(300, 200)
+    tree.render([box(key="round", position="absolute", left=100, top=20, width=120, height=80, stroke=shader(PLACE),
+                     stroke_width=8, stroke_align="inside"),
+                 box(key="line", position="absolute", left=100, top=150, width=120, height=0, stroke=shader(PLACE),
+                     stroke_width=8, border_shape=lambda width, height: Path.line(0, 0, width, 0))])
+    drawn = composed(tree)
+    assert nearly(drawn.pixel(102, 22), (4, 7, 0, 255), 8)
+    assert nearly(drawn.pixel(217, 97), (250, 246, 0, 255), 8)
+    # A line in a box with no height goes through its colours from one end to the other.
+    assert drawn.pixel(102, 150)[0] < 12 and drawn.pixel(217, 150)[0] > 242
+
+
+def test_a_box_that_changes_its_size_has_its_composition_made_again_as_a_fresh_one_does(needs_device):
+    from sigil.compositor import shader
+
+    place, kept = shader(PLACE), Tree(200, 200)
+    for width in (50, 120, 80):
+        fresh = Tree(200, 200)
+        for tree in (kept, fresh):
+            tree.render(box(key="one", width=width, height=60, background=place))
+        assert composed(kept) == composed(fresh)
+
+
+@pytest.mark.parametrize("held", [
+    lambda trail, share: box(box(background=trail, width=80, height=40, flex_shrink=0), width=computed(lambda: 80 * share()),
+                             height=40, overflow="hidden"),
+    lambda trail, share: box(background=trail, width=40, height=40, scale=computed(lambda: 2 * share()),
+                             transform_origin="left top"),
+])
+def test_a_trail_in_a_box_of_a_stated_size_goes_on_while_what_cuts_or_enlarges_it_changes(needs_device, held):
+    from sigil import sketch
+    from sigil.compositor import previous, shader
+    from sigil.testing import mount
+
+    trail = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(sample(input0, uv).r + 0.2, 0.0, 0.0, 1.0); }",
+                   previous())
+    share, reds = signal(0.5), []
+
+    @sketch(size=(100, 60))
+    def page():
+        return held(trail, share)
+
+    with mount(page) as shown:
+        for step in range(4):
+            share.set(0.5 + step / 8)
+            shown.advance(1)
+            reds.append(shown.image().pixel(10, 10)[0])
+    # A fifth of the way brighter in each frame than in the one before.
+    assert [later - before for before, later in zip(reds, reds[1:])] == [51, 51, 51]
 
 
 def test_an_image_is_fitted_to_the_room_its_element_has():
@@ -1379,7 +1720,6 @@ def test_a_percentage_is_taken_in_box_properties_transforms_and_a_gradients_at_a
         lambda: box(font_size="50%"): "'50%' is not a length for 'font_size'",
         lambda: box(letter_spacing="10%"): "'10%' is not a length for 'letter_spacing'",
         lambda: box(word_spacing="10%"): "'10%' is not a length for 'word_spacing'",
-        lambda: box(border_radius="50%"): "'border_radius' takes a length",
         lambda: box(blur="5%"): "'5%' is not a length for 'blur'",
         lambda: span("a", font_size="50%"): "'50%' is not a length for 'font_size'",
         lambda: Shadow("10%"): "a shadow's x is a length",

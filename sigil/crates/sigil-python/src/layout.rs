@@ -6,6 +6,7 @@ use pyo3::pybacked::PyBackedStr;
 use sigil_layout::Extent;
 
 use crate::convert::refused;
+use crate::own_thread::OwnThread;
 use crate::text::{Fonts, Paragraph, busy};
 
 /// A box's place after layout: `(x, y, width, height)` of its border box
@@ -19,34 +20,38 @@ type LaidOut = (Vec<(u64, Placed)>, Vec<(u64, f32)>);
 
 /// A tree of boxes laid out by Taffy, and the texts in them. Boxes are the
 /// numbers the tree hands out.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Boxes {
-    inner: sigil_layout::Boxes,
-    texts: sigil_elements::Texts,
+    inner: OwnThread<sigil_layout::Boxes>,
+    texts: OwnThread<sigil_elements::Texts>,
 }
 
 #[pymethods]
 impl Boxes {
     #[new]
     fn new() -> Self {
-        Self { inner: sigil_layout::Boxes::new(), texts: sigil_elements::Texts::new() }
+        const CALLED: &str = "a tree of elements";
+        Self {
+            inner: OwnThread::new(CALLED, sigil_layout::Boxes::new()),
+            texts: OwnThread::new(CALLED, sigil_elements::Texts::new()),
+        }
     }
 
-    fn __len__(&self) -> usize {
-        self.inner.len()
+    fn __len__(&self) -> PyResult<usize> {
+        Ok(self.inner.get()?.len())
     }
 
-    fn create(&mut self) -> u64 {
-        self.inner.create().into()
+    fn create(&mut self) -> PyResult<u64> {
+        Ok(self.inner.get_mut()?.create().into())
     }
 
     fn remove(&mut self, node: u64) -> PyResult<()> {
-        self.inner.remove(node.into()).map_err(refused)
+        self.inner.get_mut()?.remove(node.into()).map_err(refused)
     }
 
     fn set_children(&mut self, parent: u64, children: Vec<u64>) -> PyResult<()> {
         let children: Vec<_> = children.into_iter().map(Into::into).collect();
-        self.inner.set_children(parent.into(), &children).map_err(refused)
+        self.inner.get_mut()?.set_children(parent.into(), &children).map_err(refused)
     }
 
     /// Gives boxes their styles, all in one call: each is the boxes that take
@@ -61,36 +66,38 @@ impl Boxes {
                 (nodes, declared)
             })
             .collect();
-        self.inner.give(&styles).map_err(refused)
+        self.inner.get_mut()?.give(&styles).map_err(refused)
     }
 
     /// Sets one property of a box's style from CSS text, and leaves the rest.
     fn set(&mut self, node: u64, name: &str, value: &str) -> PyResult<()> {
-        self.inner.set(node.into(), name, value).map_err(refused)
+        self.inner.get_mut()?.set(node.into(), name, value).map_err(refused)
     }
 
     /// Names the content `measure` is asked about for a box, or takes it back.
     #[pyo3(signature = (node, content=None))]
     fn set_content(&mut self, node: u64, content: Option<u64>) -> PyResult<()> {
-        self.inner.set_content(node.into(), content).map_err(refused)
+        self.inner.get_mut()?.set_content(node.into(), content).map_err(refused)
     }
 
     /// Has each content that is given a paragraph measured as that text,
     /// set in `fonts`, with no call of `measure`; one given `None` is
     /// `measure`'s to answer again. The boxes keep the sizes they were
     /// told until they are marked.
-    fn set_texts(&mut self, texts: Vec<(u64, Option<PyRef<'_, Paragraph>>)>, fonts: &Fonts) {
+    fn set_texts(&mut self, texts: Vec<(u64, Option<PyRef<'_, Paragraph>>)>, fonts: &Fonts) -> PyResult<()> {
+        let (held, fonts) = (self.texts.get_mut()?, fonts.inner.get()?);
         for (content, paragraph) in texts {
             match paragraph {
-                Some(paragraph) => self.texts.hold(content, Arc::clone(&paragraph.inner), Rc::clone(&fonts.inner)),
-                None => self.texts.let_go(content),
+                Some(paragraph) => held.hold(content, Arc::clone(&paragraph.inner), Rc::clone(fonts)),
+                None => held.let_go(content),
             }
         }
+        Ok(())
     }
 
     /// Says that what a box's content measures has changed.
     fn mark(&mut self, node: u64) -> PyResult<()> {
-        self.inner.mark(node.into()).map_err(refused)
+        self.inner.get_mut()?.mark(node.into()).map_err(refused)
     }
 
     /// Lays out `root` and everything under it, and answers every box in it
@@ -129,7 +136,8 @@ impl Boxes {
         };
         let laid_out = self
             .texts
-            .compute(&mut self.inner, root, width, height, |content, known, offered| {
+            .get_mut()?
+            .compute(self.inner.get_mut()?, root, width, height, |content, known, offered| {
                 let Some(measure) = measure.as_ref().filter(|_| raised.is_none()) else {
                     return (0.0, 0.0);
                 };
@@ -145,8 +153,9 @@ impl Boxes {
         if let Some(problem) = raised {
             return Err(problem);
         }
-        let texts = laid_out.map_err(|problem| if self.texts.busy() { busy() } else { refused(problem) })?;
-        let changed = self.inner.changed(root.into()).map_err(refused)?;
+        let held = self.texts.get()?;
+        let texts = laid_out.map_err(|problem| if held.busy() { busy() } else { refused(problem) })?;
+        let changed = self.inner.get_mut()?.changed(root.into()).map_err(refused)?;
         let changed =
             changed.into_iter().map(|node| Ok((node.into(), self.placed(node.into())?))).collect::<PyResult<_>>()?;
         Ok((changed, texts))
@@ -154,7 +163,7 @@ impl Boxes {
 
     /// Where the last layout put a box.
     fn placed(&self, node: u64) -> PyResult<Placed> {
-        let layout = self.inner.layout(node.into()).map_err(refused)?;
+        let layout = self.inner.get()?.layout(node.into()).map_err(refused)?;
         let (padding, border) = (layout.padding, layout.border);
         Ok((
             (layout.location.x, layout.location.y, layout.size.width, layout.size.height),

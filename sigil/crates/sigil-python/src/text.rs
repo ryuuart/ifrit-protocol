@@ -17,6 +17,7 @@ use sigil_text::{
 
 use crate::convert::{affine, color, refused};
 use crate::outline::Path;
+use crate::own_thread::OwnThread;
 use crate::picture::{Picture, paint, stroke};
 
 mod style;
@@ -28,16 +29,16 @@ use style::{
 
 /// The fonts installed on this machine and those registered here. They set
 /// one text at a time.
-#[pyclass(module = "sigil._native", unsendable)]
+#[pyclass(module = "sigil._native")]
 pub(crate) struct Fonts {
-    pub(crate) inner: Rc<RefCell<sigil_text::Fonts>>,
+    pub(crate) inner: OwnThread<Rc<RefCell<sigil_text::Fonts>>>,
 }
 
 impl Fonts {
     /// The fonts, for as long as one text is being set, or a refusal while
     /// another is.
     fn setting(&self) -> PyResult<std::cell::RefMut<'_, sigil_text::Fonts>> {
-        self.inner.try_borrow_mut().map_err(|_| busy())
+        self.inner.get()?.try_borrow_mut().map_err(|_| busy())
     }
 }
 
@@ -51,7 +52,7 @@ impl Fonts {
     #[new]
     fn new() -> Self {
         Self {
-            inner: Rc::new(RefCell::new(sigil_text::Fonts::new())),
+            inner: OwnThread::new("the fonts", Rc::new(RefCell::new(sigil_text::Fonts::new()))),
         }
     }
 
@@ -771,6 +772,20 @@ impl TextLayout {
     /// it or down a column, in the order of `glyphs`.
     fn rooms(&self) -> Vec<(f32, f32)> {
         self.inner.rooms()
+    }
+
+    /// Whether `draw_backgrounds` records anything.
+    #[getter]
+    fn has_backgrounds(&self) -> bool {
+        self.inner.has_backgrounds()
+    }
+
+    /// Records what is behind the words of the spans that state a
+    /// `background` into a picture, which `draw` leaves out: whoever paints
+    /// the text lays it down first, and once however often the text is painted.
+    #[pyo3(signature = (picture, transform=None))]
+    fn draw_backgrounds(&self, picture: &mut Picture, transform: Option<[f64; 6]>) {
+        self.inner.draw_backgrounds(&mut picture.inner, affine(transform));
     }
 
     /// Records the whole layout into a picture: the lines under the letters,

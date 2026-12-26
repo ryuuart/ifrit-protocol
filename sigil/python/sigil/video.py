@@ -36,7 +36,6 @@ from fractions import Fraction
 from typing import Protocol
 
 from . import _files, _native
-from ._bound import bind
 from ._checked import number
 from ._device import device
 from .painter import Deferred, waits_to_know
@@ -75,7 +74,6 @@ class Video:
         #: The file.
         self.path = _files.find(path)
         self._native = _native.Video(device(), self.path)
-        bind(self, self._native)
         self._playback = _native.Playback(self._native.duration)
         # What was said since a frame last showed the video and still matters, each as the name of the playback's
         # method and what it is given, and the sketch's time in that frame.

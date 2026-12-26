@@ -1,0 +1,37 @@
+{
+ "left": "¶ This instrument is ywroght of latoun, after the latitude of Oxenford, that is to seyn 51 degrees and 50 minutes. On the plate ben graven the orizonte, and above it the cercles of altitude by 2 degrees and 2, and the azimutz that comen doun from the senyth; and under the orizonte ben the lignes of the 12 houres inequales, and the ligne of the twilight that is prikked with smale strokes. ¶ The rete is turned upon the plate as the hevene is turned aboute the erthe in a day natural. He bereth the cercle of the 12 signes, and 12 sterres, and the sharpe tip of every tonge or bek or berd is the verray place of his sterre. ¶ Alhabor is an hound that sitteth at the foot of the rete, and the sterre is at the ende of his tonge. ¶ In the bordure ben writen 23 capitals and a smal croys, for the 24 houres; and withinne hem the 360 degrees by 5 and 5; and withinne tho every degree by himself. ¶ Of the 23 lettres the firste is A and the laste is Z, and the smal croys stant for 12 of the clokke at noon. ¶ The label is a rule that turneth aboute the pyn, and his streight egge passeth evene by the middel, so that he sheweth oon place in the zodiak and oon other in the bordure atones. ¶ The pyn holdeth al togidre, and thurgh the pyn goth a litel wegge that is cleped the hors. ¶ The zodiak is departed in 12 signes, and every signe in 30 degrees, and the degrees ben nombred by 6 and 6. They ben nat evene in brede; for the plate is the hevene as it were seyn from the pol of the south, and that part that is ferre is mad large, and that part that is neigh is mad smal. ¶ The mooste cercle of the plate is the tropik of Capricorne, and the leeste is the tropik of Cancer, and bitwixe hem is the equinoxial; and thise three han al oon centre, that is the pyn. ¶ The orizonte departeth the hevene that is seyn from the hevene that is under the erthe. ¶ Whan the degree of the sonne cometh to the orizonte upon the est syde, thanne is it day; and whan he cometh to the west syde, thanne is it night; and bitwixe the orizonte and the prikked ligne is the twilight. ¶ The ligne that goth streight doun by the pyn is the meridional, and whan the sonne lith ther on it is noon. ¶ The houres inequales ben 12 for the day and 12 for the night, and they ben longe in somer and shorte in winter; but the houres of the clokke ben alwey lyk longe. ¶ On the bak ben the monthes and hir dayes, and biside every day the degree of the sonne; and an rule that turneth ther taketh the heighte. In myddes is a square of 12 pointes, for toures and for hilles that men may nat clymbe. ¶ Ley thanne thy label on the degree of the sonne, and turne the rete and the label togidre til that the same degree falle upon the cercle of his altitude; and the label wol shewe thee the hour in the bordure, by night as wel as by day. ¶ And loke that thyn instrument hange evene doun by his ring, and that no wind meve it, whan thou takest any heighte; for in so smal a cercle a litel errour is a greet part of an hour. ¶ The sterres that ben under the orizonte ben nat seyn, and in the table hir heighte is writen pale. ¶ If thou wolt knowe the hour of the night, tak the heighte of a sterre that is graven in thy rete, and set the tip of his tonge or of his bek upon the cercle of that heighte, est or west as thou him seyst; and lat the rete ligge stille. Thanne ley thy label over the degree of the sonne, and the label sheweth thee the hour. ¶ The latitude of a place is the heighte of his pol above the orizonte, and for every latitude moste thou have another plate; for the plate of Oxenford wol nat serve at Rome. ¶ Kep thyn instrument from reyn and from moyste hondes, for latoun wexeth broun; and wype him with a clene cloth, and leye him nat to depe in thy male, lest the smale tonges be broken. ¶ And if thou fynde oght that is mis graven, blame the graver and nat the hevene. Heer endeth the firste leef of this litel tretis of the bordure and of the rete, and heer bigynneth the ensample.",
+ "title": "Chaucers owne ensample",
+ "rubric": "of the altitude of the sonne, and how the houre is knowen therby",
+ "quote": "The yeer of oure lord 1391, the 12 day of March … I took the altitude of my sonne, and fond that it was 25 degrees and 30 of minutes … fond the poynte of my label in the bordure, up-on a capital lettre that is cleped an X … and fond that it was 9 of the clokke of the day.",
+ "reading": "¶ The sonne is in the {sun} degree of Aries, and his declinacioun is {declination}. ¶ Set on the almycanteras of {altitude} he stondeth {hour} est of the ligne meridional. ¶ The label lith on X, that is the 21 lettre, and seith {clock} of the clokke.",
+ "gloss": "Chaucer redde 9 of the clokke: oon lettre is al the reding that so smal an instrument may yive.",
+ "figure": "Lo here the figure of the bak",
+ "hours": "The lettres of the bordure",
+ "stars": "The 12 sterres of the rete",
+ "sun": "The sonnes heighte at every houre",
+ "under": "under",
+ "note": [
+  "The label is on {letter}, {clock} {half}.",
+  "The sonnes heighte is {height}.",
+  "The sonne is under the erthe, and the reule lith on the ligne of est and west."
+ ],
+ "hour_heads": [
+  "houre",
+  "degre",
+  "sonne"
+ ],
+ "provenance": "after the English astrolabe dated 1326 in the British Museum · latten, 132 mm · its letters after the Treatise of 1391",
+ "shadow": [
+  "umbra recta",
+  "umbra versa"
+ ],
+ "half": [
+  "after noon",
+  "bifore noon"
+ ],
+ "heads": [
+  "ascensioun",
+  "declinacioun",
+  "heighte now"
+ ]
+}

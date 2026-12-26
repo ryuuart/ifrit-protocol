@@ -34,14 +34,14 @@ impl Rasteriser {
         let mut together = Picture::new();
         while let Some(part) = waiting.pop() {
             let [left, top, width, height] = part;
-            let view = self.part(width, height, texture.format());
-            match self.draw_from(picture, &view, scale, (left, top), background, surfaces, encoder) {
+            let view = self.textures.part(width, height, texture.format());
+            match self.draw_from(picture, &view, scale, (f64::from(left), f64::from(top)), background, surfaces, encoder) {
                 Ok(()) => {}
                 Err(Undrawn::TooLarge) => {
                     waiting.extend(halved(part)?);
                     continue;
                 }
-                Err(Undrawn::Refused(problem)) => return Err(problem),
+                Err(undrawn) => return Err(undrawn.into()),
             }
             let name = format!("{left} {top}");
             let corner = Affine::translate((f64::from(left), f64::from(top)));
@@ -49,42 +49,16 @@ impl Rasteriser {
             parts.insert(name, (view, Rect::new(0.0, 0.0, f64::from(width), f64::from(height))));
         }
         let shown = |name: &str| parts.get(name).map(|(view, pixels)| (view, *pixels));
-        self.draw_from(&together, target, 1.0, (0, 0), None, &shown, encoder)
-            .map_err(|problem| match problem {
-                Undrawn::TooLarge => too_large(),
-                Undrawn::Refused(problem) => problem,
-            })
-    }
-
-    fn part(&self, width: u32, height: u32, format: wgpu::TextureFormat) -> wgpu::TextureView {
-        self.device()
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("sigil part of a picture"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default())
+        self.draw_from(&together, target, 1.0, (0.0, 0.0), None, &shown, encoder).map_err(Error::from)
     }
 }
 
-fn too_large() -> Error {
-    Error::new("the device could not draw the picture: a part of it needs more than the device's largest texture")
-}
 
 /// The halves of a part, `[left, top, width, height]`, on either side of its
 /// longer side's middle.
 fn halved([left, top, width, height]: [u32; 4]) -> Result<[[u32; 4]; 2]> {
     if width.max(height) <= SMALLEST_PART {
-        return Err(too_large());
+        return Err(Undrawn::TooLarge.into());
     }
     // A filter works on tiles of four pixels and halves of them, which fall
     // on the same pixels in every part that starts a whole number of them in.

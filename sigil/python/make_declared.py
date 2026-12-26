@@ -76,7 +76,7 @@ KEYWORDS = (
 
 
 # What states other declarations, or what an element is for a moment, and so has come to nothing by itself.
-_STATING = frozenset({"border", "border_top", "border_right", "border_bottom", "border_left", "outline", "transition",
+_STATING = frozenset({"border", "border_top", "border_right", "border_bottom", "border_left", "flex", "outline", "transition",
                       "text_decoration", "text_emphasis", "white_space", "starting_style", "ending_style"})
 
 

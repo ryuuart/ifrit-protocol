@@ -279,6 +279,17 @@ def test_a_tile_of_an_image_is_smooth_or_squares_of_its_own_colours(needs_device
         fills.tile(Graphics(4, 4), image_rendering="pixelated")
 
 
+def test_an_image_laid_once_over_all_the_room_is_what_a_program_reads_of_it(needs_device):
+    pixels = numpy.zeros((2, 4, 4), numpy.uint8)
+    pixels[..., 3] = 255
+    pixels[0, :, 0] = pixels[1, :, 2] = (0, 80, 160, 240)
+    read = "fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv); }"
+    whole = fills.tile(sigil.io.image(pixels), size=("100%", "100%"), repeat="no-repeat", image_rendering="pixelated")
+    shown = drawn(sigil.compositor.shader(read, whole))
+    # As wide and as high as the fill is made, whatever the image's own shape, each pixel of it a rectangle.
+    assert [tuple(shown[y, x, [0, 2]]) for y in (2, 30, 34, 61) for x in (2, 93)] == [(0, 0), (240, 0)] * 2 + [(0, 0), (0, 240)] * 2
+
+
 def test_a_scale_enlarges_every_length_of_a_fill():
     for scaled, meant in (
         (fills.stripes("red", ("blue", 4), size=6, softness=2, angle="30deg", scale=1.5, x=3),

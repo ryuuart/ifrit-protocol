@@ -7,11 +7,13 @@ image, an image's pattern and a composition are painted as written, and
 the text of a CSS gradient is the fill it states. A fill laid against the
 box, made by :mod:`sigil.elements.fill` or a function of the box's size,
 is taken by ``background`` and ``stroke`` alone, since a border, an outline
-and a text's glyphs are not laid against a box. ``"currentcolor"`` is the
-``color`` of the element, and as a ``color`` that of the element it is in,
-as CSS has it; a stop of a gradient laid against the box may be it too,
-where that is no gradient and no image. Anything else is refused, naming the
-declaration.
+and a text's glyphs are not laid against a box. A composition given to one
+of the two is laid against the box as well, made at its size, and given to
+any other it is made at the size of the surface and laid from the box's
+corner. ``"currentcolor"`` is the ``color`` of the element, and as a
+``color`` that of the element it is in, as CSS has it; a stop of a gradient
+laid against the box may be it too, where that is no gradient and no image.
+Anything else is refused, naming the declaration.
 
 A ``background`` is one of these or a list of them, the first on top, and CSS
 text may name several gradients with commas between them.

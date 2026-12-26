@@ -108,9 +108,13 @@ LineHeight: TypeAlias = Live[Literal["normal"] | float | str]
 TextStroke: TypeAlias = Several[Stroke | float | _Paint]
 MaskSize: TypeAlias = Live[Literal["auto", "cover", "contain"] | float | str | Sequence[Part[float | str] | None]]
 Turn: TypeAlias = Live[Literal["auto", "reverse"] | float | str]
+#: How much an element grows, how much it shrinks and the size it does so from.
+Flex: TypeAlias = Live[Literal["auto", "none", "initial"] | float | str | Sequence[Part[float | str]]]
 Count: TypeAlias = Live[Literal["auto"] | float]
 #: The colour of what is drawn beside the letters, which is no paint.
 LineColor: TypeAlias = Live[Literal["currentcolor"] | str | Sequence[float]]
+#: The colour behind the words of a span, which is no paint.
+Shade: TypeAlias = Live[str | Sequence[float]]
 #: Where a tab goes on to: a length, or that with what stands there and what fills the gap.
 _Stop: TypeAlias = TabStop | float | str | Sequence[float | str]
 Stops: TypeAlias = Live[Sequence[Part[_Stop]]]
@@ -194,8 +198,9 @@ class OfType:
 
 
 class OfSpans:
-    """What a span alone may state: how it stands against the text it is in."""
+    """What a span alone may state: how it stands against the text it is in, and the colour behind it."""
 
+    background: Shade
     initial_letter: Live[Literal["normal"] | float | str]
     vertical_align: Live[Literal["baseline", "sub", "super", "text-top", "text-bottom", "middle", "top", "bottom"]
                          | float | str]
@@ -214,6 +219,7 @@ class OfElements:
     clear: Word[Literal["none", "left", "right", "both"]]
     column_gap: Length
     display: Word[Literal["flex", "grid", "block", "flow-root", "none"]]
+    flex: Flex
     flex_basis: Length
     flex_direction: Word[Literal["row", "column", "row-reverse", "column-reverse"]]
     flex_grow: NumberText

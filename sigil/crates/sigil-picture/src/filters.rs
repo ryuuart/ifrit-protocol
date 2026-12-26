@@ -8,6 +8,7 @@
 //! over. One that fits already is handed over as it is.
 
 use kurbo::{Affine, Rect};
+use vello_common::filter::PreparedFilter;
 use vello_common::filter_effects::{EdgeMode, Filter as RendererFilter, FilterPrimitive};
 
 use crate::Filter;
@@ -127,6 +128,25 @@ fn fitted(filter: Filter, placed: Affine, room: (f64, f64)) -> Option<(Filter, (
         },
     };
     Some((fitted, taken(dx * kept, dy * kept, deviation)))
+}
+
+/// How many passes over a texture a filter drawn under `placed` takes on a
+/// device, at most.
+///
+/// A blur is worked out on its layer halved as often as its deviation in
+/// pixels asks for, and each halving is a pass and so is each doubling back,
+/// so a wide one takes many more than a narrow one.
+pub(crate) fn passes(filter: &RendererFilter, placed: Affine) -> usize {
+    // Along either axis, and what comes out in the wrong one of two textures
+    // copied to the other.
+    let blur = |halvings: usize| 2 * halvings + 2;
+    let taken = PreparedFilter::chain(filter, &placed).map(|prepared| match prepared {
+        PreparedFilter::GaussianBlur(of) => blur(of.n_decimations_x.max(of.n_decimations_y)),
+        // It is moved, coloured, and laid under a copy of what casts it.
+        PreparedFilter::DropShadow(of) => blur(of.n_decimations) + 3,
+        PreparedFilter::Offset(_) | PreparedFilter::Flood(_) => 1,
+    });
+    taken.sum::<usize>() + 1
 }
 
 fn renderer_filter(filter: Filter) -> RendererFilter {

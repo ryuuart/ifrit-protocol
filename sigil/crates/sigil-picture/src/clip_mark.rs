@@ -64,7 +64,7 @@ impl<'a> Confines<'a> {
     }
 
     /// The box around what a layer opened in the innermost can change.
-    fn innermost(&self) -> Option<Rect> {
+    pub(crate) fn innermost(&self) -> Option<Rect> {
         self.open.iter().try_fold(self.whole, |around, open| {
             let left = match &open.clip {
                 Some((clip, rule)) => shown(&(open.placed * clip.as_ref().clone()), *rule, around)?,

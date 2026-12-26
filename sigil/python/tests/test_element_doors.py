@@ -7,8 +7,8 @@ import pytest
 
 import sigil
 from sigil import Graphics, Path, arrange, filters
-from sigil.compositor import solid
-from sigil.elements import Shadow, Tree, box, conic_gradient, image, linear_gradient, row, rule, text
+from sigil.compositor import shader, solid
+from sigil.elements import Shadow, Tree, box, conic_gradient, image, linear_gradient, radial_gradient, row, rule, text
 from sigil.elements.between import mixing
 from sigil.painter import Painter
 from sigil.session import ComposedFrame, Session
@@ -115,6 +115,22 @@ def test_a_mask_shows_an_element_where_it_is_opaque_or_light(needs_device):
     assert not framed(tree(badge(mask_image=half))).needs_device
 
 
+def test_a_composition_that_a_function_answers_for_a_mask_is_made_at_the_size_of_the_box_as_one_given_is(needs_device):
+    fades = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(uv.x); }")
+    drawing = Graphics(40, 40)
+    drawing.no_stroke()
+    drawing.fill("#ffffff")
+    drawing.rect(0, 0, 10, 40)
+    for mode in ("alpha", "luminance"):
+        for mask in (fades, drawing):
+            given, answered = (pixels(tree(badge(mask_image=each, mask_mode=mode), size=160), "device")
+                               for each in (mask, lambda width, height: mask))
+            assert alike(given, answered, 1), (mode, mask)
+    assert abs(int(given[40, 25, 3]) - 255) <= 1 and given[40, 45, 3] == 0
+    faded = pixels(tree(badge(mask_image=lambda width, height: fades), size=160), "device")
+    assert [int(faded[40, x, 3]) for x in (20, 40, 59)] == pytest.approx([3, 131, 252], abs=2)
+
+
 def test_effects_are_stated_by_a_rule_and_refused_by_name():
     stylesheet = [rule(".soft", filter="blur(3px)", mask_image=linear_gradient("black", "transparent"))]
     ruled = tree(badge(classes="soft"), stylesheet=stylesheet)
@@ -205,6 +221,75 @@ def test_a_gradient_repeats_and_reflects_past_its_first_and_last_stops():
     for wrong, message in (("linear-gradient(red)", "at least two stops"), ("radial-gradient(9 at x, red, blue)", "9")):
         with pytest.raises(ValueError, match=message):
             box(background=wrong)
+
+
+# -- the size of a radial gradient ---------------------------------------
+
+
+def reaching(fill, places, width=100, height=100):
+    """The colours a box filled with a gradient from red to blue shows at some places."""
+    shown = pixels(tree(box(width=width, height=height, background=fill), size=200))
+    return [tuple(int(part) for part in shown[y, x][:3]) for x, y in places]
+
+
+def near(ones, others, within=12):
+    return all(abs(a - b) <= within for one, other in zip(ones, others, strict=True) for a, b in zip(one, other))
+
+
+RED, HALF, BLUE = (255, 0, 0), (128, 0, 128), (0, 0, 255)
+
+
+def test_a_circle_of_a_stated_length_reaches_its_last_colour_that_far_from_its_point():
+    middle_out = ((50, 50), (60, 50), (50, 60), (70, 50), (50, 71), (95, 50))
+    for fill in (radial_gradient("#f00", "#00f", size="20px"), radial_gradient("#f00", "#00f", size=20),
+                 radial_gradient("#f00", "#00f", size="15pt", shape="circle"), "radial-gradient(circle 20px, #f00, #00f)",
+                 "radial-gradient(20px, #f00, #00f)", "radial-gradient(20px circle at center, #f00, #00f)"):
+        assert near(reaching(fill, middle_out), [RED, HALF, HALF, BLUE, BLUE, BLUE]), fill
+        # It is as large in a box of any size.
+        assert near(reaching(fill, ((75, 20), (85, 20), (95, 20)), 150, 40), [RED, HALF, BLUE]), fill
+    assert box(background="radial-gradient(circle 749px at 50% 46%, red, blue)").own["background"] == radial_gradient(
+        "red", "blue", size="749px", at=("50%", "46%"))
+
+
+def test_an_ellipse_of_two_sizes_takes_its_shares_of_the_width_and_of_the_height():
+    fill = radial_gradient("#f00", "#00f", size=("40%", "20%"))
+    # In a box 100 by 50: forty units across, ten down.
+    assert near(reaching(fill, ((50, 25), (70, 25), (90, 25), (50, 30), (50, 35)), 100, 50),
+                [RED, HALF, BLUE, HALF, BLUE], 20)
+    mixed = radial_gradient("#f00", "#00f", size=(30, "50%"), at="left top")
+    assert near(reaching(mixed, ((0, 0), (15, 0), (30, 0), (0, 25), (0, 50))), [RED, HALF, BLUE, HALF, BLUE])
+    for text, same in (("60% 40% at 50% 46%", dict(size=("60%", "40%"), at="50% 46%")),
+                       ("ellipse 30px 50%", dict(size=("30px", "50%"))), ("30px 50% ellipse", dict(size="30px 50%")),
+                       ("0 40%", dict(size=(0, "40%")))):
+        assert box(background=f"radial-gradient({text}, red, blue)").own["background"] == radial_gradient(
+            "red", "blue", **same), text
+
+
+def test_a_gradient_of_a_stated_size_repeats_from_that_size_on_and_measures_its_stops_along_it():
+    rings = reaching("repeating-radial-gradient(circle 10px at left top, #f00 0 50%, #00f 50% 100%)",
+                     ((2, 0), (7, 0), (12, 0), (17, 0), (22, 0)))
+    assert rings == [RED, BLUE, RED, BLUE, RED]
+    assert near(reaching(radial_gradient("#f00", ("#00f", "10px"), size=("80%", "40%")), ((50, 50), (55, 50), (61, 50))),
+                [RED, HALF, BLUE], 32)
+
+
+def test_a_radial_gradient_with_no_extent_is_all_its_last_colour():
+    assert reaching(radial_gradient("#f00", "#00f", size=0), ((50, 50), (0, 0))) == [BLUE, BLUE]
+    assert reaching(radial_gradient("#f00", "#00f", size=("0%", "40%")), ((50, 50), (0, 0))) == [BLUE, BLUE]
+
+
+def test_a_size_no_radial_gradient_has_is_refused_saying_what_to_write():
+    for given, message in (
+            (dict(size="20%"), "the size of a circle is a length and not '20%'"),
+            (dict(size="20px 30px", shape="circle"), "a circle has one size and '20px 30px' is two"),
+            (dict(size="20px", shape="ellipse"), "an ellipse has two sizes, across then down, and '20px' is one"),
+            (dict(size=-4), "zero or more, not -4"), (dict(size=("1em", "2em")), "'1em' is not a length for 'size'"),
+            (dict(size=(1, 2, 3)), "is not how far a radial fill reaches"),
+            (dict(size="wide"), "'wide' is not how far a radial fill reaches: use closest-side, .*'28px', .*'60% 40%'")):
+        with pytest.raises(ValueError, match=message):
+            radial_gradient("red", "blue", **given)
+    with pytest.raises(ValueError, match="'closest-side' does not say where it is laid"):
+        box(background="radial-gradient(20px closest-side, red, blue)")
 
 
 def test_an_images_pattern_fills_an_element():

@@ -16,7 +16,12 @@ _device: _native.Device | None = None
 
 
 def device() -> _native.Device:
-    """The machine's graphics device, opened the first time it is asked for."""
+    """The machine's graphics device, opened the first time it is asked for.
+
+    It is the same one for as long as the program runs, also once it is
+    lost: every world, video, publication and texture there is was made on it
+    and is of no use to another.
+    """
     global _device
     if _device is None:
         _device = _native.Device()

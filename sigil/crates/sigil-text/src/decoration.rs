@@ -1,11 +1,14 @@
-//! The lines drawn under a text, over it and through it.
+//! The lines drawn under a text, over it and through it, and the grounds
+//! painted behind the words of a span.
 //!
 //! A line belongs to whatever asked for it, the paragraph's own style or a
 //! span, and not to the glyph runs it passes: its height and thickness come
 //! from the face and size of the one that asked, so a word in larger type or a
 //! character from another face does not step it. It is worked out once the
 //! glyphs are where they stay, from the room each takes along its line, so it
-//! goes wherever justifying, trimming and columns put them.
+//! goes wherever justifying, trimming and columns put them. A ground is one
+//! more such band, from the ascent to the descent of the face, under all of
+//! them.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -19,7 +22,7 @@ use crate::paragraph::Reach;
 use crate::raising::Edge;
 use crate::unicode::{self, Orientation};
 use crate::vertical::RunFace;
-use crate::{Fonts, Layout, Line, Paragraph, Style, TextOrientation};
+use crate::{Fonts, Layout, Line, OBJECT, Paragraph, Style, TextOrientation};
 
 mod style;
 
@@ -64,6 +67,7 @@ impl TextDecorationLine {
 
     fn has(self, kind: DecorationLine) -> bool {
         match kind {
+            DecorationLine::Background => false,
             DecorationLine::Underline => self.underline,
             DecorationLine::Overline => self.overline,
             DecorationLine::LineThrough => self.line_through,
@@ -189,6 +193,8 @@ pub enum TextDecorationSkipInk {
 /// Which line a decoration is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DecorationLine {
+    /// The ground behind the words of a span, painted before every line.
+    Background,
     /// Under the letters, and painted before them.
     Underline,
     /// Over the letters, and painted before them.
@@ -198,7 +204,7 @@ pub enum DecorationLine {
 }
 
 /// A line under, over or through one unbroken stretch of the text on one line
-/// of a layout.
+/// of a layout, or the ground behind it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decoration {
     /// The line of the layout it is on.
@@ -263,9 +269,12 @@ struct Asker {
 struct Taken {
     start: f32,
     end: f32,
-    /// The byte of the text a glyph is of, and none for a box.
+    /// The byte of the text a glyph is of, or a box stands in for.
     byte: Option<usize>,
-    /// Whether nothing shows there.
+    /// Whether it is a box, which no line runs under and a ground does.
+    boxed: bool,
+    /// Whether nothing shows there: white space that a line may end or begin
+    /// with, which a no-break space is not.
     blank: bool,
     /// The glyph's run and its place in the run.
     inked: Option<(usize, usize)>,
@@ -278,7 +287,9 @@ impl Paragraph {
     /// lines its styles ask for.
     pub(crate) fn decorate(&self, layout: &mut Layout, fonts: &mut Fonts) {
         let spans = self.spans.iter().filter_map(|span| span.style.text_decoration_line);
-        if spans.chain([self.style.text_decoration_line]).all(|lines| lines == TextDecorationLine::NONE) {
+        if spans.chain([self.style.text_decoration_line]).all(|lines| lines == TextDecorationLine::NONE)
+            && self.spans.iter().all(|span| span.style.background.is_none())
+        {
             return;
         }
         let askers = self.askers(fonts);
@@ -318,7 +329,9 @@ impl Paragraph {
     /// spans in order, which is the order their lines are painted in. Two that
     /// ask for the same line, one within the other or side by side, are one.
     fn askers(&self, fonts: &mut Fonts) -> Vec<Asker> {
-        let mut askers: Vec<Asker> = Vec::new();
+        // Each ground is by itself: one that shows what is beneath it shows
+        // the ground of the span it is in.
+        let mut askers = self.grounds(fonts);
         for kind in [DecorationLine::Underline, DecorationLine::Overline, DecorationLine::LineThrough] {
             let own = self.style.text_decoration_line.has(kind).then_some((None, 0..self.text.len()));
             let spans = self.spans.iter().enumerate().filter_map(|(index, span)| {
@@ -362,6 +375,40 @@ impl Paragraph {
         askers
     }
 
+    /// The grounds of the spans that state one, those within another after it.
+    fn grounds(&self, fonts: &mut Fonts) -> Vec<Asker> {
+        let mut grounds = Vec::new();
+        for (index, span) in self.spans.iter().enumerate() {
+            let (Some(color), Some(range)) = (span.style.background, self.covered(&span.range)) else {
+                continue;
+            };
+            if range.is_empty() {
+                continue;
+            }
+            let (style, _) = self.style_of(&range, index + 1);
+            let Face { ascent, descent, .. } = Face::of(&style, fonts);
+            // Characters that stand have no baseline, and the room of their
+            // face is about their middle.
+            let from_middle = self.writing_mode.is_vertical() && style.text_orientation != TextOrientation::Sideways;
+            let above = if from_middle { (ascent + descent) / 2.0 } else { ascent };
+            let place = Place { from: -above, to: ascent + descent - above, from_middle };
+            let raise = self.raise_of(&range, index + 1, &mut fonts.context, &mut fonts.scratch);
+            grounds.push(Asker {
+                kind: DecorationLine::Background,
+                range,
+                place: place.raised(raise.by),
+                edge: raise.edge,
+                style: TextDecorationStyle::Solid,
+                thickness: ascent + descent,
+                skip_ink: TextDecorationSkipInk::None,
+                color,
+                own_color: true,
+                colored_by: None,
+            });
+        }
+        grounds
+    }
+
     /// The bytes a span over `range` is applied to: none where it starts or
     /// ends inside a character.
     pub(crate) fn covered(&self, range: &Range<usize>) -> Option<Range<usize>> {
@@ -401,16 +448,20 @@ impl Paragraph {
                     start: start.min(end),
                     end: start.max(end),
                     byte: Some(if ellipsis { byte.saturating_sub(1) } else { *byte }),
-                    blank: character.is_some_and(char::is_whitespace),
+                    boxed: false,
+                    blank: character.is_some_and(unicode::is_white_space),
                     inked: Some((index, place)),
                     upright: character.is_some_and(|character| unicode::orientation(character) != Orientation::Sideways),
                 });
             }
         }
+        let objects: Vec<usize> =
+            if layout.boxes.is_empty() { Vec::new() } else { self.text.match_indices(OBJECT).map(|(byte, _)| byte).collect() };
         for placed in &layout.boxes {
             if let Some(line) = lines.get_mut(placed.line) {
                 let (start, length) = if layout.vertical { (placed.y, placed.height) } else { (placed.x, placed.width) };
-                line.push(Taken { start, end: start + length, byte: None, blank: false, inked: None, upright: false });
+                let byte = objects.get(placed.index).copied();
+                line.push(Taken { start, end: start + length, byte, boxed: true, blank: false, inked: None, upright: false });
             }
         }
         for cluster in self.clusters_parted(layout, askers) {
@@ -485,9 +536,9 @@ impl Paragraph {
     }
 }
 
-/// Where along a line `asker` has text on it unbroken: up to a box, to text
-/// that is not the asker's, or to the last letter, white space at either end
-/// of the line left out.
+/// Where along a line `asker` has text on it unbroken: up to a box, which a
+/// ground runs on behind, to text that is not the asker's, or to the last
+/// letter, white space at either end of the line left out.
 fn stretches(asker: &Asker, taken: &[Taken]) -> Vec<(f32, f32)> {
     let has_room = |taken: &Taken| taken.end > taken.start;
     let shown = |taken: &Taken| !taken.blank && has_room(taken);
@@ -497,7 +548,8 @@ fn stretches(asker: &Asker, taken: &[Taken]) -> Vec<(f32, f32)> {
     let mut stretches: Vec<(f32, f32)> = Vec::new();
     let mut open = false;
     for taken in taken[first..=last].iter().filter(|taken| has_room(taken)) {
-        let holds = taken.byte.is_some_and(|byte| asker.range.contains(&byte));
+        let holds = taken.byte.is_some_and(|byte| asker.range.contains(&byte))
+            && (!taken.boxed || asker.kind == DecorationLine::Background);
         match stretches.last_mut().filter(|_| open && holds) {
             Some(stretch) => stretch.1 = stretch.1.max(taken.end),
             None if holds => stretches.push((taken.start, taken.end)),
@@ -863,6 +915,91 @@ mod tests {
             ..Paragraph::new("a b", Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() })
         };
         assert_eq!(ends(&within), [(0.0, 9.0)]);
+    }
+
+    fn on_a_ground(color: Color) -> Partial {
+        Partial { background: Some(color), ..Partial::default() }
+    }
+
+    const GOLD: Color = Color::rgb(1.0, 0.8, 0.2);
+
+    #[test]
+    fn a_ground_is_behind_the_words_of_its_span_from_the_ascent_to_the_descent_of_its_face_on_every_line() {
+        // `bb cc` of `aa bb cc dd`, in lines that hold two words each and are
+        // three times as far apart as the type is large.
+        let plain = Style { text_decoration_line: TextDecorationLine::NONE, line_height: LineHeight::Multiple(3.0), ..underlined() };
+        let face = Face::of(&plain, &mut fonts());
+        let paragraph = Paragraph { width: Some(30.0), spans: vec![span(3..8, on_a_ground(GOLD))], ..Paragraph::new("aa bb cc dd", plain) };
+        let layout = set(&paragraph);
+        let (above, tall) = (f64::from(face.ascent), f64::from(face.ascent + face.descent));
+        let found = places(&layout);
+        assert_eq!(found.iter().map(|(line, from, to, ..)| (*line, *from, *to)).collect::<Vec<_>>(), [(0, 15.0, 27.0), (1, 0.0, 12.0)]);
+        assert!(found.iter().all(|(.., top, height)| near(*top, -above) && near(*height, tall)), "{found:?}");
+        assert!(tall < 15.0, "the lines are taller than their letters");
+    }
+
+    #[test]
+    fn a_ground_is_painted_once_beneath_the_lines_and_takes_no_paint_of_the_text() {
+        let layout = set(&Paragraph { spans: vec![span(0..1, on_a_ground(GOLD))], ..Paragraph::new("ab", underlined()) });
+        let mut picture = Picture::new();
+        layout.draw(&mut picture, Affine::IDENTITY);
+        let transcript = picture.transcript();
+        let kinds: Vec<&str> = transcript.lines().filter_map(|line| line.split(' ').next()).collect();
+        assert_eq!(kinds, ["fill", "fill", "glyphs"], "{transcript}");
+        assert!(transcript.starts_with("fill") && transcript.lines().next().is_some_and(|line| line.contains("#ffcc33")), "{transcript}");
+        // What a text casts is of its letters and lines.
+        let mut cast = Picture::new();
+        layout.draw_in(&mut cast, Affine::IDENTITY, Some(&Paint::Solid(Color::BLACK)), true, None);
+        assert!(!cast.transcript().contains("#ffcc33"), "{}", cast.transcript());
+    }
+
+    #[test]
+    fn a_ground_within_another_is_painted_over_it_as_tall_as_its_own_type_and_raised_with_it() {
+        let plain = Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() };
+        let inner = Partial { vertical_align: Some(crate::VerticalAlign::Raised(4.0)), ..sized(20.0) };
+        let layout = set(&Paragraph {
+            spans: vec![span(0..3, on_a_ground(GOLD)), span(1..2, Partial { background: Some(Color::BLACK), ..inner })],
+            ..Paragraph::new("abc", plain.clone())
+        });
+        let face = |size: f32| Face::of(&Style { size, ..plain.clone() }, &mut fonts());
+        let [outer, own] = &places(&layout)[..] else { panic!("{:?}", layout.decorations) };
+        assert_eq!((outer.1, outer.2, own.1, own.2), (0.0, 24.0, 6.0, 18.0));
+        assert!(near(outer.3, -f64::from(face(10.0).ascent)));
+        assert!(near(own.3, -f64::from(face(20.0).ascent) - 4.0));
+    }
+
+    #[test]
+    fn a_ground_runs_on_behind_a_box_and_under_no_break_spaces_at_the_ends_of_a_line() {
+        let boxed = |style: Partial| {
+            set(&Paragraph {
+                spans: vec![span(1..5, style)],
+                inline_boxes: vec![crate::InlineBox { width: 7.0, height: 4.0, ..crate::InlineBox::default() }],
+                ..Paragraph::new("aa\u{FFFC}a", Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() })
+            })
+        };
+        assert_eq!(places(&boxed(on_a_ground(GOLD))).iter().map(|one| (one.1, one.2)).collect::<Vec<_>>(), [(6.0, 19.0)]);
+        assert_eq!(places(&boxed(under())).len(), 1, "a line stops at the box");
+        let spaced = set(&Paragraph {
+            spans: vec![span(0..5, on_a_ground(GOLD))],
+            ..Paragraph::new("\u{A0}a\u{A0}", Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() })
+        });
+        let [ground] = &places(&spaced)[..] else { panic!("{:?}", spaced.decorations) };
+        assert!(near(ground.1, 0.0) && near(ground.2, f64::from(spaced.width)), "{ground:?} of {}", spaced.width);
+    }
+
+    #[test]
+    fn a_ground_down_a_column_is_about_the_middle_of_characters_that_stand() {
+        let style = Style { text_decoration_line: TextDecorationLine::NONE, ..underlined() };
+        let face = Face::of(&style, &mut fonts());
+        let layout = set(&Paragraph {
+            writing_mode: WritingMode::VerticalRl,
+            spans: vec![span(3..6, on_a_ground(GOLD))],
+            ..Paragraph::new("中中中", style)
+        });
+        let [ground] = &layout.decorations[..] else { panic!("{:?}", layout.decorations) };
+        assert_eq!((ground.rect.y0, ground.rect.y1), (10.0, 20.0));
+        assert!(near((ground.rect.x0 + ground.rect.x1) / 2.0, layout.lines[0].middle.into()));
+        assert!(near(ground.rect.width(), (face.ascent + face.descent).into()));
     }
 
     #[test]

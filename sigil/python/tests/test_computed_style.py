@@ -33,6 +33,7 @@ def style_of(made):
     # A length is a number whatever its unit, and an angle one of radians.
     ("font_size", "1.5em", 24.0), ("left", "12px", 12.0), ("margin_left", "1em", 16.0), ("letter_spacing", "0.5em", 8.0),
     ("border_radius", 6, 6.0), ("border_radius", ["1em", 5], (16.0, 5.0, 16.0, 5.0)), ("translate_x", "3px", 3.0),
+    ("border_radius", "50%", "50%"),
     ("rotate", "90deg", math.pi / 2), ("gap", "1em", 16.0), ("gap", "1em 2px", (16.0, 2.0)), ("outline_width", 3, 3.0),
     # A share is text, but of what the layout came to.
     ("translate_x", "50%", "50%"), ("left", "10%", "10%"), ("margin", "10%", "10%"), ("min_width", "25%", "25%"),

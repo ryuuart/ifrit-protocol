@@ -98,6 +98,39 @@ def test_a_feed_keeps_the_newest_messages_a_sketch_has_not_read():
         assert [message.data for message in feed.read()] == [7, 8, 9]
 
 
+def counts(feed):
+    return feed.received, feed.dropped, feed.undecodable
+
+
+def test_a_feed_counts_what_it_received_and_what_of_that_was_dropped_or_could_not_be_decoded():
+    sent = []
+
+    def source(arrive):
+        sent.append(arrive)
+        return lambda: None
+
+    def arrive(*messages):
+        for message in messages:
+            sent[0](message)
+
+    with Feed(source, decode=json_lines, capacity=3) as feed:
+        assert counts(feed) == (0, 0, 0)
+        arrive(b"1", b"2")
+        # It counts what waits to be read too, and no message twice however often it is asked.
+        assert counts(feed) == counts(feed) == (2, 0, 0) and len(feed.read()) == 2
+        with pytest.warns(UserWarning, match="could not be read"):
+            arrive(b"3", b"{oops", b"4")
+            assert counts(feed) == (5, 0, 1)
+        # Those that came since any was read are dropped past three, whether anything was asked meanwhile or not.
+        arrive(b"5", b"6")
+        assert counts(feed) == (7, 1, 1) and [message.data for message in feed.read()] == [4, 5, 6]
+        arrive(*(b"%d" % number for number in range(10)))
+        assert counts(feed) == (17, 8, 1) and [message.data for message in feed.read()] == [7, 8, 9]
+        # One that is made several of is as many, and what is read is what is neither dropped nor undecodable.
+        arrive(b"10\n11")
+        assert len(feed.read()) == 2 and counts(feed) == (19, 8, 1)
+
+
 def test_data_is_json_or_text_or_bytes_or_what_decode_answers():
     sent = {b'{"a": [1, null]}': {"a": [1, None]}, b"2.5": 2.5, b"hello": "hello", b"NaN": "NaN", b"{oops": "{oops",
             "\u00e9t\u00e9".encode(): "\u00e9t\u00e9", b"\xff\x00": b"\xff\x00", b"": ""}

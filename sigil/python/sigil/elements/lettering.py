@@ -92,6 +92,8 @@ def draw(graphics: Graphics, placed, set_text, x: float, y: float) -> None:
         letters = _Still(set_text, stroke, under)
     else:
         letters = _Moved(set_text, move, options["by"], stroke, under)
+    # What is behind the words of a span is where they were set, whatever its pieces do, and what they cast is on it.
+    set_text._draw_backgrounds(graphics.picture, graphics.transform @ Transform.translate(x, y))
     # Beneath the text, and beneath the shadows listed before it. A span's own colour casts the shadow's colour like
     # the rest.
     for shadow in reversed(inherited.get("text_shadow", ())):

@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import fields
 from typing import Any, ClassVar, Protocol, TypeAlias
 
+from sigil import _angle as angles
 from sigil import _native
 from sigil._checked import Vector, _vector
 from sigil.color import in_range
@@ -104,19 +105,20 @@ def _after(first: Quaternion, then: Quaternion) -> Quaternion:
     )
 
 
-def quaternion(x: float = 0.0, y: float = 0.0, z: float = 0.0, *, axis: Sequence[float] | None = None,
-               angle: float = 0.0) -> Quaternion:
+def quaternion(x: float | str = 0.0, y: float | str = 0.0, z: float | str = 0.0, *, axis: Sequence[float] | None = None,
+               angle: float | str = 0.0) -> Quaternion:
     """A rotation as a quaternion: turns about the x, the y and then the z axis, or one turn of ``angle`` about an ``axis``.
 
     A positive turn is anticlockwise seen from the end of its axis, so a
     positive turn about y carries the right of a plane away from the
-    viewer and brings its left closer.
+    viewer and brings its left closer. Each is in radians or text such as
+    ``"90deg"``.
     """
     if axis is not None:
-        return _about(_vector(axis, "an axis"), angle)
-    turned = _about((1.0, 0.0, 0.0), x)
-    turned = _after(turned, _about((0.0, 1.0, 0.0), y))
-    return _after(turned, _about((0.0, 0.0, 1.0), z))
+        return _about(_vector(axis, "an axis"), angles.read("angle", angle))
+    turned = _about((1.0, 0.0, 0.0), angles.read("x", x))
+    turned = _after(turned, _about((0.0, 1.0, 0.0), angles.read("y", y)))
+    return _after(turned, _about((0.0, 0.0, 1.0), angles.read("z", z)))
 
 
 def _turned(point: Vector, by: Quaternion) -> Vector:
@@ -135,7 +137,8 @@ _NO_TURN = 1e-22
 
 def _turns(_: str, value) -> tuple[float, ...]:
     """A rotation as it is written: three turns, or the four numbers of a quaternion."""
-    wrong = f"a rotation is three turns about x, y and z, or a quaternion of four numbers, not {value!r}"
+    wrong = (f"a rotation is three turns about x, y and z in radians, or a quaternion of four numbers, such as "
+             f"quaternion('90deg', 0, 0), not {value!r}")
     try:
         parts = tuple(float(part) for part in value)
     except (TypeError, ValueError):

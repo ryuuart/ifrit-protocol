@@ -12,7 +12,8 @@ CSS's ten filter functions are here under CSS's names, and :func:`css`
 reads them as a stylesheet writes them. Past those are SVG's filter
 primitives in SVG's words, :func:`color_matrix`, :func:`morphology` and
 :func:`displacement_map`, and three made from them: :func:`outline`,
-:func:`bevel` and :func:`glow`.
+:func:`bevel` and :func:`glow`. :func:`bright_pass` keeps what is bright of a
+drawing, and :func:`bloom` is the drawing under the light of that.
 
 Colours are filtered in sRGB, as CSS filters them. Every length is in
 units and a filter looks the same at any scale. Angles are radians, or
@@ -38,15 +39,13 @@ from functools import lru_cache
 from typing import Literal
 
 from . import _length as _lengths
-from ._drawn import Drawing
-from ._drawn import node as _node
 from .color import Color, rgba
-from .compositor import Blur, Node, Shader, shader
+from .compositor import Blur, Drawing, Node, Shader, _node, shader
 from ._angle import read as _radians
 
 __all__ = [
-    "bevel", "blur", "brightness", "color_matrix", "contrast", "css", "displacement_map", "drop_shadow", "glow",
-    "grayscale", "hue_rotate", "invert", "morphology", "opacity", "outline", "saturate", "sepia",
+    "bevel", "bloom", "blur", "bright_pass", "brightness", "color_matrix", "contrast", "css", "displacement_map",
+    "drop_shadow", "glow", "grayscale", "hue_rotate", "invert", "morphology", "opacity", "outline", "saturate", "sepia",
 ]
 
 
@@ -162,6 +161,26 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 GLOW_OF_ITS_OWN = GLOW.replace("LIGHT", "sample(input0, uv)")
 GLOW_IN_A_COLOR = GLOW.replace("LIGHT", "params.color * sample(input0, uv).a")
+
+#: What is bright of a drawing. A pixel is as bright as its strongest channel, read as if it were opaque, so that
+#: the soft edge of a light is as bright as the light and only fainter. Black has no light to give: kept where the
+#: threshold is 0, it would spread as a shadow.
+BRIGHT_PASS = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let drawn = sample(input0, uv);
+    let peak = max(max(drawn.r, drawn.g), drawn.b) / max(drawn.a, 0.0001);
+    if (params.knee <= 0.0) { return drawn * f32(peak >= params.threshold && peak > 0.0); }
+    return drawn * smoothstep(params.threshold, params.threshold + params.knee, peak);
+}
+"""
+
+#: ``input0`` is what is bright of the drawing, blurred, and ``input1`` the drawing, which it is screened over.
+BLOOM = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let light = min(sample(input0, uv) * params.strength, vec4<f32>(1.0));
+    return light + sample(input1, uv) * (1.0 - light);
+}
+"""
 
 #: The blurred alpha is a height, and its slope across a pixel and a part of the blur is what leans.
 BEVEL = """
@@ -450,7 +469,7 @@ def displacement_map(drawing: Drawing, by: Drawing, *, scale: float | str,
     for name, channel in (("x_channel_selector", x_channel_selector), ("y_channel_selector", y_channel_selector)):
         if channel not in CHANNELS:
             raise ValueError(f"'{channel}' is not a channel for '{name}': use R, G, B or A")
-    return shader(DISPLACEMENT_MAP, _node(drawing), _node(by), scale=_length("scale", scale),
+    return shader(DISPLACEMENT_MAP, drawing, by, scale=_length("scale", scale),
                   across=CHANNELS[x_channel_selector], down=CHANNELS[y_channel_selector])
 
 
@@ -459,8 +478,8 @@ def glow(drawing: Drawing, *, radius: float | str = 8.0, strength: float = 1.0, 
 
     The light is the drawing's own colours, or its shape in ``color``.
     ``strength`` multiplies it. What is drawn stays as it is; light that
-    falls over a drawing as well is a ``layer`` of it with a ``blur``,
-    blended ``"plus-lighter"``.
+    falls over a drawing as well, and only from what is bright in it, is
+    :func:`bloom`.
     """
     node = _node(drawing)
     uniforms: dict[str, object] = {"strength": _amount("strength", strength)}
@@ -468,6 +487,42 @@ def glow(drawing: Drawing, *, radius: float | str = 8.0, strength: float = 1.0, 
         uniforms["color"] = _ink(color)
     return shader(GLOW_OF_ITS_OWN if color is None else GLOW_IN_A_COLOR,
                   node.blurred(_reach("radius", radius) / 2.0), node, **uniforms)
+
+
+def bright_pass(drawing: Drawing, *, threshold: float = 0.6, knee: float = 0.2) -> Shader:
+    """What is bright of the drawing, in its own colours, and nothing where it is dark.
+
+    A pixel is as bright as the strongest of its red, green and blue, from
+    0 to 1, however faint it is drawn. One darker than ``threshold`` is
+    left out and one ``knee`` brighter than that is kept whole, with an
+    even curve between the two; a ``knee`` of 0 is a hard edge. The two
+    together come to no more than 1, so white is always kept, and black
+    never is, not by a ``threshold`` of 0 either.
+
+    It is the light a :func:`bloom` spreads. For light spread otherwise,
+    near and far at once or in another blend, lay it as layers::
+
+        light = bright_pass(lamps, threshold=0.2, knee=0.1)
+        stack(lamps, layer(light, blur=2, opacity=0.3, blend_mode="screen"),
+              layer(light, blur=10, opacity=0.3, blend_mode="screen"))
+    """
+    threshold, knee = (_lengths.number(name, value, "a number from 0 to 1", least=0.0, most=1.0)
+                       for name, value in (("threshold", threshold), ("knee", knee)))
+    return shader(BRIGHT_PASS, _node(drawing), threshold=threshold, knee=min(knee, 1.0 - threshold))
+
+
+def bloom(drawing: Drawing, *, radius: float | str = 8.0, strength: float = 1.0, threshold: float = 0.6,
+          knee: float = 0.2) -> Shader:
+    """The drawing under the light of what is bright in it, which reaches about ``radius`` units past that.
+
+    ``threshold`` and ``knee`` say what is bright, as :func:`bright_pass`
+    takes them. Its light is blurred, multiplied by ``strength`` and laid
+    over the drawing as well as round it, screened, so that what is lit
+    comes nearer to white and never past it.
+    """
+    node = _node(drawing)
+    light = bright_pass(node, threshold=threshold, knee=knee).blurred(_reach("radius", radius) / 2.0)
+    return shader(BLOOM, light, node, strength=_amount("strength", strength))
 
 
 def _ink(color: Color) -> tuple[float, float, float, float]:

@@ -557,6 +557,44 @@ fn an_initial_looks_as_its_spans_say_and_is_no_part_of_the_line() {
 }
 
 #[test]
+fn the_ground_of_an_initial_is_the_box_of_its_letter_and_is_behind_no_line_under_it() {
+    let ground = |mut own: Paragraph| {
+        own.spans[0].style.background = Some(Color::rgb(1.0, 0.8, 0.2));
+        let layout = own.layout(&mut fonts());
+        let [ground] = &layout.decorations[..] else { panic!("{:?}", layout.decorations) };
+        assert_eq!(ground.bars, [ground.rect]);
+        (ground.rect, layout)
+    };
+    let close = |found: Rect, expected: [f64; 4]| {
+        let found = [found.x0, found.y0, found.x1, found.y1];
+        assert!(found.iter().zip(expected).all(|(one, other)| (one - other).abs() < 0.01), "{found:?} is not {expected:?}");
+    };
+    // From the top of its capitals to its baseline, which is that of the third
+    // line, and as wide as it has those beside it start.
+    let (found, layout) = ground(paragraph(&format!("H{}", " aa bb".repeat(12)), "3", &[0]));
+    let letter = ink(&layout, 0);
+    close(found, [0.0, letter.y0, layout.lines[0].left.into(), letter.y1]);
+    assert!(near(found.y1 as f32, layout.lines[2].baseline) && found.y1 < layout.lines[3].top.into());
+    // The square of a character that has one, across and in columns.
+    let text = "中".repeat(20);
+    let mut across = paragraph(&text, "3", &[0]);
+    across.style.family = HAN.into();
+    close(ground(across).0, [0.0, 0.0, 30.0, 30.0]);
+    for (writing_mode, from_the_right) in [(WritingMode::VerticalRl, true), (WritingMode::VerticalLr, false)] {
+        let mut own = paragraph(&text, "3", &[0]);
+        own.style.family = HAN_THEN_SANS.into();
+        own.writing_mode = writing_mode;
+        let (found, layout) = ground(own.clone());
+        let from = if from_the_right { f64::from(layout.width) - 30.0 } else { 0.0 };
+        close(found, [from, 0.0, from + 30.0, 30.0]);
+        // A letter on its side in one goes by its capitals there too.
+        let (found, layout) = ground(Paragraph { text: format!("H{text}"), spans: vec![Span { range: 0..1, ..own.spans[0].clone() }], ..own });
+        let letter = ink(&layout, 0);
+        close(found, [letter.x0, 0.0, letter.x1, layout.lines[0].top.into()]);
+    }
+}
+
+#[test]
 fn a_span_that_starts_no_paragraph_or_holds_a_box_states_no_initial() {
     let plain = |own: &Paragraph| Paragraph { spans: Vec::new(), ..own.clone() }.layout(&mut fonts());
     let own = paragraph(WORDS, "3", &[4]);
