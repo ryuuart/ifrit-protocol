@@ -3,22 +3,24 @@
 A lithograph lies on a dark cloth, printed from two stones. The black one
 carries all that was written and ruled, by one man in four hands: the title
 and the legend in ronde, the upright round hand of French clerks, which is
-written here letter by letter with a broad pen, swinging a t at the end of a
-word out along the line; the places in small italic; the numbers of men in
-figures that stand upright, across the band and just off its edge, or within
-it where there is no room; and the readings of the cold in bold, with the ends
-of the months raised. The other stone carries the red and nothing else: one
+written here letter by letter with a broad pen, heavy going down and a hair
+going up, swinging a t at the end of a word out along the line, and an s at
+the end of a line round in a loop; the places in small, light, wide italic;
+the numbers of men in figures smaller still, that stand upright across the
+band and just off its edge, or within it where there is no room; and the
+readings of the cold in bold, with the ends of the months raised. The other stone carries the red and nothing else: one
 flat tint with no line round it.
 
 The band is set out as a draughtsman does it: a pencil runs ahead from
 station to station and marks across each the width of the men there, one
 millimetre to ten thousand, and the band follows it. Where two legs meet both
 are cut on the line that halves the angle between them, so every loss is a
-step. The red grows east from the Niemen day by day, waits five weeks at
-Moscow, and comes back black and thin. The two parts that were out on their
-own come back as well, and the red is left whole where they pass it. The cold
-of the retreat is drawn beneath, a line shaded on its under side, each
-reading hung from the band by a line that drops on the day it was taken.
+step. Once a band has dried, its pencil is rubbed out to a trace. The red
+grows east from the Niemen day by day, waits five weeks at Moscow, and comes
+back black and thin. The two parts that were out on their own come back as
+well, and the red is left whole where they pass it. The cold of the retreat is
+drawn beneath, a line shaded on its under side, each reading hung from the
+band by a line that drops on the day it was taken.
 
 In one corner the date runs, with how many the army still has in all its
 parts and how wide a band they would make, against a rule in millimetres of
@@ -41,8 +43,8 @@ EDIT THESE FIRST
   CAMPAIGN, PENCIL: which day of the campaign the ink and the pencil have come to at each second of the loop.
   MILLIMETRE: how many units of the sheet are one of its millimetres, and with it how wide a man is.
   ROUGE, NOIR, GRAPHITE: how much the red, the ink and the pencil take of red, green and blue light.
-  NIB, HELD, OPEN: how broad the pen of the ronde is, in heights of a small letter, at what angle it is held,
-    and how wide the letters are written.
+  NIB, HELD, OPEN, UPRIGHT: how broad the pen of the ronde is, in heights of a small letter, at what angle it is
+    held, how wide the letters are written, and how little they lean.
   RONDE: the letters, each as the way the pen goes.
   STAGES: the lines of the table, each on its day.
   MOVED: the numbers that stand clear of what would cross them; for a name, its `dx` and `dy` in cities.csv.
@@ -73,17 +75,20 @@ MEN = MILLIMETRE / 10_000
 LEAGUE = 160 / (25 * math.cos(math.radians(55)))  # of twenty-five to a degree, along the parallel of Smolensk
 
 CAMPAIGN = motion.keyframes([(0, -1.5), (1.5, 0), (13.5, 82), (16, 117), (30, 173)])
+CAMPAIGN_ENDS = 30
 PENCIL = motion.keyframes([(0.1, 0), (6, 82), (13.3, 117), (17, 173)])
 FADE, LOOP = 36.8, 38
 
-BOARD, PAPER = "#29231c", "#e9dfca"
-ROUGE, NOIR, GRAPHITE = (0.17, 0.39, 0.40), (1.95, 2.05, 2.12), (0.46, 0.44, 0.41)
+BOARD, PAPER = "#29231c", "#e2d8c4"
+ROUGE, NOIR, GRAPHITE = (0.15, 0.335, 0.35), (1.62, 1.70, 1.74), (0.46, 0.44, 0.41)
 FOLDS = 640, 1280, 1920
 
-MODERN = "'Bodoni 72', Didot, serif"               # the places, the figures and the readings
-CAPITALS = "Didot, 'Bodoni 72', serif"
-NIB, HELD, OPEN = 0.25, math.radians(44), 1.5
-STRENGTH, FIGURES = 20, (MODERN, "normal", 400, 1.2)  # how large the numbers of men are written, and in what
+MODERN = "'Bodoni 72', Didot, serif"               # the notes, the scales and the readings
+LIGHT = "Didot, 'Bodoni 72', serif"                # the places, the men and the heading of the graph
+NIB, HELD, OPEN = 0.26, math.radians(32), 1.5
+UPRIGHT = 0.02                                       # how far the ronde leans, which is hardly at all
+STRENGTH, FIGURES = 13.5, (LIGHT, "normal", 400, 1.3)  # how large the numbers of men are written, and in what
+PLACES = 17.5, "left", LIGHT, "italic", 400, 1.3, 1.1  # the places: small, wide and light, with room between the letters
 SET_LARGER = {"Thiers,", "Ségur,", "Fezensac,", "Chambray", "Jacob,"}  # the men the legend names, sloped as well
 MONTHS = {6: "Juin", 7: "Juillet", 8: "Août", 9: "7bre", 10: "8bre", 11: "9bre", 12: "Xbre"}
 
@@ -94,52 +99,54 @@ STAGES = {0: "au Niémen", 54: "à Smolensk", 82: "à Moscou", 155: "à la Bér�
 RULE, TABLE = (84, 252), (2098, 142)                # the rule of widths, and the table with where its columns end
 COLUMNS = 2322, 2394, 2478
 # How far along a river its name begins, and how far off it stands.
-RIVER_NAMES = {"Niémen R.": (384, -24), "Moskowa R.": (4, 11), "Dniéper R.": (238, 13), "Bérézina R.": (178, 14)}
+RIVER_NAMES = {"Niémen R.": (384, -24), "Moskowa R.": (0, 16), "Dniéper R.": (244, 13), "Bérézina R.": (184, 13)}
 # How far a number is moved along its band, by its men and the day they set out, and whether it stays on its own side, goes
 # to the other or, at 0, is written within the red.
-MOVED = {(422_000, 0): (-34, 1), (340_000, 4): (8, 0), (320_000, 20): (22, 1), (300_000, 24): (-46, 1), (280_000, 28): (0, 0),
+MOVED = {(422_000, 0): (-40, 1), (340_000, 4): (8, 0), (320_000, 20): (22, 1), (300_000, 24): (-46, 1), (280_000, 28): (0, 0),
          (240_000, 30): (-6, 0), (180_000, 34): (-4, 0), (145_000, 54): (-70, 1), (100_000, 75): (-60, 1), (60_000, 4): (48, -1),
          (6_000, 160): (-150, -1), (24_000, 138): (78, 1), (20_000, 160): (-44, 1), (14_000, 164): (-64, 1)}
 # How far to the right of its line a reading of the thermometer begins.
-READING_MOVED = {"- 9° le 9 9bre": -6, "- 11°": -20, "- 24° le 1er Xbre": -4, "- 26° le 7 Xbre": -64}
+READING_MOVED = {"- 9° le 9 9bre": -4, "- 11°": -15, "- 24° le 1er Xbre": -2, "- 26° le 7 Xbre": -46}
 # The print keeps apart by colour what a ruling pen drew and what was filled in; what was written is black.
 RULED, FILLED = "#ff0000", "#00ff00"
 
 # The ronde: how far the hand goes on after each letter, and the points its pen goes through, with a | where it is lifted.
 # A small letter is 100 high. A letter with a _ is the shape it has at the end of a word.
 RONDE = {
-    "a": (74, "52 84 40 99 24 98 7 74 6 34 18 4 34 4 50 40 | 54 98 49 50 50 12 60 1 78 26"),
-    "b": (64, "-4 44 22 118 40 178 40 206 29 212 18 188 13 120 13 40 18 10 30 1 48 12 58 44 54 80 42 98 32 88"),
-    "c": (54, "46 76 44 94 32 99 14 82 6 44 14 10 30 0 46 8 62 30"),
-    "d": (68, "58 60 54 90 36 98 14 82 5 42 14 8 30 0 50 16 60 60 54 112 38 146 18 158 4 144"),
-    "e": (52, "8 42 34 62 44 84 34 99 18 90 7 52 12 12 28 0 44 8 60 30"),
-    "f": (44, "-6 40 22 116 42 180 40 207 29 210 20 180 17 90 16 0 12 -62 | -4 88 18 94 44 104"),
-    "g": (74, "52 84 40 99 24 98 7 74 6 34 18 4 34 6 52 44 | 55 98 51 20 44 -50 28 -92 8 -92 6 -66 30 -30 56 4 80 34"),
-    "h": (68, "-4 44 22 118 40 178 40 206 29 212 18 188 14 100 11 -2 | 12 40 30 84 46 98 58 84 60 44 50 8 38 -4 28 4"),
-    "i": (40, "0 62 15 97 | 15 98 11 50 12 12 22 1 34 14 46 40 | 20 140 23 131"),
-    "j": (42, "0 58 20 98 | 20 98 17 20 11 -50 -4 -92 -22 -90 -22 -66 4 -28 30 6 48 40 | 24 140 27 131"),
-    "k": (64, "-4 44 22 118 40 178 40 206 29 212 18 188 14 100 11 0 | 12 44 34 84 50 97 56 86 | 24 58 38 24 52 2 70 24"),
-    "l": (42, "-4 44 22 118 40 178 40 206 29 212 18 188 12 110 11 40 16 8 26 1 38 12 50 38"),
-    "m": (116, "-4 55 14 97 | 14 98 11 50 11 4 | 12 10 24 52 38 88 52 98 | 52 98 49 50 49 4 | 50 10 62 52 76 88 90 98 | "
-               "90 98 87 50 88 12 98 1 110 14 122 40"),
-    "n": (78, "-4 55 14 97 | 14 98 11 50 11 4 | 12 10 24 52 38 88 52 98 | 52 98 49 50 50 12 60 1 72 14 84 40"),
-    "o": (62, "34 98 16 86 6 46 14 8 32 0 50 18 57 56 48 90 34 98 26 90 | 48 86 58 78 70 88"),
-    "p": (66, "-24 2 -4 52 17 108 | 17 108 13 40 12 -40 9 -106 | 14 30 28 78 44 98 57 82 58 40 46 6 30 -2 16 10"),
-    "q": (72, "52 84 40 99 24 98 7 74 6 34 18 4 34 4 50 40 | 56 100 51 40 48 -30 45 -104 | 50 -4 62 10 78 36"),
-    "r": (58, "-18 -8 4 44 22 94 | 20 88 32 100 46 88 58 94 | 57 94 38 50 28 14 36 1 50 8 64 34"),
-    "s": (48, "-10 2 10 40 32 104 | 32 104 33 74 45 40 40 8 22 -1 6 8 10 20"),
-    "t": (42, "18 142 12 80 11 30 18 3 30 4 46 36 | -8 90 14 97 44 110"),
-    "u": (78, "0 62 15 97 | 15 98 11 50 12 12 22 1 36 26 52 88 | 53 98 49 50 50 12 60 1 72 14 84 40"),
-    "v": (62, "-2 66 12 98 22 84 18 40 24 6 36 2 52 34 58 74 46 98 38 86 | 54 84 62 80 72 90"),
-    "w": (100, "-2 66 12 98 22 84 18 40 24 6 36 2 52 40 58 96 | 58 98 54 40 60 6 72 2 90 34 96 74 84 98 76 86"),
-    "x": (80, "0 78 14 98 30 92 38 60 34 20 20 0 4 8 6 22 | 76 82 66 98 50 90 38 50 42 12 58 0 72 10 84 34"),
-    "y": (70, "0 62 15 97 | 15 98 11 50 14 14 26 6 42 36 54 90 | 55 98 51 20 44 -50 28 -92 8 -92 6 -66 30 -30 56 4 80 34"),
-    "z": (58, "0 72 14 96 34 86 52 98 | 52 98 28 48 4 6 24 14 40 -10 42 -58 26 -92 4 -88 6 -62 34 -26 66 10"),
-    "t_": (76, "0 62 13 84 | 13 84 10 40 12 6 22 4 46 14 70 4 96 16"),
-    "e_": (62, "8 42 34 62 44 84 34 99 18 90 7 52 12 12 28 0 48 4 82 26"),
-    "r_": (62, "-4 50 16 97 | 14 98 11 50 12 4 | 12 10 24 52 36 88 | 34 84 44 98 56 86 74 98"),
+    "a": (78, "53 82 42 98 27 100 9 82 4 48 12 12 29 0 44 14 53 46 | 55 100 53 50 54 14 65 0 84 30"),
+    "b": (70, "-4 44 24 118 42 178 40 208 28 210 18 186 13 110 13 44 18 8 | 15 68 30 98 48 96 61 54 54 16 34 0 16 12"),
+    "c": (58, "50 78 44 97 28 100 11 84 4 48 13 10 32 0 50 10 66 32"),
+    "d": (70, "40 98 17 88 5 48 14 10 33 0 | 4 142 18 160 40 146 57 104 62 54 53 14 33 0"),
+    "e": (58, "8 44 38 56 47 82 31 100 13 86 4 48 13 10 32 0 50 10 68 32"),
+    "f": (46, "-6 40 24 116 44 180 42 208 30 211 20 186 16 110 16 0 14 -54 | -6 96 18 98 46 106"),
+    "g": (76, "53 82 42 98 27 100 9 82 4 48 12 12 29 0 44 14 53 46 | 55 100 54 30 50 -50 34 -92 14 -94 8 -70 28 -34 56 0 82 34"),
+    "h": (84, "-4 44 24 118 42 178 40 208 28 210 18 186 14 110 14 0 | 15 36 32 84 48 100 59 86 60 48 61 12 72 0 90 32"),
+    "i": (42, "-2 60 14 98 | 14 100 13 50 14 12 26 0 46 32 | 20 144 23 134"),
+    "j": (44, "-2 60 16 98 | 16 100 15 20 11 -50 -4 -92 -22 -92 -24 -68 2 -30 30 4 52 38 | 24 144 27 134"),
+    "k": (68, "-4 44 24 118 42 178 40 208 28 210 18 186 14 110 14 0 | 15 44 36 88 54 98 58 80 40 56 26 52 | 30 54 42 22 56 2 76 28"),
+    "l": (44, "-4 44 24 118 42 178 40 208 28 210 18 186 14 110 14 14 26 0 48 32"),
+    "m": (108, "-6 52 14 98 | 14 100 13 50 13 0 | 14 6 29 54 48 98 | 48 100 47 50 47 0 | 48 6 63 54 82 98 | "
+               "82 100 81 50 82 12 93 0 114 32"),
+    "n": (80, "-6 52 14 98 | 14 100 13 50 13 0 | 14 6 31 56 52 98 | 52 100 51 50 52 12 63 0 84 32"),
+    "o": (68, "36 99 14 88 4 50 14 12 34 0 | 24 96 38 100 54 86 61 50 52 14 32 0"),
+    "p": (72, "-20 4 -2 56 16 106 | 16 112 14 40 14 -40 14 -104 | 15 34 32 84 47 100 60 84 63 48 53 10 36 0 22 10"),
+    "q": (78, "53 82 42 98 27 100 9 82 4 48 12 12 29 0 44 14 53 46 | 55 100 53 40 53 -40 53 -104 | 54 -6 66 12 84 38"),
+    "r": (60, "-20 -12 4 44 22 94 | 18 86 30 100 46 90 60 97 | 58 97 36 54 28 16 38 0 52 8 68 34"),
+    "s": (52, "-12 0 8 36 32 108 | 31 108 34 78 49 44 44 10 24 0 6 6 8 22"),
+    "t": (44, "15 142 13 80 14 14 26 0 48 32 | -8 95 14 98 40 106"),
+    "u": (80, "-2 60 14 98 | 14 100 12 50 14 12 26 0 40 16 52 62 | 53 100 52 50 53 12 64 0 84 32"),
+    "v": (70, "-2 66 13 100 23 86 20 40 31 0 | 40 82 50 100 63 84 62 46 50 12 30 0 | 60 88 70 84 80 92"),
+    "w": (106, "-2 66 13 100 24 86 20 40 29 2 46 20 60 98 | 60 100 57 40 68 0 | 78 82 88 100 101 84 100 46 88 12 66 0 | 98 88 108 84 118 92"),
+    "x": (82, "0 86 16 100 34 84 37 50 28 12 12 0 0 14 | 80 88 64 100 44 84 38 50 46 12 62 0 84 30"),
+    "y": (76, "-2 60 14 98 | 14 100 12 50 14 12 26 0 40 16 52 62 | 54 100 53 30 50 -50 34 -92 14 -94 8 -70 28 -34 56 0 82 34"),
+    "z": (62, "0 74 14 98 34 88 54 98 | 54 98 30 50 6 4 | 6 4 26 18 44 -8 46 -56 28 -92 6 -90 6 -64 34 -28 70 10"),
+    "œ": (102, "36 99 14 88 4 50 14 12 34 0 | 24 96 38 100 52 86 58 50 50 14 32 0 | 58 46 84 58 92 84 78 100 62 86 54 48 62 10 80 0 96 10 112 32"),
+    "s_": (84, "-12 0 8 36 30 108 | 29 108 31 78 43 44 37 10 18 0 4 14 14 38 40 36 66 22 96 34"),
+    "t_": (84, "-2 60 13 92 | 13 94 12 40 14 8 26 2 50 14 76 4 106 20"),
+    "e_": (66, "8 44 38 56 47 82 31 100 13 86 4 48 13 10 32 0 54 6 88 32"),
+    "r_": (64, "-6 52 15 98 | 15 100 14 50 14 0 | 15 10 28 56 42 90 | 36 82 46 99 58 88 74 99"),
     "C": (100, "50 146 44 170 58 184 76 172 78 192 60 210 28 196 4 150 2 80 18 20 48 -2 80 14 106 50"),
-    "F": (84, "0 158 4 184 26 192 56 184 82 192 104 212 | 74 188 52 130 44 60 30 10 4 -2 -20 10 -20 30 | 28 92 52 98 78 108"),
+    "F": (84, "0 158 4 184 26 192 56 184 82 192 104 212 | 74 188 52 130 44 60 30 10 4 -2 -20 10 -20 30 | 16 92 30 122 46 112 66 92 90 118"),
     "A": (112, "82 176 60 200 28 180 4 120 6 50 26 4 52 10 78 70 94 150 | 94 196 80 110 78 40 88 2 104 6 122 36"),
     "D": (112, "34 176 42 110 34 40 14 8 | 6 14 40 2 78 24 102 80 96 150 62 194 20 186 -4 140 -4 70 16 30"),
     "G": (100, "50 146 44 170 58 184 76 172 78 192 60 210 28 196 4 150 2 80 18 24 44 8 70 40 84 84 | 86 96 80 20 66 -50 "
@@ -219,19 +226,17 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let edge = off_sheet(p);
     if edge > 1.0 { return vec4<f32>(cloth(p), 1.0); }
 
-    // Wove paper: a tooth, a cloudy felt, a browning that comes in from the edges, and a few rusty spots.
+    // Wove paper: a tooth, a cloudy felt, a margin that hands have worn and soiled, and a few rusty spots.
     let tooth = noise(p * 0.8) * 0.55 + noise(p * 0.37 + 5.0) * 0.45 - 0.5;
     var light = 1.0 + tooth * 0.045 + (clouds(p * 0.011) - 0.5) * 0.05;
-    var density = vec3<f32>(0.02, 0.04, 0.075) * smoothstep(-130.0, 0.0, edge + 90.0 * (clouds(p * 0.006) - 0.5));
-    density += vec3<f32>(0.03, 0.07, 0.13) * smoothstep(-20.0, 0.0, edge) * (0.5 + noise(p * 0.02));
-    density += vec3<f32>(0.01, 0.03, 0.06) * smoothstep(0.55, 0.75, clouds(p * 0.0042 + 31.0));
+    var density = vec3<f32>(0.04, 0.065, 0.10) * smoothstep(-13.0, 0.0, edge + 9.0 * (noise(p * 0.03) - 0.5));
     for (var layer = 0.0; layer < 2.0; layer += 1.0) {
         let wide = 90.0 + 150.0 * layer;
         let cell = floor(p / wide);
         let which = chance(cell + layer * 17.0);
         if which > 0.72 {
             let at = (cell + 0.2 + 0.6 * vec2<f32>(chance(cell + 3.1), chance(cell + 8.7))) * wide;
-            let reach = 1.2 + 5.0 * chance(cell + 5.5) * chance(cell + 9.5);
+            let reach = 1.0 + 3.4 * chance(cell + 5.5) * chance(cell + 9.5);
             let spot = 1.0 - smoothstep(0.2, 1.0, distance(p, at) / reach + 0.5 * (noise(p * 0.5) - 0.5));
             density += vec3<f32>(0.05, 0.15, 0.28) * spot * (0.35 + 0.5 * chance(cell + 1.7));
         }
@@ -354,7 +359,7 @@ def write(pen, words, x, y, size, align="left", family=MODERN, style="italic", w
             pen.text(line, 0, 0)
             pen.no_fill()
             pen.stroke(ink_here)
-            pen.stroke_width(max(0.5 - size * 0.011, 0.06))
+            pen.stroke_width(max(0.48 - size * 0.011, 0.06))
             pen.text(line, 0, 0)
         x += (line.width + gap) * narrow
     return corners
@@ -364,25 +369,8 @@ def write(pen, words, x, y, size, align="left", family=MODERN, style="italic", w
 
 
 def stroke(points):
-    """The way of the pen through some points, bent as a hand bends it: the closer they are, the tighter."""
-    points = np.array(points.split(), float).reshape(-1, 2)
-    if len(points) == 2:
-        return np.linspace(*points, 4)
-    points = np.vstack([2 * points[0] - points[1], points, 2 * points[-1] - points[-2]])
-    times = np.cumsum([0, *np.sqrt(np.hypot(*np.diff(points, axis=0).T))])
-    way = []
-    for first in range(len(points) - 3):
-        time = np.linspace(*times[first + 1:first + 3], 7, endpoint=False)[:, None]
-        level = points[first:first + 4]
-        for reach in 1, 2, 3:
-            # Between each point and the next, then between what that came to, the two in the middle last.
-            begin, until = times[first:first + 4 - reach], times[first + reach:first + 4]
-            if reach == 3:
-                begin, until = times[first + 1:first + 2], times[first + 2:first + 3]
-            level = [before + (after - before) * (time - start) / (end - start)
-                     for before, after, start, end in zip(level, level[1:], begin, until)]
-        way.append(level[0])
-    return np.vstack([*way, points[-2:-1]])
+    """The way of the pen through some points, near enough together that the nib turns smoothly."""
+    return np.array(shapes.curve(np.array(points.split(), float).reshape(-1, 2)).points(tolerance=0.15))
 
 
 @cache
@@ -398,12 +386,12 @@ def letter(name, last):
 def swept(way, nib):
     """What a broad nib covers as it goes: one area for each stretch over which the same corner of it leads.
 
-    It is pressed on the way down and hardly at all on the way up.
+    It is pressed on the way down and hardly touches on the way up, so a stem is heavy and a join is a hair.
     """
     steps = np.diff(way, axis=0)
     leads = np.where(steps[:, 0] * nib[1] >= steps[:, 1] * nib[0], 1, -1)
     down = np.pad(steps[:, 1] / np.maximum(np.hypot(*steps.T), 1e-6), 1, "edge")
-    half = (0.80 + 0.15 * (down[1:] + down[:-1]))[:, None] * nib / 2
+    half = np.clip(0.62 + 0.24 * (down[1:] + down[:-1]), 0.3, 1.1)[:, None] * nib / 2
     ends = [0, *(np.flatnonzero(np.diff(leads)) + 1), len(steps)]
     for begin, end in pairwise(ends):
         run, reach = way[begin:end + 1], half[begin:end + 1]
@@ -411,17 +399,20 @@ def swept(way, nib):
 
 
 @cache
-def penned(word, height, slope, seed):
-    """A word in ronde from where it begins on its baseline, and how far it goes. No letter comes out twice alike."""
-    chance = np.random.default_rng(zlib.crc32(f"{word}{seed}".encode()))
-    nib = np.array((math.cos(HELD), -math.sin(HELD))) * NIB * height
+def penned(word, height, slope, place=0, ends_line=False):
+    """A word in ronde from where it begins on its baseline, and how far it goes.
+
+    Its small slips come from the word and its `place`, so the same word in
+    another place is written another way.
+    """
+    chance = np.random.default_rng(zlib.crc32(f"{word}{place}".encode()))
+    nib = np.array((math.cos(HELD), -math.sin(HELD))) * NIB * min(height, 8 + 0.42 * height)  # large words keep nearly the same pen
     areas, along = [], 0.0
-    letters = word.replace("œ", "oe")
     low = height < 10 and word[0].isdigit()           # small figures stand as letters do, some hanging and some not
-    for index, name in enumerate(letters):
-        last = 0 < index and not letters[index + 1:index + 2].isalpha()
-        goes_on, strokes = letter(name, last)
-        lean, rise, large = slope + chance.normal(0, 0.014), chance.normal(0, 1.3), 1 + chance.normal(0, 0.018)
+    for index, name in enumerate(word):
+        last = 0 < index and not word[index + 1:index + 2].isalpha() and (name != "s" or ends_line)
+        goes_on, strokes = letter(name, last or name == "r" and slope > 0.1)
+        lean, rise, large = slope + chance.normal(0, 0.012), chance.normal(0, 1.3), 1 + chance.normal(0, 0.018)
         tall = 0.74 if low and name in "012" else 1
         rise -= 44 if low and name in "34579" else 0
         for way in strokes:
@@ -432,19 +423,25 @@ def penned(word, height, slope, seed):
     return Path.polygons([area.tolist() for area in areas]), along * height / 100
 
 
-def in_ronde(words, height, slope=0.05):
-    """A line of the round hand: its words, the room before each, and how far it goes. A man's name is sloped and larger."""
+def in_ronde(words, height, slope=UPRIGHT, place=0):
+    """A line of the round hand: its words, the room before each, and how far it goes.
+
+    A man's name is sloped and larger. Without a `place` the line is only measured.
+    """
     words = words.split(" ")
-    laid = [penned(word, height * 1.22, 0.17, index) if word in SET_LARGER else penned(word, height, slope, index)
-            for index, word in enumerate(words)]
+    laid = []
+    for index, word in enumerate(words):
+        named = word in SET_LARGER
+        laid.append(penned(word, height * (1.22 if named else 1), 0.17 if named else slope, place and place + index,
+                           place != 0 and index == len(words) - 1 > 2))
     # Before a capital that begins with a sweep from the left there is more room.
-    room = [0] + [height * (1.2 if word[0] in "FMNR" else 0.8) for word in words[1:]]
+    room = [0] + [height * (1.2 if word[0] in "FMNR" else 0.85) for word in words[1:]]
     return laid, room, sum(width for _, width in laid) + sum(room)
 
 
-def ronde(pen, words, x, y, height, align="left", slope=0.05):
+def ronde(pen, words, x, y, height, align="left", slope=UPRIGHT):
     """Writes a line of the round hand, its small letters so high, and answers how far it goes."""
-    laid, room, wide = in_ronde(words, height, slope)
+    laid, room, wide = in_ronde(words, height, slope, int(x) * 4099 + int(y) * 64 + 1)
     x -= wide * {"left": 0, "center": 0.5, "right": 1}[align]
     for (word, width), before in zip(laid, room):
         with pen.state():
@@ -568,7 +565,7 @@ class Zone:
             turn += math.pi if turn < math.radians(-125) else -math.pi if turn > math.radians(55) else 0
             upright = turn > -math.pi / 4              # so a number that lies across, beside a leg that stands
             moved, side = MOVED.get((men, int(self.days[index])), (0, 1))
-            beside = side * (men * MEN / 2 + 9 + set_word(french(men), STRENGTH, *FIGURES).width / 2)
+            beside = side * (men * MEN / 2 + 6 + set_word(french(men), STRENGTH, *FIGURES).width / 2)
             if self.black:
                 beside *= 1 if upright else -1
             elif self.trunk and turn > 0:
@@ -586,22 +583,22 @@ class Zone:
 
 
 def heading(pen):
-    x, y = 304, 104
-    for words, height, slope in (("Carte Figurative", 25, 0.17), ("des pertes successives en hommes de l’Armée Française "
-                                 "dans la campagne de", 14.6, 0.05), ("Russie 1812-1813.", 18, 0.05)):
+    x, y = 322, 98
+    for words, height, slope in (("Carte Figurative", 23, 0.15), ("des pertes successives en hommes de l’Armée Française "
+                                 "dans la campagne de", 13.2, UPRIGHT), ("Russie 1812-1813.", 17, UPRIGHT)):
         x += ronde(pen, words, x, y, height, slope=slope) + 24
     middle = WIDTH / 2 - 24
-    x = middle - 640
-    for words, height in (("Dressée par", 10.6), ("M. Minard,", 14),
-                          ("Inspecteur Général des Ponts et Chaussées en retraite.", 10.6)):
-        x += ronde(pen, words, x, 143, height) + 14
-    ronde(pen, "Paris, le 20 Novembre 1869.", x + 30, 148, 11)
+    x = middle - 600
+    for words, height in (("Dressée par", 9.4), ("M. Minard,", 13),
+                          ("Inspecteur Général des Ponts et Chaussées en retraite.", 9.4)):
+        x += ronde(pen, words, x, 136, height) + 14
+    ronde(pen, "Paris, le 20 Novembre 1869.", x + 40, 141, 10)
     rows = [row["text"].replace("'", "’") for row in read("legend.csv")]
-    top = 182
+    top = 175
     for words in " ".join(rows[:3]), " ".join(rows[3:]):
-        for line in broken_into_lines(words, 9.4, 1560):
-            ronde(pen, line, middle, top, 9.4, "center")
-            top += 24.5
+        for line in broken_into_lines(words, 8.2, 1430):
+            ronde(pen, line, middle, top, 8.2, "center")
+            top += 28
 
 
 def broken_into_lines(words, height, wide):
@@ -651,7 +648,7 @@ def map_of_places(pen):
     for name, course, water in rivers():
         pen.path(water)
         along, off = RIVER_NAMES[name]
-        line = set_word(name, 19, MODERN, "italic", 400, 1.6)
+        line = set_word(name, 14, LIGHT, "italic", 400, 1.8)
         pen.text_on_path(line, course, along, baseline_shift=off)
         (x, y, *_), (end_x, end_y, *_) = course.point_at_length(along), course.point_at_length(along + line.width)
         covered.append([(x, y), (x + off + 14, y), (end_x + off + 14, end_y), (end_x, end_y)])
@@ -661,14 +658,14 @@ def map_of_places(pen):
             pen.no_fill()
             pen.stroke("black")
             pen.stroke_width(0.9)
-            pen.circle(x, y, 2.7)
+            pen.circle(x, y, 2.2)
         x, y = x + float(row["dx"]), y + float(row["dy"])
         if name == "Moscou":
-            covered.append(write(pen, name.upper(), x, y, 25, style="normal", weight=700, spacing=4))
+            covered.append(write(pen, name.upper(), x, y, 21, style="normal", weight=700, spacing=4.5))
         elif name == "Malo-jarosewli":
-            covered += write(pen, "Malo-", x, y, 23), write(pen, "jarosewli", x + 8, y + 21, 23)
+            covered += write(pen, "Malo-", x, y, *PLACES), write(pen, "jarosewli", x + 8, y + 18, *PLACES)
         else:
-            covered.append(write(pen, name, x, y, 23))
+            covered.append(write(pen, name, x, y, *PLACES))
     return covered
 
 
@@ -676,13 +673,13 @@ def scale_of_leagues(pen):
     """Fifty leagues, by one and by five as far as they are needed; answers what it covers."""
     x, y = 1888, 702
     end = x + 50 * LEAGUE
-    write(pen, "Lieues communes de France  (Carte de M. de Fezensac)", (x + end) / 2, y - 20, 18, "center")
+    write(pen, "Lieues communes de France  (Carte de M. de Fezensac)", (x + end) / 2, y - 18, 15.5, "center", spacing=1.2)
     rule(pen, 1.0, (x, y), (end, y))
     for leagues in *range(6), *range(10, 26, 5), 50:
         at = x + leagues * LEAGUE
         rule(pen, 0.7, (at, y - (7 if leagues % 5 == 0 else 3.5)), (at, y))
         if leagues % 5 == 0:
-            write(pen, str(leagues), at, y + 17, 14, "center", style="normal")
+            write(pen, str(leagues), at, y + 16, 12.5, "center", style="normal")
     return [[(x - 6, y - 38), (end + 6, y - 38), (end + 6, y + 22), (x - 6, y + 22)]]
 
 
@@ -691,25 +688,25 @@ def graph(pen):
     left, scale, right = across(26.7), across(37.6), WIDTH - 40
     for y in 868, 873:
         rule(pen, 0.9, (40, y), (right, y))
-    covered = [write(pen, "TABLEAU GRAPHIQUE", 500, 917, 30, family=CAPITALS, spacing=2, narrow=0.84)]
+    covered = [write(pen, "TABLEAU GRAPHIQUE", 540, 916, 28, family=LIGHT, spacing=2, narrow=0.84)]
     for words, style in (("de la température en degrés du thermomètre de", "italic"), ("Réaumur", "normal"),
                          ("au dessous de zéro.", "italic")):
-        covered.append(write(pen, words, covered[-1][1][0] + 14, 917, 29, style=style, narrow=0.88))
+        covered.append(write(pen, words, covered[-1][1][0] + 14, 916, 27, style=style, narrow=0.88))
     rule(pen, 0.8, (40, cold(0)), (scale, cold(0)))
     rule(pen, 0.7, (scale, cold(0) - 10), (scale, cold(-30) + 12))
     for degrees in range(5, 31, 5):
         y = cold(-degrees)
         rule(pen, 0.5, (left if degrees % 10 == 0 else scale - 7, y), (scale + (0 if degrees % 10 == 0 else 7), y))
-        write(pen, str(degrees), scale + 12, y + 5, 16, style="normal")
-        write(pen, f"{degrees * 1.25:g}".replace(".", ","), scale - 12, y - 4, 14, "right")
-    write(pen, "degrés", scale + 36, cold(-30) + 5, 16)
-    write(pen, "centigrades", scale - 12, cold(-30) + 14, 14, "right")
-    write(pen, "7bre Septembre,  8bre Octobre,  9bre Novembre,  Xbre Décembre.", right - 14, HEIGHT - 50, 15, "right")
+        write(pen, str(degrees), scale + 12, y + 4.5, 13.5, style="normal")
+        write(pen, f"{degrees * 1.25:g}".replace(".", ","), scale - 12, y - 4, 12.5, "right")
+    write(pen, "degrés", scale + 32, cold(-30) + 4.5, 13.5)
+    write(pen, "centigrades", scale - 12, cold(-30) + 14, 12.5, "right")
+    write(pen, "7bre Septembre,  8bre Octobre,  9bre Novembre,  Xbre Décembre.", right - 14, HEIGHT - 50, 13, "right")
     # The line that comes down from Kowno stands for no reading: the river the army crossed in June was ice.
     x, y = place({"lon": 24.0, "lat": 55.0})
     rule(pen, 0.55, (x, y + 3), (x, cold(-10)))
     for line, words in enumerate(("Les Cosaques passent au galop", "le Niémen gelé.")):
-        write(pen, words, 84, cold(-10) + 26 + line * 22, 20)
+        write(pen, words, 84, cold(-10) + 26 + line * 20, 17, spacing=1.0)
     return covered
 
 
@@ -720,9 +717,9 @@ def rule_of_widths(pen):
         long = 13 if mark % 10 == 0 else 9 if mark % 5 == 0 else 5
         rule(pen, 0.8 if mark % 5 == 0 else 0.5, (x + mark * MILLIMETRE, y), (x + mark * MILLIMETRE, y + long))
         if mark % 10 == 0:
-            write(pen, str(mark), x + mark * MILLIMETRE, y + 28, 14, "center", style="normal")
+            write(pen, str(mark), x + mark * MILLIMETRE, y + 27, 13, "center", style="normal")
     rule(pen, 1, (x, y), (x + 42 * MILLIMETRE, y))
-    write(pen, "millimètres", x + 42 * MILLIMETRE + 12, y + 12, 16)
+    write(pen, "millimètres", x + 42 * MILLIMETRE + 12, y + 12, 14)
 
 
 def head_of_table(pen):
@@ -750,8 +747,8 @@ def stone():
     for part in heading, rule_of_widths, head_of_table:
         part(pen)
     covered = map_of_places(pen) + scale_of_leagues(pen) + graph(pen)
-    write(pen, "Autog. par Regnier, 8. Pas. Sᵗᵉ Marie Sᵗ Gᵃᵉᵐ à Paris.", 60, HEIGHT - 23, 15)
-    write(pen, "Imp. Lith. Regnier et Dourdet", WIDTH - 60, HEIGHT - 23, 15, "right")
+    write(pen, "Autog. par Regnier, 8. Pas. Sᵗᵉ Marie Sᵗ Gᵃᵉᵐ à Paris.", 60, HEIGHT - 23, 13)
+    write(pen, "Imp. Lith. Regnier et Dourdet", WIDTH - 60, HEIGHT - 23, 13, "right")
     return pen, covered
 
 
@@ -793,12 +790,13 @@ def crossing(zone: Zone):
     pen.no_stroke()
     pen.fill("black")
     for at_x, at_y in (ring_x + ring - 2, ring_y - 24), (x - radius - 2, y - radius + 18):
-        write(pen, "A", at_x, at_y, 18, style="normal", weight=700)
-    ronde(pen, "Passage de la Bérézina", note_x, note_y, 13)
-    write(pen, "du 26 au 28 9bre 1812.", note_x, note_y + 28, 19)
-    write(pen, f"{french(arrive)} hommes y arrivent, {french(pass_over)} la passent:", note_x, note_y + 52, 19)
+        write(pen, "A", at_x, at_y, 15, style="normal", weight=700)
+    ronde(pen, "Passage de la Bérézina", note_x, note_y, 11.5)
+    write(pen, "du 26 au 28 9bre 1812.", note_x, note_y + 26, 16, spacing=1.0)
+    write(pen, f"{french(arrive)} hommes y arrivent, {french(pass_over)} la passent:", note_x,
+          note_y + 47, 16, spacing=1.0)
     write(pen, f"la zône tombe de {millimetres(arrive)} à {millimetres(pass_over)} millimètres.", note_x,
-          note_y + 74, 19)
+          note_y + 67, 16, spacing=1.0)
     return pen
 
 
@@ -823,7 +821,7 @@ class Minard1869:
         for words, x, y, turn, _ in self.strengths:
             along, tall = np.array((math.cos(turn), math.sin(turn))), np.array((-math.sin(turn), math.cos(turn)))
             wide = set_word(words, STRENGTH, *FIGURES).width / 2
-            covered.append([(x, y) + along * wide * right + tall * 8 * low
+            covered.append([(x, y) + along * wide * right + tall * 6 * low
                             for right, low in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
         self.hung = [list(broken(x, hung, y, covered)) for _, x, hung, y, _ in self.readings]
         self.crossing = crossing(parts["retreat west"])
@@ -833,9 +831,11 @@ class Minard1869:
     def draw(self):
         seconds = self.context.clock.time % LOOP
         day, planned = CAMPAIGN(seconds), PENCIL(seconds)
-        if planned != self.planned:
-            self.planned = planned
-            self.set_out(self.pencil, planned)
+        # The pencil of each band is rubbed out when that band has dried, the last of it after the army is home.
+        pencil = planned, day + 8 * max(seconds - CAMPAIGN_ENDS, 0)
+        if pencil != self.planned and seconds < FADE:
+            self.planned = pencil
+            self.set_out(self.pencil, *pencil)
         if day != self.shown:
             self.shown = day
             self.lay(self.red_stone, day)
@@ -854,14 +854,17 @@ class Minard1869:
                 started += [zone for zone in part if zone.days[0] <= day][-1:]
         return sum(zone.men[bisect_right(zone.days, day) - 1] for zone in started)
 
-    def set_out(self, pen, day: float):
-        """The pencil: the axis from station to station, and across each the width of the men who go on from it."""
+    def set_out(self, pen, day: float, dry: float):
+        """The pencil: the axis from station to station, and across each the width of the men who go on from it.
+
+        What set out a band that was done by the day `dry` is rubbed out down to a trace.
+        """
         pen.clear()
         pen.no_fill()
-        pen.stroke("black")
         for zone in self.red + self.black:
             if day < zone.days[0]:
                 continue
+            pen.stroke((0, 0, 0, 1 - 0.92 * motion.clamp((dry - zone.days[-1] - 3) / 14)))
             pen.stroke_width(0.9)
             pen.path(Path.polygon(zone.axis(day), closed=False))
             for station, mitre, men, reached in zip(zone.stations, zone.mitres, zone.men, zone.days):
@@ -896,7 +899,7 @@ class Minard1869:
                 with pen.state():
                     pen.translate(x, y)
                     pen.rotate(turn)
-                    write(pen, words, 0, 6.5, STRENGTH, "center", *FIGURES, ink=motion.clamp((day - passed) / 2))
+                    write(pen, words, 0, 4.4, STRENGTH, "center", *FIGURES, ink=motion.clamp((day - passed) / 2))
         self.thermometer(pen, day)
         if day > BEREZINA:
             with pen.layer(opacity=motion.clamp((day - BEREZINA) / 3)):
@@ -912,9 +915,9 @@ class Minard1869:
                     rule(pen, 0.55, (x, top), (x, bottom), share=min((fallen - top) / (bottom - top), 1))
                 ink = motion.clamp((day - taken - 1) / 2)
                 if words.startswith("Zero"):          # it stands at the head of the scale
-                    reading(pen, words.replace("Zero", "Zéro"), x + 7, y + 6, 17, ink)
+                    reading(pen, words.replace("Zero", "Zéro"), x + 7, y + 5, 14, ink)
                 else:
-                    reading(pen, words, x + READING_MOVED.get(words, -30), y + 35, 20, ink)
+                    reading(pen, words, x + READING_MOVED.get(words, -22), y + 28, 15, ink)
         for (_, x, _, y, taken), (_, next_x, _, next_y, next_taken) in pairwise(self.readings):
             if day > taken:
                 share = min((day - taken) / (next_taken - taken), 1)
@@ -932,8 +935,8 @@ class Minard1869:
         """The date, the men there are and the band they would make, and the table as far as it is filled."""
         x, y = RULE
         men = self.men(day)
-        ronde(pen, dated(day), x - 4, y - 78, 16)
-        ronde(pen, f"{french(men)} hommes en tout, {millimetres(men)} mill.", x - 2, y - 36, 9.4)
+        ronde(pen, dated(day), x - 4, y - 78, 15)
+        ronde(pen, f"{french(men)} hommes en tout, {millimetres(men)} mill.", x - 2, y - 38, 8.4)
         if day >= self.main[1].days[0]:
             pen.fill(FILLED)
             pen.rect(x, y - 15, men * MEN, 13)
@@ -942,7 +945,8 @@ class Minard1869:
             if day >= reached:
                 left = self.men(reached)
                 y = TABLE[1] + 26 + line * 20.5
-                wide = ronde(pen, words, TABLE[0], y, 7.2)
-                rule(pen, 0.4, (TABLE[0] + wide + 6, y), (COLUMNS[0] - 82, y))
+                begins, ends = TABLE[0] + ronde(pen, words, TABLE[0], y, 6.7) + 6, COLUMNS[0] - 84
+                if ends - begins > 8:
+                    rule(pen, 0.4, (begins, y), (ends, y))
                 for number, right in zip((french(left), millimetres(left), f"{100 * left / self.men(0):.0f}"), COLUMNS):
-                    ronde(pen, number, right, y, 7.6, "right")
+                    ronde(pen, number, right, y, 7.2, "right")
