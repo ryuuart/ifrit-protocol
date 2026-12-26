@@ -32,9 +32,8 @@ the clock is one program from frame to frame.
 from __future__ import annotations
 
 from ._checked import number, numbers
-from ._drawn import node
 from .color import Color
-from .compositor import Blur, Drawing, Node, Shader, shader, solid, stack
+from .compositor import Blur, Drawing, Node, Shader, _node, shader, solid, stack
 from ._length import read as _units
 from .masks import Mode
 from .world.materials import NORMALS, Material, Texture, material, texture
@@ -95,7 +94,7 @@ def amount(drawing: Drawing, *, mode: Mode = "alpha", outside: float = 0.0, insi
     if mode not in ("alpha", "luminance"):
         raise ValueError(f"{mode!r} is not what counts of a drawing: use alpha or luminance")
     numbers(outside=outside, inside=inside)
-    return shader(AMOUNT, node(drawing), outside=outside, inside=inside, luminance=float(mode == "luminance"))
+    return shader(AMOUNT, drawing, outside=outside, inside=inside, luminance=float(mode == "luminance"))
 
 
 def height(drawing: Drawing, *, mode: Mode = "alpha", shoulder: float | str = 4.0) -> Shader | Blur:
@@ -117,7 +116,7 @@ def normal(heights: Drawing, *, depth: float | str = 1.0) -> Shader:
     It is what a material takes as its ``normal_texture``, and faces as
     glTF's normal maps do, with green toward the top of the drawing.
     """
-    return shader(NORMALS, node(heights), depth=_units("depth", depth, relative=False))
+    return shader(NORMALS, heights, depth=_units("depth", depth, relative=False))
 
 
 def brushed(drawing: Drawing, *, shoulder: float | str = 4.0, mode: Mode = "alpha") -> Shader:
@@ -151,7 +150,7 @@ def relief(drawing: Texture | Drawing, *, depth: float | str = 4.0, shoulder: fl
     """
     sized = texture(drawing)
 
-    shown = node(sized.source)
+    shown = _node(sized.source)
     # An image is as large as its pixels, where a texture of one says no size.
     width, height = (getattr(sized.source, name) if said is None else said
                      for name, said in (("width", sized.width), ("height", sized.height)))

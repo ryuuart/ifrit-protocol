@@ -11,7 +11,6 @@ from sigil._angle import read as _radians
 from sigil._checked import count as read_count
 from sigil._checked import number, numbers
 from sigil._checked import seed as read_seed
-from sigil._drawn import node
 from sigil._length import read as _units
 from sigil._native import Image, Path
 from sigil._stops import _stops as _read_stops
@@ -515,7 +514,7 @@ def grain(drawing: Color | Drawing, *, amount: float = 0.06,
     options = dict(amount=number("amount", amount), size=(_above_zero("size", across), _above_zero("size", down)),
                    turn=_turn(angle), seed=_seeded(seed), origin=_origin(x, y))
     if isinstance(drawing, (Node, Image)) or is_maker(drawing):
-        return shader(GRAIN_OVER_PICTURE, node(drawing), **options)
+        return shader(GRAIN_OVER_PICTURE, drawing, **options)
     return shader(GRAIN_OVER_COLOR, color=_ink(drawing), **options)
 
 

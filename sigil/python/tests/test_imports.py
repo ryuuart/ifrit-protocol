@@ -21,7 +21,7 @@ LAYERS = [
         "clock", "color", "feed", "geometry", "io", "keys", "pointer", "reconcile", "size",
     }),
     ("numbers that move and numbers that are placed", {"arrange", "motion", "route", "scales", "shapes"}),
-    ("drawing", {"_drawn", "_instances", "_mesh", "compositor", "draw", "glyphs", "painter", "text"}),
+    ("drawing", {"_instances", "_mesh", "compositor", "draw", "glyphs", "painter", "text"}),
     ("what is done to a drawing, and what simulates one", {"fills", "filters", "masks", "physics"}),
     ("the makers", {"curves", "elements", "guest", "page", "solids", "surface", "video", "world"}),
     ("the extras", {"kit", "plot"}),

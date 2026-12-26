@@ -38,9 +38,8 @@ from functools import lru_cache
 from typing import Literal
 
 from . import _length as _lengths
-from ._drawn import node as _node
 from .color import Color, rgba
-from .compositor import Blur, Drawing, Node, Shader, shader
+from .compositor import Blur, Drawing, Node, Shader, _node, shader
 from ._angle import read as _radians
 
 __all__ = [
@@ -449,7 +448,7 @@ def displacement_map(drawing: Drawing, by: Drawing, *, scale: float | str,
     for name, channel in (("x_channel_selector", x_channel_selector), ("y_channel_selector", y_channel_selector)):
         if channel not in CHANNELS:
             raise ValueError(f"'{channel}' is not a channel for '{name}': use R, G, B or A")
-    return shader(DISPLACEMENT_MAP, _node(drawing), _node(by), scale=_length("scale", scale),
+    return shader(DISPLACEMENT_MAP, drawing, by, scale=_length("scale", scale),
                   across=CHANNELS[x_channel_selector], down=CHANNELS[y_channel_selector])
 
 

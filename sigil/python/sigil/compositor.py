@@ -11,7 +11,8 @@ clock's time, and a device evaluates the rest.
 A composition has no size of its own. Returned from ``draw`` it is the
 frame; shown in a drawing, with ``graphics.image(composition, x, y, width,
 height)``, it is made at the size it is shown at. Every node stands for
-the whole of that size, and a maker in one is drawn over it. A composition
+the whole of that size, and a maker in one is drawn over it. An image
+stands wherever a maker does, stretched over the whole. A composition
 is built from the functions here::
 
     frame = stack(solid("#101418"), canvas, layer(canvas, blur=12, blend_mode="plus-lighter", opacity=0.6))
@@ -251,7 +252,7 @@ def wanted(maker, time: float) -> bool:
     return True if wants is None else bool(wants(time))
 
 
-#: What is filtered, masked, repeated or lit: a composition, an image, or a maker of pictures, such as a graphics,
+#: What a composition is made of, and what is filtered, masked, repeated or lit: a composition, an image, or a maker of pictures, such as a graphics,
 #: a tree, a page or a world.
 Drawing: TypeAlias = Node | Image | object
 
@@ -287,12 +288,15 @@ def tiled(drawing: Drawing, width: float, height: float, density: float = 1.0) -
 
 
 def _node(item) -> Node:
-    """A node, or a maker as the node that shows it."""
+    """A drawing as a node: a composition as it is, a maker as what shows it, and an image shown whole."""
     if isinstance(item, Node):
         return item
+    if isinstance(item, Image):
+        # An image has no pen and paints nothing, so it is stood up as a maker: a tile as large as its pixels.
+        return tiled(item, float(item.width), float(item.height))
     if is_maker(item):
         return Shown(item)
-    raise TypeError(f"a composition is made of makers and nodes, not {item!r}")
+    raise TypeError(f"a composition is made of makers, nodes and images, not {item!r}")
 
 
 @dataclass(frozen=True)
@@ -542,7 +546,7 @@ def solid(color: Color) -> Solid:
 
 def layer(shown, *, opacity: float = 1.0, blend_mode: str = "normal", transform: Transform | None = None,
           blur: float | None = None) -> Layer:
-    """A maker or a node as one layer of a stack, placed by ``transform`` and blurred by ``blur`` units.
+    """A maker, a node or an image as one layer of a stack, placed by ``transform`` and blurred by ``blur`` units.
 
     ``blend_mode`` is one of :data:`BLEND_MODES`, and meets only what the
     stack itself holds beneath the layer: ``stack(photograph, layer(word,
@@ -559,24 +563,29 @@ def layer(shown, *, opacity: float = 1.0, blend_mode: str = "normal", transform:
 
 
 def stack(*layers) -> Stack:
-    """Makers, nodes and layers one over another, the first at the bottom; lists and tuples are taken apart, and None is passed over."""
+    """Makers, nodes, images and layers one over another, the first at the bottom; lists and tuples are taken apart, and None is passed over."""
     read: list[Layer] = []
     for item in layers:
         if isinstance(item, Layer):
             read.append(item)
-        elif isinstance(item, (Node, str)) or is_maker(item):
+        elif isinstance(item, (Node, Image)) or is_maker(item):
             read.append(Layer(_node(item)))
         elif item is None:
             continue
         elif isinstance(item, (list, tuple)):
             read.extend(stack(*item).layers)
         else:
-            raise TypeError(f"a stack takes makers, nodes, layers and lists of them, not {item!r}")
+            raise TypeError(f"a stack takes makers, nodes, images, layers and lists of them, not {item!r}")
     return Stack(tuple(read))
 
 
 def shader(wgsl: str, *inputs, **uniforms) -> Shader:
-    """A WGSL fragment pass over ``inputs``, makers or nodes, with each keyword a uniform.
+    """A WGSL fragment pass over ``inputs``, makers, nodes or images, with each keyword a uniform.
+
+    An image is stretched over the whole that ``uv`` spans, and has its own
+    pixels: ``textureDimensions(input0)`` is how many, and
+    ``textureLoad(input0, vec2<i32>(column, row), 0)`` reads one unmixed
+    with those beside it, so an image is a table too.
 
     A uniform is a number, two to four numbers, or a colour as CSS text,
     which reaches the shader premultiplied. A list of such rows, however

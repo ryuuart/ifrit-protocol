@@ -5987,10 +5987,10 @@ from sigil.compositor import layer, previous, shader, solid, stack
 ```
 
 A graphics, a page or a tree in a composition is drawn from the
-composition's top left corner in its own units, and a world is stretched
-over the whole of it. `solid(color)` fills all of it, `stack(...)` layers
-makers and nodes bottom to top,
-`layer(maker_or_node, opacity=, blend_mode=, transform=, blur=)` places one,
+composition's top left corner in its own units, and a world and an image
+are stretched over the whole of it. `solid(color)` fills all of it, `stack(...)` layers
+makers, nodes and images bottom to top,
+`layer(drawing, opacity=, blend_mode=, transform=, blur=)` places one,
 its `opacity` held to 0 to 1 and its `blur` a finite number of 0 or more,
 `node.blurred(std_deviation)` blurs a node, `node.faded(amount, toward)`
 moves it that much of the way to a colour, or to nothing, `previous()` is
@@ -6023,7 +6023,15 @@ list are alike, a list may be empty, and a NumPy array of rows is one. A
 plain run of two to four numbers is one value and no list, so a list of
 single numbers is written `[(0.2,), (0.5,)]` and read with `.x`. A list is
 no longer than a device's uniform buffer, 4096 rows where that is the usual
-64 KiB; a longer table goes in as an input whose pixels are the rows.
+64 KiB.
+
+**An image is an input as a maker is**: `shader(LOOKUP, picture, photograph)`.
+It is stretched over the whole that `uv` spans and keeps the pixels it has,
+so `sample(input1, uv)` mixes those beside one another, and
+`textureLoad(input1, vec2<i32>(column, row), 0)` reads one alone, of the
+`textureDimensions(input1)` there are. A table longer than a uniform can be
+goes in so, as `sigil.io.image` of an array. An image laid otherwise, at its
+own size or over and over, is `sigil.fills.tile` of it.
 
 The blends `normal`, `plus-lighter`, `multiply` and `screen` are each as the
 W3C compositing rules give it: the blend applies where a layer and what is
@@ -8307,8 +8315,6 @@ the sketch's own lines, and the command answers 2.
   five thousand of either are drawn over such a fill. Until then draw them in
   several calls, each of marks that lie clear of one another, or in layers of
   their own.
-- An input of a `shader` is a maker or a composition, never an `Image`,
-  which is painted into a graphics first.
 - In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
   that splits colours and no round light but the ball of a `radius`. These and
   finer limits of surfaces, glass and lights are told in
