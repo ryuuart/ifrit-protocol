@@ -26,18 +26,29 @@ def leaves_the_encoding(call: ast.Call) -> bool:
     """Whether a call opens text, of a file or of another program, and does not say its encoding."""
     if any(each.arg in ("encoding", None) for each in call.keywords):
         return False
-    if isinstance(call.func, ast.Name):
-        return call.func.id == "open" and "b" not in str(said(call, 1, "mode"))
-    if not isinstance(call.func, ast.Attribute):
-        return False
-    match call.func.attr:
+    # A function is called by its own name where that was imported, and else as a part of its module.
+    match call.func:
+        case ast.Name(id=name):
+            owner = None
+        case ast.Attribute(value=owner, attr=name):
+            pass
+        case _:
+            return False
+    match name:
         case "read_text":
             return not call.args
         case "write_text":
             return len(call.args) == 1
+        case "fdopen":
+            return "b" not in str(said(call, 1, "mode"))
+        case "open" if owner is None or ast.unparse(owner) == "io":
+            return "b" not in str(said(call, 1, "mode"))
         case "open":
-            # A path's takes its mode first. What else is opened so is given no such word.
+            # A path's takes its mode first. What else is opened so is given no such word, and where there is none
+            # only a path that is made on the spot is known for one.
             mode = said(call, 0, "mode")
+            if mode is None:
+                return isinstance(owner, ast.Call) and ast.unparse(owner.func) in ("Path", "pathlib.Path")
             return isinstance(mode, str) and set(mode) <= set("rwax+t")
         case "run" | "Popen" | "check_output":
             return any(each.arg in ("text", "universal_newlines") for each in call.keywords)
@@ -58,10 +69,13 @@ def test_a_call_that_leaves_the_encoding_is_told_from_one_that_does_not():
         return leaves_the_encoding(ast.parse(source, mode="eval").body)
 
     for source in ("open(a)", "open(a, 'w')", "open(a, mode='a')", "a.open('a')", "a.read_text()", "a.write_text(b)", "run(a).read_text()",
-                   "subprocess.run(a, text=True)"):
+                   "subprocess.run(a, text=True)", "run(a, text=True)", "Popen(a, stdout=PIPE, text=True)", "check_output(a, text=True)",
+                   "io.open(a)", "os.fdopen(a, 'w')", "Path(a).open()", "pathlib.Path(a).open('w')"):
         assert left(source), source
     for source in ("open(a, 'rb')", "open(a, encoding='utf-8')", "a.open('rb')", "a.open()", "a.read_text('utf-8')", "Image.open(a)",
-                   "a.write_text(b, encoding='utf-8')", "subprocess.run(a)", "subprocess.run(a, text=True, encoding='utf-8')"):
+                   "a.write_text(b, encoding='utf-8')", "subprocess.run(a)", "subprocess.run(a, text=True, encoding='utf-8')",
+                   "run(a)", "Popen(a, text=True, encoding='utf-8')", "io.open(a, 'rb')", "os.open(a, os.O_RDONLY)", "os.fdopen(a, 'wb')",
+                   "Path(a).open('rb')"):
         assert not left(source), source
 
 
