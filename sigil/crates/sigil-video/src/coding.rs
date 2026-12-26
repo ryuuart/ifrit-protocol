@@ -1,6 +1,7 @@
 use std::fmt;
 use std::path::Path;
 
+use crate::clip::Take;
 use crate::deliver::Alpha;
 use crate::shrink::height_at;
 use crate::{Error, Settings};
@@ -18,9 +19,11 @@ pub enum Coding {
     ProRes4444,
     /// What a WebM file holds. It keeps alpha.
     Vp9,
-    /// An animated GIF: 256 colours a frame, each pixel of which is seen or
-    /// is not.
+    /// An animated GIF: 256 colours, each pixel of which is seen or is not.
     Gif,
+    /// An animated WebP, which is smaller than a GIF and has every colour.
+    /// It keeps alpha.
+    WebP,
 }
 
 impl fmt::Display for Coding {
@@ -31,9 +34,17 @@ impl fmt::Display for Coding {
             Self::ProRes4444 => "ProRes 4444",
             Self::Vp9 => "VP9",
             Self::Gif => "GIF",
+            Self::WebP => "WebP",
         })
     }
 }
+
+/// The most frames a second a clip has where nothing is said.
+const USUAL_RATE: u32 = 30;
+
+/// How good a clip is where nothing is said, from 0 to 1: what is lost is
+/// not seen without looking for it.
+const USUAL_QUALITY: f64 = 0.75;
 
 /// The kind of file, which its name says.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,12 +53,18 @@ pub(crate) enum Container {
     Mov,
     WebM,
     Gif,
+    WebP,
 }
 
 impl Container {
     /// Every kind, by how the names of its files end.
-    pub(crate) const KNOWN: [(&'static str, Self); 4] =
-        [("mp4", Self::Mp4), ("mov", Self::Mov), ("webm", Self::WebM), ("gif", Self::Gif)];
+    pub(crate) const KNOWN: [(&'static str, Self); 5] = [
+        ("mp4", Self::Mp4),
+        ("mov", Self::Mov),
+        ("webm", Self::WebM),
+        ("gif", Self::Gif),
+        ("webp", Self::WebP),
+    ];
 
     pub(crate) fn of(path: &Path) -> Result<Self, Error> {
         let extension = path.extension().unwrap_or_default();
@@ -59,6 +76,19 @@ impl Container {
         Self::KNOWN.into_iter().find_map(|(name, known)| (known == self).then_some(name)).unwrap_or_default()
     }
 
+    /// Whether it is a clip, which is shown where a picture is and is made
+    /// to be small.
+    pub(crate) fn is_clip(self) -> bool {
+        matches!(self, Self::Gif | Self::WebP)
+    }
+
+    /// Of how many frames one is written where nobody said how many there
+    /// are to be a second: a video has them all, and a clip, which takes
+    /// bytes for every one, no more than it needs to be seen as moving.
+    pub(crate) fn usual_step(self, (frames, seconds): (u32, u32)) -> u32 {
+        if self.is_clip() { frames.div_ceil(seconds.saturating_mul(USUAL_RATE).max(1)).max(1) } else { 1 }
+    }
+
     /// The codings a file of this kind is written in.
     fn codings(self) -> &'static [Coding] {
         match self {
@@ -66,6 +96,7 @@ impl Container {
             Self::Mov => &[Coding::ProRes4444, Coding::Hevc, Coding::H264],
             Self::WebM => &[Coding::Vp9],
             Self::Gif => &[Coding::Gif],
+            Self::WebP => &[Coding::WebP],
         }
     }
 
@@ -95,6 +126,10 @@ pub(crate) struct Plan {
     pub(crate) alpha: Alpha,
     /// Bits a second, where they were said.
     pub(crate) bit_rate: Option<u32>,
+    /// How good a clip is, from 0 to 1.
+    pub(crate) quality: f64,
+    /// How many bytes a clip may have, where that was said.
+    pub(crate) most_bytes: Option<u64>,
     /// Whether the Mac's own writer writes it, and not ffmpeg.
     pub(crate) by_the_system: bool,
 }
@@ -109,6 +144,8 @@ impl Plan {
             coding,
             keep_alpha,
             bit_rate,
+            quality,
+            most_bytes,
         } = *settings;
         let unfit = |reason: String| Error::Unfit {
             path: path.to_owned(),
@@ -123,6 +160,10 @@ impl Plan {
                 container.extension(),
                 taken.join(" or ")
             )));
+        }
+
+        if coding == Coding::WebP && !cfg!(feature = "webp") {
+            return Err(unfit("this build of sigil-video was made without its feature 'webp', which writes them".to_owned()));
         }
 
         if width == 0 || height == 0 {
@@ -146,9 +187,14 @@ impl Plan {
                 height.next_multiple_of(2)
             )));
         }
-        // A side is kept as a number of two bytes in every kind of file, and
-        // what shows the first two takes none that is longer.
-        let longest = if even { 8192 } else { 65535 };
+        // A side is kept as a number of two bytes in every kind of file but a
+        // WebP, which has fourteen bits for it, and what shows the first two
+        // takes none that is longer.
+        let longest = match coding {
+            _ if even => 8192,
+            Coding::WebP => 16383,
+            _ => 65535,
+        };
         if width.max(height) > longest {
             return Err(unfit(format!("a side in {coding} is at most {longest} pixels, not {}", width.max(height))));
         }
@@ -160,6 +206,7 @@ impl Plan {
         let fastest = match container {
             Container::Gif => Some((50, "what shows a GIF slows down frames that stand for less than two hundredths of a second")),
             Container::WebM => Some((1000, "a WebM file tells time in thousandths of a second")),
+            Container::WebP => Some((90, "what shows a WebP slows down frames that stand for a hundredth of a second or less")),
             Container::Mp4 | Container::Mov => None,
         };
         if let Some((fastest, why)) = fastest
@@ -170,11 +217,28 @@ impl Plan {
         if container == Container::Gif && u64::from(seconds) > 655 * u64::from(frames) {
             return Err(unfit("a frame of a GIF stands for at most 655 seconds".to_owned()));
         }
+        if container == Container::WebP && u64::from(seconds) > 16777 * u64::from(frames) {
+            return Err(unfit("a frame of a WebP stands for at most 16777 seconds".to_owned()));
+        }
         if bit_rate == Some(0) {
             return Err(unfit("no picture is written in 0 bits a second".to_owned()));
         }
-        if bit_rate.is_some() && matches!(coding, Coding::ProRes4444 | Coding::Gif) {
+        if bit_rate.is_some() && matches!(coding, Coding::ProRes4444 | Coding::Gif | Coding::WebP) {
             return Err(unfit(format!("{coding} takes the bits its pictures need, and no bit rate")));
+        }
+
+        if (quality.is_some() || most_bytes.is_some()) && !container.is_clip() {
+            return Err(unfit(format!(
+                "how good it is and how many bytes it may have are said of a clip, a .webp or a .gif, and not of a .{}",
+                container.extension()
+            )));
+        }
+        let quality = quality.unwrap_or(USUAL_QUALITY);
+        if !(0.0..=1.0).contains(&quality) {
+            return Err(unfit(format!("a quality is from 0, the smallest file, to 1, not {quality}")));
+        }
+        if most_bytes == Some(0) {
+            return Err(unfit("no clip is written in 0 bytes".to_owned()));
         }
 
         let by_the_system = cfg!(target_os = "macos") && matches!(container, Container::Mp4 | Container::Mov);
@@ -183,7 +247,7 @@ impl Plan {
             Coding::H264 => Alpha::Flattened,
             Coding::Hevc if by_the_system && container == Container::Mov => Alpha::Multiplied,
             Coding::Hevc => Alpha::Flattened,
-            Coding::ProRes4444 | Coding::Vp9 | Coding::Gif => Alpha::Straight,
+            Coding::ProRes4444 | Coding::Vp9 | Coding::Gif | Coding::WebP => Alpha::Straight,
         };
         Ok(Self {
             container,
@@ -194,8 +258,22 @@ impl Plan {
             frame_rate,
             alpha,
             bit_rate,
+            quality,
+            most_bytes,
             by_the_system,
         })
+    }
+
+    /// The same clip coded in one way of several.
+    pub(crate) fn taken(&self, take: &Take) -> Self {
+        let (frames, seconds) = self.frame_rate;
+        Self {
+            width: take.width,
+            height: height_at(take.width, (self.width, self.height), false),
+            frame_rate: (frames, seconds.saturating_mul(take.every)),
+            quality: take.quality,
+            ..*self
+        }
     }
 
     /// How many frames there may be from one that stands alone to the next:

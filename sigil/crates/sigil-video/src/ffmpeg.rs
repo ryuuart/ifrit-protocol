@@ -7,6 +7,7 @@
 //! another `ffmpeg`. A file is written by one that is handed the pictures.
 
 mod encoder;
+pub(crate) mod gif;
 mod pictures;
 mod probe;
 mod program;

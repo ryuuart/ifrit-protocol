@@ -2,6 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::Error;
+use crate::clip::Take;
 use crate::closing::Closing;
 use crate::coding::Plan;
 use crate::deliver::Deliver;
@@ -33,6 +34,7 @@ pub(crate) enum Encoder {
     #[cfg(target_os = "macos")]
     Apple(crate::apple::Encoder),
     Ffmpeg(crate::ffmpeg::Encoder),
+    Clip(Box<crate::clip::Encoder>),
 }
 
 impl Intake {
@@ -78,6 +80,9 @@ impl Encoder {
         if plan.by_the_system {
             return crate::apple::Encoder::start(path, unfinished, plan, closing).map(Self::Apple);
         }
+        if plan.container.is_clip() {
+            return crate::clip::Encoder::start(path, unfinished, plan, closing).map(|encoder| Self::Clip(Box::new(encoder)));
+        }
         crate::ffmpeg::Encoder::start(path, unfinished, plan, closing).map(Self::Ffmpeg)
     }
 
@@ -87,17 +92,20 @@ impl Encoder {
             #[cfg(target_os = "macos")]
             (Self::Apple(encoder), Picture::Apple(drawn)) => encoder.write(&drawn),
             (Self::Ffmpeg(encoder), Picture::Rows(drawn)) => encoder.write(&drawn),
+            (Self::Clip(encoder), Picture::Rows(drawn)) => encoder.write(&drawn),
             #[cfg(target_os = "macos")]
             _ => unreachable!("one plan chose both the intake and the encoder"),
         }
     }
 
-    /// Codes what is still held back and closes the file.
-    pub(crate) fn finish(self) -> Result<(), Error> {
+    /// Codes what is still held back and closes the file, and answers how a
+    /// clip was coded.
+    pub(crate) fn finish(self) -> Result<Option<Take>, Error> {
         match self {
             #[cfg(target_os = "macos")]
-            Self::Apple(encoder) => encoder.finish(),
-            Self::Ffmpeg(encoder) => encoder.finish(),
+            Self::Apple(encoder) => encoder.finish().map(|()| None),
+            Self::Ffmpeg(encoder) => encoder.finish().map(|()| None),
+            Self::Clip(encoder) => encoder.finish().map(Some),
         }
     }
 }

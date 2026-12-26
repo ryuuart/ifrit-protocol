@@ -394,7 +394,7 @@ fn settings(plan: &Plan) -> Settings {
             Coding::Hevc if plan.has_alpha() => AVVideoCodecTypeHEVCWithAlpha,
             Coding::Hevc => AVVideoCodecTypeHEVC,
             Coding::ProRes4444 => AVVideoCodecTypeAppleProRes4444,
-            Coding::H264 | Coding::Vp9 | Coding::Gif => AVVideoCodecTypeH264,
+            Coding::H264 | Coding::Vp9 | Coding::Gif | Coding::WebP => AVVideoCodecTypeH264,
         });
         // The framework's own name for this curve is not there on older
         // systems, where a program that mentions it does not start; it is

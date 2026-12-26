@@ -464,10 +464,10 @@ fn what_cannot_be_written_is_refused_at_once() {
     for name in ["a.avi", "a", ".mp4"] {
         let problem = refused(name, &settings);
         assert!(matches!(problem, Error::UnknownExtension { .. }), "{problem:?}");
-        assert!(problem.to_string().contains(".mp4, .mov, .webm, .gif"), "{problem}");
+        assert!(problem.to_string().contains(".mp4, .mov, .webm, .gif, .webp"), "{problem}");
         assert!(!Writer::knows(name));
     }
-    assert!(["a.mp4", "a.MOV", "no such folder/a.webm", "a.b.gif"].iter().all(Writer::knows));
+    assert!(["a.mp4", "a.MOV", "no such folder/a.webm", "a.b.gif", "a.webp"].iter().all(Writer::knows));
     let problem = refused("no such folder/a.mp4", &settings);
     assert!(matches!(problem, Error::NotWritable { .. }) && problem.to_string().contains("no such folder"), "{problem}");
     fs::create_dir(folder.join("folder.mp4")).unwrap();
@@ -477,6 +477,17 @@ fn what_cannot_be_written_is_refused_at_once() {
 
     for (across, said) in [(0, "at least 1 pixel wide"), (129, "128 pixels wide, and are not made larger to be 129"), (63, "both sides are even")] {
         let problem = refused("a.mp4", &Settings { written_width: Some(across), ..settings.clone() });
+        assert!(matches!(problem, Error::Unfit { .. }) && problem.to_string().contains(said), "{problem}");
+    }
+
+    for (name, quality, most_bytes, said) in [
+        ("a.mp4", Some(0.5), None, "a .webp or a .gif, and not of a .mp4"),
+        ("a.webm", None, Some(1000), "and not of a .webm"),
+        ("a.gif", Some(1.5), None, "from 0, the smallest file, to 1, not 1.5"),
+        ("a.gif", Some(f64::NAN), None, "not NaN"),
+        ("a.gif", None, Some(0), "0 bytes"),
+    ] {
+        let problem = refused(name, &Settings { quality, most_bytes, ..settings.clone() });
         assert!(matches!(problem, Error::Unfit { .. }) && problem.to_string().contains(said), "{problem}");
     }
 
@@ -495,6 +506,10 @@ fn what_cannot_be_written_is_refused_at_once() {
         ("a.gif", asked(128, 96, (60, 1), None, None), "more than 50"),
         ("a.gif", asked(128, 96, (1, 1000), None, None), "at most 655 seconds"),
         ("a.webm", asked(128, 96, (2000, 1), None, None), "more than 1000"),
+        ("a.webp", asked(128, 96, (100, 1), None, None), "more than 90"),
+        ("a.webp", asked(16384, 96, (30, 1), None, None), "at most 16383"),
+        ("a.webp", asked(128, 96, (1, 20_000), None, None), "at most 16777 seconds"),
+        ("a.webp", asked(128, 96, (30, 1), None, Some(1_000_000)), "WebP takes the bits"),
         ("a.mp4", asked(128, 96, (30, 1), Some(Coding::Vp9), None), "a .mp4 file holds H.264 or HEVC, not VP9"),
         ("a.webm", asked(128, 96, (30, 1), Some(Coding::H264), None), "a .webm file holds VP9, not H.264"),
         ("a.mov", asked(128, 96, (30, 1), None, Some(1_000_000)), "ProRes 4444 takes the bits"),

@@ -1,7 +1,12 @@
 //! Frames as rows of bytes, for a coder that is no part of the system.
 
+use std::io;
+use std::sync::mpsc::channel;
+
+use crate::Error;
 use crate::coding::Plan;
 use crate::deliver::{Alpha, Deliver, FORMAT, lay};
+use crate::encoder::wait;
 
 /// Makes the bytes of frames, which is what a pipe takes.
 #[derive(Debug)]
@@ -24,6 +29,33 @@ pub(crate) enum Drawn {
         row: usize,
         width: usize,
     },
+}
+
+impl Drawn {
+    /// Waits for the device to have drawn the frame and hands over its rows
+    /// from the top, some at a time with nothing between them, until one
+    /// is not taken.
+    pub(crate) fn rows(&self, mut hand_over: impl FnMut(&[u8]) -> io::Result<()>) -> Result<io::Result<()>, Error> {
+        let (device, submitted, buffer, row, width) = match self {
+            Self::Bytes(rows) => return Ok(hand_over(rows)),
+            Self::Copied { device, submitted, buffer, row, width } => (device, submitted, buffer, *row, *width),
+        };
+        let refused = |reason: String| Error::Device { reason };
+        let (answer, mapped) = channel();
+        buffer.map_async(wgpu::MapMode::Read, .., move |outcome| drop(answer.send(outcome)));
+        wait(device, submitted)?;
+        mapped
+            .recv()
+            .map_err(|_| refused("it dropped the read of a frame".to_owned()))?
+            .map_err(|problem| refused(format!("a frame could not be read back: {problem}")))?;
+        let rows = buffer
+            .get_mapped_range(..)
+            .map_err(|problem| refused(format!("a frame could not be read back: {problem}")))?;
+        if row == width {
+            return Ok(hand_over(&rows));
+        }
+        Ok(rows.chunks_exact(row).try_for_each(|row| hand_over(&row[..width])))
+    }
 }
 
 impl Intake {

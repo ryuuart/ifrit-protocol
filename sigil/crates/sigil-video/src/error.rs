@@ -42,6 +42,14 @@ pub enum Error {
     /// What is asked for cannot be written in a file of this kind: its
     /// coding, its size or its frame rate.
     Unfit { path: PathBuf, reason: String },
+    /// A clip was to take no more than `most` bytes, and the `smallest` that
+    /// was made of it takes more. There is no file of it.
+    TooLarge {
+        path: PathBuf,
+        most: u64,
+        smallest: u64,
+        reason: String,
+    },
     /// No file can be written at the path.
     NotWritable { path: PathBuf, reason: String },
     /// A frame that was given is not one of the video being written, whose
@@ -109,6 +117,12 @@ impl fmt::Display for Error {
             Self::Unfit { path, reason } => {
                 write!(formatter, "the video '{}' cannot be written as asked: {reason}", path.display())
             }
+            Self::TooLarge { path, most, smallest, reason } => write!(
+                formatter,
+                "the video '{}' cannot be made as small as {most} bytes: the smallest it came to is {smallest} bytes, \
+                 {reason}. Allow it more, or make it shorter or narrower",
+                path.display()
+            ),
             Self::NotWritable { path, reason } => {
                 write!(formatter, "no video can be written at '{}': {reason}", path.display())
             }

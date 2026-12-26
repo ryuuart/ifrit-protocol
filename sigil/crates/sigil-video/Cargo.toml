@@ -7,7 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["webp"]
+# Writes an animated WebP. It builds Google's encoder, which takes a compiler
+# of C; without it a name that ends in .webp is refused.
+webp = ["dep:webp-animation"]
+
 [dependencies]
+webp-animation = { workspace = true, optional = true }
 wgpu.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -59,10 +66,16 @@ objc2-metal = { workspace = true, features = ["MTLDevice", "MTLPixelFormat", "MT
 
 [dev-dependencies]
 sigil-compositor.workspace = true
+webp-animation.workspace = true
 
 # What the tests know one surface from another by.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-io-surface = { workspace = true, features = ["IOSurfaceTypes"] }
+
+# What the tests read an animated WebP back with.
+[[test]]
+name = "clips"
+required-features = ["webp"]
 
 [lints]
 workspace = true

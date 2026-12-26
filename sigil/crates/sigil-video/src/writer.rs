@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 
+use crate::clip::Take;
 use crate::closing::Closing;
 use crate::coding::{Container, Plan};
 use crate::deliver::Deliver;
@@ -32,15 +33,25 @@ pub struct Settings {
     pub frame_rate: (u32, u32),
     /// How the pictures are coded, or none for what files of the name's
     /// kind usually hold: H.264 in an mp4, VP9 in a webm, a GIF in a gif,
-    /// and in a mov ProRes 4444 where alpha is kept and HEVC where it is
+    /// a WebP in a webp, and in a mov ProRes 4444 where alpha is kept and HEVC where it is
     /// not.
     pub coding: Option<Coding>,
     /// Whether alpha is kept where the coding can keep it. Where it is not
     /// kept, frames are seen over black.
     pub keep_alpha: bool,
     /// How many bits a second of the video may take, about, or none for
-    /// what its size and frame rate need. ProRes 4444 and GIF take none.
+    /// what its size and frame rate need. ProRes 4444, GIF and WebP take
+    /// none.
     pub bit_rate: Option<u32>,
+    /// How good a clip is, a GIF or a WebP, from 0, the smallest file, to 1,
+    /// at which a WebP loses nothing and a GIF only colours; or none for
+    /// one in which what is lost is hardly seen.
+    pub quality: Option<f64>,
+    /// How many bytes a clip may have at most, or none for as many as it
+    /// takes. One that has more is made less good, then of fewer frames a
+    /// second, then of fewer pixels, each only as far as that has to go, and
+    /// what became of it is in [`Written`].
+    pub most_bytes: Option<u64>,
 }
 
 impl Settings {
@@ -55,6 +66,8 @@ impl Settings {
             coding: None,
             keep_alpha: true,
             bit_rate: None,
+            quality: None,
+            most_bytes: None,
         }
     }
 }
@@ -62,7 +75,15 @@ impl Settings {
 /// What a [`Writer`] wrote.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Written {
-    /// How many frames the file holds: each that was given, once.
+    /// How many pixels across its frames are.
+    pub width: u32,
+    /// How many pixels down its frames are.
+    pub height: u32,
+    /// How many frames there are and how many seconds they fill, a
+    /// fraction.
+    pub frame_rate: (u32, u32),
+    /// How many frames the file holds: each that was given, once, or of a
+    /// clip that was to be small one of every few.
     pub frames: u64,
     /// How long it is, in seconds.
     pub duration: f64,
@@ -70,6 +91,8 @@ pub struct Written {
     pub bytes: u64,
     /// How its pictures are coded.
     pub coding: Coding,
+    /// How good a clip is, from 0 to 1, and none for a video.
+    pub quality: Option<f64>,
     /// Whether its frames may be seen through.
     pub has_alpha: bool,
 }
@@ -97,7 +120,7 @@ pub struct Writer {
     frames: u64,
     /// Where pictures go to be coded, until no more are to come.
     pictures: Option<SyncSender<Picture>>,
-    coding: Option<JoinHandle<Result<(), Error>>>,
+    coding: Option<JoinHandle<Result<Option<Take>, Error>>>,
     closing: Arc<Closing>,
     /// Why no more frames are taken.
     failed: Option<Error>,
@@ -111,8 +134,16 @@ impl Writer {
         Container::of(path.as_ref()).is_ok()
     }
 
+    /// Of how many frames of a run at `frame_rate` one is to be given for a
+    /// file at `path`, where nobody has said how many it is to have a
+    /// second: every one for a video, and for a clip, a GIF or a WebP, as
+    /// few as still move well.
+    pub fn usual_step(path: impl AsRef<Path>, frame_rate: (u32, u32)) -> Result<u32, Error> {
+        Container::of(path.as_ref()).map(|container| container.usual_step(frame_rate))
+    }
+
     /// Begins a video at `path`, whose name says what kind of file it is:
-    /// it ends in `.mp4`, `.mov`, `.webm` or `.gif`. What cannot be written
+    /// it ends in `.mp4`, `.mov`, `.webm`, `.gif` or `.webp`. What cannot be written
     /// there, or not as `settings` ask, is refused here.
     pub fn create(path: impl AsRef<Path>, settings: &Settings) -> Result<Self, Error> {
         let path = path.as_ref().to_owned();
@@ -136,7 +167,7 @@ impl Writer {
                     Ok(encoder) => encoder,
                     Err(problem) => {
                         let _ = answer.send(Err(problem));
-                        return Ok(());
+                        return Ok(None);
                     }
                 };
                 let _ = answer.send(Ok(()));
@@ -231,15 +262,21 @@ impl Writer {
             return Err(self.not_written("no frame was given".to_owned()));
         }
         self.pictures = None;
-        self.coded()?;
+        let take = self.coded()?;
         let kept = self.unfinished.take().map_or(Ok(0), Unfinished::keep);
-        let (frames, seconds) = self.plan.frame_rate;
+        let every = take.map_or(1, |take| take.every);
+        let plan = take.map_or(self.plan, |take| self.plan.taken(&take));
+        let ((frames, seconds), written) = (plan.frame_rate, self.frames.div_ceil(u64::from(every)));
         Ok(Written {
-            frames: self.frames,
-            duration: self.frames as f64 * f64::from(seconds) / f64::from(frames),
+            width: plan.width,
+            height: plan.height,
+            frame_rate: plan.frame_rate,
+            frames: written,
+            duration: written as f64 * f64::from(seconds) / f64::from(frames),
             bytes: kept.map_err(|problem| self.not_written(problem.to_string()))?,
-            coding: self.plan.coding,
-            has_alpha: self.plan.has_alpha(),
+            coding: plan.coding,
+            quality: take.map(|take| take.quality),
+            has_alpha: plan.has_alpha(),
         })
     }
 
@@ -262,8 +299,8 @@ impl Writer {
     }
 
     /// Waits for the thread to be done, and answers what became of it.
-    fn coded(&mut self) -> Result<(), Error> {
-        self.coding.take().map_or(Ok(()), |coding| coding.join().unwrap_or_else(|_| Err(stopped(&self.path))))
+    fn coded(&mut self) -> Result<Option<Take>, Error> {
+        self.coding.take().map_or(Ok(None), |coding| coding.join().unwrap_or_else(|_| Err(stopped(&self.path))))
     }
 
     fn wrong(&self, reason: String) -> Error {
@@ -302,12 +339,12 @@ fn stopped(path: &Path) -> Error {
 
 /// Codes what is given until no more comes, and then closes the file, or
 /// leaves it where the writer was dropped.
-fn write(mut encoder: Encoder, given: &Receiver<Picture>, closing: &Closing) -> Result<(), Error> {
+fn write(mut encoder: Encoder, given: &Receiver<Picture>, closing: &Closing) -> Result<Option<Take>, Error> {
     for picture in given {
         if closing.is_closed() {
             break;
         }
         encoder.write(picture)?;
     }
-    if closing.is_closed() { Ok(()) } else { encoder.finish() }
+    if closing.is_closed() { Ok(None) } else { encoder.finish() }
 }

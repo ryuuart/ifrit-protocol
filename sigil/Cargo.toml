@@ -86,6 +86,9 @@ send_wrapper = "0.6.0"
 fastrand = "2.5.0"
 
 png = "0.18.1"
+# Writes an animated WebP with Google's encoder, whose C it builds in, so that
+# no program and no library of the machine's is needed.
+webp-animation = { version = "0.10.0", features = ["static"] }
 pollster = "0.4"
 
 # The 3D side: Bevy's renderer with no window, no audio, no UI and no

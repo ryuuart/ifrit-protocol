@@ -2,13 +2,11 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStderr, Command, Stdio};
 use std::sync::Arc;
-use std::sync::mpsc::channel;
 use std::thread::{self, JoinHandle};
 
 use super::program::{command, file_name, missing, output, spawn};
 use crate::closing::Closing;
 use crate::coding::{Coding, Container, Plan};
-use crate::encoder::wait;
 use crate::rows::Drawn;
 use crate::Error;
 
@@ -27,26 +25,17 @@ pub(crate) struct Encoder {
 
 impl Encoder {
     pub(crate) fn start(path: &Path, unfinished: &Path, plan: &Plan, closing: &Arc<Closing>) -> Result<Self, Error> {
-        let encoder = encoder(plan.coding);
-        // Asked first, because a program that has not got it says so only
-        // once it has been handed pictures.
-        let told = output(path, "ffmpeg", command("ffmpeg").args(["-h", &format!("encoder={encoder}")]))?;
-        if !String::from_utf8_lossy(&told.stdout).contains(&format!("Encoder {encoder} ")) {
-            return Err(Error::Encode {
-                path: path.to_owned(),
-                reason: format!("the ffmpeg that is installed was built without {encoder}, which codes {}", plan.coding),
-            });
-        }
-        let mut command = command("ffmpeg");
-        command.args(["-nostats", "-loglevel", "error", "-y"]);
-        command.args(["-f", "rawvideo", "-pixel_format", "bgra"]);
-        command.args(["-video_size", &format!("{}x{}", plan.width, plan.height)]);
-        command.args(["-framerate", &format!("{}/{}", plan.frame_rate.0, plan.frame_rate.1)]);
+        ready(path, plan.coding)?;
+        let mut command = given(plan);
         // Each picture is written once, at the time its place in line says.
-        command.args(["-i", "pipe:0", "-fps_mode", "passthrough"]);
-        coded(&mut command, plan, encoder);
+        command.args(["-fps_mode", "passthrough"]);
+        coded(&mut command, plan, encoder(plan.coding));
         command.args(["-f", plan.container.extension()]).arg(file_name(unfinished));
+        Self::run(path, command, closing)
+    }
 
+    /// Starts what `command` says, to be handed pictures.
+    pub(super) fn run(path: &Path, mut command: Command, closing: &Arc<Closing>) -> Result<Self, Error> {
         let mut held = None;
         let running = pictures(&mut command).and_then(|handing| {
             closing.run(|| {
@@ -76,34 +65,13 @@ impl Encoder {
     }
 
     pub(crate) fn write(&mut self, drawn: &Drawn) -> Result<(), Error> {
-        let handed = match drawn {
-            Drawn::Bytes(rows) => self.hand_over(rows),
-            Drawn::Copied {
-                device,
-                submitted,
-                buffer,
-                row,
-                width,
-            } => {
-                let refused = |reason: String| Error::Device { reason };
-                let (answer, mapped) = channel();
-                buffer.map_async(wgpu::MapMode::Read, .., move |outcome| drop(answer.send(outcome)));
-                wait(device, submitted)?;
-                mapped
-                    .recv()
-                    .map_err(|_| refused("it dropped the read of a frame".to_owned()))?
-                    .map_err(|problem| refused(format!("a frame could not be read back: {problem}")))?;
-                let rows = buffer
-                    .get_mapped_range(..)
-                    .map_err(|problem| refused(format!("a frame could not be read back: {problem}")))?;
-                if row == width {
-                    self.hand_over(&rows)
-                } else {
-                    rows.chunks_exact(*row).try_for_each(|row| self.hand_over(&row[..*width]))
-                }
-            }
-        };
+        let handed = drawn.rows(|rows| self.hand_over(rows))?;
         handed.map_err(|problem| self.failed(&problem.to_string()))
+    }
+
+    /// Codes the next frame, given as its rows one after another.
+    pub(crate) fn write_bytes(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.hand_over(bytes).map_err(|problem| self.failed(&problem.to_string()))
     }
 
     fn hand_over(&mut self, bytes: &[u8]) -> io::Result<()> {
@@ -143,6 +111,33 @@ impl Drop for Encoder {
     }
 }
 
+/// Finds out whether the `ffmpeg` that is installed writes a coding. It is
+/// asked before it is handed anything, because one that has not got it says
+/// so only once it has been.
+pub(super) fn ready(path: &Path, coding: Coding) -> Result<(), Error> {
+    let encoder = encoder(coding);
+    let told = output(path, "ffmpeg", command("ffmpeg").args(["-h", &format!("encoder={encoder}")]))?;
+    if String::from_utf8_lossy(&told.stdout).contains(&format!("Encoder {encoder} ")) {
+        return Ok(());
+    }
+    Err(Error::Encode {
+        path: path.to_owned(),
+        reason: format!("the ffmpeg that is installed was built without {encoder}, which codes {coding}"),
+    })
+}
+
+/// An `ffmpeg` that is given the pictures of `plan`, and is still to be told
+/// what to make of them.
+pub(super) fn given(plan: &Plan) -> Command {
+    let mut command = command("ffmpeg");
+    command.args(["-nostats", "-loglevel", "error", "-y"]);
+    command.args(["-f", "rawvideo", "-pixel_format", "bgra"]);
+    command.args(["-video_size", &format!("{}x{}", plan.width, plan.height)]);
+    command.args(["-framerate", &format!("{}/{}", plan.frame_rate.0, plan.frame_rate.1)]);
+    command.args(["-i", "pipe:0"]);
+    command
+}
+
 /// What FFmpeg calls the encoder a coding is written with.
 fn encoder(coding: Coding) -> &'static str {
     match coding {
@@ -151,26 +146,13 @@ fn encoder(coding: Coding) -> &'static str {
         Coding::ProRes4444 => "prores_ks",
         Coding::Vp9 => "libvpx-vp9",
         Coding::Gif => "gif",
+        Coding::WebP => "libwebp_anim",
     }
 }
 
 /// Says how the pictures are to be coded.
 fn coded(command: &mut Command, plan: &Plan, encoder: &str) {
     let alpha = plan.has_alpha();
-    if plan.coding == Coding::Gif {
-        // Each frame has colours of its own, so that a frame is written as
-        // it comes and none is held back for the sake of the others. The
-        // pattern that stands for the colours between them keeps its place
-        // from frame to frame, so what stands still does.
-        let clear = u8::from(alpha);
-        command.args([
-            "-vf",
-            &format!(
-                "split[all][seen];[all]palettegen=stats_mode=single:reserve_transparent={clear}[colors];                 [seen][colors]paletteuse=new=1:alpha_threshold=128:dither=bayer:bayer_scale=3"
-            ),
-        ]);
-        return;
-    }
     let pixels = match (plan.coding, alpha) {
         (Coding::ProRes4444, true) => "yuva444p10le",
         (Coding::ProRes4444, false) => "yuv444p10le",
@@ -190,7 +172,7 @@ fn coded(command: &mut Command, plan: &Plan, encoder: &str) {
         Coding::H264 => "18",
         Coding::Hevc => "20",
         Coding::Vp9 => "24",
-        Coding::ProRes4444 | Coding::Gif => "",
+        Coding::ProRes4444 | Coding::Gif | Coding::WebP => "",
     };
     match plan.bit_rate {
         _ if quality.is_empty() => {}
@@ -220,7 +202,7 @@ fn coded(command: &mut Command, plan: &Plan, encoder: &str) {
         Coding::ProRes4444 => {
             command.args(["-profile:v", "4444", "-vendor", "apl0"]);
         }
-        Coding::Gif => {}
+        Coding::Gif | Coding::WebP => {}
     }
     if plan.container == Container::Mp4 {
         // What is needed to show the file is put before its pictures.
