@@ -34,13 +34,23 @@ const FRAGMENT: &str = "
 ";
 
 /// What a uniform is declared as, which a program is compiled for: two
-/// lists of different lengths are two programs.
+/// lists with room for different numbers of rows are two programs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Kind {
     Numbers(usize),
-    /// An array of this many rows. WGSL has no array of none, so an empty
-    /// list is one row of zeros and its count says so.
+    /// An array with [`room`] for this many rows.
     List(usize),
+}
+
+/// How many rows the array of a list of `rows` has room for, more than it holds
+/// of most, so that one that grows or shrinks from frame to frame is read by a
+/// program compiled before: one less than a power of two, and past 255 one
+/// less than a multiple of 256. The number of rows fills the one left out, so
+/// a list of the last length a uniform buffer holds is still held. WGSL has no
+/// array of none, so an empty list has room for one.
+fn room(rows: usize) -> usize {
+    let taken = (rows + 1).max(2);
+    taken.next_multiple_of(taken.next_power_of_two().min(256)) - 1
 }
 
 impl Kind {
@@ -50,7 +60,7 @@ impl Kind {
             Uniform::Vec2(_) => Kind::Numbers(2),
             Uniform::Vec3(_) => Kind::Numbers(3),
             Uniform::Vec4(_) => Kind::Numbers(4),
-            Uniform::List(rows) => Kind::List(rows.len().max(1)),
+            Uniform::List(rows) => Kind::List(room(rows.len())),
         }
     }
 }
@@ -158,7 +168,6 @@ pub(crate) fn pack<N>(uniforms: &[(N, Uniform)]) -> Vec<u8> {
             Uniform::Vec2(values) => (values, 8),
             Uniform::Vec3(values) => (values, 16),
             Uniform::Vec4(values) => (values, 16),
-            Uniform::List(rows) if rows.is_empty() => (&[0.0; 4], 16),
             Uniform::List(rows) => (rows.as_flattened(), 16),
         };
         bytes.resize(bytes.len().next_multiple_of(alignment), 0);
@@ -166,6 +175,7 @@ pub(crate) fn pack<N>(uniforms: &[(N, Uniform)]) -> Vec<u8> {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
         if let Uniform::List(rows) = uniform {
+            bytes.resize(bytes.len() + (room(rows.len()) - rows.len()) * 16, 0);
             bytes.extend_from_slice(&(rows.len() as u32).to_le_bytes());
         }
     }
@@ -210,7 +220,7 @@ mod tests {
     }
 
     #[test]
-    fn a_list_is_an_array_of_rows_of_four_and_its_count_and_an_empty_one_is_a_row_of_zeros() {
+    fn a_list_is_an_array_with_room_for_its_rows_of_four_and_its_count_and_an_empty_one_is_a_row_of_zeros() {
         let uniforms = vec![
             ("size".to_owned(), Uniform::Float(9.0)),
             ("balls".to_owned(), Uniform::list(&[[1.0, 2.0], [3.0, 4.0]]).unwrap()),
@@ -218,7 +228,7 @@ mod tests {
             ("last".to_owned(), Uniform::Float(5.0)),
         ];
         let source = assemble("", 0, &uniforms).unwrap();
-        assert!(source.contains("    balls: array<vec4<f32>, 2>,\n    balls_count: u32,\n"), "{source}");
+        assert!(source.contains("    balls: array<vec4<f32>, 3>,\n    balls_count: u32,\n"), "{source}");
         assert!(source.contains("    none: array<vec4<f32>, 1>,\n    none_count: u32,\n"), "{source}");
         let words: Vec<u32> = pack(&uniforms)
             .as_chunks::<4>()
@@ -231,6 +241,7 @@ mod tests {
             numbers([9.0, 0.0, 0.0, 0.0]),
             numbers([1.0, 2.0, 0.0, 0.0]),
             numbers([3.0, 4.0, 0.0, 0.0]),
+            [0; 4],
             [2, 0, 0, 0],
             [0; 4],
             [0, 5.0_f32.to_bits(), 0, 0],

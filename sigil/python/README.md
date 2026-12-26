@@ -6029,13 +6029,15 @@ field = shader(FIELD, size=(640, 360), balls=[(200, 180, 60), (420, 160, 90)], i
 ```
 
 `params.balls[index]` is a `vec4<f32>` whatever a row holds, with zeros
-after the numbers given, and `params.balls_count` is a `u32`. The rows of a
+after the numbers given, and `params.balls_count` is a `u32`. A list may
+change its length from frame to frame: the array has room for more than the
+rows given, so a program goes by the count. The rows of a
 list are alike, a list may be empty, and a NumPy array of rows is one. A
 plain run of two to four numbers is one value and no list, so a list of
 single numbers is written `[(0.2,), (0.5,)]` and read with `.x`. A list is
 no longer than a device's uniform buffer, which holds how many there are and
-every other uniform too: 4095 rows and nothing else where it is the usual
-64 KiB.
+every other uniform too: where it is the usual 64 KiB, 4095 rows and nothing
+else, or 3839 beside others.
 
 **An image is an input as a maker is**: `shader(LOOKUP, picture, photograph)`.
 It is stretched over the whole that `uv` spans and keeps the pixels it has,

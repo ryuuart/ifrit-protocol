@@ -497,8 +497,8 @@ mod testing {
         Some(Compositor::new(&gpu, FORMAT))
     }
 
-    /// Renders `node` as a frame of `size` at `time`, and submits it.
-    pub(super) fn render(compositor: &mut Compositor, node: &Node, size: Size, time: f32) {
+    /// Renders `node` as a frame of `size` at `time`, submits it and answers the texture it is on.
+    pub(super) fn render(compositor: &mut Compositor, node: &Node, size: Size, time: f32) -> wgpu::Texture {
         let gpu = compositor.gpu.clone();
         let target = gpu.texture(size.0, size.1, "test target").unwrap();
         let view = target.create_view(&wgpu::TextureViewDescriptor::default());
@@ -513,5 +513,6 @@ mod testing {
         };
         compositor.render(node, &mut frame, &view, &mut encoder).unwrap();
         gpu.queue.submit([encoder.finish()]);
+        target
     }
 }

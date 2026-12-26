@@ -468,4 +468,32 @@ mod tests {
         }
         assert_eq!(made(&compositor), alternating);
     }
+
+    #[test]
+    fn a_list_that_changes_its_length_every_frame_is_read_right_by_a_few_programs() {
+        let Some(mut compositor) = compositor() else { return };
+        let mut lengths: Vec<usize> = (0..70).collect();
+        lengths.extend([255, 256, 257, 600, 700]);
+        for &length in &lengths {
+            // Red is how many there are, green the last of them, and blue a
+            // number after them all.
+            let node = Node::Shader(Shader {
+                wgsl: "fn shade(uv: vec2<f32>) -> vec4<f32> {
+                           let last = params.rows[max(params.rows_count, 1u) - 1u].x;
+                           return vec4<f32>(f32(params.rows_count) / 1000.0, last / 1000.0, params.after, 1.0);
+                       }"
+                .to_owned(),
+                inputs: vec![],
+                uniforms: vec![
+                    ("rows".to_owned(), Uniform::List((1..=length).map(|row| [row as f32, 0.0, 0.0, 0.0]).collect())),
+                    ("after".to_owned(), Uniform::Float(0.2)),
+                ],
+            });
+            let share = (length as f32 / 1000.0 * 255.0).round() as u8;
+            let drawn = render(&mut compositor, &node, (1, 1), 0.0);
+            assert_eq!(compositor.gpu.read(&drawn).unwrap(), [share, share, 51, 255], "{length} rows");
+        }
+        let programs = compositor.pipelines.values().flatten().filter(|pipeline| pipeline.body.contains("rows_count"));
+        assert_eq!(programs.count(), 10, "room for 1, 3, 7, 15, 31, 63, 127, 255, 511 and 767");
+    }
 }

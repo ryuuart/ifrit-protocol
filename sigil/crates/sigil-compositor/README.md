@@ -26,9 +26,11 @@ with zeros. A list named `balls` is `params.balls`, an
 `array<vec4<f32>, N>` in the uniform struct every program has, and
 `params.balls_count`, a `u32`, how many rows were given: WGSL's
 `arrayLength` answers only for an array sized at run time, which a uniform
-struct cannot hold. An empty list is one row of zeros and a count of 0,
-since WGSL has no array of none. The number of rows is part of what a
-program is compiled for.
+struct cannot hold. The length of that array is part of what a program is
+compiled for, so it has room for more rows than most lists hold, zeros past
+the last of them, and a list that grows or shrinks from frame to frame is
+read by a few programs and not by one for each length: `N` is one less than a
+power of two up to 255, and one less than a multiple of 256 past that.
 
 Every texture it touches holds premultiplied colour in sRGB encoding, and
 every node evaluates to a texture the size of what is being composed: the
