@@ -142,7 +142,7 @@ BODIES: dict[str, Callable] = {
     "Vesica": lambda glass, deep=0.2: model(pane(VESICA, deep), material=glass),
     "Annulus": lambda glass, deep=0.28: model(pane(ANNULUS, deep), material=glass),
     "Letter": lambda glass, deep=0.12: model(pane(LETTER, deep), material=glass),
-    "Lens": lambda glass, deep=0.38: model(lens(deep), material=glass),
+    "Lens": lambda glass, deep=0.44: model(lens(deep), material=glass),
     "Beads": lambda glass, deep=0.3: instances(model(solids.superellipsoid((0.3, 0.3, deep / 2), 2), material=glass), **FOUR),
     "Liquid": lambda glass, deep=0.4: model(liquid(deep), material=glass),
 }
