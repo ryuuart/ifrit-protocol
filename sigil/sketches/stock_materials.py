@@ -11,30 +11,30 @@ Two large ones show how a rule comes to its answer. Noise is built up octave
 by octave, each twice as fine and half as strong as the last. A distance is
 the largest circle that fits between a place and the star, and the stops turn
 that length into a colour. The two at the foot are not in stock: each is made
-of two others, which stand before it.
+of two that are, which stand before it.
 
 EDIT THESE FIRST
-  FIELDS, TILES, SHAPED, RAMPS: the shelf, a call each. Its words are its caption.
+  FIELDS, TILES, SHAPED, RAMPS, ROUND: the shelf, a call each. Its words are its caption.
   HALFTONE, RIPPLE: two fills and what is made of both.
-  INKS: the five colours that everything here is mixed from.
+  NIGHT and the inks after it: the colours that everything here is mixed from.
   PASS: how many seconds the line takes down the swatches and back.
 """
 
-import re
-from collections import Counter
 from collections.abc import Callable
-from math import cos, sin, tau
+from math import cos, exp, sin, tau
 from typing import NamedTuple
 
 import numpy as np
 
 from sigil import Graphics, Path, io, kit, render, shapes, sketch, use_time
-from sigil.compositor import layer, shader, stack
+from sigil.color import with_alpha
+from sigil.compositor import layer, solid, stack
 from sigil.elements import box, canvas, linear_gradient, radial_gradient, rule, text
-from sigil.fills import checker, distance, dots, grain, stripes, turbulence
-from sigil.filters import contrast, displacement_map
+from sigil.fills import checker, distance, dots, grain, rays, rings, stripes, tile, turbulence
+from sigil.filters import blur, contrast, displacement_map
 
-INKS = NAVY, BONE, GOLD, RED, BLUE = "#1d2b45", "#ece6d6", "#f0bf3a", "#c23a2a", "#2f7bd9"
+NIGHT, NAVY, BONE, ASH = "#11151c", "#1d2b45", "#ece6d6", "#8a93aa"
+GOLD, RED, BLUE = "#f0bf3a", "#c23a2a", "#2f7bd9"
 CLEAR, WHITE, BLACK = "transparent", "white", "black"
 PAPER, INK, HAIR, WARM = kit.PALETTE.background, kit.PALETTE.foreground, kit.PALETTE.rule, kit.PALETTE.warm
 CHANNELS = "#d1493c", "#3f8f5c", "#2f6fc4"      # the lines of red, of green and of blue
@@ -46,7 +46,7 @@ HALF = 3 * WIDE + 2 * GAP
 DENSITY = 2                                     # pixels a unit that the swatches are read at
 
 MIDDLE = {"x": WIDE / 2, "y": HIGH / 2}
-DISC = shapes.circle(radius=24, **MIDDLE)
+DISC = shapes.circle(radius=20, **MIDDLE)
 CARD = shapes.xywh(22, 24, 166, 84, corner_radius=14)
 TOP = Path.line(0, 0, WIDE, 0)
 STAR = shapes.star(6, inner_radius=0.68, radius=58, **MIDDLE)
@@ -56,7 +56,7 @@ class Stock(NamedTuple):
     """A fill on the shelf: its name, the call, a remark, and how it is shown.
 
     ``channels`` draws red, green and blue apart, ``handle`` is the line its colours stand on, and ``bleed`` is how far
-    it goes on above and below the swatch.
+    it goes on past the swatch every way.
     """
 
     name: str
@@ -68,33 +68,65 @@ class Stock(NamedTuple):
     bleed: float = 0
 
 
+# What the fills are laid with. No fill of the stock has these ready, and each is a few lines.
+
+
+def fading(color, reach, strength=1):
+    """Stops for a colour that is strongest at an edge and falls off as light does, with no end that is seen."""
+    return [(with_alpha(color, strength * exp(-4.5 * share) * (1 - share)), share * reach) for share in np.linspace(0, 1, 9)]
+
+
+def staggered(spacing, radius, color):
+    """A tile of two dots, the second half a step along and a row further down."""
+    drawing = Graphics(spacing, 2 * spacing)
+    drawing.no_stroke()
+    drawing.fill(color)
+    for across, down in (0.5, 0.5), (0, 1.5), (1, 1.5):
+        drawing.circle(across * spacing, down * spacing, radius)
+    return drawing
+
+
+def scattered(side, count, smallest, largest, *colors):
+    """A tile of dots by chance. One that lies over an edge is drawn at the edge across from it too, so none is cut."""
+    drawing, chance = Graphics(side, side), np.random.default_rng(3)
+    drawing.no_stroke()
+    for index in range(count):
+        (x, y), radius = chance.uniform(0, side, 2), chance.uniform(smallest, largest)
+        drawing.fill(colors[index % len(colors)])
+        for across in (-side, 0, side):
+            for down in (-side, 0, side):
+                drawing.circle(x + across, y + down, radius)
+    return drawing
+
+
 FIELDS = [
     Stock("Noise, in four channels", lambda: turbulence(type="fractalNoise", base_frequency=0.03, num_octaves=4),
           "Red, green and blue each have a noise of their own, and so has how much they cover.", BLACK, channels=True),
-    Stock("Noise, folded", lambda: turbulence(NAVY, BLUE, BONE, base_frequency=0.02, num_octaves=5),
-          "What would fall below zero is folded up again, which leaves creases."),
-    Stock("Grain, drawn out", lambda: grain("#808080", amount=0.45, size=(12, 1.2)),
-          "Each grain is ten times as long as it is tall."),
+    Stock("Noise, folded", lambda: turbulence(base_frequency=0.02, num_octaves=5),
+          "What would fall below zero is folded up again, channel by channel: dark, with creases.", BLACK, channels=True),
+    Stock("Grain, drawn out", lambda: turbulence((BLACK, 0.15), (WHITE, 0.85), type="fractalNoise",
+                                                 base_frequency=(0.09, 0.5), num_octaves=4),
+          "One frequency across and a higher one down: threads, and finer threads in them."),
 ]
 
 TILES = [
-    Stock("Halftone", lambda: dots(NAVY, background=BONE, spacing=11, radius=3.4, angle="45deg")),
-    Stock("Stripes", lambda: stripes((GOLD, 6), (NAVY, 10), angle="120deg")),
+    Stock("Halftone", lambda: tile(staggered(11, 3.4, BONE)), ground=NIGHT),
+    Stock("Stripes", lambda: stripes((GOLD, 6), (CLEAR, 10), angle="120deg"), ground=NIGHT),
     Stock("Sequence", lambda: stripes((NAVY, 18), (BONE, 6), (RED, 10), angle="90deg")),
     Stock("Checker", lambda: checker(NAVY, BONE, size=16)),
-    Stock("Grid lines", lambda: stack(stripes((NAVY, 1), (CLEAR, 19)), stripes((NAVY, 1), (CLEAR, 19), angle="90deg")),
-          ground=BONE),
-    Stock("Speckle", lambda: dots(BONE, GOLD, background=NAVY, spacing=20, radius=(1.2, 4.2), jitter=1)),
+    Stock("Grid lines", lambda: stack(stripes((ASH, 1), (CLEAR, 19)), stripes((ASH, 1), (CLEAR, 19), angle="90deg")),
+          ground=NIGHT),
+    Stock("Speckle", lambda: tile(scattered(120, 34, 1.2, 4.2, BONE, GOLD)), ground=NIGHT),
 ]
 
 SHAPED = [
-    Stock("A disc that glows", lambda: distance(DISC, (BLUE, -3), (WHITE, -3), (WHITE, 0), (BLUE, 0), (CLEAR, 26)),
-          "One list of stops is the fill, the border and the light.", NAVY),
+    Stock("A disc that glows", lambda: distance(DISC, (BLUE, -3), (WHITE, -3), (WHITE, 0), *fading(BLUE, 34)),
+          "One list of stops is the fill, the border and the light.", NIGHT),
     Stock("A card with its shadow", lambda: stack(
-        distance(CARD, (BLACK, -8), (CLEAR, 12), y=4), distance(CARD, (RED, -2), (GOLD, -2), (GOLD, 0), (CLEAR, 0))),
-        "The same outline twice, once soft and four units lower.", BONE),
-    Stock("A star", lambda: distance(STAR, (GOLD, 0), (NAVY, 0)),
-          "Two stops at one place are an edge."),
+        distance(CARD, *fading(BLACK, 20, 0.3), y=4), distance(CARD, (RED, -2), (GOLD, -2), (GOLD, 0), (CLEAR, 0))),
+        "The same outline twice, once soft and a little lower.", BONE),
+    Stock("A star", lambda: distance(STAR, (GOLD, 0), (CLEAR, 0)),
+          "Two stops at one place are an edge.", NIGHT),
 ]
 
 CENTRE = (WIDE / 2, HIGH / 2)
@@ -106,37 +138,33 @@ RAMPS = [
     Stock("Radial, to the side", lambda: radial_gradient(RED, GOLD, BLUE, size="closest-side"),
           "It is reached at the side, and holds from there on.", channels=True, handle=(CENTRE, (WIDE, HIGH / 2))),
 ]
+ROUND = [
+    Stock("Rings", lambda: rings((RED, 8), (BONE, 3), (NAVY, 5), **MIDDLE), "Runs of colour, outward."),
+    Stock("Rays", lambda: rays(GOLD, NAVY, count=18, **MIDDLE), "Runs of colour, clockwise."),
+    Stock("Grain in another", lambda: grain(rays(GOLD, NAVY, count=18, **MIDDLE), amount=0.4, size=2),
+          "The same rays, each grain lighter or darker by chance."),
+]
 
-# How far across each place looks, in red, and how far down, in green: a half is no further.
-WAVE = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let x = uv.x * frame.resolution.x / frame.pixel_ratio;
-    return vec4<f32>(0.5, 0.5 + 0.25 * sin(x * 6.2832 / params.length), 0.5, 1.0);
-}"""
-
-SCREEN = lambda: dots(BLACK, background=WHITE, spacing=9, radius=2.25, softness=4.5, angle="18deg")
-TONE = lambda: distance(TOP, ("#c4c4c4", 0), ("#2c2c2c", HIGH))
-SQUARES = lambda: checker(NAVY, BONE, size=14)
-SWELL = lambda: shader(WAVE, length=46)
+# These are lambdas and not functions with a ``def``, since of a lambda the caption prints the call alone.
+SCREEN = lambda: dots(WHITE, background=BLACK, spacing=9, radius=2.25, softness=4.5, angle="18deg")
+TONE = lambda: distance(TOP, ("#3b3b3b", 0), ("#d3d3d3", HIGH))
+SQUARES = lambda: checker(NAVY, ASH, size=14)
+SWELL = lambda: blur(stripes(("#80cf80", 23), ("#803180", 23), angle="90deg"), (7, 0))
 
 HALFTONE = [
-    Stock("A screen of soft dots", SCREEN, "Black in the middle of a dot, and paler evenly outward."),
-    Stock("+ a tone", TONE, "By how far the top edge is: light there, dark at the foot."),
+    Stock("A screen of soft dots", SCREEN, "Light in the middle of a dot, and darker evenly outward."),
+    Stock("+ a tone", TONE, "By how far the top edge is: dark there, light at the foot."),
     Stock("= a halftone that swells",
-          lambda: contrast(stack(SCREEN(), layer(TONE(), opacity=0.5)), 14),
-          "Where the mean of the two is under a half it prints, as on a printer’s film."),
+          lambda: stack(contrast(stack(SCREEN(), layer(TONE(), opacity=0.5)), 14), layer(solid(GOLD), blend_mode="multiply")),
+          "Where the mean of the two is over a half it prints, as on a printer’s film."),
 ]
 RIPPLE = [
-    Stock("A checker", SQUARES, "Squares of 14 units."),
-    Stock("+ a wave", SWELL,
-          "Red says how far across each place looks, and green how far down. At a half it looks no further."),
+    Stock("A checker", SQUARES, "What is to be moved."),
+    Stock("+ a wave", SWELL, "Two stripes, smeared until they rise and fall as one wave. Green says how far down each "
+                             "place looks; at a half it looks no further.", bleed=28),
     Stock("= a ripple", lambda: displacement_map(SQUARES(), SWELL(), scale=28),
-          "A green a quarter from the half, 28 times over, is seven units.", bleed=28),
+          "Each column takes its colour from higher up or lower down.", bleed=28),
 ]
-
-STOCK = [*FIELDS, *TILES, *SHAPED, *RAMPS, HALFTONE[-1], RIPPLE[-1]]
-WORDS = ("dots", "stripes", "distance", "turbulence", "checker", "grain", "linear_gradient",
-         "radial_gradient", "contrast", "displacement_map")
 
 
 # What a fill answers, read from its own pixels.
@@ -144,12 +172,16 @@ WORDS = ("dots", "stripes", "distance", "turbulence", "checker", "grain", "linea
 
 def laid(stock: Stock):
     """A swatch of a fill, over its ground."""
-    return box(box(background=stock.call(), height=HIGH + 2 * stock.bleed, margin_top=-stock.bleed, flex_shrink=0),
+    return box(box(background=stock.call(), width=WIDE + 2 * stock.bleed, height=HIGH + 2 * stock.bleed, flex_shrink=0,
+                   margin_top=-stock.bleed, margin_left=-stock.bleed),
                background=stock.ground, width=WIDE, height=HIGH, overflow="hidden")
 
 
 def read(makers: list[Callable], width: float, height: float) -> list[np.ndarray]:
-    """The pixels of some swatches of one size, each a row of rows of red, green and blue from 0 to 1."""
+    """The pixels of some swatches of one size, each a row of rows of red, green and blue from 0 to 1.
+
+    An element is drawn by a sketch and by nothing smaller, so the swatches are a sketch of their own, drawn once.
+    """
     @sketch(size=(width, height * len(makers)))
     def swatches():
         return box([make() for make in makers], background=kit.PALETTE.cell)
@@ -270,15 +302,13 @@ CLOUD = (NAVY, 0.22), (BONE, 0.78)
 def octaves(line):
     """One field in four bands, each with an octave more than the one before it."""
     band, tall = HALF / OCTAVES, HIGH + 36
-
-    def cloud(left: float, count: int, width: float):
-        return box(width=width, height=tall, background=turbulence(
-            *CLOUD, type="fractalNoise", base_frequency=FREQUENCY, num_octaves=count, x=-left))
+    noise = lambda count, left: turbulence(*CLOUD, type="fractalNoise", base_frequency=FREQUENCY, num_octaves=count, x=left)
 
     def field():
-        return box([cloud(place * band, place + 1, band) for place in range(OCTAVES)], flex_direction="row", width=HALF)
+        return box([box(width=band, height=tall, background=noise(place + 1, -place * band)) for place in range(OCTAVES)],
+                   flex_direction="row", width=HALF)
 
-    whole, smooth = read([field, lambda: cloud(0, 1, HALF)], HALF, tall)
+    whole, smooth = read([field, lambda: box(width=HALF, height=tall, background=noise(1, 0))], HALF, tall)
     heads = [text(f"{place + 1} octave{'s' * (place > 0)}", classes="label", width=band) for place in range(OCTAVES)]
     feet = [text(f"{'and ' * (place > 0)}{1 / FREQUENCY / 2 ** place:.1f} units, {1 / 2 ** place:g} strong",
                  classes="caption", width=band) for place in range(OCTAVES)]
@@ -286,8 +316,7 @@ def octaves(line):
         box(heads, flex_direction="row"),
         box(field(), asked(whole, line, under=smooth), position="relative", height=tall + STRIP + RISE + 14),
         box(feet, flex_direction="row"),
-        text('turbulence((NAVY, 0.22), (BONE, 0.78), type="fractalNoise", '
-             f"base_frequency={FREQUENCY}, num_octaves=…)", classes="code"),
+        text(kit.source(noise), classes="code"),
         text("The grey line is the first octave alone. Each one added strays half as far as the one before it, and "
              "twice as often.", classes="caption"), classes="figure")
 
@@ -349,14 +378,13 @@ def shelf(stocks: list[Stock], line, repeats=False):
     return kit.comparison([specimen(stock, found, line, repeats) for stock, found in zip(stocks, pixels)])
 
 
-@sketch(size=(1440, 2040), pixel_ratio=2, capture_at=5.0)
+@sketch(size=(1440, 2040), pixel_ratio=2, capture_at=4.75)
 def stock_materials():
     time = use_time()
 
     def line() -> float:
         return 0.5 - 0.47 * cos(time() * tau / PASS)
 
-    made_with = Counter(word for stock in STOCK for word in set(re.findall(r"\w+(?=\()", kit.source(stock.call))))
     return kit.stage(
         kit.section("Fields", kit.columns(octaves(line), shelf(FIELDS, line)), index=1,
                     note="The rule is asked of the place itself, so no two places need be alike."),
@@ -367,11 +395,12 @@ def stock_materials():
         kit.columns(
             kit.section("Ramps", shelf(RAMPS, line), index=4,
                         note="The rule is asked how far along a place lies. The lines are red, green and blue."),
-            kit.section("The shelf", kit.numeral(len(STOCK), caption="fills on this sheet", aside=kit.table(
-                [(word, made_with[word]) for word in WORDS], heads=("made with", "fills"))))),
-        kit.columns(kit.section("Not in stock: a halftone that swells", shelf(HALFTONE, line), index=5),
-                    kit.section("Not in stock: a ripple", shelf(RIPPLE, line), index=6)),
+            kit.section("Round a point", shelf(ROUND, line), index=5,
+                        note="The rule is asked how far out a place is, or which way.")),
+        kit.columns(kit.section("Not in stock: a halftone that swells", shelf(HALFTONE, line), index=6),
+                    kit.section("Not in stock: a ripple", shelf(RIPPLE, line), index=7)),
         title="The material shelf", stylesheet=[kit.STYLESHEET, rule(".code", font_size=10.5)],
         subtitle="A fill is asked one thing, what colour is here. The red line asks it of every swatch at once, "
                  "and the answers stand beneath: their colours, and a line that is high where they are light.",
-        footer="Edit a call, and its caption, its line and its numbers follow.")
+        footer="Edit a call, and the words of it, the line and what is measured of a tile follow. The sentences are "
+               "written by hand.")
