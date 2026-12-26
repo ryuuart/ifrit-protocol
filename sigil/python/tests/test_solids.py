@@ -190,6 +190,24 @@ def test_petals_and_letters_stand_bevelled_and_keep_their_holes():
         assert solid_at(mesh, letter.bounds()[0] + letter.bounds()[2] / 2, bounds(mesh)[4] - 1)
 
 
+def test_a_bevel_does_not_fold_over_itself_where_a_short_side_closes_up():
+    """As the face is drawn in the corners of a side come together, and go on another way than either came."""
+    burst = shapes.star(9, radius=60, x=60, y=40)
+    rough = shapes.star(7, inner_radius=0.55, radius=100)
+    torn = Path.polygon([(x + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=1), y + motion.noise((x, y), -6, 6, frequency=1 / 9, seed=2))
+                         for x, y in (rough.point_at_length(rough.length() * place / 350)[:2] for place in range(350))])
+    for name, path, size in (("a rounded square and a burst", paths.union(shapes.superellipse(4, radius=88), burst), 20),
+                             ("a star and a burst", paths.union(rough, burst), 20), ("a torn edge", torn, 5),
+                             ("round corners", shapes.star(6, inner_radius=0.4, radius=100, corner_radius=12), 25)):
+        for segments in (1, 4):
+            mesh = solids.extrude(path, 60, bevel_size=size, bevel_segments=segments)
+            corners, normals, _ = triangles(mesh)
+            across = numpy.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+            away = ((normals * across[:, None]).sum(axis=2) < 0).any(axis=1)
+            assert numpy.linalg.norm(across[away], axis=1).sum() < 1e-6 * numpy.linalg.norm(across, axis=1).sum(), name
+            assert gaps(mesh) == 0, name
+
+
 def test_petals_that_meet_at_a_point_are_bevelled_however_many_and_however_worked():
     """What lines stray from curves, and curves worked by an operator from each other, takes no room from a bevel."""
     worked = {f"{petals} petals": shapes.rose(petals, radius=100) for petals in (5, 6, 12, 20, 5 / 2, 7 / 3)}

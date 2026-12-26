@@ -5928,9 +5928,7 @@ world.render(scene(star, vase, directional_light(), fit_camera(3)))
   bevel, and one long hair of an outline holds the bevel of all of it to
   its own width. Two parts that only touch, as the petals of a rose do in
   the middle, or that are joined by a neck too narrow and too short to
-  see, each keep their own. On an outline as rough as torn paper a bevel can fold over
-  itself in a sliver where a short side closes up; the solid is still
-  closed
+  see, each keep their own
 - `sigil.solids.lathe(profile)` turns a path drawn to the right of the
   axis, or pairs of a radius and a height, round y; `start=` and `end=`
   turn it part of the way, and a few `segments` give it flat sides.

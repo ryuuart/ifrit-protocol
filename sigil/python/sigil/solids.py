@@ -597,18 +597,29 @@ def _ears(points: numpy.ndarray, ring: list[int]) -> list[tuple[int, int, int]]:
 
 
 def _drawn_in(ring: numpy.ndarray, sizes: Sequence[float]) -> list[numpy.ndarray]:
-    """A ring moved toward its inside by each of ``sizes``, rising, a point for each of its own.
+    """A ring moved toward its inside by each of ``sizes``, rising, a point for each of its own."""
+    return _drawn_through(ring, sizes)[0]
+
+
+#: For a corner of a ring, how far the ring was drawn in at each turn the corner took on its way, and where that was.
+_Bends: TypeAlias = "dict[int, list[tuple[float, tuple[float, float]]]]"
+
+
+def _drawn_through(ring: numpy.ndarray, sizes: Sequence[float]) -> tuple[list[numpy.ndarray], _Bends]:
+    """A ring moved toward its inside by each of ``sizes``, and where its corners turn between them.
 
     Every edge moves square to itself. One that has shrunk to nothing is
-    gone, and its two corners go on as one: so a corner rounder than the
-    move ends sharp. The answer ends before the first size that leaves
-    nothing of the ring.
+    gone, and its two corners go on as one, another way than either came:
+    so a corner rounder than the move ends sharp. The rows end before the
+    first size that leaves nothing of the ring.
     """
     place = ring.copy()
     along = numpy.roll(ring, -1, axis=0) - ring
     along = along / numpy.hypot(along[:, 0], along[:, 1])[:, None]
     owner = numpy.arange(len(ring))
-    moved, rows = 0.0, []
+    # Which of the ring's own edges each one left is, and which of them are gone.
+    left, gone = numpy.arange(len(ring)), numpy.zeros(len(ring), bool)
+    moved, rows, bends = 0.0, [], {}
     for size in sizes:
         while True:
             earlier = numpy.roll(along, 1, axis=0)
@@ -624,18 +635,24 @@ def _drawn_in(ring: numpy.ndarray, sizes: Sequence[float]) -> list[numpy.ndarray
             moved += soonest
             stays = lasts > soonest + 1e-12 * max(size, 1e-300)
             if stays.sum() < 3:
-                return rows
+                return rows, bends
+            # A corner with an edge of the ring's own beside it that was still there turns with it.
+            turns = (~stays | numpy.roll(~stays, 1))[owner] & ~(gone & numpy.roll(gone, 1))
+            gone[left[~stays]] = True
             # The corner after an edge that is gone is the corner before it.
             keeps = numpy.roll(stays, 1)
             named = numpy.cumsum(keeps) - 1
             owner = named[owner] % keeps.sum()
             # And the edge it goes on with is the first after it that is not.
             edges = numpy.flatnonzero(stays)
-            place, along = place[keeps], along[edges[numpy.searchsorted(edges, numpy.flatnonzero(keeps)) % len(edges)]]
+            goes_on = edges[numpy.searchsorted(edges, numpy.flatnonzero(keeps)) % len(edges)]
+            place, along, left = place[keeps], along[goes_on], left[goes_on]
+            for corner, point in zip(numpy.flatnonzero(turns).tolist(), map(tuple, place[owner[turns]].tolist())):
+                bends.setdefault(corner, []).append((moved, point))
         place = place + speed * (size - moved)
         moved = size
         rows.append(place[owner])
-    return rows
+    return rows, bends
 
 
 def _speeds(along: numpy.ndarray, earlier: numpy.ndarray) -> numpy.ndarray:
@@ -900,10 +917,10 @@ def _extruded(written: str, depth: float, size: float, thickness: float | None, 
     width, height = every.max(axis=0) - (left, bottom)
     drawn, flats = [], []
     for rings in bodies:
-        rows = [_drawn_in(ring, insets[::-1]) if size > 0.0 else [ring] for ring in rings]
-        drawn += zip(rings, rows)
+        ways = [_drawn_through(ring, insets[::-1]) if size > 0.0 else ([ring], {}) for ring in rings]
+        drawn += zip(rings, ways)
         if "front" in parts or "back" in parts:
-            faces = [_corners(row[-1]) for row in rows]
+            faces = [_corners(rows[-1]) for rows, _ in ways]
             flats.append(numpy.concatenate(faces)[_filled(faces)])
     made: list[Corners] = []
     if flats:
@@ -918,20 +935,99 @@ def _extruded(written: str, depth: float, size: float, thickness: float | None, 
                              texture[:, ::way]))
     if "sides" in parts and depth > 0.0:
         lanes = _lanes(steps, size, thickness, depth)
-        for ring, rows in drawn:
+        for ring, (rows, bends) in drawn:
             begins, ends = _facing(ring, True, crease)
             lengths = numpy.hypot(*(numpy.roll(ring, -1, axis=0) - ring).T)
             around = numpy.concatenate([[0.0], numpy.cumsum(lengths)]) / lengths.sum()
+            bands = _bent(ring, rows, bends, insets[::-1])
             for front, back in lanes:
+                bent, straight = bands.get(len(rows) - 1 - max(front[0], back[0]), (None, slice(None)))
+                if bent is not None and front[0] != back[0]:
+                    made.append(_turned(bent, (begins, ends), around, front, back))
+                else:
+                    straight = slice(None)
                 (a, d), (b, c) = (
                     [(_beside(points, z), _beside(facing * out, forward), _beside(u[:, None], v))
                      for points, facing, u in ((rows[-1 - row], begins, around[:-1]),
                                                (numpy.roll(rows[-1 - row], -1, axis=0), ends, around[1:]))]
                     for row, z, out, forward, v in (front, back))
-                made += _halves(a, b, c, d)
+                made += _halves(*([lane[straight] for lane in corner] for corner in (a, b, c, d)))
     if not made:
         raise ValueError("an extrusion with no depth has no sides")
     return _made(made)
+
+
+class _Bent(NamedTuple):
+    """Triangles of a bevel's band, anticlockwise as the front sees them: a row a corner, three rows a triangle."""
+
+    #: The edge of the ring the face is on, and 0 at the start of the edge and 1 at its end.
+    edge: numpy.ndarray
+    end: numpy.ndarray
+    #: How far each is from the outer side of the band to the inner one, and where it is.
+    share: numpy.ndarray
+    points: numpy.ndarray
+
+
+def _bent(ring: numpy.ndarray, rows: list[numpy.ndarray], bends: _Bends,
+          sizes: Sequence[float]) -> dict[int, tuple[_Bent, numpy.ndarray]]:
+    """The faces between two rows that have a corner turning on its way, by the outer row, and which edges have none.
+
+    Such a face has more than four corners, or three where its edge is gone
+    on the way. A line straight from one row to the next would leave the
+    slope there and fold the bevel over.
+    """
+    count = len(ring)
+    along = _unit(numpy.roll(ring, -1, axis=0) - ring)
+    turned = sorted({edge % count for corner in bends for edge in (corner - 1, corner)})
+    bands = {}
+    for row, (low, high) in enumerate(zip(sizes[:len(rows)], sizes[1:len(rows)])):
+        found, straight = [], numpy.ones(count, bool)
+        for edge in turned:
+            ways = [bends.get(corner, []) for corner in (edge, (edge + 1) % count)]
+            both = set(ways[0]) & set(ways[1])
+            closes = min((size for size, _ in both), default=math.inf)
+            if closes <= low or not any(low < size < high for way in ways for size, _ in way):
+                continue
+            straight[edge] = False
+            sides = []
+            for end, way in enumerate(ways):
+                corner = (edge + end) % count
+                side = [(end, (size - low) / (high - low), point) for size, point in way if low < size < min(high, closes)]
+                side.insert(0, (end, 0.0, tuple(rows[row][corner].tolist())))
+                if closes > high:
+                    side.append((end, 1.0, tuple(rows[row + 1][corner].tolist())))
+                sides.append(side)
+            if closes <= high:
+                sides[1] += [(1, (closes - low) / (high - low), point) for size, point in ways[1] if size == closes][:1]
+            face = [*sides[1], *reversed(sides[0])]
+            face = [each for each, before in zip(face, [face[-1], *face]) if each[2] != before[2]]
+            if len(face) < 3:
+                continue
+            places = numpy.array([point for *_, point in face])
+            seen = numpy.stack([(places - ring[edge]) @ along[edge], [share for _, share, _ in face]], axis=1)
+            triangles = _ears(seen, list(range(len(face)))) if len(face) > 3 else [(0, 1, 2)]
+            if len(triangles) < len(face) - 2:
+                # All that is left is on one line, and closes the face all the same.
+                triangles = [(0, middle, middle + 1) for middle in range(1, len(face) - 1)]
+            found += [(edge, *face[corner]) for triangle in triangles for corner in triangle]
+        if found:
+            edges, ends, shares, points = zip(*found)
+            bands[row] = (_Bent(numpy.array(edges), numpy.array(ends), numpy.array(shares), numpy.array(points)), straight)
+    return bands
+
+
+def _turned(bent: _Bent, facing: tuple[numpy.ndarray, numpy.ndarray], around: numpy.ndarray, front: Rim,
+            back: Rim) -> Corners:
+    """Faces with turning corners set in a band of wall, which goes from its front edge to its back one."""
+    inner, outer = (front, back) if front[0] < back[0] else (back, front)
+    share = bent.share[:, None]
+    z, out, forward, v = (share * numpy.array(near) + (1.0 - share) * numpy.array(far)
+                          for near, far in zip(inner[1:], outer[1:]))
+    outward = numpy.where(bent.end[:, None] == 0, facing[0][bent.edge], facing[1][bent.edge])
+    lanes = (numpy.concatenate([bent.points, z], axis=1), _unit(numpy.concatenate([outward * out, forward], axis=1)),
+             numpy.concatenate([around[bent.edge + bent.end][:, None], v], axis=1))
+    # On the back they are seen from the other side.
+    return tuple(lane.reshape(-1, 3, lane.shape[1])[:, ::1 if inner is front else -1] for lane in lanes)
 
 
 def _beside(rows: numpy.ndarray, value: float) -> numpy.ndarray:
