@@ -35,13 +35,13 @@ impl Rasteriser {
         while let Some(part) = waiting.pop() {
             let [left, top, width, height] = part;
             let view = self.textures.part(width, height, texture.format());
-            match self.draw_from(picture, &view, scale, (left, top), background, surfaces, encoder) {
+            match self.draw_from(picture, &view, scale, (f64::from(left), f64::from(top)), background, surfaces, encoder) {
                 Ok(()) => {}
                 Err(Undrawn::TooLarge) => {
                     waiting.extend(halved(part)?);
                     continue;
                 }
-                Err(Undrawn::Refused(problem)) => return Err(problem),
+                Err(undrawn) => return Err(undrawn.into()),
             }
             let name = format!("{left} {top}");
             let corner = Affine::translate((f64::from(left), f64::from(top)));
@@ -49,23 +49,16 @@ impl Rasteriser {
             parts.insert(name, (view, Rect::new(0.0, 0.0, f64::from(width), f64::from(height))));
         }
         let shown = |name: &str| parts.get(name).map(|(view, pixels)| (view, *pixels));
-        self.draw_from(&together, target, 1.0, (0, 0), None, &shown, encoder)
-            .map_err(|problem| match problem {
-                Undrawn::TooLarge => too_large(),
-                Undrawn::Refused(problem) => problem,
-            })
+        self.draw_from(&together, target, 1.0, (0.0, 0.0), None, &shown, encoder).map_err(Error::from)
     }
 }
 
-fn too_large() -> Error {
-    Error::new("the device could not draw the picture: a part of it needs more than the device's largest texture")
-}
 
 /// The halves of a part, `[left, top, width, height]`, on either side of its
 /// longer side's middle.
 fn halved([left, top, width, height]: [u32; 4]) -> Result<[[u32; 4]; 2]> {
     if width.max(height) <= SMALLEST_PART {
-        return Err(too_large());
+        return Err(Undrawn::TooLarge.into());
     }
     // A filter works on tiles of four pixels and halves of them, which fall
     // on the same pixels in every part that starts a whole number of them in.

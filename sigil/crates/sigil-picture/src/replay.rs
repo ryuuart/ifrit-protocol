@@ -163,7 +163,7 @@ const BLENDED: usize = 4;
 
 /// About how many passes a layer takes for itself, one with a filter by what
 /// the filter does under `placed`, the layer's transform onto the target.
-fn passes(blended: bool, filter: Option<&RendererFilter>, placed: Affine) -> usize {
+pub(crate) fn passes(blended: bool, filter: Option<&RendererFilter>, placed: Affine) -> usize {
     (if blended { BLENDED } else { LAID }) + filter.map_or(0, |filter| filters::passes(filter, placed))
 }
 
@@ -314,7 +314,7 @@ impl Drawn {
 /// The places of a mark that is blended with what is beneath it, those drawn
 /// before it among that, in as few lots as may each be drawn in a layer of
 /// that blend, one lot after another.
-fn blended<'a>(instances: &Instances, places: &'a [Place], surface: Affine) -> impl Iterator<Item = Vec<&'a Place>> {
+pub(crate) fn blended<'a>(instances: &Instances, places: &'a [Place], surface: Affine) -> impl Iterator<Item = Vec<&'a Place>> {
     let mark = instances.mark_reach();
     let inked = |place| Some((place, surface.transform_rect_bbox(instances.reach_at(mark, place)?)));
     let (places, boxes): (Vec<&Place>, Vec<Rect>) = places.iter().filter_map(inked).unzip();

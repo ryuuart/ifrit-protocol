@@ -72,7 +72,10 @@ an operation means.
   overlaps another in a call with a blend, takes several: a picture of more
   is drawn in several goes, each over the pixels of the one before, and what
   the encoder holds is submitted as it goes, in its order, with another
-  encoder put in its place. The encoder is
+  encoder put in its place. A layer cannot be handed over in its middle, so
+  one that would take too many by itself shows a texture that what it holds
+  was drawn into first, as a picture is, and has the pixels it would have
+  had. The encoder is
   submitted after a picture is refused too, since what was recorded into
   it before may be kept for the draws after. What a light picture costs
   to draw, one whose edges are short whatever pixels it covers, does not
@@ -269,13 +272,6 @@ image libraries hand pixels in.
 
 ## Known limits
 
-- What a layer holds is drawn in one go, so a layer that holds four hundred
-  layers that blend with one another, or that many marks that overlap in a
-  call with a blend, or as few as sixty layers with the widest blurs, is
-  refused on a device, by an error that says so. It was
-  meant to hold any number, as a picture does. A test should assert that a
-  layer at half opacity round fifteen hundred crossing lines that add their
-  light is drawn as `cpu::render` draws it.
 - `subpaths::nearest` answers a distance that is not a number where the place
   it finds is the very start of a quadratic curve: in Python,
   `Path.from_svg("M0,0 Q5,1 30,0").nearest(-1, -1)` has `nan` where the way

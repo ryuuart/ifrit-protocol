@@ -11,6 +11,7 @@
 
 mod glyph_images;
 mod headless;
+mod layers;
 mod parts;
 mod rasteriser;
 mod textures;

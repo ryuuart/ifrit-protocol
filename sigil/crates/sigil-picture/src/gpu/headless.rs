@@ -343,7 +343,7 @@ mod tests {
         picture.record(crossing(60, "#30201080", plus));
         for background in [None, Some(Color::WHITE)] {
             let one = headless.render(&picture, 200.0, 120.0, 1.0, background).unwrap();
-            let at_once = std::mem::replace(&mut headless.rasteriser.at_once, 20);
+            let at_once = std::mem::replace(&mut headless.rasteriser.at_once, 40);
             let many = headless.render(&picture, 200.0, 120.0, 1.0, background).unwrap();
             headless.rasteriser.at_once = at_once;
             let comparison = compare(&one, &many).unwrap();
@@ -371,38 +371,108 @@ mod tests {
         assert_eq!(headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap(), alone, "the device goes on drawing");
     }
 
+    /// A layer cannot be handed over in the middle, so what is in one that
+    /// takes too many passes is drawn into a texture of its own.
     #[test]
-    fn a_layer_that_holds_more_than_the_device_takes_at_once_is_refused_and_one_that_holds_less_is_drawn() {
+    fn a_layer_draws_as_the_reference_does_however_much_it_holds() {
         let Ok(mut headless) = Headless::new() else {
             eprintln!("skipped: this machine offers no graphics adapter");
             return;
         };
-        let held = |count: u32| {
+        let plus = peniko::BlendMode::new(peniko::Mix::Normal, Compose::Plus);
+        let round = kurbo::RoundedRect::new(12.0, 8.0, 180.0, 108.0, 20.0).to_path(0.1);
+        let shadow = Filter::DropShadow { dx: 30.0, dy: -10.0, sigma: 2.0, color: Color::BLACK };
+        let layers = [
+            ("faded", Layer { opacity: 0.5, ..Layer::default() }),
+            ("clipped", Layer { clip: Some(round), ..Layer::default() }),
+            ("blended", Layer { blend: peniko::Mix::Screen.into(), ..Layer::default() }),
+            ("blurred", Layer { filter: Some(Filter::Blur { sigma: 3.0 }), ..Layer::default() }),
+            ("with a shadow", Layer { filter: Some(shadow), ..Layer::default() }),
+        ];
+        for (name, layer) in &layers {
             let mut picture = Picture::new();
-            picture.push(Layer { opacity: 0.5, ..Layer::default() });
-            picture.record(crossing(count, "#102030", peniko::Mix::Screen.into()));
+            picture.fill(&Rect::new(20.0, 0.0, 120.0, 120.0), Color::parse("#152334").unwrap(), Affine::IDENTITY);
+            picture.push(layer.clone());
+            picture.record(crossing(900, "#0a060c", plus));
+            // One inside it that holds as much, partly off the target.
+            picture.push(Layer { opacity: 0.8, ..Layer::default() });
+            picture.record(crossing(900, "#040a0c", plus).at(Affine::translate((-60.0, 20.0))));
             picture.pop();
-            picture
+            picture.pop();
+            for scale in [1.0, 1.5] {
+                assert_drawn_within(&mut headless, name, &picture, (200.0, 120.0), scale, 8);
+            }
+        }
+        // In a target drawn in parts, since the blur does not fit beside it.
+        let mut picture = Picture::new();
+        picture.push(layers[3].1.clone());
+        picture.record(crossing(900, "#0a060c", plus));
+        picture.pop();
+        let largest = f64::from(headless.device.limits().max_texture_dimension_2d.min(16_384));
+        assert_drawn_within(&mut headless, "in parts", &picture, (largest, 120.0), 1.0, 8);
+    }
+
+    /// A wide blur takes many more passes than a narrow one.
+    #[test]
+    fn a_layer_holds_any_number_of_wide_blurs_and_the_device_goes_on_drawing() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
         };
-        let blurred = |sigma: f32| {
+        let blurs = |count: u32| {
             let mut picture = Picture::new();
             picture.push(Layer { opacity: 0.5, ..Layer::default() });
-            for index in 0..88 {
-                picture.push(Layer { filter: Some(Filter::Blur { sigma }), ..Layer::default() });
-                picture.fill(&Circle::new((f64::from(index), 60.0), 20.0), Color::WHITE, Affine::IDENTITY);
+            for index in 0..count {
+                picture.push(Layer { filter: Some(Filter::Blur { sigma: 600.0 }), ..Layer::default() });
+                picture.fill(&Circle::new((f64::from(index), 60.0), 300.0), Color::WHITE, Affine::IDENTITY);
                 picture.pop();
             }
             picture.pop();
             picture
         };
-        // A wide blur takes more passes than a narrow one.
-        for (name, picture) in [("marks", held(3000)), ("wide blurs", blurred(600.0))] {
-            let refusal = headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap_err();
-            assert!(refusal.message().starts_with("a layer holds more layers than the device draws at once"), "{name}: {refusal:?}");
+        let alpha = |picture: &Picture, headless: &mut Headless| {
+            let drawn = headless.render(picture, 200.0, 120.0, 1.0, None).unwrap_or_else(|problem| panic!("{problem:?}"));
+            drawn.rgba8()[3]
+        };
+        let one = alpha(&blurs(1), &mut headless);
+        assert!(one > 0);
+        assert!(alpha(&blurs(130), &mut headless) > 120, "a hundred and thirty of them cover what one hardly does");
+        assert_eq!(alpha(&blurs(1), &mut headless), one);
+    }
+
+    /// Whole layers in the middle of a picture, one that is clipped and one
+    /// that is filtered among them, each with layers of its own.
+    #[test]
+    fn what_a_layer_holds_has_the_same_pixels_in_a_texture_of_its_own() {
+        let Ok(mut headless) = Headless::new() else {
+            eprintln!("skipped: this machine offers no graphics adapter");
+            return;
+        };
+        let plus = peniko::BlendMode::new(peniko::Mix::Normal, Compose::Plus);
+        let mut picture = Picture::new();
+        picture.fill(&Rect::new(10.0, 5.0, 150.0, 90.0), Color::parse("#5c3a1e").unwrap(), Affine::IDENTITY);
+        for (index, filter) in [None, Some(Filter::Blur { sigma: 2.0 }), None].into_iter().enumerate() {
+            let place = Affine::translate((f64::from(index as u32) * 45.0, 10.0)) * Affine::rotate(0.2);
+            let clip = (index != 1).then(|| Rect::new(5.0, 5.0, 90.0, 70.0).to_path(0.1));
+            let blend = if index == 2 { peniko::Mix::Multiply.into() } else { peniko::BlendMode::default() };
+            picture.push(Layer { clip, filter, blend, opacity: 0.7, transform: place, ..Layer::default() });
+            for inner in 0..30_u32 {
+                picture.push(Layer { blend: plus, ..Layer::default() });
+                picture.fill(&Circle::new((f64::from(inner) * 3.0, 30.0), 14.0), Color::parse("#1a0c2080").unwrap(), place);
+                picture.pop();
+            }
+            picture.pop();
         }
-        for (name, picture) in [("the most", held(399)), ("blurred", blurred(20.0))] {
-            let drawn = headless.render(&picture, 200.0, 120.0, 1.0, None).unwrap_or_else(|problem| panic!("{name}: {problem:?}"));
-            assert!(drawn.rgba8().iter().any(|value| *value != 0), "{name}");
+        // Left open, it is closed at the end.
+        picture.push(Layer { opacity: 0.6, ..Layer::default() });
+        picture.record(crossing(30, "#30201080", plus));
+        for scale in [1.0, 1.75] {
+            let one = headless.render(&picture, 200.0, 120.0, scale, None).unwrap();
+            let at_once = std::mem::replace(&mut headless.rasteriser.at_once, 60);
+            let many = headless.render(&picture, 200.0, 120.0, scale, None).unwrap();
+            headless.rasteriser.at_once = at_once;
+            let comparison = compare(&one, &many).unwrap();
+            assert!(comparison.identical(), "at {scale}: {comparison:?}");
         }
     }
 

@@ -6,6 +6,7 @@ import pytest
 import sigil
 from sigil import Gradient, Graphics, Image, Path, Transform, render_cpu
 from sigil import fills, world
+from sigil.elements import Tree, box, canvas
 from sigil.painter import Painter, sources
 
 
@@ -402,7 +403,7 @@ def test_marks_that_add_are_drawn_on_the_device_as_the_reference_draws_them(need
     assert np.abs(on_the_device(graphics) - array(pixels(graphics))).max() <= 4
 
 
-def test_any_number_of_marks_that_overlap_blend_over_what_needs_a_device_and_too_many_in_a_layer_are_refused(needs_device):
+def test_any_number_of_marks_that_overlap_blend_over_what_needs_a_device_and_within_a_layer_and_an_element_that_makes_one(needs_device):
     def crossing(graphics, count):
         graphics.stroke("#080410")
         graphics.stroke_width(2)
@@ -421,11 +422,19 @@ def test_any_number_of_marks_that_overlap_blend_over_what_needs_a_device_and_too
     few, many = over(10), over(2500)
     assert (many[100, 100, :3] == 255).all() and (few[100, 100, :3] < 255).all()
 
-    layered = Graphics(200, 200)
-    with layered.layer(opacity=0.5):
-        crossing(layered, 2500)
-    with pytest.raises(ValueError, match="a layer holds more layers than the device draws at once: .* draw fewer of them in it"):
-        on_the_device(layered)
+    def held(count, **layer):
+        graphics = Graphics(200, 200)
+        with graphics.layer(**layer):
+            crossing(graphics, count)
+        return on_the_device(graphics)[100, 100]
+
+    assert held(10, opacity=0.5)[0] < 255 and held(2500, opacity=0.5).tolist() == [255, 255, 255, 128]
+    assert (held(2500, clip=Path.circle(100, 100, 40)) == 255).all()
+    # Each of these draws the element as a layer.
+    for style in ({"overflow": "hidden", "border_radius": 12}, {"opacity": 0.99}, {"mix_blend_mode": "screen"}, {"filter": "blur(1px)"}):
+        tree = Tree(200, 200)
+        tree.render(box(canvas(lambda graphics: crossing(graphics, 2500), width=200, height=200), **style))
+        assert on_the_device(tree)[100, 100, 0] > 240, style
     # The device goes on drawing.
     assert (over(10) == few).all()
 

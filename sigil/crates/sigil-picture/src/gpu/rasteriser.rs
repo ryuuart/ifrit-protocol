@@ -31,7 +31,9 @@ const LIGHT: f64 = (1 << 20) as f64;
 const FILTER_EDGE: u32 = 12;
 
 /// How many passes are recorded, as they are counted before they are known,
-/// before they are handed to the device.
+/// before they are handed to the device. A picture is drawn in goes of half
+/// of it or a little more, and what a layer holds is drawn apart where the
+/// layer would take over half, so that one go and one layer are never more.
 //
 // workaround: the device takes no more than so many passes in what is handed
 // to it at once. Under Metal `wgpu` puts each pass, and what makes its textures
@@ -40,15 +42,43 @@ const FILTER_EDGE: u32 = 12;
 // then on. A frame has passes of others beside these.
 const HANDED_OVER: usize = 1024;
 
-/// How many passes a layer and all in it may take, which nothing can be handed
-/// over in the middle of.
-const MOST_PASSES: usize = 1600;
-
-/// Why a picture was not drawn. Nothing was recorded for it.
+/// Why a picture was not drawn. Its target holds none of it.
 pub(super) enum Undrawn {
     /// It needs a texture larger than the device can make.
     TooLarge,
+    /// A layer in it takes more passes than are recorded at once.
+    TooMany,
     Refused(Error),
+}
+
+impl From<Undrawn> for Error {
+    fn from(undrawn: Undrawn) -> Self {
+        match undrawn {
+            Undrawn::TooLarge => {
+                Error::new("the device could not draw the picture: a part of it needs more than the device's largest texture")
+            }
+            Undrawn::TooMany => {
+                Error::new("the device could not draw the picture: one layer of it takes more passes than the device is handed at once")
+            }
+            Undrawn::Refused(problem) => problem,
+        }
+    }
+}
+
+/// The part of a picture that a target of `size` pixels shows with the pixel
+/// `corner` of the picture on its first, in the picture's units, a pixel wider
+/// on every side so that what rounds onto its edge is drawn.
+pub(super) fn seen(scale: f64, corner: (f64, f64), size: (u32, u32)) -> Rect {
+    let ends = (corner.0 + f64::from(size.0), corner.1 + f64::from(size.1));
+    Rect::new((corner.0 - 1.0) / scale, (corner.1 - 1.0) / scale, (ends.0 + 1.0) / scale, (ends.1 + 1.0) / scale)
+}
+
+/// How far the filters of a picture may reach past its target, on a device
+/// whose textures are at most `largest` a side. A target whose filtered layers
+/// do not fit beside it is drawn in parts, so it is held to the smallest part.
+pub(super) fn beside_parts(largest: u32) -> Surround {
+    let part = SMALLEST_PART as u16;
+    Surround::new(part, part, f64::from(largest - FILTER_EDGE))
 }
 
 /// A renderer with what it keeps between draws.
@@ -105,13 +135,8 @@ struct Stage<'a> {
 impl Stage<'_> {
     /// Records the drawing of what `target` was given onto `view`.
     fn draw(&mut self, target: &mut GpuTarget<'_>, drawn: &Drawn, view: &wgpu::TextureView) -> std::result::Result<(), Undrawn> {
-        if drawn.passes > MOST_PASSES {
-            return Err(Undrawn::Refused(Error::new(format!(
-                "a layer holds more layers than the device draws at once: they take about {} passes, and it takes \
-                 {MOST_PASSES}. Those are layers that blend with one another, marks that overlap in one call with a blend, \
-                 which take a layer each, or layers with a filter: draw fewer of them in it, or draw them outside it",
-                drawn.passes
-            ))));
+        if drawn.passes > self.at_once {
+            return Err(Undrawn::TooMany);
         }
         if *self.recorded + drawn.passes > self.at_once {
             // What is recorded already comes first, whoever recorded it.
@@ -228,7 +253,8 @@ impl Rasteriser {
     /// it owns so that the draw can be ordered among its own passes. A
     /// device takes only so many passes at once: a picture whose layers come to
     /// more has what `encoder` holds submitted, in its order, and another
-    /// encoder in its place.
+    /// encoder in its place, and a layer that comes to more by itself shows a
+    /// texture that what it holds was drawn into.
     ///
     /// `surfaces` answers where the surface of a name is: a texture of this
     /// device holding premultiplied colour in the rasteriser's format, and
@@ -256,10 +282,9 @@ impl Rasteriser {
         encoder: &mut wgpu::CommandEncoder,
     ) -> Result<()> {
         self.textures.draw += 1;
-        match self.draw_from(picture, target, scale, (0, 0), background, surfaces, encoder) {
-            Ok(()) => Ok(()),
+        match self.draw_from(picture, target, scale, (0.0, 0.0), background, surfaces, encoder) {
             Err(Undrawn::TooLarge) => self.draw_in_parts(picture, target, scale, background, surfaces, encoder),
-            Err(Undrawn::Refused(problem)) => Err(problem),
+            drawn => drawn.map_err(Error::from),
         }
     }
 
@@ -268,21 +293,45 @@ impl Rasteriser {
         &self.textures.device
     }
 
+    /// The longest side a target may have.
+    pub(super) fn largest(&self) -> u32 {
+        self.device().limits().max_texture_dimension_2d.min(u32::from(LARGEST_SIDE))
+    }
+
     /// [`draw`](Self::draw), with the pixel `corner` of the picture on the
-    /// target's first.
+    /// target's first, in a target large enough for its filters.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_from(
         &mut self,
         picture: &Picture,
         target: &wgpu::TextureView,
         scale: f64,
-        corner: (u32, u32),
+        corner: (f64, f64),
+        background: Option<Color>,
+        surfaces: &Handed<'_>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> std::result::Result<(), Undrawn> {
+        match self.draw_once(picture, target, scale, corner, background, surfaces, encoder) {
+            Err(Undrawn::TooMany) => self.draw_in_layers(picture, target, scale, corner, background, surfaces, encoder),
+            drawn => drawn,
+        }
+    }
+
+    /// [`draw_from`](Self::draw_from), of a picture no layer of which takes
+    /// more passes than are recorded at once.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn draw_once(
+        &mut self,
+        picture: &Picture,
+        target: &wgpu::TextureView,
+        scale: f64,
+        corner: (f64, f64),
         background: Option<Color>,
         surfaces: &Handed<'_>,
         encoder: &mut wgpu::CommandEncoder,
     ) -> std::result::Result<(), Undrawn> {
         let texture = target.texture();
-        let largest = self.device().limits().max_texture_dimension_2d.min(u32::from(LARGEST_SIDE));
+        let largest = self.largest();
         if texture.width().max(texture.height()) > largest {
             return Err(Undrawn::Refused(Error::new(format!(
                 "a target texture is larger than {largest} on a side"
@@ -291,8 +340,7 @@ impl Rasteriser {
         let (width, height) = (texture.width() as u16, texture.height() as u16);
 
         self.textures.bind_surfaces(picture, surfaces).map_err(Undrawn::Refused)?;
-        let (left, top) = (f64::from(corner.0), f64::from(corner.1));
-        let surface = Affine::translate((-left, -top)) * Affine::scale(scale);
+        let surface = Affine::translate((-corner.0, -corner.1)) * Affine::scale(scale);
         self.drew_light = uploads::at_most(picture, surface, (f64::from(width), f64::from(height)), LIGHT);
         let Drawer {
             renderer,
@@ -308,18 +356,7 @@ impl Rasteriser {
             scene.set_paint(vello_gpu::peniko::Color::from(background));
             scene.fill_rect(&whole);
         }
-        // The target in the picture's units, a pixel wider on every side
-        // so that what rounds onto its edge is drawn.
-        let pixel = 1.0 / scale;
-        let within = Rect::new(
-            left / scale - pixel,
-            top / scale - pixel,
-            (left + f64::from(width)) / scale + pixel,
-            (top + f64::from(height)) / scale + pixel,
-        );
-        // A target whose filtered layers do not fit beside it is drawn in
-        // parts, so how far a filter reaches is held to the smallest part.
-        let part = SMALLEST_PART as u16;
+        let within = seen(scale, corner, (u32::from(width), u32::from(height)));
         let mut stage = Stage { renderer, encoder, recorded: &mut self.recorded, at_once: self.at_once, whole };
         let mut onto = GpuTarget { context: scene, resources, images: &mut self.textures };
         // Where the picture is drawn in several goes, the pixels of what was
@@ -328,7 +365,7 @@ impl Rasteriser {
         let mut failed = None;
         let at_once = self.at_once;
         let mut between = |onto: &mut GpuTarget<'_>, drawn: &Drawn| {
-            if drawn.passes < at_once || failed.is_some() {
+            if drawn.passes < at_once / 2 || failed.is_some() {
                 return false;
             }
             let into = match pixels.len() {
@@ -348,7 +385,7 @@ impl Rasteriser {
             &mut onto,
             surface,
             self.leaves_out.then_some(within),
-            Surround::new(part, part, f64::from(largest - FILTER_EDGE)),
+            beside_parts(largest),
             &mut between,
         );
         let outcome = failed.map_or_else(|| stage.draw(&mut onto, &drawn, target), Err);
