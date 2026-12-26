@@ -189,6 +189,10 @@ class Keyed(Node):
     def needs_device(self) -> bool:
         return self.node.needs_device
 
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Keyed | None":
+        node = self.node._past(left, top, room)
+        return None if node is None else replace(self, node=node)
+
     def _native(self) -> _native.Node:
         return self.node._native()
 

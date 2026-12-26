@@ -1135,6 +1135,7 @@ def test_a_pattern_goes_on_past_its_box_every_way_where_the_shape_or_the_stroke_
         "turbulence": lambda x, y: fills.turbulence("#000000", "#ffffff", base_frequency=0.05, seed=3, x=x, y=y),
         "tile": lambda x, y: fills.tile(leaf, position=(x, y)),
         "a stack": lambda x, y: stack(solid("#101820"), fills.stripes("#ff0000", "transparent", size=5, x=x, y=y)),
+        "one under a key": lambda x, y: fills.stripes("#ff0000", "#0000ff", size=6, x=x, y=y).keyed("a"),
     }
 
     def shown(**declared):
