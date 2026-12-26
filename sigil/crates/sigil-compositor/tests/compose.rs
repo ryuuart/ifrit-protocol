@@ -1157,3 +1157,19 @@ fn what_is_no_part_of_the_frame_is_refused() {
         assert!(bench.render_at(&node, 0.0).is_err_and(|problem| problem.to_string().contains("no part of a frame of 8 by 8")));
     }
 }
+
+/// What is made whole for a part and is larger than a texture is refused with
+/// what it is and the scale that made it so large.
+#[test]
+fn what_is_too_large_to_be_made_whole_says_at_which_scale() {
+    let Some(mut bench) = Bench::new(100_000, 8) else { return };
+    bench.scale = 12.5;
+    bench.part = Some(Part { left: 0, top: 0, width: 4, height: 8, whole: (100_000, 8) });
+    bench.composed("wide", Node::Solid(Color::rgb(1.0, 0.0, 0.0)), 8_000, 1);
+    let size = "at 12.5 pixels a unit: a texture of 100000 by";
+    let problem = bench.render_at(&Node::Solid(Color::rgb(1.0, 0.0, 0.0)), 0.0).err().expect("it is too large").to_string();
+    assert!(problem.contains(&format!("the whole frame, which the part is cut from, {size} 8")), "{problem}");
+    (bench.width, bench.part) = (8, None);
+    let problem = bench.render_at(&Node::source("wide"), 0.0).err().expect("it is too large").to_string();
+    assert!(problem.contains(&format!("the surface named 'wide' {size} 13")), "{problem}");
+}

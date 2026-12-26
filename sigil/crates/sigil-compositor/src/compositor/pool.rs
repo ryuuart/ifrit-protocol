@@ -1,9 +1,9 @@
 //! The textures a compositor draws into, kept by size and handed out again
 //! once nothing holds them.
 
-use sigil_core::Result;
+use sigil_core::{Error, Result};
 
-use super::{Compositor, Size};
+use super::{Compositor, Room, Size};
 
 /// A texture the compositor owns.
 #[derive(Debug)]
@@ -45,6 +45,15 @@ impl Compositor {
         let texture = self.gpu.texture(size.0, size.1, "sigil compositor")?;
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Ok(Target { view, size })
+    }
+
+    /// A texture as large as a room, for `what` is made in it, which a refusal
+    /// names together with the scale that made the room too large.
+    pub(super) fn take_room(&mut self, room: Room, what: impl FnOnce() -> String) -> Result<Target> {
+        self.take(room.size).map_err(|problem| {
+            let scale = (room.scale * 1000.0).round() / 1000.0;
+            Error::new(format!("{} at {scale} pixels a unit: {problem}", what()))
+        })
     }
 
     pub(super) fn give_back(&mut self, target: Target) {

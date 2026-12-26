@@ -421,7 +421,7 @@ impl Compositor {
                 if let Some(region) = self.kept(&place, version, room.size) {
                     return Ok((fits, region, version));
                 }
-                let target = self.take(room.size)?;
+                let target = self.take_room(room, || format!("the surface named '{name}'"))?;
                 let view = target.view.clone();
                 let drawn = drawing.draw(&mut crate::Pass {
                     target: &view,
@@ -475,7 +475,7 @@ impl Compositor {
                 if let Some(region) = self.kept(&place, version, room.size) {
                     return Ok((fits, region, version));
                 }
-                let target = self.take(room.size)?;
+                let target = self.take_room(room, || format!("the surface named '{name}'"))?;
                 let view = target.view.clone();
                 let composed = self.compose(node, room, place.clone(), FORMAT, &view, frame, made, encoder);
                 self.keep(place, version.filter(|_| composed.is_ok()), target, made);

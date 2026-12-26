@@ -47,8 +47,9 @@ turns it into pixels by the pixels a unit of what is being composed.
 ## Surfaces
 
 A **`Surface`** is one of three things, and a **`Frame`** holds them by
-name beside its size in pixels, the `part` of it to render, its `scale` (the pixels a unit of
-whatever the frame shows), its time and the run it belongs to.
+name beside its size in pixels, the `part` of it to render, its `scale` (the
+pixels a unit of whatever the frame shows), its time and the run it belongs
+to.
 
 | Surface | What it is | Its size | Its pixels a unit |
 | --- | --- | --- | --- |
@@ -95,7 +96,8 @@ frame has there. Where the composition is one `Source` of a drawing that
 `part` of its `Pass`, so the whole frame may be larger than a texture can be.
 Any other composition is made whole and the part copied out of it, since a
 shader reads any pixel of its inputs and `Previous` is the whole frame
-before. What the composition reads is made as it is for the whole frame.
+before, so there the whole frame is no larger than a texture can be. What
+the composition reads is made as it is for the whole frame.
 
 - a surface is made only if the composition reaches it, through a
   `Source`, a `Composed` surface's own node, or what a `Drawn` surface

@@ -36,7 +36,7 @@ impl Compositor {
         let view = match self.drawn_alone(node, part, room, history, frame, made, encoder)? {
             Some(view) => view,
             None => {
-                let whole = self.take(room.size)?;
+                let whole = self.take_room(room, || "the whole frame, which the part is cut from,".to_owned())?;
                 let composed = self.compose(node, room, history.clone(), FORMAT, &whole.view, frame, made, encoder);
                 let cut = composed.and_then(|()| self.cut(&whole, part, encoder));
                 self.give_back(whole);
