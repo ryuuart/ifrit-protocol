@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Literal, TypeAlias
 
 from sigil._checked import numbers
@@ -105,14 +105,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 TILE_PAST = TILE.replace("uv * whole", "(uv * whole - params.origin)")
 
 
-@dataclass(frozen=True)
-class _Tiles(Shader):
-    """Tiles laid in the room there is, which go on past it as far as they repeat."""
-
-    def _past(self, left: float, top: float, room: tuple[float, float]) -> Shader:
-        given = dict(self.uniforms)
-        area = given["area"] if given["area"][0] else room
-        return replace(self, wgsl=TILE_PAST, uniforms=tuple({**given, "area": area, "origin": (-left, -top)}.items()))
+def _repeating(tiles: Shader, left: float, top: float, room: tuple[float, float]) -> Shader:
+    """Tiles fitted to a ``room`` and laid past it, from ``left`` and ``top`` of its corner, as far as they repeat."""
+    given = dict(tiles.uniforms)
+    area = given["area"] if given["area"][0] else room
+    return replace(tiles, wgsl=TILE_PAST, uniforms=tuple({**given, "area": area, "origin": (-left, -top)}.items()))
 
 
 def tile(drawing: Drawing, *,
@@ -168,7 +165,7 @@ def tile(drawing: Drawing, *,
                   follows=tuple(float(side is None and not fit) for side in sides), position=offset,
                   position_share=place, turn=_turn(angle), area=(0.0, 0.0) if area is None else area,
                   pixelated=float(image_rendering == "pixelated"))
-    return _Tiles(made.wgsl, made.inputs, made.uniforms)
+    return replace(made, _going_on=_repeating)
 
 
 _AXIS_WAYS = {"no-repeat": 0.0, "repeat": 1.0, "reflect": 2.0, "space": 3.0, "round": 4.0}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import lru_cache
 from typing import Literal, TypeAlias
 
@@ -388,20 +388,15 @@ def _seeded(seed: int | str) -> float:
     return float((_key("fill", seed) if isinstance(seed, str) else seed) & 0xFFFFFF)
 
 
-@dataclass(frozen=True)
-class _Pattern(Shader):
-    """A fill measured in units from its ``origin``, which goes on every way for as far as there is something to paint."""
-
-    def _past(self, left: float, top: float, room: tuple[float, float]) -> Shader:
-        given = dict(self.uniforms)
-        x, y = given["origin"]
-        return replace(self, uniforms=tuple({**given, "origin": (x - left, y - top)}.items()))
-
-
 def _pattern(wgsl: str, *inputs, **uniforms) -> Shader:
-    """A program that reads where it is by ``place`` alone, as :func:`~sigil.compositor.shader` answers one."""
-    made = shader(wgsl, *inputs, **uniforms)
-    return _Pattern(made.wgsl, made.inputs, made.uniforms)
+    """A program that reads where it is by ``place`` alone, so that it goes on every way past the room it is laid in."""
+    return replace(shader(wgsl, *inputs, **uniforms), _going_on=_from_origin)
+
+
+def _from_origin(pattern: Shader, left: float, top: float, room: tuple[float, float]) -> Shader:
+    given = dict(pattern.uniforms)
+    x, y = given["origin"]
+    return replace(pattern, uniforms=tuple({**given, "origin": (x - left, y - top)}.items()))
 
 
 # The fills.

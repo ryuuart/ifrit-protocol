@@ -6125,10 +6125,10 @@ whatever shape they are given. As in any composition a graphics, a page or a
 tree keeps its own units, from the corner of the box, and a world is
 stretched over the box. Past the box, where a `border_shape` reaches out of
 it or a stroke lies outside it, a pattern of `sigil.fills` goes on, tiles as
-far as they repeat, and so does a `stack` of patterns and solids. Any other
-composition, a `grain` over a drawing among them, carries the colours of the
-box's edge on there: a program of the sketch's own that is to go on is given
-to a larger element whose outline is the shape. The other paints of an element, its border, its outline and the `color`
+far as they repeat, and so does a `stack` of patterns and solids, each for up
+to half the size of the tree. Any other composition, a `grain` over a drawing
+among them, carries the colours of the box's edge on there: a program of the
+sketch's own that is to go on is given to an element as large as the shape. The other paints of an element, its border, its outline and the `color`
 of a text, are laid as a pen's are: at the size of the tree, from the corner
 of the box.
 

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Callable, Sequence
 
@@ -387,9 +387,15 @@ class Shader(Node):
     wgsl: str
     inputs: tuple[Node, ...] = ()
     uniforms: tuple[tuple[str, object], ...] = ()
+    #: How a program that goes on past the room it is laid in does, answering for this what :meth:`_past` does.
+    _going_on: Callable[["Shader", float, float, tuple[float, float]], "Shader"] | None = field(
+        default=None, compare=False, repr=False)
 
     def _inputs_of(self) -> tuple[Node, ...]:
         return self.inputs
+
+    def _past(self, left: float, top: float, room: tuple[float, float]) -> "Shader | None":
+        return None if self._going_on is None else self._going_on(self, left, top, room)
 
     def sources(self) -> set[str]:
         return set().union(*(node.sources() for node in self.inputs))
