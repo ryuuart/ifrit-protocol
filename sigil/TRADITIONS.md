@@ -1626,7 +1626,7 @@ tooth, ribs, stains, folds, worn corners.
 shaders. The same small function of noise in WGSL, a sine of a dot product
 with 127.1 and 311.7, stands in `zellige`, `fludd_monochord`,
 `constructivist_radio`, `engine_turning` and `command_of_hand`, twice in the
-last, and also in `cosmati` and `penrose_paving`.
+last, and also in `cosmati`.
 
 ### A flat drawing that light can read
 
@@ -1692,11 +1692,14 @@ as above.
 
 - `cosmati.py`: the cut-stone pavement of the Roman marble workers, after the
   Great Pavement of Westminster Abbey: bands that loop a middle roundel and
-  four about it.
+  four about it, laid stone by stone in Purbeck, porphyry, marble and glass,
+  with brass letters made of stems, bows, bars and wedges.
 - `chevreul_circle.py`: the colour circle of Michel-Eugène Chevreul as an
   engraved plate of 1864: twelve named colours with five steps between each
-  and the next.
+  and the next, printed from three plates of aquatint and one of lines.
 - `minard_1869.py`: the flow map of Charles-Joseph Minard, printed by
-  lithography in 1869: the army of 1812 as a band as wide as its men.
+  lithography in 1869: the army of 1812 as a band as wide as its men, ruled
+  and written in greasy ink and washed by hand.
 - `penrose_paving.py`: the tiling of Roger Penrose in two rhombs that never
-  repeats, laid as a stone pavement.
+  repeats, laid as a stone pavement, with its matching rules let in as brass
+  and steel.

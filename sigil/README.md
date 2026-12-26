@@ -607,7 +607,10 @@ world holds it and returns it.
 | `karaoke_wipe.py` | a sung line whose colour crosses letter by letter while a ball hops word by word |
 | `zellige.py` | a dado of cut and glazed tile: three panels of woven eight-fold strapwork, each built from one contact angle that its frieze says and a drawing under it sets out, laid again piece by piece every few seconds |
 | `rota_draconis.py` | a dragon on a turning paper wheel above a town that darkens at eclipse. Click a phase in the illuminated margin, drag the Moon, press E or L for an eclipse, or press S to turn the wheel over and pick one of 223 new moons. The blackletter font travels in the adjacent `rota_draconis/` folder |
-| `penrose_paving.py` | a Penrose paving cut generation by generation in limestone and slate, under a sun that crosses, with its matching rules over it |
+| `penrose_paving.py` | a Penrose paving in limestone and slate, chalked, sawn and laid sett by sett through six cuts, its matching rules let in as brass and steel, under a sun that crosses, with a slate threshold that keeps the register |
+| `cosmati.py` | the Great Pavement at Westminster as it is laid: lines struck on the mortar, then every slab, roundel, small stone and brass letter in its turn, rubbed down, walked on until some of it is gone, and crossed by the light of a window; beside it a black slab with the setting-out, the quarries and how many stones each gave, and the age of the world that the verses add up to |
+| `chevreul_circle.py` | the colour circle of 1864 as its printer pulls it: seventy-two hues, each worked out as bites of acid on a yellow, a red and a blue plate, printed over one another through aquatint grain, with a fourth plate for the lines and nine more circles dulled by black |
+| `minard_1869.py` | Minard's map of Napoleon's Russian campaign as the lithograph it is, set out while it is watched: a pencil marks the widths ahead of the army, a red wash grows to Moscow and a black band comes back, each as wide as its men in millimetres of the sheet, over the cold of the retreat |
 | `lantern_room.py` | pale bodies on a dark plinth under four coloured lanterns, a spot overhead and a faint sun |
 | `material_atlas.py` | one sheet of eight wedges cut into runs by position and by the JSON of two sprite tools, and a run that goes round past its end |
 
