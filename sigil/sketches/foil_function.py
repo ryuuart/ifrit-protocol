@@ -24,8 +24,8 @@ from math import atan, cos, degrees, pi, radians, sin, tau
 from sigil import Gradient, Graphics, Path, kit, paths, sketch, use_time
 from sigil.elements import box, canvas, grid, image, rule, text
 from sigil.finishing import (
-    BLIND_EMBOSS, BURNISHED_LEAF, COTTON, DEBOSS, FILMED_FOIL, FOIL, INK, LAID, MATT_LEAF, METALLIC_INK, RAISED_FOIL, SMOOTH,
-    VARNISH, Finish, Stock, sheet,
+    BLIND_EMBOSS, BURNISHED_LEAF, CLAY, COTTON, DEBOSS, FILMED_FOIL, FOIL, INK, LAID, MATT_LEAF, METALLIC_INK, RAISED_FOIL,
+    SMOOTH, VARNISH, Finish, Stock, sheet,
 )
 from sigil.signals import Readable, computed
 from sigil.text import layout
@@ -52,16 +52,18 @@ def sheet_at(seconds: float) -> float:
 
 
 IMPORTS = """from math import cos, sin
-from sigil import Graphics, kit
+from sigil import Graphics, kit, sketch, use_time
 from sigil.finishing import FOIL, sheet
 from sigil.signals import computed
 from sigil.world import camera, lumens, plane, rect_light
 """
 
 
-def gilt(turn):
+def gilt():
     title = Graphics(440, 110)
     title.text("Gold foil", 22, 82, font_family="Didot", font_size=92)
+    time = use_time()
+    turn = computed(lambda: 0.56 * sin(0.4 * time()))
     lamp = rect_light(computed(lambda: (4 * sin(turn()), 0, 4 * cos(turn()))),
                       width=1.6, height=4,
                       intensity=lumens(900, 4, width=1.6, height=4))
@@ -74,7 +76,6 @@ FINISHES = {
     "Leaf, burnished": BURNISHED_LEAF, "Varnish": VARNISH, "Blind emboss": BLIND_EMBOSS, "Deboss": DEBOSS,
     "Foil with a film": FILMED_FOIL,
 }
-CLAY = Finish("#7d2f1c", roughness=0.5, raised=3, bowed=0.16, pressed=1)  # the red ground under leaf, left bare
 
 
 # The die: a sun, cut once. Its middle and its rays are apart, for they may be finished apart.
@@ -279,9 +280,9 @@ def page(turn: Readable[float], held: Readable[float]):
             kit.section("One sheet, stamped, gilded, embossed and varnished", held_up(made, WIDE, HIGH, turn, held),
                         code="plane(9, 5.9, material=sheet(card(), width=900, height=590))"),
             kit.columns(
-                kit.section("The fewest lines", kit.listing(IMPORTS, kit.source(gilt), font_size=9.2, line_height=1.725,
+                kit.section("The fewest lines", kit.listing(IMPORTS + "\n@sketch(size=(1100, 275))\n" + kit.source(gilt), font_size=9.2, line_height=1.425,
                                                             marked=("FOIL", "sheet", "rect_light")),
-                            box(gilt(turn), height=110)),
+                            box(gilt(), height=110)),
                 kit.section("The lamp", kit.numeral(computed(lambda: f"{round(degrees(turn())) + 0}°"), font_size=92,
                                                     aside=canvas(lambda pen: seen_from_above(pen, turn(), held()), width=250, height=98)),
                             text("from the middle. The sheet is turned to and fro as well. Where the line of "
