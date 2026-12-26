@@ -16,6 +16,7 @@ to go stale.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import shutil
 import subprocess
@@ -56,6 +57,10 @@ def build_engine() -> pathlib.Path:
         ["cargo", "build", "--release", "--locked",
          "--manifest-path", str(ENGINE / "Cargo.toml"), "--target-dir", str(target)],
         check=True,
+        # Stylo writes its table of properties with Python, and by itself looks
+        # only for python3 on the PATH, or on Windows python.exe, which need
+        # not be there. The one that runs this build is.
+        env={"PYTHON3": sys.executable, **os.environ},
     )
     return target / "release" / library_name()
 

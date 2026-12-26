@@ -1,0 +1,5 @@
+# Text here has a line feed at the end of each line in every checkout. Git
+# on Windows may otherwise write a carriage return before it, on which a
+# shell script stops. What is text is found by what a file holds, so a font
+# or a picture is left as it is.
+* text=auto eol=lf
