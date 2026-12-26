@@ -43,6 +43,7 @@ How to read it:
 | [Polar area diagram](#polar-area-diagram) | London, 1858 | Twelve sectors of 30 degrees whose radius is the square root of a rate, so that area is the rate | `nightingale_coxcomb.py` |
 | [Washed section in perspective](#washed-section-in-perspective) | France, from the late 17th century; a popular drawing again in the 1960s | A building opened by one plane, what the plane cuts washed red, and all behind it drawn to the points where its lines meet | `borges_library.py` |
 | [Iron book stack and lead line](#iron-book-stack-and-lead-line) | France and the United States, 1860s and 1870s; the lead line is far older | Every floor one casting repeated, open in the middle for the light, and a line let down it whose marks a hand can tell in the dark | `borges_well.py` |
+| [Engraved plan on linen, surveyed](#engraved-plan-on-linen-surveyed) | Western Europe, chiefly the 17th to 19th centuries | A plate cut the wrong way round, what is solid ruled along its shore; the print cut in squares and pasted on cloth a little apart; a line plotted from angles and lengths, checked only where it closes | `borges_survey.py` |
 | [Constructivist poster](#constructivist-poster) | Soviet Russia, 1919 to the early 1930s | One climbing slope for the title, the bars and the street, in two flat inks that make a third where they lie over each other | `constructivist_radio.py` |
 | [Swiss concert poster](#swiss-concert-poster) | Zürich 1955, Basel in the 1970s | Rings that double in width, cut on thirty-seconds of a circle; then dots, films and strips on eight verticals | `tonhalle_posters.py` |
 
@@ -1349,6 +1350,112 @@ floor.
   over everything, and so they go before anything comes in front of them.
 - Lines of text set to an edge that slopes.
 
+## Engraved plan on linen, surveyed
+
+`sketches/borges_survey.py`: one floor of the endless library of a tale by
+Jorge Luis Borges as a map, and the line of a man who goes on measuring over
+the same print for years. What it is made of is in the folder of the same name.
+
+### The tradition
+
+A plan to be printed was cut in copper the wrong way round. On charts the sea
+was set off from the land by lines that run beside the coast and follow it,
+each a little farther out and farther from the last. A map to be carried was
+cut in pieces and pasted on linen with a gap between them, so that the cloth
+took the fold and the paper did not. Colour was laid on the print by hand,
+thin enough for the engraved line to stand through it.
+
+A surveyor's traverse is a chain of stations: at each he reads an angle and
+measures a length to the next. Every small error in an angle turns all that
+comes after it. Bring the chain back to its first station and the gap is the
+sum of what went wrong. A chain that does not close tells nothing.
+
+### Its rule
+
+1. Take the room from the sizes of a book, as the section does. A wall of
+   books comes to 1.65 metres, a side of the room to 1.98, and the hall
+   between two rooms to 3.02.
+2. Set the next row half a room along and as near as its halls and closets
+   allow. The program tries whether anything runs into anything.
+3. Rule what is solid by moving the wall outward, step after step, each a
+   little wider, and keep what falls into the cell of one room. Every cell
+   then joins its neighbours, and one mark laid many times makes the ground.
+4. Rule a well by where its floors are seen to end, each smaller and nearer
+   the last, until they are nearer than a graver can part.
+5. Make the print five rooms broad. It joins itself: he leaves at its right
+   edge and goes on from its left.
+6. Set up three stations to a room, since no chain is laid across a well.
+   Turn each angle by chance as finely as the circle is read, 20 seconds of
+   arc, and stretch each length by two millimetres.
+7. Plot what his figures say, in red. Half way to the next row is reached,
+   as likely as not, after 275 rooms.
+8. Walk the two ways that do close, three rooms and six, a great many times,
+   and write down by how much they fail to.
+9. Name a room by its number, in the twenty-five signs of the library. So
+   every word is a room, and how far off it is can be worked out.
+
+### Its material, and the cause of each mark
+
+- **Copper.** Scribed lines throw off the burnish and hold hardly any ink. A
+  cut line has a dark side and one that catches the light.
+- **Ink.** It fills the lines and is wiped off between them. A cloth drawn
+  over once more pulls a grey out of lines that lie close, most where they
+  stand apart, so that the solid is even from afar.
+- **Paper.** The plate's edge is pressed into it. Each square has cockled by
+  itself where the paste drew it, and is dirty first where hands hold it.
+- **Wash.** It follows the brush: floors first, then along the walls, then
+  the books, the wells and the lamps. It wanders a little from the engraved
+  line, is pale where the brush ran dry, and dries with a rim.
+- **Red.** What his figures say. Where he letters over old lines he has
+  scraped them out.
+- **Blue on the last walk.** What he cannot know: where he stands.
+- **Lamplight.** It stands where he works. The rest of the sheet is dim.
+
+### In the sketch
+
+| Step | In the sketch | In the library |
+| --- | --- | --- |
+| The floor, and that nothing runs into anything | `Floor` | `paths.union`, `paths.intersect` |
+| Lines along a shore | `Floor.shores`, `runs_within` | `paths.offset`, `Graphics.instances` |
+| The line and its errors | `Survey`, `measured`, `closing_error` | `numpy` |
+| Copper, print, wash, linen and folds | `SHOWN` | `sigil.compositor.shader` |
+| Which place is coloured when | `Floor.laid`, `hours_table` | `sigil.io.image` |
+| What he adds by hand | `Added`, `Pen` | `Graphics.glyphs`, `Graphics.layer` |
+
+### What an author changes, and what follows
+
+- **`START`.** Every number and name, and how far off each word is. A word
+  that lies behind him is left out.
+- **`READS`.** A finer circle keeps him in his row for longer.
+- **`ROWS_OUT`.** How far out he is when he takes the row for his own.
+- **`LEAF`, `PAGE`.** All sizes. Rooms too low to stand in are refused, and
+  so are rooms that the sheet does not hold.
+
+### How its making is shown
+
+The plan is scribed and cut from the head of the plate to its foot, inked,
+wiped and printed; the sheet is lifted, turned over, cut and mounted. He
+measures five rooms, names them and colours them. The walks after that are a
+line each and come faster. The last is measured, named and coloured like the
+first. The map is looked at, folded along the linen, and another is opened,
+where he goes on from the room he had come to.
+
+### What is chosen
+
+Chance can lead a line up, down or back again. The errors on each print are
+those of the first seeds that take him down two rows without a turn; the 275
+rooms are worked out over all errors, not from these.
+
+### What the library lacked
+
+- Clipping a mark that is laid by `Graphics.instances` to its own cell. The
+  runs of each line inside the cell are cut by hand.
+- Asking a `Path` about many places at once.
+- An image of more than eight bits to a channel. When each place is coloured
+  is kept in two channels and put together in the shader.
+- A sheet that turns or folds with a drawing on it, short of a scene in
+  three dimensions.
+
 # Poster
 
 ## Constructivist poster
@@ -1843,7 +1950,8 @@ tooth, ribs, stains, folds, worn corners.
 - What is on the other side, reversed and faint: `behind` in `book_of_hours`,
   `other_side` in `chaucer_astrolabe`, and the mirrored plate of
   `nightingale_coxcomb`.
-- The dent of a plate: `fludd_monochord` and `engine_turning`.
+- The dent of a plate: `fludd_monochord`, `engine_turning` and `SHOWN` in
+  `borges_survey`, which also has the linen behind and the folds.
 
 `handled` and `paper` use shapes and `fills.turbulence`; the other sheets are
 shaders. The same small function of noise in WGSL, a sine of a dot product
@@ -1864,6 +1972,7 @@ lit picture, through a shader.
 | `chaucer_astrolabe` | Blue how far a part is raised, in a drawing of its shape; the cuts, the shadow and the dirt are drawings beside it | `METAL` |
 | `book_of_hours` | How far a place is gilded, from gesso to burnished gold, and how its leaf leans | `LIGHT` |
 | `borges_library` | Red the coats of light, green the floors over a place, blue the coat of one man; pigments, lines and the way he took are drawings beside it | `SHOWN` |
+| `borges_survey` | Red the stage at which a line is cut, green how late its room comes; what is solid, the washes and their hours are drawings beside it | `SHOWN` |
 
 Each has its own channels and its own shader, and in each the drawing is kept
 while what the light does to it changes. In `chaucer_astrolabe` the light is
