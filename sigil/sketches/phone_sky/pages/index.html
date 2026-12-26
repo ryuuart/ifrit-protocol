@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>phone sky</title>
+
+<!--
+  The page a phone is handed. It talks to the address it came from, ".", so
+  nothing in it says a port or a path, and it fetches nothing from anywhere else.
+
+  A button sends the words of its data-says when it is pressed. Another button is
+  one more line here, and the sheet lists it and the stand-in phone presses it too.
+-->
+
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0;
+    padding: 16px;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    background: #090913;
+    color: #8f909c;
+    font: 15px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  canvas { display: block; width: 100%; aspect-ratio: auto 16 / 9; border-radius: 4px; }
+  #hand { display: flex; flex-wrap: wrap; gap: 10px; }
+  button {
+    flex: 1 1 28%;
+    min-height: 64px;
+    border: 1px solid #34353f;
+    border-radius: 4px;
+    background: #15151f;
+    color: #dcdde4;
+    font: inherit;
+    touch-action: manipulation;
+  }
+  button:active { background: #34353f; }
+  button.wide { flex-basis: 100%; }
+  #state { font-size: 13px; }
+</style>
+
+<canvas id="sky"></canvas>
+<div id="hand">
+  <button data-says='{"kind": "Palette", "colors": [[0.44, 0.60, 0.90], [0.54, 0.50, 0.86], [0.38, 0.72, 0.84]]}'>dusk</button>
+  <button data-says='{"kind": "Palette", "colors": [[0.95, 0.62, 0.35], [0.92, 0.42, 0.42], [0.99, 0.80, 0.45]]}'>ember</button>
+  <button data-says='{"kind": "Palette", "colors": [[0.40, 0.85, 0.68], [0.30, 0.72, 0.80], [0.70, 0.90, 0.55]]}'>tide</button>
+  <button data-says='{"kind": "Gust", "strength": 140, "seconds": 1.6}' class="wide">gust</button>
+</div>
+<div id="state"></div>
+
+<script>
+  const canvas = document.getElementById("sky");
+  const paint = canvas.getContext("2d");
+  const state = document.getElementById("state");
+  let sky = null;
+  state.textContent = "opening the sky…";
+
+  const told = new EventSource(".");
+  told.onmessage = (event) => {
+    sky = JSON.parse(event.data);
+    state.textContent = "the sky, " + sky.bands.length + " bands";
+    draw();
+  };
+  // The browser tries again by itself for as long as the page is open.
+  told.onerror = () => { state.textContent = sky ? "the sky is gone" : "the sky cannot be reached"; };
+
+  for (const button of document.querySelectorAll("[data-says]"))
+    button.onclick = () => fetch(".", { method: "POST", body: button.dataset.says })
+      .catch(() => { state.textContent = "the sky did not hear"; });
+
+  // What is drawn is what was told, in the wall's own lengths and never a guess
+  // at where the sky would be by now. The pieces of a band are one outline, so
+  // that where a gust runs them together none is seen through another.
+  function draw() {
+    if (!sky) return;
+    const across = Math.round(canvas.clientWidth * (window.devicePixelRatio || 1));
+    const down = Math.round(across * sky.height / sky.width);
+    if (canvas.width !== across || canvas.height !== down) [canvas.width, canvas.height] = [across, down];
+    paint.setTransform(across / sky.width, 0, 0, across / sky.width, 0, 0);
+    paint.fillStyle = css(sky.ground);
+    paint.fillRect(0, 0, sky.width, sky.height);
+    sky.bands.forEach((band, index) => {
+      paint.fillStyle = css(sky.colors[index % sky.colors.length]);
+      paint.beginPath();
+      for (let middle = band.at - sky.period; middle < sky.width + sky.length; middle += sky.period)
+        paint.roundRect(middle - sky.length / 2, band.y, sky.length, band.height, band.height / 2);
+      paint.fill();
+    });
+  }
+
+  function css([red, green, blue, alpha = 1]) {
+    return `rgb(${red * 255} ${green * 255} ${blue * 255} / ${alpha})`;
+  }
+
+  window.onresize = draw;
+</script>
