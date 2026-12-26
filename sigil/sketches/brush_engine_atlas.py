@@ -5,30 +5,34 @@ the paper each pass hides is read from its own pixels. A field is asked, at
 every step of an outline, which way to turn, and what it makes of the outline
 is painted as a wash. One region with a hole in it is covered in every way
 there is. Last, a brush is made of two pictures, a shape and a grain: one arc
-is painted four times, each row changes what the brush says, and one place of
-every row is shown four times as large.
+is painted in every row, each row changes what the brush says, and one place
+of it is shown again larger.
 
-The passes are laid one a second while the four arcs are written, and then all
-of it stands.
+The passes are laid one a second while the arcs are written, and then all of
+it stands.
 
-EDIT THESE FIRST
+EDIT THESE FIRST. The sheet is as tall as what they come to.
   OWN: tools made of the ones in stock, a call each. An entry more is a row more, and a brush
-    that is added to sigil.brush has a row by itself. DIAMOND is a tip: any path or picture.
+    that is added to sigil.brush has a row by itself. LEAD is what the pencils are made of, and
+    DIAMOND is a tip: any path or picture.
   INKS: the pigments that the rows go through, any number of them. PAPER: what they are laid on.
-  SCALE, PASSES, STRAY, ENDS: how large every tool is, how often the second column goes over the
-    line, how far a pass may stray, and the pressure at the two ends of the line.
+  SCALE, PASSES, STRAY, ENDS, HAND: how large every tool is, how often the second column goes over
+    the line, how far a pass may stray, the pressure at the two ends of the line, and how much less
+    than that a pass may press.
   FIELDS, FIELD: which way to turn at a place, and the name of the one that bends the wash.
   OUTLINE: what is bent and washed. WASH, RIM: its colour, and the brush round it, or None.
   REGION, WAYS: what is covered, with any holes, by FILL_RULE, and how, a call each.
-  MASS, HATCH: the two that lie over one another in the large one.
-  SHAPE, GRAIN: two pictures, drawn or from a file. The tips and the paper are made of them.
-  ARC, PRESSURE: the line of the last four rows and the hand along it. ROWS: what each brush says.
+  MASS, SWINGS, HATCH, HATCHING: the large one alone: the brush and the colour it is massed in, the
+    arms that swing it, and the brush, the colour and the lines of the hatch over it.
+  SHAPE, GRAIN: two pictures, a call each that draws one or reads it from a file.
+  TOOTH, GRAINED: the paper and the tip that are made of them, with how large and how deep the grain is.
+  ARC, PRESSURE: the line of the last rows and the hand along it. ROWS: what each brush says.
   SEED: the chance in the passes, the grain, the wash and the strokes that are swung.
 """
 
 from collections.abc import Callable
 from dataclasses import replace
-from math import asin, cos, degrees, hypot, pi, sin
+from math import asin, ceil, cos, degrees, hypot, pi, sin
 
 import numpy as np
 
@@ -49,19 +53,21 @@ LOOP = 14.0                                     # seconds from one laying of the
 
 # 1. The tools.
 
-SCALE, PASSES, STRAY, ENDS = 1.5, 6, 2, (0.75, 1)
+SCALE, PASSES, STRAY, ENDS, HAND = 1.5, 6, 2, (0.75, 1), 0.12
+LEAD = replace(brush.pencil, bristles=7, scatter=0.45, size_by=(), dab_by=Drive("random", (0.4, 1, 1.9)),
+               density_by=Drive("pressure", (0.12, 1), over=(0.68, 1)))
 DIAMOND = Path.rounded_rect(0, 0, 0.72, 0.72, 0.08)
 SWELL = Drive("progress", (0.28, 1.18, 0.28))
 
 STOCK = {name.replace("_", " ").capitalize(): getattr(brush, name) for name in brush.__all__
          if isinstance(getattr(brush, name), Brush)}
 OWN = {
-    "2B": lambda: replace(brush.pencil, size=8, dab=0.2, bristles=6, density=0.9),
-    "HB": lambda: replace(brush.pencil, size=6, dab=0.2, bristles=4),
-    "2H": lambda: replace(brush.pencil, size=5, dab=0.16, flow=0.45),
-    "Coloured pencil": lambda: replace(brush.pencil, size=7, bristles=5, flow=0.3),
+    "2B": lambda: replace(LEAD, size=12, dab=0.13, density=1),
+    "HB": lambda: replace(LEAD, size=10, dab=0.13, density=0.75),
+    "2H": lambda: replace(LEAD, size=9, dab=0.1, density=0.6, flow=0.6),
+    "Coloured pencil": lambda: replace(LEAD, size=9, dab=0.2, scatter=0.25, flow=0.3),
     "Technical pen": lambda: replace(brush.ink, size=3, size_by=()),
-    "Broad marker": lambda: replace(brush.marker, size=20, opacity=0.3),
+    "Broad marker": lambda: replace(brush.marker, size=20, blend_mode="normal"),
     "Diamond": lambda: Brush(size=15, tip=DIAMOND, rotate="45deg", spacing="5.5px", scatter=0.08, flow=0.22,
                              size_by=SWELL),
 }
@@ -79,17 +85,18 @@ FIELDS = {
 }
 FIELD = "waves"
 SIDE = 440                                      # the well that an outline or a region stands in is as wide and as tall
-OUTLINE = shapes.circle(radius=122, x=SIDE / 2, y=SIDE / 2)
-WASH, RIM = GREEN, replace(brush.pencil, size=5)
+OUTLINE = shapes.blob(SEED, lobes=9, amplitude=0.16, radius=140, x=SIDE / 2, y=SIDE / 2)
+WASH, RIM = GREEN, replace(LEAD, size=8, dab=0.2, density=0.6)
 
 # 3. The region.
 
 REGION = Path.polygons([[(56, 52), (406, 32), (378, 408), (34, 384)], [(152, 142), (302, 134), (294, 290), (136, 278)]])
 FILL_RULE = "evenodd"
-MASS = replace(brush.crayon, size=13, density=0.45)
-GAPS = 8, 25                                    # units from one stroke of the mass to the next, on one side and on the other
-SWINGS = (2.95, 0.6), (3.3, 0.9)                # which way each elbow lies, and how far off, as ``swung`` takes them
-HATCH = replace(brush.ink, size=2.6, spacing=0.4, size_by=Drive("random", (0.6, 1)))
+MASS = replace(brush.crayon, size=24, dab=0.05, bristles=17, density=0.55, density_by=Drive("pressure", (0.1, 1))), VERMILION
+GAPS = 11, 36                                    # units from one stroke of the mass to the next, on one side and on the other
+SWINGS = (3.52, 0.5), (3.7, 1.0)               # which way each elbow lies, and how far off, as ``swung`` takes them
+HATCH = replace(brush.ink, size=1.7, spacing=0.4, size_by=Drive("random", (0.4, 1))), VIOLET
+HATCHING = lambda: joined(brush.hatch(REGION, (34, 11, 4, 11, 34), angle="35deg", fill_rule=FILL_RULE))
 
 # 4. The two pictures.
 
@@ -116,7 +123,7 @@ def speckle(side: int = 128, coarse: float = 0.2) -> Image:
     return Image.from_rgba8(side, side, pixels)
 
 
-SHAPE, GRAIN = chisel(), speckle()
+SHAPE, GRAIN = lambda: chisel(), lambda: speckle()
 ARC = shapes.curve([(20, 91), (280, 35), (590, 99), (880, 47)])
 PRESSURE = (0.35, 1, 0.9, 0.3)
 LARGER = 4                                      # how many times as large the place where two strokes cross is shown again
@@ -140,31 +147,32 @@ def cover(share: np.ndarray) -> Image:
     return Image.from_rgba8(share.shape[1], share.shape[0], pixels)
 
 
+SHAPED, GRAINY = seen(SHAPE()), seen(GRAIN())
+
+
 # A brush has no word for how deep its grain is, nor for grain that rides on the dab, so both are worked into its pictures.
 
 
-def kept(depth: float, grain: Graphics | Image = GRAIN) -> np.ndarray:
-    return 1 - depth * (1 - light(grain))
-
-
 def on_paper(scale: float, depth: float):
-    """The grain standing still on the surface."""
-    return tile(cover(kept(depth)), size=kept(depth).shape[1] * scale)
+    """The grain standing still on the surface, so many units to a pixel of it."""
+    return tile(cover(1 - depth * (1 - light(GRAINY))), size=GRAINY.width * scale)
 
 
-def on_dab(size: float, scale: float, depth: float) -> Image:
-    """The shape with the grain in it, for a dab so many units large."""
-    shape = 1 - light(SHAPE)
-    high, wide = shape.shape
+def on_dab(scale: float, depth: float) -> Image:
+    """The shape with the grain in it, of which one tile is as large as that share of the dab."""
+    wide, high = SHAPED.width, SHAPED.height
     grain = Graphics(wide, high)
     grain.no_stroke()
-    grain.scale(scale * max(wide, high) / size)
-    grain.fill(seen(GRAIN).pattern())
-    grain.rect(0, 0, wide * size, high * size)
-    return cover(shape * kept(depth, grain))
+    larger = scale * max(wide, high) / GRAINY.width
+    grain.scale(larger)
+    grain.fill(GRAINY.pattern())
+    grain.rect(0, 0, wide / larger, high / larger)
+    return cover((1 - light(SHAPED)) * (1 - depth * (1 - light(grain))))
 
 
-TIP = cover(1 - light(SHAPE))
+TIP = cover(1 - light(SHAPED))
+TOOTH = lambda: on_paper(scale=0.7, depth=0.85)
+GRAINED = lambda: on_dab(scale=0.86, depth=0.9)
 PLAIN = lambda: Brush(size=46, tip=TIP, spacing=0.09, flow=0.75, size_by=Drive("pressure"))
 PICTURED = PLAIN()
 ACROSS = Path.line(150, 36, 380, 112)
@@ -173,11 +181,10 @@ ROWS = [
     ("Spacing, scatter, turn", SOOT, [ARC], lambda: replace(
         PICTURED, size=40, spacing=0.16, scatter=0.22, rotate_by=Drive("random", (-0.55, 0.55))),
      "No two dabs lie alike, and the edge breaks up."),
-    ("Grain on the paper", SEA, [ARC, ACROSS], lambda: replace(
-        PICTURED, size=52, paper=on_paper(scale=0.7, depth=0.85)),
-     "Where two strokes cross, both have one grain."),
+    ("Grain on the paper", SEA, [ARC, ACROSS], lambda: replace(PICTURED, size=52, paper=TOOTH()),
+     "Every stroke laid from one place meets the same grain."),
     ("Grain on each dab", RUST, [ARC], lambda: replace(
-        PICTURED, size=52, tip=on_dab(52, scale=0.35, depth=0.9), size_by=Drive("pressure", (0.22, 0.45, 1))),
+        PICTURED, size=52, tip=GRAINED(), size_by=Drive("pressure", (0.22, 0.45, 1))),
      "Dabs this close draw the grain out into threads."),
 ]
 
@@ -243,13 +250,20 @@ def flood(pen: Graphics, region: Path, color: str, *, bleed: float = 9, copies: 
                                                          ("transparent", 1)]))
                 pen.circle(*middle, size)
         with pen.layer(blend_mode="destination-out", opacity=0.3):
-            pen.fill(cover(1 - light(GRAIN)).pattern())
+            pen.fill(cover(1 - light(GRAINY)).pattern())
             pen.rect(x - 40, y - 40, width + 80, height + 80)
         pen.no_fill()
         for line in range(3):
             pen.stroke(with_alpha(color, 0.22))
             pen.stroke_width(chance.uniform(0.7, 2.2))
             pen.path(spread(bleed * 0.3))
+
+
+def elbow_of(region: Path, turn: float, reach: float) -> tuple[float, float, float]:
+    """Where an arm swings from, and how far that is from the middle of a region."""
+    x, y, width, height = region.bounds()
+    away = hypot(width, height) * (0.5 + reach)
+    return x + width / 2 + away * cos(turn), y + height / 2 + away * sin(turn), away
 
 
 def swung(region: Path, gaps: tuple[float, float], turn: float, reach: float = 1.0) -> Path:
@@ -259,10 +273,8 @@ def swung(region: Path, gaps: tuple[float, float], turn: float, reach: float = 1
     and ``reach`` how far off, as a share of the region's own size.
     """
     chance = np.random.default_rng(SEED)
-    x, y, width, height = region.bounds()
-    size = hypot(width, height)
-    away = size * (0.5 + reach)
-    elbow = x + width / 2 + away * cos(turn), y + height / 2 + away * sin(turn)
+    size = hypot(*region.bounds()[2:])
+    *elbow, away = elbow_of(region, turn, reach)
     near, facing, open_by = away - size / 2, turn + pi, asin(size / 2 / away)
     strokes, radius = [], near
     while radius < near + size:
@@ -282,9 +294,27 @@ def swung(region: Path, gaps: tuple[float, float], turn: float, reach: float = 1
     return made
 
 
+def joined(lines: Path) -> Path:
+    """The straight lines of a hatch laid without lifting the pen: along one and back along the next.
+
+    Where a hole parts a line in two, the pen goes on over the hole. The lines are those of ``brush.hatch`` with no ``jitter``.
+    """
+    pieces = np.array([[line.point_at_length(at)[:2] for at in (0, line.length())] for line in lines.subpaths()])
+    way = pieces[0, 1] - pieces[0, 0]
+    way /= hypot(*way)
+    aside = (pieces.mean(1) @ (-way[1], way[0])).round(1)
+    laid = []
+    for number, line in enumerate(np.unique(aside)):
+        ends = pieces[aside == line].reshape(-1, 2)
+        ends = ends[np.argsort(ends @ way)]
+        laid.append(ends[::-1] if number % 2 else ends)
+    return Path.polygon(np.concatenate(laid), closed=False)
+
+
 WAYS = {
     "Its outline": lambda pen: brush.paint(pen, REGION, brush.charcoal, color=SOOT, size=30),
-    "Ruled": lambda pen: brush.paint(pen, brush.hatch(REGION, 13, angle="-35deg", fill_rule=FILL_RULE), HATCH, color=VIOLET),
+    "Ruled": lambda pen: brush.paint(
+        pen, brush.hatch(REGION, 13, angle="-35deg", fill_rule=FILL_RULE), brush.ink, color=VIOLET, size=2),
     "Ruled, crowding": lambda pen: brush.paint(
         pen, brush.hatch(REGION, (4, 26), angle="55deg", jitter=0.1, fill_rule=FILL_RULE), brush.pencil, color=PETROL, size=5),
     "Swung from an elbow": lambda pen: brush.paint(pen, swung(REGION, (12, 12), turn=2.95), brush.crayon, color=VERMILION),
@@ -326,13 +356,15 @@ def hidden(marks: Image, area: Path) -> tuple[float, float]:
 
 ONCE, OVER = 140, 166                           # how wide the two papers of a tool are
 STRAYS = np.random.default_rng(SEED).uniform(-STRAY, STRAY, (PASSES, 2))
+PRESSES = 1 - np.random.default_rng(SEED).uniform(0, HAND, PASSES)
 
 
 def pass_of(pen: Graphics, tool: Brush, color: str, number: int) -> None:
-    """One going over of the line, a little beside the others."""
-    start, end = STRAYS[number] if number else (0, 0)
+    """One going over of the line, a little beside the others and pressed a little otherwise."""
+    start, end, presses = (*STRAYS[number], PRESSES[number]) if number else (0, 0, 1)
     line = Path.line(20, pen.height / 2 + 3 + start, pen.width - 20, pen.height / 2 - 3 + end)
-    brush.paint(pen, line, tool, color=color, pressure=ENDS, seed=SEED + number)
+    brush.paint(pen, line, tool, color=color, pressure=[presses * end for end in ENDS],
+                seed=SEED + number)
 
 
 def tools(called: dict[str, tuple[Brush, str]], first: int, count, tall: float):
@@ -461,30 +493,37 @@ def covering(name: str, way: Callable):
 
 
 def massed(pen: Graphics) -> None:
-    """The mass in two swings and round both edges, and the hatch over it."""
-    for turn, reach in SWINGS:
-        brush.paint(pen, swung(REGION, GAPS, turn, reach), MASS, color=VERMILION, seed=SEED)
-    brush.paint(pen, REGION, brush.crayon, color=VERMILION, size=9)
-    brush.paint(pen, brush.hatch(REGION, (5, 24), angle="35deg", jitter=0.08, fill_rule=FILL_RULE), HATCH, color=VIOLET)
+    """The mass in swings, no two strokes pressed alike, and round every edge; and the hatch over it."""
+    tool, color = MASS
+    chance = np.random.default_rng(SEED)
+    for swing in SWINGS:
+        for number, stroke in enumerate(swung(REGION, GAPS, *swing).subpaths()):
+            brush.paint(pen, stroke, tool, color=color, pressure=chance.uniform(0, 1), seed=number)
+    brush.paint(pen, REGION, tool, color=color, size=0.4 * tool.size, seed=SEED)
+    brush.paint(pen, HATCHING(), HATCH[0], color=HATCH[1])
 
 
 def elbows(pen: Graphics) -> None:
     """The strokes of the mass as lines, with the place that each swing of them goes round."""
     x, y, width, height = REGION.bounds()
+    places = [elbow_of(REGION, *swing)[:2] for swing in SWINGS]
+    left, top = np.min([*places, (x, y)], 0) - 20
+    right, foot = np.max([*places, (x + width, y + height)], 0) + 20
     pen.clear(PAPER)
-    pen.scale(pen.height / 1.1 / height)
-    pen.translate(pen.width / pen.height * 1.1 * height - x - 1.08 * width, 0.05 * height - y)
-    for (turn, reach), color in zip(SWINGS, (VERMILION, INK)):
-        away = hypot(width, height) * (0.5 + reach)
-        elbow = x + width / 2 + away * cos(turn), y + height / 2 + away * sin(turn)
+    scale = min(pen.width / (right - left), pen.height / (foot - top))
+    pen.translate(pen.width / 2, pen.height / 2)
+    pen.scale(scale)
+    pen.translate(-(left + right) / 2, -(top + foot) / 2)
+    for place, (swing, elbow) in enumerate(zip(SWINGS, places)):
+        color = (MASS[1], ASH, INK)[place % 3]
         pen.no_fill()
         pen.stroke(color)
-        pen.stroke_width(2)
-        pen.path(swung(REGION, GAPS, turn, reach))
+        pen.stroke_width(0.8 / scale)
+        pen.path(swung(REGION, GAPS, *swing))
         pen.line(*elbow, x + width / 2, y + height / 2)
         pen.no_stroke()
         pen.fill(color)
-        pen.circle(*elbow, 9)
+        pen.circle(*elbow, 3.5 / scale)
 
 
 def picture_row(index: str, name: str, color: str, lines: list[Path], call: Callable, remark: str, written):
@@ -523,54 +562,76 @@ def picture_row(index: str, name: str, color: str, lines: list[Path], call: Call
         kit.well(whole, height=130, padding=0), kit.well(closer, height=130, padding=0), spans=(2, 8, 2))
 
 
+def covered(paint) -> Callable[[Graphics], object]:
+    """What a tip or a paper lets through, as soot on the paper."""
+    def draw(pen: Graphics):
+        pen.clear(PAPER)
+        pen.no_stroke()
+        with pen.layer():
+            pen.fill(SOOT)
+            pen.rect(0, 0, pen.width, pen.height)
+            with pen.layer(blend_mode="destination-in"):
+                if isinstance(paint, Image):
+                    pen.image(paint, 0, 0, pen.width, pen.height)
+                else:
+                    pen.fill(paint)
+                    pen.rect(0, 0, pen.width, pen.height)
+    return draw
+
+
+def share_of(tip: Graphics | Image) -> float:
+    """How much of its square a tip covers."""
+    return np.frombuffer(seen(tip).rgba8(), np.uint8)[3::4].mean() / 255
+
+
 def pictures():
     """The two pictures as they are drawn, and what is made of them."""
-    def plain(picture, repeat=1):
-        def draw(pen: Graphics):
-            pen.no_stroke()
-            if repeat == 1:
-                pen.image(picture, 0, 0, pen.width, pen.height)
-            else:
-                pen.fill(tile(picture, size=pen.width / repeat))
-                pen.rect(0, 0, pen.width, pen.height)
-        return draw
-
-    def inked(covering: Image, repeat=1):
-        """An image that covers, as a dab in soot on the paper."""
-        def draw(pen: Graphics):
-            pen.clear(PAPER)
-            pen.no_stroke()
-            with pen.layer():
-                pen.fill(SOOT)
-                pen.rect(0, 0, pen.width, pen.height)
-                with pen.layer(blend_mode="destination-in"):
-                    plain(covering, repeat)(pen)
-        return draw
-
     def shown(draw, label, code, caption):
         return kit.figure(kit.well(draw, height=210, padding=0), label=label, code=code, caption=caption)
 
-    share = (1 - light(SHAPE)).mean()
+    def tiled(pen: Graphics):
+        pen.no_stroke()
+        pen.fill(tile(GRAINY, size=pen.width / 2))
+        pen.rect(0, 0, pen.width, pen.height)
+
+    grained = GRAINED()
     return kit.comparison(
-        shown(plain(seen(SHAPE)), "Shape", "SHAPE = chisel()", "Dark on white, as a tip is drawn or scanned."),
-        shown(inked(TIP), "Shape, as a tip", "cover(1 - light(SHAPE))", f"Its darkness is what covers: {share:.0%} of the square."),
-        shown(plain(seen(GRAIN), 2), "Grain", "GRAIN = speckle()", "A tile, four of it here. Light is what a mark keeps."),
-        shown(inked(cover(kept(0.85)), 2), "Grain, as a paper", "cover(kept(depth=0.85))",
-              f"It lets {kept(0.85).mean():.0%} of a stroke through, and stands still."),
-        shown(inked(on_dab(52, scale=0.35, depth=0.9)), "Both, as a tip", "on_dab(52, scale=0.35, depth=0.9)",
-              "The grain rides along, and is as large as the dab."),
-        kit.figure(kit.chart({"A": pressed(ROWS[0][3]()), "D": pressed(ROWS[-1][3]())}, marked="D", height=196,
-                             names_at={"A": 0.75, "D": 0.1},
-                             x_ticks={0: "0", 1: "1"}, y=(0, 1), y_ticks=(0, 0.5, 1), y_tick_format=".0%"),
-                   label="How wide, for a pressure",
-                   caption="As a share of the brush. A goes down to nothing, and D to its first factor."))
+        shown(lambda pen: pen.image(SHAPED, 0, 0, pen.width, pen.height), "Shape", f"SHAPE = {kit.source(SHAPE)}",
+              "As it is drawn or scanned. The darker it is, the more it covers."),
+        shown(covered(TIP), "Shape, as a tip", "cover(1 - light(SHAPE))", f"One dab, which covers {share_of(TIP):.0%} of its square."),
+        shown(tiled, "Grain", f"GRAIN = {kit.source(GRAIN)}", "Laid as a tile. The lighter it is, the more a mark keeps."),
+        shown(covered(TOOTH()), "Grain, as a paper", kit.source(TOOTH),
+              "It stands still on the sheet. The deeper it is, the more of a stroke it holds back."),
+        shown(covered(grained), "Both, as a tip", kit.source(GRAINED),
+              f"The grain rides along. The dab covers {share_of(grained):.0%} of its square."),
+        how_wide())
 
 
 def pressed(tool: Brush) -> np.ndarray:
     """How wide the dabs of a brush are as a share of its size, over the pressure from none to all."""
     line = Path.line(0, 0, 400, 0)
-    laid = brush.dabs(line, tool, pressure=(0, 1))
-    return np.stack([laid.position[:, 0] / 400, laid.scale[:, 0] / tool.size], 1)
+    dabs = brush.dabs(line, tool, pressure=(0, 1))
+    return np.stack([dabs.position[:, 0] / 400, dabs.scale[:, 0] / tool.size], 1)
+
+
+def how_wide():
+    """A line for every way that the brushes of the rows answer the hand, named by the rows that have it."""
+    at, ways = np.linspace(0, 1, 9), []
+    for place, row in enumerate(ROWS):
+        line, name = pressed(row[3]()), chr(ord("A") + place)
+        wide = np.interp(at, *line.T)
+        same = next((names for names, other, _ in ways if np.abs(wide - other).max() < 0.03), None)
+        if same:
+            same.append(name)
+        else:
+            ways.append(([name], wide, line))
+    lines = {" ".join(names): line for names, _, line in ways}
+    *_, last = lines
+    ends = "; ".join(f"{name}: {line[0, 1]:.0%} to {line[-1, 1]:.0%}" for name, line in lines.items())
+    return kit.figure(kit.chart(lines, marked=last, height=196,
+                                names_at={name: 0.72 - 0.62 * place / max(len(lines) - 1, 1) for place, name in enumerate(lines)},
+                                x_ticks={0: "none", 1: "all"}, y_ticks=(0, 0.5, 1), y_tick_format=".0%"),
+                      label="How wide, for a pressure", caption=f"As a share of the brush. {ends}.")
 
 
 ROWS_OF_TOOLS = [
@@ -587,7 +648,14 @@ SHEET = [
 ]
 
 
-@sketch(size=(1440, 3080), pixel_ratio=2, capture_at=9.0, tags=("Drawing/Brushes",))
+STOCK_TALL, OWN_TALL, ACROSS_THE_SHEET = 60, 90, 4
+HEIGHT = round(
+    790 + max(len(STOCK) * (STOCK_TALL + 1), len(OWN) * (OWN_TALL + 1))
+    + max(490, 240 * ceil((len(FIELDS) + 1) / ACROSS_THE_SHEET)) + max(740, 345 * ceil(len(WAYS) / ACROSS_THE_SHEET))
+    + 142 * len(ROWS))
+
+
+@sketch(size=(1440, HEIGHT), pixel_ratio=2, capture_at=9.0, tags=("Drawing/Brushes",))
 def brush_engine_atlas():
     time = use_time()
     count = computed(lambda: min(1 + int(time() % LOOP), PASSES))
@@ -597,24 +665,25 @@ def brush_engine_atlas():
     own = {name: (call(), kit.source(call)) for name, call in OWN.items()}
     return kit.stage(
         kit.columns(
-            kit.section("The tools in stock", tools(stock, 0, count, tall=60), index=1,
-                        note="The bars are how much of the paper is hidden along the middle of the stroke."),
-            kit.section("Tools made of them", tools(own, len(stock), count, tall=86), index=2,
-                        note="A few words changed, or a tip of one’s own.")),
+            kit.section("The tools in stock", tools(stock, 0, count, tall=STOCK_TALL), index=1,
+                        note="The bars are how much of the paper is hidden. Marker and watercolour multiply, and darken."),
+            kit.section("Tools made of them", tools(own, len(stock), count, tall=OWN_TALL), index=2,
+                        note="A few words changed, or a tip of one’s own. LEAD is the pencil with loose grain.")),
         kit.section("A field bends an outline", kit.columns(
             kit.figure(framed(pasted(laid(washed)), SIDE, 426), label=f"Bent by {FIELD}, and washed",
                        code=f'flood(pen, bent(OUTLINE, FIELDS["{FIELD}"]), WASH)',
-                       caption="The wash runs on past the outline, and the pencil goes round where the outline is."),
-            kit.comparison(steps_turned(), [bending(name, field) for name, field in FIELDS.items()], columns=4), spans=(4, 8)),
+                       caption="The wash runs on past the outline" + (", and the pencil goes round where the outline is." if RIM else ".")),
+            kit.comparison(steps_turned(), [bending(name, field) for name, field in FIELDS.items()], columns=ACROSS_THE_SHEET), spans=(4, 8)),
             index=3, note="A field answers which way to turn at a place, and is asked at every step round."),
         kit.section("One region, every way of covering it", kit.columns(
-            box(kit.figure(framed(pasted(laid(massed)), SIDE, SIDE), label="A mass, and a hatch over it",
-                           caption="Two swings from two elbows, then both edges, then lines that crowd to one side."),
-                kit.figure(kit.well(elbows, height=130, padding=0), code="swung(REGION, GAPS, turn, reach)",
-                           caption="Each goes round its own elbow: " + " and ".join(
+            box(kit.figure(framed(pasted(laid(massed)), SIDE, SIDE), label="A mass, and a hatch over it", code=kit.source(HATCHING),
+                           caption="Strokes that swing and are not pressed alike, then every edge, then one line laid back and forth, "
+                                   "which goes on over whatever parts it."),
+                kit.figure(kit.well(elbows, height=190, padding=0), code="swung(REGION, GAPS, turn, reach)",
+                           caption="Each swing goes round an elbow of its own: " + " and ".join(
                                f"{len(swung(REGION, GAPS, *swing).subpaths())} strokes" for swing in SWINGS) + "."), gap=16),
-            kit.comparison([covering(name, way) for name, way in WAYS.items()], columns=4), spans=(4, 8)),
-            index=4, note="An outline with a hole in it, given to each by its name.", code=f'FILL_RULE = "{FILL_RULE}"'),
+            kit.comparison([covering(name, way) for name, way in WAYS.items()], columns=ACROSS_THE_SHEET), spans=(4, 8)),
+            index=4, note="One outline, with whatever holes it has, given to each by its name.", code=f'FILL_RULE = "{FILL_RULE}"'),
         kit.section("A brush made of two pictures", pictures(),
                     [picture_row(chr(ord("A") + place), *row, written) for place, row in enumerate(ROWS)], index=5,
                     note="One arc, one hand, and each row changes what the brush says. The red frame is shown again, "
@@ -622,5 +691,4 @@ def brush_engine_atlas():
         title="The brush atlas", stylesheet=SHEET,
         subtitle="What a brush can be made of and what it can be laid on. Pressure tapers a stroke, and passes over one "
                  "another build the pigment up.",
-        footer="Edit a tool, a field, a region or a picture, and its words, its marks and what is measured of it follow. "
-               "Not shown: a hatch whose lines are joined end to end, and a hand that presses a little otherwise at every stroke.")
+        footer="Edit a tool, a field, a region or a picture, and its words, its marks and what is measured of it follow.")
