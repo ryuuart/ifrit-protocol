@@ -915,6 +915,13 @@ def test_a_tree_passes_over_what_the_pointer_passes_over_and_finds_what_is_benea
     assert keys_at(tree, (10, 10), (10, 30), (80, 80)) == ["inner", "under", "under"]
 
 
+def test_a_tree_has_nothing_off_its_surface_though_an_element_reaches_past_it():
+    tree = Tree(100, 60)
+    tree.render(box(key="wide", position="absolute", left=-20, top=-20, width=140, height=100))
+    assert keys_at(tree, (0, 0), (99, 59)) == ["wide", "wide"]
+    assert keys_at(tree, (-1, 30), (100, 30), (50, -1), (50, 60)) == [None] * 4
+
+
 def test_a_tree_and_its_things_have_the_same_in_front_at_every_point():
     def described(key):
         held = [box(position="absolute", left=5, top=8, width=40, height=30, border_radius=(12, 0), **key("a")),

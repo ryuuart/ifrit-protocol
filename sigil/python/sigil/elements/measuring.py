@@ -109,11 +109,13 @@ def from_point(placed: Placed, x: float, y: float) -> list[Any]:
 
 
 def hit(placed: Placed, x: float, y: float) -> Placed | None:
-    """The frontmost element with a key whose outline a point of what holds ``placed`` is in, that and all in it asked.
+    """The frontmost element with a key whose outline a point of the page is in, of ``placed``, the root of its tree, and all in it.
 
     One the pointer is to pass over, by its ``pointer_events``, is passed
-    over here too, and what it holds is asked for itself.
+    over here too, and what it holds is asked for itself. Off the page there is nothing.
     """
+    if not _on_page(placed, x, y):
+        return None
     return next((each for each, covered in _walked(placed, x, y)
                  if covered and each.key is not None and each.inherited.get("pointer_events") != "none"), None)
 
@@ -125,7 +127,7 @@ def reached(placed: Placed, x: float, y: float) -> tuple[float, float] | None:
     and where a transform round it leaves no plane of it. The element
     itself is not asked.
     """
-    if not (0.0 <= x < placed._tree.width and 0.0 <= y < placed._tree.height):
+    if not _on_page(placed, x, y):
         return None
     point: tuple[float, float] | None = (x, y)
     for each in _around(placed)[:-1]:
@@ -133,6 +135,11 @@ def reached(placed: Placed, x: float, y: float) -> tuple[float, float] | None:
         if point is None or not _holds(each, *point):
             return None
     return point
+
+
+def _on_page(placed: Placed, x: float, y: float) -> bool:
+    """Whether a point is on the surface of the tree an element is in, past which nothing is seen."""
+    return 0.0 <= x < placed._tree.width and 0.0 <= y < placed._tree.height
 
 
 def _walked(placed: Placed, x: float, y: float) -> Iterator[tuple[Placed, bool]]:

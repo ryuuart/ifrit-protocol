@@ -2129,8 +2129,8 @@ class Tree:
 
         An element is hit where its offset and its transform paint it, by
         its ``border_shape`` or its box with the corners it has, and what it
-        holds is not hit where it is cut off. One whose ``pointer_events``
-        is ``"none"`` is passed over.
+        holds is not hit where it is cut off, by the edge of the tree's
+        surface too. One whose ``pointer_events`` is ``"none"`` is passed over.
         """
         if self._root is None:
             return None

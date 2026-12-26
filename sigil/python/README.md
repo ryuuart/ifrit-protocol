@@ -3505,8 +3505,8 @@ so a sketch can stand between any two:
   round its box with every transform in it, and
   `tree.hit_test(x, y)` the topmost element with a key at a point: an element
   is hit where its offset and its transform paint it, by its outline, so not in
-  the notch of a `border_shape`, outside a rounded corner or where a box cuts it
-  off. One whose `pointer_events` is `"none"` is passed over, and what is beneath
+  the notch of a `border_shape`, outside a rounded corner or where a box, or the
+  edge of the surface, cuts it off. One whose `pointer_events` is `"none"` is passed over, and what is beneath
   it is found.
 - `tree.measure(element, width=None)` answers the `(width, height)` an
   element would have on the tree's surface before it is described there,
