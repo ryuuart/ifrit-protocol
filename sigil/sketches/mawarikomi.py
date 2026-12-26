@@ -2,25 +2,28 @@
 
 A shape in the way of a passage is stated once, by its outline. That is what
 is filled, and that is what the columns give up: each one it crosses has a head
-above it and a foot beneath. Pale red is the room no character took. It is found
-by reading the columns as they were set, so it knows no shape and holds for any.
-The same star is then taken out as its outline and as its box, and the same
-disc keeps one side, both or neither, stands nearer and farther, grows until
-columns have nothing left, and stands in the way of lines that run across.
+above it and a foot beneath. Then the same star is taken out as its outline and
+as its box, and the same disc keeps one side, both or neither, stands nearer
+and farther, grows until columns have nothing left, and stands in the way of
+lines that run across. In all of those, pale red is the room no character took,
+and it is found by reading the columns as they were set, so it knows no shape
+and holds for any.
 
-Under that are columns of one length that have more to say than they have room
-for. The marker, in red, is set as what it cut was set: upright after Japanese,
-and turned with a Latin column.
+Beside the parting is the stopping: two columns that have more to say than
+they have room for. The marker, in red, is set as what it cut was set, upright
+after Japanese and turned with a Latin column, and its room is taken from the
+words.
 
 Nothing moves, and every number is counted from what was set.
 
 EDIT THESE FIRST
-  LEAD: the size of the large passage, how many columns wide it is and how many ems deep.
+  LEAD: the large passage: its em, how many columns wide it is, how many ems deep, and which way it runs. The sheet follows.
   STANDING: what stands in it, a call each: the silhouette, how large it is and where it is, in ems. One more is one more shape.
     Any path is a silhouette: shapes.sector(inner_radius=0.7), shapes.blob(3), glyph("心").
     Any call takes wrap_flow="start", shape_margin="1em" or shape_outside="margin-box" too.
   SILHOUETTES, SIDES, STANDOFFS, SIZES, MODES: what is tried in each row of small specimens.
-  CUTS, LENGTH: the columns that are cut, by their words and by text_overflow, max_lines or text_orientation; and how long they are.
+  STOPS, CUTS, LENGTH: the columns that are cut, by their words and by text_overflow, max_lines or text_orientation; and how
+    long they all are.
   PASSAGE, FACE, PITCH: the words, their face, and how far one column stands from the next, in ems.
 """
 
@@ -28,7 +31,7 @@ from itertools import groupby, pairwise
 from typing import NamedTuple
 
 from sigil import Graphics, kit, on_mount, shapes, sketch
-from sigil.elements import Element, Placed, box, canvas, paint, text
+from sigil.elements import Element, Placed, box, paint, span, text
 from sigil.signals import computed, signal
 from sigil.text import TextLayout, layout
 
@@ -40,7 +43,7 @@ PASSAGE = (
 )
 FACE = "'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif CJK JP', serif"
 PITCH = 1.5
-CELL, INK, RED, ROSE, GREY = (getattr(kit.PALETTE, name) for name in ("cell", "figure", "warm", "rose", "ash"))
+INK, RED, ROSE, GREY = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.rose, kit.PALETTE.ash
 
 
 def glyph(character: str):
@@ -61,18 +64,23 @@ def obstacle(silhouette, size: float, left: float,
                position="absolute", **stated)
 
 
-def block(em: float, columns: int, depth: int, *obstacles: Element, steps=(), clipped=True, **declared):
-    """The passage in columns so many ems deep with the shapes that stand in it, and the passage by itself."""
+def block(em: float, columns: int, depth: int, *obstacles: Element, steps=None, foot: float = 0, **declared):
+    """The passage in columns so many ems deep with the shapes that stand in it, and the passage by itself.
+
+    ``foot`` is room past where the columns end, for what ``steps`` paint there.
+    """
     room = {"width": em * PITCH * columns, "height": em * depth}
-    words = text(PASSAGE, font_family=FACE, lang="ja", line_height=PITCH, paint=[left_empty, *steps, inked],
+    words = text(PASSAGE, font_family=FACE, lang="ja", line_height=PITCH, paint=[*(steps or [left_empty]), inked],
                  **{"writing_mode": "vertical-rl"} | room | declared)
-    return box(words, *obstacles, position="relative", font_size=em, overflow="hidden" if clipped else "visible", **room), words
+    along = "width" if declared.get("writing_mode") == "horizontal-tb" else "height"
+    return box(words, *obstacles, position="relative", font_size=em, overflow="hidden",
+               **room | {along: room[along] + foot}), words
 
 
-LEAD = 32, 17, 16
+LEAD = dict(em=34, columns=15, depth=22, writing_mode="vertical-rl")
 STANDING = [
-    lambda: obstacle(shapes.circle(), 8, 5.5, 3),
-    lambda: obstacle(shapes.star(6), 5, 0, 10.5, INK),
+    lambda: obstacle(shapes.circle(), 8, 6.9, 4.6),
+    lambda: obstacle(shapes.star(6), 5, 2.6, 15, INK),
 ]
 SILHOUETTES = {
     "A ring": (lambda: shapes.sector(inner_radius=0.7), "Columns go on within it."),
@@ -87,15 +95,18 @@ MODES = {"vertical-rl": "Columns, from the right", "vertical-lr": "Columns, from
 
 JAPANESE = dict(content="一行に収まらぬときは末に印を置き、続きは次の頁へ送る", font_family=FACE, font_size=20, lang="ja")
 LATIN = dict(content="a Latin column turns a quarter turn and so does the marker that cuts it", font_family=kit.SANS, font_size=17)
+STOPS = [
+    ("Upright", "Dots one below another, the form that the face has for a column.", JAPANESE, dict(text_overflow="ellipsis")),
+    ("Turned", "Dots along the column, turned with the letters that they follow.", LATIN, dict(text_overflow="ellipsis")),
+]
 CUTS = [
     ("Unmarked", "It stops.", JAPANESE, dict(text_overflow="clip")),
-    ("Marked", "Dots, one below another.", JAPANESE, dict(text_overflow="ellipsis")),
     ("In words", "Their brackets lie across.", JAPANESE, dict(text_overflow="（続く）")),
     ("Two columns", "At the foot of the last.", JAPANESE, dict(text_overflow="ellipsis", max_lines=2)),
-    ("On its side", "Dots turned with it.", LATIN, dict(text_overflow="ellipsis")),
-    ("Upright", "Dots stood up with it.", LATIN, dict(text_overflow="ellipsis", text_orientation="upright")),
+    ("Stood up", "Dots stood up with the letters.", LATIN, dict(text_overflow="ellipsis", text_orientation="upright")),
 ]
-LENGTH = 180
+LENGTH = 216
+LARGER = 1.5                                    # the two of STOPS are shown so many times as large, and are cut at the same place
 
 
 # What is read from the columns as they were set. A line that runs across is read as a column is.
@@ -119,8 +130,8 @@ def columns_of(made: TextLayout, em: float, length: float) -> list[Column]:
             found.append(Column(found[-1].across + step, [], [], [(0, length)]))
         pieces = [(line.top, line.bottom) if made.vertical else (line.left, line.left + line.width) for line in lines]
         gaps = [(before, after) for (_, before), (after, _) in pairwise([(0, 0), *pieces]) if after - before > 0.01]
-        # A column ends up to two ems short by itself, where the next character may not start one; and the last where the words do.
-        if length - pieces[-1][1] > 2.2 * em and lines[-1] is not made.lines[-1]:
+        # Past the last word nothing was wanted.
+        if length - pieces[-1][1] > 0.01 and lines[-1] is not made.lines[-1]:
             gaps.append((pieces[-1][1], length))
         found.append(Column(across, pieces, [line.end - line.start for line in lines], gaps))
     return found
@@ -159,14 +170,14 @@ def left_empty(pen: Graphics, placed: Placed):
 
 
 def inked(pen: Graphics, placed: Placed):
-    """The words, and in red what they are cut by."""
+    """The words, and in red what they are cut by: a text has no word for the style of its marker, so its glyphs are painted here."""
     made, cut_at = placed.text, placed.text.overflow_start
     pen.glyphs(made, [made.rest(glyph)._replace(fill=RED if cut_at is not None and glyph.character >= cut_at else None)
                       for glyph in made.glyphs], origin(placed), 0)
 
 
 def counted(pen: Graphics, placed: Placed):
-    """Under each column, or before each line, how many characters each piece of it has."""
+    """Past the end of each column how many characters each piece of it has, one count to a line, so that any pitch has room."""
     made, em, inner = placed.text, placed.inherited["font_size"], placed.inner
     pen.translate(origin(placed), 0)
     pen.text_align("center")
@@ -175,7 +186,9 @@ def counted(pen: Graphics, placed: Placed):
         pen.text_style(kit.SANS, 12, font_weight=700 if parted else 400)
         pen.fill(RED if parted else GREY)
         middle = column.across + PITCH * em / 2
-        pen.text(" + ".join(map(str, column.counts)), *((middle, inner.height + 26) if made.vertical else (-22, middle + 4)))
+        for place, count in enumerate(column.counts):
+            pen.text(f"{count}", *((middle, inner.height + 22 + 15 * place) if made.vertical else
+                                   (inner.width + 16 + 20 * place, middle + 4)))
 
 
 # The pieces of the sheet.
@@ -205,36 +218,8 @@ def small(label: str, code: str, *obstacles: Element, **declared) -> Element:
     return specimen(label, code, block(15, 8, 12, *obstacles, **declared), 208)[0]
 
 
-def on_their_sides(words: Element, columns: int) -> Element:
-    """Each column with its head at the left: its pieces in ink, what is empty in pale red, and how many ems that is."""
-    found = signal(([], 1, 1))
-    on_mount(lambda: found.set(seen(words)))
-
-    def draw(pen: Graphics):
-        standing, em, length = found()
-        step, scale = pen.height / (columns + 1), (pen.width - 60) / length
-        high = step - 7
-        pen.no_stroke()
-        pen.text_style(kit.SANS, 11)
-        pen.fill(GREY)
-        pen.text("column", 0, 10)
-        pen.text_align("right")
-        pen.text("ems empty", pen.width, 10)
-        for number, column in enumerate(standing, 1):
-            pen.translate(0, step)
-            pen.fill(RED if column.gaps else GREY)
-            pen.text(f"{number}", 13, high - 2)
-            pen.text(f"{empty(column) / em:.1f}", pen.width, high - 2)
-            for color, spans in (CELL, [(0, length)]), (ROSE, column.gaps), (INK, column.pieces):
-                pen.fill(color)
-                for start, end in spans:
-                    pen.rect(24 + start * scale, 0, (end - start) * scale, high)
-
-    return canvas(draw, height=22 * (columns + 1))
-
-
-def cut(content: str, **declared) -> Element:
-    """Words with no more room than LENGTH, and a heavy line where it ends."""
+def cut(content: str, length: float = LENGTH, **declared) -> Element:
+    """Words with no more room than a length, and a heavy line where it ends."""
     def end(pen: Graphics, placed: Placed):
         width, height = placed.place[2:4]
         pen.no_stroke()
@@ -242,7 +227,7 @@ def cut(content: str, **declared) -> Element:
         pen.rect(*((0, height, width, 2) if placed.text.vertical else (width, 0, 2, height)))
 
     stated = {"writing_mode": "vertical-rl", "max_lines": 1, "line_height": PITCH, "paint": [end, inked]} | declared
-    return text(content, **{"height" if "vertical" in stated["writing_mode"] else "width": LENGTH}, **stated)
+    return text(content, **{"height" if "vertical" in stated["writing_mode"] else "width": length}, **stated)
 
 
 def characters_set(*texts: Element):
@@ -253,17 +238,38 @@ def characters_set(*texts: Element):
     return said
 
 
-def cut_short(label: str, remark: str, setting: dict, declared: dict) -> Element:
-    words = cut(**setting, **declared)
+def cut_short(label: str, remark: str, setting: dict, declared: dict, scale: float = 1) -> Element:
+    words = cut(**setting | {"font_size": scale * setting["font_size"]}, length=scale * LENGTH, **declared)
     said = characters_set(words)
-    others = {name: value for name, value in declared.items() if name != "text_overflow"}
-    return kit.figure(kit.well(words, height=236), label=label, caption=computed(lambda: f"{remark}\n{said()}"),
-                      code=f'"{declared["text_overflow"]}"\n{called(**others)}')
+    return kit.figure(kit.well(words, height=scale * LENGTH + 56), label=label, caption=computed(lambda: f"{remark}\n{said()}"),
+                      code=called(**declared))
 
 
-@sketch(size=(1440, 2796), pixel_ratio=2, capture_at=0.05)
+def room_of_the_marker() -> Element:
+    """How many characters each of the two columns has when it is only cut, and when it is marked."""
+    def held(setting: dict, marker: str) -> int:
+        style = {name: value for name, value in setting.items() if name != "content"}
+        made = layout(setting["content"], height=LENGTH, writing_mode="vertical-rl", max_lines=1, text_overflow=marker,
+                      line_height=PITCH, **style)
+        return made.overflow_start or len(setting["content"])
+
+    rows = [(label, held(setting, "clip"), held(setting, declared["text_overflow"])) for label, _, setting, declared in STOPS]
+    return kit.figure(kit.table(rows, heads=("Characters set", "only cut", "and marked")),
+                      caption="The cut moves up the column to make room for the marker.")
+
+
+# The sheet is as tall as what is set in it: the large passage or the two columns beside it, and what stands under them.
+EM = min(LEAD["em"], 870 / PITCH / LEAD["columns"])
+FOOT = 58
+OPENING = max((EM * LEAD["depth"] if "vertical" in LEAD["writing_mode"] else EM * PITCH * LEAD["columns"]) + FOOT + 44,
+              LARGER * LENGTH + 445)
+HEIGHT = round(OPENING + max(LENGTH, 180) + 2050)
+
+
+@sketch(size=(1440, HEIGHT), pixel_ratio=2, capture_at=0.05)
 def mawarikomi():
-    lead, words = block(*LEAD, *(standing() for standing in STANDING), steps=[counted], clipped=False)
+    lead, _ = block(EM, LEAD["columns"], LEAD["depth"], *(standing() for standing in STANDING), steps=[counted], foot=FOOT,
+                    writing_mode=LEAD["writing_mode"])
 
     def star(shape_outside: str):
         return specimen(f"Its {'outline' if shape_outside == 'border-box' else 'box'}", called(shape_outside=shape_outside),
@@ -278,21 +284,23 @@ def mawarikomi():
     def total(name: str, at: int) -> float:
         return sum(column[at] for column in ways[name]())
 
-    across = [cut(**setting, writing_mode="horizontal-tb", text_overflow="ellipsis") for setting in (JAPANESE, LATIN)]
+    across = [cut(**setting, writing_mode="horizontal-tb", **declared) for _, _, setting, declared in STOPS]
     both, meeting = block(15, 8, 12, disc(), max_lines=6, text_overflow="ellipsis")
     pieces = signal("")
     on_mount(lambda: pieces.set(f"Each head and each foot counts: {len(meeting.text.lines)} pieces, of {len(seen(meeting)[0])} columns."))
 
     return kit.stage(
         kit.columns(
-            kit.section("The column parts", kit.well(lead, height=590, padding=(0, 0, 22)), index=1,
-                        note="Read down, from the right. Pale red is room that no character took."),
-            kit.section("Each column, on its side", on_their_sides(words, LEAD[1]),
-                        kit.listing(kit.source(obstacle), marked=("border_shape", "wrap_flow", "shape_outside"), font_size=12)),
+            kit.section("The column parts", kit.well(lead, height=OPENING, padding=0), index=1,
+                        note=f"{MODES[LEAD['writing_mode']]}. The numbers are how many characters each piece has."),
+            kit.section("The column stops", kit.comparison(cut_short(*setting, scale=LARGER) for setting in STOPS), room_of_the_marker(),
+                        kit.section("What stands in the way", kit.listing(
+                            kit.source(obstacle), marked=("border_shape", "wrap_flow", "shape_outside"), font_size=12), minor=True),
+                        index=2, note="The heavy line is the end of the room."),
             spans=(8, 4)),
         kit.columns(
-            kit.section("Its outline, or its box", kit.comparison(outline, boxed), index=2,
-                        note="One star, one passage and one word changed.", code="shape_outside=…"),
+            kit.section("Its outline, or its box", kit.comparison(outline, boxed), index=3,
+                        note="Pale red is room that no character took. One word is changed.", code="shape_outside=…"),
             kit.section("What the notches hold", kit.numeral(
                 computed(lambda: f"{total('outline', 0) - total('box', 0):+}"), caption="characters more, by the outline",
                 aside=kit.table([(name, *(computed(lambda name=name, at=at: f"{total(name, at):.0f}") for at in (0, 1))) for name in ways],
@@ -303,30 +311,32 @@ def mawarikomi():
             spans=(8, 4)),
         kit.section("Any silhouette", kit.comparison(
             specimen(label, f"border_shape={kit.source(silhouette)}", block(16, 13, 13, obstacle(silhouette(), 10, 4.75, 1.5)), 240, remark)[0]
-            for label, (silhouette, remark) in SILHOUETTES.items()), index=3, note="Stated once, for what is filled and what is taken out."),
+            for label, (silhouette, remark) in SILHOUETTES.items()), index=4, note="Stated once, for what is filled and what is taken out."),
         kit.columns(
             kit.section("Which side is kept", kit.comparison(
-                small(label, called(wrap_flow=side), disc(wrap_flow=side)) for side, label in SIDES.items()), index=4),
+                small(label, called(wrap_flow=side), disc(wrap_flow=side)) for side, label in SIDES.items()), index=5),
             kit.section("How near they come", kit.comparison(
-                small(label, called(shape_margin=near), disc(shape_margin=near)) for near, label in STANDOFFS.items()), index=5),
+                small(label, called(shape_margin=near), disc(shape_margin=near)) for near, label in STANDOFFS.items()), index=6),
             spans=(8, 4)),
         kit.columns(
             kit.section("How large it is", kit.comparison(
-                small(f"{size} ems", called(width=f"{size}em"), disc(size)) for size in SIZES), index=6,
+                small(f"{size} ems", called(size=size), disc(size)) for size in SIZES), index=7,
                 note="Columns 12 ems deep."),
             kit.section("Which way the words run", kit.comparison(
-                small(label, called(writing_mode=mode), disc(), writing_mode=mode) for mode, label in MODES.items()), index=7)),
+                small(label, called(writing_mode=mode), disc(), writing_mode=mode) for mode, label in MODES.items()), index=8)),
         kit.columns(
-            kit.section("The column stops", kit.comparison((cut_short(*setting) for setting in CUTS),
-                                                           grid_template_columns="repeat(5, 1fr) 176px"), index=8,
-                        note="The heavy line is the end of the room.", code="max_lines=1, text_overflow=…"),
-            kit.section("Turned, and round a shape", kit.comparison(
-                kit.figure(kit.well(*across, gap=24, height=236, padding=0), label="Lines, in the same room",
-                           code=called(writing_mode="horizontal-tb"), caption=characters_set(*across)),
-                kit.figure(kit.well(both, height=236, padding=0), label="Cut at a head", code=called(max_lines=6), caption=pieces)), index=9),
-            spans=(8, 4)),
+            kit.section("How it is marked", kit.comparison(
+                *(cut_short(*setting) for setting in CUTS),
+                kit.figure(kit.well(both, height=max(LENGTH, 180) + 56, padding=0), label="Round a shape", code=called(max_lines=6), caption=pieces),
+                grid_template_columns=f"repeat({len(CUTS)}, minmax(0px, 1fr)) 210px"), index=9,
+                        note="The same length, and one word changed."),
+            kit.section("Lines, in the same room", kit.figure(
+                kit.well(*across, gap=36, height=LENGTH + 56, padding=0), code=called(writing_mode="horizontal-tb"),
+                caption=characters_set(*across)), index=10),
+            spans=(9, 3)),
         title="A column parts, and stops",
-        subtitle="A shape in the way of a Japanese column leaves it a head and a foot. A column with no room left is cut, "
-                 "and marked in its own script.",
+        subtitle=span(span("回り込み", font_family=FACE, font_size=44, font_weight=400),
+                      "\nA shape in the way of a Japanese column leaves it a head and a foot. A column with no room left is cut, "
+                      "and marked in its own script."),
         footer="回り込み, mawarikomi, is type that runs in round what stands in its way.",
         stylesheet=kit.STYLESHEET)
