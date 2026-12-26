@@ -2,39 +2,27 @@
   "quarries": {
     "porphyry": {
       "name": "porphyry",
-      "source": "Mons Porphyrites",
-      "hi": "#74494A",
-      "lo": "#4C2F31"
+      "source": "Mons Porphyrites"
     },
     "serpentine": {
       "name": "lapis lacedaemonius",
-      "source": "Krokeai, by Sparta",
-      "hi": "#5B6552",
-      "lo": "#3E4739"
+      "source": "Krokeai, by Sparta"
     },
     "giallo": {
       "name": "giallo antico",
-      "source": "Simitthus, Numidia",
-      "hi": "#C3AA76",
-      "lo": "#9A8455"
+      "source": "Simitthus, Numidia"
     },
     "marble": {
       "name": "white marble",
-      "source": "the fillets",
-      "hi": "#DED6C4",
-      "lo": "#B9B0A0"
+      "source": "the pale stones"
     },
     "onyx": {
       "name": "onyx",
-      "source": "the centre roundel",
-      "hi": "#D6C39A",
-      "lo": "#9E8659"
+      "source": "the centre roundel"
     },
     "purbeck": {
       "name": "Purbeck",
-      "source": "Dorset; the slabs",
-      "hi": "#6F6D63",
-      "lo": "#48473F"
+      "source": "Dorset; the slabs"
     },
     "red": {
       "name": "glass, red",
@@ -56,8 +44,6 @@
     }
   },
   "ink": {
-    "ground": "#0E0C0A",
-    "ink": "#E8E1CE",
     "ash": "#9A9078",
     "rule": "#C3AA76",
     "mortar": "#5E5B52"
@@ -77,7 +63,7 @@
     "lead": "Cosmatesque, laid before the high altar in 1268",
     "reading": "The governing figure is the quincunx: four roundels about a fifth, bound by one band that loops each and crosses itself between them. Here the quincunx stands in a square turned on its point, four great roundels fill the corners it leaves, and a broad border runs twenty more around the whole. No two panels are cut alike — the four orbiting roundels are a circle, a hexagon, a heptagon and an octagon.",
     "quote": "In the year of Christ a thousand, twice a hundred, and twelve, with sixty, four years taken away: the third King Henry, the City, Odoricus and the abbot set these porphyry stones together.",
-    "attribution": "The border, read sunwise from the top, set in brass letters in the Purbeck",
+    "attribution": "The frame of letters, read sunwise from the top, brass in Purbeck",
     "key": "The quarries",
     "settingOut": "The setting-out",
     "settingOutNote": "Struck with cord and compass before a stone was cut."
