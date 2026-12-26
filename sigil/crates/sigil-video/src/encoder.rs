@@ -14,7 +14,7 @@ use crate::deliver::Deliver;
 pub(crate) enum Intake {
     #[cfg(target_os = "macos")]
     Apple(crate::apple::Intake),
-    Ffmpeg(crate::ffmpeg::Intake),
+    Rows(crate::rows::Intake),
 }
 
 /// A frame on its way to being coded, which the device may still be
@@ -23,7 +23,7 @@ pub(crate) enum Intake {
 pub(crate) enum Picture {
     #[cfg(target_os = "macos")]
     Apple(crate::apple::Drawn),
-    Ffmpeg(crate::ffmpeg::Drawn),
+    Rows(crate::rows::Drawn),
 }
 
 /// Codes pictures into a file. It stays on the thread it was started on,
@@ -42,7 +42,7 @@ impl Intake {
             return crate::apple::Intake::new(path, plan).map(Self::Apple);
         }
         let _ = path;
-        Ok(Self::Ffmpeg(crate::ffmpeg::Intake::new(plan)))
+        Ok(Self::Rows(crate::rows::Intake::new(plan)))
     }
 
     /// Hands the device the work that makes a picture of `frame`.
@@ -55,7 +55,7 @@ impl Intake {
         match self {
             #[cfg(target_os = "macos")]
             Self::Apple(intake) => intake.texture(deliver, queue, frame).map(Picture::Apple),
-            Self::Ffmpeg(intake) => Ok(Picture::Ffmpeg(intake.texture(deliver, queue, frame))),
+            Self::Rows(intake) => Ok(Picture::Rows(intake.texture(deliver, queue, frame))),
         }
     }
 
@@ -65,7 +65,7 @@ impl Intake {
         match self {
             #[cfg(target_os = "macos")]
             Self::Apple(intake) => intake.pixels(rgba).map(Picture::Apple),
-            Self::Ffmpeg(intake) => Ok(Picture::Ffmpeg(intake.pixels(rgba))),
+            Self::Rows(intake) => Ok(Picture::Rows(intake.pixels(rgba))),
         }
     }
 }
@@ -86,7 +86,7 @@ impl Encoder {
         match (self, picture) {
             #[cfg(target_os = "macos")]
             (Self::Apple(encoder), Picture::Apple(drawn)) => encoder.write(&drawn),
-            (Self::Ffmpeg(encoder), Picture::Ffmpeg(drawn)) => encoder.write(&drawn),
+            (Self::Ffmpeg(encoder), Picture::Rows(drawn)) => encoder.write(&drawn),
             #[cfg(target_os = "macos")]
             _ => unreachable!("one plan chose both the intake and the encoder"),
         }

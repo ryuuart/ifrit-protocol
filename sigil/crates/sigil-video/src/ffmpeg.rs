@@ -20,7 +20,7 @@ use crate::source::Source;
 use crate::{Error, Frame};
 use pictures::Pictures;
 use probe::File;
-pub(crate) use encoder::{Drawn, Encoder, Intake};
+pub(crate) use encoder::Encoder;
 use program::{Begin, Program};
 
 /// A file read through `ffmpeg`.
