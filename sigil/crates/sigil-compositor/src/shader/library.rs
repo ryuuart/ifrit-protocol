@@ -9,7 +9,7 @@
 // not import is an error. A program here is one text whose plain case says
 // nothing, so what is wanted is the other way round, the names it calls and
 // does not declare. `naga` reads a program only once every name in it is
-// known. The scan below asks no more of the text than those names.
+// known. `Names` asks no more of the text than those names.
 
 use super::names::Names;
 
