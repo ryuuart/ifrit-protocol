@@ -482,7 +482,7 @@ def furniture(spent, hand, word):
 
 
 def refunding(time):
-    """What giving back costs so far, in the coin of the game, at the foot of the tree while it is done, and the coin that is left."""
+    """What giving back costs so far, in the coin of the game, under the medallion while it is done, and the coin that is left."""
     many = len(PLAY.given_at)
     given = computed(lambda: sum(at <= time() % PLAY.round for at in PLAY.given_at.values()))
     paid = computed(lambda: time() % PLAY.round >= PLAY.applied)
@@ -495,7 +495,7 @@ def refunding(time):
         text(computed(lambda: "Apply" if not paid() else "Applied"), width=62, text_align="center", padding="2px 0", border=(1, "solid", "#6d5b3c"),
              color=computed(lambda: "#17120a" if paid() else CREAM if given() == many else "#6f644f"),
              background=computed(lambda: GOLD if paid() else "#00000000")),
-        classes="plate", position="absolute", top=FIELD - 54, left=WIDTH / 2 - 250, width=500, height=38, padding="0 14px", gap=9,
+        classes="plate", position="absolute", top=FIELD - 54, left=to_page((0, 0))[0] - 250, width=500, height=38, padding="0 14px", gap=9,
         align_items="center"))
 
 
@@ -522,7 +522,7 @@ def pointer(pen, time):
             goal = to_page((middle[0] + across + 24, middle[1] + down + 24))
             place = reach(place, goal, time - asked - 0.45 * PLAY.asking(one)) if time < ends else reach(goal, place, time - ends - 0.3)
     if time >= PLAY.all_taken:
-        place = reach(place, (WIDTH / 2 + 232, FIELD - 26), time - min(PLAY.given_at.values()))
+        place = reach(place, (to_page((0, 0))[0] + 232, FIELD - 26), time - min(PLAY.given_at.values()))
     pen.translate(*place)
     dart = Path.polygon([(0, 0), (4.6, 18.5), (8, 11.8), (15.4, 10.6)])
     pen.stroke("#0a0908")
