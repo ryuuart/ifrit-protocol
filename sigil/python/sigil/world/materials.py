@@ -14,7 +14,7 @@ from sigil._drawn import Drawing
 from sigil.color import Color
 from sigil.signals import Readable
 from sigil.signals import owner as owners
-from .thing import Amount, SceneThing, Shade, Size, Switch, words
+from .thing import Amount, Angle, SceneThing, Shade, Size, Switch, words
 from .values import _brightness, _color, _hex, _linear, _numbers, _read_color
 
 __all__ = ["Material", "MaterialThing", "NORMALS", "Texture", "WAYS", "material", "texture"]
@@ -502,7 +502,7 @@ class MaterialThing(SceneThing, Material):
         attenuation_color: Shade
         dispersion: Size
         anisotropy: Size
-        anisotropy_rotation: Size
+        anisotropy_rotation: Angle
         anisotropy_texture: Any
         sheen_color: Shade
         sheen_roughness: Size

@@ -40,7 +40,7 @@ from .values import Read
 if TYPE_CHECKING:
     from sigil.elements._declared import Attribute
 
-__all__ = ["Amount", "Box3", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
+__all__ = ["Amount", "Angle", "Box3", "Numbers", "SceneThing", "Shade", "Shows", "Size", "Switch", "Triple", "Vector3", "gathered",
            "is_following", "made", "point", "seen", "unhidden", "words"]
 
 Made = TypeVar("Made")
@@ -53,10 +53,11 @@ if TYPE_CHECKING:
     # How a word of a thing is annotated: what reading it answers, and what it is assigned.
     Numbers: TypeAlias = "Attribute[Vector3, Triple]"
     Size: TypeAlias = Attribute[float | Any, Amount | None]
+    Angle: TypeAlias = Attribute[float | Any, Amount | str | None]
     Shade: TypeAlias = Attribute[Any, Color | Readable[Any] | None]
     Switch: TypeAlias = Attribute[bool | Any, bool | Readable[Any]]
 else:
-    Numbers = Size = Shade = Switch = Any
+    Numbers = Size = Angle = Shade = Switch = Any
 
 _AXES = ("x", "y", "z")
 

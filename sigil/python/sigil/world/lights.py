@@ -11,7 +11,7 @@ from sigil import _angle as angles
 from sigil._checked import Vector, _vector, count, endless, number
 from sigil.color import Color
 from sigil.signals import Readable
-from .thing import Amount, Numbers, SceneThing, Shade, Size, Switch, Triple, made, seen, words
+from .thing import Amount, Angle, Numbers, SceneThing, Shade, Size, Switch, Triple, made, seen, words
 from .values import Read, _brightness, _color, _hex, _numbers, _read_color, read_fields
 
 __all__ = [
@@ -328,7 +328,7 @@ class DirectionalLightThing(SceneThing, DirectionalLight):
         direction: Numbers
         color: Shade
         intensity: Size
-        angular_size: Size
+        angular_size: Angle
         shadows: Switch
         shadow_samples: Size
         shadow_normal_bias: Size
@@ -368,8 +368,8 @@ class SpotLightThing(SceneThing, SpotLight):
         color: Shade
         intensity: Size
         range: Size
-        inner_cone_angle: Size
-        outer_cone_angle: Size
+        inner_cone_angle: Angle
+        outer_cone_angle: Angle
         shadows: Switch
         shadow_samples: Size
         shadow_normal_bias: Size

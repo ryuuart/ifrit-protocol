@@ -5075,13 +5075,18 @@ from sigil.world import World, directional_light, fit_camera, material, plane, s
   fifths of the outer. An amount of light under 0 or that is no number, a
   place that is not three finite numbers and a colour that is none are refused
   where the light is made
-- cameras: `camera(position, target, fov=...)`, or `orthographic=height`;
+- cameras: `camera(position, target, fov="40deg")`, or `orthographic=height`;
   `sigil.world.fit_camera(height)` stands where that many units fill the frame.
   What is nearer than `near` is not seen. With a perspective nothing past
   `far` is cut off, and lights and shadows reach as deep as the scene does; an
   orthographic camera shows nothing past `far`. A `near` and a `far` with no
   depth between them are refused, and so is a `fov` that is not more than 0
-  and less than pi
+  and less than 180deg. It is the angle from the bottom of the frame to its top,
+  in radians or as text, as each angle of a scene is: a light's, an
+  `anisotropy_rotation`, the `rotation` of an environment, the angle of a
+  `curved_plane` and the turns given to `quaternion`. Only the three turns of a
+  body's `rotation` are numbers alone, and `rotation=quaternion("90deg", 0, 0)` says
+  one in degrees
 - the scene: `background` (a colour, the scene's `environment`, or none,
   which leaves the frame see-through for what a composition puts under it),
   `ambient_intensity`, `ambient_color`, `ambient_ground_color`,
@@ -5663,7 +5668,7 @@ else here in these:
   the order `"XYZ"`, each about the axes that the ones before it have carried round:
   about axes that stand still that is z, then y, then x. The order here is the one it
   calls `"ZYX"`. One turn alone is the same in both, and so is a `quaternion`.
-- A camera's `fov`, which is in radians, as every angle is, and in degrees there.
+- A number given for a camera's `fov`, which is radians, as of every angle, and degrees there: write `"40deg"`.
 - A light. A directional light is aimed by the `direction` its light goes, where
   there it shines from a `position` toward a `target`, and lights are stated in lux
   and lumens. There is no element for the light from all round, which is the

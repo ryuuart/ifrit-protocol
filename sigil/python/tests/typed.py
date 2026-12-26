@@ -511,6 +511,7 @@ def standing(angle: Signal[float], shade: Computed[str]) -> Element:
     seen = camera((0, 0, angle), fov=angle)
     seen.position.z = angle
     fit_camera(angle).fov = 0.4
+    fit_camera(angle, fov="40deg").fov = "33.4deg"
     around = environment("sky.hdr", diffuse=0.5, specular=angle)
     stage = scene(many, lamp, when(louder, lambda: point_light()), camera=seen, environment=around, background=around,
                   exposure=angle, width="50%", border_radius=8)
