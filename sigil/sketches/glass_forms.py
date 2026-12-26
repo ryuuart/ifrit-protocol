@@ -10,7 +10,8 @@ other two stay as they are.
 
 On the bench a pane, a lens and a cell of liquid stand before a sheet of ruled
 paper whose lines, lettering and scale show what each of them does to it, and a
-wet pane, a smoked cover and the warm air over the cell hang before it too.
+wet pane, a smoked cover and what stands in for warm air over the cell hang before
+it too.
 Under it every glass is on every body, with a cut through each body and the way
 light takes in it, then four bodies before each page, and one lens for which one
 word at a time is changed.
@@ -23,8 +24,8 @@ EDIT THESE FIRST: each is one word or one number, and everything else follows.
   GLASSES     a glass is a name and a call; a line more is a row more. `ior` is how strongly it bends light, `dispersion`
               how far blue leaves red, `attenuation_color` what white becomes after `attenuation_distance`, and
               `roughness` how frosted it is.
-  BODIES      a body is a name and a call that puts a glass on it; a line more is a column more. A pane is any outline,
-              one with a hole too, and its rim is round by how deep it is.
+  BODIES      a body is a name and a call that puts a glass on it and is told how deep it is; a line more is a column
+              more. A pane is any outline, one with a hole too, and its rim is round by how deep it is.
   PAGES       what makes a page of a size: a tree, HTML, a program, a scene. A line more is a page more, and
               a picture or a film goes in the same way.
   BEND        how strongly every body bends, as many times its own depth.
@@ -38,13 +39,12 @@ EDIT THESE FIRST: each is one word or one number, and everything else follows.
   SUN         where the light comes from, its colour, its strength and how soft its shadow is.
   SWING, EYE, FOV: how far the eye goes to each side, where it is, how wide it sees. LOOP: seconds for all of it.
   OTHER_GLASS, OTHER_BODY: what the first of STANDING is changed to, at the foot of the sheet.
-  DIALLED, DIALS: the body that one word at a time is changed for, the words and their values. How deep a body is, is said
-              where it is made, so the row `deep` is of lenses whichever is dialled.
+  DIALLED, DIALS: the body that one word at a time is changed for, the words and their values.
 """
 
 from collections.abc import Callable
 from dataclasses import replace
-from math import ceil, cos, dist, pi, sin, sqrt, tau
+from math import atan2, ceil, cos, dist, hypot, pi, sin, sqrt, tau
 from typing import NamedTuple
 
 import numpy as np
@@ -71,13 +71,13 @@ BEADS, SEED, LARGEST, LANE = 140, 3, 0.13, 0.2
 HAZE, COARSE, BREATHS = 1.0, 0.02, 2
 
 LOOP, SWING, EYE, FOV = 16, 0.5, (0, 1.4, 7), "24.5deg"
-SUN = {"direction": (0.5, -0.55, -0.67), "color": "#fffaf2", "intensity": 4400, "angular_size": "2deg"}
-ROOM, AROUND, SCATTERED = "#2c2d31", 7000, 0.1
+SUN = {"direction": (0.5, -0.55, -0.67), "color": "#fffaf2", "intensity": 4000, "angular_size": "5deg"}
+ROOM, AROUND, SCATTERED = "#2c2d31", 7000, 0.45
 BOXES = [(250, 95, 120, 190, "white"), (705, 145, 60, 240, "#7d8794"), (380, 60, 300, 46, "#a8a8a8")]   # on 1024 by 512
 
 INK, PALE, RED = kit.PALETTE.figure, "#f4f2ed", kit.PALETTE.warm
-RAILS = [("A pane, a lens and a liquid before a moving page · ", 46, 400, INK, 1),
-         ("n = 1.33 water · 1.36 oil · 1.50 crown · 1.62 flint · ", 46, 500, RED, -1),
+RAILS = [("n = 1.33 water · 1.36 oil · 1.50 crown · 1.62 flint · ", 46, 500, RED, -1),
+         ("A pane, a lens and a liquid before a moving page · ", 38, 500, INK, 1),
          ("REFRACTION · MENISCUS · ", 104, 800, INK, 1)]
 RULING = (25, 1.4, "#7f97b89a"), (125, 2.6, "#4c75b8b0")        # every so many units, how wide, and its colour
 UPRIGHTS = "#e2a91c", "#2c9a5c", RED, "#2e64c4"
@@ -86,18 +86,29 @@ UNIT = 220                                      # units of a page behind each un
 PHASE = tau / LOOP
 
 
-# The bodies. Each is a unit wide or high, and says nothing of what it is made of.
+# The bodies. Each is a unit wide or high, and says nothing of what it is made of. How deep it is it may be told.
 
 def pane(outline, deep: float) -> Mesh:
-    """Any outline as a pane a unit large, with a rim that is a half round of its depth."""
+    """Any outline as a pane a unit large, with a rim that is a half round of its depth, or of all its thinnest part holds."""
     x, y, wide, high = outline.bounds()
     fit = 1 / max(wide, high)
     fitted = outline.transformed((fit, 0, 0, fit, -(x + wide / 2) * fit, -(y + high / 2) * fit))
-    return solids.extrude(fitted, deep, bevel_size=deep / 2, bevel_segments=16, tolerance=0.0004)
+    rim = deep / 2
+    while True:
+        try:
+            return solids.extrude(fitted, deep, bevel_size=rim, bevel_segments=16, tolerance=0.0004)
+        except ValueError as refused:                   # which is how an outline says that it has less room
+            if "room" not in str(refused):
+                raise
+            rim *= 0.9
 
 
 def lens(deep: float, rim: float = 0.03) -> Mesh:
-    """Two caps of a ball back to back, turned round the line of sight."""
+    """Two caps of a ball back to back, turned round the line of sight.
+
+    ``sigil.solids.lathe`` turns a profile round y, and a mesh cannot be turned afterwards: as a drop, or in a row beside
+    the panes, this one has to face the way that they do.
+    """
     bulge = (deep - rim) / 2
     ball = (0.25 + bulge * bulge) / (2 * bulge)
     out = np.linspace(0, 0.5, 33)
@@ -118,25 +129,22 @@ def liquid(deep: float):
     return computed(filled)
 
 
-def four(mesh: Mesh, glass):
-    return instances(model(mesh, material=glass), [(-0.2, 0.2, 0), (0.3, 0.32, 0), (0.16, -0.2, 0), (-0.32, -0.3, 0)],
-                     scale=[0.92, 0.53, 1, 0.57])
-
-
 SQUARE = shapes.xywh(0, 0, 1, 1, corner_radius=0.18)
 VESICA = paths.intersect(shapes.circle(x=-0.43), shapes.circle(x=0.43))
 ANNULUS = paths.subtract(shapes.circle(), shapes.circle(radius=0.42))
 LETTER = layout("R", font_size=2, font_weight=800, font_family=kit.SANS).outline()
 BEAD = solids.superellipsoid((0.5, 0.5, 0.25), 2)
 
+FOUR = {"position": [(-0.2, 0.2, 0), (0.3, 0.32, 0), (0.16, -0.2, 0), (-0.32, -0.3, 0)], "scale": [0.92, 0.53, 1, 0.57]}
+
 BODIES: dict[str, Callable] = {
-    "Soft square": lambda glass: model(pane(SQUARE, 0.26), material=glass),
-    "Vesica": lambda glass: model(pane(VESICA, 0.2), material=glass),
-    "Annulus": lambda glass: model(pane(ANNULUS, 0.28), material=glass),
-    "Letter": lambda glass: model(pane(LETTER, 0.12), material=glass),
-    "Lens": lambda glass: model(lens(0.3), material=glass),
-    "Beads": lambda glass: four(solids.superellipsoid((0.3, 0.3, 0.15), 2), glass),
-    "Liquid": lambda glass: model(liquid(0.4), material=glass),
+    "Soft square": lambda glass, deep=0.26: model(pane(SQUARE, deep), material=glass),
+    "Vesica": lambda glass, deep=0.2: model(pane(VESICA, deep), material=glass),
+    "Annulus": lambda glass, deep=0.28: model(pane(ANNULUS, deep), material=glass),
+    "Letter": lambda glass, deep=0.12: model(pane(LETTER, deep), material=glass),
+    "Lens": lambda glass, deep=0.38: model(lens(deep), material=glass),
+    "Beads": lambda glass, deep=0.3: instances(model(solids.superellipsoid((0.3, 0.3, deep / 2), 2), material=glass), **FOUR),
+    "Liquid": lambda glass, deep=0.4: model(liquid(deep), material=glass),
 }
 
 
@@ -180,7 +188,7 @@ def etched(pen: Graphics):
 
 
 def paper(wide: float, high: float) -> Tree:
-    """Ruled paper with lines of type that run along its foot and four rules that cross it, all once in a loop."""
+    """Ruled paper with lines of type that run along it, a scale, and four rules that cross it, all once in a loop."""
     time = use_time()
 
     def rail(words, size, weight, color, way):
@@ -194,14 +202,14 @@ def paper(wide: float, high: float) -> Tree:
         return box(position="absolute", top=0, width=9, height="100%", background=color,
                    left=computed(lambda: span * ((at / len(UPRIGHTS) + time() / LOOP) % 1)))
 
-    said, numbers, large = (rail(*each) for each in RAILS)
+    numbers, said, large = (rail(*each) for each in RAILS)
     ruled = [stripes((color, line), ("transparent", step - line), angle=angle)
              for step, line, color in RULING for angle in ("90deg", "180deg")]
     tree = Tree(wide, high)
     tree.render(box(
         *map(upright, range(len(UPRIGHTS)), UPRIGHTS),
-        said, box(height=40, flex_shrink=0), canvas(etched, height=52, flex_shrink=0), numbers,
-        box(height=9, background=INK, flex_shrink=0), large,
+        numbers, box(height=46, flex_shrink=0), said, canvas(etched, height=52, flex_shrink=0),
+        box(height=9, background=RED, flex_shrink=0), large,
         width=wide, height=high, overflow="hidden", justify_content="flex-end", gap=4, background=stack(solid(PALE), *ruled)))
     return tree
 
@@ -259,12 +267,12 @@ PAGES: dict[str, Callable] = {
 # Where they meet.
 
 def worn(body: Callable, glass: Callable):
-    """A body in a glass of its own, which is told how deep the body is once it stands."""
+    """A body in a glass of its own, which is told in every frame how deep the body stands there."""
     thing = body(glass())
     thing.cast_shadow = False
 
-    @on_mount
-    def deepen():
+    @use_frame
+    def deepen(_):
         scale = dist(thing.to_global(), thing.to_global((0, 0, 1)))
         deep = thing.bounds.size[2] / scale
         thing.material.thickness = BEND * deep
@@ -311,16 +319,23 @@ def crossed(rows: list[list], page: str = PAGE, sheets: int = 1):
 # The bench.
 
 def cell(glass: Callable):
-    """A glass cell on a foot, a rod that leans in it, a scale in enamel, and the liquid."""
+    """A glass cell on a foot, a rod that leans in it, a scale in enamel, and the liquid.
+
+    It is open toward the viewer: of more than four bodies of glass in a scene not all are seen through each other, and a
+    pane before the liquid would hide it.
+    """
     walls = paths.subtract(shapes.xywh(-0.56, -1.24, 1.12, 1.3), shapes.xywh(-0.5, -1.3, 1, 1.3))
-    enamel, marks = material(PALE, roughness=0.5), [(0.1 * at + 0.1, 0.14 if at % 5 == 0 else 0.07) for at in range(11)]
+    # Blended, so that it is laid over the liquid and is not in what the liquid bends.
+    enamel = material(PALE, roughness=0.5, alpha_mode="blend")
+    marks = [(0.1 * at + 0.1, 0.14 if at % 5 == 0 else 0.07) for at in range(11)]
     return group(
         foot(1.24, 0.6),
         group(worn(lambda made: model(solids.extrude(walls, 0.46, bevel_size=0.02), material=made), GLASSES[PANE]),
               group(worn(BODIES["Liquid"], glass), position=(0, 0.5, 0)),
               cylinder(0.035, 1.6, position=(0.18, 0.74, -0.04), rotation=(-0.08, 0, -0.26),
                        material=material("#1d3aa6", roughness=0.15)),
-              *(cuboid(wide, 0.01, 0.01, position=(0.5 - wide / 2, y, 0.24), material=enamel) for y, wide in marks),
+              *(cuboid(wide, 0.01, 0.01, position=(0.5 - wide / 2, y, 0.24), material=enamel, cast_shadow=False)
+                for y, wide in marks),
               position=(0, 0.18, 0)))
 
 
@@ -329,7 +344,11 @@ def foot(wide: float, deep: float):
 
 
 def haze():
-    """Warm air: a sheet that has no colour, mirrors nothing and faces a little every way, less toward its edge."""
+    """What stands in for warm air: a sheet of the thinnest glass that faces a little every way, and less toward its edge.
+
+    Air has no body, and this is one, so by itself it shifts what is behind it as a pane does, the more the farther it
+    is turned from the eye. Turned to the eye it does so by less than shows, and its edge is lost.
+    """
     time = use_time()
     calm = Graphics(230, 260)
     calm.no_stroke()
@@ -341,11 +360,17 @@ def haze():
         thickness=computed(lambda: HAZE * (1 + 0.4 * sin(BREATHS * PHASE * time())))))
 
 
+def turned_to(eye, place):
+    """The turns that have what stands at a place face the eye."""
+    across, up, ahead = (to - at for to, at in zip(eye, place))
+    return -atan2(up, hypot(across, ahead)), atan2(across, ahead), 0
+
+
 def rained_on(glass: Callable):
-    """A pane with drops strewn on it. Once a loop one runs down, takes up those in its way and leaves a few small ones."""
+    """A pane with drops strewn on it. Once a loop one runs down, takes up those in its way and leaves a wet trail."""
     time = use_time()
     wide, high, grain, tries = 1.9, 1.05, 2 * LARGEST, np.arange(4000)
-    chance = [motion.random(tries, seed=SEED + each) for each in range(5)]
+    chance = [motion.random(tries, seed=SEED + each) for each in range(4)]
     radius = 0.014 + (LARGEST - 0.014) * chance[0] ** 3
     x = (chance[1] - 0.5) * (wide - 0.06 - 2 * radius)
     y = (chance[2] - 0.5) * (high - 0.06 - 2 * radius)
@@ -355,30 +380,38 @@ def rained_on(glass: Callable):
             kept.append(at)
     x, y, radius, hangs = x[kept], y[kept], radius[kept], np.where((radius > 0.04) & (chance[3] < 0.45), 1.3, 1)[kept]
     top, bottom = high / 2 - 0.1, -high / 2
-    left = np.linspace(top, bottom + 0.05, 24)
-    small = 0.012 + 0.02 * chance[4][:24]
 
     def lane(down):
         return LANE + 0.06 * np.sin(2.3 * down + 4.1) + 0.025 * np.sin(6.4 * down + 9.4)
 
     life = computed(lambda: (time() / LOOP + 0.2) % 1)
-    head = computed(lambda: top - (high + 0.1) * motion.smoothstep(0, 0.72, life()) ** 2)
+    head = computed(lambda: top - 0.02 - (high + 0.1) * motion.smoothstep(0, 0.72, life()) ** 2)
+    drained = computed(lambda: motion.smoothstep(0.7, 0.94, life()))
 
     def places():
-        across, up = [*x, *lane(left), lane(head())], [*y, *left, head()]
+        across, up = [*x, lane(head())], [*y, head()]
         return np.stack([across, up, np.zeros(len(up))], 1) / grain
 
     def sizes():
-        drained, back = motion.smoothstep(0.7, 0.94, life()), motion.smoothstep(0.86, 1, life())
+        back = motion.smoothstep(0.86, 1, life())
         taken = (np.abs(x - lane(y)) < radius + 0.05) & (y > head())
-        large = np.array([*radius * np.where(taken, back, 1), *small * (left > head()) * (1 - drained), 0.06 * (head() > bottom)])
-        return 2 * large[:, None] * np.stack([large * 0 + 1, [*hangs, *small * 0 + 1.6, 1.5], large * 0 + 1], 1) / grain
+        large = np.array([*radius * np.where(taken, back, 1), 0.06 * (head() > bottom)])
+        return 2 * large[:, None] * np.stack([large * 0 + 1, [*hangs, 1.5], large * 0 + 1], 1) / grain
+
+    def trail() -> Mesh:
+        """Half an arch swept down the lane, wider the nearer it is to the drop. ``sigil.curves.tube`` keeps one radius."""
+        down = np.linspace(top, max(head(), bottom + 0.01), 48)
+        wide = (0.014 + 0.05 * np.linspace(0, 1, 48) ** 1.6) * (1.001 - drained())
+        return Mesh.grid([[(at + half * cos(angle), y, half * sin(angle)) for angle in np.linspace(pi, 0, 13)]
+                          for at, y, half in zip(lane(down), down, wide)])
 
     outline = shapes.xywh(-wide / 2, -high / 2, wide, high, corner_radius=0.03)
     return group(
         worn(lambda made: model(solids.extrude(outline, 0.03, bevel_size=0.01), material=made), GLASSES[PANE]),
         group(worn(lambda made: instances(model(BEAD, material=made), computed(places), scale=computed(sizes)), glass),
               position=(0, 0, 0.015), scale=grain),
+        group(worn(lambda made: model(computed(trail), material=made), glass), position=(0, 0, 0.015),
+              visible=computed(lambda: drained() < 1)),
         *(cuboid(0.1, 0.14, 0.08, radius=0.01, position=(side * (wide / 2 - 0.2), high / 2, 0),
                  cast_shadow=False, material=material("#1b1b18", roughness=0.4)) for side in (-1, 1)))
 
@@ -387,22 +420,25 @@ def bench(standing=STANDING, page=PAGE):
     """The cell and whatever else stands on the table, before a page that stands at the back of it."""
     time = use_time()
     names, wall = [("Liquid", CELL), *standing], -1.2
-    pitch = 5.2 / (len(names) - 1)
+    pitch = 5.2 / max(1, len(names) - 1)
+    size = min(1.05, 0.81 * pitch)                              # of each, so that they stand clear however many there are
     xs = [pitch * (at - (len(names) - 1) / 2) for at in range(len(names))]
     slate = turbulence("black", "white", type="fractalNoise", base_frequency=(0.004, 0.02), num_octaves=4)
+    eye = computed(lambda: (EYE[0] + SWING * sin(PHASE * time()), *EYE[1:]))
+    warm = xs[0], 1.98 * size / 1.05, 0.1
     space = scene(
         plane(11, 3.4, position=(0, 1.7, wall), material=before(page, 11, 3.4, roughness=0.85, specular=0.3)),
         plane(16, 9, position=(0, 0, wall + 4.5), rotation=(-pi / 2, 0, 0),
               material=material("#24262a", roughness=0.55, normal_texture=texture(normal(slate, depth=2), 1024, 640))),
-        group(cell(GLASSES[CELL]), position=(xs[0], 0, 0)),
-        group(haze(), position=(xs[0], 1.98, 0.1), visible=HAZE > 0),
-        *(group(foot(0.5, 0.3), group(worn(BODIES[body], GLASSES[glass]), position=(0, 0.62, 0), scale=1.05), position=(x, 0, 0))
+        group(cell(GLASSES[CELL]), position=(xs[0], 0, 0), scale=size / 1.05),
+        group(haze(), position=warm, rotation=computed(lambda: turned_to(eye(), warm)), scale=size / 1.05, visible=HAZE > 0),
+        *(group(foot(0.48, 0.29), group(worn(BODIES[body], GLASSES[glass]), position=(0, 0.6, 0)), position=(x, 0, 0), scale=size)
           for (body, glass), x in zip(standing, xs[1:])),
-        group(worn(lambda made: model(pane(shapes.xywh(0, 0, 540, 124, corner_radius=14), 0.03), material=made), GLASSES[COVER]),
-              position=(1.5, 1.59, wall + 0.1), scale=2.5),
+        group(worn(lambda made: model(pane(shapes.xywh(0, 0, 540, 124, corner_radius=14), 0.09), material=made), GLASSES[COVER]),
+              position=(1.5, 1.49, wall + 0.1), scale=2.5),
         group(rained_on(GLASSES[DROPS]), position=(-0.75, 2.25, wall + 0.2)),
         directional_light(shadows=True, **SUN),
-        camera((computed(lambda: EYE[0] + SWING * sin(PHASE * time())), *EYE[1:]), (0, 1.16, -0.3), fov=FOV),
+        camera(eye, (0, 1.16, -0.3), fov=FOV),
         environment=room(), tonemap="neutral", background="#0d0e11")
     labels = [text(span(body, font_weight=700), f"  {glass}", classes="standing") for body, glass in names]
 
@@ -424,6 +460,7 @@ class Cut(NamedTuple):
     deep: float
 
 
+INTO = 0.3                                      # how far before the middle of a body its light is drawn from
 CUT = -0.12                                     # how far under its middle each body is cut
 WALL = -0.7                                     # behind every body, and before the page
 
@@ -445,13 +482,17 @@ def cut(space, thing) -> Cut:
     return Cut(front, back, rays, thing.bounds.size[2])
 
 
-def drawn(found):
-    """A cut seen from above, light coming in at the top: ink is its way, and red where it is taken to come from."""
+def drawn(found, every):
+    """A cut seen from above, light coming in at the top: ink is its way, and red where it is taken to come from.
+
+    All of them are of one size, the largest at which the longest way of any has room.
+    """
     def draw(pen: Graphics):
         if not (made := found()):
             return
-        size = pen.width / ACROSS
-        pen.translate(pen.width / 2, 32)
+        reach = max(-z for each in every if each() for *_, z in each().rays)
+        size = min(pen.width / ACROSS, (pen.height - 4) / (INTO + reach))
+        pen.translate(pen.width / 2, INTO * size)
         pen.scale(size, -size)
         pen.no_stroke()
         pen.fill(kit.PALETTE.rule)
@@ -461,12 +502,12 @@ def drawn(found):
         pen.no_fill()
         pen.stroke_width(0.8 / size)
         pen.stroke(kit.PALETTE.foreground)
-        pen.lines([(x, 0.26, x, z) for x, z, *_ in made.rays] + made.rays)
+        pen.lines([(x, INTO, x, z) for x, z, *_ in made.rays] + made.rays)
         pen.no_stroke()
         pen.fill(RED)
         for *_, x, z in made.rays:
             pen.circle(x, z, 2.4 / size)
-    return canvas(draw, height=128)
+    return canvas(draw, height=140)
 
 
 def measured(found) -> str:
@@ -480,7 +521,7 @@ DIALS: list[tuple[str, str, tuple, Callable]] = [
     ("ior", "How strongly it bends. At 1 it is air.", (1, 1.15, 1.33, 1.5, 1.62, 1.9),
      lambda value: worn(BODIES[DIALLED], lambda: replace(GLASSES["Clear"](), ior=value))),
     ("deep", "Said to the body alone. The glass finds out.", (0.05, 0.1, 0.2, 0.3, 0.4, 0.5),
-     lambda value: worn(lambda glass: model(lens(value), material=glass), GLASSES["Clear"])),
+     lambda value: worn(lambda glass: BODIES[DIALLED](glass, value), GLASSES["Clear"])),
     ("dispersion", "How far blue is bent past red.", (0, 3, 7, 14, 25, 40),
      lambda value: worn(BODIES[DIALLED], lambda: replace(GLASSES["Clear"](), dispersion=value))),
     ("roughness", "How frosted it is.", (0, 0.1, 0.2, 0.35, 0.55, 0.8),
@@ -492,9 +533,11 @@ DIALS: list[tuple[str, str, tuple, Callable]] = [
 OTHER_GLASS, OTHER_BODY = "Frosted", "Letter"  # what the first thing on the bench is changed to
 ASIDE, WIDE = 240, 1360
 CELL_WIDE = (WIDE - ASIDE) / len(BODIES)
+CALLS = max(layout(kit.source(call), width=CELL_WIDE - 12, font_family=kit.MONO, font_size=10.5, line_height=1.25,
+                   overflow_wrap="anywhere").height for call in BODIES.values())
 
 
-@sketch(size=(1440, round(2325 + CELL_WIDE * DOWN / ACROSS * len(GLASSES))), capture_at=3, pixel_ratio=2)
+@sketch(size=(1440, round(2310 + CALLS + CELL_WIDE * DOWN / ACROSS * len(GLASSES))), capture_at=3, pixel_ratio=2)
 def glass_forms():
     rows = [[worn(body, glass) for body in BODIES.values()] for glass in GLASSES.values()]
     space = crossed(rows)
@@ -518,7 +561,8 @@ def glass_forms():
 
     def standing(line, marked=()):
         return column(crossed([[worn(BODIES[body], GLASSES[glass]) for body, glass in line]]),
-                      kit.listing(", ".join(f"({body}, {glass})" for body, glass in line), marked=marked, font_size=9.5), gap=5)
+                      kit.listing(", ".join(f"({body}, {glass})" for body, glass in line), marked=marked, font_size=9.5,
+                                  white_space="pre-wrap"), gap=5)
 
     four_of_them = ("Soft square", "Clear"), ("Lens", "Clear"), ("Letter", "Prism"), ("Annulus", "Green")
     body, glass = STANDING[0]
@@ -537,7 +581,7 @@ def glass_forms():
                             "the second number how far to a side that is at most.",
                             classes="caption"),
                        width=ASIDE, flex_shrink=0, padding_right=24, gap=5),
-                *(column(drawn(found), text(computed(lambda found=found: measured(found)), classes="caption", min_height=16),
+                *(column(drawn(found, cuts), text(computed(lambda found=found: measured(found)), classes="caption", min_height=16),
                          text(kit.source(call), classes="code"), width=CELL_WIDE, padding_right=12, gap=5)
                   for found, call in zip(cuts, BODIES.values()))),
             note="A row is one glass and a column one body. Every row stands before the same page."),
@@ -548,8 +592,10 @@ def glass_forms():
             note="The same four bodies, made by the same call. Each page goes on moving, and none knows what stands before it."),
         kit.columns(
             kit.section("One word at a time", *(dial(*each) for each in DIALS),
-                        text("What is not shown: a glass is told one depth for the whole of a body, so at its rim the lens bends "
-                             "and colours light as if it were as deep there as in its middle.", classes="caption"),
+                        text("What is not shown: a glass is told one depth for the whole of a body, so at its rim one bends and "
+                             "colours light as if it were as deep there as in its middle. The warm air over the cell is a thin "
+                             "glass, since nothing without a body bends light, and the cell has no pane before the liquid, "
+                             "which would be a glass too many to be seen through.", classes="caption"),
                         note=f"The {DIALLED.lower()}, before one page. Nothing else is changed."),
             kit.section(
                 "What one line more adds",
