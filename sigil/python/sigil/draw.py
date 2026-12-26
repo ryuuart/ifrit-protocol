@@ -894,7 +894,9 @@ class Graphics:
         placed glyph with no paint of its own takes the current fill.
         Either is laid from the pen's origin, wherever the glyph is put
         and however it is turned. The pen's stroke is not drawn: a
-        :class:`sigil.glyphs.Piece` is what outlines a letter.
+        :class:`sigil.glyphs.Piece` is what outlines a letter. Nor is what the
+        layout has beside its letters: the background of a span, the lines
+        under, over and through them, a ruby and the marks of emphasis.
         """
         first = len(self.picture)
         placed = [typesetting.PlacedGlyph(*each) for each in placed]

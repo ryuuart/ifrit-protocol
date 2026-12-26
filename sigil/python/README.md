@@ -1904,7 +1904,9 @@ A layout keeps what setting found, for an author to use:
   of the letter to its baseline, so under none of the lines after. The letters of a larger span within it stand out of it, and that
   span's own `background` lies over it. It is beneath the lines, the
   letters and what they cast, a gradient on the text leaves it be, and it stays
-  where the words were set when a `move` draws them elsewhere. It is a colour and
+  where the words were set when a `move` draws them elsewhere. `graphics.glyphs`
+  and `graphics.text_on_path` place letters one by one and draw them alone,
+  without it and without the lines: draw it first, with `graphics.rect`. It is a colour and
   no paint, and the rest of a box, `padding` and `border_radius` among it,
   is refused: a no-break space, `"\u00a0"`, at either end of the words widens it.
 - **Ruby.** `ruby=` sets a short text small beside a part of the text, as

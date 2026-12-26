@@ -882,6 +882,17 @@ def test_the_background_of_a_span_is_behind_its_words_on_every_line_once_however
         text.layout("ab", spans=[(0, 1, {"background": "gould"})])
 
 
+def test_glyphs_placed_one_by_one_are_drawn_without_the_background_and_the_lines_of_their_text(instrument):
+    set_text = text.layout("ab", font_size=10, font_family=instrument, text_decoration="underline",
+                           spans=[(0, 2, {"background": "#ffcc33"})])
+    placed, along = Graphics(60, 40), Graphics(60, 40)
+    placed.glyphs(set_text, [set_text.rest(glyph) for glyph in set_text.glyphs])
+    along.text_on_path(set_text, Path.line(0, 20, 60, 20))
+    for graphics in (placed, along):
+        drawn = graphics.finish().transcript().splitlines()
+        assert drawn and all(line.startswith("glyphs") for line in drawn), drawn
+
+
 def test_word_break_and_overflow_wrap_say_where_a_word_is_broken_and_a_span_says_it_for_itself(instrument):
     set_in = dict(font_family=instrument)
     assert lines_of("aaa bbb", 30, **set_in) == ["aaa", "bbb"]
