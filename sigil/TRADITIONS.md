@@ -43,6 +43,7 @@ How to read it:
 | [Engine turning and security engraving](#engine-turning) | Europe from the 16th century; bank notes and certificates of Britain and the United States in the 19th | A small circle whose middle goes round a waving course, in two counts with no common factor | `engine_turning.py` |
 | [Colour circle in aquatint](#colour-circle-in-aquatint) | Paris, 1864 | Seventy-two hues round a circle, each bitten so deep on a yellow, a red and a blue plate that the three together leave its light of the paper | `chevreul_circle.py` |
 | [English astrolabe and its treatise](#english-astrolabe) | England; a dated astrolabe of 1326, Chaucer's *Treatise* of 1391 | The sky projected from the south pole on the plane of the equator, so that every circle stays a circle | `chaucer_astrolabe.py` |
+| [Armillary sphere](#armillary-sphere) | Florence, 1564, and a sphere of 1602 at Greenwich | Raise the polar axis by the latitude and turn the circles of the sky about it inside a fixed horizon | `armillary.py` |
 | [Engraved cosmological diagram](#the-divine-monochord) | Oppenheim, from 1617 | One string stopped at 8/9 for a tone and 243/256 for a semitone, and the world hung on its notes | `fludd_monochord.py` |
 | [Polar area diagram](#polar-area-diagram) | London, 1858 | Twelve sectors of 30 degrees whose radius is the square root of a rate, so that area is the rate | `nightingale_coxcomb.py` |
 | [Flow map](#flow-map) | Chiefly France, middle of the 19th century; Minard's Russian campaign, 1869 | A band along the way that was gone, one millimetre wide to ten thousand men, stepped at every loss and cut on the halved angle at every turn | `minard_1869.py` |
@@ -1321,6 +1322,63 @@ letters, and the hairlines of the abrasive.
   strokes across a path.
 - Height and light for a flat drawing.
 - `Graphics.text_on_path` fills and does not stroke.
+
+## Armillary sphere
+
+`sketches/armillary.py` sets a brass sphere on a table beside a printed
+dragon. The same two directions can be found on the paper and in the air.
+
+### The tradition
+
+An armillary sphere gives the circles of the sky thickness enough to take
+a scale. On Girolamo della Volpaia's sphere of 1564 the observer could
+set the polar axis for the place of observation. Pierced arms carried the
+horizon. The maker put rock crystal at the centre for the Earth.
+
+A sphere of 1602 at Greenwich has a small wooden Earth. Four arms rise
+from a turned stand to a horizon marked with eight winds. Inside the
+primary sphere are two more sets of rings, one carrying the Sun and the
+other the Moon.
+
+Peter Apian gave the same problem to a paper instrument. The head and
+tail of his dragon indicate the two nodes of the Moon, the directions in
+which its orbit crosses the plane of the Sun's apparent path.
+
+### Its rule
+
+1. Put the centre of the Earth in the plane of the horizon. Stand a
+   meridian upright through north and south. In it set a pin pointing
+   north, here 48° above the horizontal.
+2. Turn an equator of radius 1.62 about the pin. Give it 24 equal parts.
+   A parallel at latitude *a* on the same sphere has radius 1.62 cos *a*
+   and stands 1.62 sin *a* along the pin from the centre. Make two such
+   rings at the tropics, here 23.44° north and south.
+3. Incline the zodiac to the equator by that same angle. Its middle line
+   touches the two tropics in direction. Divide it into twelve signs of
+   30° each. The extra radius of the band lets it pass over the other
+   rings.
+4. Set a smaller circle in that plane and another inclined by 5.15° to
+   it. Run a straightedge through the centre along the line common to
+   their planes. Its ends point at the nodes even though the rings
+   themselves are of different radii.
+
+### The sketch
+
+`frame` stands the horizon over a turned foot on four copies of one
+pierced and bevelled profile. `inscription` draws each scale straight
+on a strip, then `hoop` wraps it round the metal as colour and relief.
+`cage` turns the parallels and zodiac together. The globe stays on the
+fixed pin. Its painted coasts come from the Natural Earth land polygons
+at 1:110 million. `sheet` lays a scan of a dragon volvelle from Peter
+Apian's *Astronomicum Caesareum* on a gently curled leaf.
+
+The combination of instruments, the woodwork and the stones are the
+sketch's own. `carriers` puts a red stone at the ascending node and a
+green one opposite. Press N to stop the silver bead at the next crossing.
+The model holds the nodes fixed in the zodiac and advances the two beads
+uniformly, one turn in 365.25 and 27.32 days respectively. The opening
+positions are chosen for the view. The model shows how to find a node
+and leaves the prediction of eclipse dates to other instruments.
 
 ## The divine monochord
 
