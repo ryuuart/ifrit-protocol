@@ -89,7 +89,7 @@ python3 -m venv .venv
 .venv/bin/maturin develop            # builds crates/sigil-python into the venv, for everyday work
 .venv/bin/maturin develop --release  # the same, optimised: build this before measuring speed
 (cd engines/blitz && cargo build --release)   # the page engine, built apart
-(cd hosts/window && cargo build --release)    # the window host, built apart; optional
+(cd hosts/window && cargo build --release)    # the window that `watch` opens, built apart; optional
 .venv/bin/python assets/fonts/install.py   # installs the tests' fonts for this user
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
@@ -462,9 +462,10 @@ run by its path:
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.mp4   # its duration, as a video
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.webp --width 480 --max-size 2MB   # as a clip to share
 .venv/bin/python -m sigil render sketches/foil_paragraphs.py -o sheet.png --region 40,160,1360,900   # a part of it
-.venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save
+.venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save: in a window once hosts/window is built
+.venv/bin/python -m sigil watch sketches/hello_page.py --no-window   # the same at an address for a browser
+uv run --no-sync sigil watch sketches/hello_page.py        # with uv, which finds .venv by itself; --no-sync leaves it as it was built
 .venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
-hosts/window/target/release/sigil-window sketches/bounce.py --python .venv/bin/python   # live, in a window
 ```
 
 A sketch is a class under `@sketch`, whose `draw` is asked for every frame, or
@@ -664,7 +665,7 @@ and drops their machinery:
 
 - The live hosts are a browser preview over a local socket, a file that
   is rewritten each frame, a Syphon publication on a Mac, and a window
-  (`hosts/window`) that follows a sketch over the same socket. The
+  (`hosts/window`), a program that `watch` opens at a terminal where it was built and that follows a sketch over the same socket. The
   preview and the file show pixels, so a frame they show is read back
   from the device; the window is sent pixels too wherever it cannot read
   the publication.
