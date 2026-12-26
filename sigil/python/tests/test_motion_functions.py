@@ -225,7 +225,8 @@ def test_an_array_of_times_answers_as_each_time_does():
           for wave in (motion.sine, motion.square, motion.sawtooth, motion.triangle)),
         lambda time: motion.noise(time, 2, 5, frequency=3, seed="a", num_octaves=3),
         lambda time: motion.hold(time, frequency=3), lambda time: motion.step_index(time, frequency=3),
-        lambda time: motion.decay(time, 0.4),
+        lambda time: motion.decay(time, 0.4), lambda time: motion.smoothstep(-1, 2, time),
+        lambda time: motion.smoothstep(2, -1, time), lambda time: motion.smoothstep(0, 0, time),
     ]
     with numpy.errstate(all="raise"):
         for signal in signals:
@@ -236,6 +237,30 @@ def test_an_array_of_times_answers_as_each_time_does():
 
 def test_smoothstep_is_the_shader_function():
     assert [motion.smoothstep(2, 4, value) for value in (1, 2, 2.5, 3, 4, 9)] == [0, 0, 0.15625, 0.5, 1, 1]
+
+
+def test_smoothstep_over_an_array_keeps_its_shape_and_its_kind_of_number():
+    numpy = pytest.importorskip("numpy")
+    field = numpy.array([[1, 2, 2.5], [3, 4, 9]], "float32")
+    curve = motion.smoothstep(2, 4, field)
+    assert curve.tolist() == [[0, 0, 0.15625], [0.5, 1, 1]] and curve.dtype == field.dtype
+    assert field.tolist() == [[1, 2, 2.5], [3, 4, 9]]
+    step = motion.smoothstep(3, 3, field)
+    assert step.tolist() == [[0, 0, 0], [1, 1, 1]] and step.dtype == field.dtype
+
+
+def test_smoothstep_over_an_array_of_whole_numbers_answers_as_each_does():
+    numpy = pytest.importorskip("numpy")
+    # The types of a picture's pixels and of sound do not hold every difference between two of them.
+    for kind, edges in {"uint8": [(10, 20), (20, 10), (-5, 300), (7, 7)], "int8": [(-100, 100), (-300, 0)],
+                        "uint16": [(100, 60000)], "int16": [(-20000, 20000), (20000, -20000)]}.items():
+        most = numpy.iinfo(kind)
+        values = numpy.array([most.min, 0, 5, 7, 15, 25, most.max], kind)
+        for low, high in edges:
+            assert motion.smoothstep(low, high, values).tolist() == pytest.approx(
+                [motion.smoothstep(low, high, int(value)) for value in values]), (kind, low, high)
+            assert [motion.smoothstep(low, high, value) for value in values] == pytest.approx(
+                [motion.smoothstep(low, high, int(value)) for value in values]), (kind, low, high)
 
 
 def test_octaves_never_weigh_nothing_together():

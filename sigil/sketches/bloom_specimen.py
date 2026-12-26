@@ -20,7 +20,7 @@ EDIT THESE FIRST
 
 from math import exp
 
-from sigil import Graphics, kit, sketch
+from sigil import Graphics, kit, motion, sketch
 from sigil.compositor import Node, shader, stack
 from sigil.elements import Tree, grid, rule, text
 
@@ -203,10 +203,7 @@ def falloff(sigma: float):
 
 
 def gate(threshold: float, knee: float, **others: float):
-    def passed(bright: float) -> float:
-        share = min(max((bright - threshold) / knee, 0.0), 1.0)
-        return share * share * (3 - 2 * share)
-    return passed
+    return lambda bright: motion.smoothstep(threshold, threshold + knee, bright)
 
 
 # Each part: its heading, what it shows, what draws its subject, its cases, each a name, a
