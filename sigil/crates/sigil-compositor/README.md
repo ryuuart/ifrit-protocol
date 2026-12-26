@@ -156,7 +156,9 @@ compositor makes can also be viewed as sRGB, for a renderer that writes
 light and has the device encode it. `watched` does work that hands the
 device commands and answers an error with the device's own words where it
 refuses any of them, and `read` is watched so; a device that is lost, which
-draws nothing from then on, says so to both and to `standing`. A device is
+draws nothing from then on, says so to both and to `standing`. What was made on
+it is of no use to another device, so a program that goes on opens another
+`Gpu` and makes everything anew. A device is
 lost when it is handed too many passes at once, so a frame of many is
 submitted as it is recorded, in its order.
 

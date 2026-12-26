@@ -7600,7 +7600,11 @@ the first time they are asked for; off it, its pixels and no texture.
 | `auto` | `cpu` when the frame allows it, else `device` | the default |
 | `live` | the device if there is one, else the fast CPU route | showing frames as they come |
 
-`sigil.has_device()` says whether the machine has a graphics device.
+`sigil.has_device()` says whether the machine has a graphics device. A
+program has one for as long as it runs. Where that is lost, as when the machine
+takes it away, every frame drawn on it from then on is refused with a
+`RuntimeError` that says so, and the program is started again: running the
+sketch again within it draws on the same one.
 
 **A sketch as a video.** `sigil.render_video(sketch, path)`, and at the
 command line `sigil render SKETCH -o hello.mp4`, writes the sketch's own

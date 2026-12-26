@@ -131,7 +131,8 @@ impl Gpu {
         self.lost.get().map_or(Ok(()), |said| {
             Err(Error::new(format!(
                 "the graphics device '{}' is lost and draws nothing more ({said}): it was handed more than it takes at once, \
-                 or was taken away. Open another",
+                 or was taken away. All that was made on it is lost with it: start the program again, and have a frame \
+                 that drew very much draw less",
                 self.name
             )))
         })
@@ -281,5 +282,26 @@ impl Gpu {
             }
         }
         Ok(rgba)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_device_that_is_lost_says_to_whoever_draws_that_the_program_is_started_again() {
+        if std::env::var_os("SIGIL_NO_GPU").is_some() {
+            eprintln!("skipped: SIGIL_NO_GPU is set");
+            return;
+        }
+        let gpu = Gpu::headless().expect("a graphics adapter, or SIGIL_NO_GPU set to skip");
+        let texture = gpu.texture(4, 4, "drawn before").unwrap();
+        gpu.standing().unwrap();
+        gpu.device.destroy();
+        for refusal in [gpu.standing().err(), gpu.watched(|| Ok(())).err(), gpu.read(&texture).err()] {
+            let said = refusal.expect("nothing is drawn on it").to_string();
+            assert!(said.contains("is lost") && said.contains("start the program again"), "{said}");
+        }
     }
 }
