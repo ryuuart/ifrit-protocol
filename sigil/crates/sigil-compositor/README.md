@@ -116,7 +116,8 @@ the same device is another.
 `Compositor::render(node, frame, target, encoder)` records the whole
 frame into `encoder`, and the caller submits it, after a refusal as after
 a frame: what was made before the refusal is recorded there and kept for
-the frames after.
+the frames after. A caller that makes frame after frame then says
+`Gpu::end_frame`.
 
 A frame with a `part`, a rectangle of its pixels, has that part alone
 rendered, into a target as large as the part, with the pixels the whole
@@ -199,7 +200,13 @@ device commands and answers an error with the device's own words where it
 refuses any of them, and `read` is watched so; a device that is lost, which
 draws nothing from then on, says so to both and to `standing`. What was made on
 it is of no use to another device, so a program that goes on opens another
-`Gpu` and makes everything anew. A device is
+`Gpu` and makes everything anew. `end_frame`, said after each frame was handed to
+the device whole and before the next is begun, waits until the device is done
+with the frame before that one. So it has two at most, one that it draws and one that
+it goes on with: what waits to be drawn, and the memory that takes, does not
+grow where frames are heavier than the time between them, and a frame that finds
+the one before it done waits for nothing. It counts whatever was handed over
+on the queue, by whichever renderer, and copies of a `Gpu` count together. A device is
 lost when it is handed too many passes at once, so a frame of many is
 submitted as it is recorded, in its order.
 

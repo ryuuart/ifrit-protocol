@@ -1,4 +1,4 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use sigil_core::{Error, Result};
 
@@ -24,6 +24,9 @@ pub struct Gpu {
     name: String,
     /// What was said of the device when it was lost.
     lost: Arc<OnceLock<String>>,
+    /// Where the frame handed over last ends among all that the device was
+    /// handed, one for every copy of this.
+    ended: Arc<Mutex<Option<wgpu::SubmissionIndex>>>,
 }
 
 impl Gpu {
@@ -86,6 +89,7 @@ impl Gpu {
             queue,
             name: format!("{} ({:?})", info.name, info.backend),
             lost,
+            ended: Arc::default(),
         }
     }
 
@@ -122,6 +126,40 @@ impl Gpu {
     pub(crate) fn submit(&self, encoder: &mut wgpu::CommandEncoder) {
         let fresh = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("sigil frame") });
         let _ = self.queue.submit([std::mem::replace(encoder, fresh).finish()]);
+    }
+
+    /// Says that a frame was handed to the device whole, and waits until the
+    /// device is done with the frame before it, or not at all where it is.
+    ///
+    /// So the device has two frames at most: the one it draws and the one it
+    /// goes on with when that is done. With one alone it would stand idle while
+    /// the next is described, and a third would hold memory and show what is
+    /// older by a frame, and none of it sooner. Whoever hands over frames
+    /// calls this after each and before the next is begun: a frame that is
+    /// lighter than the time between two is then never waited for, and heavier
+    /// ones come as fast as the device draws them.
+    ///
+    /// `wgpu` paces only frames that are shown in a window, by the textures its
+    /// surface has to give, and a renderer that draws to a texture takes none
+    /// of those, so nothing else holds it back.
+    pub fn end_frame(&self) -> Result<()> {
+        self.watched(|| {
+            // Several renderers hand the device commands for one frame, and not all
+            // say which, or the device may have refused the last of them. What is
+            // handed over here is empty and comes after all of them.
+            let before = {
+                let mut ended = self.ended.lock().unwrap_or_else(PoisonError::into_inner);
+                ended.replace(self.queue.submit([]))
+            };
+            if let Some(before) = before {
+                let done = wgpu::PollType::Wait { submission_index: Some(before), timeout: None };
+                let _ = self
+                    .device
+                    .poll(done)
+                    .map_err(|problem| Error::new(format!("the device stopped answering: {problem}")))?;
+            }
+            Ok(())
+        })
     }
 
     /// An error once the device is lost, which says what was said of it then.
