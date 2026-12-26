@@ -271,6 +271,12 @@ def test_no_line_is_left_alone_between_columns_however_near_they_stand(tree, gap
         lines = tree.find("columns").text.lines
         assert lines[0].left < 0
         assert [line.top for line in lines].index(0.0, 1) == 5, outside
+    # A right-to-left word too long for its line starts in an earlier column, level here with the one line that holds.
+    tree.render(text("aaa\naaaaaa aaaa aaa\na aaaaaa a", key="columns", direction="rtl", width=48 + 3 * gap,
+                     column_count=4, column_gap=gap, column_fill="auto", height=20))
+    paragraph = [line.top for line in tree.find("columns").text.lines if line.start >= 20]
+    # Two lines of the last paragraph would have stood one at the foot of the third column and one in the fourth.
+    assert paragraph[0] == 0, paragraph
 
 
 def test_a_text_shown_elsewhere_is_painted_as_it_was_written_with_its_spans_and_lines(tree):
