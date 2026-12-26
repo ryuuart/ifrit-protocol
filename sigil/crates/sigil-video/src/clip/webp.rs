@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use webp_animation::{ColorMode, Encoder, EncoderOptions, EncodingConfig, EncodingType, LossyEncodingConfig};
 
+use super::begins;
 use super::held::Held;
 use crate::Error;
 use crate::coding::Plan;
@@ -64,17 +65,16 @@ impl Coder {
         Ok(())
     }
 
-    /// Ends the last frame and writes the file.
-    pub(super) fn finish(self, to: &Path) -> Result<(), Error> {
-        let end = self.now();
+    /// Ends the last frame at `end`, in thousandths of a second, and writes
+    /// the file.
+    pub(super) fn finish(self, to: &Path, end: i32) -> Result<(), Error> {
         let file = self.encoder.finalize(end).map_err(|problem| failed(&self.path, &problem))?;
         fs::write(to, &*file).map_err(|problem| failed(&self.path, &problem))
     }
 
     /// When the next frame begins, in thousandths of a second.
-    fn now(&self) -> i32 {
-        let (frames, seconds) = self.frame_rate;
-        (self.frames as f64 * 1000.0 * f64::from(seconds) / f64::from(frames)).round() as i32
+    pub(super) fn now(&self) -> i32 {
+        begins(self.frames, self.frame_rate, 1000)
     }
 }
 

@@ -102,7 +102,8 @@ impl Encoder {
         let asked = self.asked();
         #[cfg(feature = "webp")]
         if let Work::Coded(coder) = self.work {
-            coder.finish(&self.unfinished)?;
+            let end = coder.now();
+            coder.finish(&self.unfinished, end)?;
             return Ok(asked);
         }
         #[cfg_attr(not(feature = "webp"), expect(irrefutable_let_patterns))]
@@ -138,6 +139,12 @@ impl Encoder {
     }
 }
 
+/// When the frame `number`, the first being 0, begins at `frame_rate`, frames
+/// and the seconds they fill, in ticks of which there are `ticks` to a second.
+fn begins(number: u64, (frames, seconds): (u32, u32), ticks: u32) -> i32 {
+    (number as f64 * f64::from(ticks) * f64::from(seconds) / f64::from(frames)).round() as i32
+}
+
 /// What every way of coding one clip shares.
 struct Job<'a> {
     path: &'a Path,
@@ -155,7 +162,7 @@ impl Job<'_> {
             Coding::WebP => {
                 let mut coder = webp::Coder::new(self.path, &plan, take.quality)?;
                 self.each(kept, take, |frame| coder.add(frame))?;
-                coder.finish(to)?;
+                coder.finish(to, begins(kept.frames(), self.plan.frame_rate, 1000))?;
             }
             _ => gif::write(self, kept, take, &plan, to)?,
         }

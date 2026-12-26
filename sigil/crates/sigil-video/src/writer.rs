@@ -269,13 +269,13 @@ impl Writer {
         let kept = self.unfinished.take().map_or(Ok(0), Unfinished::keep);
         let every = take.map_or(1, |take| take.every);
         let plan = take.map_or(self.plan, |take| self.plan.taken(&take));
-        let ((frames, seconds), written) = (plan.frame_rate, self.frames.div_ceil(u64::from(every)));
+        let (frames, seconds) = self.plan.frame_rate;
         Ok(Written {
             width: plan.width,
             height: plan.height,
             frame_rate: plan.frame_rate,
-            frames: written,
-            duration: written as f64 * f64::from(seconds) / f64::from(frames),
+            frames: self.frames.div_ceil(u64::from(every)),
+            duration: self.frames as f64 * f64::from(seconds) / f64::from(frames),
             bytes: kept.map_err(|problem| self.not_written(problem.to_string()))?,
             coding: plan.coding,
             quality: take.map(|take| take.quality),

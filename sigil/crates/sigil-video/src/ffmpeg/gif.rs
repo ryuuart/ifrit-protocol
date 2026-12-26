@@ -32,8 +32,16 @@ pub(crate) fn finding_colors(
     Encoder::run(path, command, closing)
 }
 
-/// Starts the pass that writes a clip in the colours of the file `colors`.
-pub(crate) fn coding(path: &Path, plan: &Plan, colors: &Path, to: &Path, closing: &Arc<Closing>) -> Result<Encoder, Error> {
+/// Starts the pass that writes a clip in the colours of the file `colors`,
+/// whose last frame lasts for `last` hundredths of a second.
+pub(crate) fn coding(
+    path: &Path,
+    plan: &Plan,
+    colors: &Path,
+    last: i32,
+    to: &Path,
+    closing: &Arc<Closing>,
+) -> Result<Encoder, Error> {
     let mut command = given(plan);
     // They come as a picture of 16 by 16 pixels, however many they are.
     command.args(["-f", "rawvideo", "-pixel_format", "bgra", "-video_size", "16x16", "-i"]).arg(file_name(colors));
@@ -43,6 +51,6 @@ pub(crate) fn coding(path: &Path, plan: &Plan, colors: &Path, to: &Path, closing
     // spread of the error to the pixels around does neither.
     command.args(["-lavfi", "paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle:alpha_threshold=128"]);
     // Each picture is written once, at the time its place in line says.
-    command.args(["-fps_mode", "passthrough", "-f", "gif"]).arg(file_name(to));
+    command.args(["-fps_mode", "passthrough", "-f", "gif", "-final_delay", &last.to_string()]).arg(file_name(to));
     Encoder::run(path, command, closing)
 }

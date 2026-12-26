@@ -62,9 +62,15 @@ fn noisy(count: usize, still: bool) -> impl Iterator<Item = Vec<u8>> {
 /// What a WebP file holds: each frame's pixels and when it is over, in
 /// thousandths of a second.
 fn read(path: &Path) -> Vec<(Vec<u8>, i32)> {
+    let frames = read_any(path);
+    assert!(frames.iter().all(|(pixels, _)| pixels.len() == SIZE.0 * SIZE.1 * 4));
+    frames
+}
+
+/// As [`read`], of a file of any size.
+fn read_any(path: &Path) -> Vec<(Vec<u8>, i32)> {
     let file = fs::read(path).unwrap();
     let decoder = Decoder::new(&file).unwrap();
-    assert_eq!(decoder.dimensions(), (SIZE.0 as u32, SIZE.1 as u32));
     decoder.into_iter().map(|frame| (frame.data().to_vec(), frame.timestamp())).collect()
 }
 
@@ -254,6 +260,25 @@ fn a_clip_keeps_to_the_bytes_it_may_have() {
             let video = Video::open(file.path(), &gpu.device, &gpu.queue).unwrap();
             assert_eq!((video.info().width, video.info().height), (written.width, written.height), "{name}");
         }
+    }
+}
+
+/// A clip lasts as long as what it was made of, also where the frames it
+/// keeps, one of every few, do not come out even.
+#[test]
+fn a_clip_that_gives_up_frames_lasts_as_long() {
+    let Some(gpu) = device_and_ffmpeg("a_clip_that_gives_up_frames_lasts_as_long") else { return };
+    for name in ["odd.webp", "odd.gif"] {
+        let file = File::new(name);
+        let written = write(file.path(), &Settings { most_bytes: Some(60_000), ..settings(30) }, noisy(31, false)).unwrap();
+        assert_eq!((written.frames, written.frame_rate), (11, (30, 3)), "{name}");
+        assert!((written.duration - 31.0 / 30.0).abs() < 1e-9, "{name}: {written:?}");
+        let lasts = if name.ends_with(".webp") {
+            f64::from(read_any(file.path()).last().unwrap().1) / 1000.0
+        } else {
+            Video::open(file.path(), &gpu.device, &gpu.queue).unwrap().info().duration
+        };
+        assert!((lasts - 31.0 / 30.0).abs() < 0.006, "{name} lasts {lasts}");
     }
 }
 

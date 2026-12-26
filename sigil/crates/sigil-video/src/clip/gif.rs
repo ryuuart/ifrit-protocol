@@ -2,7 +2,7 @@ use std::path::Path;
 
 use super::held::Held;
 use super::kept::Kept;
-use super::{Job, Take};
+use super::{Job, Take, begins};
 use crate::Error;
 use crate::coding::Plan;
 use crate::ffmpeg::Encoder;
@@ -38,7 +38,11 @@ pub(super) fn write(job: &Job<'_>, kept: &mut Kept, take: &Take, plan: &Plan, to
     let colors = Unfinished::beside(job.path, "colors")?;
     let finding = finding_colors(job.path, plan, means.colors, colors.path(), job.closing)?;
     hand_over(job, kept, take, means.still, finding)?;
-    let writing = coding(job.path, plan, colors.path(), to, job.closing)?;
+    // The last frame ends where the clip does, which is sooner than the ones
+    // before it do where fewer were left for it to stand for.
+    let last = (kept.frames() - 1) / u64::from(take.every);
+    let lasts = begins(kept.frames(), job.plan.frame_rate, 100) - begins(last, plan.frame_rate, 100);
+    let writing = coding(job.path, plan, colors.path(), lasts, to, job.closing)?;
     hand_over(job, kept, take, means.still, writing)
 }
 

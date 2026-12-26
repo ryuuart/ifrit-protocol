@@ -155,7 +155,8 @@ file may have. One that has more is coded again, each time from the frames
 as they were given, and gives up **quality** first, down to 0.3; then
 **frames**, one of every two, of three and so on, as long as 10 a second are
 left; then **pixels**, down to a quarter of the width. As soon as it is small
-enough, as much quality as fits is given back. `Written` says what became of
+enough, as much quality as fits is given back. It lasts as long as before: the
+last frame stands for no more than were left for it. `Written` says what became of
 it, and where all of that is not enough `TooLarge` says how small it came to
 be, and no file is written.
 
