@@ -6350,7 +6350,8 @@ def meter():
   `when(feed.open, dial)` or `text(feed.error)`. They are told at the start of a frame, before the
   messages are heard, and what follows them is brought up in the frames in which they are another and
   in no other: a thousand messages that came since the last frame bring a follower of `feed.latest` up
-  once. What needs every message has `on_message`. Of a source of your own, below, `open` says no more than
+  once. What needs every message has `on_message`. So are the three counts, `feed.received`,
+  `feed.dropped` and `feed.undecodable`, told below: `text("lost ", feed.dropped)`. Of a source of your own, below, `open` says no more than
   that it was started and is not closed, and `error` only that a message could not be read.
 - **Several components hear one feed** by `feed.listen(function)`, each written in its own body, with
   the feed given to it as any other argument is. A function hears for as long as the component that
@@ -6389,7 +6390,7 @@ def meter():
 
 A feed that is opened anywhere else, in a sketch that is a class, a program, a function given to
 `effect` or on another thread, belongs to no component. It takes no `on_message`, is closed by whoever opened it, and is
-read, and its `open`, `error` and `latest` are the plain values there are at that moment, asked with no
+read, and its `open`, `error`, `latest` and counts are the plain values there are at that moment, asked with no
 call: `if self.feed.error:`. A function given to `effect` answers what closes it, `return feed.close`.
 What is called again and again opens no feed: a function under `@use_frame`, a handler, a drawing, the
 function of a computed and one that hears a message refuse it by name, as they refuse a `box(...)`, since it
@@ -6514,7 +6515,7 @@ message, and it keeps trying: a server that is not up yet or went away, a
 file that is not there and a port another program holds are tried again
 until they answer. `feed.open` says whether messages can arrive and
 `feed.error` why not, or why the last message could not be read; such a
-message is passed over and `latest` stands.
+message is passed over, `latest` stands, and `error` says so until the next one that can be read.
 
 Data is JSON where the bytes are JSON, else text, else the bytes.
 `decode=` takes a function of the bytes instead, and one that yields
@@ -6544,6 +6545,17 @@ The last line of a file is a message with nothing to end it, once the file
 has stood still for half a second.
 Up to `capacity` messages, 1024 unless it is said, wait to be heard or read, and past it the
 oldest are let go: warned of once where a function was to hear them, and in silence where they were only to be read.
+
+A feed counts what came to it, so that a sketch shows it with no counting in a `decode` of its own:
+`feed.received` is how many messages came, whatever became of them, `feed.dropped` how many of those were let go
+before any function heard them or `read()` answered them, and `feed.undecodable` how many `decode` raised on. What
+is left of the first is what was heard or read, or waits to be. One that `decode` makes several of is as many. A sketch
+that asks for `feed.latest` alone reads none, so those of its feed past `capacity` are dropped. The counts go on over
+a save as `latest` does:
+
+```python
+        canvas.text(f"{self.feed.received} came, {self.feed.dropped} lost, {self.feed.undecodable} not read", 16, 24)
+```
 
 Saving keeps a feed open: a sketch that is a class goes on with the one it has, and a function as
 told above. In a class a feed is closed by `feed.close()`, which belongs in `finish`, and otherwise once nothing holds it: a sketch

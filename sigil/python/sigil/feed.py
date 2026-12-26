@@ -261,6 +261,12 @@ if TYPE_CHECKING:
 
         def __bool__(self) -> bool: ...  # pyright: ignore[reportIncompatibleMethodOverride]
         def __getattr__(self, name: str) -> Any: ...
+        def __lt__(self, other: Any) -> bool: ...
+        def __le__(self, other: Any) -> bool: ...
+        def __gt__(self, other: Any) -> bool: ...
+        def __ge__(self, other: Any) -> bool: ...
+        def __add__(self, other: Any) -> Any: ...
+        def __sub__(self, other: Any) -> Any: ...
 
 
 # -- who hears ------------------------------------------------------------
@@ -344,12 +350,14 @@ class _Heard:
     ``address`` is what the feed was given, which with the calls that led to
     it says which feed of another version of the sketch it is.
 
-    ``open``, ``error`` and ``latest`` are what the feed says of itself, as
-    live values. They are written once in a frame, however much arrived.
+    ``open``, ``error``, ``latest`` and the three counts are what the feed
+    says of itself, as live values. They are written once in a frame, however
+    much arrived.
     """
 
-    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "_open", "_error",
-                 "_latest", "_is_warned", "_is_warned_of_loss")
+    __slots__ = ("feed", "address", "owner", "site", "calls", "listeners", "open", "error", "latest", "received", "dropped",
+                 "undecodable", "_open", "_error", "_latest", "_received", "_dropped", "_undecodable", "_is_warned",
+                 "_is_warned_of_loss")
 
     def __init__(self, feed: Feed, address: str | Source, owner: owners.Owner) -> None:
         self.feed, self.address, self.owner, self.site = feed, address, owner, owners.nearest()
@@ -361,8 +369,12 @@ class _Heard:
         self._open: Signal[bool] = Signal(False)
         self._error: Signal[str | None] = Signal(None)
         self._latest: Signal[Message | None] = Signal(None)
+        self._received: Signal[int] = Signal(0)
+        self._dropped: Signal[int] = Signal(0)
+        self._undecodable: Signal[int] = Signal(0)
         # What is handed out is not to be written.
         self.open, self.error, self.latest = (self._told(name) for name in ("open", "error", "latest"))
+        self.received, self.dropped, self.undecodable = (self._told(name) for name in ("received", "dropped", "undecodable"))
 
     def _told(self, name: str) -> Computed[Any]:
         value: Computed[Any] = Computed(getattr(self, f"_{name}"))
@@ -393,6 +405,9 @@ class _Heard:
         self._open.set(feed._is_open)
         self._error.set(feed._wrong)
         self._latest.set(feed._latest)
+        self._received.set(feed._received)
+        self._dropped.set(feed._dropped)
+        self._undecodable.set(feed._undecodable)
 
     def hear(self) -> list[Exception]:
         """Has what arrived since the last frame heard, message by message, and answers what was raised that no boundary took.
@@ -404,8 +419,8 @@ class _Heard:
             return problems
         if self.feed._waits_beside():
             self._warn_of_another(problems)
-        if self.feed._line.let_go_of:
-            self._warn_of_what_was_let_go(self.feed._line.was_let_go(), problems)
+        if let_go_of := self.feed._count_let_go_of():
+            self._warn_of_what_was_let_go(let_go_of, problems)
         with owners.At(_HEARING, self.owner):
             arrived = self.feed._take(lambda said, problem: self._warn(said, problem, problems))
             self._tell()
@@ -506,12 +521,13 @@ class Feed:
         level = signal(0.0)
         Feed("udp://0.0.0.0:9000", on_message=lambda message: level.set(message.data["level"]))
 
-    :attr:`open`, :attr:`error` and :attr:`latest` are live values there. Each
-    is read by calling it, as ``feed.latest()`` in a computed, or handed to
-    what is to follow it, ``text(feed.error)``.
+    :attr:`open`, :attr:`error` and :attr:`latest` are live values there, and
+    so are the counts :attr:`received`, :attr:`dropped` and
+    :attr:`undecodable`. Each is read by calling it, as ``feed.latest()`` in a
+    computed, or handed to what is to follow it, ``text(feed.error)``.
 
     Anywhere else, as in a sketch that is a class, a feed is read with
-    :meth:`read`, and these three are the values there are at that moment.
+    :meth:`read`, and these are the values there are at that moment.
 
     In the place of an address it takes a function, a source of your own. It
     is called once, as the feed is opened, with ``arrive``, starts whatever
@@ -591,6 +607,7 @@ class Feed:
             self._line, self._named = _Source(address, called, capacity), f"Feed({called})"
         self._latest: Message | None = None
         self._unreadable: str | None = None
+        self._received = self._dropped = self._undecodable = 0
         self._warned = False
         self._heard = None if owner is None else _Heard(self, address, owner)
         if self._heard is not None and on_message is not None:
@@ -657,6 +674,32 @@ class Feed:
         """
         self._take_unheard()
         return self._latest if self._heard is None else self._heard.latest
+
+    @property
+    def received(self) -> State[int]:
+        """How many messages have come, whatever became of them: those heard or read, or waiting to be, and the two below.
+
+        One that ``decode`` makes several of is as many. In a component it is
+        how many had come by the start of the frame.
+        """
+        self._take_unheard()
+        return self._received if self._heard is None else self._heard.received
+
+    @property
+    def dropped(self) -> State[int]:
+        """How many of the messages received were let go since more came than ``capacity`` before any was heard or read.
+
+        A sketch that asks for nothing but the :attr:`latest` reads none, so
+        of its feed each past those that are kept is one.
+        """
+        self._take_unheard()
+        return self._dropped if self._heard is None else self._heard.dropped
+
+    @property
+    def undecodable(self) -> State[int]:
+        """How many of the messages received ``decode`` raised on, each passed over; :attr:`error` says why the last was."""
+        self._take_unheard()
+        return self._undecodable if self._heard is None else self._heard.undecodable
 
     def read(self) -> list[Message]:
         """Every message since the last read, oldest first.
@@ -750,7 +793,12 @@ class Feed:
         while isinstance(awaited._line, _Awaited):
             awaited = awaited._line.feed
         self._listen_by(_Awaited(awaited, awaited._line))
+        self._say_what(before)
+
+    def _say_what(self, before: Feed) -> None:
+        """Says of itself what the feed says whose messages it goes on with."""
         self._latest, self._unreadable, self._warned = before._latest, before._unreadable, before._warned
+        self._received, self._dropped, self._undecodable = before._received, before._dropped, before._undecodable
 
     def _listen_by(self, line: _Line | _Source | _Awaited) -> None:
         """Has another line in the place of the one there was, which this feed is not to close."""
@@ -770,7 +818,8 @@ class Feed:
             # Two of the version before listened at one port, and the other of this one that did has the line now.
             self._listen_by(_Awaited(before._line.feed, awaited.line, True))
             return
-        self._unread += before._unread
+        self._say_what(before)
+        self._keep([*before._unread])
         before._unread.clear()
         self._take_over(before, False)
 
@@ -826,6 +875,7 @@ class Feed:
 
         The first that cannot is told to ``warn``, with what it raised.
         """
+        self._count_let_go_of()
         arrived, taken = self._line.arrived, []
         # As many as there are now, so that a flood does not hold the frame.
         for _ in range(len(arrived)):
@@ -834,6 +884,8 @@ class Feed:
                 data = self._decode(raw)
                 values = list(data) if isinstance(data, Iterator) else [data]
             except Exception as problem:
+                self._received += 1
+                self._undecodable += 1
                 self._unreadable = f"a message from {origin} could not be read: {type(problem).__name__}: {problem}"
                 if not self._warned:
                     self._warned = True
@@ -843,8 +895,22 @@ class Feed:
             taken += [Message(value, stamp, origin) for value in values]
         if taken:
             self._latest = taken[-1]
-            self._unread += taken
+            self._received += len(taken)
+            self._keep(taken)
         return taken
+
+    def _keep(self, messages: list[Message]) -> None:
+        """Keeps messages to be read, the newest there is room for: one let go of that no function heard is dropped."""
+        if self._heard is None or not self._heard.listeners:
+            self._dropped += max(0, len(self._unread) + len(messages) - self._capacity)
+        self._unread += messages
+
+    def _count_let_go_of(self) -> int:
+        """Counts what the line let go of since it was last asked, before any of it was taken, and answers how many."""
+        count = self._line.was_let_go() if self._line.let_go_of else 0
+        self._received += count
+        self._dropped += count
+        return count
 
     def __enter__(self) -> "Feed":
         return self

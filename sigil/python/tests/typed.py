@@ -114,6 +114,8 @@ class Reads:
         if self.feed.error:
             print(self.feed.latest.origin if self.feed.latest else self.feed.url)
         assert_type(self.feed.read(), list[Message])
+        if self.feed.dropped > 0:
+            print(self.feed.received - self.feed.undecodable)
 
 
 @sketch(size=(640, 360))
@@ -164,6 +166,7 @@ def page() -> Element:
     feed = Feed("udp://:9000", on_message=lambda message: assert_type(message, Message).data)
     assert_type(feed.latest(), Message | None)
     assert_type(feed.open(), bool)
+    assert_type(feed.received() + feed.dropped() + feed.undecodable(), int)
     text(feed.error)
     Feed(lambda arrive: lambda: arrive(1), on_message=close)
     Feed(3)  # pyright: ignore[reportArgumentType]

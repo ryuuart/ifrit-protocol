@@ -234,6 +234,37 @@ def test_the_state_of_a_feed_is_live_and_what_follows_it_is_brought_up_where_it_
         assert not page.find_all("open") and page.find("newest 2")
 
 
+def test_the_counts_of_a_feed_are_live_and_none_that_a_function_heard_is_dropped():
+    heard, followed, opened = Sender(), Sender(), []
+
+    def body():
+        def decode(sent):
+            return sent + 0
+
+        opened.append(Feed(heard, on_message=lambda message: None, decode=decode, capacity=5))
+        opened.append(Feed(followed, capacity=5))
+        return column(text(computed(lambda: "{} came, {} lost, {} not read".format(
+            *(count() for count in (opened[0].received, opened[0].dropped, opened[0].undecodable))))),
+            text("followed ", opened[1].received, " less ", opened[1].dropped))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with showing(body) as page:
+            assert page.find("0 came, 0 lost, 0 not read") and page.advance(3) == 0
+            for _ in range(4):
+                heard.send(1, 2, 3)
+                followed.send(1, 2, 3)
+                page.advance()
+            # Those a function heard were let go of unread and are no loss, and those nobody heard or read are one.
+            assert page.find("12 came, 0 lost, 0 not read") and page.find("followed 12 less 7")
+            heard.send("word", *range(7))
+            page.advance()
+            assert page.find("20 came, 3 lost, 0 not read")
+            heard.send("word", 1)
+            page.advance()
+            assert page.find("22 came, 3 lost, 1 not read")
+
+
 def test_a_thousand_messages_in_a_frame_bring_what_follows_the_latest_up_once_and_are_each_heard():
     opened, ran, log = [], [], []
 
