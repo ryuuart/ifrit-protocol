@@ -1,0 +1,31 @@
+// Dust in a beam of light against black. Few motes are where the lens is sharp, and those are specks; the light of any
+// other is spread over the disc its distance makes of it, and all but gone.
+
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let turn = frame.time / params.length;
+    let p = vec2<f32>((uv.x - 0.5) * params.aspect, uv.y - 0.5);
+    let pixel = 1.0 / frame.resolution.y;
+    var light = vec3<f32>(0.0);
+    for (var index = 0; index < 150; index++) {
+        let seed = vec2<f32>(f32(index), 3.0);
+        let deep = 0.62 + 2.3 * chance(seed);
+        // It drifts by whole rooms in the film's length and sways by whole turns, so that the end is the beginning.
+        let drift = vec2<f32>(f32(1 + index % 2), -1.0) * turn;
+        let sway = 6.2832 * (turn * f32(1 + index % 3) + chance(seed + 17.0));
+        let room = vec2<f32>(params.aspect * 0.5 + 0.2, 0.7) * 2.0 * max(1.0, deep * 0.72);
+        let at = (fract(vec2<f32>(chance(seed + 5.0), chance(seed + 9.0)) + drift) - 0.5) * room
+               + 0.05 * vec2<f32>(sin(sway), cos(sway + 1.3));
+        let place = at / deep;
+        let blur = 0.0016 + 0.030 * abs(1.0 / deep - 0.80);
+        let away = length(p - place) / (blur + pixel);
+        if away > 1.6 { continue; }
+        let disc = smoothstep(1.6, 0.35, away);
+        // A flake flashes as it turns its flat side to the lamp.
+        let flash = pow(0.5 + 0.5 * sin(2.0 * sway + 9.0 * chance(seed + 23.0)), 4.0);
+        // The beam comes from the upper left and does not fill the picture.
+        let beam = exp(-pow((place.y - 0.35 * place.x + 0.02) / 0.32, 2.0)) * smoothstep(0.9, 0.5, abs(p.x)) * smoothstep(0.5, 0.35, abs(p.y));
+        let spread = min(1.0, 0.000022 / (blur * blur));
+        light += mix(params.warm.rgb, params.pale.rgb, chance(seed + 31.0)) * disc * spread * (0.15 + 1.3 * flash) * beam;
+    }
+    return vec4<f32>(light, 1.0);
+}

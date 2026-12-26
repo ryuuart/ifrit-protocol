@@ -437,6 +437,16 @@ each other, over files both open, and ffmpeg writes what the system does.
   name tells is not known, and nor is a file that says which others to read,
   as a playlist does.
 - Only the first picture track is read.
+- An AVIF that moves is read by ffmpeg as a still over black. Such a file
+  holds its first picture by itself and then the moving ones, and the alpha
+  of each in a track of its own; the first track is taken, so every time
+  answers that one picture, opaque, with the `duration` of the whole file
+  and a `frame_rate` of 1. It was meant to be shown as it moves and to be
+  seen through, as an animated WebP is, or else to be refused. A test should
+  write an AVIF of eight frames, a red bar that moves over a clear ground,
+  and assert that the frame at a time in its fifth has the bar where the
+  fifth has it and is clear at its corner. Until then make it a WebP or a
+  WebM.
 - The frame rate read back from a file just written is, rarely and only on a
   machine busy with other work, not the rate it was written at:
   `every_frame_is_in_the_file_once_at_its_own_time` in `tests/writing.rs`

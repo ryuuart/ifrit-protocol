@@ -56,7 +56,7 @@ operators, which are set aside, are counted in none of these: 16 sketches
 reach for them, 11 of those with every other word said, 4 with something by
 hand and 1 with something absent.
 
-155 of the 216 are [written here](#written-here). 63 of the sketches that
+162 of the 216 are [written here](#written-here). 70 of the sketches that
 draw them want a word that no row above counts, told under
 [what the ports found](#what-the-ports-found).
 
@@ -200,11 +200,11 @@ README beside its code.
 | --- | --- | --- |
 | Layers of a noise summed in the program of a `shader`, each finer and weaker than the one before. Each of these writes three to five, in shares and at sizes of its own | one function over `noise`, in the program given to `sigil.compositor.shader` | `cosmati`, `fallout2_charsheet`, `fludd_monochord`, `material_children`, `minard_1869`, `penrose_paving`, `text_paints` |
 | A flat drawing lit by its own relief: metal that is cut, a leaf of gold on its cushion, a coat of paint, glazed clay. Each reads a drawing of heights in a program of its own; `surface.normal` makes such a map for a body of a scene alone | `diffuse_lighting(heights, ...)` and `specular_lighting(heights, ...)`, after SVG's `feDiffuseLighting` and `feSpecularLighting`, in `sigil.filters` | `book_of_hours`, `chaucer_astrolabe`, `engine_turning`, `fallout2_charsheet`, `zellige` |
-| Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for three of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
+| Small letters of whole pixels fitted to them by the instructions their face carries, so that every stroke is as wide as the next. Pillow draws them for four of these | hinting under `font_smooth="never"`, or a `font_hinting` beside it, in `sigil.text` | `pixfont_dotsprite`, `spacejam_1996`, `thaumonomicon`, `vagrant_story_target`, `winamp_base` |
+| Letters as the strokes a hand or a cutter makes, in their order | a font of single lines whose layout answers its strokes, in `sigil.text` | `book_of_hours`, `command_of_hand`, `engine_turning`, `hitman_verlet`, `severance_macrodata` |
 | A recording of a feed played by the sketch's clock in the place of its address, so that a still needs no sender and opens no port | `Feed(url, replay=path)` in `sigil.feed` | `channel_bind`, `cue_deck`, `feed_events`, `python_market_tape` |
 | The part of a path between two distances as a path of its own, for a line that is still being drawn. A dash of the whole stands in | `paths.trim(path, start, end)` in `sigil.paths` | `chaucer_astrolabe`, `contour_poses`, `flourish`, `nightingale_coxcomb` |
 | Two of CSS's own spellings that a box refuses: `display="contents"` and a `subgrid`, which would stand the captions of a `kit.comparison` level | the same words, in `sigil.elements` | `mesh_codecs`, `live_settling`, `resource_hub`, `routers_straight` |
-| Letters as the strokes a hand makes, in their order | a font of single lines whose layout answers its strokes, in `sigil.text` | `book_of_hours`, `command_of_hand`, `engine_turning`, `hitman_verlet` |
 | A line that grows from a place by its heading and by how it bends in each part of its way, as a stem or a tendril does. `arrange.turtle` walks equal steps, and `shapes.spiral` starts from a middle | a line of a heading, a length and its bends, in `sigil.shapes` | `book_of_hours`, `chaucer_astrolabe`, `flourish` |
 | The area that a nib held at one angle covers, as an outline or in pieces that each take their own ink. `brush.nib` lays marks of one paint | the slope of a nib for `brush.ribbon`, which answers a path, and that path in pieces, in `sigil.brush` | `book_of_hours`, `chaucer_astrolabe`, `command_of_hand` |
 | More of chance in the program of a `shader`, which calls `chance` and `noise` of a place in the plane: a noise of three coordinates (`genesis_fire`), three numbers for one place (`genesis_fire`, `chevreul_circle`) and the nearest of points strewn one to a cell (`book_of_hours`, `chevreul_circle`) | a `noise` of a `vec3<f32>`, and a function for each of the others, in the program given to `sigil.compositor.shader` | `book_of_hours`, `chevreul_circle`, `genesis_fire` |
@@ -213,13 +213,14 @@ README beside its code.
 | A band with mitred corners, of one width, of one that steps at stated distances or of one that swells. `brush.ribbon` goes round a corner in an arc | `at=` in distances, a step and `linejoin="miter"` of `brush.ribbon` | `engine_turning`, `minard_1869`, `zellige` |
 | An element placed by a phrase or a letter of a text, or by another element with a second place where the first has no room | CSS's `anchor_name` on a `span` or an element, `position_anchor` and `position_try_fallbacks`, in `sigil.elements` | `axis_ripple`, `bousen`, `operator_dial` |
 | What a tree is doing: whether anything in it still changes, how long its last render and paint took, how many recordings it holds, how one element's pixels were kept | `Tree.animating`, as a `Page` has it; times and a number held now beside `Tree.counts`; a reading on `Placed` | `composer_queries`, `motion_engine`, `tile_map` |
+| The turn that faces a point, for a body or for an array of places | `look_at(position, target)` in `sigil.world`, after three.js's `lookAt` | `ds2_bench`, `first_light`, `glow_trail` |
+| A shadow within the silhouette of what is drawn, a spread for one that follows a shape other than the box, and a line that goes round it at a distance and turns no tighter than a knife does. All of them go by how far each place is from that edge, which nothing answers: `sigil.fills.distance` is of a path, and `morphology` grows a drawing by a rectangle. Four programs of its own work it out in `sticker_collection` | `distance(drawing)` in `sigil.filters`, and by it `inner_shadow(drawing, ...)` and `spread=` of `drop_shadow` and `glow`; `spread=` of a `Shadow` under a `border_shape` and of `paint.bevel` | `chrome_type`, `coverage_boundary`, `sticker_collection` |
+| How tall the capitals of a face are. It is measured on the outline of an H (`bullets_dropcap`, `text_paints`) or written down as a number (`eva_magi_defense`) | a `cap_height` beside the `ascent` and `descent` of a `Line`, in `sigil.text` | `bullets_dropcap`, `eva_magi_defense`, `text_paints` |
 | Whether the sketch is shown live or drawn as a still | `context.live` in `sigil.context` | `cue_deck`, `python_market_tape` |
 | A picture broken into dots whose size is its shade, as through the screen of a printer | `halftone(drawing, pitch, angle=)` in `sigil.filters` | `constructivist_radio`, `tonhalle_posters` |
 | A piece repeated over an area by a rule of places, turns and mirrors | a lattice whose places carry a turn and a mirror, in `sigil.arrange` | `flourish`, `zellige` |
-| The turn that faces a point, for a body or for an array of places | `look_at(position, target)` in `sigil.world`, after three.js's `lookAt` | `first_light`, `glow_trail` |
 | A key, a fill and a back light that are lamps and fall off with distance. `kit.three_point` answers directional lights | `distance=` of `sigil.kit.three_point` | `dart_flight`, `scene_surfaces` |
 | How many sides a torus has round its ring and round its tube | `radial_segments` and `tubular_segments` of `sigil.world.torus`, after three.js's `TorusGeometry` | `dart_flight`, `vagrant_story_target` |
-| A shadow within the silhouette of what is drawn, and a spread for one that follows a shape other than the box | `inner_shadow(drawing, ...)` and `spread=` of `drop_shadow` and `glow` in `sigil.filters`; `spread=` of a `Shadow` under a `border_shape` and of `paint.bevel` | `chrome_type`, `coverage_boundary` |
 | A list of readings with a remark after each or a line between them, and a feed's own state as a piece | a note for a reading and `ruled=` of `kit.output`; `kit.connection(feed)` | `channel_bind`, `feed_events` |
 | A blend for whatever the pen draws next, and one for each dab of a brush over those before it | `graphics.blend_mode(...)`, p5's `blendMode`, in `sigil.draw`; `dab_blend_mode` of a `Brush` | `p5_liquid_layers`, `p5_refractive_metaballs` |
 | Small light type on a dark ground as heavy as the catalogue draws it | a contrast for the edges of glyphs, in `sigil.text` | `cue_deck`, `tile_map` |
@@ -229,9 +230,12 @@ README beside its code.
 | A picture whose numbers are light, finer than 256 levels and past white, wherever one is kept: an image from an array and the map of a material that wears it (`float_planes`), feedback, layers added and graded, and a world's picture before its tone curve (`glow_trail`). An array of fractions is cut off at 1, so a glow is given as a share of its peak with the peak as its strength | `color_type="float16"` of `io.image`, of a composition and of a `World`, the last two with a linear `color_space`; SVG's component transfer in `sigil.filters` | `float_planes`, `glow_trail` |
 | Places as a camera sees them: one where a class renders the scene, and some hundreds in every frame. `scene.project` answers one, in a sketch that is a function. A short curve through the place stands in for the first, a camera written again in the sketch for the others | `project(points, width, height)` of a camera, one place or an array of them, after three.js's `Vector3.project`, in `sigil.world` | `hitman_verlet`, `yarn_marquee` |
 | What a file holds, told without decoding its pixels: its size, its channels, how it is packed, how many frames | `io.probe(source)` in `sigil.io` | `float_planes`, `gif_frames` |
-| A scroll bar with arrows at its ends, whose thumb follows a list measured once it is laid out. Each puts one together from boxes | arrows for `kit.scrollbar`, and live values for its `view=` and `content=` | `twoadvanced_equipment`, `twoadvanced_v4` |
+| A scroll bar with arrows at its ends. Each puts one together from boxes | arrows for `kit.scrollbar` | `twoadvanced_equipment`, `twoadvanced_v4` |
+| The pixels of a picture as squares, and a part cut from it, where it is no `Image` under the pen's `image`, which alone takes both words. An image that is a mark of `instances` is drawn into a graphics first (`pixfont_dotsprite`), and a program reads the few pixels wanted of a video's frame (`sticker_collection`) | `image_rendering="pixelated"` of `graphics.instances`; the same and `source_rect=` of `graphics.image` for a frame of a video | `pixfont_dotsprite`, `sticker_collection` |
+| An animated image: its frames, how long each lasts, and the one that shows at a time. `sigil.io.image` answers the first, and a `Video` plays a GIF or a WebP and says nothing of where its frames begin, so Pillow takes the files apart | `io.animation(source)` with `frame_at(time)`, in `sigil.io` | `gif_frames`, `sticker_collection` |
+| A setting of a piece of the kit that stays as it was made, where others beside it follow a live value: the words that a listing marks (`slang_portable`), and how long the list is that a scroll bar goes with, which is measured once it is laid out (`twoadvanced_v4`). The one is put together from a text with spans and the other from boxes | live values for the `marked=` of `kit.listing` and for the `view=` and `content=` of `kit.scrollbar` | `slang_portable`, `twoadvanced_v4` |
+| A matrix as a uniform. It is given as a list of rows, and the program puts it together again or takes each row by itself | four rows of four numbers read as a `mat4x4<f32>`, and three of three as a `mat3x3<f32>`, by `sigil.compositor.shader` | `borges_volume`, `slang_portable` |
 | Where a range of characters stands, a rectangle for each line, in a text the pen or a class sets. A thing of a function sketch answers it by `thing.text_rects(start, end)` | `TextLayout.rects(start, end)`, after the DOM's `Range.getClientRects`, in `sigil.text` | `bousen` |
-| The nearest pixel of an image that is a mark of `instances`. It is drawn into a graphics first | `image_rendering="pixelated"` of `graphics.instances` | `pixfont_dotsprite` |
 | Many places along a curve in space answered as arrays | a form of `curves.along` whose places are arrays | `first_light` |
 | Paragraphs of one text with an indent and a space after of their own, and an ellipsis that takes the place of whole words | `text_indent` and `margin_bottom` of a paragraph within `text(...)`; CSS's `block-ellipsis` | `threaded_story` |
 | An element's shadows following the silhouette of what it drew, and that silhouette as an outline | a word for it beside `border_shape` in `sigil.elements`; a trace of a drawing to a `Path` in `sigil.paths` | `coverage_boundary` |
@@ -249,7 +253,6 @@ README beside its code.
 | A uniform Catmull-Rom curve in space, where `curves.curve` is centripetal | `curve_type="catmullrom"` of `sigil.curves.curve`, after three.js | `mesh_generators` |
 | Files of points without faces, their named properties and Houdini's `.geo`; a mesh written out or read from bytes; names for what a mesh holds; points strewn over one | `solids.read_points` and `solids.write`; a file object for `solids.read`; `positions`, `normals`, `uvs`, `indices`, `bounds` and `sample(count, seed=)` of a `Mesh` | `mesh_codecs` |
 | Messages decoded by a FlatBuffers schema | a decoder beside `osc` and `json_lines` in `sigil.feed`, as an extra | `cue_deck` |
-| An animated image: its frames, how long each lasts, and the one that shows at a time | `io.animation(source)` with `frame_at(time)`, in `sigil.io` | `gif_frames` |
 | The planes of an OpenEXR file by their names, read and written. The sketch packs and unpacks the bytes itself, in halves and uncompressed, where the catalogue's gives 32-bit floats to an encoder | `io.read_exr` and `io.write_exr`, an array for each name, in `sigil.io`, as an extra | `float_planes` |
 | A page scrolled, told of the pointer, or changed by a script | `Page.scroll_to(x, y)`, `Page.hit_test(x, y)` and a way to hand it the pointer; its scripts are none on purpose | `web_panel` |
 | An event loop turned once a step and closed with the sketch | `context.loop`, an `asyncio` loop, in `sigil.context` | `python_market_tape` |
@@ -266,13 +269,21 @@ README beside its code.
 | Air that takes the colour of what is far off. It is worked out once, from where the eye is at first, and painted into the textures of each body | `fog=` of `scene`, after three.js's `Fog`, in `sigil.world` | `world_hud` |
 | A colour for each corner of a mesh. The colour of each block and the dark where blocks meet are painted into a texture | `colors=` of `Mesh.triangles` and `Mesh.grid`, as glTF's `COLOR_0`, in `sigil.world` | `world_hud` |
 | Points held together in space. Those of `sigil.physics` are in the plane, so the sketch has a solver of its own, by the printed method it shows, which keeps places and no velocity | `Points` whose positions are rows of three, in `sigil.physics` | `hitman_verlet` |
+| What the compiler makes of a program, asked before anything is drawn with it: the name, type, place, size, count and stride of each uniform, the textures it reads and how large its stages are, and a refusal with its line and column. A refusal is one text, raised when the program is first drawn, so the sketch reads the layout out of refusals it brings about, by how their sentences are worded, and leaves the rest out | `shader(...).compile()`, which answers the layout or raises an error with a `line` and a `column`, in `sigil.compositor` | `slang_portable` |
+| A solid through several outlines, one after another, as the shell of a machine that narrows or a key that is smaller at the top. `solids.extrude` keeps one outline all along, and `Mesh.grid` takes rows of places and no outlines, so the sketch stitches its own. The same solid with one outline set along a curve is what `sigil.curves` does not sweep | `solids.loft(sections)`, each an outline and where it stands, as CAD programs have it, in `sigil.solids` | `severance_macrodata` |
+| One turn after another, as a ball rolls. `quaternion` makes a single turn, and the sketch multiplies them by hand | a product of two quaternions, after three.js's `Quaternion.multiply`, in `sigil.world` | `severance_macrodata` |
+| What a video is doing in the frame that is being drawn, as a live value: whether it has a picture yet, and which of its frames it shows. `current_time` answers for the frame drawn before, so the sketch works the number out from the clock, and it has no cover for footage on its way | `ready_state` of `Video`, after HTML's `readyState`, and a `current_time` that a signal follows, in `sigil.video` | `video_compose` |
+| A style that begins a paragraph and ends by a rule: after so many words, or through a mark. The sketch finds the end itself and makes a `span` of what is before it | the nested styles of typesetting programs, as a range of a `span`, in `sigil.text`; CSS has `::first-letter` and `::first-line` alone | `bullets_dropcap` |
+| A list with its markers. A text with a tab after each marker, a hanging `text_indent` and a tab stop draws the same | a list as a piece of `sigil.kit`, with CSS's `list_style_type` | `bullets_dropcap` |
+| An emphasis mark at another size than half of its base | a size beside `text_emphasis_position`, in `sigil.text` and `sigil.elements`; CSS has none | `ruby_kenten` |
+| Where each character of a reading stands and each emphasis mark. `layout.annotations` answers one box for a whole reading and one for a run of marks, which the sketch divides by how many there are | `glyphs` of an `Annotation`, in `sigil.text` | `ruby_kenten` |
 
 ## What is not weighed
 
 The rows above are the things this ledger has counted, and a sketch may
 reach for one that no row names. These are known to be unweighed:
 
-- lists in a text; `crates/sigil-text` lists its own limits
+- what `crates/sigil-text` names among its own limits
 - the ways a motion is run and bent while it runs: a timeline that
   retires what finished, a flight turned onto a new end, cues and
   schedules
@@ -599,6 +610,7 @@ host, Grimoire.
 | `borges_library.py` | `borges_library` |
 | `bound_lane.py` | `bound_lane` |
 | `bousen.py` | `bousen` |
+| `bullets_dropcap.py` | `bullets_dropcap` |
 | `cde_motif.py` | `cde_motif` |
 | `channel_bind.py` | `channel_bind` |
 | `chaucer_astrolabe.py` | `chaucer_astrolabe` |
@@ -654,9 +666,14 @@ host, Grimoire.
 | `python_market_tape.py` | `python_market_tape` |
 | `python_type_atelier.py` | `python_type_atelier` |
 | `resource_hub.py` | `resource_hub` |
+| `ruby_kenten.py` | `ruby_kenten` |
 | `scene_surfaces.py` | `scene_surfaces` |
 | `service_map.py` | `service_map` |
+| `severance_macrodata.py` | `severance_macrodata` |
+| `slang_portable.py` | `slang_portable` |
+| `spacejam_1996.py` | `spacejam_1996` |
 | `stargate_slit_scan.py` | `stargate_slit_scan` |
+| `sticker_collection.py` | `sticker_collection` |
 | `thaumonomicon.py` | `thaumonomicon` |
 | `threaded_story.py` | `threaded_story` |
 | `tile_map.py` | `tile_map` |
@@ -665,6 +682,7 @@ host, Grimoire.
 | `twoadvanced_v4.py` | `twoadvanced_v4` |
 | `vagrant_story_target.py` | `vagrant_story_target` |
 | `vertigo_titles.py` | `vertigo_titles` |
+| `video_compose.py` | `video_compose` |
 | `web_panel.py` | `web_panel` |
 | `winamp_base.py` | `winamp_base` |
 | `world_hud.py` | `world_hud` |
