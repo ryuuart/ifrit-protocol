@@ -49,6 +49,8 @@ How to read it:
 | [Washed section in perspective](#washed-section-in-perspective) | France, from the late 17th century; a popular drawing again in the 1960s | A building opened by one plane, what the plane cuts washed red, and all behind it drawn to the points where its lines meet | `borges_library.py` |
 | [Iron book stack and lead line](#iron-book-stack-and-lead-line) | France and the United States, 1860s and 1870s; the lead line is far older | Every floor one casting repeated, open in the middle for the light, and a line let down it whose marks a hand can tell in the dark | `borges_well.py` |
 | [Engraved plan on linen, surveyed](#engraved-plan-on-linen-surveyed) | Western Europe, chiefly the 17th to 19th centuries | A plate cut the wrong way round, what is solid ruled along its shore; the print cut in squares and pasted on cloth a little apart; a line plotted from angles and lengths, checked only where it closes | `borges_survey.py` |
+| [Etched plate and its prints](#etched-plate-and-its-prints) | Western Europe; the plates and prints looked at are of the 1560s to 1761 | No grey anywhere: a place is as dark as its lines are wide, a second set crosses where one is not enough, and the picture is cut the wrong way round | `borges_plate.py` |
+| [Volume sewn on raised cords](#volume-sewn-on-raised-cords) | Western Europe; the frames, bands and calf bindings looked at bear no date here | Leaves of one thickness that all leave the back square, turn about one corner and lie down, so that each falls short of the one under it | `borges_volume.py` |
 | [Constructivist poster](#constructivist-poster) | Soviet Russia, 1919 to the early 1930s | One climbing slope for the title, the bars and the street, in two flat inks that make a third where they lie over each other | `constructivist_radio.py` |
 | [Swiss concert poster](#swiss-concert-poster) | Zürich 1955, Basel in the 1970s | Rings that double in width, cut on thirty-seconds of a circle; then dots, films and strips on eight verticals | `tonhalle_posters.py` |
 
@@ -1963,6 +1965,270 @@ rooms are worked out over all errors, not from these.
 - A sheet that turns or folds with a drawing on it, short of a scene in
   three dimensions.
 
+## Etched plate and its prints
+
+`sketches/borges_plate.py`: a row of rooms of the endless library of a tale by
+Jorge Luis Borges, cut through, with its well looked down in a roundel, drawn
+on smoked copper, bitten, inked and printed. What it is made of is in the
+folder of the same name.
+
+### The tradition
+
+A plate that is kept with a print from it shows the first rule: the picture
+and every word on it stand the wrong way round on the copper. A cut in it is
+dark or shines by how it lies to the light.
+
+A print of 1643 by Abraham Bosse has an engraver and an etcher at one table,
+and tells below how the second works: the plate is covered with a varnish,
+that is blackened with the smoke of a candle, a needle draws through it to
+the copper, and acid eats what the needle laid bare.
+
+Tone is made of lines alone, and the prints looked at do it in three ways. In
+a Hercules by Goltzius of 1592 a line swells and thins as it goes round a
+muscle, a second set crosses it in lozenges, and a dot stands in each. In a
+portrait by Nanteuil of 1653 level and upright lines leave small white cells
+between them, the sitter is in an oval frame with his name in its band, and a
+tablet below is lettered. In a face by Mellan of 1649 a single line goes round
+and round from its middle, and is thick where it is dark; the parting of the
+hair is where it stays thin.
+
+The one of Bosse's two men who draws has hair in strokes that go the way it
+falls, a face left nearly bare with a dark brow, and folds that run together
+at the bend of his arm.
+
+### Its rule
+
+1. Take the building from the sizes of a book, as the section of the same
+   library does.
+2. Choose one point. The row is cut by a plane and keeps its measure there;
+   what lies behind runs to the point. The well is seen from straight above
+   and runs to the same point.
+3. Ask of every place on the plate what a line of sight meets there, and of
+   that place how much light each lamp gives it, if nothing stands between.
+4. An eye counts light by doublings. So the darkness of a place goes down by
+   as much for each doubling, and the line through it is as wide a share of
+   the distance between two lines as that says. A line asks this of a stretch
+   of itself, so at the edge of a shadow it runs out to a point.
+5. Keep the lines at one distance on the plate. Where a floor goes back and
+   they draw together, every other one thins until it is gone.
+6. Let a line follow what it is on: along boards, up a wall, round a well,
+   and one to each back of a book.
+7. Cross it with a second set only where one would have to be too wide.
+8. Draw an edge, a rail and a baluster from its two ends, with a width of its
+   own that is less farther off, and stop it where something stands before it.
+9. Give each line an hour, and each place on it a later one, from the middle
+   of the plate outward. What comes after the last hour is not cut.
+
+### Its material, and the cause of each mark
+
+- **Smoke.** It lies thicker in some places than in others, as the candle
+  went. A line just drawn is brighter than one drawn before.
+- **Acid.** Bubbles stand on the lines and nowhere else.
+- **A cut line.** One side of it is lit and the other dark.
+- **Ink.** It is dabbed on in round prints of one size, row after row and then
+  once more between them. The first coat is thin and fills the lines. Wet, it
+  shines on every line that it lies in.
+- **Wiping.** The hand goes over the plate in so many strokes. The front of
+  each is streaked as a palm is and pushes a ridge before it; what film is left
+  comes off on the paper as a faint tone, and is another for each print.
+- **The roller.** It is held at its ends and gives in the middle, so lines
+  there come off narrower. None comes off grey.
+- **Paper.** It has the marks of its wires. Where a hollow of it lies over a
+  line that is hardly pressed, a white speck stays. The plate's edge stays in it.
+- **Setting-out.** It is scratched and not drawn through, so it holds little
+  ink. It can be made out in the print where nothing was cut through it, and
+  its four measures stand at the ends of the lines that they belong to.
+- **Pencil.** It is pressed hardest where a stroke comes down, and leaves the
+  hollows of the paper white.
+- **Empty corners.** The time was up.
+
+### In the sketch
+
+| Step | In the sketch | In the library |
+| --- | --- | --- |
+| What a line of sight meets, and the light there | `RAYS` | `sigil.compositor.shader` |
+| Edges, rails and stairs from their ends | `OUTLINES` | `sigil.compositor.shader` |
+| Lines as wide as a place is dark, and their hours | `CUTS`, `TIMES` | `sigil.compositor.shader`, each kept in a `Graphics` |
+| People, cut by lines that go round them | `figures.engraved` | `numpy`, `sigil.io.image` |
+| The two eyes | `Plate.section`, `Plate.well` | `numpy` |
+| Setting-out, letters, scale | `Letters` | `Graphics.text`, `TextLayout.outline`, `Graphics.layer` |
+| Copper, smoke, acid, ink and paper | `PRESS`, `strokes` | `sigil.compositor.shader` |
+
+### What an author changes, and what follows
+
+- **`LEAF`, `PAGE`, `LUMENS`.** The building, its light and so every line.
+- **`AWAY`.** A nearer eye sees more of floors and ceilings.
+- **`FOLK`, `UNDER`.** Who is there. Each throws a shadow.
+- **`SHELF`.** The ring is lettered with what stands first in its volumes.
+- **`SCALE`.** How many rooms the plate has, and so how many plates all the
+  volumes would need. How many volumes are in sight is counted too.
+
+### Limits
+
+- The shadow of a person is that of an upright rounded post as tall as he is.
+- How many volumes are in sight is counted by the middle of each back, and one
+  behind a baluster counts.
+- What a glass shows is ruled and has no outlines.
+- The lines are about as near to each other as a screen can show. A picture
+  that is made smaller afterwards may have them beat against its dots.
+
+### What the library lacked
+
+- Hatching: lines along a surface whose width follows a tone. A dash or a
+  brush changes width along one path, not over an area, so it is written as a
+  shader.
+- An hour carried by each part of a mark. The hours are a second drawing.
+- A shader kept while what it is made of stands. One that is read by another
+  shader is made again with it in every frame, unless it is first drawn into a
+  `Graphics`.
+
+## Volume sewn on raised cords
+
+`sketches/borges_volume.py`: one volume of the endless library of a tale by
+Jorge Luis Borges, open on a desk at a true page. Its text is by the numbering
+of `borges_library`, and the rooms behind it are that building. What the
+sketch is made of is in the folder of the same name.
+
+### The tradition
+
+What is said here was seen in pictures of the things.
+
+A sewing frame is a bed with two upright screws and a beam across them. Cords
+are stretched from the beam to the bed, and the folded quires are laid against
+them and sewn, one on top of the other. The frames looked at have three cords
+and five.
+
+On a finished book the cords stand up under the leather of the back as bands,
+with gilt panels between them and the title on a piece of red leather. The gold
+is rubbed on the bands and whole in the panels. A calf cover looked at has a
+frame within a frame, its fields mottled unlike, and its tooled lines are
+mostly rubbed away. At head and tail is a band sewn over in two colours by
+turns.
+
+A slate that was written on is dark and matt. It is crossed by pale straight
+scratches at every slant, has rust-brown patches and is chipped along its edge.
+
+A reading stone is a piece of glass, round above and flat below. Over a part of
+it the print stands large and clear; the rest is silver, and there are coloured
+fringes at the rim.
+
+A slab with a title cut in it, the chalked section, a strip with the number of
+all the books, and the making of the book leaf by leaf on its own desk are the
+sketch's own. So are the widths of the paper's margins, by ninths.
+
+### Its rule
+
+1. Start from the thickness of a leaf, 0.2 millimetres (`LEAF`). 410 pages are
+   205 leaves, and the block is 41 millimetres.
+2. Open it at a page. So many leaves lie on the left and the rest on the right,
+   and the back of either part slopes up to the fold.
+3. Every leaf leaves the back square to it, turns about the outer corner of its
+   part and lies down. The one on top goes round the widest bend, so its edge
+   falls short of the lowest by the thickness times the angle.
+4. The topmost has nothing on it. How far it stands off comes from its
+   stiffness against its weight, and so does each shape of a leaf that goes
+   over: that which bends least while its edge is held.
+5. Divide the page by nine each way: one part to the back and to the head, two
+   to the fore edge and to the tail, and the type in the six between.
+6. Give each of eighty signs in a line a body of the same width. A space is a
+   sign here and may not be widened; a letter too wide for its body is cut
+   narrower.
+7. Look for a word that is known, and open the book where it stands.
+8. Write out how many books there are, 25 to the power of 1,312,000. It has
+   1,834,098 figures. Twelve to a row on the strip of an adding machine, it is
+   718 metres, and wound up a reel 25 centimetres across.
+9. Look through the stone by following the look: bent into the glass, down to
+   the flat face, and there out to the page, or back up where it comes too
+   aslant.
+10. See the rooms from places all over the pupil and add them up, with the page
+    kept still. What is far is drawn out to a disc, and no blur is laid on.
+
+### Its material, and the cause of each mark
+
+- **Mottled calf.** The sketch takes it that iron water was knocked off a
+  brush, and that a frame of pasteboard kept a part of the cover plain.
+- **Dark lines.** A hot tool with no gold browns what it presses.
+- **Rubbed gold.** It goes first from what stands proud: bands, caps, joints.
+  The grain of the skin goes after it, and then the pale flesh shows.
+- **Frayed cords.** Their ends come through the board and are pasted down.
+- **Bands on the edges of the leaves.** Every eighth leaf a quire ends, and
+  there is a gap.
+- **Red specks on the edges.** Colour sprinkled on the shut book.
+- **Brown margins.** Air comes to a shut book from its edges.
+- **A dark corner at the tail.** That is where a leaf is taken.
+- **Faint letters.** The other side of the leaf shows through.
+- **A red line under a word.** It was found before.
+- **Light in the fold.** Paper sends back most of what falls on it, so a page
+  that is turned from the lamps has the light of the page across from it.
+- **A brown line inside the boards.** The turned-in skin was wet with paste, and
+  its tan went into the board as far as the wet did. Paste dried to a like line
+  round each frayed cord.
+- **Thread in the fold.** It is seen only where the book is open at the middle
+  of a quire, which is one opening in eight.
+- **Broad and dry strokes in the chalk.** A round stick is pressed on the way
+  down and let go on the way up. Between letters it may drag.
+- **Halos, and a row that fades.** An eye spreads the light of a lamp, and dust
+  takes light from what is far and gives some of the lamps' own.
+- **Bows on the slate.** Sand when it was rubbed flat, and a sleeve that wiped
+  off a sum. Chalk takes only on what stands up.
+- **Bright patch by the stone.** It gathers the light of the lamp.
+
+### In the sketch
+
+| Step | In the sketch | In the library |
+| --- | --- | --- |
+| How leaves lie and go over | `Lying.lies`, `Lying.turning` | `numpy` |
+| Leaves as bodies | `leaf`, `pile`, `sheet` | `sigil.world.Mesh` |
+| A page set in type | `Book.set_type` | `Graphics.text_layout`, `TextLayout.outline`, `Graphics.instances` |
+| Calf and its wear | `CALF`, `Shut.dyed`, `Shut.tooled` | `sigil.compositor.shader`, `sigil.surface.normal`, `material` |
+| Cords, bands, back, thread | `back_meshes`, `thread` | `sigil.curves.tube`, `sigil.solids.extrude` |
+| Inside of the boards and the back | `pasteboard`, `flesh` | `Graphics.instances`, `Graphics.layer` |
+| Light from leaf to leaf | `handed`, `Thrown` | `numpy`, `material(emissive_texture=)` |
+| Slate, chalk, the cut title | `STONE`, `chalked`, `title` | `sigil.compositor.shader`, `sigil.masks` |
+| The hand in chalk | `LETTERS`, `write` | `sigil.brush` |
+| The number and its strip | `count`, `Strip` | `decimal`, `sigil.solids.lathe` |
+| The stone | `LOOK`, `gathering` | `sigil.compositor.shader` |
+| Rooms out of focus | `PUPIL`, `rooms.seen` | `Tree`, `sigil.world.scene`, `sigil.compositor.shader` |
+| What the reader does | `Reader` | `use_frame`, `frame.pointer` |
+
+### What an author changes, and what follows
+
+- **`ROOM`, `PLACE`.** Another book: its text, the letters on its back, the
+  card, and the volumes that lie behind.
+- **`WORDS`, `OPEN`.** Where the book is opened, and so how thick either side
+  is and the whole section.
+- **`LEAF`, `PAGE`.** A thicker leaf makes a thicker book that stands off
+  farther. The room is built to the size of its books.
+- **`STONE`.** A taller stone of the same width enlarges more.
+- **`SLOPE`, `EYE`, `AIM`, `PUPIL`.** What is seen, and how much of what is far
+  is drawn out.
+
+### How its making is shown
+
+The quires come down on both boards, over the cords, and the section on the
+slate grows by as many leaves, with its thickness, its angle and how far it
+falls short. The back starts flat and is thrown up as leaves are laid. The stone
+is then carried to the word, and the card is typed when it lies there. From there the book is read
+on, a leaf at a time. The pointer carries the stone, turns a leaf forward or
+back, and has a volume that lies behind laid open in its place.
+
+### What the library lacked
+
+- A scene drawn into a picture from inside a sketch that is a function. It is
+  an element in a tree of its own, and the shader reads the tree.
+- A camera with an opening. The rooms are gathered over the pupil by a shader
+  that has to know how far away each wall is.
+- A drawing given to a shader at its own size. It is laid over all of the
+  shader's area, so the page is drawn as large as the sheet is.
+- A texture made ready before a body wears it. The next pages are worn inside
+  the slab, where nobody sees them.
+- Light brighter than white between a scene and the shader over it.
+- Light from surface to surface in a scene. What paper throws on paper is worked
+  out in one plane and worn as light that the page gives off.
+- A scene drawn at fewer pixels than the page while it moves.
+- The moment at which the pointer is pressed. The sketch keeps whether it was
+  down in the frame before.
+
 # Poster
 
 ## Constructivist poster
@@ -2474,8 +2740,9 @@ tooth, ribs, stains, folds, worn corners.
 - Printed stock that was handled: `PRESS` in `constructivist_radio`, `handled`
   in `tonhalle_posters`, `paper` in `nightingale_coxcomb`.
 - What is on the other side, reversed and faint: `behind` in `book_of_hours`,
-  `other_side` in `chaucer_astrolabe`, and the mirrored plate of
-  `nightingale_coxcomb`.
+  `other_side` in `chaucer_astrolabe`, the mirrored plate of
+  `nightingale_coxcomb`, and `set_type` in `borges_volume`, which sets the next
+  page of the book.
 - The dent of a plate: `fludd_monochord`, `engine_turning`, `PRESS` in
   `chevreul_circle`, which also has a thin leaf on a stouter sheet, and `SHOWN`
   in `borges_survey`, which also has the linen behind and the folds.
@@ -2505,12 +2772,15 @@ lit picture, through a shader.
 | `penrose_paving` | Which sett covers a place, to be looked up in a table | `DRESSED`, `COURT` |
 | `chevreul_circle` | How deep each of three plates is bitten; in another what is cut and what is bitten on the fourth | `PRESS` |
 | `minard_1869` | Red what is ruled, green what is filled | `PRINT` |
+| `borges_volume` | Red where gold was laid, green how proud a place stands, blue how deep a tool went; what the skin was dyed is a drawing beside it | `CALF` |
 
 Each has its own channels and its own shader, and in each the drawing is kept
 while what the light does to it changes. In `chaucer_astrolabe` the light is
 fixed and the part turns under it, and in `borges_library` the lamps are fixed
 and the coats are laid; in `chevreul_circle` and `minard_1869` nothing moves
-but the press and the pen. In the others the light moves.
+but the press and the pen. `CALF` lights nothing itself: it answers the colour,
+the relief and the shine of a material, and the scene lights that. In the
+others the light moves.
 
 ### Small errors by seeded chance
 
@@ -2531,10 +2801,10 @@ must close.
 `setting_out` in `zellige`, `skins` in `book_of_hours`, `ruling` in
 `chaucer_astrolabe`, `lead_work` in `command_of_hand`, `draw_scale` in
 `fludd_monochord`, `train_in_line` in `engine_turning`, `Sheet.lead` in
-`borges_library`, `struck` in `cosmati`, `division` in `chevreul_circle` and
-`Minard1869.set_out` in `minard_1869` draw the lines, pricks, stops and wheels
-that the finished work was set out by. In each they are computed from the same
-numbers as the work.
+`borges_library`, `struck` in `cosmati`, `division` in `chevreul_circle`,
+`Minard1869.set_out` in `minard_1869` and `section` with `ninths` in
+`borges_volume` draw the lines, pricks, stops and wheels that the finished work
+was set out by. In each they are computed from the same numbers as the work.
 
 ### A timetable of the work
 
