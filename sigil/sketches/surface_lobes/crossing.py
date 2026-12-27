@@ -1,4 +1,4 @@
-"""Six finishes on five forms, one word a swap: a row for each finish, and a column for how much of a lobe a form shows."""
+"""Eight finishes on five forms, one word a swap: a row for each finish, and a column for how much of a lobe a form shows."""
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -16,19 +16,23 @@ from surface_lobes.things import BLACKENED, added, skin
 
 METAL = material("#d6d8de", metallic=1, roughness=0.3)
 PAINT = material("#9a2414", roughness=0.7)
-FINISHES = [
-    ("Metal", METAL, METAL),
+CLOTH = material("#3a1052", roughness=1)
+# Three surfaces that have nothing on them, and under each what a layer makes of it.
+CROSSED = [
+    ("Metal", METAL, None),
     ("Brushed upright", replace(METAL, anisotropy=0.9), METAL),
     ("Brushed round", replace(METAL, anisotropy=0.9, anisotropy_rotation="90deg"), METAL),
-    ("Velvet", material("#2a0a3c", roughness=1, sheen_color="#e6ccff", sheen_roughness=0.4), material("#2a0a3c", roughness=1)),
-    ("Film", replace(METAL, color="#9a9aa2", roughness=0.18, iridescence=1, iridescence_ior=1.33, iridescence_thickness=560),
-     replace(METAL, color="#9a9aa2", roughness=0.18)),
+    ("Film", replace(METAL, iridescence=1, iridescence_ior=1.33, iridescence_thickness=560), METAL),
+    ("Cloth", CLOTH, None),
+    ("Velvet", replace(CLOTH, sheen_color="#e6ccff", sheen_roughness=0.4), CLOTH),
+    ("Paint", PAINT, None),
     ("Coat", replace(PAINT, clearcoat=1, clearcoat_roughness=0.05), PAINT),
 ]
+FINISHES = [finish for finish in CROSSED if finish[0] not in ("Cloth", "Paint")]        # those with a lobe worth a drawing of its own
 
-WIDE, HIGH, UNIT = 1150, 906, 120               # the picture, and how many units of the page are one of the scene
-SEEN_FROM = radians(11)                         # how high the eye stands
-ACROSS, DOWN = WIDE / 5, HIGH / 6
+UNIT, DOWN, WIDE = 104, 108, 1150               # how many units of the page are one of the scene, how high a shelf is, and how wide
+HIGH, ACROSS = DOWN * len(CROSSED), WIDE / 5
+SEEN_FROM = radians(8)                          # how high the eye stands
 
 
 # A form is about one unit large, stands at the height -0.47 and wears one material all over, whose texture runs from left to right.
@@ -36,7 +40,7 @@ ACROSS, DOWN = WIDE / 5, HIGH / 6
 def card(made: Material):
     """Flat, and tipped back by half as much as from the eye up to the lamp, which it mirrors to the eye as the lamp goes by."""
     return group(plane(0.86, 0.9, material=made), cuboid(0.88, 0.92, 0.04, position=(0, 0, -0.021), material=BLACKENED),
-                 position=(0, -0.03, 0), rotation=(radians(-20), 0, 0))
+                 position=(0, -0.03, 0.26), rotation=(radians(-20), 0, 0))       # as far forward as the shelf above does not shade it
 
 
 def drum(made: Material):
@@ -94,7 +98,7 @@ def crossing(environment, lamps):
     """The whole cabinet is one scene: a shelf for each finish, under the lamp of the large room and in its surroundings."""
     up = np.array([0, np.cos(SEEN_FROM), -np.sin(SEEN_FROM)])
     bodies = []
-    for line, (_, made, _) in enumerate(FINISHES):
+    for line, (_, made, _) in enumerate(CROSSED):
         # The eye looks down a little, so what is to be so far down the picture is that much farther down the cabinet.
         height = (HIGH / 2 - DOWN * (line + 0.5)) / UNIT / up[1] + 0.04
         bodies.append(cuboid(WIDE / UNIT + 1, 0.03, 1.1, position=(0, height - 0.485, -0.2), material=material("#8d897f", roughness=0.8)))
@@ -105,8 +109,10 @@ def crossing(environment, lamps):
         *bodies, plane(WIDE / UNIT + 2, HIGH / UNIT + 3, position=(0, 0, -0.75), material=material("#77756f", roughness=0.95)),
         camera(tuple(eye.tolist()), orthographic=HIGH / UNIT), environment=environment, lamps=lamps, width=WIDE, height=HIGH, flex_shrink=0)
     names = [box(text(name, font_size=13, font_weight=700),
-                 text("\n".join(added(made, bare)) or 'metallic=1\nroughness=0.3', font_family=kit.MONO, font_size=9.5, line_height=1.35),
-                 height=DOWN, padding_top=10, border_top=(1, "solid", kit.PALETTE.rule), gap=5) for name, made, bare in FINISHES]
+                 text("\n".join(added(made, bare or material())), font_family=kit.MONO, font_size=9.5, line_height=1.35),
+                 height=DOWN, padding_top=8, padding_left=0 if bare is None else 14,
+                 border_top=(1.5, "solid", kit.PALETTE.foreground) if bare is None else (1, "solid", kit.PALETTE.rule), gap=4)
+             for name, made, bare in CROSSED]
     return box(
         row(box(width=210, flex_shrink=0), *(box(text(form.name, font_size=13, font_weight=700), text(form.said, classes="caption"),
                                                  width=ACROSS, padding_right=18, gap=3) for form in FORMS)),

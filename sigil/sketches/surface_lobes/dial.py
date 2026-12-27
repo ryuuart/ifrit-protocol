@@ -1,13 +1,18 @@
 """The dial a lobe is drawn on: rings of light, the lamp's ray, and the surface cut through under them."""
 
 from collections.abc import Callable
-from math import atan2, cos, degrees, pi, radians, sin, tau
+from dataclasses import replace
+from math import acos, atan2, cos, degrees, pi, radians, sin, tau
 
 import numpy as np
 
 from sigil import Gradient, Graphics, kit
+from sigil.compositor import Node
+from sigil.elements import box
+from sigil.world import Material
 
-from surface_lobes.optics import ANGLES, LUMINANCE, in_plane, lobe, shown, unit
+from surface_lobes.optics import ANGLES, LUMINANCE, in_plane, lobe, shown, unit, widths_of
+from surface_lobes.reading import levels_of
 from surface_lobes.things import LAMP, Thing
 
 ROOM = kit.DARK
@@ -16,11 +21,22 @@ RINGS = 5               # how many rings a dial of even steps has
 DEEP = 22               # how much of the surface is shown under a dial
 
 
+def there(made: Material, drawn: dict[str, Node], place: tuple[float, float]) -> Material:
+    """What a surface is made of at one place of its drawings, each of which is read there as the surface wears it."""
+    for name, drawing in drawn.items():
+        wide, high = 1024, 512
+        level = levels_of(lambda: box(width=wide, height=high, background=drawing), wide, high)[int(place[1] * high), int(place[0] * wide)]
+        made = replace(made, **{name: css(255 * level) if name == "color" else float(getattr(made, name) * level[0])})
+    return made
+
+
 class Reading:
     """A thing's ringed spot as an instrument has it: the lamp swings in one plane there, and the light is read all round that plane."""
 
     def __init__(self, thing: Thing):
         self.thing = thing
+        self.made = there(thing.made, thing.drawn, thing.spot.place)
+        self.bare = there(thing.bare, thing.drawn, thing.beside or thing.spot.place)
         out, along = thing.spot.out, thing.spot.along
         # The lamp goes from left to right, so its plane holds that way and the way the surface faces.
         level = unit(np.array([1.0, 0, 0]) - out[0] * out)
@@ -39,7 +55,18 @@ class Reading:
 
     def lobes(self, swing: float) -> tuple[np.ndarray, np.ndarray]:
         """What the spot sends each way with the layer, and what it would without."""
-        return tuple(lobe(made, self.lamp(swing), self.away) for made in (self.thing.made, self.thing.bare))
+        return tuple(lobe(made, self.lamp(swing), self.away) for made in (self.made, self.bare))
+
+    def measured(self, swing: float) -> str:
+        """The width of the lobe in words, or for fibres, which have no middle, which way they send most."""
+        lamp = self.lamp(swing)
+        one, two, strongest = widths_of(self.made, lamp)
+        film = f"{self.made.iridescence_thickness:.0f} nm: " if self.made.iridescence else ""
+        if self.thing.cut == "pile":
+            slant = degrees(acos(min(strongest[2], 1)))
+            return f"most at {slant:.0f}°, {'lamp' if strongest[:2] @ lamp[:2] >= 0 else 'far'} side" if slant > 5 else "most straight out"
+        wide = [f"{each:.0f}°" if each >= 1 else "under 1°" for each in (one, two)]
+        return film + (f"{wide[0]} by {wide[1]} wide" if self.made.anisotropy else f"{wide[0]} wide")
 
 
 def far_out(sent: np.ndarray, reach: float, even: float | None = None) -> np.ndarray:

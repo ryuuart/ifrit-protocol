@@ -55,7 +55,7 @@ def chart(made: Material, thickest: float, body: str, name: str, start: float, e
 
     drawn = levels(light / np.broadcast_to(most(slants), slants.shape)[:, None, None])
     strips = [levels(np.repeat((seen_at(tilt, made, thickest) / most(radians(tilt)))[None], 2, axis=0)) for tilt in TILTS]
-    high = 232
+    high = 210
 
     def draw(pen: Graphics):
         left, wide = 34, pen.width - 34
@@ -97,5 +97,5 @@ def chart(made: Material, thickest: float, body: str, name: str, start: float, e
 
 def films():
     return kit.comparison(
-        chart(SOAP, THICKEST, "Water over nothing, iridescence_ior=1.33", "the bubble, from its crown to its foot", 7, THICKEST),
+        chart(SOAP, THICKEST, "Water over nothing, iridescence_ior=1.33", "the bubble, from its crown to its foot", 25, THICKEST),
         chart(OXIDE, 180, "Oxide over steel, iridescence_ior=2.2", "the pipe, from bare steel to the weld", 0, HOTTEST))

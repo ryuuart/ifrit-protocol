@@ -173,10 +173,28 @@ def lobe(made: Material, lamp, away: np.ndarray = AWAY) -> np.ndarray:
     return sent * np.maximum(away[..., 2], 0)[..., None] * float(lamp[2] > 0)
 
 
-def width_of(sent: np.ndarray) -> float:
-    """Over how many degrees of the plane of a dial a lobe is at least half as strong as where it is strongest."""
-    strength = sent @ LUMINANCE
-    return 180 * float(np.mean(strength >= strength.max() / 2))
+_SKY = in_plane(np.radians(np.linspace(0, 88, 45))[:, None])
+_TURNS = np.linspace(0, tau, 73)[:-1]
+_ALL = np.stack([_SKY[..., 0] * np.cos(_TURNS), _SKY[..., 0] * np.sin(_TURNS), _SKY[..., 2] + 0 * _TURNS], axis=-1).reshape(-1, 3)
+
+
+def widths_of(made: Material, lamp) -> tuple[float, float, np.ndarray]:
+    """How wide a lobe is the way its shine is drawn out and how wide across that, in degrees, and the way it is strongest.
+
+    It is wide as far as it is at least half as strong as where it is strongest, and is measured through there, over the whole
+    sky of the spot, so it does not matter whether the lamp stands in the plane of a dial.
+    """
+    lamp = np.asarray(lamp, float)
+    looked = np.concatenate([_ALL, (lamp * (-1, -1, 1))[None]])         # with the way that mirrors the lamp, where a needle is
+    strongest = looked[int(np.argmax(lobe(made, lamp, looked) @ LUMINANCE))]
+    turn = made.anisotropy_rotation
+    drawn_out = np.array([cos(turn), sin(turn), 0])
+    drawn_out = unit(drawn_out - (drawn_out @ strongest) * strongest)
+    widths = []
+    for way in (drawn_out, np.cross(strongest, drawn_out)):
+        strength = lobe(made, lamp, np.cos(ANGLES)[:, None] * strongest + np.sin(ANGLES)[:, None] * way) @ LUMINANCE
+        widths.append(180 * float(np.mean(strength >= strength.max() / 2)))
+    return widths[0], widths[1], strongest
 
 
 def shown(sent: np.ndarray, away: np.ndarray = AWAY) -> np.ndarray:

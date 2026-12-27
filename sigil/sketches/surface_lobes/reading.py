@@ -1,7 +1,7 @@
 """The honest part: the renderer's own picture of each finish, read point by point against what was worked out."""
 
 from collections.abc import Callable
-from math import cos, pi, radians, sin
+from math import cos, degrees, pi, radians, sin
 
 import numpy as np
 
@@ -13,18 +13,24 @@ from sigil.world import camera, cylinder, directional_light, environment, materi
 from surface_lobes.optics import LUMINANCE, in_plane, lobe
 
 APART = radians(40)                             # how far the lamp stands from the eye, which both stand still
-ROWS, WIDE = 16, 768                            # how many rows of the picture a finish has, and how many places across
+ROWS, WIDE = 16, 2048                           # how many rows of the picture a finish has, and how many places across
 STRENGTHS = (0.0025, 0.05, 1)                   # of the lamp: a picture holds 256 levels, so a needle and its skirt take several
+FAINTEST = 10 ** -3.2                           # of a white paper's light, and less is not drawn
 
 
-def pictured(make: Callable, wide: int, high: int) -> np.ndarray:
-    """How much light is at each place of a scene's picture, taken once and aside from the page. ``make`` answers the scene."""
+def levels_of(make: Callable, wide: int, high: int) -> np.ndarray:
+    """The levels of a picture, 0 to 1, taken once and aside from the page. ``make`` answers a scene or a drawing."""
 
     @sketch(size=(wide, high), pixel_ratio=1)
     def aside():
         return make()
 
-    shown = io.to_array(sigil.render(aside, 0, to="device"))[..., :3] / 255
+    return io.to_array(sigil.render(aside, 0, to="device"))[..., :3] / 255
+
+
+def pictured(make: Callable, wide: int, high: int) -> np.ndarray:
+    """How much light is at each place of a picture."""
+    shown = levels_of(make, wide, high)
     return np.where(shown <= 0.04045, shown / 12.92, ((shown + 0.055) / 1.055) ** 2.4)
 
 
@@ -68,19 +74,20 @@ def readings(finishes):
         formula = worked_out(made, line) @ LUMINANCE
         at = np.radians(np.arange(-44, 85, 4.0))
         dots = np.interp(at, slopes, read @ LUMINANCE)
-        ratio = dots / np.maximum(worked_out(made, at) @ LUMINANCE, 1e-5)
-        bright = np.interp(at, line, formula) > 0.004
-        far = max(ratio[bright], key=lambda each: abs(np.log(max(each, 1e-6))))
+        ratio = dots / np.maximum(worked_out(made, at) @ LUMINANCE, 1e-9)
+        # Of every dot that is drawn, the one that is farthest from the line.
+        worst = int(np.argmax(np.where(dots > FAINTEST, np.abs(np.log(np.maximum(ratio, 1e-9))), 0)))
         middle = float(np.interp(APART / 2, slopes, read @ LUMINANCE) / (worked_out(made, np.array([APART / 2]))[0] @ LUMINANCE))
-        figures.append(kit.figure(kit.well(charted(line, formula, at, dots, named=not figures), height=176, padding=0), label=name,
-                                  caption=f"{middle:.2f} times the formula where it mirrors the lamp, {far:.2f} where they are farthest apart"))
+        figures.append(kit.figure(kit.well(charted(line, formula, at, dots, worst, named=not figures), height=176, padding=0), label=name,
+                                  caption=f"{middle:.2f} times the formula where it mirrors the lamp. Farthest apart at "
+                                          f"{degrees(at[worst]):.0f}°, ringed: {ratio[worst]:.2f} times"))
     return kit.comparison(figures, columns=3)
 
 
-def charted(line, formula, at, dots, named: bool):
+def charted(line, formula, at, dots, worst: int, named: bool):
     def draw(pen: Graphics):
         def place(angle, light):
-            return ((np.degrees(angle) + 50) / 140 * pen.width, 10 + (2.2 - np.log10(np.maximum(light, 1e-9))) / 5.4 * (pen.height - 20))
+            return ((np.degrees(angle) + 50) / 140 * pen.width, 10 + (2.2 - np.log10(np.maximum(light, 1e-9))) / 5.4 * (pen.height - 30))
 
         pen.stroke(kit.PALETTE.rule)
         pen.stroke_width(0.75)
@@ -95,18 +102,26 @@ def charted(line, formula, at, dots, named: bool):
         for tens, words in ((-2, "0.01"), (0, "white paper"), (2, "100")) if named else ():
             _, y = place(0, 10.0 ** tens)
             pen.text(words, 6, float(y) - 3)
+        pen.text_align("center")
+        for slope in (-40, 20, 80):
+            pen.text(f"{slope}°", float(place(radians(slope), 1)[0]), pen.height - 4)
+        pen.text_align("left")
         pen.no_fill()
         pen.stroke(kit.PALETTE.foreground)
         pen.stroke_width(1.25)
-        points, seen = np.stack(place(line, formula), axis=1), formula > 10 ** -3.2
+        points, seen = np.stack(place(line, formula), axis=1), formula > FAINTEST
         for stretch in np.split(np.arange(len(line)), np.flatnonzero(np.diff(seen)) + 1):
             if seen[stretch[0]]:
                 pen.polygon(points[stretch], closed=False)
         pen.no_stroke()
         pen.fill(kit.PALETTE.warm)
         for x, y, light in zip(*place(at, dots), dots):
-            if light > 10 ** -3.2:
+            if light > FAINTEST:
                 pen.circle(float(x), float(y), 2.2)
+        pen.no_fill()
+        pen.stroke(kit.PALETTE.warm)
+        pen.stroke_width(1)
+        pen.circle(*(float(each) for each in place(at[worst], dots[worst])), 5.5)
     return draw
 
 
@@ -126,7 +141,10 @@ WHITES = [
 
 
 def white_room(wide: float = 440, columns: int = 3):
-    """White balls of every finish in a room that is evenly white. What sends all of its light on cannot be told from the wall."""
+    """White balls of every finish in a room that is evenly white. What sends all of its light on cannot be told from the wall.
+
+    The last ball is black under white fur, and falls short by rights. Any other that does is short by the renderer's own doing.
+    """
     cell = wide / columns
     lines = -(-len(WHITES) // columns)
     high, radius = lines * (cell + 6), 0.40

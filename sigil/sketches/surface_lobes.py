@@ -1,12 +1,12 @@
-"""What a finish sends back and which way: eight things from a workshop, each finished on part of it and bare beside that.
+"""What a finish sends back and which way: eight made things, each finished on part of it and bare beside that.
 
 A surface answers one lamp with a lobe: so much light this way, so much that
 way. Eight things stand under a lamp that swings, and beneath each is the lobe
 of the spot ringed on it, worked out from the numbers its material is made of.
-The rest of the page takes lobes apart: how one is read, how the drawings of a
-record make one, what each form shows of one, the whole of one as a solid, what
-becomes of one along a surface and under a film, and how near the renderer
-comes to the formulas.
+The rest of the page takes lobes apart: how one is read, the whole of one as a
+solid, how near the renderer comes to the formulas, what becomes of one along a
+surface and under a film, how the drawings of a record make one, what each form
+shows of one, and what water does to a stone.
 
 EDIT THESE FIRST: ``PANELS``, what there is to be mirrored, and ``LOOP``, here;
 ``UPPER`` and ``LOWER``, the things, with every material above them, in
@@ -29,10 +29,10 @@ from surface_lobes.crossing import FINISHES, crossing
 from surface_lobes.dial import Reading, dial, explained
 from surface_lobes.films import films
 from surface_lobes.grazing import grazing
-from surface_lobes.optics import width_of
+from surface_lobes.optics import unit
 from surface_lobes.pressed import told
 from surface_lobes.reading import readings, white_room
-from surface_lobes.things import FOOT, LAMP, LOWER, NECTARINE, PEACH, UPPER, Thing, added
+from surface_lobes.things import BUBBLE, BUBBLE_AT, FOOT, LAMP, LOWER, NECTARINE, PEACH, UPPER, Thing, added, bubble
 from surface_lobes.wet import wet
 from surface_lobes.whole import whole
 
@@ -83,7 +83,7 @@ def standing() -> list[tuple[Thing, float, tuple[float, float, float]]]:
             for shelf, down in zip((UPPER, LOWER), ROWS) for at, thing in enumerate(shelf)]
 
 
-@sketch(size=(1440, 5690), capture_at=1.3, pixel_ratio=2)
+@sketch(size=(1440, 5612), capture_at=1.3, pixel_ratio=2)
 def surface_lobes():
     time = use_time()
     swing = computed(lambda: 0.48 * sin(tau * time() / LOOP))      # which way the lamp's light goes, to the right
@@ -120,27 +120,32 @@ def surface_lobes():
                      "and a pale rim has come, for hairs are lit where they are met side on.", classes="note")),
             spans=(6, 2, 4),
         ),
-        kit.section("The record, told", told(ROUND, lambda: lights(swing)),
-                    note="Four drawings make it. Under each is the record as it is with that one and those before it, turned to the window."),
-        kit.section("Every finish on every form", crossing(ROUND, lights(swing)),
-                    note="A row differs from bare metal, or from bare paint or cloth, by the words beside it."),
-        kit.section("The whole lobe", whole(FINISHES, lamp),
-                    note="A dial is one cut. Above, all of each, worked out, on a disc of the surface, a line where a dial would cut it. "
-                         "Below, read off the renderer from every side at once."),
-        kit.section("As the light goes down", grazing(),
-                    note="Black board above and drawing paper below, tipped away under a roof of glass. The board's lobe is filled, the paper's dashed."),
-        kit.section("A film, by thickness and by angle", films(),
-                    note="Worked out from the waves. The framed strips are the renderer's own, laid over: at a slant they pale, and are "
-                         "black where a film mirrors least, which is what cuts off the bubble's crown."),
+        kit.section("The whole lobe", whole(FINISHES),
+                        note="A dial is one cut. Above, all of each, worked out, on a disc of the surface, a line where a dial would cut it. "
+                             "Below, the renderer's, looked down on: the red point is the same lamp, 45° over, the rim is 83° from straight up, "
+                             "and each black line is ten times the light of the next. It turns a film's hue by the angle of the eye alone."),
         kit.columns(
             kit.section("Read off the picture", readings(FINISHES),
-                        note="A line for the formula, and dots read off a round bar in the renderer's picture, lamp and eye 40° apart."),
+                        note="A line for the formula, and dots read off a round bar in the renderer's picture, lamp and eye 40° apart. Under a lamp "
+                             "a metal is an eighth too bright: what is lost between ridges is made up for by a rough fit."),
             kit.section("An even white room", white_room(),
                         text("White balls in a room as white all round. One that sends on all of its light cannot be told from the wall, "
                              "and only its outline is drawn here. The numbers are how light each is beside the wall. "
-                             "A coat over metal keeps some, and black shows what fur alone sends on.", classes="note")),
+                             "Black under white fur is short by rights. The coated metal should be 1: the renderer drops the light "
+                             "that the coat turns back down, which would come up again.", classes="note")),
             spans=(8, 4),
         ),
+        kit.section("As the light goes down", grazing(),
+                    note="Black board, varnished above and matt below, tipped away before a wall that is light on the right and dark on the left. "
+                         "Framed: what the matt one ought to mirror. It keeps its edge. The renderer blurs a wall as widely at every slant, and loses "
+                         "it. The matt lobe is dashed, and its stroke outside the dial shows it lean past the ring, which is the mirror's way."),
+        kit.section("A film, by thickness and by angle", films(),
+                    note="Worked out from the waves. The framed strips are the renderer's own, laid over: at a slant they pale, and are "
+                         "black where a film mirrors least, for what mirrors nothing head on is taken for no mirror. The bubble's crown loses its rim so."),
+        kit.section("The record, told", told(ROUND, lambda: lights(swing)),
+                    note="Four drawings make it. Under each is the record as it is with that one and those before it, turned to the window."),
+        kit.section("Every finish on every form", crossing(ROUND, lights(swing)),
+                    note="Three bare surfaces, and under each what a layer makes of it, by the words beside it."),
         kit.section("Wet", wet(ROUND, lights(swing)),
                     note="A coat says that water shines. A wet stone is darker too, for light is caught under the water, and that is said by hand."),
         title="Surface lobes",
@@ -187,8 +192,24 @@ def lights(swing: Readable[float]):
 
 
 def ringed(pen: Graphics, placed):
-    """A ring on each thing round the spot that its lobe is read at."""
+    """A ring on each thing round the spot that its lobe is read at, and the rim of the bubble's crown, dashed.
+
+    A film that sends nothing back at some slant is taken by the renderer for no mirror at all, and loses its edge there.
+    """
     pen.no_fill()
+    pen.stroke(ROOM.foreground)
+    pen.stroke_width(0.9)
+    pen.stroke_dasharray((3, 3))
+    for thing, _, place in placed:
+        if thing.build is bubble:
+            middle = np.array(place) + BUBBLE_AT
+            turns = np.linspace(-0.62, 0.62, 41)
+            # Where the eye's line of sight just meets the ball: its rim lies a little nearer than its middle.
+            toward = unit(EYE - middle)
+            right, up = (1, 0, 0), np.cross(toward, (1, 0, 0))
+            rim = middle + BUBBLE * (np.sin(turns)[:, None] * right + np.cos(turns)[:, None] * up)
+            pen.polygon([seen(point) for point in rim], closed=False)
+    pen.stroke_dasharray(None)
     pen.stroke([(ROOM.foreground, 1.2), ("#00000090", 3)])
     for thing, _, place in placed:
         pen.circle(*seen(thing.spot.at + place), 5)
@@ -196,15 +217,11 @@ def ringed(pen: Graphics, placed):
 
 def station(thing: Thing, reading: Reading, across: float, down: float, swing: Readable[float]):
     """Under each thing its name, what it is, what is added and its lobe."""
-    def width() -> str:
-        wide = width_of(reading.lobes(swing())[0])
-        return f"{wide:.0f}° wide" if wide >= 1 else "under 1° wide"
-
     return box(
         box(text(thing.name, font_size=13, font_weight=700),
             text(thing.said, font_size=10.5, line_height=1.3, color=ROOM.ash),
             text("\n".join(thing.words or added(thing.made, thing.bare)), font_family=kit.MONO, font_size=8.5, line_height=1.35),
-            text(computed(width), font_size=11, font_weight=700, font_variant_numeric="tabular-nums"),
+            text(computed(lambda: reading.measured(swing())), font_size=11, font_weight=700, font_variant_numeric="tabular-nums"),
             width=140, gap=4),
         box(canvas(lambda pen: dial(pen, reading, swing(), REACH), width=2 * REACH + 8, height=REACH + 32),
             text(f"{thing.even / 5:.3g} a ring" if thing.even else "", position="absolute", left=2, top=0, font_size=9, color=ROOM.ash),
