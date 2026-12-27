@@ -25,10 +25,13 @@ from math import pi, sin, sqrt, tau
 
 import numpy as np
 
-from sigil import Gradient, Graphics, Path, sketch
+from sigil import Frame, Gradient, Graphics, Path, sketch, use_frame, use_time
 from sigil.compositor import shader, stack
+from sigil.elements import image
 from sigil.fills import distance, turbulence
+from sigil.signals import computed
 
+WIDTH, HEIGHT = 900, 900
 TRUNKS = 6
 FORKS = 7
 FIRST, SHORTER = 108, 0.725
@@ -223,47 +226,48 @@ def petals(count):
 BLOSSOM, DISC = petals(TRUNKS), Path.polygon(points(np.exp(1j * tau * np.arange(12) / 12)))
 
 
-@sketch(size=(900, 900), capture_at=0.05, pixel_ratio=1.5, tags=("Drawing/Generative",))
-class P5FractalGarden:
-    def setup(self):
-        width, height = self.context.size
-        self.plan, self.head = Graphics(width, height), Graphics(width, height)
-        self.distances = Graphics(SHEET, SHEET)
-        # The water's fibre and the tooth of the ink stand still, so each is drawn once.
-        self.fibre, self.tooth = Graphics(width, height), Graphics(width, height)
-        for still, paint in (self.fibre, FIBRE), (self.tooth, TOOTH):
-            still.image(paint, 0, 0, width, height)
+@sketch(size=(WIDTH, HEIGHT), capture_at=0.05, pixel_ratio=1.5, tags=("Drawing/Generative",))
+def p5_fractal_garden():
+    plan, head = Graphics(WIDTH, HEIGHT), Graphics(WIDTH, HEIGHT)
+    distances = Graphics(SHEET, SHEET)
+    # The water's fibre and the tooth of the ink stand still, so each is drawn once.
+    fibre, tooth = Graphics(WIDTH, HEIGHT), Graphics(WIDTH, HEIGHT)
+    for still, paint in (fibre, FIBRE), (tooth, TOOTH):
+        still.image(paint, 0, 0, WIDTH, HEIGHT)
+    clock, share = use_time(), SHEET / WIDTH
 
-    def draw(self):
-        time, (width, height) = self.context.clock.time, self.context.size
-        middle = complex(width / 2, height / 2)
+    @use_frame
+    def draw(frame: Frame):
+        time = frame.time
+        middle = complex(WIDTH / 2, HEIGHT / 2)
         limbs = list(grow(middle, time))
 
-        self.plan.clear()
-        self.plan.no_stroke()
-        self.plan.fill(THREAD)
+        plan.clear()
+        plan.no_stroke()
+        plan.fill(THREAD)
         for path in threads(bend(limbs, ACROSS)):
-            self.plan.path(path)
-        self.blossom(self.plan, *limbs[-1], time)
-        self.shed(self.plan, middle, limbs[-1][1], time)
+            plan.path(path)
+        blossom(plan, *limbs[-1], time)
+        shed(plan, middle, limbs[-1][1], time)
 
-        share = SHEET / width
-        self.distances.clear()
-        self.distances.image(distance(shores(bend(limbs, 0) * share),
-                                      *((color, place * share) for color, place in DISTANCES)), 0, 0, SHEET, SHEET)
-        self.head.clear()
-        self.heart(self.head, middle, 21 + 2.5 * sin(time * 1.3), time)
-        return stack(shader(NIGHT, self.plan, self.distances, self.fibre, self.tooth, time=time, run=RUN, rate=RATE,
-                            through=THROUGH, share=share, size=width, round=ROUND, furthest=FURTHEST, ripple=RIPPLE,
-                            breath=BREATH, ground=GROUND), self.head)
+        distances.clear()
+        distances.image(distance(shores(bend(limbs, 0) * share),
+                                 *((color, place * share) for color, place in DISTANCES)), 0, 0, SHEET, SHEET)
+        head.clear()
+        heart(head, middle, 21 + 2.5 * sin(time * 1.3), time)
 
-    def current(self, place, time):
+    def night():
+        return stack(shader(NIGHT, plan, distances, fibre, tooth, time=clock(), run=RUN, rate=RATE,
+                            through=THROUGH, share=share, size=WIDTH, round=ROUND, furthest=FURTHEST, ripple=RIPPLE,
+                            breath=BREATH, ground=GROUND), head)
+
+    def current_at(place, time):
         """How far the ink is from blue, 0, to coral, 1, at each place."""
-        return 0.5 + 0.5 * np.sin(points(place) / self.context.size @ RUN - time * RATE)
+        return 0.5 + 0.5 * np.sin(points(place) / (WIDTH, HEIGHT) @ RUN - time * RATE)
 
-    def blossom(self, plan, stem, tip, time):
+    def blossom(plan, stem, tip, time):
         """A blossom at every tip, as open as the current is coral there; a shut one glows as a bud instead."""
-        current, swell = self.current(tip, time), 1 + 0.12 * sin(time * BREATH)
+        current, swell = current_at(tip, time), 1 + 0.12 * sin(time * BREATH)
         bud = 1 - np.clip(current / 0.55, 0, 1)
         plan.fill(PETAL)
         plan.instances(BLOSSOM, points(tip), rotate=np.angle(tip - stem), scale=4 * swell * (0.70 + 0.95 * current))
@@ -272,7 +276,7 @@ class P5FractalGarden:
         plan.fill(LIGHT)
         plan.instances(DISC, points(tip), scale=1.15 + 0.5 * bud)
 
-    def shed(self, plan, middle, tip, time):
+    def shed(plan, middle, tip, time):
         """Pollen in drifts: the grains of each leave one blossom together, trail behind it and spread as they go."""
         age = (time / 24 + BORN - 0.10 * LATE) % 1
         source = tip[(FROM * TIPS).astype(int)] - middle
@@ -280,7 +284,7 @@ class P5FractalGarden:
         places = middle + source * (1 + ages * (0.25 + 0.40 * FAR)) * np.exp(1j * ages * (0.35 + 0.5 * (ASIDE - 0.5)))
         trail, grain = points(places).reshape(2, -1, 2)
         # They show as far as the current is coral where they are, as the blossoms open.
-        lit = np.sin(pi * age) * (0.25 + 0.55 * BRIGHT) * (0.35 + 0.65 * self.current(places[1], time))
+        lit = np.sin(pi * age) * (0.25 + 0.55 * BRIGHT) * (0.35 + 0.65 * current_at(places[1], time))
         shade = np.tile(np.float64(LIGHT), (lit.size, 1))
         shade[:, 3] = lit.ravel()
         plan.instances(DISC, grain, scale=0.5 + 0.8 * FAR.ravel() ** 3, fill=shade)
@@ -288,7 +292,7 @@ class P5FractalGarden:
         plan.lines(np.concatenate([trail, grain], axis=1), stroke=shade * (1, 1, 1, 0.30))
         plan.no_stroke()
 
-    def heart(self, head, middle, radius, time):
+    def heart(head, middle, radius, time):
         """The seed head and the filaments round it, over the place where the trunks meet."""
         x, y = middle.real, middle.imag
         head.no_stroke()
@@ -318,3 +322,5 @@ class P5FractalGarden:
         from_light = np.abs(seed + (0.28 + 0.40j)) / 0.92
         color = np.stack([np.interp(from_light, SEED_PLACES, channel) for channel in SEED_COLORS.T], axis=1)
         head.instances(DISC, points(middle + radius * seed), scale=(0.55 + 0.85 * age) * radius / 21, fill=color)
+
+    return image(computed(night), width=WIDTH, height=HEIGHT)
