@@ -750,16 +750,34 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   glass, so one behind glass is laid over it or missing from it, and never
   seen through it. A test should assert that a half covered red sheet behind
   a clear pane is the colour it is without the pane.
-- Glass casts the shadow of a solid body. It was meant to let light through
-  to what stands behind it. A test should assert that a clear pane between a
-  light that casts shadows and a floor leaves the floor lit, and a coloured
-  one lights it in that colour.
+- Glass casts the shadow of a solid body, and so do a surface that lets light
+  through by the `diffuse` of its `transmission`, as paper does, and one with
+  `Alpha::Blend` that covers more than a twentieth, however little that is; one
+  that covers less casts none. Each was meant to let light through to what
+  stands behind it. A test should assert that a clear pane between a light that
+  casts shadows and a floor leaves the floor lit, that a coloured one or a sheet
+  of red paper lights it in that colour, and that a sheet which covers half
+  leaves half the light. Until then a body told to cast no shadow leaves all of it.
+- What is seen through glass is as if it stood the `thickness` of the glass
+  behind its front, wherever it does stand. A ball shows a page that it touches
+  and one many times its width behind it alike, where a far one was meant to be
+  upside down, and rough glass blurs a page that lies on it as much as one far
+  off. The bent view was meant to go on to what it meets, and a blur to widen on
+  the way there. A test should assert that a ball before an arrow far behind it
+  shows the arrow turned over, and that a rough pane shows it sharper the nearer
+  it stands to the pane.
 - Only what is in the frame is seen through glass: what is outside it, or
   hidden behind something else, cannot be bent into view. Where a bent view
   comes to what stands before the glass, what is straight behind the glass is
   shown, unbent, so that a thick ball is a clear bubble on one side of a post
   before it and a lens on the other. A test should assert that a ball just outside the frame is seen in a
   thick body of glass that bends the view toward it.
+- Where nothing stands behind glass, the background of the scene is seen through
+  it. In a scene lit by surroundings that it does not show, over a black
+  background, a clear ball is so black within and mirrors a bright room, where
+  it was meant to show that room bent. A test should assert that a clear ball
+  under a white panorama is as bright whether the background is that panorama or
+  black. Until then stand a sheet behind the glass or show the surroundings.
 - Rough glass shows a trace of the edge of what stands before it: Bevy looks at
   how deep the frame is in one sample of one point where it reads a mean of four,
   and finds nothing nearer past the edge of the frame, whose last points it reads.
