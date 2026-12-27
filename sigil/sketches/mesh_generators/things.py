@@ -9,24 +9,17 @@ from math import atan, cos, cosh, pi, sin, tau
 
 import numpy as np
 
-from sigil import Path, curves, fills, paths, shapes, solids
-from sigil.world import Mesh, material, texture
+from sigil import Path, curves, paths, shapes, solids
+from sigil.world import Mesh, material
 from .carving import across, cut, moved
 
 RED = "#e4002b"
 
 
-def grain(dark: str, light: str, seed: int):
-    """Wood, its fibres up and down."""
-    return texture(fills.turbulence((dark, 0.3), (light, 0.7), type="fractalNoise", base_frequency=(0.055, 0.0022), num_octaves=3,
-                                    seed=seed), 512, 512)
-
-
-BOXWOOD = material(color_texture=grain("#b98a4c", "#d3aa6c", 3), roughness=0.38)
-WALNUT = material(color_texture=grain("#2c1a11", "#4d3020", 8), roughness=0.32)
 CHROME = material("#d6d8dc", metallic=1, roughness=0.07)
 BRASS = material("#d3a24e", metallic=1, roughness=0.17)
 GLAZE = material("#e4dfd3", roughness=0.16)
+SOAP = material("#b9b184", roughness=0.34)
 DRAWN = material(RED, roughness=0.7, specular=0.4, double_sided=True)
 
 
@@ -84,7 +77,9 @@ CROSS = round_cross()
 HORSE = Path.from_svg("M-1.3 0C-1.6-.9-.95-1.6-.42-2.2C-.55-2.3-.8-2.25-1-2.1C-1.25-1.9-1.4-1.62-1.7-1.56C-2.05-1.5-2.35-1.78-2.24-2.12"
                       "C-2.1-2.6-1.52-3.1-1.28-3.62C-1.1-4-.86-4.22-.5-4.36L-.32-4.98L.1-4.42C1.1-4.2 1.72-3.2 1.72-2C1.72-1.1 1.4-.6 1.45 0Z")
 NUT = paths.subtract(shapes.regular_polygon(6, radius=1.55), shapes.circle(radius=0.7))
+PIPE = paths.subtract(shapes.circle(radius=0.85), shapes.circle(radius=0.68))
 KNURL = shapes.parametric(lambda turn: ((1.86 + 0.07 * cos(44 * turn)) * cos(turn), (1.86 + 0.07 * cos(44 * turn)) * sin(turn)), samples=528)
+STRING = shapes.xywh(-0.22, -1.35, 0.44, 2.6)
 RAIL = Path.from_svg("M-.55 .42L-.55 .12Q-.86-.1-.68-.4Q-.4-.72 0-.72Q.4-.72 .68-.4Q.86-.1 .55 .12L.55 .42Z")
 
 
@@ -125,15 +120,25 @@ def hanging(start, end, longer: float) -> curves.Curve:
 
 # Things.
 
-def twisted_leg(turns: float = TWIST, starts: int = STARTS, deep: float = 0.23) -> Mesh:
+WALL, FLOOR = 0.35, 0.8                         # how thick the bottle is at its side and at its foot
+SLOTS, SLOT_WIDE, SLOT_LOW = [0, pi / 3, 2 * pi / 3], 0.5, 5.36
+
+
+def strand_depth(height, deep: float = 0.23):
+    """How far the leg's strands stand out and in at a height, as a share of its radius, dying away at both ends of the stem."""
+    low, high = STEM
+    fades = np.clip(np.minimum(height - low, high - height) / 1.1, 0, 1)
+    return deep * fades * fades * (3 - 2 * fades)
+
+
+def twisted_leg(turns: float = TWIST, starts: int = STARTS) -> Mesh:
     """The leg's turning, its rod drawn into strands that go round as they go up."""
     low, high = STEM
 
     def rule(points):
         x, y, z = points.T
         share = np.clip((y - low) / (high - low), 0, 1)
-        fades = np.clip(np.minimum(y - low, high - y) / 1.1, 0, 1)
-        wave = 1 + deep * fades * fades * (3 - 2 * fades) * np.cos(starts * (np.arctan2(x, z) - tau * turns * share))
+        wave = 1 + strand_depth(y) * np.cos(starts * (np.arctan2(x, z) - tau * turns * share))
         return np.stack([x * wave, y, z * wave], axis=1)
     return moved(solids.lathe(LEG, segments=96), rule)
 
@@ -153,14 +158,14 @@ def eased(sections, height):
     return tuple(values[at] + (values[at + 1] - values[at]) * share for values in (wide, exponents))
 
 
-def blown(sections, wall: float = 0.35, top: float | None = None, segments: int = 128) -> Mesh:
+def blown(sections, wall: float = WALL, top: float | None = None, floor: float = FLOOR, segments: int = 128) -> Mesh:
     """A vessel through superellipses, each a height, how far across and an exponent: a turned one whose rounds are then drawn square.
 
     It is turned a unit in radius, its inside a wall's width less, so its foot, its lip and its inside are closed by the lathe.
     """
     top = sections[-1][0] if top is None else top
-    up = np.unique(np.concatenate([np.linspace(0, top, 60), [height for height, *_ in sections if height <= top]]))
-    inner = up[up > 0.8][::-1]
+    up = np.unique(np.concatenate([np.linspace(0, top, 60), [floor], [height for height, *_ in sections if height <= top]]))
+    inner = up[up >= floor][::-1]
     line = [(0, 0), *((1, height) for height in up), *((1 - 2 * wall / float(eased(sections, height)[0]), height) for height in inner)]
 
     def rule(points):
@@ -179,15 +184,12 @@ def ring_at(sections, height, proud: float = 0.03) -> curves.Curve:
     return curves.curve([(side * (wide / 2 + proud), height, front * (wide / 2 + proud)) for side, front in places], closed=True)
 
 
-def slot(turn: float, wide: float = 0.5, low: float = 5.36, long: float = 2.2) -> list[curves.Frame]:
+def slot(turn: float, wide: float = SLOT_WIDE, low: float = SLOT_LOW, long: float = 2.2) -> list[curves.Frame]:
     """A bar across a rook's head: the six faces of a tool."""
     side, front = sin(turn), cos(turn)
     return [across((0, low, 0), (0, -1, 0)), across((0, 7, 0), (0, 1, 0)),
             *(across((way * wide / 2 * front, 0, -way * wide / 2 * side), (way * front, 0, -way * side)) for way in (1, -1)),
             *(across((way * long * side, 0, way * long * front), (way * side, 0, way * front)) for way in (1, -1))]
-
-
-SLOTS = [0, pi / 3, 2 * pi / 3]
 
 
 def castle() -> list[Mesh]:

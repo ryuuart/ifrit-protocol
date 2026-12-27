@@ -1,15 +1,11 @@
-"""What a body should hold, by a rule from its drawing, so that its mesh may be held against it.
-
-``sliced`` is the one that asks the mesh: it adds up level sections where no rule is at hand.
-"""
+"""What a body should hold, by a rule from its drawing, so that its mesh may be held against it. None of these is shown the mesh."""
 
 from math import gamma, pi
 
 import numpy as np
 
 from sigil import Path, curves
-from sigil.world import Mesh
-from .carving import across, section
+from .things import FLOOR, ROOK, SLOTS, SLOT_LOW, SLOT_WIDE, STEM, WALL, eased, strand_depth
 
 
 def turned(line) -> float:
@@ -29,11 +25,39 @@ def carried(line: curves.Curve, outline: Path, share: float = 1) -> float:
     return abs(outline.area()) * line.length() * share
 
 
-def sliced(mesh: Mesh, count: int = 60) -> float:
-    """The areas of a mesh's own level sections, each taken in the middle of its slice."""
-    heights = [y for _, y, _ in mesh.measures[0]]
-    low, thick = min(heights), (max(heights) - min(heights)) / count
-    return sum(section(mesh, across((0, low + (at + 0.5) * thick, 0), (0, -1, 0))).area() for at in range(count)) * thick
+def up(low: float, high: float, area, count: int = 20000) -> float:
+    """The areas of level sections added up from one height to another."""
+    return float(np.mean(area(low + (np.arange(count) + 0.5) * (high - low) / count)) * (high - low))
+
+
+def vessel(sections, wall: float = WALL, floor: float = FLOOR) -> float:
+    """What superellipses hold up the height of a vessel, less those a wall within them that are its inside."""
+    whole = np.vectorize(lambda exponent: gamma(1 + 1 / exponent) ** 2 / gamma(1 + 2 / exponent))
+
+    def outside(height):
+        wide, exponent = eased(sections, height)
+        return wide ** 2 * whole(exponent)
+
+    def inside(height):
+        return outside(height) * (1 - 2 * wall / eased(sections, height)[0]) ** 2
+    top = sections[-1][0]
+    return up(0, top, outside) - up(floor, top, inside)
+
+
+def strands(radius: float = 1.5) -> float:
+    """What a wave round a rod adds to it. A radius of r (1 + d cos) encloses half of d squared more than the round, however often it goes."""
+    return up(*STEM, lambda height: pi * radius ** 2 * strand_depth(height) ** 2 / 2)
+
+
+def bars() -> float:
+    """What the rook's bars take from the wall of its head, each of them twice."""
+    (inner, top), half = min(step for step in ROOK if step[1] == max(high for _, high in ROOK)), SLOT_WIDE / 2
+    wall = [(height, radius) for radius, height in ROOK if radius > inner and height > 4.4]
+
+    def under(radius):
+        """What of a disc is as near its middle line as half a bar, on one side."""
+        return half * np.sqrt(radius ** 2 - half ** 2) + radius ** 2 * np.arcsin(half / radius)
+    return 2 * len(SLOTS) * up(SLOT_LOW, top, lambda height: under(np.interp(height, *zip(*wall))) - under(inner))
 
 
 def superellipsoid(radii, exponent: float) -> float:
