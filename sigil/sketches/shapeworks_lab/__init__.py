@@ -1,1 +1,1 @@
-"""What is made for the sheet: ``making`` says when, and ``gilding``, ``board`` and ``loop`` make its three parts."""
+"""What a thing is made of beside its outline: ``bodies`` gives an outline a body, and ``surfaces`` works what a body has outside."""

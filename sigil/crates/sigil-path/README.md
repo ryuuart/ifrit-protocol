@@ -106,6 +106,13 @@ or how anything is drawn.
   sides are shorter than what the corners at their two ends cut off them. An
   outline moved inward past its middle comes out on the other side of it, where
   `offset` leaves nothing.
+- `displace` goes by the way an outline is drawn and `offset` by what it fills, so what is out
+  to the one is in to the other where a closed outline is drawn anticlockwise, as after a mirror
+  and in the letters of some fonts: a square of 20 that is mirrored grows to 24 under an `offset`
+  of 2 and shrinks to 16 under a `displace` of 2. On an outline that is closed, a distance
+  above 0 was meant to be out for both. A test should assert that the area of a square displaced
+  by 2 is that of its mirror image displaced by 2. Until then give `displace` the `union` of the outline,
+  which is drawn clockwise round all that it fills.
 - `displace` spreads distances along the whole of a path, so a wave that comes
   round whole on one of several closed subpaths need not on another, and there a
   short straight line joins the end to the beginning.
