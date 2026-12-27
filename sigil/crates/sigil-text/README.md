@@ -985,6 +985,13 @@ crate's `src/installed.rs`.
   glyph: the search for fonts does not find that family, whose outlines are of
   a kind that cannot be drawn here. A test should assert that no glyph of
   `\u31C0` in `sans-serif` is glyph 0.
+- The outline of a glyph stands on a lattice of a sixty-fourth of a unit, whatever size it is set
+  at, since the face is read at that size and its reader answers in sixty-fourths. So of an `R`
+  set a tenth of a unit high, as for a scene whose unit is a metre, a few points are left and a
+  third of its area, and one set at 1 is a little crooked. `Layout::outline` was meant to be one
+  drawing at every size. A test should assert that the outline of a letter set at 0.1 has, to
+  within a thousandth, a ten-thousandth of the area of the same letter set at 10. Until then set
+  the text large, at 100 or more, and make the path smaller.
 - Only on macOS is the machine asked for a face by the character. Elsewhere a
   character that neither the named families nor the one for its script have is
   drawn as a missing glyph, whatever else is installed.

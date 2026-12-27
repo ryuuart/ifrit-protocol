@@ -807,6 +807,13 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   lay apart was meant to be added to the roughness. A test should assert that a sheet of
   ripples eight texels long sends back as much of a sun in all at a sixteenth of its size.
   Until then widen the `roughness` by hand for a body that is seen from far off.
+- The shine of a body is worked out at one place of each pixel, by the `roughness` it was told,
+  however far the surface turns within the pixel. So a smooth bevel or a rounded edge that is a
+  pixel or two wide is a row of bright and dark dashes. How far the surface turns there was
+  meant to be added to the roughness, as three.js has it. A test should assert that a polished
+  bar with a rounded edge of less than a pixel, turned a little aside, is within a few levels at
+  every pixel of the same bar drawn six times as large and averaged. Until then give a narrow
+  edge a `roughness` of its own, or draw the scene larger.
 - What a surface mirrors when it is seen along itself falls off with its
   `specular` only near 0: at a half it is still nearly whole, since Bevy
   takes all but the faintest surface to mirror everything there. glTF has it
@@ -850,6 +857,14 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   shown, unbent, so that a thick ball is a clear bubble on one side of a post
   before it and a lens on the other. A test should assert that a ball just outside the frame is seen in a
   thick body of glass that bends the view toward it.
+- A round body within a shell of bending glass is torn along a ragged line over a background that
+  covers, though nothing stands before the shell. The bent view is looked for at another place of
+  the frame than the pixel's own, and what is found there is taken to stand before the glass where
+  it is nearer the viewer than the glass at the pixel, as the middle of a ball is nearer than the
+  glass toward its rim. There the view is shown unbent, beside a bent one. Only what is before the
+  glass at the place where it is looked for was meant to be left out. A test should assert that a
+  striped ball in a shell of glass a hundredth larger, with an `ior` of 1.5 and a `thickness` of
+  0.1, shows its stripes unbroken over grey. Until then give a shell an `ior` of 1.
 - Two bodies of glass one within the other, as a tumbler and a film on it, take their turn by
   how far off their middles are, so with one middle by the order in which they were given, and
   the outer one may be laid under the inner and lost. The outer was meant to be seen last from
