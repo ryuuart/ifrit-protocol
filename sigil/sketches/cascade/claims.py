@@ -26,10 +26,11 @@ class Claim(NamedTuple):
 
     @property
     def weight(self) -> str:
-        """What the selector weighs: its classes, and then whether it names a kind."""
+        """What the selector weighs: its classes, and then whether it names a kind. Of a list, the one that matches is weighed."""
         if not self.selector:
             return "the element"
-        classes = self.selector.split(",")[0].count(".")
+        borne = {*self.place.element.classes}
+        classes = max((len(names) for each in self.selector.split(",") if (names := {*each.strip().split(".")[1:]}) <= borne), default=0)
         return f"{classes} class{'es' * (classes > 1)}" if classes else "no weight" if self.selector == "*" else "a kind"
 
 
@@ -69,12 +70,12 @@ def source(placed: Placed, name: str, sheets=RULES) -> tuple[Placed | None, list
 
 def comes_to(placed: Placed, name: str) -> str:
     """What a declaration is at an element, in units and digits, asked of the tree."""
-    value = placed.inherited["variables"].get(name[2:]) if name.startswith("--") else placed.inherited.get(name)
+    value = placed.inherited["variables"].get(name[2:]) if name.startswith("--") else placed.inherited.get(name, placed.own.get(name))
     if value is None:
-        return {"font_weight": "400", "letter_spacing": "0", "text_transform": "none"}.get(name, "nothing")
+        return {"font_weight": "400", "letter_spacing": "0", "text_transform": "none", "font_variant_caps": "normal", "background": "none", "margin_top": "0"}.get(name, "nothing")
     if name == "font_family":
         return value.split(",")[0].strip("'")
-    return f"{value:.4g}" if isinstance(value, (int, float)) else css(value)[:7] if name == "color" or name.startswith("--") else value
+    return f"{value:.4g}" if isinstance(value, (int, float)) else css(value)[:7] if name in ("color", "background") or name.startswith("--") else value
 
 
 def parts_of(placed: Placed, depth: int = 0) -> Iterator[tuple[Placed, int]]:
@@ -148,7 +149,7 @@ def lanes(pen: Graphics, article: Placed, marked: str) -> None:
 
 # One part, asked.
 
-ASKED = ("color", "--ink", "font_family", "font_size", "line_height", "font_weight", "letter_spacing", "text_transform", "font_variant_caps")
+ASKED = ("color", "--ink", "font_family", "font_size", "line_height", "font_weight", "letter_spacing", "text_transform", "font_variant_caps", "background", "margin_top")
 
 
 def claim_line(claim: Claim, won: bool, wide: str = "1fr"):
@@ -166,7 +167,7 @@ def inspected(article: Placed, key: str):
     rows = []
     for name in ASKED:
         whose, found = source(placed, name)
-        said = "nobody says" if whose is None else "its own" if whose is placed else f"from {whose.key or 'what holds it'}"
+        said = ("nobody says" if name in INHERITED else "not handed down") if whose is None else "its own" if whose is placed else f"from {whose.key or 'what holds it'}"
         rows.append(box(
             row(text(f"var({name[2:]})" if name.startswith("--") else name, font_weight=700),
                 text(comes_to(placed, name), font_weight=700, color=RED), text(said, color=GREY, margin_left="auto"), gap=8),

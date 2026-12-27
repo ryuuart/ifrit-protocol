@@ -1,5 +1,8 @@
 """A tide clock: a brass case, a white enamel face that the pen draws, and one hand that goes round from high water to high water.
 
+The hand is turned by the turns of the tide themselves, so that it stands at
+HIGH and at LOW when the tables say so.
+
 The face is one drawing told to three words of its material. Where black
 enamel is laid it is black, it is smoother than the white, and it stands a
 hair proud of it. The brass is dull all over but where a thumb has turned the
@@ -17,7 +20,7 @@ from sigil.signals import Readable, computed
 from sigil.surface import normal
 from sigil.world import camera, cuboid, cylinder, group, material, model, parametric, plane, sphere, texture
 
-from .tide import AT_THE_MOON, MOON
+from .tide import share
 
 FACING = (pi / 2, 0, 0)                         # turns the axis of a lathe toward the viewer
 WHITE, BLACK = "#f3eee0", "#15161a"
@@ -112,7 +115,7 @@ def case(said: Callable[[], str], hour: Readable[float]):
                      position=(x, y, 0.078), rotation=(0, 0, share * 7))
 
     hand = shapes.polygon([(-0.022, 0.16), (-0.014, -0.1), (-0.05, -0.36), (0, -0.68), (0.05, -0.36), (0.014, -0.1), (0.022, 0.16)])
-    turned = computed(lambda: -tau * (hour() - AT_THE_MOON) / MOON)
+    turned = computed(lambda: -tau * share(hour()))
     return group(
         model(solids.lathe(rim, segments=220, crease_angle="24deg"), rotation=FACING, material=made),
         model(solids.lathe(drum, segments=120), rotation=FACING, material=made),

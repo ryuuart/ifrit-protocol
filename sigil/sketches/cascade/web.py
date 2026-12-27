@@ -12,7 +12,7 @@ from .voices import BOOK, RULES, series
 HERE = Path(__file__).parent
 CSS = (HERE / "book.css").read_text(encoding="utf-8")
 CURVE = "<!-- the curve -->"
-WIDE, HIGH = 325, 880
+WIDE, HIGH = 325, 850
 
 # The page over which the elements are laid: every ink of it red on white, so that the two are told apart where they part.
 IN_RED = f""".article {{ --paper: #ffffff; --ink: {kit.PALETTE.warm}; --soft: {kit.PALETTE.warm}; --accent: {kit.PALETTE.warm}; --hair: {kit.PALETTE.warm}; }}
@@ -42,7 +42,7 @@ def plain(*css: str) -> page.Page:
 def beside() -> tuple[Tree, page.Page]:
     """The elements in ink and the page in red, each the same article at the same size."""
     tree = Tree(WIDE, HIGH, stylesheet=RULES[series])
-    tree.render(article(stylesheet=[*BOOK.rules, IN_INK, rule(".body", hyphenate_limit_chars=99)], height="100%"))
+    tree.render(article(stylesheet=[*BOOK.rules, IN_INK], height="100%"))
     tree.lay_out()
     return tree, plain(IN_RED)
 
@@ -65,6 +65,9 @@ def beside_them(where: list[tuple[str, float, float]]):
             pen.fill(kit.PALETTE.warm)
             pen.text(f"{down - on_page:+.1f}".replace("-", "−"), pen.width, down + 9)
             pen.text_align("left")
+            if key == "eyebrow":
+                pen.fill(kit.PALETTE.ash)
+                pen.text("plain on the page", 0, down + 22)
     return show
 
 

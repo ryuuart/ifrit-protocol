@@ -5,12 +5,14 @@ lunar day, and the sun's, which comes round in twelve hours. Every time and
 every height in the texts, the tables and on the clock is worked out of them.
 """
 
-from math import cos, hypot, pi, sin, tau
+from functools import cache
+from math import cos, hypot, sin, tau
 
 from sigil import Graphics
 
 MOON, SUN = 12.4206, 12.0                       # the hours from one high water of each to its next
-MEAN, OF_THE_MOON, OF_THE_SUN = 3.1, 1.9, 0.7   # metres
+MEAN, OF_THE_MOON, OF_THE_SUN = 2.6, 1.9, 0.7   # metres; the mean is the two waves together, so that the lowest tide is at 0
+HIGHEST = MEAN + OF_THE_MOON + OF_THE_SUN
 AT_THE_MOON, AT_THE_SUN = 5.35, 4.1             # the hour of the first high water of each
 
 
@@ -38,6 +40,18 @@ def turns(start: float, end: float) -> list[tuple[float, bool]]:
     return found
 
 
+@cache
+def _about(day: int) -> list[tuple[float, bool]]:
+    return turns(24 * day - 12, 24 * day + 36)
+
+
+def share(hour: float) -> float:
+    """How far round from high water to high water the tide is: 0 where it is high, and a half where it is low."""
+    known = _about(int(hour // 24))
+    (before, was_high), (after, _) = next(pair for pair in zip(known, known[1:]) if pair[0][0] <= hour < pair[1][0])
+    return (0 if was_high else 0.5) + 0.5 * (hour - before) / (after - before)
+
+
 def clock(hour: float) -> str:
     """An hour of any day as the hour and minute of its own."""
     minutes = round(hour * 60) % 1440
@@ -47,11 +61,6 @@ def clock(hour: float) -> str:
 def later() -> int:
     """How many minutes later tomorrow's first high water comes than today's."""
     return round(60 * (turns(24, 48)[0][0] - 24 - turns(0, 24)[0][0]))
-
-
-def twelfths() -> list[float]:
-    """How many twelfths of the way up the water comes in each of the six hours that it rises, by the cosine."""
-    return [6 * (cos(pi * hour / 6) - cos(pi * (hour + 1) / 6)) for hour in range(6)]
 
 
 def curve(pen: Graphics) -> None:
@@ -64,7 +73,7 @@ def curve(pen: Graphics) -> None:
     top, foot = 1.5 * size, pen.height - 1.5 * size
 
     def at(hour: float) -> tuple[float, float]:
-        return pen.width * hour / 24, foot - (foot - top) * height(hour) / 5.8
+        return pen.width * hour / 24, foot - (foot - top) * height(hour) / HIGHEST
 
     pen.no_stroke()
     thin, thick = size / 14, size / 7

@@ -138,4 +138,4 @@ def turned_back(at: float = 0.4):
     seen = {"let go on": turned(until=until).places, "turned back": turned(at, until).places}
     return kit.chart({name: [(hundredth / 100, place) for hundredth, place in enumerate(places)] for name, places in seen.items()}, marked="turned back",
                      x=(0, until), y=(0, 1), x_ticks={0: "0", at: f"{at} s", FADE: f"{FADE} s"}, y_ticks=(0, 0.5, 1), y_tick_format=".0%",
-                     names_at={"let go on": 1.0, "turned back": 0.62}, height=330)
+                     names_at={"let go on": 1.0, "turned back": 0.62}, height=300)

@@ -1,4 +1,4 @@
-"""What is written: five texts, each by what its parts are. No part of any says how it looks.
+"""What is written: three texts and the top of a fourth, each by what its parts are. No part of any says how it looks.
 
 A part carries the name of what it is as its class, and those of the article
 one more by which it is spoken of on the sheet, its key. The same names are
@@ -8,7 +8,7 @@ in every text, so any voice sets any of them.
 from sigil.elements import box, canvas, grid, row, span, text
 from sigil.text import hyphenate
 
-from .tide import clock, curve, height, later, turns, twelfths
+from .tide import clock, curve, height, later, turns
 
 OWN_INK = "#1f7a8c"                             # what the one phrase that states its own ink states
 BOATS = [("06:40", "First ferry", "The deck is wet"), ("12:15", "Market boat", "Bring a basket"),
@@ -36,7 +36,7 @@ def article(title: str = "High water", **stated):
         box(classes="bar", key="bar"),
         canvas(curve, classes="figure", key="figure"),
         said(hyphenate("The moon goes round the way the earth turns. By the time a quay has turned once, the moon has gone on, and "
-                       "the quay needs fifty minutes more to come under it again."), "body"),
+                       "the quay needs fifty minutes more to come under it again. Almanacs call this the daily retardation of the tide."), "body"),
         text(hyphenate("So a day of the tide is 24 hours 50 minutes long, and "), span("has two high waters in it", color=OWN_INK),
              ".", classes="body follow", key="follow"),
         said("Springs and neaps", "head"),
@@ -70,21 +70,6 @@ def verse(**stated):
              "The traveller hastens toward the town,", "And the tide rises, the tide falls.")
     return box(text("Longfellow, 1880", classes="eyebrow"), text("The tide rises", classes="title"),
                box((text(line, classes="verse") for line in lines), classes="stanza"), classes="article", key="article", **stated)
-
-
-def rule_of_twelfths(**stated):
-    return box(
-        text("Rule of twelfths", classes="eyebrow"), text("Six hours", classes="title"),
-        text("How far it comes up in each of its six hours.", classes="lead"),
-        grid([text(words, classes="cell heads", text_align=side) for words, side in (("hour", "left"), ("the rule", "center"), ("cosine", "right"))],
-             ((text(f"{hour}", classes="cell"), text(f"{rule}", classes="cell", text_align="center"), text(f"{share:.1f}", classes="cell measure"))
-              for hour, (rule, share) in enumerate(zip((1, 2, 3, 3, 2, 1), twelfths()), 1)), classes="waters"),
-        classes="article", key="article", **stated)
-
-
-def notice(**stated):
-    """A title and a line, and nothing between them."""
-    return box(text("Slack water", classes="title"), text("Eight minutes. Cross now.", classes="foot"), classes="article", key="article", **stated)
 
 
 def advice(**stated):

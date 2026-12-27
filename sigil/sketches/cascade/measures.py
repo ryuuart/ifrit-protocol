@@ -12,7 +12,7 @@ from sigil.page import text as words
 
 INK, RED, GREY, HAIR, SOFT = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "rule", "sky"))
 FIELD, PAPER = kit.PALETTE.cell, kit.PALETTE.background
-WIDE, HIGH = 325, 196
+WIDE, HIGH = 325, 176
 
 def across(pen: Graphics, x: float, y: float, length: float, said: str, side: float = -5) -> None:
     """A red line of a length with a tick at each end, and what it comes to."""

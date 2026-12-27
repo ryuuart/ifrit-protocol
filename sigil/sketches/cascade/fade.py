@@ -11,7 +11,7 @@ FADE, EASING = 0.9, "quad-out"                  # how many seconds a color takes
 INK, RED, PAPER, FIELD = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.background, kit.PALETTE.cell
 
 SHEET = [
-    rule(".card", height=360, padding=(24, 24, 22), justify_content="space-between", background=FIELD, color=INK, transition=f"color {FADE}s {EASING}"),
+    rule(".card", height=330, padding=(22, 24, 22), justify_content="space-between", background=FIELD, color=INK, transition=f"color {FADE}s {EASING}"),
     rule(".card.lit", color=RED),
     rule(".percent", font_size=190, font_weight=700, letter_spacing="-0.04em", line_height=0.8, padding=(8, 0, 0), font_variant_numeric="tabular-nums"),
     rule(".swatch", width=74, height=74, background="currentcolor", padding=8, justify_content="flex-end"),
@@ -72,7 +72,7 @@ def way_over(since):
             pen.rect(left, top, 2, field.bottom - top)
 
     return kit.chart(_share, colors, at=computed(lambda: min(1.2, since())), x=(0, 1.2), y=(0, 1), x_ticks={0: "0", FADE: f"{FADE} s"},
-                     y_ticks=(0, 0.5, 1), y_tick_format=".0%", height=360)
+                     y_ticks=(0, 0.5, 1), y_tick_format=".0%", height=330)
 
 
 def _came(until: float = 1.0) -> dict[str, list[tuple[float, float]]]:
@@ -103,4 +103,4 @@ def _came(until: float = 1.0) -> dict[str, list[tuple[float, float]]]:
 
 def of_its_own():
     return kit.chart(_came(), marked="page", x=(0, 1), y=(0, 1), x_ticks={0: "0", 0.4: "0.4 s", 0.8: "0.8 s"}, y_ticks=(0, 0.5, 1), y_tick_format=".0%",
-                     names_at={"tree": 0.2, "page": 0.6}, height=332)
+                     names_at={"tree": 0.2, "page": 0.6}, height=302)
