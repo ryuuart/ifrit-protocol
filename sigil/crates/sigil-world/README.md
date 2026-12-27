@@ -960,9 +960,13 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   however large it is made to match: under one a twentieth as wide as it is far off, a rod an
   eightieth of a unit thick throws its shadow from 1 unit off and none at all from 2, where a
   spot with a `radius` throws the same from 8. The map of such a light looks every way from its
-  middle, and that of a spot down its cone. It was meant to be as fine as a spot's. A test
-  should assert that the rod is as dark under a rectangle at 8 units as under a spot there.
-  Until then light what is thin by a spot.
+  middle, and that of a spot down its cone. The soft shadow of a low body is so crossed by
+  slanting stripes, the plainer the farther it lies from the light, which neither more `samples` nor
+  another `normal_bias` takes away: of six flat blocks in a row under one rectangle the last
+  has them twice as strong as the first. It was meant to be as fine as a spot's, and even. A test
+  should assert that the rod is as dark under a rectangle at 8 units as under a spot there, and
+  that along a block the shadow beside it is of one darkness.
+  Until then light what is thin by a spot, or have the light nearer and smaller by as much.
 - What stands before a light dims the whole of its mirrored mark and hides no part of it: a
   board before the left half of a square light leaves the mark of the light in a chrome ball as
   wide, and half as bright. It was meant to cut the mark, so that a slat before a window is a
