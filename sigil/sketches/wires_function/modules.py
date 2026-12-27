@@ -52,13 +52,22 @@ def curve(points: list[tuple[float, float]], width: float = 0.45) -> Callable[[G
 
 
 def falling(pen: Graphics):
-    curve([(8 + 45 * t / 40, 86 - 14 * max(0, 1 + 0.29 * log(1 - t / 41))) for t in range(41)])(pen)
-    curve([(8, 86), (53, 86)], 0.2)(pen)
+    curve([(8 + 35 * t / 40, 86 - 14 * max(0, 1 + 0.29 * log(1 - t / 41))) for t in range(41)])(pen)
+    curve([(8, 86), (43, 86)], 0.2)(pen)
+
+
+def forked(pen: Graphics):
+    """One that comes in and four that go out."""
+    curve([(15, 29), (15, 36)], 0.3)(pen)
+    curve([(6, 43), (6, 36), (24, 36), (24, 43)], 0.3)(pen)
+    for x in (12, 18):
+        curve([(x, 36), (x, 43)], 0.3)(pen)
 
 
 def turning(pen: Graphics):
-    for top in (66, 95):
-        curve([(12, top), (12, top - 3), (28.5, top - 3), (28.5, top)], 0.3)(pen)
+    """Each half from what goes in to what comes out of it."""
+    curve([(8.5, 72), (8.5, 68), (22.5, 68), (22.5, 69)], 0.3)(pen)
+    curve([(15.5, 102), (15.5, 95.5), (29.5, 95.5), (29.5, 98)], 0.3)(pen)
 
 
 def peak(pen: Graphics):
@@ -67,10 +76,12 @@ def peak(pen: Graphics):
 
 
 def waves(pen: Graphics):
+    """Rings round the knob, open below where its word stands, and none so wide that it reaches the name."""
     pen.no_fill()
     pen.stroke_width(0.3)
-    for ring in range(1, 9):
-        pen.circle(35, 40, 9 + 2.4 * ring)
+    for ring in range(5):
+        radius = 12.6 + 2.1 * ring
+        pen.arc(35.5, 42, radius, radius, 0.78 * pi, 2.22 * pi)
 
 
 def ticks_down(pen: Graphics):
@@ -80,38 +91,41 @@ def ticks_down(pen: Graphics):
         curve([(x, 80), (x, 74)], 0.35)(pen)
 
 
+#: Where two jacks stand one over another they are as far aside as a cord is wide, so that what hangs from the upper leaves
+#: the lower to be seen.
 MODULES: dict[str, Module] = {
-    "Hand": Module(6, {"gate": Jack(15, 98.5, "gate"), "gate 2": Jack(15, 113, "gate")}),
-    "Noise": Module(6, {"slow": Jack(15, 84, "slow"), "white": Jack(15, 98.5, "sound"), "white 2": Jack(15, 113, "sound")},
+    "Hand": Module(6, {"gate": Jack(8.2, 113, "gate"), "gate 2": Jack(22.2, 113, "gate")}),
+    "Fall": Module(10, {"trigger": Jack(12, 113), "out": Jack(38.5, 113, "slow")}, (Knob(25.2, 40, 11, "time", 0.62),), falling),
+    "Copy": Module(6, {"in": Jack(8.2, 113), "1": Jack(15.2, 62, "slow"), "2": Jack(22.2, 87.5, "slow"), "3": Jack(22.2, 113, "slow"),
+                       "4": Jack(8.2, 87.5, "slow")}, (), forked),
+    "Noise": Module(6, {"slow": Jack(15.2, 84, "slow"), "white": Jack(22.2, 113, "sound"), "white 2": Jack(8.2, 113, "sound")},
                     (Knob(15, 40, 7, "colour", 0.5),), dark=True),
-    "Fall": Module(12, {"trigger": Jack(12, 113), "out": Jack(48.5, 113, "slow")},
-                   (Knob(30.3, 38, 11, "time", 0.62),), falling),
-    "Copy": Module(4, {"in": Jack(10, 55), "1": Jack(10, 69.5, "slow"), "2": Jack(10, 84, "slow"), "3": Jack(10, 98.5, "slow"),
-                       "4": Jack(10, 113, "slow")}),
-    "Turn over": Module(8, {"A": Jack(12, 77), "A out": Jack(28.5, 77, "pitch"), "B": Jack(12, 106), "B out": Jack(28.5, 106, "pitch")},
-                        (Knob(12, 40, 5.4, "add", 0.9), Knob(28.5, 40, 5.4, "times", 0.2)), turning),
-    "Clock": Module(14, {"1V/oct": Jack(12, 98.5), "reset": Jack(12, 113), "pulse": Jack(59, 98.5, "gate"), "pulse 2": Jack(59, 113, "gate")},
+    "Turn over": Module(8, {"A": Jack(8.5, 84), "A out": Jack(22.5, 84, "pitch"), "B": Jack(15.5, 113), "B out": Jack(29.5, 113, "pitch")},
+                        (Knob(11, 30, 4.4, "A add", 1.0), Knob(29.5, 30, 4.4, "A times", 0.0),
+                         Knob(11, 51, 4.4, "B add", 0.0), Knob(29.5, 51, 4.4, "B times", 0.496)), turning),
+    "Clock": Module(14, {"1V/oct": Jack(12, 113), "reset": Jack(26.5, 113), "pulse": Jack(44.5, 113, "gate"), "pulse 2": Jack(59, 113, "gate")},
                     (Knob(35.5, 40, 13, "rate", 0.18),), ticks_down),
     "Scope": Module(24, {"1": Jack(12, 113), "2": Jack(26.5, 113)},
                     (Knob(60, 110, 6, "volts", 0.4), Knob(82, 110, 6, "volts", 0.6), Knob(104, 110, 6, "time", 0.7)), dark=True),
-    "Walk": Module(10, {"in": Jack(12, 98.5), "trigger": Jack(12, 113), "out": Jack(38.5, 98.5, "slow"), "out 2": Jack(38.5, 113, "slow")},
+    "Walk": Module(10, {"trigger": Jack(8, 113), "in": Jack(19, 113), "out": Jack(30.5, 113, "slow"), "out 2": Jack(43, 113, "slow")},
                    (Knob(25.2, 40, 9, "steps", 0.5),),
                    curve([(8, 78), (14, 78), (14, 71), (20, 71), (20, 82), (27, 82), (27, 74), (33, 74), (33, 68), (43, 68)])),
-    "Strike": Module(12, {"trigger": Jack(12, 113), "out": Jack(48.5, 98.5, "slow"), "out 2": Jack(48.5, 113, "slow")},
+    "Strike": Module(12, {"trigger": Jack(12, 113), "out": Jack(34, 113, "slow"), "out 2": Jack(48.5, 113, "slow")},
                      (Knob(18, 38, 7.5, "rise", 0.0), Knob(43, 38, 7.5, "decay", 0.16)),
                      curve([(8, 84), (12, 84), (12.6, 66), *[(12.6 + t, 84 - 18 * 0.86 ** t) for t in range(1, 41)]])),
-    "Level": Module(10, {"A": Jack(12, 69.5), "A level": Jack(12, 84), "A out": Jack(38.5, 84, "sound"), "B": Jack(12, 98.5),
-                         "B level": Jack(12, 113), "B out": Jack(38.5, 113, "sound")},
+    "Level": Module(10, {"A": Jack(7.5, 84), "A level": Jack(19, 84), "A out": Jack(31, 84, "slow"), "A out 2": Jack(43, 84, "slow"),
+                         "B": Jack(13.2, 113), "B level": Jack(25, 113), "B out": Jack(37, 113, "sound")},
                     (Knob(12, 40, 6, "A", 0.75), Knob(38.5, 40, 6, "B", 0.28)), dark=True),
-    "Filter": Module(18, {"in": Jack(12, 98.5), "1V/oct": Jack(12, 113), "band": Jack(64.5, 113, "sound"), "band 2": Jack(79, 113, "sound")},
+    "Filter": Module(18, {"in": Jack(12, 113), "1V/oct": Jack(26.5, 113), "band": Jack(64.5, 113, "sound"), "band 2": Jack(79, 113, "sound")},
                      (Knob(45.5, 40, 15, "pitch", 0.46), Knob(14, 66, 6, "ring", 0.93), Knob(77, 66, 6, "drive", 0.3)), peak),
-    "Mix": Module(10, {"1": Jack(12, 84), "2": Jack(12, 98.5), "3": Jack(12, 113), "out": Jack(38.5, 113, "sound")},
+    "Mix": Module(10, {"1": Jack(8, 113), "2": Jack(18.5, 113), "3": Jack(29, 113), "out": Jack(42, 113, "sound")},
                   (Knob(12, 36, 5, "1", 0.8), Knob(38.5, 36, 5, "2", 0.45), Knob(12, 60, 5, "3", 0.0), Knob(38.5, 60, 5, "all", 0.7))),
     "Room": Module(14, {"in": Jack(12, 113), "left": Jack(42.5, 113, "sound"), "right": Jack(58, 113, "sound")},
-                   (Knob(35.5, 40, 8, "size", 0.3), Knob(15, 82, 5, "dark", 0.4), Knob(55, 82, 5, "wet", 0.35)), waves),
+                   (Knob(35.5, 42, 8, "size", 0.3), Knob(15, 82, 5, "dark", 0.4), Knob(55, 82, 5, "wet", 0.35)), waves),
     "Out": Module(10, {"left": Jack(12, 113), "right": Jack(26.5, 113)}, (Knob(25.2, 40, 9, "level", 0.6),)),
 }
-ROWS = [["Hand", "Noise", "Fall", "Copy", "Turn over", "Clock", "Scope", "Walk"],
+LAMP = 11.4             # how far over a jack its lamp is, within the field of the jack
+ROWS = [["Hand", "Fall", "Copy", "Noise", "Turn over", "Clock", "Scope", "Walk"],
         [4, "Strike", "Level", "Filter", "Mix", "Room", "Out", 6]]     # a number is a blank panel of so many steps
 
 
@@ -232,17 +246,14 @@ def face(name: str) -> Callable[[Graphics], None]:
             pen.stroke(ink)
             module.printed(pen)
         # What a jack gives is on a field, and what takes is on the bare panel, so that a hand in a hurry knows them apart.
-        gives = [jack for jack in module.jacks.values() if jack.carries]
-        for x in {jack.x for jack in gives}:
-            rows = sorted(jack.y for jack in gives if jack.x == x)
-            for top, foot in runs(rows):
-                pen.no_stroke()
-                pen.fill(PALE if module.dark else INK)
-                pen.rect(x - 6.4, top - 9.4, 12.8, foot - top + 14.8, 1.2)
+        for x, to_x, y in fields([jack for jack in module.jacks.values() if jack.carries]):
+            pen.no_stroke()
+            pen.fill(PALE if module.dark else INK)
+            pen.rect(x - 6.4, y - LAMP - 2.8, to_x - x + 12.8, LAMP + 8.2, 1.2)
         for label, jack in module.jacks.items():
             pen.no_stroke()
             pen.fill((INK if module.dark else PALE) if jack.carries else ink)
-            words(pen, label, jack.x, jack.y - 5.4, 3.3)
+            words(pen, label, jack.x, jack.y - 5.4, 3.1)
             socket(pen, jack.x, jack.y)
         for knob in module.knobs:
             cap(pen, knob, module.dark)
@@ -253,14 +264,14 @@ def face(name: str) -> Callable[[Graphics], None]:
     return draw
 
 
-def runs(rows: list[float]) -> list[tuple[float, float]]:
-    """Jacks one under another share a field."""
-    found: list[tuple[float, float]] = []
-    for y in rows:
-        if found and y - found[-1][1] < 15:
-            found[-1] = found[-1][0], y
+def fields(jacks: list[Jack]) -> list[tuple[float, float, float]]:
+    """From which jack to which each field goes, and how far down: jacks side by side share one."""
+    found: list[tuple[float, float, float]] = []
+    for jack in sorted(jacks, key=lambda jack: (jack.y, jack.x)):
+        if found and found[-1][2] == jack.y and jack.x - found[-1][1] < 16:
+            found[-1] = found[-1][0], jack.x, jack.y
         else:
-            found.append((y, y))
+            found.append((jack.x, jack.x, jack.y))
     return found
 
 

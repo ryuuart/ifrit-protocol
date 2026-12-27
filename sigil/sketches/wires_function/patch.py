@@ -2,7 +2,7 @@
 
 A cord is a pair of jacks, the one it comes from and the one it goes to,
 and a jack is its module and its name. `carried(cords)` answers the volts
-at every output. An input with no cord in it is at 0 volts.
+at every jack. One that takes and has no cord in it is at 0 volts.
 """
 
 from collections.abc import Callable
@@ -18,6 +18,7 @@ OCTAVES = 5             # and the volts it falls by, at one volt an octave
 SLOWEST = 1.25          # strikes a second at 0 volts
 RINGS_AT = 330          # hertz, the filter at 0 volts
 RINGS_FOR = 0.045       # the seconds in which its ringing falls to a third
+CHANCE = 1 / 120        # the share of a chance voltage that is let through: 5 volts of it are half a semitone
 
 Volts: TypeAlias = np.ndarray
 Jack: TypeAlias = tuple[str, str]
@@ -110,7 +111,7 @@ OUTPUTS: dict[Jack, Callable[[Read, str], Volts]] = {
     ("Fall", "out"): lambda read, curve: fall(read("trigger"), curve),
     **{("Copy", name): lambda read, curve: read("in") for name in "1234"},
     ("Turn over", "A out"): lambda read, curve: OCTAVES - read("A"),
-    ("Turn over", "B out"): lambda read, curve: -read("B") / 12,
+    ("Turn over", "B out"): lambda read, curve: -read("B") * CHANCE,
     ("Clock", "pulse"): lambda read, curve: clock(read("1V/oct"), read("reset")),
     ("Clock", "pulse 2"): lambda read, curve: clock(read("1V/oct"), read("reset")),
     ("Noise", "white"): lambda read, curve: WHITE,
@@ -119,7 +120,7 @@ OUTPUTS: dict[Jack, Callable[[Read, str], Volts]] = {
     ("Walk", "out"): lambda read, curve: held(read("in"), read("trigger")),
     ("Walk", "out 2"): lambda read, curve: held(read("in"), read("trigger")),
     **{("Strike", name): lambda read, curve: strike(read("trigger")) for name in ("out", "out 2")},
-    ("Level", "A out"): lambda read, curve: read("A") * read("A level") / 5,
+    **{("Level", name): lambda read, curve: read("A") * read("A level") / 5 for name in ("A out", "A out 2")},
     ("Level", "B out"): lambda read, curve: read("B") * read("B level") / 5 * 0.1,
     ("Filter", "band"): lambda read, curve: rung(read("in"), read("1V/oct")),
     ("Filter", "band 2"): lambda read, curve: rung(read("in"), read("1V/oct")),
@@ -129,30 +130,45 @@ OUTPUTS: dict[Jack, Callable[[Read, str], Volts]] = {
 }
 
 
-@lru_cache(maxsize=32)
+#: What goes into the two that give nothing, a place to look and a place to listen.
+ENDS: list[Jack] = [("Scope", "1"), ("Scope", "2"), ("Out", "left"), ("Out", "right")]
+
+
+@lru_cache(maxsize=64)
 def carried(cords: tuple[Cord, ...], curve: str = "logarithmic") -> dict[Jack, Volts]:
-    """The volts at every output. A cord by which a module is fed from itself is at 0 volts here."""
+    """The volts at every jack. A cord by which a module is fed from itself is at 0 volts here."""
     into = {to: source for source, to in cords if source}
     found: dict[Jack, Volts] = {}
     begun = set()
 
-    def at(output: Jack | None) -> Volts:
-        if output is None or (output in begun and output not in found):
+    def at(jack: Jack) -> Volts:
+        if jack in begun and jack not in found:
             return NOTHING
-        if output not in found:
-            begun.add(output)
-            found[output] = OUTPUTS[output](lambda name: at(into.get((output[0], name))), curve)
-        return found[output]
+        if jack not in found:
+            begun.add(jack)
+            if jack in OUTPUTS:
+                found[jack] = OUTPUTS[jack](lambda name: at((jack[0], name)), curve)
+            else:
+                found[jack] = at(into[jack]) if jack in into else NOTHING
+        return found[jack]
 
-    for output in OUTPUTS:
-        at(output)
+    for jack in (*OUTPUTS, *ENDS):
+        at(jack)
     return found
 
 
-def bounces(volts: dict[Jack, Volts]) -> tuple[np.ndarray, np.ndarray]:
-    """The seconds of every strike that is loud enough to be heard, and how loud each is, as a share of the first."""
-    starts = rises(volts["Clock", "pulse"])
-    loud = np.array([volts["Level", "A out"][start:start + 60].max() for start in starts]) if len(starts) else np.zeros(0)
-    loud = loud / max(loud.max(initial=0), 1e-9)
-    heard = loud > 0.02
+def strikes(volts: dict[Jack, Volts]) -> tuple[np.ndarray, np.ndarray]:
+    """The seconds of every strike that is heard, and how loud each is, as a share of the loudest.
+
+    A strike is heard where what is mixed rises with it: it is louder in the hundredth of a second from the strike on
+    than what is left of the one before. With nothing going to either side of the way out, none is.
+    """
+    mixed, starts = np.abs(volts["Mix", "out"]), rises(volts["Strike", "trigger"])
+    is_out = max(float(np.abs(volts["Out", side]).max()) for side in ("left", "right")) > 0.01
+    if not is_out or not len(starts):
+        return np.zeros(0), np.zeros(0)
+    after = np.array([mixed[start:start + RATE // 100].max() for start in starts])
+    before = np.array([mixed[max(0, start - RATE // 300):start].max(initial=0) for start in starts])
+    loud = after / max(float(after.max()), 0.01)
+    heard = (loud > 0.02) & (after > 1.02 * before)
     return TIME[starts][heard], loud[heard]

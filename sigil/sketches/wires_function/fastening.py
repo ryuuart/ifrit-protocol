@@ -62,11 +62,11 @@ def by_shape(thing: Element, at: Readable, made: Port, to: Port) -> Callable:
 
 
 def by_port(thing: Element, at: Readable, made: Port, to: Port) -> Callable:
-    """A place that was named on it, and the way that faces."""
+    """A place that was marked on it by hand, and the way that faces."""
     return lambda: leaving(made, to, "curve")
 
 
-ASKED = [(by_bounds, "Its bounds", "use_bounds(box)"), (by_shape, "Its shape", "shape.nearest(x, y)"), (by_port, "Its port", "two marks on it")]
+ASKED = [(by_bounds, "Its bounds", "use_bounds(box)"), (by_shape, "Its shape", "shape.nearest(x, y)"), (by_port, "Its port", "by hand: two marks\non it, 10 apart")]
 
 
 def undergone() -> list[tuple[str, dict, dict | None]]:
@@ -148,38 +148,55 @@ KINDS = ["elbow", "curve", "straight", "arc"]
 
 
 def kinds() -> Element:
-    """Four kinds down three ways of saying where they leave and arrive."""
+    """Four kinds down three ways of saying where they leave and arrive, on one pair of turned boxes."""
     time = use_time()
 
     def cell(kind: str, how: str) -> Element:
-        turned = how == "ports"
-        source, one = small("Clock", left=26, top=26, translate_y=computed(lambda: 9 * sin(0.8 * time())),
-                            rotate=computed(lambda: 0.42 + 0.3 * sin(0.8 * time())) if turned else 0)
-        target, other = small("Strike", right=18, top=96, facing="left", translate_x=computed(lambda: 12 * sin(0.8 * time() + 1)),
-                              rotate=computed(lambda: -0.5 + 0.3 * sin(0.8 * time() + 2)) if turned else 0)
+        source, one = small("Clock", wide=66, high=40, left=18, top=46, translate_y=computed(lambda: 7 * sin(0.8 * time())),
+                            rotate=computed(lambda: 0.42 + 0.3 * sin(0.8 * time())))
+        target, other = small("Strike", wide=66, high=40, right=30, top=112, facing="left", translate_x=computed(lambda: 10 * sin(0.8 * time() + 1)),
+                              rotate=computed(lambda: -0.5 + 0.3 * sin(0.8 * time() + 2)))
         at, to = use_bounds(source), use_bounds(target)
-        rounded = {"corner_radius": 10} if kind == "elbow" else {}
+        said = {"clearance": 14, **({"corner_radius": 10} if kind == "elbow" else {})}
         if how == "facing":
-            line = computed(lambda: route.wire(at(), to(), kind=kind, **rounded))
+            line = computed(lambda: route.wire(at(), to(), kind=kind, **said))
         elif how == "said":
-            line = computed(lambda: route.wire(at(), to(), kind=kind, source_side="top", target_side="right", **rounded))
+            line = computed(lambda: route.wire(at(), to(), kind=kind, source_side="top", target_side="right", **said))
         else:
             line = computed(lambda: leaving(one, other, kind))
 
+        def missed() -> list[float]:
+            path = line()
+            ends = path.point_at_length(0)[:2], path.point_at_length(path.length())[:2]
+            return [hypot(x - port.place()[0], y - port.place()[1]) for (x, y), port in zip(ends, (one, other))]
+
         def draw(pen: Graphics):
+            path = line()
             pen.no_fill()
             pen.stroke(PALETTE.foreground)
             pen.stroke_width(2)
-            pen.path(line())
+            pen.path(path)
             pen.fill(PALETTE.foreground)
-            head(pen, line())
+            head(pen, path)
+            for distance, port, miss in zip((0, path.length()), (one, other), missed()):
+                if miss > 0.5:
+                    pen.stroke(PALETTE.warm)
+                    pen.stroke_width(2)
+                    pen.line(*path.point_at_length(distance)[:2], *port.place())
+                    pen.no_stroke()
+                    pen.fill(PALETTE.warm)
+                    pen.circle(*port.place(), 3.5)
 
-        return drawn_over(source, target, text(computed(lambda: f"{line().length():.0f}"), position="absolute", left=8, bottom=6, font_size=11,
-                                               color=PALETTE.ash, font_variant_numeric="tabular-nums"), height=172, draw=draw)
+        length = text(computed(lambda: f"{line().length():.0f} long"), position="absolute", left=8, bottom=6, font_size=11, color=PALETTE.ash,
+                      font_variant_numeric="tabular-nums")
+        misses = text(computed(lambda: " and ".join(f"{miss:.0f}" for miss in missed())), position="absolute", right=8, bottom=5, font_size=13,
+                      font_weight=700, color=computed(lambda: PALETTE.warm if max(missed()) > 0.5 else PALETTE.foreground),
+                      font_variant_numeric="tabular-nums")
+        return drawn_over(source, target, length, misses, height=184, draw=draw)
 
     says = [("facing", "The sides that face", "wire(at(), to(), kind=)"),
             ("said", "The sides that are said", "source_side=\"top\",\ntarget_side=\"right\""),
-            ("ports", "The ways the ports face", "leaving(one, other, kind)")]
+            ("ports", "The way each port faces", "by hand: leaving()")]
     cells = [box(), *(text(kind, classes="label") for kind in KINDS)]
     for how, name, code in says:
         cells.append(box(text(name, classes="label"), text(code, classes="code"), gap=3))

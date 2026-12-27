@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from math import hypot, radians, sin
+from typing import NamedTuple
 
 import numpy as np
 
@@ -13,12 +14,13 @@ from sigil.signals import Readable, computed, signal
 from wires_function.alive import alive
 from wires_function.cords import Look, Point, Points, Port, Swing, bead, cord, hung, straight
 from wires_function.modules import HEIGHT, MODULES, UNIT, WIDTH_STEP, panel, places, plate
-from wires_function.patch import ROUND, Cord, Jack, Volts, bounces, carried
+from wires_function.patch import ROUND, Cord, Jack, Volts, carried, strikes
 
-WIDE, HIGH = 1160, 950
+WIDE, HIGH = 1160, 1000
 CHEEK = 12
 TOPS = 38, 414          # where the two rows of panels begin
 FOOT = 780              # where the case stands on the table
+TABLE = 950             # and where a cord that is pulled out comes to lie on it
 GRAVITY = 9810 * UNIT   # units a second squared
 SPEED = 420             # units a second, of a strike along a cord
 NEAR = 14               # how near a plug has to come to a jack to go in
@@ -26,6 +28,16 @@ HELD_SHADOW = Shadow(16, 34, 44, color="#17130c66")
 
 #: The jacks one strike goes to in turn, from the clock to where it is heard.
 WAY = [("Strike", "trigger"), ("Level", "A"), ("Filter", "in"), ("Mix", "1"), ("Room", "in"), ("Out", "left")]
+
+
+class Round(NamedTuple):
+    """What the patch is while the other end of the one cord is in a jack: its name, and what is said of it in each place."""
+    source: Jack | None
+    name: str
+    being: str          # what the whole is patched to be
+    touch: str          # what there is at each strike
+    clock: str          # what the clock makes of it
+    caption: str
 
 
 class Strand:
@@ -52,8 +64,9 @@ class Case:
     """What the page asks of the case: `patched`, the volts at every jack, where the cords lie and how far the round has come."""
 
     def __init__(self, patch: Sequence[tuple[Jack, Jack]], lengths: Sequence[float], held_out: dict, looks: dict[str, Look],
-                 elsewhere: tuple[Jack, Sequence[Jack | None]], curve: str):
-        self.time, self.looks, self.held_out, self.elsewhere = use_time(), looks, held_out, elsewhere
+                 pulled: Jack, rounds: Sequence[Round], curve: str):
+        self.time, self.looks, self.held_out, self.pulled, self.rounds = use_time(), looks, held_out, pulled, rounds
+        self.patch, self.curve = tuple(patch), curve
         self.modules: dict[str, Element] = {}
         self.ports: dict[Jack, Port] = {}
         self.moved: dict[str, tuple[float, float]] = {}     # how far a hand has taken a panel from its place
@@ -68,14 +81,16 @@ class Case:
         homes, self.blanks = places()
         self.home = {name: (CHEEK + along * WIDTH_STEP * UNIT, TOPS[row]) for name, (row, along) in homes.items()}
         self.strands = [Strand(*pair, self.long_enough(*pair, lengths)) for pair in patch]
-        jack, stays = elsewhere
+        jack = pulled
+        self.stays = [rounds[0].source, *(each.source for each in rounds)]      # the first of them has two rounds
         self.wanderer = next(strand for strand in self.strands if strand.ends[1] == jack)
-        farthest = max(self.away(source, jack) for source in stays if source)
+        farthest = max(self.away(source, jack) for source in self.stays if source)
         self.wanderer.millimetres = next((length for length in lengths if length > farthest + 8), lengths[-1])
         self.patched = signal(tuple(strand.cord for strand in self.strands))
         self.volts: Readable[dict[Jack, Volts]] = computed(lambda: carried(self.whole(self.patched()), curve))
-        self.struck = computed(lambda: bounces(self.volts()))
+        self.struck = computed(lambda: strikes(self.volts()))
         self.lying = computed(self.lie)
+        self.round = computed(self.named)
         self.element = self.made()
 
     @staticmethod
@@ -97,6 +112,26 @@ class Case:
             place = np.multiply(MODULES[name].jacks[jack][:2], UNIT) - middle
             ends.append(self.home[name] + middle + (x, y) + scale * np.array((place @ (cosine, -sine), place @ (sine, cosine))))
         return float(np.hypot(*(ends[1] - ends[0]))) / UNIT
+
+    def with_source(self, source: Jack | None) -> tuple[Cord, ...]:
+        """The patch as it is at first, with the one cord coming from another jack or from none."""
+        return self.whole(tuple((source, to) if to == self.pulled else (one, to) for one, to in self.patch))
+
+    def named(self) -> Round | None:
+        """Which of the rounds this is by its strikes, and by the jack the one cord comes from, or none of them.
+
+        What a hand has patched beside it makes no other patch of it while the same is heard, but for a strike at the end.
+        """
+        source = next((one for one, to in self.whole(self.patched()) if to == self.pulled), None)
+        each = next((each for each in self.rounds if each.source == source), None)
+        if each is None:
+            return None
+        seconds, meant = self.struck()[0], strikes(carried(self.with_source(source), self.curve))[0]
+        count = min(len(seconds), len(meant))
+        return each if abs(len(seconds) - len(meant)) <= 1 and count and np.allclose(seconds[:count], meant[:count], atol=0.002) else None
+
+    def plugs_out(self) -> int:
+        return sum(end is None for strand in self.strands for end in strand.ends)
 
     # Where everything is.
 
@@ -127,10 +162,10 @@ class Case:
         self.patched.set(tuple(strand.cord for strand in self.strands))
 
     def take(self, strand: Strand, end: int, x: float, y: float) -> None:
+        """A hand has a plug by its end. What the patch gives is told by whoever took it."""
         if strand.ends[1 - end] is None:
             return                      # its other end is in nothing, and a cord has to hold on somewhere
         strand.ends[end], strand.rope, strand.hand = None, None, (end, (x, y))
-        self.tell()
 
     def let_go(self, strand: Strand) -> None:
         """Into the nearest jack that has room, or into nothing."""
@@ -154,6 +189,12 @@ class Case:
         strand.rope = physics.rope(*points[0], *points[-1], count=len(points), length=strand.length, pins=(0,), iterations=24)
         strand.rope.positions[:] = points
 
+    @staticmethod
+    def on_the_table(places: np.ndarray) -> np.ndarray:
+        """A cord lies on the table and not in it, some of it nearer than the rest."""
+        places[:, 1] = np.minimum(places[:, 1], TABLE + 7 * np.sin(1.1 * np.arange(len(places))))
+        return places
+
     def step(self, frame: Frame) -> None:
         if not self.touched:
             self.unwatched(frame.time)
@@ -174,7 +215,8 @@ class Case:
         for strand, points in self.lying():
             if strand.rope is not None:
                 strand.rope.positions[0] = points[0] if strand.ends[0] else points[-1]
-                strand.rope.step(frame.delta, physics.gravity(GRAVITY / 6), physics.drag(1.6))
+                strand.rope.step(frame.delta, physics.gravity(GRAVITY / 6), physics.drag(1.6), constraints=[self.on_the_table])
+                strand.rope.velocities[strand.rope.positions[:, 1] > TABLE - 8] *= 0.8
                 continue
             (x, y), (to_x, to_y) = points[0], points[-1]
             deep = float(points[:, 1].max()) - (y + to_y) / 2
@@ -186,10 +228,10 @@ class Case:
 
     def unwatched(self, time: float) -> None:
         """One plug goes from jack to jack, a round in each, for as long as nobody has touched anything."""
-        strand, (_, stays) = self.wanderer, self.elsewhere
+        strand, stays = self.wanderer, self.stays
         turn, phase = divmod(time, ROUND)
         now, then = (stays[int(turn + ahead) % len(stays)] for ahead in (0, 1))
-        begins, takes = ROUND - 0.75, 0.6
+        begins, takes = ROUND - 0.6, 0.5        # once the last strike has been heard, and what is computed changes when it is in
         if now == then or phase < begins:
             if strand.hand:
                 self.let_go(strand)
@@ -209,11 +251,16 @@ class Case:
     def pressed(self, event: PointerEvent) -> None:
         x, y = event.x - self.hold().x, event.y - self.hold().y
         event.set_pointer_capture()
-        self.touched = True
+        if not self.touched:
+            self.touched = True
+            hand = self.wanderer.hand
+            if hand and hypot(x - hand[1][0], y - hand[1][1]) >= NEAR:
+                self.let_go(self.wanderer)      # nobody carries it any longer, so it falls
         for strand, points in reversed(self.lying()):
             for end, place in ((0, 0), (1, -1)):
                 if hypot(x - points[place][0], y - points[place][1]) < NEAR:
                     self.take(strand, end, x, y)
+                    self.tell()
                     self.dragged = strand
                     return
         self.dragged = next((name for name in sorted(self.modules, key=lambda name: name not in self.lifted())
@@ -251,19 +298,21 @@ class Case:
     # How it is drawn.
 
     def loops(self, in_front: bool) -> Callable[[Graphics], None]:
-        """The cords behind every panel that is held out, or those that go to one."""
+        """The cords behind every panel that is held out, or those that go to one, and those with a plug that hangs free, which fall over it."""
         def draw(pen: Graphics):
             followed, lifted = self.followed(), self.lifted()
             starts, runs = self.beads()
             for index, (strand, points) in enumerate(self.lying()):
-                if any(jack and jack[0] in lifted for jack in strand.ends) != in_front:
+                if any(jack is None or jack[0] in lifted for jack in strand.ends) != in_front:
                     continue
-                cord(pen, points, self.looks[strand.carries], opacity=1 if followed in (None, index) else 0.2)
+                seen = 1 if followed in (None, index) else 0.2
+                cord(pen, points, self.looks[strand.carries], opacity=seen,
+                     free=(strand.ends[0] is None, strand.ends[1] is None))
                 if strand.ends[1] in starts:
                     for run, strength in runs:
                         share = (run - starts[strand.ends[1]]) / strand.length
                         if -0.03 < share < 1.03:
-                            bead(pen, points, share, strand.length, strength(strand.ends[1]))
+                            bead(pen, points, share, strand.length, seen * strength(strand.ends[1]))
 
         return draw
 

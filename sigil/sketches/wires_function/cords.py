@@ -54,23 +54,39 @@ def port(x: float, y: float, facing: Point | None = None) -> tuple[list[Element]
 
 
 def leaving(one: Port, other: Port, kind: str, stub: float = 16) -> Path:
-    """A wire that leaves each port by the way that faces.
+    """A wire that leaves each port the way that faces, and for `stub` at least.
 
     By hand, since a wire of `sigil.route` leaves by one of four sides, and those are the page's.
     """
-    (x, y), (across, down) = one.place(), one.way()
-    (to_x, to_y), (to_across, to_down) = other.place(), other.way()
-    if kind == "straight" or kind == "arc":
-        return route.wire((x, y, 0, 0), (to_x, to_y, 0, 0), kind=kind)
+    start, (across, down) = one.place(), one.way()
+    end, (to_across, to_down) = other.place(), other.way()
+    out, into = (start[0] + across * stub, start[1] + down * stub), (end[0] + to_across * stub, end[1] + to_down * stub)
+    if kind == "elbow":
+        middle = (out[0] + into[0]) / 2
+        return route.through([start, out, (middle, out[1]), (middle, into[1]), into, end], corner_radius=10)
+    if kind == "straight":
+        return route.through([start, out, into, end], corner_radius=10)
+    made = Path()
+    made.move_to(*start)
     if kind == "curve":
-        reach = max(stub, hypot(to_x - x, to_y - y) / 2)
-        made = Path()
-        made.move_to(x, y)
-        made.bezier_curve_to(x + across * reach, y + down * reach, to_x + to_across * reach, to_y + to_down * reach, to_x, to_y)
+        reach = max(stub, hypot(end[0] - start[0], end[1] - start[1]) / 2)
+        made.bezier_curve_to(start[0] + across * reach, start[1] + down * reach, end[0] + to_across * reach, end[1] + to_down * reach, *end)
         return made
-    out, into = (x + across * stub, y + down * stub), (to_x + to_across * stub, to_y + to_down * stub)
-    middle = (out[0] + into[0]) / 2
-    return route.through([(x, y), out, (middle, out[1]), (middle, into[1]), into, (to_x, to_y)], corner_radius=10)
+    made.line_to(*out)
+
+    def onward(arc: Path) -> float:
+        """How well an arc goes on from the one stub and into the other: 2 where both are straight on."""
+        (x, y), (to_x, to_y) = arc.point_at_length(1)[:2], arc.point_at_length(arc.length() - 1)[:2]
+        return (x - out[0]) * across + (y - out[1]) * down + (to_x - into[0]) * to_across + (to_y - into[1]) * to_down
+
+    arc = max((route.wire((*out, 0, 0), (*into, 0, 0), kind=kind, bend=bend) for bend in (0.25, -0.25)), key=onward)
+    for letter, numbers in arc.segments():
+        if letter == "C":
+            made.bezier_curve_to(*numbers)
+        elif letter == "Q":
+            made.quadratic_curve_to(*numbers)
+    made.line_to(*end)
+    return made
 
 
 def hung(start: Point, end: Point, length: float, tilt: float = 0, count: int = 28) -> Points | None:
@@ -152,7 +168,7 @@ def shadow(pen: Graphics, points: Points, wide: float = 8.5, high: float = 15) -
 
 
 def boot(pen: Graphics, x: float, y: float, wide: float = 8.5) -> None:
-    """A plug from in front: its round grip, lit from the upper left."""
+    """A plug that is in, from in front: its round grip, lit from the upper left."""
     pen.no_stroke()
     size = wide / 8.5
     pen.fill(with_alpha("#17130c", 0.28))
@@ -165,21 +181,51 @@ def boot(pen: Graphics, x: float, y: float, wide: float = 8.5) -> None:
     pen.circle(x, y, 7.6 * size)
 
 
-def cord(pen: Graphics, points: Points, look: Look, *, wide: float = 8.5, opacity: float = 1) -> None:
-    """Its shadow, its plugs and itself, so that the next that is drawn lies on all of it."""
+def loose(pen: Graphics, points: Points, wide: float = 8.5) -> None:
+    """A plug that is in nothing, from the side, at the last of these points and the way they run: its grip, and its tip of metal."""
+    (x, y), (before_x, before_y) = points[-1], points[-3]
+    with pen.state():
+        pen.translate(x, y)
+        pen.rotate(atan2(y - before_y, x - before_x))
+        pen.scale(wide / 8.5)
+        pen.no_stroke()
+        pen.fill(with_alpha("#17130c", 0.25))
+        pen.rect(-2, 1, 56, 10, 4)
+        pen.fill("#5d594f")
+        pen.rect(30, -4.2, 21, 8.4, 1)
+        pen.circle(52.5, 0, 4.2)
+        pen.fill("#a39e92")
+        pen.rect(30, -3.3, 21, 6.6)
+        pen.circle(52.5, 0, 3.3)
+        pen.fill("#fbf9f3")
+        pen.rect(30, -2.4, 21, 2)
+        pen.fill("#17150f")
+        pen.rect(44.5, -4.2, 2.2, 8.4)
+        pen.rect(-4, -6.6, 36, 13.2, 3.5)
+        pen.fill("#4f4a42")
+        pen.rect(-1, -4.6, 30, 2.6, 1.3)
+
+
+def cord(pen: Graphics, points: Points, look: Look, *, wide: float = 8.5, opacity: float = 1, free: tuple[bool, bool] = (False, False)) -> None:
+    """Its shadow, its plugs and itself, so that the next that is drawn lies on all of it. `free` is which of its plugs are in nothing."""
     with pen.layer(opacity=opacity) if opacity < 1 else pen.state():
         shadow(pen, points, wide)
-        for x, y in (points[0], points[-1]):
-            boot(pen, x, y, wide)
+        for way, is_free in ((points[::-1], free[0]), (points, free[1])):
+            if not is_free:
+                boot(pen, *way[-1], wide)
         line = shapes.curve(points.tolist())
-        pen.no_fill()
-        pen.stroke_linecap("round")
-        pen.stroke([(look.color, wide), (look.edge, wide * 1.26)])
-        pen.path(line)
-        pen.translate(-0.13 * wide, -0.2 * wide)
-        pen.stroke(with_alpha(look.shine, 0.75))
-        pen.stroke_width(0.17 * wide)
-        pen.path(line)
+        with pen.state():
+            pen.no_fill()
+            pen.stroke_linecap("round")
+            pen.stroke([(look.color, wide), (look.edge, wide * 1.26)])
+            pen.path(line)
+            pen.translate(-0.13 * wide, -0.2 * wide)
+            pen.stroke(with_alpha(look.shine, 0.75))
+            pen.stroke_width(0.17 * wide)
+            pen.path(line)
+        for way, is_free in ((points[::-1], free[0]), (points, free[1])):
+            if is_free:
+                loose(pen, way, wide)
 
 
 def stretch(points: Points, start: float, end: float) -> Points | None:
