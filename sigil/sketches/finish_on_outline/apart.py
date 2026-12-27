@@ -21,12 +21,12 @@ STEPS_OF_CHROME = [
 ]
 STEPS_OF_GEL = [
     ("Halo", "paint.shadow(Shadow(…))", "Its own colour, let through onto what is under it."),
-    ("Body", "domed(*body)", "Six stops of one blue, laid from the top of the round to its foot."),
+    ("Body", "domed(*body)", "Six stops of one blue, by how the skin leans: from the top of the round to its foot."),
     ("Foot", 'paint.layer(…, blend_mode="screen")', "The light that went in at the top comes out here."),
     ("Vignette", "by_distance(…)", "At the edge one looks through the most resin."),
     ("Outline", 'paint.stroke(…, align="inside")', "One unit, whatever the height."),
     ("Recess", "by_distance(…, y=…)", "The same distance, moved down: a shade within."),
-    ("Window", 'glinted(section="round")', "The room in its skin, over whatever is printed."),
+    ("Window", 'glinted(crown=…)', "The room in its skin, over whatever is printed."),
 ]
 CUT = (22, 6)
 
@@ -156,40 +156,40 @@ def disc(width: float, height: float) -> Path:
     return Path.circle(width / 2, height / 2, 0.36 * height)
 
 
-def held(*steps, size=(184, 108), content=None, **declared):
+def held(*steps, size=(164, 90), content=None, **declared):
     """The cut plate, chromed, under some more steps."""
     return box(content, width=size[0], height=size[1], flex_shrink=0, align_items="center", justify_content="center",
                border_shape=tag, paint=[*chrome(size[1])[:2], *steps, *chrome(size[1])[3:5]], **declared)
 
 
-def rays(radius: float = 100, count: int = 22):
-    """A sunburst larger than what holds it."""
+def rays(radius: float = 52, count: int = 22):
+    """A sunburst taller than what holds it."""
     return box(width=2 * radius, height=2 * radius, flex_shrink=0, border_radius=radius,
                background=fills.rays("transparent", RED, count=count, x=radius, y=radius))
 
 
 def told():
     return kit.comparison(
-        kit.figure(kit.listing(kit.source(hatch), marked="placed.outline", font_size=10.5, line_height=1.45, min_height=174),
-                   kit.well(held(hatch), background=STONE, height=150),
+        kit.figure(kit.listing(kit.source(hatch), marked="placed.outline", font_size=10.5, line_height=1.3, min_height=0),
+                   kit.well(held(hatch), background=STONE, height=116),
                    label="A step of the sketch's own", index="A",
                    caption="A function of a pen and the element. It asks for the outline, and is cut to it."),
         kit.figure(kit.comparison(
-            kit.figure(kit.well(held(paint.fill(ENAMEL)), background=STONE, height=150), code="paint.fill(ENAMEL)"),
+            kit.figure(kit.well(held(paint.fill(ENAMEL)), background=STONE, height=116), code="paint.fill(ENAMEL)"),
             kit.figure(kit.well(held(paint.fill(ENAMEL, disc), paint.shadow(Shadow(2, 3, 5, color="#000000a0", inset=True), shape=disc)),
-                                background=STONE, height=150), code="paint.fill(ENAMEL, disc)"), columns=1, row_gap=14),
+                                background=STONE, height=116), code="paint.fill(ENAMEL, disc)"), columns=1, row_gap=10),
             label="One step handed another shape", index="B",
             caption="The rest keep to the plate. Its shade is handed the same shape, or it would fall along the plate."),
         kit.figure(kit.comparison(
-            kit.figure(kit.well(held(content=rays(), overflow="visible"), background=STONE, height=150), code='overflow="visible"'),
-            kit.figure(kit.well(held(content=rays(), overflow="hidden"), background=STONE, height=150), code='overflow="hidden"'),
-            columns=1, row_gap=14),
+            kit.figure(kit.well(held(content=rays(), size=(130, 62), overflow="visible"), background=STONE, height=116), code='overflow="visible"'),
+            kit.figure(kit.well(held(content=rays(), size=(130, 62), overflow="hidden"), background=STONE, height=116), code='overflow="hidden"'),
+            columns=1, row_gap=10),
             label="What it holds, cut to it", index="C",
-            caption="A sunburst larger than the plate. Cut, it lies over the rim as well, since a shape has one edge and no inner one."),
+            caption="A sunburst taller than the plate. Cut, it lies over the rim as well, since a shape has one edge and no inner one."),
         row_gap=18)
 
 
-BOXES = [(90, 90), (180, 90), (90, 180)]
+BOXES = [(62, 62), (124, 62), (62, 124)]
 
 
 def stretched(width: float, height: float) -> Path:
@@ -208,7 +208,7 @@ def cut(outline: Path) -> tuple[int, int]:
 def said_three_ways():
     """One outline said three ways, each in boxes of three sizes, with what it cuts off a corner."""
     ways = [("Its own corners", dict(border_radius=CUT[0]), None, "border_radius=22", "The box has them already."),
-            ("A path", dict(border_shape=tag(*BOXES[0])), stretched, "border_shape=tag(90, 90)", "Stretched with the box, and its corners with it."),
+            ("A path", dict(border_shape=tag(*BOXES[0])), stretched, "border_shape=tag(62, 62)", "Stretched with the box, and its corners with it."),
             ("A function of the box", dict(border_shape=tag), tag, "border_shape=tag", "Asked again at each size, so its corners stay.")]
 
     def one(width, height, shaped, outline):
@@ -219,6 +219,6 @@ def said_three_ways():
                    background=PAPER, border_width=3, border_color=INK, **shaped)
 
     return kit.comparison(
-        kit.figure(kit.well(*(one(*size, shaped, outline) for size in BOXES), flex_direction="row", gap=14, height=208),
+        kit.figure(kit.well(*(one(*size, shaped, outline) for size in BOXES), flex_direction="row", gap=14, height=142),
                    label=name, code=code, caption=said)
         for name, shaped, outline, code, said in ways)

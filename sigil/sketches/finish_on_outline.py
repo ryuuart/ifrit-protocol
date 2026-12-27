@@ -53,7 +53,7 @@ STYLESHEET = [
 ]
 
 
-@sketch(size=(1360, 8020), pixel_ratio=2, capture_at=2.5, tags=("Paint/Finishes",))
+@sketch(size=(1360, 7670), pixel_ratio=2, capture_at=2.5, tags=("Paint/Finishes",))
 def finish_on_outline():
     time = use_time()
     turn = computed(lambda: radians(REST + SWING * sin(tau * time() / LOOP)))
@@ -67,17 +67,17 @@ def finish_on_outline():
             kit.section("The gel, large", apart.large(), note="Its lengths, and at the right the stops of its body.", code=f"gel({apart.LARGE})"),
             kit.section("Its lengths are shares of its height", apart.shares(80),
                         kit.section("Its body is one blue", apart.stops(), minor=True, code="tint(other, amount)"),
-                        note="Where the window lies is said by nobody: it follows from the round and the room."),
+                        note="All but its outline, which is one unit. Where the window lies is said by nobody: it follows from the round and the room."),
             spans=(8, 4)),
         kit.section("What a step goes by", apart.told(), apart.said_three_ways(),
                     note="The element's outline, a shape it is handed, or for what the element holds a cut. And an outline is said in three ways."),
         kit.section("Any finish on any outline", crossing.crossing(), note="Each row is one list of steps and each column one outline.",
                     code="dressed(FINISHES[row], OUTLINES[column])"),
         kit.section("The box a finish is stretched over", crossing.which_box(),
-                    note="One ramp, and one room. The marks under each say where it begins and how far it runs."),
+                    note="One ramp, and one room. The marks under each say where it begins and how far it runs, and the wave where the horizon is."),
         kit.columns(
             kit.section("One distance, read four ways", kit.comparison(
-                kit.figure(distances.contours(), caption="A line every four units, from the edge in and from the edge out. They turn a corner round outside, and meet in a ridge inside.",
+                kit.figure(distances.contours(), caption="A line every four units, from the edge in and from the edge out. On the side a corner points to they go round it, and on the side it opens to they meet in a crease, within the letter and without.",
                            code="fills.distance(outline, …, repeat=True)"),
                 kit.figure(distances.readings(), caption="How much of each there is, by how far away the edge is. A border is a band of it, a glow dies with it, "
                            "a shadow is a glow that was moved, and a slope climbs with it."))),
@@ -92,22 +92,21 @@ def finish_on_outline():
                     "and how wide it is how soft.", code="lifted(height)"),
         kit.section("The words a shadow has", distances.words_for_it(), note="The last three each put one shadow under a thing that can be seen through."),
         kit.columns(
-            kit.section("An edge wider than the stroke", breaking.wider(), note="One letter, thick and thin, and wider and wider edges."),
+            kit.section("An edge wider than the stroke", breaking.wider(), note="One letter in one silver, lit from the top left, and wider and wider edges."),
             kit.section("Across its thickest stroke", kit.numeral(f"{breaking.STEM:.1f}", color=INK, font_size=84, caption="units from its edge to its middle, and no edge goes deeper"),
                         breaking.through_the_stem(), breaking.left_flat()),
             spans=(9, 3)),
         kit.columns(
             kit.section("A picture too faint to have an edge", breaking.faint(), note="The red line is laid along whatever edge is found.", code="silhouette(drawing, least=0.5)"),
-            kit.section("How opaque it is", breaking.covers(), note="Along a line through the eye."),
+            kit.section("How opaque it is", breaking.covers(), note="Along a line through the eye, from 45 in 100 up."),
             spans=(9, 3)),
-        kit.section("Letters that join", breaking.joined(), note="The letters of a car's script are one casting."),
+        kit.section("Letters that join", breaking.joined(), note="A script on the wing of a car is one casting."),
         kit.columns(
-            kit.section("At any height", pills, note="Every length is a share. The last is taller than it is wide, and its round lies the other way.", code="suited(gel)"),
+            kit.section("At any height", pills, note="All but the outline is a share of how thick it is, and the last, 140 high, is 112 thick.", code="suited(gel)"),
             kit.section("At one that changes", live, trace, note="On a ground that does too."),
             spans=(9, 3)),
-        kit.section("Against a body", kit.comparison(breaking.against_a_body()), note="The same outline, and the same list of panels in kit.studio."),
         title="A finish follows an edge",
-        subtitle="Each coat is laid along the edge of the one beneath it. What shines is a room, and it is the same room for all of them.",
+        subtitle="Each coat is laid along the edge of the one beneath it. Chrome, enamel and resin shine with a room, and all three with the same one.",
         footer="Not shown: a text or a drawing that finds its own edge. Letters are given here as outlines and the bird's is traced by the sketch, since paint goes by a box or by a path.",
         stylesheet=STYLESHEET,
     )

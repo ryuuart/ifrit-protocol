@@ -6,6 +6,9 @@ the second nothing can be mirrored. ``EDGE`` works both out from the lines
 of the outline, at every place it is asked. A section, a chisel, a round or a
 hollow, turns how far into how steep; how steep and which way are which way
 the surface faces; and that is all a mirror needs.
+
+What was cut goes by the nearest edge, and has a crease where two are as near.
+What was poured has none: it goes by its skin, which `swelling` works out.
 """
 
 from collections.abc import Callable
@@ -18,6 +21,8 @@ from sigil.fills import distance
 
 from finish_on_outline.edges import deepest, moved, rows
 from finish_on_outline.room import SEEN, furnished
+from finish_on_outline.swelling import swelling
+from finish_on_outline.tubing import tubing
 
 EDGE = """
 struct Edge { away: f32, out: vec2<f32> }
@@ -37,18 +42,21 @@ fn edge(p: vec2<f32>) -> Edge {
         if (line.y <= p.y && line.w > p.y && side > 0.0) { turns += 1; }
         if (line.y > p.y && line.w <= p.y && side < 0.0) { turns -= 1; }
     }
-    // On a curve the way out turns along the line: it is read at the one place whose way out goes through here.
+    // On a curve the way out turns along the line, and a little on past its ends: it is read at the one place whose way out goes
+    // through here. At a corner, where two lines have each their own, it is straight away from the corner.
     let line = params.lines[nearest];
     let along = line.zw - line.xy;
     let share = dot(p - line.xy, along) / dot(along, along);
+    let first = params.outward[nearest].xy;
+    let turned = params.outward[nearest].zw - first;
+    let ends = params.corners[nearest];
     var way = gap;
-    if (share > 0.0 && share < 1.0) {
-        let first = params.outward[nearest].xy;
-        let turned = params.outward[nearest].zw - first;
+    if ((share > 0.0 || ends.x < 0.5) && (share < 1.0 || ends.y < 0.5)) {
         let by = determinant(mat2x2(along, first)) - determinant(mat2x2(p - line.xy, turned));
-        way = first + turned * clamp(determinant(mat2x2(p - line.xy, first)) / select(by, 1.0, abs(by) < 1e-6), 0.0, 1.0);
-        if (dot(way, gap) < 0.0) { way = -way; }
+        let at = determinant(mat2x2(p - line.xy, first)) / select(by, 1.0, abs(by) < 1e-6);
+        way = first + turned * clamp(at, ends.x - 1.0, 2.0 - ends.y);
     }
+    if (dot(way, gap) < 0.0) { way = -way; }
     let inside = select(-1.0, 1.0, turns != 0);
     return Edge(inside * sqrt(best), -inside * way / max(length(way), 1e-6));
 }
@@ -66,12 +74,30 @@ fn facing(p: vec2<f32>, e: Edge) -> vec3<f32> {
     let at = (p - params.over.xy) / max(params.over.zw, vec2(1.0)) * 2.0 - 1.0;
     let share = clamp(e.away / params.width, 0.0, 1.0);
     let flat_ = step(1.0, share);
-    let fold = params.fold * vec2(0.6 * sin(3.1 * at.y + 5.3 * at.x), sin(7.6 * at.x + 0.9 * at.y)) * mix(0.35, 1.0, flat_);
+    let folded = select(mix(0.35, 1.0, flat_), 1.0, params.lean == 0.0);     // a slope is stiffer than the face it goes round
+    let fold = params.fold * vec2(0.6 * sin(3.1 * at.y + 5.3 * at.x), sin(7.6 * at.x + 0.9 * at.y)) * folded;
     let tilt = e.out * steep(share) + params.crown * at + fold;
     return normalize(vec3(tilt.x, -tilt.y, 1.0));
 }
 """
 SECTIONS = {"chisel": 0.0, "round": 1.0, "hollow": 2.0}
+
+# How a surface lies by its nearest edge, and how by its skin: a table of the way it leans, two numbers of twelve bits to a square.
+CUT = "fn lies(p: vec2<f32>, e: Edge) -> Edge { return e; }"
+POURED = """
+fn told(at: vec2<i32>) -> vec2<f32> {
+    let bytes = vec3<u32>(textureLoad(input0, at, 0).rgb * 255.0 + 0.5);
+    return vec2(f32(bytes.x << 4u | bytes.y >> 4u), f32((bytes.y & 15u) << 8u | bytes.z)) / 4095.0 * 2.0 - 1.0;
+}
+fn lies(p: vec2<f32>, e: Edge) -> Edge {
+    let at = clamp((p - params.grid.xy) / params.grid.z, vec2(0.0), vec2<f32>(textureDimensions(input0)) - 1.001);
+    let first = vec2<i32>(at);
+    let past = fract(at);
+    let lean = mix(mix(told(first), told(first + vec2(1, 0)), past.x), mix(told(first + vec2(0, 1)), told(first + vec2(1, 1)), past.x), past.y);
+    let steepness = length(lean);
+    return Edge(params.width * (1.0 - min(steepness, 1.0)), lean / max(steepness, 1e-6));
+}
+"""
 
 # A pixel is asked at four places, so that the line where two slopes meet is as smooth as the edge itself.
 WHOLE = """
@@ -83,7 +109,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         let p = middle + pixel * (vec2(f32((index * 2 + index / 2) % 4), f32(index)) - 1.5) / 4.0;
         var e = edge(p);
         e.away -= params.within;
-        sum += coat(p, e) * mix(1.0, clamp(2.0 * e.away / pixel + 0.5, 0.0, 1.0), params.cut);
+        sum += coat(p, lies(p, e)) * mix(1.0, clamp(2.0 * e.away / pixel + 0.5, 0.0, 1.0), params.cut);
     }
     return sum / 4.0;
 }
@@ -103,16 +129,19 @@ def its_own(placed) -> Laid:
     return Laid(*placed.outline.bounds())
 
 
-def coat(program: str, *, margin: float = 1, cut: bool = True, over: Callable = its_own, turn=0.0, by_outline=None, **told):
+def coat(program: str, *, margin: float = 1, cut: bool = True, over: Callable = its_own, turn=0.0, poured: bool = False,
+         by_outline: Callable | None = None, **told):
     """A step that asks a program for the colour of every place on the element's outline, and ``margin`` units round it.
 
     What it is told may be a function of how deep the outline is, and
     ``within`` is how far in from the outline its own edge stands. The
     program is made as large as the box and no larger, by ``image``, where
     ``paint.fill`` would make it as large as the sheet. ``turn`` is a number or
-    a signal, and only that is asked again in every picture.
+    a signal, and only that is asked again in every picture. ``poured`` has
+    the surface lie by its skin. ``by_outline`` is asked for what goes by
+    more of an outline than how deep it is.
     """
-    source = EDGE + SEEN + SECTION + program + WHOLE
+    source = EDGE + SEEN + SECTION + (POURED if poured else CUT) + program + WHOLE
     kept = {}
 
     def step(graphics, placed):
@@ -121,13 +150,18 @@ def coat(program: str, *, margin: float = 1, cut: bool = True, over: Callable = 
         key = (box, at, outline.to_svg())
         if key not in kept:
             deep = deepest(outline)
-            lines, outward = rows(outline)
-            kept[key] = {"lines": lines, "outward": outward, "over": tuple(at), "margin": (margin, margin), "cut": float(cut),
-                         "size": (box[0] + 2 * margin, box[1] + 2 * margin),
-                         **{"section": 0.0, "width": 1.0, "within": 0.0, "lean": 0.0, "crown": (0.0, 0.0), "fold": 0.0},
-                         **furnished(), **{name: value(deep) if callable(value) else value for name, value in told.items()},
-                         **{name: ask(outline) for name, ask in (by_outline or {}).items()}}
-        made = shader(source, **kept[key], turn=float(turn() if callable(turn) else turn))
+            lines, outward, corners = rows(outline)
+            tables, grid = [], (0.0, 0.0, 1.0)
+            if poured:
+                table, grid = swelling(outline)
+                tables.append(table)
+            named = {"lines": lines, "outward": outward, "corners": corners, "grid": grid, "over": tuple(at), "margin": (margin, margin),
+                     "cut": float(cut), "size": (box[0] + 2 * margin, box[1] + 2 * margin),
+                     **{"section": 0.0, "width": 1.0, "within": 0.0, "lean": 0.0, "crown": (0.0, 0.0), "fold": 0.0},
+                     **furnished(), **{name: value(deep) if callable(value) else value for name, value in told.items()}}
+            kept[key] = tables, {**named, **(by_outline(outline) if by_outline else {})}
+        tables, named = kept[key]
+        made = shader(source, *tables, **named, turn=float(turn() if callable(turn) else turn))
         graphics.image(made, -margin, -margin, box[0] + 2 * margin, box[1] + 2 * margin)
 
     return step
@@ -137,7 +171,7 @@ def coat(program: str, *, margin: float = 1, cut: bool = True, over: Callable = 
 MIRRORED = """
 fn coat(p: vec2<f32>, e: Edge) -> vec4<f32> {
     let n = facing(p, e);
-    let seen = room(reflect(vec3(0.0, 0.0, -1.0), n), 0.012);
+    let seen = room(reflect(vec3(0.0, 0.0, -1.0), n), params.soft);
     let metal = params.tint.rgb * min(seen.wall * (1.0 - 0.18 * (1.0 - n.z)) + seen.light, vec3(1.0));
     let band = mix(1.0, clamp((params.width - e.away) * 2.0, 0.0, 1.0), params.rim);
     return vec4(metal, 1.0) * band;
@@ -145,9 +179,31 @@ fn coat(p: vec2<f32>, e: Edge) -> vec4<f32> {
 """
 
 
-def mirrored(*, section="chisel", width=1.0, lean=0.8, crown=(0.0, 0.32), fold=0.0, tint="#ffffff", rim=False, **told):
-    """Polished metal: a slope along the edge, and past its width a face that is crowned and folded. ``rim`` is the slope alone."""
-    return coat(MIRRORED, section=SECTIONS[section], width=width, lean=lean, crown=crown, fold=fold, tint=tint, rim=float(rim), **told)
+def mirrored(*, section="chisel", width=1.0, lean=0.8, crown=(0.0, 0.32), fold=0.0, tint="#ffffff", rim=False, soft=0.012, **told):
+    """Polished metal: a slope along the edge, and past its width a face that is crowned and folded.
+
+    ``rim`` is the slope alone, and ``soft`` how far the edge of what is mirrored is blurred: what is narrower than a pixel asks for more.
+    """
+    return coat(MIRRORED, section=SECTIONS[section], width=width, lean=lean, crown=crown, fold=fold, tint=tint, rim=float(rim), soft=soft, **told)
+
+
+# The same slope with no room in it: a matt metal, a light from one side, and the two colours the library's bevel is lit with.
+LIT = """
+fn coat(p: vec2<f32>, e: Edge) -> vec4<f32> {
+    let slope = e.out * steep(clamp(e.away / params.width, 0.0, 1.0));
+    let light = normalize(vec3(-1.0, -1.0, 1.4142136));
+    let lit = max(dot(normalize(vec3(slope, 1.0)), light), 0.0);
+    let toward = params.highlight * max(lit - light.z, 0.0) / (1.0 - light.z);
+    let away = params.shade_ * max(light.z - lit, 0.0) / light.z;
+    let laid = select(away, toward, lit > light.z);
+    return laid + params.tint * (1.0 - laid.a);
+}
+"""
+
+
+def lit(tint, *, width, lean=1.0, highlight="#ffffffb3", shadow="#00000080"):
+    """A matt slope along the edge, lit from the top left at half a right angle above the page."""
+    return coat(LIT, tint=tint, width=width, lean=lean, highlight=highlight, shade_=shadow)
 
 
 # What lies clear over something else shows the panels and little of the wall, more of both where one looks along it.
@@ -162,9 +218,9 @@ fn coat(p: vec2<f32>, e: Edge) -> vec4<f32> {
 """
 
 
-def glinted(*, section="round", width=1.0, lean=0.9, crown=(0.3, 0.0), clear=0.12, soft=0.02, **told):
+def glinted(*, section="round", width=lambda deep: deep, lean=0.9, crown=(0.3, 0.0), clear=0.12, soft=0.02, **told):
     """The room in a clear skin, over whatever is under it."""
-    return coat(GLINTED, section=SECTIONS[section], width=width, lean=lean, crown=crown, clear=clear, soft=soft, **told)
+    return coat(GLINTED, section=SECTIONS[section], width=width, lean=lean, crown=crown, clear=clear, soft=soft, poured=True, **told)
 
 
 # Melted glass in a cell. Light goes down through it, off the cut metal under it, and up again, and loses by how deep it went.
@@ -175,9 +231,12 @@ fn coat(p: vec2<f32>, e: Edge) -> vec4<f32> {
     let turned = atan2(spoke.y, spoke.x) * params.rays / 6.2831853;
     let ridge = abs(fract(turned) - 0.5) * 2.0;
     let across = normalize(vec2(-spoke.y, spoke.x) + 1e-4) * sign(fract(turned) - 0.5);
-    let lit = 0.5 + 0.5 * dot(across, normalize(vec2(params.toward_window.x, -params.toward_window.y)));
     let cutting = smoothstep(4.0, 26.0, length(spoke) * 6.2831853 / max(params.rays, 1.0)) * params.engraved;
-    let ground = mix(0.92, 0.62 + 0.55 * lit, cutting);
+    // Either wall of a cut is polished metal: it leans across the cut, as the plate does along it, and mirrors the room blurred.
+    let plate = (p - params.over.xy) / max(params.over.zw, vec2(1.0)) * 2.0 - 1.0;
+    let wall = 0.8 * across + vec2(0.55, 0.95) * plate + 0.04 * sin(length(spoke) / 21.0) * normalize(spoke + 1e-4);
+    let shown = room(reflect(vec3(0.0, 0.0, -1.0), normalize(vec3(wall.x, -wall.y, 1.0))), 0.42);
+    let ground = mix(0.92, 0.36 + 0.85 * dot(min(shown.wall + 0.3 * shown.light, vec3(1.0)), vec3(0.33)), cutting);
     let depth = params.thin + (1.0 - params.thin) * share * (2.0 - share) + 0.30 * cutting * (1.0 - ridge);
     let through = ground * pow(params.glass.rgb, vec3(depth));
     let n = facing(p, e);
@@ -194,8 +253,8 @@ def glazed(glass, *, width=1.0, lean=0.5, crown=(0.14, 0.26), thin=0.45, rays=0,
                 rays=float(rays), engraved=float(rays > 0), center=center, **told)
 
 
-# Resin held up by its own skin. How far down its round a place is goes by which way the edge lies and how near it is, so a
-# straight pill has its colours from top to foot, and a letter has them down every one of its strokes.
+# Resin held up by its own skin. How far down its round a place is goes by which way the skin leans and how steeply, so a
+# straight pill has its colours from top to foot, and a letter has them down every one of its strokes, with no crease between.
 DOMED = """
 fn coat(p: vec2<f32>, e: Edge) -> vec4<f32> {
     let left = 1.0 - clamp(e.away / params.width, 0.0, 1.0);
@@ -210,47 +269,39 @@ fn coat(p: vec2<f32>, e: Edge) -> vec4<f32> {
 """
 
 
-def domed(*stops, width=lambda deep: deep, **told):
+def domed(*stops, **told):
     """Colours laid from the top of a round to its foot, each ``(colour, place)`` with a place from 0 to 1."""
     colors = [(*(channel * alpha for channel in (red, green, blue)), alpha) for red, green, blue, alpha in (rgba(color) for color, _ in stops)]
-    return coat(DOMED, colors=colors, places=[(place, 0) for _, place in stops], width=width, **told)
+    return coat(DOMED, colors=colors, places=[(place, 0) for _, place in stops], width=1.0, poured=True, **told)
 
 
-# A tube has one width, so it follows a line: it fills a stroke that is no wider than it, or else runs along within the edge.
+# A tube has one width, so it follows a line and not an edge.
 TUBED = """
 fn coat(p: vec2<f32>, e: Edge) -> vec4<f32> {
-    let off = abs(e.away - params.line);
-    var painted = 0.0;
-    var unlit = 1.0;
-    for (var index = 0u; index < params.gaps_count; index++) {
-        painted = max(painted, 1.0 - smoothstep(params.gaps[index].z - 0.5, params.gaps[index].z + 0.5, distance(p, params.gaps[index].xy)));
-        unlit = min(unlit, smoothstep(0.0, 3.4 * params.gaps[index].z, distance(p, params.gaps[index].xy)));
-    }
+    let off = abs(e.away);
+    let painted = 1.0 - smoothstep(params.ends.z - 0.5, params.ends.z + 0.5, distance(p, params.ends.xy));
+    let unlit = smoothstep(0.0, 3.4 * params.ends.z, distance(p, params.ends.xy));
     let away = max(off - params.radius, 0.0);
-    let glow = 0.62 * exp(-away / params.reach) * mix(0.12, 1.0, unlit) + 0.05 * exp(-away / params.reach / 4.0) * smoothstep(-params.margin.x, -0.5 * params.margin.x, e.away);
+    let glow = 0.62 * exp(-away / params.reach) * mix(0.12, 1.0, unlit)
+        + 0.05 * exp(-away / params.reach / 4.0) * smoothstep(params.margin.x, 0.5 * params.margin.x, off);
     let halo = params.gas.rgb * glow;
     let across = clamp(off / params.radius, 0.0, 1.0);
     let body = clamp(params.radius - off + 0.5, 0.0, 1.0);
     let lit = mix(vec3(1.0, 0.97, 0.94), mix(params.gas.rgb, vec3(1.0), 0.12), smoothstep(0.25, 0.95, across));
-    let black = mix(vec3(0.02), vec3(0.34), smoothstep(0.55, 0.3, abs(across - 0.45) * 3.0) * step(e.out.y, 0.2));
+    let black = mix(vec3(0.02), vec3(0.34), smoothstep(0.55, 0.3, abs(across - 0.45) * 3.0));
     return vec4(halo, max(halo.r, max(halo.g, halo.b))) * (1.0 - body) + vec4(mix(lit, black, painted), 1.0) * body;
 }
 """
 
 
 def tube(gas, *, radius=2.6, reach=7.0, margin=48, **told):
-    """A glass tube of a lit gas and its light on the wall, with a hand's breadth of it painted black where it turns back."""
-    def line(deep):
-        return 0.6 * deep if deep < 2.2 * radius else 1.9 * radius
+    """A glass tube of a lit gas and its light on the wall, painted black for a hand's breadth where it turns back through it."""
+    def run(outline):
+        lines = tubing(outline, radius)
+        lowest = max(lines, key=lambda line: line[1])
+        return {"lines": lines, "outward": [(0, 0)], "corners": [(1, 1)] * len(lines), "ends": (*lowest[:2], 2.4 * radius)}
 
-    def gaps(outline):
-        """Where the largest ring is lowest: there the two ends of the tube go through the wall."""
-        inward = line(deepest(outline))
-        largest = max(paths.union(outline).subpaths(), key=lambda ring: abs(ring.area()))
-        x, y = max(largest.points(0.5), key=lambda at: (round(at[1], 1), at[0]))
-        return [(x, y - inward, 2.4 * radius)] if deepest(outline) > inward else [(-1e4, 0, 1)]
-
-    return coat(TUBED, gas=gas, line=line, radius=float(radius), reach=float(reach), margin=margin, cut=False, by_outline={"gaps": gaps}, **told)
+    return coat(TUBED, gas=gas, radius=float(radius), reach=float(reach), margin=margin, cut=False, by_outline=run, **told)
 
 
 # A forme pushed into paper: the sheet is drawn down round it, and the ink lies flat at the bottom.

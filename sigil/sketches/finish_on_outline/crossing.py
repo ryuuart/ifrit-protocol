@@ -1,6 +1,6 @@
 """Any finish on any outline, and which box a finish is stretched over."""
 
-from functools import partial
+from math import sin
 
 from sigil import Gradient, Graphics, Path, glyphs, kit, paths, shapes
 from sigil.elements import box, canvas, image, paint, row, text
@@ -15,7 +15,8 @@ from finish_on_outline.kingfisher import SIZE as DRAWN, kingfisher
 
 ROOM = 124, 84                                  # what an outline has in a cell
 HELVETICA = {"font_family": "Helvetica Neue"}
-SCRIPT = {"font_family": "SignPainter", "font_weight": 600}     # the letters of a word run into one another
+SCRIPT = {"font_family": "SignPainter", "font_weight": 600}     # its small letters run into one another, and its capitals do not
+JOINED_WORD = "rally"
 BIRD = silhouette(kingfisher(), *DRAWN)
 
 
@@ -30,16 +31,16 @@ OUTLINES = {
     "Cut plate": shapes.inset(124, 78, corner_radius=(24, 0), corner_shape="bevel"),
     "Thin letter": fitted(lettered("R", size=200, font_weight=200, **HELVETICA), *ROOM),
     "Heavy letter": fitted(lettered("R", size=200, font_weight=800, **HELVETICA), *ROOM),
-    "Word": fitted(lettered("Comet", size=200, **SCRIPT), 136, 84),
+    "Word": fitted(lettered(JOINED_WORD, size=200, **SCRIPT), 136, 84),
     "Hole": fitted(ring(100, 100), 88, 88),
     "Only drawn": fitted(BIRD, *ROOM),
 }
 FINISHES = {
     "Folded chrome": (STONE, chrome, "The horizon runs as a wave across the face, and turns with the edge along the rim."),
-    "Gel": (STONE, gel, "Every stroke is a dome of its own, dark at its top and light at its foot."),
-    "Lit bevel": (STONE, bevel, "The library's own: two shadows cast inward. Soft, and with no line where slopes meet."),
+    "Gel": (STONE, gel, "By its skin, so every stroke is a dome of its own, and has no crease where two edges are as near."),
+    "Lit bevel": (STONE, bevel, "The library's own: two shadows cast inward, one pale. It is lit from the top left and mirrors nothing."),
     "Enamel, a keyline": (STONE, enamel, "The bare wall of the cell is the keyline. In a hairline it is most of what there is."),
-    "Neon": (NIGHT, neon, "It has one width, so it fills a hairline, and goes round what is wider."),
+    "Neon": (NIGHT, neon, "It has one width. Where a stroke is too narrow for two runs of it, it goes down the middle."),
     "Letterpress": (STOCK, letterpress, "Pushed in. The wall by the light is dark, and nothing stands up to cast."),
     "Inset": (STOCK, inset, "The same with no ink: a shade from above and a lit lower lip."),
 }
@@ -56,7 +57,8 @@ def header(name: str, outline: Path):
 
 def crossing():
     """Each row one list of steps, and each column one outline."""
-    rows = [box(text("Half the thickest stroke, in units, of each as it stands in its cell. All of a finish is a share of it.",
+    rows = [box(text("In units, half the thickest stroke of each. A slope, a round and a shade are shares of it. "
+                     "A tube, a pressed wall and a line keep their own width.",
                      classes="caption"), classes="beside_row")]
     rows += [header(*each) for each in OUTLINES.items()]
     for name, (ground, finish, said) in FINISHES.items():
@@ -116,47 +118,66 @@ def each(unit):
 
 
 def inked(step):
-    return row((text(word, font_size=62, line_height=1.1, paint=step, **HEAVY) for word in WORDS), gap=14)
+    return row((text(word, font_size=LARGE, line_height=1.1, paint=step, **HEAVY) for word in WORDS), gap=14)
 
 
-def plated(within, by="word"):
-    """The three words in chrome, each an element or every letter one, the room laid over whichever box is asked for."""
-    finish = [mirrored(section="chisel", width=3.4, lean=0.85, crown=(0.08, 0.42), fold=0.22, over=within), paint.stroke("#17181a", align="outside")]
+LARGE = 74                                      # the size of the three words
+CROWN, FOLD = 0.42, 0.24                         # of the room in the words, down the page
 
-    def cast(letters):
-        outline = lettered(letters, size=62, letter_spacing=1, **HEAVY)
-        return box(width=outline.bounds()[2], height=outline.bounds()[3], flex_shrink=0, border_shape=outline, paint=finish)
 
-    def word(letters):
-        return row((cast(letter) for letter in letters), gap=5) if by == "glyph" else cast(letters)
-    return row(map(word, WORDS), gap=16)
+def cast(letters: str, within):
+    """A word or a letter in polished metal, the room laid over whichever box is asked for."""
+    outline = lettered(letters, size=LARGE, letter_spacing=1, **HEAVY)
+    return box(width=outline.bounds()[2], height=outline.bounds()[3], flex_shrink=0, border_shape=outline,
+               paint=[mirrored(lean=0, crown=(0.08, CROWN), fold=FOLD, over=within), paint.stroke("#17181a", align="outside")])
+
+
+def horizon(across: float) -> float:
+    """How far down a box the horizon is mirrored, at a place across it, each from -1 to 1: where the sheet leans neither up nor down."""
+    low, high = -1.0, 1.0
+    for _ in range(12):
+        middle = (low + high) / 2
+        low, high = (low, middle) if CROWN * middle + FOLD * sin(7.6 * across + 0.9 * middle) > 0 else (middle, high)
+    return low
 
 
 PASSAGE = "Chrome, enamel\nand resin"
+SMALL = {"font_size": 21.5, "line_height": 1.12, "letter_spacing": "-0.02em", **HEAVY}
 
 
 def passage(step):
-    return text(PASSAGE, font_size=29, line_height=1.12, letter_spacing="-0.02em", paint=step, **HEAVY)
+    return text(PASSAGE, paint=step, **SMALL)
 
 
-def begins(runs):
-    """Where the paint begins and how far it runs each time, from the left of what is painted: with no runs, on past the cell."""
+def begins(runs, waves: bool = False, wide: float | None = None):
+    """Where the paint begins and how far it runs each time, and over that the horizon: with no runs, on past the cell.
+
+    What is painted stands in the middle and is as ``wide`` as its last run reaches, unless it is said to be wider.
+    """
+    wave = 20 if waves and runs else 0
+
     def draw(pen: Graphics):
+        pen.no_fill()
         pen.stroke(INK)
         pen.stroke_width(1)
-        high = 5
+        high = wave + 6
         if not runs:
             pen.line(0, high, pen.width, high)
             for end, way in ((0, 1), (pen.width, -1)):
                 pen.line(end, high, end + 5 * way, high - 4)
                 pen.line(end, high, end + 5 * way, high + 4)
             return
-        first = (pen.width - sum(runs[-1])) / 2
+        first = (pen.width - (wide or sum(runs[-1]))) / 2
         for left, width in runs:
             pen.line(first + left, high, first + left + width, high)
             for end in (first + left, first + left + width):
                 pen.line(end, high - 4, end, high + 1)
-    return canvas(draw, height=10, position="absolute", left=8, right=8, bottom=8)
+        pen.stroke_width(1.5)
+        for left, width in runs if wave else ():
+            places = [(first + left + width * step / 60, wave / 2 * (1 + horizon(step / 30 - 1))) for step in range(61)]
+            for start, end in zip(places, places[1:]):
+                pen.line(*start, *end)
+    return canvas(draw, height=wave + 10, position="absolute", left=8, right=8, bottom=8)
 
 
 def runs(widths, gap: float) -> list[tuple[float, float]]:
@@ -164,61 +185,76 @@ def runs(widths, gap: float) -> list[tuple[float, float]]:
     return [(sum(widths[:place]) + gap * place, width) for place, width in enumerate(widths)]
 
 
-def cell(code, shown, caption, painted):
-    return kit.figure(kit.well(shown, begins(painted), background=STONE, height=112, padding=(0, 0, 14), position="relative"),
+def cell(code, shown, caption, painted, height=120, waves=False, wide=None):
+    return kit.figure(kit.well(shown, begins(painted, waves, wide), background=STONE, height=height, padding=(0, 0, 40 if waves else 14), position="relative"),
                       code=code, caption=caption)
 
 
 def which_box():
     """Four boxes for one paint, a ramp above and the room below, and then two lines of type begun again on each part."""
-    set_ = [layout(word, font_size=62, **HEAVY) for word in WORDS]
+    set_ = [layout(word, font_size=LARGE, **HEAVY) for word in WORDS]
     in_words = runs([word.width for word in set_], 14)
     in_letters = [(left + piece.bounds.x, piece.bounds.width) for (left, _), word in zip(in_words, set_) for piece in glyphs.split(word)]
 
-    def cast(letters):
-        return lettered(letters, size=62, letter_spacing=1, **HEAVY).bounds()[2]
+    def wide(letters):
+        return lettered(letters, size=LARGE, letter_spacing=1, **HEAVY).bounds()[2]
 
-    cast_words = runs(list(map(cast, WORDS)), 16)
-    loose = [runs(list(map(cast, word)), 5) for word in WORDS]
-    rows = runs([sum(word[-1]) for word in loose], 16)
-    cast_letters = [(first + left, width) for (first, _), word in zip(rows, loose) for left, width in word]
+    cast_words = runs(list(map(wide, WORDS)), 14)
+    loose = [runs(list(map(wide, word)), 4) for word in WORDS]
+    places = runs([sum(word[-1]) for word in loose], 14)
+    cast_letters = [(first + left, width) for (first, _), word in zip(places, loose) for left, width in word]
+
+    def words(within):
+        return row((cast(word, within) for word in WORDS), gap=14)
+
     ramps = kit.comparison(
         cell("over(page)", inked(over(page)), "Once across the whole sheet, so a cell has one tint of it.", []),
         cell("over(in_a_row)", inked(over(in_a_row)), "Once across the row they stand in.", [(0, sum(in_words[-1]))]),
         cell("over(itself)", inked(over(itself)), "Begun again on every word.", in_words),
         cell('each("characters")', inked(each("characters")), "Begun again on every letter.", in_letters))
     rooms = kit.comparison(
-        cell("mirrored(over=page)", plated(page), "The room laid over the sheet: each word shows one small place in it.", []),
-        cell("mirrored(over=in_a_row)", plated(in_a_row), "One bath for the badge: one wave runs through all three.", [(0, sum(cast_words[-1]))]),
-        cell("mirrored(over=its_own)", plated(its_own), "Each word polished by itself, and the wave begins again.", cast_words),
-        cell("mirrored(over=its_own)", plated(its_own, "glyph"), "Loose letters, each an element and polished alone.", cast_letters))
+        cell('cast("GT", page)', words(page),
+             "The room laid over the sheet: a letter shows one small place in it, and the wave is too long to be seen.", [], 156, True),
+        cell('cast("GT", in_a_row)', words(in_a_row),
+             "One bath for the badge. The line under it is the horizon, one wave through all three.", [(0, sum(cast_words[-1]))], 156, True),
+        cell('cast("GT", its_own)', words(its_own), "Each word polished by itself, and the wave begins again.", cast_words, 156, True),
+        cell('cast("G", its_own)', row((row((cast(letter, its_own) for letter in word), gap=4) for word in WORDS), gap=14),
+             "Loose letters, each polished alone, with a wave for each.", cast_letters, 156, True))
+    line = layout(PASSAGE, **SMALL)
+
+    def last(unit):
+        """Where the paint runs along the last line of the passage."""
+        if unit is None:
+            return [(0, line.width)]
+        pieces = [piece.bounds for piece in glyphs.split(line, unit)]
+        low = max(piece.y for piece in pieces)
+        return [(piece.x, piece.width) for piece in pieces if piece.y > low - 4 and piece.width > 0]
+
     passages = kit.comparison(
-        *(kit.figure(kit.well(passage(step), background=STONE, height=96), code=code, caption=said) for code, step, said in (
-            ("over(itself)", over(itself), "Two lines, painted once."),
-            ('each("lines")', each("lines"), "Again on every line."),
-            ('each("words")', each("words"), "Again on every word."),
-            ('each("characters")', each("characters"), "Again on every letter."))))
-    return kit.columns([ramps, rooms, passages], [windows()], spans=(10, 2))
+        *(cell(code, passage(step), said, last(unit), 124, wide=line.width) for code, step, said, unit in (
+            ("over(itself)", over(itself), "Two lines, painted once.", None),
+            ('each("lines")', each("lines"), "Again on every line. The marks are those of the last.", "lines"),
+            ('each("words")', each("words"), "Again on every word.", "words"),
+            ('each("characters")', each("characters"), "Again on every letter.", "characters"))),
+        *windows())
+    return box(ramps, rooms, passages, gap=22)
+
+
+def down(within):
+    """The ramp from the top of a box to its foot, in an element's outline."""
+    def step(graphics, placed):
+        at = within(placed)
+        graphics.no_stroke()
+        graphics.fill(Gradient.linear(0, at.y, 0, at.y + at.height, [(color, count / 2) for count, color in enumerate(RAMP)]))
+        graphics.path(placed.outline)
+    return step
 
 
 def windows():
     """Three cards that are windows on one fill, and three that each have their own."""
     def cards(step):
-        return kit.well(*(box(width=110, height=44, border_radius=5, flex_shrink=0, paint=step) for _ in range(3)), background=STONE, height=190,
-                        gap=6, padding=0)
+        return kit.well(*(box(width=110, height=30, border_radius=5, flex_shrink=0, paint=step) for _ in range(3)), background=STONE, height=124,
+                        gap=5, padding=0)
 
-    def in_the_well(placed):
-        at = in_a_row(placed)
-        return Laid(at.y, 0, at.height, 0)
-
-    def down(within, graphics, placed):
-        """The ramp from top to foot of a box."""
-        at = within(placed)
-        graphics.no_stroke()
-        graphics.fill(Gradient.linear(0, at.x, 0, at.x + at.width, [(color, count / 2) for count, color in enumerate(RAMP)]))
-        graphics.path(placed.outline)
-
-    return kit.comparison(
-        kit.figure(cards(partial(down, in_the_well)), code="over the well", caption="Three windows on one fill."),
-        kit.figure(cards(partial(down, lambda placed: Laid(0, 0, placed.place.height, 0))), code="over itself", caption="The same three, each with its own."),
-        columns=1, row_gap=16)
+    return (kit.figure(cards(down(in_a_row)), code="down(in_a_row)", caption="Three windows on one fill."),
+            kit.figure(cards(down(itself)), code="down(itself)", caption="The same three, each with its own."))

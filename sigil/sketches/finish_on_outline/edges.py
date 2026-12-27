@@ -6,6 +6,7 @@ so everything here starts from the union, whose lines are that edge and
 nothing else.
 """
 
+import re
 from collections.abc import Iterable
 from functools import lru_cache
 
@@ -14,7 +15,7 @@ import numpy as np
 from sigil import Graphics, Path, io, paths, render_cpu
 from sigil.text import layout
 
-SMOOTH = np.cos(np.radians(24))                 # two lines that turn by less than this are one curve
+SMOOTH = np.cos(np.radians(14))                 # two curves that meet at less than this are one
 FINE = 0.03                                     # how far a line may stray from its curve, in units
 
 
@@ -40,8 +41,8 @@ def fitted(outline: Path, width: float, height: float) -> Path:
     return outline.transformed((scale, 0, 0, scale, -scale * left, -scale * top))
 
 
-def rows(outline: Path) -> tuple[list, list]:
-    """The lines of an outline, each by its two ends, and which way is out at either end of each.
+def rows(outline: Path) -> tuple[list, list, list]:
+    """The lines of an outline, each by its two ends, which way is out at either end of each, and which ends are corners.
 
     Along a curve the way out turns evenly from line to line, so that a
     mirror laid along it has no facets. At a corner it jumps.
@@ -50,26 +51,83 @@ def rows(outline: Path) -> tuple[list, list]:
 
 
 @lru_cache(maxsize=512)
-def _rows(drawn: str) -> tuple[list, list]:
-    outline = paths.union(Path.from_svg(drawn))
-    way = 1 if outline.area() >= 0 else -1      # an outer ring runs one way, and a hole the other
-    lines, outward = [], []
-    for ring in outline.subpaths():
-        points = np.array(ring.points(FINE), float)
-        points = points[np.linalg.norm(points - np.roll(points, 1, 0), axis=1) > 1e-4]
-        if len(points) < 3:
-            continue
-        along = np.roll(points, -1, 0) - points
-        along /= np.linalg.norm(along, axis=1)[:, None]
-        out = way * np.stack([along[:, 1], -along[:, 0]], 1)
-        joint = out + np.roll(out, 1, 0)        # at the start of each line, halfway between it and the one before
-        joint /= np.maximum(np.linalg.norm(joint, axis=1), 1e-6)[:, None]
-        curved = (out * np.roll(out, 1, 0)).sum(1) > SMOOTH
-        first = np.where(curved[:, None], joint, out)
-        last = np.where(np.roll(curved, -1)[:, None], np.roll(joint, -1, 0), out)
+def _rows(drawn: str) -> tuple[list, list, list]:
+    lines, outward, corners = [], [], []
+    for points, before, after in _rings(drawn):
+        curved = (before * after).sum(1) > SMOOTH   # what comes in and what goes out here are one curve
+        both = _unit(before + after)
+        first = np.where(curved[:, None], both, after)
+        last = np.roll(np.where(curved[:, None], both, before), -1, 0)
         lines += np.hstack([points, np.roll(points, -1, 0)]).tolist()
         outward += np.hstack([first, last]).tolist()
-    return lines, outward
+        corners += np.stack([~curved, np.roll(~curved, -1)], 1).astype(float).tolist()
+    return lines, outward, corners
+
+
+def rings(outline: Path) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Each ring of an outline: its points, the way out just before each of them, and the way out just after."""
+    return _rings(outline.to_svg())
+
+
+@lru_cache(maxsize=512)
+def _rings(drawn: str) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    outline = paths.union(Path.from_svg(drawn))
+    way = 1 if outline.area() >= 0 else -1      # an outer ring runs one way, and a hole the other
+    found = []
+    for ring in outline.subpaths():
+        points, leaves, arrives = [], [], []
+        for bent in _bends(ring.to_svg()):
+            at, along = _along(bent, np.linspace(0, 1, _pieces(bent) + 1)[:, None])
+            points.append(at[:-1])
+            leaves.append(along[:-1])
+            arrives.append(along[1:])
+        if points:
+            before, after = np.roll(np.concatenate(arrives), 1, 0), np.concatenate(leaves)
+            found.append((np.concatenate(points), *(way * np.stack([along[:, 1], -along[:, 0]], 1) for along in (before, after))))
+    return found
+
+
+def _bends(drawn: str) -> list[np.ndarray]:
+    """The lines and curves of one closed ring, each by its two, three or four points."""
+    bends, start, at = [], None, None
+    for command, numbers in re.findall(r"([MLQCZ])([^MLQCZ]*)", drawn):
+        places = np.array(re.findall(r"[-+.\de]+", numbers), float).reshape(-1, 2)
+        if command == "M":
+            start = at = places[0]
+            continue
+        bent = np.vstack([at, start if command == "Z" else places])
+        at = bent[-1]
+        if np.linalg.norm(np.diff(bent, axis=0), axis=1).max() > 1e-3:
+            bends.append(bent)
+    return bends
+
+
+def _pieces(bent: np.ndarray) -> int:
+    """How many lines a curve is cut into, so that none strays from it."""
+    order = len(bent) - 1
+    if order == 1:
+        return 1
+    turning = order * (order - 1) * np.linalg.norm(np.diff(bent, 2, axis=0), axis=1).max()
+    return max(2, int(np.ceil(np.sqrt(turning / 8 / FINE))))
+
+
+def _along(bent: np.ndarray, share: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Where a curve is at each share of it, and which way it runs there."""
+    def at(points, share):
+        while len(points) > 1:
+            points = [(1 - share) * a + share * b for a, b in zip(points, points[1:])]
+        return points[0] * np.ones_like(share)
+
+    ways = list(np.diff(bent, axis=0))
+    way = at(ways, share)
+    still = np.linalg.norm(way, axis=1) < 1e-6  # an end that a control point lies on, whose way is that of the curve beside it
+    if still.any():
+        way = np.where(still[:, None], at(ways, share + np.where(share < 0.5, 1e-3, -1e-3)), way)
+    return at(list(bent), share), _unit(way)
+
+
+def _unit(ways: np.ndarray) -> np.ndarray:
+    return ways / np.maximum(np.linalg.norm(ways, axis=1), 1e-9)[:, None]
 
 
 def deepest(outline: Path) -> float:

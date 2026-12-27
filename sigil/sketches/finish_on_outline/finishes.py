@@ -1,8 +1,9 @@
 """The finishes: each is a list of coats, from the back to the front, and goes on any outline.
 
-Every length of one is a share of how thick the outline is at its thickest,
-which of a pill is its height. Of the height of a letter it would say
-nothing: a thin one and a heavy one are as tall.
+A slope, a round, a glow and a shade are shares of how thick the outline is
+at its thickest, which of a pill is its height. Of the height of a letter it
+would say nothing: a thin one and a heavy one are as tall. A tube of neon,
+the walls of a forme and a line drawn round a thing keep their own width.
 """
 
 from functools import partial
@@ -16,7 +17,7 @@ from finish_on_outline.edges import deepest
 
 INK, PAPER, RED, NIGHT = kit.PALETTE.figure, kit.PALETTE.background, kit.PALETTE.warm, kit.DARK.background
 STONE, STOCK = "#8d8880", kit.PALETTE.cell      # chrome is lost on black and on white, and on stone both ends of it read
-ENAMEL, GAS, SILVER = "#a5060a", "#ff3a2a", "#b9bcc0"
+ENAMEL, GAS, SILVER, BRASS = "#a5060a", "#ff3a2a", "#b9bcc0", "#ffe9b8"
 
 
 def chrome(thick: float, fold: float = 0.17) -> list:
@@ -48,17 +49,17 @@ tint = partial(mix, TINT, space="srgb")
 
 def gel(thick: float, crown=(0.62, 0.0), turn=0.0) -> list:
     """A dome of clear resin: its colour on the ground, its body, light at its foot, a dark rim, and the room in its skin."""
-    round_, down, blur, vignette, fallen, recess = (share * thick for share in SHARES.values())
+    _, down, blur, vignette, fallen, recess = (share * thick for share in SHARES.values())
     glow = [("#ffffff00", 0), ("#ffffff00", 0.55), (with_alpha(tint("white", 0.7), 0.5), 0.865), (with_alpha(tint("white", 0.25), 0.154), 1)]
     dark = (0.015, 0.035, 0.09)
     return [
         paint.shadow(Shadow(0, down, blur, color=with_alpha(tint("white", 0.1), 0.6))),
-        domed(*((tint(other, amount), at) for at, amount, other in BODY), width=round_),
-        paint.layer(domed(*glow, width=round_), blend_mode="screen"),
+        domed(*((tint(other, amount), at) for at, amount, other in BODY)),
+        paint.layer(domed(*glow), blend_mode="screen"),
         by_distance(((*dark, 0), -vignette), ((*dark, 0.06), -0.4 * vignette), ((*dark, 0.36), 0), cut=True),
         paint.stroke(with_alpha(tint("black", 0.7), 0.8), align="inside"),
         by_distance(((*dark, 0), -recess), ((*dark, 0.42), 0), y=fallen, cut=True),
-        glinted(section="round", width=round_, crown=crown, turn=turn, **SKIN),
+        glinted(crown=crown, turn=turn, **SKIN),
     ]
 
 
@@ -76,7 +77,7 @@ def enamel(thick: float) -> list:
     wall = 0.05 * thick + 0.7
     return [
         paint.shadow(Shadow(1, 2, 3, color="#00000090")),
-        mirrored(lean=0, crown=(0.2, 0.5), tint="#ffe9b8"),
+        mirrored(lean=0, crown=(0.2, 0.5), tint=BRASS),
         glazed(ENAMEL, within=wall, width=0.2 * thick, rays=36, crown=(0.4, 0.5)),
     ]
 

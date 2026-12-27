@@ -14,8 +14,8 @@ from sigil.kit import LightPanel
 WHITE = 2600.0                                  # candela per square metre that white stands for; more is brighter than white
 
 
-def paned(panel: LightPanel, across: int = 2, down: int = 2, bar: float = 0.10) -> list[LightPanel]:
-    """A window as its panes, with a bar between them that is a share of a pane."""
+def paned(panel: LightPanel, across: int = 2, down: int = 3, bar: float = 0.08) -> list[LightPanel]:
+    """A window as its panes, the lowest at the left first, with a bar between them that is a share of a pane."""
     width, height = panel.width / across, panel.height / down
     toward = (sin(panel.azimuth) * cos(panel.elevation), sin(panel.elevation), cos(panel.azimuth) * cos(panel.elevation))
     level = (cos(panel.azimuth), 0.0, -sin(panel.azimuth))
@@ -31,15 +31,16 @@ def paned(panel: LightPanel, across: int = 2, down: int = 2, bar: float = 0.10) 
     return panes
 
 
-WINDOW = LightPanel("-34deg", "40deg", 6, 3.4, 3.4, "#fffaf0", 5200, shadows=True)
+WINDOW = LightPanel("-34deg", "42deg", 6, 2.7, 4.3, "#fffaf0", 5200, shadows=True)
 ROOM = {
     **{f"Window {place}": pane for place, pane in enumerate(paned(WINDOW), 1)},
     "Strip": LightPanel("64deg", "14deg", 6, 0.55, 5.4, "#e9f0ff", 900),
     "Bank": LightPanel("180deg", "72deg", 6, 12, 1.0, "#ffffff", 1600),
     "Lamp": LightPanel("43deg", "6deg", 6, 0.9, 0.42, "#ffb070", 120),
+    "Sill": LightPanel("8deg", "-34deg", 6, 9, 0.5, "#fff1dc", 300),
 }
-# From straight up to the horizon, and from there to straight down.
-CEILING, FAR_WALL, UNDER_HORIZON, FLOOR = "#59626e", "#e9ecef", "#0b0b0d", "#b3a48f"
+# From straight up to the horizon, from there down over the floor, and at the feet of whoever looks, their own shadow.
+CEILING, FAR_WALL, UNDER_HORIZON, FLOOR, UNDERFOOT = "#59626e", "#e9ecef", "#0b0b0d", "#b3a48f", "#2a2622"
 TOWARD_WINDOW = WINDOW.direction
 
 
@@ -62,7 +63,7 @@ def furnished(panels=ROOM) -> dict:
         panels=[(panel.azimuth, panel.elevation, panel.width / 2 / panel.distance, panel.height / 2 / panel.distance)
                 for panel in panels.values()],
         lights=[bright(panel) for panel in panels.values()],
-        ceiling=CEILING, far_wall=FAR_WALL, under_horizon=UNDER_HORIZON, floor_=FLOOR, toward_window=TOWARD_WINDOW)
+        ceiling=CEILING, far_wall=FAR_WALL, under_horizon=UNDER_HORIZON, floor_=FLOOR, underfoot=UNDERFOOT, toward_window=TOWARD_WINDOW)
 
 
 #: What lies in a direction: x to the right, y up and z toward the viewer. ``turn`` carries the whole room about the subject.
@@ -73,7 +74,8 @@ fn room(sight: vec3<f32>, soft: f32) -> Seen {
     let look = vec3(c * sight.x - s * sight.z, sight.y, s * sight.x + c * sight.z);
     let near_window = 0.74 + 0.26 * dot(normalize(look.xz + vec2(1e-5)), normalize(params.toward_window.xz));
     let above = mix(params.far_wall.rgb, params.ceiling.rgb, smoothstep(0.0, 0.72, look.y)) * near_window;
-    let below = mix(params.under_horizon.rgb, params.floor_.rgb, smoothstep(0.02, 0.85, -look.y));
+    let floor_ = mix(params.under_horizon.rgb, params.floor_.rgb, smoothstep(0.02, 0.72, -look.y));
+    let below = mix(floor_, params.underfoot.rgb, smoothstep(0.74, 0.97, -look.y));
     var seen: Seen;
     seen.wall = mix(below, above, smoothstep(-soft, soft, look.y));
     seen.light = vec3(0.0);
