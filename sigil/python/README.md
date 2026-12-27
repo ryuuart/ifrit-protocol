@@ -4059,7 +4059,7 @@ step in its `paint` list draws `placed.outline` with `sigil.brush`.
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and stylesheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame,
-`sigil.kit.studio` for a scene in soft light on a ground,
+`sigil.kit.studio` for a scene among light panels on a ground,
 `sigil.kit.three_point` for three bare lights, whose `azimuth` and `elevation`
 say where the key stands, and `sigil.kit.orbit_camera(time, radius, height)`
 for a camera that goes round a `target` once every `period` seconds, a number,
@@ -4847,13 +4847,12 @@ kit.section("Ask the scene", kit.listing("met = scene.raycast(x, y)", "met[0].po
 kit.section("The step, as it is written", kit.listing(kit.source(hatch), marked="clip"))
 ```
 
-**A scene.** `sigil.kit.studio(*things, reach=, floor=)` is a `scene` in the
-look's light: a soft key from over the viewer's left shoulder, which shows a face
-turned to the viewer in its own colour, a window behind, and a pale room
-round it all that a smooth surface mirrors. `reach` is how far the subject comes
-from the middle of the scene, and the lamps stand off by it, so a subject of any
-size is lit alike. `floor` is how high a ground lies for it to throw its shadow
-on, and without it there is none. What else it is given is what `scene` takes:
+**A scene.** `sigil.kit.studio(*things, reach=, floor=)` is a `scene` in a
+photographer's studio. What a smooth surface looks like is what it mirrors, so
+its light comes from panels that are there to be seen. Each `sigil.kit.LightPanel`
+is said once, and is both a lamp, which lights and casts, and a bright shape with
+an edge in the surroundings, where the lamp stands. Every sketch that stands in it
+is lit alike:
 
 ```python
 from sigil import kit
@@ -4863,8 +4862,69 @@ kit.studio(sphere(0.8, material=material("#1b1b18", roughness=0.3)), camera((0, 
            reach=1.5, floor=-0.8)
 ```
 
+- `reach` is how far the subject comes from its middle, which is `target`, the
+  middle of the scene unless it is said. The panels are as many times farther off
+  and larger, so a subject of any size is lit alike; at 1 their lengths are units of
+  the scene.
+- `floor` is how high a ground lies for the subject to throw its shadow on, and
+  without it there is none. `ground` is its colour, and what a mirror sees below
+  with a floor or without, so a scene that brings a floor of its own says the colour
+  of that.
+- `panels` are the light there is, by name. `sigil.kit.LIGHT_PANELS` is what it has
+  otherwise: a key at the left of the camera and above it, a tall strip across from it,
+  a strip behind for an edge of light, a bank overhead and a broad dim fill at the right.
+  The camera looks in between the key and the fill, so what is flat and faces it mirrors
+  the dark there.
+- `turn` turns them all about the subject, lamps and surroundings by one angle, and
+  may be a signal or a computed.
+- What else it is given is what `scene` takes. Its `tonemap` is `neutral` unless it is told.
+
+A panel is `LightPanel(azimuth, elevation, distance, width, height, color=,
+illuminance=, shadows=)`: where it stands round the subject and how high, as
+`three_point` says it, how far off, how large, and how many lux it brings to the
+subject. As many from a larger one make a softer shadow and a dimmer shape in the
+mirror. One that is left out is gone from the light, from the shadows and from every
+mirror:
+
+```python
+from sigil import kit
+from sigil.kit import LIGHT_PANELS, LightPanel
+from sigil.world import World, camera, material, scene, sphere
+
+steel, view = sphere(0.8, material=material(metallic=1, roughness=0.05)), camera((0, 0.6, 6), fov="24deg")
+window = {"Window": LightPanel("-70deg", "20deg", 5, 3.2, 3.4, "#c9dcff", illuminance=4000, shadows=True)}
+
+rooms = [
+    kit.studio(steel, view, reach=1, turn="30deg"),
+    kit.studio(steel, view, reach=1, panels={name: panel for name, panel in LIGHT_PANELS.items() if name != "Over"}),
+    kit.studio(steel, view, reach=1, panels={"Rim": LIGHT_PANELS["Rim"], **window}, ground="#2b2a28"),
+    kit.studio(steel, view, reach=1, lamps=None),                             # mirrored, and no lamp is lit
+    scene(steel, view, kit.studio_lamps(window, reach=1), ambient_intensity=0),             # the lamps alone
+    scene(steel, view, environment=kit.studio_surroundings(window, ceiling="#0b0b0c")),     # what is mirrored alone
+]
+pictures = []
+for room in rooms:
+    world = World(240, 240)
+    world.render(room)
+    pictures.append(world.image())
+```
+
+The two halves are `sigil.kit.studio_lamps`, a list of rectangles of light, and
+`sigil.kit.studio_surroundings`, an `environment`, for a scene that has the other of
+its own. `studio` takes either in its place, `lamps=` and `environment=`, and `None`
+for none of it. The surroundings say what is between the panels, `ceiling` and
+`wall`, which are dark, since a panel is seen by the dark beside it; `white`, the
+candela per square metre that white stands for, which a scene with an `exposure` 1000
+times as high says 1000 times lower; and the `diffuse` and `specular` of an
+`environment`. `studio_surroundings({})` is the room with no panel in it, for lamps
+that go their own ways. Nothing in it is brighter than white, so a panel that is
+is shown white, and lights by its lamp. The lamps stand near and the surroundings far off,
+so on a mirror that is not in the middle, the shine of a lamp and the panel in the
+surroundings lie a little apart.
+
 `sigil.kit.three_point` is three bare lights from far off, for a scene that has
-no ground and no room, and `sigil.kit.orbit_camera` goes round a subject.
+no ground and no room. A smooth surface mirrors spots of them and is dark between, so
+they are for dull bodies. `sigil.kit.orbit_camera` goes round a subject.
 
 **Restyling.** A piece states no colour, size or distance. It carries a class:
 its own name (`.stage`, `.well`, `.title_card`, `.meter`), and for a line of text
@@ -8646,14 +8706,6 @@ the sketch's own lines, and the command answers 2.
   follow the palette, as the kit's other pieces do. A test should assert that a
   marked word in `kit.well(kit.listing(...), dark=True)` is drawn in
   `kit.DARK.warm`. Until then give `accent=kit.DARK.warm` there.
-- `kit.table` with `min_rows=` refuses rows that are a signal in a sketch that is a
-  function: `kit.table(signal([]), heads=("a", "b"), min_rows=3)` is a `RuntimeError`
-  that `text(...)` is called inside the function of a computed. The rows that are not
-  filled were meant to be drawn empty, as they are of a plain list, and to be taken by
-  what comes. A test should assert that in such a sketch a table of an empty signal
-  with `min_rows=3` has three empty rows, and that one of them is filled when the
-  signal gains a row. Until then give the table a plain list of as many rows as it is
-  to have, each cell of which is a computed.
 - The figures of a `sigil.kit.comparison` share no rows, since a grid has no
   `subgrid`: where one name wraps, its well starts lower than the others. The
   parts of all of them were meant to stand level. A test should assert that the
@@ -8831,10 +8883,9 @@ the sketch's own lines, and the command answers 2.
   before it under a `directional_light` from in front and above, is brighter halfway up
   from its middle than halfway to the side. Until then turn it by
   `anisotropy_rotation="90deg"` beside the texture.
-- In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
-  that splits colours and no round light but the ball of a `radius`. These and
-  finer limits of surfaces, glass and lights are told in
-  `crates/sigil-world`.
+- In a world a relief is lit, not displaced: it turns the light that falls on
+  a surface, moves no edge of the body and casts no shadow. This and finer
+  limits of surfaces, glass and lights are told in `crates/sigil-world`.
 - A gradient that repeats over no length at all is its last colour: a
   `repeating-radial-gradient(0px, red, blue)`, or one whose stops all stand at
   one place. It was meant to be the mean of its colours, as CSS has it, which
@@ -8892,6 +8943,13 @@ the sketch's own lines, and the command answers 2.
   to end with that frame. A test should assert that `session.frame()` answers or
   says what to write, and that the cleanups ran once. Until then note in the
   function that it is over, and end it after the frame.
+- A session that is over keeps the renderer of its scenes, with all that it has on the
+  graphics device, until Python's collector comes round, since the things of a sketch
+  hold each other in a ring. So a program that makes one session after another for
+  its pictures holds several renderers at once. It was meant to let go of them at
+  `session.finish()`. A test should assert that with `gc` disabled no `World` of a
+  sketch with a scene is left once its session is finished and dropped. Until
+  then call `gc.collect()` after each.
 - A guest receives through Syphon, on a Mac, and nowhere else. Its
   colour is taken to be multiplied by its alpha, which is how Syphon's
   publishers leave it.

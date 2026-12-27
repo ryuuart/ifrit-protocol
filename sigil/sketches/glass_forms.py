@@ -1,172 +1,119 @@
-"""Any glass on any body before any page, three things that meet here and know nothing of each other.
+"""Any glass on any body before any page, and what comes of their meeting: the page moved, an edge, and light on the table.
 
-A page is drawn, and goes on moving. A glass says how it lets light through:
-how far it bends it, how it colours it, how rough it is. A body has a shape,
-and may be an outline pushed out, a curve turned round, one small body many
-times over or one that is made anew in every frame. What a glass has to know of
-the body that wears it is how deep that is, and it is told so by the body
-itself, once it stands in the scene. So each of the three is one name, and the
-other two stay as they are.
+A page is drawn and goes on moving. A glass is how strongly it bends light, what it keeps of each colour and how rough it is. A body
+is a shape. None of the three knows of the others. What is seen where they meet is all of one cause, light that takes its way through
+the body from surface to surface, and here that light is followed: from the eye, for what is seen, and from the sun, for what is
+thrown. The drawings under the figures are the same light once more.
 
-On the bench a pane, a lens and a cell of liquid stand before a sheet of ruled
-paper whose lines, lettering and scale show what each of them does to it, and a
-wet pane, a smoked cover and what stands in for warm air over the cell hang before
-it too.
-Under it every glass is on every body, with a cut through each body and the way
-light takes in it, then four bodies before each page, and one lens for which one
-word at a time is changed.
+What the eye's light comes to is written down once, as a table of places: where on the page, where on the table, how long it went
+through the glass on its way. In every frame a program reads the page itself there. So a page may move behind any body, and what a
+glass keeps, or how rough it is, is changed without following anything again. An index is not: another one is another way. The
+library's own glass bends once, as light goes in, and shows what the finished frame has at the place that leads to. It is set beside
+the followed one, and its words are turned one at a time at the end.
+
+On the table stand a reading lens, a tumbler of water with a rod in it, a paperweight with bubbles, a flask, a stopper, a ball and a
+prism, before paper that is lit from behind with dark round it, and over them hangs a wet pane. Under it is what glass does to light,
+a figure for each word with a cut through what makes it; one body in three fields; every glass on every body; and four bodies before
+every page.
 
 EDIT THESE FIRST: each is one word or one number, and everything else follows.
-  STANDING    what stands on the bench: a body and the glass it wears, "Clear" to "Prism" for a start. The order is
-              theirs along the table, and the space between them comes of how many there are.
-  PAGE        what is behind all of it: a name in PAGES.
-  CELL, DROPS, PANE, COVER: the glass that the liquid, the drops, the clear panes and the cover are of.
-  GLASSES     a glass is a name and a call; a line more is a row more. `ior` is how strongly it bends light, `dispersion`
-              how far blue leaves red, `attenuation_color` what white becomes after `attenuation_distance`, and
-              `roughness` how frosted it is.
-  BODIES      a body is a name and a call that puts a glass on it and is told how deep it is; a line more is a column
-              more. A pane is any outline, one with a hole too, and its rim is round by how deep it is.
-  PAGES       what makes a page of a size: a tree, HTML, a program, a scene. A line more is a page more, and
-              a picture or a film goes in the same way.
-  BEND        how strongly every body bends, as many times its own depth.
-  BEAD        what the drops on the wet pane are: any body's mesh. BEADS, SEED, LARGEST: how many, which, how large.
-              LANE is where the run goes down.
-  LEVEL, RISE, CLIMB: how full the cell is, how far that goes up and down, and how high the liquid climbs its walls.
-  HAZE, COARSE, BREATHS: how strong the warm air is, how fine, and how often it breathes in a loop. 0 leaves it out.
-  RAILS       the lines of type that run over the paper: words, size, weight, colour, and which way. RULING and UPRIGHTS
-              are its grid and the rules that cross it, and etched() draws its scale.
-  ROOM, BOXES, AROUND, SCATTERED: what the glass mirrors, its lamps, how bright, and how much of that a matte thing gets.
-  SUN         where the light comes from, its colour, its strength and how soft its shadow is.
-  SWING, EYE, FOV: how far the eye goes to each side, where it is, how wide it sees. LOOP: seconds for all of it.
-  OTHER_GLASS, OTHER_BODY: what the first of STANDING is changed to, at the foot of the sheet.
-  DIALLED, DIALS: the body that one word at a time is changed for, the words and their values.
+  STANDING    what stands on the table: a body, the name of its glass, and where. What each shows of the others, and the light that it
+              throws, come of it.
+  GLASSES     a glass is a name and what it is: `index` bends, `kept` is what is left of red, green and blue after one unit of it,
+              `dispersion` parts the colours and `rough` sends light aside. A line more is a row more.
+  BODIES      a body is a name and a call that is given a glass. A line more is a column more. glass_forms.bodies makes them: a shape
+              with the cells it is of, so that a hollow one is hollow.
+  PAGES       what makes a page of a size: a tree, HTML, a program, a scene. A line more is a page more.
+  FIELDS      what is round a body, which is what draws its edge.
+  SAID        the words that run over the paper. etched() draws its scale.
+  HIGH, FROM, LUX, SWING: how high the sun is, where it comes from, how strong it is, and how far it swings to each side.
+  SLIT, CARD  the sheet of light that the prism opens, and the card that it ends on.
+  LEVEL, STICK: how high the water stands, and the rod in it, from one end to the other.
+  BEADS       the drops on the wet pane: where each hangs and how large it is. RUNNER is the one that runs.
+  PANELS      in glass_forms.rooms, the lamps and the window that every glass mirrors, and that light which leaves one to the side ends on.
+  VIEW        the eye. The followed light is for this one, so that it stands still.
+  DIALS       the words that one at a time are changed, and their values. LOOP: seconds for all of it.
 """
 
 from collections.abc import Callable
-from dataclasses import replace
-from math import atan2, ceil, cos, dist, hypot, pi, sin, sqrt, tau
+from functools import cache
+from math import asin, atan2, ceil, cos, degrees, inf, pi, radians, sin, sqrt, tau
 from typing import NamedTuple
 
 import numpy as np
 
-from sigil import Gradient, Graphics, kit, motion, on_mount, paths, shapes, sketch, solids, use_frame, use_time
+from glass_forms.bodies import (
+    Body, about, box_of, carried, cut, drops, flask, joined, lens, letter, lowered, of_planes, pane, prism, round_ball, tumbler, turning,
+)
+from glass_forms.cuts import INK, PALE, RED, Cut, cutting
+from glass_forms.cuts import ground as ground_line
+from glass_forms.effects import COLUMN, GAP, WIDE, effects, letters
+from glass_forms.ground import ground, in_a_row
+from glass_forms.light import AIR, CROWN, WATER, Cell, Followed, Side, Standing, Stuff, flat, follow, moved, rod, round_y, turned
+from glass_forms.rooms import ACROSS, BEHIND, MARGIN, around, before, places, sheet_of, straight, surroundings, whole
+from glass_forms.seen import Around, Sheet, View, encoded, look, pixels
+from glass_forms.thrown import LAMP, Thrown, opened, thrown
+from sigil import Graphics, Path, kit, motion, solids, sketch, use_time
 from sigil.compositor import shader, solid, stack
 from sigil.elements import Tree, box, canvas, column, row, rule, span, text
-from sigil.fills import stripes, turbulence
+from sigil.fills import stripes
 from sigil.page import Page
-from sigil.signals import computed, signal
-from sigil.surface import normal
+from sigil.signals import computed
 from sigil.text import layout
-from sigil.world import (
-    Mesh, camera, cuboid, cylinder, directional_light, environment, group, instances, material, model, plane, scene, texture,
-)
+from sigil.world import camera, cuboid, cylinder, directional_light, material, model, plane, scene, texture
 
-STANDING = [("Soft square", "Clear"), ("Vesica", "Prism"), ("Annulus", "Green"), ("Lens", "Clear")]
-PAGE = "Paper"
-CELL, DROPS, PANE, COVER = "Amber", "Water", "Clear", "Smoked"
-
-BEND = 2.5
-LEVEL, RISE, CLIMB = 0.55, 0.28, 0.06
-BEADS, SEED, LARGEST, LANE = 140, 3, 0.13, 0.2
-HAZE, COARSE, BREATHS = 1.0, 0.02, 2
-
-LOOP, SWING, EYE, FOV = 16, 0.5, (0, 1.4, 7), "24.5deg"
-SUN = {"direction": (0.5, -0.55, -0.67), "color": "#fffaf2", "intensity": 4000, "angular_size": "5deg"}
-ROOM, AROUND, SCATTERED = "#2c2d31", 7000, 0.45
-BOXES = [(250, 95, 120, 190, "white"), (705, 145, 60, 240, "#7d8794"), (380, 60, 300, 46, "#a8a8a8")]   # on 1024 by 512
-
-INK, PALE, RED = kit.PALETTE.figure, "#f4f2ed", kit.PALETTE.warm
-RAILS = [("n = 1.33 water · 1.36 oil · 1.50 crown · 1.62 flint · ", 46, 500, RED, -1),
-         ("A pane, a lens and a liquid before a moving page · ", 38, 500, INK, 1),
-         ("REFRACTION · MENISCUS · ", 104, 800, INK, 1)]
-RULING = (25, 1.4, "#7f97b89a"), (125, 2.6, "#4c75b8b0")        # every so many units, how wide, and its colour
-UPRIGHTS = "#e2a91c", "#2c9a5c", RED, "#2e64c4"
-
-UNIT = 220                                      # units of a page behind each unit of a scene
+LOOP, SWING = 16, 9                             # seconds of a round, and how many degrees the sun swings to each side in it
 PHASE = tau / LOOP
+UNIT = 220                                      # units of a page behind each unit of a scene
 
 
-# The bodies. Each is a unit wide or high, and says nothing of what it is made of. How deep it is it may be told.
+# The glasses. What one is told is what it is, and never how large or how deep.
 
-def pane(outline, deep: float) -> Mesh:
-    """Any outline as a pane a unit large, with a rim that is a half round of its depth, or of all its thinnest part holds."""
-    x, y, wide, high = outline.bounds()
-    fit = 1 / max(wide, high)
-    fitted = outline.transformed((fit, 0, 0, fit, -(x + wide / 2) * fit, -(y + high / 2) * fit))
-    rim = deep / 2
-    while True:
-        try:
-            return solids.extrude(fitted, deep, bevel_size=rim, bevel_segments=16, tolerance=0.0004)
-        except ValueError as refused:                   # which is how an outline says that it has less room
-            if "room" not in str(refused):
-                raise
-            rim *= 0.9
+class Glass(NamedTuple):
+    index: float
+    kept: tuple[float, float, float] = (1, 1, 1)                # of red, green and blue after one unit
+    dispersion: float = 0                       # as the library counts it: 20 over the Abbe number
+    rough: float = 0                            # how far aside its surface sends light, as a part of how far on
 
+    def stuff(self) -> Stuff:
+        return Stuff(self.index, abbe=20 / self.dispersion if self.dispersion else inf)
 
-def lens(deep: float, rim: float = 0.03) -> Mesh:
-    """Two caps of a ball back to back, turned round the line of sight.
-
-    ``sigil.solids.lathe`` turns a profile round y, and a mesh cannot be turned afterwards: as a drop, or in a row beside
-    the panes, this one has to face the way that they do.
-    """
-    bulge = (deep - rim) / 2
-    ball = (0.25 + bulge * bulge) / (2 * bulge)
-    out = np.linspace(0, 0.5, 33)
-    front = np.sqrt(ball * ball - out * out) - ball + deep / 2
-    return Mesh.grid([[(reach * cos(angle), reach * sin(angle), z) for angle in np.linspace(0, tau, 97)]
-                      for reach, z in [*zip(out, front), *zip(out[::-1], -front[::-1])]])
+    @property
+    def colors(self) -> int:
+        return 3 if self.dispersion else 1
 
 
-def liquid(deep: float):
-    """A pool whose level rises and falls, and climbs whatever stands at its two ends."""
-    time = use_time()
-    x = np.linspace(-0.5, 0.5, 65)
-    climb = CLIMB * (np.exp((-0.5 - x) / 0.07) + np.exp((x - 0.5) / 0.07))
-
-    def filled() -> Mesh:
-        top = 0.5 - LEVEL - RISE * sin(PHASE * time()) - climb
-        return solids.extrude(shapes.polygon([(-0.5, 0.5), *zip(x, top), (0.5, 0.5)]), deep, bevel_size=0.03, bevel_segments=6)
-    return computed(filled)
-
-
-SQUARE = shapes.xywh(0, 0, 1, 1, corner_radius=0.18)
-VESICA = paths.intersect(shapes.circle(x=-0.43), shapes.circle(x=0.43))
-ANNULUS = paths.subtract(shapes.circle(), shapes.circle(radius=0.42))
-LETTER = layout("R", font_size=2, font_weight=800, font_family=kit.SANS).outline()
-BEAD = solids.superellipsoid((0.5, 0.5, 0.25), 2)
-
-FOUR = {"position": [(-0.2, 0.2, 0), (0.3, 0.32, 0), (0.16, -0.2, 0), (-0.32, -0.3, 0)], "scale": [0.92, 0.53, 1, 0.57]}
-
-BODIES: dict[str, Callable] = {
-    "Soft square": lambda glass, deep=0.26: model(pane(SQUARE, deep), material=glass),
-    "Vesica": lambda glass, deep=0.2: model(pane(VESICA, deep), material=glass),
-    "Annulus": lambda glass, deep=0.28: model(pane(ANNULUS, deep), material=glass),
-    "Letter": lambda glass, deep=0.12: model(pane(LETTER, deep), material=glass),
-    "Lens": lambda glass, deep=0.44: model(lens(deep), material=glass),
-    "Beads": lambda glass, deep=0.3: instances(model(solids.superellipsoid((0.3, 0.3, deep / 2), 2), material=glass), **FOUR),
-    "Liquid": lambda glass, deep=0.4: model(liquid(deep), material=glass),
+GLASSES = {
+    "Clear": Glass(1.5),
+    "Water": Glass(1.33),
+    "Dense flint": Glass(1.785, dispersion=0.8),
+    "Green": Glass(1.5, (0.06, 0.62, 0.34)),
+    "Amber": Glass(1.5, (0.7, 0.11, 0.0008)),
+    "Smoked": Glass(1.5, (0.20, 0.16, 0.13)),
+    "Frosted": Glass(1.5, rough=0.14),
+    "Parted ×10": Glass(1.785, dispersion=8),
 }
 
+# The bodies. What one is told is what it is made of, and never what it looks like.
 
-# The glasses. None of them names a size.
-
-GLASSES: dict[str, Callable] = {
-    "Clear": lambda: material(transmission=1, roughness=0, ior=1.5),
-    "Prism": lambda: material(transmission=1, roughness=0, ior=1.5, dispersion=14),
-    "Green": lambda: material(transmission=1, roughness=0, ior=1.5, attenuation_color="#3fb58a", attenuation_distance=0.8),
-    "Smoked": lambda: material(transmission=1, roughness=0.05, ior=1.5, attenuation_color="#4a4038", attenuation_distance=0.8),
-    "Amber": lambda: material(transmission=1, roughness=0, ior=1.36, attenuation_color="#e8962a", attenuation_distance=0.8),
-    "Water": lambda: material(transmission=1, roughness=0, ior=1.33),
-    "Frosted": lambda: material(transmission=1, roughness=0.3, ior=1.5),
+BODIES: dict[str, Callable[[Stuff], Body]] = {
+    "Pane": pane,
+    "Lens": lens,
+    "Ball": round_ball,
+    "Tumbler": lambda stuff: lowered(tumbler(stuff, wall=0.075)),
+    "Flask": lambda stuff: lowered(flask(stuff, wide=0.44, high=1, wall=0.055, floor=0.13)),
+    "Stopper": cut,
+    "Letter": letter,
+    "Drops": drops,
 }
 
 
 # The pages. Each fills whatever size it is asked for.
 
 def etched(pen: Graphics):
-    """A scale along the top, a tick for every five units, with a target after every six numbers."""
+    """A scale along the top, a tick for every five units."""
     pen.text_style(font_family=kit.SANS, font_size=15, font_weight=500)
-    for at in range(ceil(pen.width / 5)):
+    for at in range(int(pen.width / 5) + 1):
         pen.stroke(INK)
         pen.stroke_width(1.2)
         pen.line(5 * at, 0, 5 * at, 22 if at % 10 == 0 else 15 if at % 5 == 0 else 9)
@@ -174,44 +121,51 @@ def etched(pen: Graphics):
             pen.no_stroke()
             pen.fill(INK)
             pen.text(f"{at // 10}", 5 * at + 3, 36)
-    for x in range(150, ceil(pen.width), 300):
-        pen.no_stroke()
-        pen.fill(PALE)
-        pen.circle(x, 26, 25)
-        pen.no_fill()
-        pen.stroke(INK)
-        pen.stroke_width(1)
-        for ring in range(1, 6):
-            pen.circle(x, 26, 5 * ring - 1)
-        ways = [(cos(tau * at / 24), sin(tau * at / 24)) for at in range(24)]
-        pen.lines([(x + 5 * across, 26 + 5 * down, x + 24 * across, 26 + 24 * down) for across, down in ways])
+
+
+SAID = "REFRACTION · "
 
 
 def paper(wide: float, high: float) -> Tree:
-    """Ruled paper with lines of type that run along it, a scale, and four rules that cross it, all once in a loop."""
-    time = use_time()
+    """Paper lit from behind, with room on it: a fine net, a line of type that runs once in a loop, a red rule, a scale, a blue upright.
 
-    def rail(words, size, weight, color, way):
-        said = {"font_size": size, "font_weight": weight, "font_family": kit.SANS, "letter_spacing": -0.02 * size}
-        length = layout(words, **said).width
-        return kit.ticker(text(words, color=color, line_height=1.17, white_space="pre", **said), gap=0, flex_shrink=0,
-                          scrolled=computed(lambda: way * length * time() / LOOP))
-
-    def upright(at, color):
-        span = max(wide, 500 * len(UPRIGHTS))
-        return box(position="absolute", top=0, width=9, height="100%", background=color,
-                   left=computed(lambda: span * ((at / len(UPRIGHTS) + time() / LOOP) % 1)))
-
-    numbers, said, large = (rail(*each) for each in RAILS)
-    ruled = [stripes((color, line), ("transparent", step - line), angle=angle)
-             for step, line, color in RULING for angle in ("90deg", "180deg")]
+    What is on it is as large on a small sheet as on a large one."""
+    time, size = use_time(), 150
+    said = {"font_size": size, "font_weight": 800, "font_family": kit.SANS, "letter_spacing": -0.03 * size}
+    length = layout(SAID, **said).width
+    net = [stripes((color, line), ("transparent", step - line), angle=angle)
+           for step, line, color in ((22, 1.2, "#9aa7b866"), (110, 2, "#5d7fae99")) for angle in ("90deg", "180deg")]
     tree = Tree(wide, high)
     tree.render(box(
-        *map(upright, range(len(UPRIGHTS)), UPRIGHTS),
-        numbers, box(height=46, flex_shrink=0), said, canvas(etched, height=52, flex_shrink=0),
-        box(height=9, background=RED, flex_shrink=0), large,
-        width=wide, height=high, overflow="hidden", justify_content="flex-end", gap=4, background=stack(solid(PALE), *ruled)))
+        box(position="absolute", top=0, width=15, height="100%", background="#2456c8",
+            left=computed(lambda: wide * ((0.8 - time() / LOOP) % 1))),
+        kit.ticker(text(SAID, color=INK, line_height=1, white_space="pre", **said), gap=0, flex_shrink=0,
+                   scrolled=computed(lambda: (length * time() / LOOP + 0.4 * length) % length)),
+        box(height=12, background=RED, flex_shrink=0, margin_top=15),
+        canvas(etched, height=46, flex_shrink=0, margin_top=25),
+        width=wide, height=high, overflow="hidden", justify_content="center", padding_bottom=10,
+        background=stack(solid(PALE), *net)))
     return tree
+
+
+def halves(wide: float, high: float) -> Graphics:
+    """Half pale and half black before each body, with a few thin lines and one of red. Any rim finds a ground that it shows on."""
+    pen = Graphics(wide, high)
+    pen.clear(PALE)
+    pen.no_stroke()
+    each = ACROSS * UNIT
+    pen.fill(INK)
+    middle, step = wide / 2 + len(BODIES) % 2 * each / 2, each / 5      # between two bodies
+    for at in range(-ceil(middle / each), ceil(middle / each)):
+        pen.rect(middle + each * (at + 0.5), 0, each / 2, high)
+    pen.fill("rgb(141 139 147 / 0.6)")
+    for x in np.arange((middle + step / 2) % step, wide, step):
+        pen.rect(x - 0.8, 0, 1.6, high)
+    for y in np.arange((high / 2 + step / 2) % step, high, step):
+        pen.rect(0, y - 0.8, wide, 1.6)
+    pen.fill(RED)
+    pen.rect(0, high / 2 - 3, wide, 6)
+    return pen
 
 
 INDICES = [("1.00", "air"), ("1.31", "ice"), ("1.33", "water"), ("1.36", "alcohol"), ("1.47", "glycerol"), ("1.50", "crown"),
@@ -243,7 +197,7 @@ def waves(wide: float, high: float):
 def blocks(wide: float, high: float) -> Tree:
     """A wall of blocks that turn, in a scene of its own."""
     time, step = use_time(), 84
-    places = [(column, line) for column in range(ceil(wide / step) + 1) for line in range(ceil(high / step))]
+    places = [(column, line) for column in range(int(wide / step) + 2) for line in range(int(high / step) + 1)]
 
     def block(at, down):
         return cuboid(52, 52, 52, radius=5, position=(step * at - wide / 2, high / 2 - step * (down + 0.5), 0),
@@ -266,351 +220,482 @@ PAGES: dict[str, Callable] = {
 
 # Where they meet.
 
-def worn(body: Callable, glass: Callable):
-    """A body in a glass of its own, which is told in every frame how deep the body stands there."""
-    thing = body(glass())
-    thing.cast_shadow = False
-
-    @use_frame
-    def deepen(_):
-        scale = dist(thing.to_global(), thing.to_global((0, 0, 1)))
-        deep = thing.bounds.size[2] / scale
-        thing.material.thickness = BEND * deep
-    return thing
+def worn(view: View, behind: Around, body: Body, glass: Glass, page, at=(0, 0, 0), dots: float = 760, table=None, **more):
+    """A body in a glass before whatever is there, its light followed to the end."""
+    seen = look(view, behind, body.mesh, body.cells, at, dots, colors=glass.colors, **more)
+    return model(seen.mesh, position=at, material=seen.worn(page, table, glass.kept, glass.rough), cast_shadow=False)
 
 
-def before(page: str, wide: float, high: float, **said):
-    """What a sheet of a size is made of where a page fills it."""
-    return material(color_texture=PAGES[page](wide * UNIT, high * UNIT), **said)
+def bent_once(body: Body, glass: Glass, at=(0, 0, 0), **said):
+    """The same as the library has it by itself: bent as it goes in, and then on for as far as the body is deep."""
+    dark = {"attenuation_color": color_of(glass.kept), "attenuation_distance": 1} if min(glass.kept) < 1 else {}
+    made = material(**{"transmission": 1, "roughness": 0, "ior": glass.index, "thickness": body.deep, **dark, **said})
+    return model(body.mesh, position=at, material=made, cast_shadow=False)
 
 
-def room():
-    """What the glass mirrors: a dark room, and in it the lamps of a studio."""
-    pen = Graphics(1024, 512)
-    pen.clear(ROOM)
-    pen.no_stroke()
-    for *place, color in BOXES:
-        pen.fill(color)
-        pen.rect(*place, 12)
-    return environment(pen, intensity=AROUND, diffuse=SCATTERED)
+def color_of(light) -> str:
+    return "rgb({:.1f} {:.1f} {:.1f})".format(*(255 * encoded(np.asarray(light, float))))
 
 
-ACROSS, DOWN = 1.24, 1.15                       # from a body to the next, along a row and from row to row
+# The table.
+
+VIEW = View((0, 2.35, 8.2), (0.02, 0.92, 0), fov=21, aspect=1360 / 760)
+PAPER = Sheet((0, 1.25, -2.2), 5.7, 2.3)        # where the page stands, and how large. Past it there is dark, which is what glass draws its edge with
+TABLE = Sheet((0, 0, 0.55), 12, 5.9)            # and the table under all of it
+LEVEL = 0.6                                     # how high the water stands
+STICK = (-0.2, 0.15, 0.1), (0.36, 1.42, -0.1), 0.03          # a rod in the tumbler, from one end to the other
+BLACK = {"color": "#131312", "roughness": 0.35}
+BRASS = {"color": "#f0c377", "metallic": 1, "roughness": 0.3}
+SOOT, GILT, LACQUER = (Stuff(1, paint=light) for light in ((0.012, 0.012, 0.012), (0.42, 0.27, 0.09), (0.5, 0.012, 0.03)))
 
 
-def crossed(rows: list[list], page: str = PAGE, sheets: int = 1):
-    """Bodies in rows, seen straight on, each row before the same page, or before so many sheets of it that are alike."""
-    wide, high = len(rows[0]) * ACROSS, len(rows) * DOWN
-    size = wide / sheets - (0.04 if sheets > 1 else 0), DOWN - 0.04
-    sheet = before(page, *size, color="#e4e1da", unlit=True)
-
-    def place(at, of, line, z):
-        return wide * ((at + 0.5) / of - 0.5), high / 2 - DOWN * (line + 0.5), z
-
-    return scene(
-        *(plane(*size, position=place(at, sheets, line, -0.8), material=sheet)
-          for line in range(len(rows)) for at in range(sheets)),
-        *(group(thing, position=place(at, len(things), line, 0))
-          for line, things in enumerate(rows) for at, thing in enumerate(things)),
-        camera((0, 0, 30), orthographic=high), environment=room(), tonemap="none", background=kit.PALETTE.background,
-        height="auto", aspect_ratio=wide / high)
+class Stands(NamedTuple):
+    body: Callable[[Stuff], Body]
+    glass: str
+    at: tuple[float, float, float]
+    cause: str
 
 
-# The bench.
-
-def cell(glass: Callable):
-    """A glass cell on a foot, a rod that leans in it, a scale in enamel, and the liquid.
-
-    It is open toward the viewer: of more than four bodies of glass in a scene not all are seen through each other, and a
-    pane before the liquid would hide it.
-    """
-    walls = paths.subtract(shapes.xywh(-0.56, -1.24, 1.12, 1.3), shapes.xywh(-0.5, -1.3, 1, 1.3))
-    # Blended, so that it is laid over the liquid and is not in what the liquid bends.
-    enamel = material(PALE, roughness=0.5, alpha_mode="blend")
-    marks = [(0.1 * at + 0.1, 0.14 if at % 5 == 0 else 0.07) for at in range(11)]
-    return group(
-        foot(1.24, 0.6),
-        group(worn(lambda made: model(solids.extrude(walls, 0.46, bevel_size=0.02), material=made), GLASSES[PANE]),
-              group(worn(BODIES["Liquid"], glass), position=(0, 0.5, 0)),
-              cylinder(0.035, 1.6, position=(0.18, 0.74, -0.04), rotation=(-0.08, 0, -0.26),
-                       material=material("#1d3aa6", roughness=0.15)),
-              *(cuboid(wide, 0.01, 0.01, position=(0.5 - wide / 2, y, 0.24), material=enamel, cast_shadow=False)
-                for y, wide in marks),
-              position=(0, 0.18, 0)))
+def water_glass(stuff: Stuff) -> Body:
+    return tumbler(stuff, holds=WATER, level=LEVEL, inside=(rod(*STICK, LACQUER),))
 
 
-def foot(wide: float, deep: float):
-    return cuboid(wide, 0.12, deep, radius=0.02, position=(0, 0.06, 0), material=material("#1b1b18", roughness=0.4))
+BUBBLES = ((0, 0.17, 0), 0.05), ((0.02, 0.01, 0), 0.08), ((-0.02, -0.19, 0), 0.055)
+STANDING = {
+    "Reading lens": Stands(lambda stuff: lens(stuff, radius=0.5, curve=1.8), "Clear", (-2.05, 1.36, -1.25),
+                           "The page stands nearer to it than its focus, so what is behind it is larger."),
+    "Tumbler": Stands(water_glass, "Clear", (-1.72, 0, 0.3),
+                      "Glass, water and air, each with a surface. The rod breaks at the water, and under it is wider than it is."),
+    "Flask": Stands(lambda stuff: flask(stuff, wall=0.045, floor=0.14), "Green", (-0.05, 0, -0.55),
+                    "One glass, pale where it is thin and deep in its foot, where the look goes the long way through."),
+    "Paperweight": Stands(lambda stuff: round_ball(stuff, 0.36, BUBBLES), "Amber", (-0.84, 0.36, 0.72),
+                          "The sun goes through it as the look does, so its light on the table has its colour. In it are three bubbles."),
+    "Ball": Stands(lambda stuff: round_ball(stuff, 0.45), "Clear", (0.98, 1.13, -0.75),
+                   "Its focus is half its radius behind it. All of the page is past that, and stands on its head."),
+    "Stopper": Stands(lambda stuff: turning(cut(stuff, 0.38), (1, 0.2)), "Clear", (0.76, 0.304, 0.66),
+                      "Twenty-six flat faces. Each shows another piece of the page, of the table or of the room."),
+    "Prism": Stands(lambda stuff: prism(stuff, 0.5, 0.8, turn=radians(-35.5), cut=0.016), "Dense flint", (1.62, 0.4, 1.3),
+                    "A sheet of white light comes in from the left. Violet is turned farther than red."),
+}
+
+HIGH, FROM = 39, 66                             # degrees over the table that the sun stands, and how far round to the left from behind the page
+SUN = np.array([sin(radians(FROM)) * cos(radians(HIGH)), -sin(radians(HIGH)), cos(radians(FROM)) * cos(radians(HIGH))])
+LUX = 0.62                                      # how bright it makes white paper that lies on the table
 
 
-def haze():
-    """What stands in for warm air: a sheet of the thinnest glass that faces a little every way, and less toward its edge.
+def holder(name: str) -> list[Cell]:
+    """What holds a body up, as light meets it, about where the body itself stands."""
+    if name == "Reading lens":
+        high = STANDING[name].at[1]
+        ring = Cell([Side(np.diag([1.0, 1, 0]), np.zeros(3), -0.532 ** 2), flat((0, 0, 1), 0.026), flat((0, 0, -1), 0.026)], GILT)
+        hole = Cell([Side(np.diag([1.0, 1, 0]), np.zeros(3), -0.48 ** 2), flat((0, 0, 1), 0.3), flat((0, 0, -1), 0.3)], AIR)
+        return [ring, hole, round_y((0.022, 0.02 - high), (0.022, -0.52), GILT), round_y((0.27, -high), (0.2, 0.05 - high), GILT)]
+    if name == "Ball":
+        high, size = STANDING[name].at[1], 0.45
+        return [round_y((0.24, -high), (0.24, 0.03 - high), SOOT), round_y((0.03, 0.03 - high), (0.03, -size - 0.05), SOOT),
+                round_y((0.03, -size - 0.05), (0.14, 0.025 - size), SOOT)]
+    return []
 
-    Air has no body, and this is one, so by itself it shifts what is behind it as a pane does, the more the farther it
-    is turned from the eye. Turned to the eye it does so by less than shows, and its edge is lost.
-    """
+
+@cache
+def standing(name: str) -> Body:
+    """One of STANDING, with what holds it."""
+    stands = STANDING[name]
+    body = stands.body(GLASSES[stands.glass].stuff())
+    return body._replace(cells=[*holder(name), *body.cells])
+
+
+@cache
+def others() -> dict[str, Standing]:
+    """Everything that light can come to on the table but the page and the table: each body, the foot of the page and the card."""
+    found = {}
+    for name, stands in STANDING.items():
+        low, high = (np.array(side(standing(name).mesh.measures[0], axis=0)) + stands.at for side in (np.min, np.max))
+        if holder(name):
+            low, high = np.minimum(low, (stands.at[0] - 0.27, 0, stands.at[2] - 0.27)), high + 0.03
+        if name == "Tumbler":
+            high = high + (0, 0.45, 0)
+        found[name] = Standing.within(moved(standing(name).cells, stands.at), low, high)
+    size, place = map(np.array, FOOT)
+    found["Foot"] = Standing.within(moved([box_of(*size, SOOT, cut=0)], place), place - size / 2, place + size / 2)
+    middle, facing, face = np.array(CARD[0]), CARD[1], CARD[2]
+    card = moved(turned([box_of(face, face, 0.01, Stuff(1, paint=(0.3, 0.29, 0.27)), cut=0)], about(1, atan2(facing[0], facing[2]))), middle)
+    found["Card"] = Standing.within(card, middle - face / 2, middle + face / 2)
+    return found
+
+
+@cache
+def cast(name: str) -> Thrown:
+    """What one of STANDING takes from the light of the table and what it throws on it, counted where it stands about the middle of one."""
+    stands = STANDING[name]
+    glass, up = GLASSES[stands.glass], stands.at[1]
+    cells = [cell if cell.stuff.paint or cell.stuff == AIR or cell.stuff == WATER else cell._replace(stuff=cell.stuff._replace(kept=glass.kept))
+             for cell in standing(name).cells]
+    return thrown(moved(cells, (0, up, 0)), SUN, 0.95 if up > 1 or not up else 0.6, wide=3.6, dots=640, rays=1000, soft=2.6 if up > 1 else 1.4,
+                  height=0.72 * up if up > 1 else up or 0.6)
+
+
+FOOT = (PAPER.wide + 0.1, 0.09, 0.08), (0, 0.045, PAPER.middle[2] + 0.041)              # a black bar that the page stands in: its size and its middle
+SLIT = {"start": (-3.4, 0, 1.15), "way": (1, -0.035, 0.036), "tall": 0.95, "thick": 0.03}
+CARD = (2.72, 0.36, -1.35), (-0.45, 0, 1), 0.72         # its middle, the way it faces, and how large it is
+
+
+@cache
+def spectrum():
+    stands = STANDING["Prism"]
+    return opened(standing("Prism").cells, stands.at, card=CARD[:2], face=CARD[2], **SLIT)
+
+
+def where_it_crosses(found: Followed) -> np.ndarray:
+    """The sheet of light on the faces of the prism, as a surface that is not perfectly clean shows it: white where it comes in, and parted
+    where it goes out. Every look is asked at each surface that it comes to, so the lines are mirrored in the glass as anything else is."""
+    stands, way = STANDING["Prism"], np.array([SLIT["way"]], float)
+    cells = moved(standing("Prism").cells, stands.at)
+    crossed = [follow(np.array([SLIT["start"]]) + (0, 0.45, 0), way, cells, bluer) for bluer in (-0.5, 0, 0.5)]
+    light, lines = np.zeros((len(found.met), 3)), [(crossed[1].first[0], np.ones(3))] + [(each.at[0], part) for each, part in zip(crossed, np.eye(3))]
+    for step, corner in enumerate(found.corners[1:]):
+        fresh = found.met & (np.abs(corner - found.corners[step]).sum(1) > 1e-6)
+        for line, color in lines:
+            off = np.hypot(corner[:, 0] - line[0], corner[:, 2] - line[2]) / SLIT["thick"]
+            light += (np.exp(-(1.5 * off) ** 4) * fresh * (2.2 if step == 0 else 1.1))[:, None] * color
+    return light
+
+
+def stands_for(name: str, at):
+    """What holds a body up, as it is seen beside it."""
+    x, y, z = at
+    if name == "Reading lens":
+        ring = [(0.505 + 0.027 * cos(turn), 0.027 * sin(turn)) for turn in np.linspace(0, tau, 25)]
+        return [model(solids.lathe(ring, segments=192), position=at, rotation=(pi / 2, 0, 0), material=material(**BRASS)),
+                cylinder(0.022, y - 0.5, position=(x, (y - 0.5) / 2, z), material=material(**BRASS)),
+                model(solids.lathe([(0, 0.05), (0.05, 0.05), (0.25, 0.03), (0.27, 0.015), (0.27, 0), (0, 0)], segments=96),
+                      position=(x, 0, z), material=material(**BRASS))]
+    if name == "Ball":
+        size = 0.45
+        return [model(solids.lathe([(0, 0), (0.24, 0), (0.24, 0.03), (0.05, 0.06), (0.03, 0.12), (0.03, y - size - 0.05), (0.14, y - size + 0.01),
+                                    (0.14, y - size + 0.025), (0, y - size)], segments=96), position=(x, 0, z), material=material(**BLACK))]
+    if name == "Tumbler":
+        # Only what stands out over the lip. What is in the glass is seen through it, and drawn by the light that comes from it.
+        start, end, radius = (np.array(each) for each in STICK)
+        along = (end - start) / np.linalg.norm(end - start)
+        start = start + along * (0.7 - start[1]) / along[1]
+        turn = (np.arctan2(along[2], along[1]), 0, -asin(along[0]))
+        return [cylinder(float(radius), float(np.linalg.norm(end - start)), position=tuple((start + end) / 2 + at),
+                         rotation=tuple(map(float, turn)), material=material("#c8102e", roughness=0.2))]
+    return []
+
+
+HUNG = (2.42, 1.62, -0.6)                       # the middle of the wet pane. The edge of the page is behind it
+BEADS = [((-0.27, 0.26), 0.095), ((0.27, 0.31), 0.08), ((-0.33, -0.02), 0.06), ((0.3, 0.02), 0.115), ((-0.2, -0.24), 0.12), ((0.21, -0.27), 0.08),
+         ((-0.09, 0.4), 0.05), ((-0.36, 0.42), 0.035), ((0.38, -0.12), 0.03), ((0.38, 0.43), 0.032), ((-0.4, -0.38), 0.032), ((0.36, -0.42), 0.03),
+         ((-0.15, 0.07), 0.034), ((0.13, 0.2), 0.03), ((0.12, -0.42), 0.034), ((-0.41, 0.14), 0.026), ((0.15, -0.08), 0.026)]
+RUNNER = 0.0, 0.052                             # across the pane, where a drop runs down between the others, and how large it is
+
+
+def wet_pane(page, table, behind: Around):
+    """Drops on a sheet of glass, each followed as any other body is. One runs down, and reads the page the lower the lower it is."""
+    time, stuff = use_time(), Stuff(1.5)
+    slab = box_of(0.96, 1.02, 0.03, stuff, cut=0.006)
+    wet = drops(WATER, [((0, 0), 1)], deep=0.8)
+
+    def beads(places) -> list[Body]:
+        return [Body(carried(wet.mesh, radius * np.eye(3), (x, y, 0.014)), moved(drops(WATER, [((0, 0), radius)], deep=0.8).cells, (x, y, 0.014)), 0)
+                for (x, y), radius in places]
+
+    def seen(bodies: list[Body], *meshes):
+        cells = [slab, *(cell for each in bodies for cell in each.cells)]
+        return look(VIEW, behind, joined(*meshes, *(each.mesh for each in bodies)), cells, HUNG, 1520)
+
+    still, runs = beads(BEADS), beads([((RUNNER[0], 0), RUNNER[1])])
+    fallen = computed(lambda: 0.62 - 1.3 * motion.smoothstep(0.05, 0.8, (time() / LOOP + 0.42) % 1) ** 1.6)
+    lower = computed(lambda: (0, -fallen() / PAPER.high))
+    x, y, z = HUNG
+    return [
+        model((hung := seen(still, of_planes(slab, deep=0.03).mesh)).mesh, position=HUNG, material=hung.worn(page, table), cast_shadow=False),
+        model((one := seen(runs)).mesh, position=computed(lambda: (x, y + fallen(), z)), material=one.worn(page, table, by=lower),
+              visible=computed(lambda: abs(fallen()) < 0.45), cast_shadow=False),
+        *(cylinder(0.004, 1.4, position=(x + way * 0.4, y + 0.51 + 0.7, z), material=material(**BRASS), cast_shadow=False) for way in (-1, 1))]
+
+
+def bench():
+    """The table and what stands on it, before a lit page with dark round it."""
     time = use_time()
-    calm = Graphics(230, 260)
-    calm.no_stroke()
-    calm.fill(Gradient.radial(115, 130, 130, [("#80808000", 0.3), ("#808080", 0.85)]))
-    calm.rect(0, 0, 230, 260)
-    air = stack(turbulence("black", "white", type="fractalNoise", base_frequency=COARSE, num_octaves=2, seed=7), calm)
-    return plane(1.05, 1.2, cast_shadow=False, material=material(
-        transmission=1, roughness=0, specular=0, ior=1.05, normal_texture=texture(normal(air, depth=26).blurred(4), 230, 260),
-        thickness=computed(lambda: HAZE * (1 + 0.4 * sin(BREATHS * PHASE * time())))))
-
-
-def turned_to(eye, place):
-    """The turns that have what stands at a place face the eye."""
-    across, up, ahead = (to - at for to, at in zip(eye, place))
-    return -atan2(up, hypot(across, ahead)), atan2(across, ahead), 0
-
-
-def rained_on(glass: Callable):
-    """A pane with drops strewn on it. Once a loop one runs down, takes up those in its way and leaves a wet trail."""
-    time = use_time()
-    wide, high, grain, tries = 1.9, 1.05, 2 * LARGEST, np.arange(4000)
-    chance = [motion.random(tries, seed=SEED + each) for each in range(4)]
-    radius = 0.014 + (LARGEST - 0.014) * chance[0] ** 3
-    x = (chance[1] - 0.5) * (wide - 0.06 - 2 * radius)
-    y = (chance[2] - 0.5) * (high - 0.06 - 2 * radius)
-    kept: list[int] = []
-    for at in tries:
-        if len(kept) < BEADS and np.all(np.hypot(x[kept] - x[at], y[kept] - y[at]) > radius[kept] + radius[at] + 0.012):
-            kept.append(at)
-    x, y, radius, hangs = x[kept], y[kept], radius[kept], np.where((radius > 0.04) & (chance[3] < 0.45), 1.3, 1)[kept]
-    top, bottom = high / 2 - 0.1, -high / 2
-
-    def lane(down):
-        return LANE + 0.06 * np.sin(2.3 * down + 4.1) + 0.025 * np.sin(6.4 * down + 9.4)
-
-    life = computed(lambda: (time() / LOOP + 0.2) % 1)
-    head = computed(lambda: top - 0.02 - (high + 0.1) * motion.smoothstep(0, 0.72, life()) ** 2)
-    drained = computed(lambda: motion.smoothstep(0.7, 0.94, life()))
-
-    def places():
-        across, up = [*x, lane(head())], [*y, head()]
-        return np.stack([across, up, np.zeros(len(up))], 1) / grain
-
-    def sizes():
-        back = motion.smoothstep(0.86, 1, life())
-        taken = (np.abs(x - lane(y)) < radius + 0.05) & (y > head())
-        large = np.array([*radius * np.where(taken, back, 1), 0.06 * (head() > bottom)])
-        return 2 * large[:, None] * np.stack([large * 0 + 1, [*hangs, 1.5], large * 0 + 1], 1) / grain
-
-    def trail() -> Mesh:
-        """Half an arch swept down the lane, wider the nearer it is to the drop. ``sigil.curves.tube`` keeps one radius."""
-        down = np.linspace(top, max(head(), bottom + 0.01), 48)
-        wide = (0.014 + 0.05 * np.linspace(0, 1, 48) ** 1.6) * (1.001 - drained())
-        return Mesh.grid([[(at + half * cos(angle), y, half * sin(angle)) for angle in np.linspace(pi, 0, 13)]
-                          for at, y, half in zip(lane(down), down, wide)])
-
-    outline = shapes.xywh(-wide / 2, -high / 2, wide, high, corner_radius=0.03)
-    return group(
-        worn(lambda made: model(solids.extrude(outline, 0.03, bevel_size=0.01), material=made), GLASSES[PANE]),
-        group(worn(lambda made: instances(model(BEAD, material=made), computed(places), scale=computed(sizes)), glass),
-              position=(0, 0, 0.015), scale=grain),
-        group(worn(lambda made: model(computed(trail), material=made), glass), position=(0, 0, 0.015),
-              visible=computed(lambda: drained() < 1)),
-        *(cuboid(0.1, 0.14, 0.08, radius=0.01, position=(side * (wide / 2 - 0.2), high / 2, 0),
-                 cast_shadow=False, material=material("#1b1b18", roughness=0.4)) for side in (-1, 1)))
-
-
-def bench(standing=STANDING, page=PAGE):
-    """The cell and whatever else stands on the table, before a page that stands at the back of it."""
-    time = use_time()
-    names, wall = [("Liquid", CELL), *standing], -1.2
-    pitch = 5.2 / max(1, len(names) - 1)
-    size = min(1.05, 0.81 * pitch)                              # of each, so that they stand clear however many there are
-    xs = [pitch * (at - (len(names) - 1) / 2) for at in range(len(names))]
-    slate = turbulence("black", "white", type="fractalNoise", base_frequency=(0.004, 0.02), num_octaves=4)
-    eye = computed(lambda: (EYE[0] + SWING * sin(PHASE * time()), *EYE[1:]))
-    warm = xs[0], 1.98 * size / 1.05, 0.1
+    swung = computed(lambda: radians(SWING * sin(PHASE * time())))
+    names = [name for name in STANDING]
+    drawings = in_a_row([cast(name) for name in names])
+    feet = [(STANDING[name].at[0], STANDING[name].at[2], cast(name).wide) for name in names]
+    lines = spectrum()
+    fan = pixels(np.sqrt(np.clip(lines.table / np.quantile(lines.table[lines.table > 0], 0.985), 0, 1)))
+    middle, facing, face = CARD
+    walls = [(PAPER.middle[0], PAPER.middle[2], PAPER.wide / 2, PAPER.middle[1] + PAPER.high / 2, 0),
+             (middle[0], middle[2], face / 2, middle[1] + face / 2, atan2(facing[0], facing[2]))]
+    top = computed(lambda: texture(ground(TABLE, about(1, swung()) @ SUN, swung(), feet, drawings, fan, 6.4, walls, lux=LUX, lamp=0.8),
+                                   TABLE.wide, TABLE.high, density=230))
+    paper_ = whole(PAGES["Paper"](PAPER.wide * UNIT, PAPER.high * UNIT), PAPER.wide, PAPER.high, 450)
+    stone = whole(top, TABLE.wide, TABLE.high, 200)
+    things = []
+    for name, stands in STANDING.items():
+        rest = tuple(each for other, each in others().items() if other != name)
+        things += [worn(VIEW, around("Studio", PAPER, table=TABLE, others=rest), standing(name), GLASSES[stands.glass], paper_, stands.at, dots=1520,
+                        table=stone, lit=where_it_crosses if name == "Prism" else None), *stands_for(name, stands.at)]
+    things += wet_pane(paper_, stone, around("Studio", PAPER, table=TABLE, others=(others()["Card"], others()["Foot"])))
+    parted = pixels(encoded(lines.card / np.quantile(lines.card[lines.card > 0], 0.9) * 0.9))
     space = scene(
-        plane(11, 3.4, position=(0, 1.7, wall), material=before(page, 11, 3.4, roughness=0.85, specular=0.3)),
-        plane(16, 9, position=(0, 0, wall + 4.5), rotation=(-pi / 2, 0, 0),
-              material=material("#24262a", roughness=0.55, normal_texture=texture(normal(slate, depth=2), 1024, 640))),
-        group(cell(GLASSES[CELL]), position=(xs[0], 0, 0), scale=size / 1.05),
-        group(haze(), position=warm, rotation=computed(lambda: turned_to(eye(), warm)), scale=size / 1.05, visible=HAZE > 0),
-        *(group(foot(0.48, 0.29), group(worn(BODIES[body], GLASSES[glass]), position=(0, 0.6, 0)), position=(x, 0, 0), scale=size)
-          for (body, glass), x in zip(standing, xs[1:])),
-        group(worn(lambda made: model(pane(shapes.xywh(0, 0, 540, 124, corner_radius=14), 0.09), material=made), GLASSES[COVER]),
-              position=(1.5, 1.49, wall + 0.1), scale=2.5),
-        group(rained_on(GLASSES[DROPS]), position=(-0.75, 2.25, wall + 0.2)),
-        directional_light(shadows=True, **SUN),
-        camera(eye, (0, 1.16, -0.3), fov=FOV),
-        environment=room(), tonemap="neutral", background="#0d0e11")
-    labels = [text(span(body, font_weight=700), f"  {glass}", classes="standing") for body, glass in names]
-
-    @use_frame
-    def follow(frame):
-        for label, x in zip(labels, xs):
-            across, down = space.to_local(*space.project((x, 0, 0.6))[:2])
-            label.translate_x, label.translate_y = across - 100, down
-
-    return box(space, *labels, position="relative", height=590, flex_shrink=0, overflow="hidden")
+        plane(TABLE.wide, TABLE.high, position=TABLE.middle, rotation=(-pi / 2, 0, 0), material=material(color_texture=top, unlit=True)),
+        plane(PAPER.wide, PAPER.high, position=PAPER.middle, material=material(color_texture=paper_, unlit=True)),
+        cuboid(*FOOT[0], position=FOOT[1], material=material(**BLACK)),
+        *things,
+        plane(face, face, position=middle, rotation=(0, atan2(facing[0], facing[2]), 0), material=material(
+            "#4a4843", roughness=0.9, double_sided=True, emissive_texture=parted)),
+        directional_light(computed(lambda: tuple(about(1, swung()) @ SUN)), color="#fff6ea", intensity=3000, angular_size=f"{LAMP}deg", shadows=True),
+        camera(VIEW.eye, VIEW.target, fov=f"{VIEW.fov}deg"),
+        environment=surroundings("Studio", 0.35), tonemap="none", background="#0b0b0d", samples=16)
+    causes = [(name, stands.glass, stands.cause) for name, stands in STANDING.items()]
+    causes.append(("Wet pane", "Water", "A drop is so strong a lens that the page is far past its focus. "
+                   "Each holds it upside down, with the dark that is on its right on its left."))
+    said = [column(text(span(name, font_weight=700), f"  {glass}", classes="label"), text(cause, classes="caption"), flex="1 1 0", gap=4)
+            for name, glass, cause in causes]
+    return column(box(space, height=760, flex_shrink=0, overflow="hidden"), row(*said, gap=18), gap=12, flex_shrink=0)
 
 
-# What a body does to light that comes straight in, found by asking the scene where it meets the body.
-
-class Cut(NamedTuple):
-    front: list
-    back: list
-    rays: list                                  # where each meets the body, and where it is seen from: x and z of both
-    deep: float
+# Glass by itself, seen with no perspective before a page that stands a unit behind it.
 
 
-INTO = 0.3                                      # how far before the middle of a body its light is drawn from
-CUT = -0.12                                     # how far under its middle each body is cut
-WALL = -0.7                                     # behind every body, and before the page
+@cache
+def looked(view: View, name: str, index: float, dispersion: float, at: tuple, room: str, page: Sheet, dots: float, fine: int = 2):
+    """A body followed for one eye. What colour its glass is, and what is on the page, is no part of it."""
+    body = BODIES[name](Glass(index, dispersion=dispersion).stuff())
+    return look(view, around(room, page), body.mesh, body.cells, at, dots, fine=fine, colors=3 if dispersion else 1)
 
 
-def cut(space, thing) -> Cut:
-    x, y, _ = thing.to_global()
-    made, front, back, rays = thing.material, [], [], []
-    for at in range(121):
-        across = at / 120 - 0.5
-        met = [hit for hit in space.raycast((x + across, y + CUT, 1), (0, 0, -1)) if hit.point[2] > WALL]
-        behind = [hit for hit in space.raycast((x + across, y + CUT, WALL), (0, 0, 1)) if met]
-        front.append((across, met[0].point[2]) if behind else None)
-        back.append((across, behind[0].point[2]) if behind else None)
-        if behind and at % 8 == 4:
-            aside, _, ahead = met[0].normal
-            turned = ahead / made.ior - sqrt(1 - (1 - ahead ** 2) / made.ior ** 2)      # by the law of refraction
-            z = met[0].point[2]
-            rays.append((across, z, across + made.thickness * turned * aside, z + made.thickness * (turned * ahead - 1 / made.ior)))
-    return Cut(front, back, rays, thing.bounds.size[2])
+# An edge.
+
+FIELDS = {
+    "Page all round": ("White", PALE,
+                       "As much light comes from the sides as from behind. All that is left to see is what surfaces in the glass send back."),
+    "Bright field": ("Black", PALE, "Light behind, none to the sides. A rim looks to the side, so each is drawn in black."),
+    "Dark field": ("Sides", "#0b0b0d", "Two lamps to the sides, none behind. The same rims look to the lamps, and each is drawn in light."),
+}
 
 
-def drawn(found, every):
-    """A cut seen from above, light coming in at the top: ink is its way, and red where it is taken to come from.
+def edges():
+    wide, names = (WIDE - 2 * GAP) // 3, ("Ball", "Tumbler", "Stopper")
+    view = straight(3 * ACROSS, wide, 150)
 
-    All of them are of one size, the largest at which the longest way of any has room.
-    """
-    def draw(pen: Graphics):
-        if not (made := found()):
-            return
-        reach = max(-z for each in every if each() for *_, z in each().rays)
-        size = min(pen.width / ACROSS, (pen.height - 4) / (INTO + reach))
-        pen.translate(pen.width / 2, INTO * size)
-        pen.scale(size, -size)
-        pen.no_stroke()
-        pen.fill(kit.PALETTE.rule)
-        for a, b, c, d in zip(made.front, made.front[1:], made.back[1:], made.back):
-            if a and b:
-                pen.polygon([a, b, c, d])
-        pen.no_fill()
-        pen.stroke_width(0.8 / size)
-        pen.stroke(kit.PALETTE.foreground)
-        pen.lines([(x, INTO, x, z) for x, z, *_ in made.rays] + made.rays)
-        pen.no_stroke()
-        pen.fill(RED)
-        for *_, x, z in made.rays:
-            pen.circle(x, z, 2.4 / size)
-    return canvas(draw, height=140)
+    def field(name, where, color, why):
+        blank = Graphics(8, 8)
+        blank.clear(color)
+        page, things = whole(blank, 1, 1, 8), []
+        for body, x in zip(names, places(3)):
+            # Each stands in the middle of a page of its own that is as wide as it is high, so its edge is as thick on one side as on the other.
+            seen = looked(view, body, 1.5, 0, (x, 0, 0), where, Sheet((x, 0, BEHIND), 2.6, 2.6), 300, 3)
+            things.append(model(seen.mesh, position=(x, 0, 0), material=seen.worn(page)))
+        return column(before(view, *things, page=page, wide=wide, room=where), text(name, classes="label"), text(why, classes="caption"), gap=7)
+    return kit.comparison(*(field(name, *each) for name, each in FIELDS.items()), columns=3, gap=GAP)
 
 
-def measured(found) -> str:
-    if not (made := found()):
-        return ""
-    return f"{made.deep:.2f} deep, moved {max(abs(to - x) for x, _, to, _ in made.rays):.2f}"
+# Any glass on any body.
+
+ASIDE = 200                                     # how wide the names of the glasses are
+EACH, HIGH_EACH = (WIDE - ASIDE) // len(BODIES), 140
+IN_A_ROW = straight(ACROSS * len(BODIES), EACH * len(BODIES), HIGH_EACH)
 
 
-DIALLED = "Lens"
-DIALS: list[tuple[str, str, tuple, Callable]] = [
-    ("ior", "How strongly it bends. At 1 it is air.", (1, 1.15, 1.33, 1.5, 1.62, 1.9),
-     lambda value: worn(BODIES[DIALLED], lambda: replace(GLASSES["Clear"](), ior=value))),
-    ("deep", "Said to the body alone. The glass finds out.", (0.05, 0.1, 0.2, 0.3, 0.4, 0.5),
-     lambda value: worn(lambda glass: BODIES[DIALLED](glass, value), GLASSES["Clear"])),
-    ("dispersion", "How far blue is bent past red.", (0, 3, 7, 14, 25, 40),
-     lambda value: worn(BODIES[DIALLED], lambda: replace(GLASSES["Clear"](), dispersion=value))),
-    ("roughness", "How frosted it is.", (0, 0.1, 0.2, 0.35, 0.55, 0.8),
-     lambda value: worn(BODIES[DIALLED], lambda: replace(GLASSES["Clear"](), roughness=value))),
-    ("attenuation_distance", "How far in it has taken its colour.", (8, 2, 1, 0.5, 0.25, 0.12),
-     lambda value: worn(BODIES[DIALLED], lambda: replace(GLASSES["Green"](), attenuation_distance=value))),
+def line_of(glass: Glass, page):
+    """One glass on every body."""
+    sheet, things = sheet_of(IN_A_ROW), []
+    for name, x in zip(BODIES, places(len(BODIES))):
+        seen = looked(IN_A_ROW, name, glass.index, glass.dispersion, (x, 0, 0), "Studio", sheet, 2 * HIGH_EACH)
+        things.append(model(seen.mesh, position=(x, 0, 0), material=seen.worn(page, None, glass.kept, glass.rough)))
+    return before(IN_A_ROW, *things, page=page, wide=EACH * len(BODIES))
+
+
+def crossing():
+    sheet = sheet_of(IN_A_ROW)
+    page = whole(halves(sheet.wide * UNIT, sheet.high * UNIT), sheet.wide, sheet.high)
+    plain = [bent_once(body(CROWN), GLASSES["Clear"], (x, 0, 0)) for body, x in zip(BODIES.values(), places(len(BODIES)))]
+
+    def named(name, *said):
+        return column(text(name, classes="label"), *(text(each, classes="code") for each in said), width=ASIDE, flex_shrink=0,
+                      justify_content="center", gap=4, padding_right=16)
+
+    def words(glass: Glass):
+        kept = "  ".join(f"{100 * part:.2g}" for part in glass.kept)
+        yield f"index {glass.index:g}"
+        if min(glass.kept) < 1:
+            yield f"keeps {kept} % a unit"
+        if glass.dispersion:
+            yield f"dispersion {glass.dispersion:g}"
+        if glass.rough:
+            yield f"rough {glass.rough:g}"
+
+    cuts = []
+    for name, call in BODIES.items():
+        body = call(CROWN)
+        level = 0.12 if name == "Drops" else -0.12
+        cuts.append(column(cutting(Cut(-0.6, 0.6, -1.06, 0.55, level), lambda pen, cut, body=body: both(pen, cut, body), EACH - 10),
+                           text(f"{measured(body):.2f} off", classes="caption"), width=EACH, gap=4))
+    return column(
+        row(box(width=ASIDE), *(text(name, classes="label", width=EACH, text_align="center") for name in BODIES)),
+        *(row(named(name, *words(glass)), line_of(glass, page)) for name, glass in GLASSES.items()),
+        row(named("Clear, bent once", "the library's own glass,", "thickness = the body's"),
+            before(IN_A_ROW, *plain, page=page, wide=EACH * len(BODIES)), margin_top=14),
+        row(column(text("A cut through each", classes="label"),
+                   text("Seen from above, light coming in at the top. Ink is its way to the page. Red is the one bend of the row above, and the "
+                        "number is how far from the true place the page is read, on the whole. The ball is 0.92 wide.", classes="caption"),
+                   width=ASIDE, flex_shrink=0, padding_right=20, gap=5), *cuts, margin_top=6))
+
+
+def once(body: Body, across, up):
+    """Rays that come straight in, followed, and where the one bend takes them: on from the front for as far as the body is deep."""
+    ways = np.tile((0.0, 0, -1), (len(across), 1))
+    found = follow(np.stack([across, up, np.full_like(across, 0.6)], 1), ways, body.cells)
+    ahead = -(found.facing * ways).sum(1)[:, None]
+    bent = ways / 1.5 + found.facing * (ahead / 1.5 - np.sqrt(np.maximum(1 - (1 - ahead ** 2) / 1.5 ** 2, 0)))
+    return found, found.first + body.deep * bent
+
+
+def both(pen: Graphics, cut: Cut, body: Body):
+    cut.draw(pen, body.cells)
+    across = np.linspace(-0.44, 0.44, 12)
+    cut.light(pen, body.cells, across, 0.55, (0, -1), -1)
+    found, ends = once(body, across, np.full_like(across, cut.level))
+    pen.stroke(RED)
+    for x, first, end, met in zip(across, cut.flat(found.first), cut.flat(ends), found.met):
+        if met:
+            pen.line(*first, *end)
+    ground_line(pen, cut, -1)
+
+
+def measured(body: Body) -> float:
+    """How far off the one bend is where the page is, as the middle of all rays that come to the page at all."""
+    across, up = (each.ravel() for each in np.meshgrid(np.linspace(-0.45, 0.45, 41), np.linspace(-0.45, 0.45, 41)))
+    found, read = once(body, across, up)
+    comes = found.met & (found.way[:, 2] < -0.2)
+    true = found.at + found.way * ((BEHIND - found.at[:, 2]) / np.minimum(found.way[:, 2], -0.2))[:, None]
+    return float(np.median(np.hypot(*(read - true)[comes, :2].T)))
+
+
+def pages():
+    names = "Lens", "Ball", "Tumbler", "Stopper"
+    view = straight(2 * ACROSS, COLUMN, 310)
+    at, sheet = [(x, y, 0) for y in (view.height / 4, -view.height / 4) for x in (-ACROSS / 2, ACROSS / 2)], sheet_of(view)
+    glasses = "Clear", "Clear", "Clear", "Dense flint"
+
+    def shown(call):
+        page, things = whole(call(sheet.wide * 280, sheet.high * 280), sheet.wide, sheet.high), []
+        for name, place, glass in zip(names, at, map(GLASSES.get, glasses)):
+            seen = looked(view, name, glass.index, glass.dispersion, place, "Studio", sheet, 620)
+            things.append(model(seen.mesh, position=place, material=seen.worn(page, None, glass.kept, glass.rough)))
+        return before(view, *things, page=page, wide=COLUMN)
+    return kit.comparison(*(kit.figure(shown(call), label=name, code=kit.source(call)) for name, call in PAGES.items()), gap=GAP)
+
+
+# One word at a time, on the library's own glass.
+
+DIALS: list[tuple[str, str, tuple, tuple]] = [
+    ("ior", "How strongly it bends. Told as against air, so 1 is no glass, and there is no less.", (1, 1.15, 1.33, 1.5, 1.785, 2.42),
+     ("air", "", "water", "crown", "dense flint", "diamond")),
+    ("thickness", "Told, not found: one number for the whole body, that says how far ahead the bend looks. The same ball at a fifth to five "
+                  "times its depth.",
+     (0.18, 0.5, 0.92, 1.4, 2.8, 4.6), ("×0.2", "", "its own", "", "", "×5")),
+    ("roughness", "How frosted it is. The blur is the same however far the page is.", (0, 0.1, 0.2, 0.35, 0.55, 0.8), ("",) * 6),
+    ("attenuation_distance", "How far in it has taken its colour.", (8, 2, 1, 0.5, 0.25, 0.12), ("",) * 6),
+    ("dispersion", "How far blue is bent past red: 20 over the Abbe number of a glass. Past 0.8 there is no such glass.", (0, 0.31, 0.55, 0.8, 3, 8),
+     ("none", "crown", "flint", "dense flint", "no glass", "no glass")),
 ]
 
-OTHER_GLASS, OTHER_BODY = "Frosted", "Letter"  # what the first thing on the bench is changed to
-ASIDE, WIDE = 240, 1360
-CELL_WIDE = (WIDE - ASIDE) / len(BODIES)
-CALLS = max(layout(kit.source(call), width=CELL_WIDE - 12, font_family=kit.MONO, font_size=10.5, line_height=1.25,
-                   overflow_wrap="anywhere").height for call in BODIES.values())
+
+def dials():
+    wide = 880 - 150
+    view = straight(6 * ACROSS, wide, 118)
+    page = letters(view.height * view.aspect + 2 * MARGIN, view.height + 2 * MARGIN, step=0.3)
+
+    def dial(word, remark, values, names):
+        base = {} if word == "ior" else {"thickness": 0.45}
+        if word == "attenuation_distance":
+            base["attenuation_color"] = "#17a673"
+        things = [bent_once(round_ball(CROWN), GLASSES["Clear"], (x, 0, 0), **{**base, word: value}) for x, value in zip(places(6), values)]
+        return row(column(text(word, classes="label"), text(remark, classes="caption"), width=150, flex_shrink=0, padding_right=14, gap=4),
+                   column(before(view, *things, page=page, wide=wide),
+                          row(*(text(span(f"{value:g}", font_weight=700, color=INK), f"  {name}", classes="caption", flex="1 1 0",
+                                     text_align="center") for value, name in zip(values, names))), gap=5))
+    return [dial(*each) for each in DIALS]
 
 
-@sketch(size=(1440, round(2310 + CALLS + CELL_WIDE * DOWN / ACROSS * len(GLASSES))), capture_at=3, pixel_ratio=2)
+def inward(pen: Graphics):
+    """Light from a point in glass, to a surface over it: out, less and less of it, and then none."""
+    pen.clear("#0b0b0d")
+    with pen.layer(clip=Path.rect(0, 0, pen.width, pen.height)):
+        rays_inward(pen)
+
+
+def rays_inward(pen: Graphics):
+    floor, top, middle = pen.height - 26, 96, pen.width * 0.36
+    pen.no_stroke()
+    pen.fill("#26343b")
+    pen.rect(0, top, pen.width, pen.height)
+    limit = asin(1 / 1.5)
+    for slant in np.radians(np.arange(-64, 80, 6.0)):
+        x = middle + (floor - top) * np.tan(slant)
+        out = 1.5 * sin(slant)
+        whole = abs(slant) >= limit
+        lost = 1.0 if whole else 0.5 * (((cos(slant) * 1.5 - sqrt(1 - out ** 2)) / (cos(slant) * 1.5 + sqrt(1 - out ** 2))) ** 2
+                                        + ((sqrt(1 - out ** 2) * 1.5 - cos(slant)) / (sqrt(1 - out ** 2) * 1.5 + cos(slant))) ** 2)
+        color = "228 0 43" if whole else "244 242 237"
+        pen.stroke_width(1.5)
+        pen.stroke(f"rgb({color} / 0.95)")
+        pen.line(middle, floor, x, top)
+        pen.stroke(f"rgb({color} / {max(0.06, lost):.2f})")
+        pen.line(x, top, 2 * x - middle, floor)
+        if not whole:
+            pen.stroke(f"rgb({color} / {1 - lost:.2f})")
+            pen.line(x, top, x + 200 * out, top - 200 * sqrt(1 - out ** 2))
+    pen.no_stroke()
+    pen.fill("#f4f2ed")
+    pen.circle(middle, floor, 4)
+
+
+def meeting():
+    every = len(BODIES) * len(GLASSES) * len(PAGES)
+    return [
+        canvas(inward, height=250, flex_shrink=0),
+        kit.numeral(f"{degrees(asin(1 / 1.5)):.1f}°",
+                    caption="From under a surface of glass, light that slants more than this does not get out. It is asin(1 / index), so it is "
+                            f"{degrees(asin(1 / 1.33)):.1f}° in water and {degrees(asin(1 / 1.785)):.1f}° in the prism, whose glass is dense. "
+                            "It draws the rims of the bubbles and the faces of the stopper and the prism that show the table where one looks "
+                            "for the page."),
+        kit.table([("A glass more", f"+{every // len(GLASSES)}"), ("A body more", f"+{every // len(BODIES)}"),
+                   ("A page more", f"+{every // len(PAGES)}"), ("Of all three, by now", f"{every}")], heads=("One line more adds", "pictures")),
+        text("Where they meet", classes="label", margin_top=8),
+        kit.listing(kit.source(worn), marked=("body", "glass", "page", "look"), font_size=9.5, white_space="pre-wrap"),
+        text("What is not shown", classes="label", margin_top=8),
+        text("The followed light holds for one eye, so on the table the sun and the page move and the eye does not. Where a surface inside "
+             "a body splits light, only what goes on is followed, not what is mirrored back. What each body throws is counted by itself, and as "
+             "the sun swings is turned about its foot with it, which is exact only for what is round. Light thrown on another body is not seen "
+             "there. Through glass a stand is seen flat, and the spectrum on its card as a grey card. The drop that runs was followed at one height.",
+             classes="caption"),
+    ]
+
+
+LOOK = [kit.STYLESHEET, rule(".code", font_size=10.5, overflow_wrap="anywhere")]
+
+
+@sketch(size=(1440, 5170), capture_at=3, pixel_ratio=2)
 def glass_forms():
-    rows = [[worn(body, glass) for body in BODIES.values()] for glass in GLASSES.values()]
-    space = crossed(rows)
-    cuts = [signal(None) for _ in BODIES]
-
-    @on_mount
-    def measure():
-        for found, thing in zip(cuts, rows[0]):
-            found.set(cut(space, thing))
-
-    def named(name, call):
-        return column(text(name, classes="label"), text(kit.source(call), classes="code"), flex="1 1 0", justify_content="center",
-                      gap=5, padding_right=16)
-
-    def dial(word, remark, values, call):
-        return row(
-            column(text(word, classes="label"), text(remark, classes="caption"), width=150, flex_shrink=0, padding_right=14, gap=4),
-            column(crossed([[call(value) for value in values]], sheets=len(values)),
-                   row(*(text(f"{value:g}", classes="caption", flex="1 1 0", text_align="center") for value in values)),
-                   flex_grow=1, gap=5))
-
-    def standing(line, marked=()):
-        return column(crossed([[worn(BODIES[body], GLASSES[glass]) for body, glass in line]]),
-                      kit.listing(", ".join(f"({body}, {glass})" for body, glass in line), marked=marked, font_size=9.5,
-                                  white_space="pre-wrap"), gap=5)
-
-    four_of_them = ("Soft square", "Clear"), ("Lens", "Clear"), ("Letter", "Prism"), ("Annulus", "Green")
-    body, glass = STANDING[0]
-    every, on_one = len(BODIES) * len(GLASSES) * len(PAGES), len(BODIES) * len(GLASSES)
     return kit.stage(
         bench(),
-        kit.section(
-            "Any glass on any body",
-            column(
-                row(box(width=ASIDE), *(text(name, classes="label", width=CELL_WIDE, text_align="center") for name in BODIES)),
-                row(column(*map(named, GLASSES, GLASSES.values()), width=ASIDE, flex_shrink=0), box(space, width=WIDE - ASIDE)),
-                gap=8),
-            row(column(text("A cut through each", classes="label"),
-                       text(f"Seen from above, {next(iter(GLASSES)).lower()} as in the first row. Light comes straight in, is bent "
-                            "once and goes on for BEND times how deep the body is. Red is where it is seen to come from, and "
-                            "the second number how far to a side that is at most.",
-                            classes="caption"),
-                       width=ASIDE, flex_shrink=0, padding_right=24, gap=5),
-                *(column(drawn(found, cuts), text(computed(lambda found=found: measured(found)), classes="caption", min_height=16),
-                         text(kit.source(call), classes="code"), width=CELL_WIDE, padding_right=12, gap=5)
-                  for found, call in zip(cuts, BODIES.values()))),
-            note="A row is one glass and a column one body. Every row stands before the same page."),
-        kit.section("Before any page", kit.comparison(
-            kit.figure(crossed([[worn(BODIES[body], GLASSES[glass]) for body, glass in pair]
-                                for pair in (four_of_them[:2], four_of_them[2:])], name),
-                       label=name, code=kit.source(call)) for name, call in PAGES.items()),
-            note="The same four bodies, made by the same call. Each page goes on moving, and none knows what stands before it."),
+        kit.section("What it does to light", effects(GLASSES["Green"].kept, GLASSES["Amber"].kept),
+                    note="Each figure is one property. Under it is a cut, with the light that made it."),
+        kit.section("An edge is lit", edges(), note="One word changed: what is round the glass."),
+        kit.section("Any glass on any body", crossing(), note="A row is one glass and a column one body. Every row stands before the same page."),
+        kit.section("Before any page", pages(), note="The same four bodies. Each page goes on moving, and none knows what stands before it."),
         kit.columns(
-            kit.section("One word at a time", *(dial(*each) for each in DIALS),
-                        text("What is not shown: a glass is told one depth for the whole of a body, so at its rim one bends and "
-                             "colours light as if it were as deep there as in its middle. The warm air over the cell is a thin "
-                             "glass, since nothing without a body bends light, and the cell has no pane before the liquid, "
-                             "which would be a glass too many to be seen through.", classes="caption"),
-                        note=f"The {DIALLED.lower()}, before one page. Nothing else is changed."),
-            kit.section(
-                "What one line more adds",
-                kit.numeral(every, caption=f"pictures, from {len(GLASSES)} glasses, {len(BODIES)} bodies and {len(PAGES)} pages. "
-                                           f"{on_one} of them are above."),
-                kit.table([("A glass more", f"+{every // len(GLASSES)}"), ("A body more", f"+{every // len(BODIES)}"),
-                           ("A page more", f"+{on_one}")]),
-                text("One word of STANDING", classes="label", margin_top=10),
-                standing([(body, OTHER_GLASS), *STANDING[1:]], marked=[OTHER_GLASS]),
-                standing([(OTHER_BODY, glass), *STANDING[1:]], marked=[OTHER_BODY]),
-                text("Where they meet", classes="label", margin_top=10),
-                kit.listing(kit.source(worn), marked=("body", "glass"), font_size=10.5)),
+            kit.section("One word at a time", *dials(),
+                        note="A ball in the library's own glass, before one page. But for the first two it is told to be 0.45 deep."),
+            kit.section("Too flat to leave", *meeting()),
             spans=(8, 4)),
         title="Glass forms",
-        subtitle="Any glass, on any body, before any page. Each of the three is one name, and the other two stay as they are.",
-        stylesheet=[kit.STYLESHEET, rule(".code", font_size=10.5, overflow_wrap="anywhere"),
-                    rule(".standing", position="absolute", left=0, top=0, width=200, text_align="center", font_size=12.5,
-                         color=PALE)])
+        subtitle="Any glass, on any body, before any page: the page moved, an edge drawn, and light thrown on the table. "
+                 "All three are one light, followed.",
+        stylesheet=LOOK)

@@ -14,12 +14,14 @@ It also keeps to itself the library that finds where outlines meet,
   it fills the same by either rule. Curves stay curves, and lines that go
   on in one direction become one. A subpath that surrounds next to nothing
   for the size of the paths is left out, and two that share a whole edge
-  become one.
+  become one. An edge shorter than about a hundred millionth of the farthest
+  coordinate, which heads nowhere in particular, is left out too.
 - **`offset`** moves the edge of a filled path outward, or inward by a
   distance less than nought, with a stroke's words for the corners it
   opens. The area is united with the band a stroke of twice the distance
   covers, or has the band taken off it. A hole that the area does not grow
-  over stays one, however many there are. The band of a long outline is made
+  over stays one, however many there are, and beside a sharp corner a bevel
+  covers less than the distance on every side. The band of a long outline is made
   a few edges at a time and united with its neighbours, so the time grows
   about as the corners do and not as their square.
 - **`displace`** moves the line of a path sideways, to the left of the way
@@ -27,7 +29,9 @@ It also keeps to itself the library that finds where outlines meet,
   outline. The outer side of a corner goes round in an arc, as it does round
   the tip of a curve that turns back on itself, and the inner
   ones are cut off where they meet, or at the point of the mitre where the
-  distance changes so fast that they do not. It answers straight lines.
+  distance changes so fast that they do not. Where the two sides cross again
+  far from their corner is no part of it, and corners that between them would
+  cut off a whole subpath do not. It answers straight lines.
 - **`transformed`** moves the places of a path by a rule, a function of the
   caller's that is handed all of them in one slice. Lines and curves are cut
   first into pieces of a length, no longer than the `step` given or a 64th of

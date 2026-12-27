@@ -240,6 +240,28 @@ def test_a_letter_with_two_counters_keeps_both_as_its_edge_moves(letter, weight)
         assert moved.area() == pytest.approx(outline.area() + distance * outline.length(), rel=0.02)
 
 
+@pytest.mark.parametrize("letters, family, distances", [
+    ("vwM", "Impact", (-1, -3)), ("ae", "Impact", (8.5, 9.75, 10, -10)), ("Y&", "sans-serif", (2, -2)), ("Y", "Zapfino", (2, -2)),
+])
+def test_a_letter_of_sharp_corners_is_moved_by_every_join(letters, family, distances):
+    # Where a family is not installed another takes its place, and the same is asked of it.
+    for letter in letters:
+        outline = layout(letter, font_family=family, font_size=200, font_weight=700).outline()
+        for distance in distances:
+            rounded = paths.offset(outline, distance, linejoin="round").area()
+            allowed = 0.05 * abs(rounded) + 8 * distance**2
+            for linejoin in ("miter", "bevel"):
+                assert paths.offset(outline, distance, linejoin=linejoin).area() == pytest.approx(rounded, abs=allowed), letter
+
+
+def test_an_outline_that_crosses_itself_is_moved_just_as_far_as_it_is_told():
+    figure = shapes.lissajous(5, 4, radius=100)
+    x, y, width, height = figure.bounds()
+    for distance in (10, 30, 60):
+        grown = paths.offset(figure, distance, linejoin="round").bounds()
+        assert grown == pytest.approx((x - distance, y - distance, width + 2 * distance, height + 2 * distance), abs=0.05)
+
+
 def test_a_line_is_moved_sideways_by_a_distance_a_run_or_a_function_of_the_way_along():
     line = Path.line(0, 0, 100, 0)
     assert paths.displace(line, 5) == Path.line(0, -5, 100, -5)
@@ -267,6 +289,29 @@ def test_a_waved_outline_is_moved_again_and_a_ring_keeps_both_its_edges():
     moved = paths.displace(ring, lambda along: 3 * math.sin(along / 5))
     assert moved.is_closed()
     assert [each.area() for each in moved.subpaths()] == pytest.approx([each.area() for each in ring.subpaths()], rel=0.02)
+
+
+def test_every_contour_of_a_letter_with_a_wave_along_it_is_kept():
+    for letter, family in (("B", "serif"), ("b", "serif"), ("8", "Georgia"), ("B", "Times New Roman")):
+        outline = layout(letter, font_family=family, font_size=200).outline()
+        waved = paths.displace(outline, lambda along: 2 * math.sin(along * math.tau * 10 / outline.length()))
+        for given, moved in zip(outline.subpaths(), waved.subpaths(), strict=True):
+            assert moved.length() > 0.8 * given.length(), (letter, family)
+
+
+def test_a_path_moved_to_one_place_has_no_length_and_goes_nowhere_sideways():
+    for place in ((0, 0), (5, 5)):
+        still = shapes.circle(radius=100).transformed(lambda x, y: place)
+        assert still.length() == 0
+        assert paths.displace(still, [1, -1, 2]) == Path()
+    assert paths.displace(Path.circle(5, 5, 0), 3) == Path()
+
+
+def test_a_curve_that_goes_back_along_itself_is_as_long_when_a_rule_leaves_it():
+    back = Path.from_svg("M0 0 Q100 0 0 0")
+    left = back.transformed(lambda x, y: (x, y))
+    assert left.length() == pytest.approx(100, abs=0.01) and back.length() == pytest.approx(100, abs=0.01)
+    assert left.transformed(lambda x, y: (x, y), step=1).length() == pytest.approx(100, abs=0.01)
 
 
 def test_a_path_moved_sideways_is_cut_off_inside_a_corner_and_goes_round_it_outside():

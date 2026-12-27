@@ -2,8 +2,8 @@
 
 use std::f64::consts::PI;
 
-use sigil_picture::kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, PathSeg, Vec2};
-use sigil_picture::heading;
+use sigil_picture::kurbo::{Affine, BezPath, ParamCurve, PathSeg, Vec2};
+use sigil_picture::{heading, segment_length, segment_parameter};
 
 use crate::{Layout, Placed};
 
@@ -29,7 +29,7 @@ impl Contour {
             }
             first.get_or_insert(segment.start());
             last = Some(segment.end());
-            let run = segment.arclen(ACCURACY);
+            let run = segment_length(segment, ACCURACY);
             if run > 0.0 {
                 segments.push((segment, run));
                 length += run;
@@ -57,7 +57,7 @@ impl Contour {
         let mut left = distance;
         for (index, (segment, run)) in self.segments.iter().enumerate() {
             if left <= *run || index + 1 == self.segments.len() {
-                let parameter = segment.inv_arclen(left.min(*run), ACCURACY);
+                let parameter = segment_parameter(*segment, left.min(*run), ACCURACY);
                 let point = segment.eval(parameter).to_vec2();
                 return Some((point, heading(*segment, parameter)));
             }
@@ -366,6 +366,13 @@ mod tests {
         assert_eq!(placed.len(), 2);
         let [a, b, c, d, _, _] = placed[0].transform.as_coeffs();
         assert!((a.abs() + d.abs()) < 1e-9 && (b - 1.0).abs() < 1e-9 && (c + 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_curve_that_turns_back_where_rounding_puts_its_end_is_gone_along() {
+        let back = BezPath::from_svg("M49 0 Q50.00000000000001 0 50 0 L70 0").unwrap();
+        let ends: Vec<f64> = layout("abc").along(&back, &Along::default()).iter().map(|place| place.transform.translation().x.round()).collect();
+        assert_eq!(ends, [49.0, 55.0, 61.0]);
     }
 
     #[test]
