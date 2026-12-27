@@ -7,14 +7,15 @@ the height, so whatever is added to it is gilt, sunk and smooth at once.
 """
 
 from dataclasses import replace
-from math import atan2, cos, pi, radians, sin
+from math import atan2, cos, pi, radians, sin, tau
 from typing import NamedTuple
 
 from sigil import Graphics, Path, brush, paths, shapes
 from sigil.compositor import shader
 from sigil.surface import normal
 from sigil.world import material, texture
-from stroke_atlas.layers import CUT, Line, Marks, lay, wave
+from stroke_atlas.layers import CUT, Line, Marks, clear_of_corners, lay, piece, wave
+from stroke_atlas.letters import lettered
 
 WIDE, HIGH, THICK = 135, 215, 3.2                   # the board, in millimetres
 MIDDLE = WIDE / 2, HIGH / 2
@@ -44,23 +45,32 @@ def frame(inset: float, radius: float = 0) -> Path:
     return shapes.xywh(inset, inset, WIDE - 2 * inset, HIGH - 2 * inset, corner_radius=radius)
 
 
-LEAF = Path.from_svg("M0 0C0.5 -1.0 1.6 -1.5 2.9 -1.2C2.4 -0.2 1.3 0.3 0 0Z")
-BUD = Path.circle(0, -1.45, 0.34)
-#: A roll cut with a stem that swings, a leaf at either side of it in turn, and a berry.
-ROLL_EVERY = 11.0
+BLIND_AT, FRENCH_AT, ROLL_AT, DOUBLE_AT, STRAP_AT = 4.6, 8.6, 12.4, 16.2, 25
+
+# The roll: a stem that swings, and from it a leaf into each hollow and a berry over each crest.
+ROLL_EVERY, ROLL_SWING = 11.0, 1.2
+ROLL_CLEAR = 2.8                                    # how far from the middle of a corner piece the wheel is set down, and lifted
+LEAF = Path.from_svg("M0 0C0.4 1.0 1.5 1.65 3 1.5C2.5 0.45 1.4 -0.3 0 0Z")
+
+
+def sprig(part: float, side: int) -> Path:
+    """A leaf and a berry on the stem, ``part`` of the way through a repeat, for a crest at the left or at the right."""
+    def on_stem(part: float) -> tuple[float, float]:
+        return ROLL_EVERY * (part - 0.5), -ROLL_SWING * sin(tau * part)
+    x, y = on_stem(part)
+    leaf = LEAF.transformed((1, 0, 0, side, x, y))
+    (x, y), tip = on_stem(part + 0.17), (ROLL_EVERY * (part - 0.28), -side * 1.95)
+    return paths.union(leaf, brush.ribbon(Path.line(x, y, *tip), 0.22), Path.circle(*tip, 0.36))
 
 
 def roll(ink) -> list:
-    leaves = [LEAF.transformed((1, 0, 0, 1, -ROLL_EVERY / 4, 0.95)),
-              LEAF.transformed((1, 0, 0, -1, ROLL_EVERY / 4, -0.95))]
-    berries = [Path.circle(-ROLL_EVERY / 4 + 1.2, -1.0, 0.36), Path.circle(ROLL_EVERY / 4 + 1.2, 1.0, 0.36)]
-    pair = Path()
-    for part in (*leaves, *berries):
-        pair.extend(part)
-    return [Marks(pair, ROLL_EVERY, clear=2.6, paint=ink), Line(0.34, ink, across=wave(1.25, ROLL_EVERY))]
+    """What the wheel is cut with. Its two layers are fitted alike, so the sprigs stay on the stem on a side of any length."""
+    return [Marks(paths.union(sprig(0.1, 1), sprig(0.6, -1)), ROLL_EVERY, clear=0, stretched=True, paint=ink),
+            Line(0.34, ink, across=wave(ROLL_SWING, ROLL_EVERY), cap="round")]
 
 
-BLIND_AT, FRENCH_AT, ROLL_AT, DOUBLE_AT, STRAP_AT = 4.6, 8.6, 12.4, 16.2, 25
+#: What the roll is run along: each side of its frame, from beside one corner piece to beside the next.
+ROLLED = [piece(frame(ROLL_AT), side) for side in clear_of_corners(ROLL_CLEAR)(frame(ROLL_AT))]
 
 
 def leaf_tool(length: float) -> tuple[Path, Path]:
@@ -155,7 +165,8 @@ def strapped(pen: Graphics, inks: Inks):
 
 
 def rolled(pen: Graphics, inks: Inks):
-    lay(pen, frame(ROLL_AT), roll(inks.gold))
+    for side in ROLLED:
+        lay(pen, side, roll(inks.gold))
     square = Path.polygon([(-1.7, 0), (0, -1.7), (1.7, 0), (0, 1.7)])
     lay(pen, frame(ROLL_AT), [Marks(Path.circle(0, 0, 0.6), at="corners", paint=inks.gold),
                               Marks(square, at="corners", paint=inks.gold, outline=0.34)])
@@ -184,15 +195,22 @@ def small(pen: Graphics, inks: Inks):
         pen.circle(x, y, 0.3)
     for tool in LEAVES:
         azured(pen, tool, inks.gold)
-    pen.no_stroke()
-    pen.fill(inks.gold)
-    pen.text_align("center", "middle")
-    pen.text_style("'Trajan Pro 3', 'Trajan Pro', Cinzel, Optima, 'Times New Roman', serif", 5, letter_spacing=0.8)
-    for line, words in enumerate(TITLE):
-        pen.text(words, MIDDLE[0] + 0.4, MIDDLE[1] + (line - (len(TITLE) - 1) / 2) * 6.2)
+    lined(pen, inks.gold, 0.46)
+    for letter in TITLE:
+        pen.path(letter)
 
 
-TITLE = "ATLAS", "LINEARVM"
+def titled(*words: str) -> list[Path]:
+    """Words in lines about the middle, each letter one line."""
+    high, down, made = 3.5, 6, []
+    for place, word in enumerate(words):
+        row = lettered(word, 0, MIDDLE[1] + (place - (len(words) - 1) / 2) * down - high / 2, high, apart=1.35)
+        left, _, wide, _ = row[-1].bounds()
+        made += [letter.transformed((1, 0, 0, 1, MIDDLE[0] - (left + wide) / 2, 0)) for letter in row]
+    return made
+
+
+TITLE = titled("ATLAS", "LINEARVM")
 
 
 def clear(x: float, y: float) -> float:
@@ -293,8 +311,12 @@ def told(drawing: Graphics, window, leather, gold, blind, paint, creased: float 
                   **said)
 
 
-def leathered(window: tuple[float, float, float, float], unit: float, density: float = 2):
-    """The leather of a part of the cover, ``unit`` units of its maps to a millimetre."""
+def leathered(window: tuple[float, float, float, float], unit: float, density: float = 2, deep: float = 0.55):
+    """The leather of a part of the cover, ``unit`` units of its maps to a millimetre, tooled so many millimetres ``deep``.
+
+    Seen from afar a line is hardly wider than its own two edges. Laid
+    shallower there it is mostly flat, and mirrors one thing along its length.
+    """
     left, top, wide, high = window
     size = wide * unit, high * unit
     pen = Graphics(*size)
@@ -309,5 +331,5 @@ def leathered(window: tuple[float, float, float, float], unit: float, density: f
     return material(
         color_texture=worn("#5a2c20", "#f6c878", "#26110c", "#8c1c20", creased=0.36, rubbed=0.2),
         metallic_texture=worn(0.0, 1.0, 0.0, 0.0),
-        roughness_texture=worn(0.62, 0.3, 0.36, 0.42, rubbed=0.5),
-        normal_texture=texture(normal(heights.blurred(0.045 * unit), depth=0.55 * unit), *size, density=density))
+        roughness_texture=worn(0.62, 0.11, 0.36, 0.42, rubbed=0.6),
+        normal_texture=texture(normal(heights.blurred(0.045 * unit), depth=deep * unit), *size, density=density))

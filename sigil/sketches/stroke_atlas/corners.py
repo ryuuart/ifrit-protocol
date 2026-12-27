@@ -5,16 +5,24 @@ from math import degrees
 from sigil import Graphics, Path, kit, paths, shapes
 from sigil.elements import box, canvas, text
 from stroke_atlas.drawings import CHEVRON, LOZENGE, SIDE, SQUARE, frame
-from stroke_atlas.layers import RED, Line, Marks, clear_of_corners, lay, layered, near_corners
-from stroke_atlas.shown import code, fine, laid
+from stroke_atlas.layers import RED, Line, Marks, clear_of_corners, lay, layered, near_corners, sides
+from stroke_atlas.shown import code, code_of, fine, laid
 
 ASH, HAIR, ROSE = kit.PALETTE.ash, kit.PALETTE.rule, kit.PALETTE.rose
+
+
+
+def on_sides(*which: int):
+    """Some of an outline's sides alone, each by its number from the first corner on."""
+    return lambda line: [sides(line)[side] for side in which]
+
 
 PIECE = LOZENGE.transformed((1.9, 0, 0, 1.9, 0, 0))
 WAYS = [
     ("All the way round", lambda: Line(1.8)),
     ("At the turns", lambda: Line(1.8, RED, over=near_corners(24))),
     ("Between them", lambda: Line(1.8, over=clear_of_corners(24))),
+    ("On two of its sides", lambda: Line(1.8, over=on_sides(0, 2))),
     ("Thickened, with a rule", lambda: [Line(5, RED, over=near_corners(24)), Line(1.6), Line(0.8, across=-8)]),
     ("A piece of its own", lambda: [Marks(PIECE, at="corners", paint=RED), Marks(SIDE, 11, clear=13)]),
 ]
@@ -42,8 +50,9 @@ def unrolled(outline: Path, call):
 
 
 def one_way(name: str, call):
-    size = 160, 112
-    return kit.figure(laid(frame(), call, height=size[1]), unrolled(frame()(*size), call), code(call), label=name)
+    # A line of code may break after `over=`, since the name of a stretch is as long as the column is wide.
+    size = 133, 104
+    return kit.figure(laid(frame(), call, width=size[0], height=size[1]), unrolled(frame()(*size), call), code_of(kit.source(call).replace("over=", "over=\u200b")), label=name)
 
 
 TURNED = [
@@ -63,7 +72,7 @@ def turned(name: str, outline, call):
         with pen.layer(clip=Path.rect(0, 0, pen.width, pen.height)):
             pen.scale(2)
             lay(pen, outline(pen.width / 2, pen.height / 2), call())
-    return kit.figure(kit.well(canvas(draw, height=164), padding=0, place="stretch"), code(call), label=name)
+    return kit.figure(kit.well(canvas(draw, height=140), padding=0, place="stretch"), code(call), label=name)
 
 
 LEAST = 30

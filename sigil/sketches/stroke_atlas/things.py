@@ -15,7 +15,6 @@ PAPER, WHITE = kit.PALETTE.background, "#ffffff"
 #: A circle that starts at its top, as a clock does, so that a share of the way round it is told from there.
 CIRCLE = Path.from_svg("M0 -1A1 1 0 0 1 0 1A1 1 0 0 1 0 -1Z")
 STAR = shapes.star(12, inner_radius=0.8)
-NOTCHED = lambda width, height: shapes.inset(width, height, corner_radius=12, corner_shape="scoop")
 
 
 def small(*said, **declared):
@@ -124,7 +123,12 @@ def selection(line):
 
 def nameplate(line):
     return box(words("BINDERY", letter_spacing=2, font_size=11.5), width=128, height=54, align_items="center", justify_content="center",
-               background=WHITE, border_shape=NOTCHED, **line)
+               background=WHITE, **line)
+
+
+def tag(line):
+    return box(words("To the finisher", font_size=11.5), width=128, height=44, align_items="center", justify_content="center",
+               background="#e6cfa0", **line)
 
 
 def track(line):
@@ -152,19 +156,24 @@ STILL = [
     Thing("What the keyboard is on", button, lambda: dict(outline=(3, "solid", RED), outline_offset=4), "outline_offset"),
     Thing("An enamel sign", plate, lambda: dict(outline=(1.5, "solid", PAPER), outline_offset=-7), "outline_offset"),
     Thing("A photograph in mounts", photograph, lambda: dict(stroke=INK, stroke_width=6, stroke_corners=15), "stroke_corners"),
-    Thing("A place to drop", drop, lambda: dict(stroke=INK, stroke_width=2, stroke_dasharray=(9, 6), border_radius=10), "stroke_dasharray"),
+    Thing("A scan over its place", drop,
+          lambda: dict(stroke=INK, stroke_width=2, stroke_dasharray=(9, 6), border_radius=10, outline=(2, "dashed", RED), outline_offset=5),
+          ("stroke_dasharray", "dashed")),
     Thing("A beaded label", label,
           lambda: dict(stroke="#f3c66b", stroke_width=4, stroke_dasharray="0 8", stroke_linecap="round"), "stroke_linecap"),
     Thing("A wafer seal", seal,
-          lambda: dict(stroke=INK, stroke_width=4, stroke_align="outside", stroke_linejoin="round", outline=(1, "solid", RED),
-                       outline_offset=9),
-          ("stroke_linejoin", "stroke_align")),
+          lambda: dict(stroke=[Stroke(PAPER, 2.4, dasharray=(1, 4)), Stroke(INK, 7)], stroke_linejoin="round", outline=(1, "solid", RED),
+                       outline_offset=9), ("dasharray", "stroke_linejoin")),
     Thing("A cased badge", badge,
           lambda: dict(stroke=[Stroke(PAPER, 1.5), Stroke(INK, 5, align="outside"), Stroke(RED, 6, align="inside")]), "align"),
     Thing("The rim of a lens", lens, lambda: dict(stroke=linear_gradient("160deg", PAPER, INK), stroke_width=9), "linear_gradient"),
-    Thing("A name plate", nameplate, lambda: dict(border=(6, "double", INK)), "border"),
+    Thing("A name plate", nameplate, lambda: dict(border=(6, "double", INK), border_radius=(13, 0), corner_shape="notch"),
+          "corner_shape"),
+    Thing("A tag with two corners cut", tag, lambda: dict(border=(2, "solid", INK), border_radius=(0, 16), corner_shape="bevel"),
+          "border_radius"),
     Thing("Two legs of a relay", track,
-          lambda: dict(stroke=[Stroke(INK, 2, end=0.25), Stroke(RED, 7, start=0.5, end=0.75), Stroke(ASH, 0.8)]), ("start", "end")),
+          lambda: dict(stroke=[Stroke(INK, 2, end=0.25), Stroke(RED, 7, start=0.5, end=0.75), Stroke(ASH, 0.8)], stroke_linecap="square"),
+          ("start", "end", "stroke_linecap")),
 ]
 
 

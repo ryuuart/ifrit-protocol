@@ -6,7 +6,7 @@ from sigil import Graphics, Path, kit, paths
 from sigil.elements import box, canvas, text
 from sigil.signals import untrack
 from stroke_atlas.drawings import knot
-from stroke_atlas.layers import RED, breadth, lay, repeats, woven
+from stroke_atlas.layers import RED, lay, piece, repeats, room, tightest, woven
 
 
 def laid(outline: Callable[[float, float], Path], call: Callable, over: Callable | None = None, **declared):
@@ -47,14 +47,22 @@ def counted(outline, width: float, height: float, call) -> str:
     return f"{found[0]} × {found[1]:.1f}" if found else f"{line.length():.0f} long"
 
 
-def folded(pen: Graphics, line: Path, stroke):
-    """In red, where the inner edge of a stroke turns through itself: every place that bends tighter than the stroke reaches."""
-    reach = breadth(stroke) / 2
-    edges = [paths.displace(line, side * reach) for side in (-1, 1)]
+def bend_of(line: Path, stroke) -> str:
+    """By how little a line bends, and how far to a side the stroke on it reaches. Where the second is more, its inner edge folds."""
+    return f"bends {tightest(line):.1f}, reaches {room(stroke) / 2:.1f}"
+
+
+def folded(pen: Graphics, line: Path, stroke, width: float = 0.8, edges: bool = False):
+    """In red, what of the edge of a stroke has turned through itself, wherever it reaches farther than the line bends."""
+    reach = room(stroke) / 2
     pen.no_fill()
     pen.stroke(RED)
-    pen.stroke_width(0.8)
-    for edge in edges:
+    for side in (-1, 1):
+        edge = paths.displace(line, side * reach)
+        if edges:
+            pen.stroke_width(width / 2)
+            pen.path(edge)
+        pen.stroke_width(width)
         for crossing in paths.crossings(edge, width=1):
             if abs(crossing.second.distance - crossing.first.distance) < 8 * reach:
-                pen.circle(*crossing.point, 5)
+                pen.path(piece(edge, (crossing.first.distance, crossing.second.distance), every=0.3))

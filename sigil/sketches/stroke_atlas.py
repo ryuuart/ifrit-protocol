@@ -16,6 +16,7 @@ EDIT THESE FIRST
   STROKES, LINES: the rows and the columns of the crossing. Any stroke lies on any line.
   FILLETS: the rack, a call each. Its words are its caption.
   stroke_atlas/cover.py: the tools of the cover, its straps, and what its leather and its gold are told.
+  stroke_atlas/repeating.py: ASKED, how long a repeat was asked to be. corners.py: what is drawn of a frame.
   stroke_atlas/weaving.py: SUBJECTS and RULES. A rule is a function of a crossing.
   stroke_atlas/things.py: what an element says of its own line, each on a thing it is for.
   stroke_atlas/night.py: the sign, and the lines of the map.
@@ -25,18 +26,19 @@ from math import atan, cos, degrees, pi, radians, sin, tau
 
 from sigil import Graphics, Path, brush, kit, paths, shapes, sketch, use_time
 from sigil.elements import Stroke, box, canvas, rule, text
+from sigil.kit import LightPanel
 from sigil.plot import dimension, label, plot
 from sigil.signals import computed
 from sigil.world import camera, cuboid, group, material, parametric, plane
 from stroke_atlas import corners, cover, night, repeating, things, weaving
 from stroke_atlas.drawings import (BAR, BUD, DOT, HEAD, LEAF, LINK, LOZENGE, TICK, TIE, frame, knot, ring, serpent, spiral, straight,
                                    switchback)
-from stroke_atlas.layers import (CUT, INK, RED, Band, Line, Marks, Nib, breadth, fitted, graded, lands, lay, layered, moved, shaken,
-                                 square, tightest, wave, zigzag)
-from stroke_atlas.shown import code, code_of, counted, fine, folded, headed, laid, specimen
+from stroke_atlas.layers import (CUT, INK, RED, Band, Line, Marks, Nib, broad, graded, lands, lay, layered, moved, repeats, shaken,
+                                 square, wave, zigzag)
+from stroke_atlas.shown import bend_of, code, code_of, counted, fine, folded, headed, laid, specimen
 
 PALE, HAIR, ROSE, ASH = kit.PALETTE.background, kit.PALETTE.rule, kit.PALETTE.rose, kit.PALETTE.ash
-SWAY, LOOP = 16, 12                             # how far the light goes to either side of the cover, and the seconds of a round
+SWAY, LOOP = 15, 12                             # how far the light goes to either side of the cover, and the seconds of a round
 
 # workaround: a dash of no length with a round cap is a dot, and the pen leaves some of those out. 0.01 is drawn.
 FILLETS = [
@@ -53,7 +55,7 @@ FILLETS = [
     ("To one side", lambda: Line(2, across=-7)),
     ("Ink, red, ink", lambda: [Line(2.4, across=5), Line(0.8, RED), Line(2.4, across=-5)]),
     ("Paired dashes", lambda: [Line(5, CUT), Line(9, dash=(9, 7))]),
-    ("Dashes that dodge", lambda: [Line(2, across=4, dash=(9, 7)), Line(2, across=-4, dash=(9, 7), dash_offset=8)]),
+    ("Dashes that dodge", lambda: [Line(2, across=4, dash=(8, 8)), Line(2, across=-4, dash=(8, 8), dash_offset=8)]),
     ("Four of unlike weight",
      lambda: [Line(1, ASH, across=9), Line(3, across=3), Line(1.6, across=-4), Line(0.8, ASH, across=-8)]),
     ("Pointillé", lambda: Line(2.6, dash=(0.01, 8), cap="round")),
@@ -69,7 +71,7 @@ FILLETS = [
 STROKES = [
     ("Double fillet", lambda: [Line(5, CUT), Line(8.6)]),
     ("Pointillé", lambda: Line(2.8, dash=(0.01, 7.5), cap="round")),
-    ("Roll of a wave", lambda: [Marks(BUD, 24, clear=4, paint=RED), Line(1.5, across=wave(4, 24))]),
+    ("Roll of a wave", lambda: [Marks(BUD, 24, clear=4), Line(1.5, across=wave(4, 24, clear=4))]),
     ("Chain", lambda: Marks(LINK, 11.5, outline=1.4)),
     ("Leaves on a stem", lambda: [Marks(LEAF, 14, clear=1), Line(0.7)]),
     ("Dashes in a case", lambda: [Line(3, RED, dash=(9, 6)), Line(7, CUT), Line(9.6)]),
@@ -100,6 +102,13 @@ LINES = [("Straight", straight), ("Bent", serpent), ("Wound", spiral), ("Tighter
 
 # The head: the cover, its corner, and the order it is laid in.
 
+#: Gold is known by its glint, so what it has to mirror is narrow: one tall strip of light, and the dark at either side of it. The
+#: strip stands where the cover, turned as it is, mirrors it from the camera. The key rakes, and is out of the cover's mirror.
+LIGHTS = {"Glint": LightPanel("-40deg", "2deg", 6, 0.45, 7, "#fff3dc", 850),
+          "Key": LightPanel("-80deg", "40deg", 5, 1, 1.4, "#fff6ea", 2600, shadows=True),
+          "Rim": LightPanel("-128deg", "32deg", 6, 0.5, 4, "#ffffff", 700),
+          "Fill": LightPanel("34deg", "24deg", 6, 4, 3, "#e9eeff", 170)}
+TURNED = 20                                     # degrees the cover is turned from the camera, to its left
 UNIT, VIEW = 3.6, (878, 900)                    # the cover's millimetres on the page, and the picture it stands in
 TENTH = 36                                      # and ten times that
 
@@ -136,58 +145,67 @@ def book():
     leather, paper = material("#42201a", roughness=0.55), material("#e6dcc4", roughness=0.9)
     eased, inside = 0.1, (1, 1, cover.WIDE - 2, cover.HIGH - 2)
     return group(
-        plane(wide - 2 * eased, high - 2 * eased, position=(0, 0, thick / 2 + 0.002), material=cover.leathered(inside, UNIT, 3.4)),
+        plane(wide - 2 * eased, high - 2 * eased, position=(0, 0, thick / 2 + 0.002), material=cover.leathered(inside, UNIT, 3.4, deep=0.12)),
         cuboid(wide, high, thick, radius=eased, material=leather),
         cuboid(wide - 0.5, high - 0.6, 2.4, position=(-0.1, 0, -1.3), material=paper),
         cuboid(wide, high, thick, radius=eased, position=(0, 0, -2.6), material=leather),
         cuboid(0.35, high, 2.9, radius=0.15, position=(0.05 - wide / 2, 0, -1.3), material=leather),
         *(edge for window in (CORNER, END) for edge in outlined(window, thick / 2 + 0.02)),
-        position=(0, high / 2 + 0.12, 0), rotation=(radians(-3), radians(-20), 0))
+        position=(0, high / 2 + 0.12, 0), rotation=(radians(-3), radians(-TURNED), 0))
+
+
+def lit(turn) -> dict:
+    """The lights turned so far about the cover, and a room round them that is darker than a studio's own, for gold to mirror."""
+    return {"panels": LIGHTS, "reach": 11, "turn": turn,
+            "environment": kit.studio_surroundings(LIGHTS, turn=turn, ground="#5c5750", ceiling="#0c0c0d", wall="#1d1c1c", diffuse=0.8)}
 
 
 def standing(turn):
     far, (wide, high) = 64, VIEW
     return kit.studio(book(), cove(), camera((0, 12.4, far), (0.2, 11.2, 0), fov=2 * atan(high / UNIT / 20 / far)),
-                      reach=11, target=(0, 11, 0), turn=turn, ground="#8d877d", samples=4, width=wide, height=high)
+                      **lit(turn), target=(0, 11, 0), ground="#8d877d", samples=4, width=wide, height=high)
 
 
 def closer(window: tuple[float, float, float, float], turn, *marks):
-    """A part of the cover ten times as large, square on, with its measures laid over it in millimetres."""
+    """A part of the cover ten times as large, square on, with its measures laid over it in millimetres.
+
+    It faces the camera, where the cover is turned from it, so the lights are
+    turned to stand to its mirror as they do to the cover's.
+    """
     left, top, wide, high = window
     size = wide * TENTH, high * TENTH
     far = 300
     return box(
         kit.studio(plane(wide, high, material=cover.leathered(window, TENTH, 1.6)), camera((0, 0, far), fov=2 * atan(high / 2 / far)),
-                   reach=11, turn=turn, samples=4, width=size[0], height=size[1]),
+                   **lit(computed(lambda: turn() + radians(2 * TURNED))), samples=4, width=size[0], height=size[1]),
         plot(*marks, origin=(-left * TENTH, -top * TENTH), unit=TENTH, position="absolute", inset=0, color=PALE, font_size=11.5),
         position="relative", width=size[0], height=size[1], overflow="hidden")
 
 
-def roll_ends() -> tuple[float, float]:
-    """How long the roll's repeat came to be on a long side of the cover, and on a short one."""
-    long, short = cover.HIGH - 2 * cover.ROLL_AT, cover.WIDE - 2 * cover.ROLL_AT
-    return fitted(long, cover.ROLL_EVERY), fitted(short, cover.ROLL_EVERY)
-
-
 def corner_of(turn):
     french, roll, double = cover.FRENCH_AT, cover.ROLL_AT, cover.DOUBLE_AT
-    _, short = roll_ends()
+    _, long = repeats(cover.roll(INK), cover.ROLLED[0])
+    first, piece = roll + cover.ROLL_CLEAR, 1.7 + 0.24
+    dark = {"background": "#1c0e0acc", "padding": (2, 5)}
     return closer(CORNER, turn,
                   dimension(None, (5.5, 5.5), (french + 1.4, french + 1.4)),
-                  label(f"a mitre, {degrees(pi / 4):.0f}°", 5.9, 5.3, text_align="left"),
-                  dimension(None, (french, 20.2), (double, 20.2)),
-                  label(f"{double - french:.1f} apart", double + 1.2, 20.2, text_align="left"),
-                  dimension(None, (roll, 10.15), (roll + short / 2, 10.15)),
-                  label(f"half a repeat, {short / 2:.2f}", roll + short / 2 + 0.3, 10.15, text_align="left"),
-                  label("the seam", roll + 2.0, roll + 0.35, text_align="left"))
+                  label(f"a mitre, {degrees(pi / 4):.0f}°", 5.9, 5.3, text_align="left", **dark),
+                  dimension(None, (french, 20.4), (double, 20.4)),
+                  label(f"{double - french:.1f} apart", (french + double) / 2, 20.4, **dark),
+                  dimension(None, (first, 17.6), (first + long / 2, 17.6)),
+                  label(f"half a repeat, {long / 2:.2f}", first + long / 4, 17.6, **dark),
+                  dimension(None, (roll + piece, roll + 0.7), (first, roll + 0.7)),
+                  label("the seam", roll + piece - 0.1, roll + 1.5, text_align="left", **dark))
 
 
 def end_of(turn):
     middle, y = cover.STRAP_AT, 0.5 * cover.HIGH - 7.4
     half = cover.STRAP / 2
+    dark = {"background": "#1c0e0acc", "padding": (2, 5)}
     return closer(END, turn,
-                  dimension(f"a strap of {cover.STRAP}", (middle - half, y - 3.5), (middle + half, y - 3.5), offset=0),
-                  label("its two lines stop", middle + 2.1, y - 2.4, text_align="left"))
+                  dimension(None, (middle - half, y - 3.7), (middle + half, y - 3.7)),
+                  label(f"a strap of {cover.STRAP}", middle, y - 3.0, **dark),
+                  label("its two lines stop", middle + 2.1, y - 2.0, text_align="left", **dark))
 
 
 STEP_NAMES = [("Marked", "The plan, scored through paper."), ("Blind", "The hot fillet alone."), ("Gilt", "Leaf, and the fillet again."),
@@ -215,7 +233,7 @@ def gold_line() -> float:
     around = lambda inset: 2 * (cover.WIDE + cover.HIGH - 4 * inset)
     stopped = 4 * len(cover.CROSSINGS) * cover.STRAP
     return (3 * around(cover.FRENCH_AT) + 2 * around(cover.DOUBLE_AT) + 2 * sum(strand.length() for strand in cover.STRANDS) - stopped / 2
-            + moved(cover.frame(cover.ROLL_AT), wave(1.25, cover.ROLL_EVERY)).length()) / 1000
+            + sum(moved(side, wave(cover.ROLL_SWING, cover.ROLL_EVERY)).length() for side in cover.ROLLED)) / 1000
 
 
 # 1, 2. What a stroke is.
@@ -301,9 +319,9 @@ def cut_by_cut():
 
 
 PARTS = [
-    (lambda: Marks(LEAF, 26), "arrange.on_path answers the places, and the pen draws at each"),
-    (lambda: Line(1.6, RED, across=wave(8, 52)), "paths.displace moves the line, and the pen strokes it"),
-    (lambda: [Line(3, CUT), Band((3, 30, 3), ROSE)], "brush.ribbon is the area, and a line is taken out of it"),
+    (lambda: Marks(LEAF, 18), "arrange.on_path answers the places, and the pen draws at each"),
+    (lambda: Line(1.6, RED, across=wave(6, 26)), "paths.displace moves the line, and the pen strokes it"),
+    (lambda: [Line(3, CUT), Band((3, 22, 3), ROSE)], "brush.ribbon is the area, and a line is taken out of it"),
 ]
 
 
@@ -330,32 +348,51 @@ def rack():
                 edge += [(3, middle + start), (9, middle + start), (9, middle + end), (3, middle + end)]
             pen.polygon([*edge, (3, middle + 11), (0, middle + 11)])
             lay(pen, Path.line(18, middle, wide - 6, middle), stroke)
-        return canvas(draw, width=164, height=40)
+        return canvas(draw, width=150, height=40)
 
     half = (len(FILLETS) + 1) // 2
     return kit.comparison(*(kit.table(
         [(kit.tag(start + place + 1, ""), close(call), box(text(name, classes="label"), code(call), gap=2, justify_content="center"),
-          box(text(f"{breadth(call()):g}"))) for place, (name, call) in enumerate(FILLETS[start:start + half])],
+          box(text(f"{broad(call()):g}"))) for place, (name, call) in enumerate(FILLETS[start:start + half])],
         heads=("", "end on, and laid", "its layers, the first on top", "broad"), left=[1, 2],
-        grid_template_columns="26px 168px minmax(0px, 1fr) 30px", stylesheet=rows(70)) for start in (0, half)))
+        grid_template_columns="26px 154px minmax(0px, 1fr) 44px", stylesheet=rows(60)) for start in (0, half)))
 
 
 # 3. Any stroke on any line.
 
+CELL = 158, 98                                  # the room each line of the crossing has
+NEAR = 6                                        # times as large, for one bend by itself
+
+
+def one_bend(name: str):
+    """The bend of the fourth column by itself, with what the edge of a stroke does at the inside of it."""
+    call = dict(STROKES)[name]
+    line = switchback(*CELL, turns=1)
+    left, top, wide, high = line.bounds()
+
+    def draw(pen: Graphics):
+        with pen.layer(clip=Path.rect(0, 0, pen.width, pen.height)):
+            pen.translate(pen.width / 2, pen.height - 46)
+            pen.scale(NEAR)
+            pen.translate(-(left + wide / 2), -(top + high))
+            lay(pen, line, call())
+            folded(pen, line, call(), width=0.55, edges=True)
+    return kit.figure(kit.well(canvas(draw, height=330), padding=0, place="stretch"), fine(bend_of(line, call())), label=name)
+
+
 def crossing():
-    size = 158, 104
     head = [text("", classes="fine")] + [text(name, classes="label") for name, _ in LINES]
     cells = []
     for name, call in STROKES:
         cells.append(box(text(name, classes="label"), code(call), gap=4, justify_content="center"))
         for _, outline in LINES:
-            line, stroke = outline(*size), call()
-            said = counted(outline, *size, call)
+            line, stroke = outline(*CELL), call()
+            said = counted(outline, *CELL, call)
             if outline is switchback:
-                said = f"bends {tightest(line):.0f}, reaches {breadth(stroke) / 2:.0f}"
+                said = bend_of(line, stroke)
             over = folded if outline is switchback else None
-            cells.append(box(laid(outline, call, over, height=size[1]), fine(said, text_align="center"), gap=1))
-    return box(*head, *cells, display="grid", grid_template_columns=f"1fr repeat({len(LINES)}, {size[0]}px)", column_gap=12, row_gap=10)
+            cells.append(box(laid(outline, call, over, height=CELL[1]), fine(said, text_align="center"), gap=1))
+    return box(*head, *cells, display="grid", grid_template_columns=f"1fr repeat({len(LINES)}, {CELL[0]}px)", column_gap=12, row_gap=10)
 
 
 # 7. Filled with lines.
@@ -403,12 +440,12 @@ def filled(name, regions, counted_in, paint, call):
 
     def draw(pen: Graphics):
         pen.translate(pen.width / 2, pen.height / 2)
-        pen.scale(1.2)
+        pen.scale(0.68)
         pen.translate(-100, -100)
         with pen.layer(clip=paths.union(*regions)):
             pen.fill(paint) if counted_in == "dots" else pen.no_fill()
             pen.no_stroke() if counted_in == "dots" else pen.stroke(paint)
-            pen.stroke_width(1.3)
+            pen.stroke_width(1.5)
             for part in parts:
                 pen.path(part)
         pen.no_fill()
@@ -416,17 +453,17 @@ def filled(name, regions, counted_in, paint, call):
         pen.stroke_width(2)
         for region in regions:
             pen.path(region)
-    return kit.figure(headed(name, f"{len(lines)} {counted_in}"), kit.well(draw, height=270, padding=12), code(call))
+    return kit.figure(headed(name, f"{len(lines)} {counted_in}"), kit.well(draw, height=150, padding=8), code(call))
 
 
 # 8. An element's own line.
 
 def close_up(align: str, lies: str):
     """The corner of a box with a stroke of 28 on it, and in red the outline it lies on."""
-    corner = {"position": "absolute", "left": 62, "top": 58, "width": 400, "height": 400, "border_radius": 40}
+    corner = {"position": "absolute", "left": 46, "top": 46, "width": 400, "height": 400, "border_radius": 40}
     return kit.figure(
         kit.well(box(stroke=INK, stroke_width=28, stroke_align=align, **corner), box(stroke=RED, stroke_width=1.5, **corner),
-                 kit.numeral(lies, minor=True, position="absolute", right=14, bottom=10), height=196, position="relative"),
+                 kit.numeral(lies, minor=True, position="absolute", right=12, bottom=8), height=144, position="relative"),
         label=align.capitalize(), code=f'stroke_align="{align}"')
 
 
@@ -458,12 +495,11 @@ def own_line(time):
     along = computed(lambda: (time() / 6) % 1)
     tail = computed(lambda: (time() / 5) % 1)
     head, marched = computed(lambda: tail() + 0.25), computed(lambda: -18 * time())
-    return [
-        kit.comparison(close_up("inside", "28 in"), close_up("center", "14 and 14"), close_up("outside", "28 out")),
+    return kit.columns(
+        box(close_up("inside", "28 in"), close_up("center", "14 and 14"), close_up("outside", "28 out"), gap=18),
         kit.comparison([*(thing(*each) for each in things.STILL), scanned(along),
                         *(thing(*each) for each in things.moving(tail, head, marched))],
-                       columns=5, row_gap=18, column_gap=14, padding_top=8),
-    ]
+                       columns=7, row_gap=18, column_gap=12), spans=(2, 10))
 
 
 # 9. By night.
@@ -504,12 +540,11 @@ SHEET = [
 ]
 
 
-@sketch(size=(1600, 8010), pixel_ratio=2, capture_at=2.4)
+@sketch(size=(1600, 7710), pixel_ratio=2, capture_at=2.4)
 def stroke_atlas():
     time = use_time()
-    turn = computed(lambda: radians(SWAY * sin(tau * time() / LOOP)))
+    turn = computed(lambda: radians(SWAY * sin(tau * (time() - 2.7) / LOOP)))
     broken = weaving.breaks(cover.STRANDS, cover.CROSSINGS)
-    long, short = roll_ends()
     crossed = len(cover.CROSSINGS)
     return kit.stage(
         kit.columns(
@@ -524,26 +559,31 @@ def stroke_atlas():
             kit.section("What was laid", kit.numeral(crossed, caption="crossings on the cover"),
                         kit.table([("Straps", len(cover.STRANDS)), ("Line ends stopped, four to a crossing", 4 * crossed),
                                    ("Straps over or under twice running", len(broken)),
-                                   ("Repeats of the roll, a long side", round((cover.HIGH - 2 * cover.ROLL_AT) / long)),
-                                   ("A short side", round((cover.WIDE - 2 * cover.ROLL_AT) / short)),
+                                   *((f"Repeats of the roll, a {side} side", repeats(cover.roll(INK), cover.ROLLED[place])[0])
+                                     for place, side in ((1, "long"), (0, "short"))),
                                    ("Dots", len(cover.SEEDS)), ("Gold line, in metres", f"{gold_line():.1f}")])),
             spans=(9, 3)),
         kit.columns(
             kit.section("What a stroke is", canvas(pressed, height=192), cut_by_cut(),
                         canvas(one_after_another(time), height=112),
-                        [kit.figure(laid(serpent, call, height=52), box(code(call), text(said, classes="caption"), gap=2))
-                         for call, said in PARTS],
+                        kit.comparison(kit.figure(laid(serpent, call, height=56), box(code(call), text(said, classes="caption"), gap=2))
+                                       for call, said in PARTS),
                         index=1, note="A list of layers, the first on top. One kind takes away."),
             kit.section("A rack of fillets", rack(), index=2,
                         note="A profile, seen end on, and the line it leaves. Drawn larger than told."),
             spans=(5, 7)),
         kit.section("Any stroke on any line", crossing(),
-                    kit.comparison([specimen(name, serpent, call, counted(serpent, 236, 76, call), height=76) for name, call in BENT],
-                                   columns=6, row_gap=16, padding_top=10),
+                    kit.columns(
+                        kit.comparison([specimen(name, serpent, call, counted(serpent, 208, 76, call), width=208, height=76)
+                                        for name, call in BENT], columns=4, row_gap=16),
+                        kit.section("The bend by itself", kit.comparison(map(one_bend, ("Double fillet", "Chain", "Roll of a wave"))),
+                                    minor=True, note=f"{NEAR} times as large. Red is the edge of the stroke, heavy where it has "
+                                                     "turned through itself."),
+                        spans=(7, 5), padding_top=10),
                     index=3, note="Each row is one call, and each column one line. Under each, how many repeats and "
-                                  "how long each came to be. A red ring is where the inner edge folds through itself."),
+                                  "how long each came to be. Red in the fourth is where the inner edge folds through itself."),
         kit.columns(
-            kit.section("Making it come out", *repeating.coming_out(time), index=4, note="A side is never a whole number of repeats."),
+            kit.section("Making it come out", *repeating.coming_out(time), index=4, note="A side is seldom a whole number of repeats."),
             kit.section("The corner by itself", *corners.corners(), index=5, note="One mitred frame, and what of its way round is drawn."),
             spans=(5, 7)),
         kit.columns(
@@ -553,13 +593,11 @@ def stroke_atlas():
             spans=(9, 3)),
         kit.section("Any stroke, woven", kit.comparison(weaving.any_woven(), gap=14), minor=True,
                     note="paths.weave takes paints and widths. The first five are woven by hand from paths.crossings, "
-                         "each strand laid again in step."),
-        kit.columns(
-            kit.section("Filled with lines", kit.comparison([filled(*each) for each in FIELDS], columns=2, row_gap=18), index=7,
-                        note="Six small tools, each a line said over and over and cut to a shape."),
-            kit.section("An element's own line", *own_line(time), index=8,
-                        note="A border takes room inside, an outline takes none, and a stroke lies on the edge."),
-            spans=(5, 7)),
+                         "and what goes under is taken away."),
+        kit.section("Filled with lines", kit.comparison(filled(*each) for each in FIELDS), index=7,
+                    note="Six small tools, each a line said over and over and cut to a shape."),
+        kit.section("An element's own line", own_line(time), index=8,
+                    note="A border takes room inside, an outline takes none, and a stroke lies on the edge."),
         kit.section("By night", by_night(time), index=9,
                     note="Strokes that are light are added to one another. On the map, any stroke woven with any other."),
         title="The stroke atlas", footer="Edit a call, and its caption, its breadth and its count follow.",

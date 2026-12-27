@@ -1,6 +1,7 @@
 """The small drawings that are put down along a line, and the lines that a stroke is laid along."""
 
 from collections.abc import Callable
+from math import hypot
 
 from sigil import Path, shapes
 
@@ -41,10 +42,10 @@ def spiral(width: float, height: float) -> Path:
     return shapes.spiral(2.3, radius=height / 2 - 9, x=width / 2, y=height / 2)
 
 
-def switchback(width: float, height: float) -> Path:
-    """Three turns, each of a radius of three."""
+def switchback(width: float, height: float, turns: int = 3) -> Path:
+    """Turns so sharp that each, rounded from 12 before its point to 12 after it, is left a radius of 2 or 3."""
     across, top, foot = (width - 40) / 4, 16, height - 16
-    return shapes.rounded(Path.polygon([(20 + across * step, foot if step % 2 else top) for step in range(5)], closed=False), 12)
+    return shapes.rounded(Path.polygon([(20 + across * step, foot if step % 2 else top) for step in range(turns + 2)], closed=False), 12)
 
 
 def ring(width: float, height: float) -> Path:
@@ -56,4 +57,7 @@ def frame(inset: float = 12, **corners) -> Callable[[float, float], Path]:
 
 
 def knot(width: float, height: float) -> Path:
-    return shapes.trochoid(3, 1, 2.3, radius=height / 2 - 11, x=width / 2, y=height / 2)
+    """A line of three loops. A trochoid sets out from inside a loop, and this one from outside, where a broad end has room."""
+    *points, _ = shapes.trochoid(3, 1, 2.3, radius=height / 2 - 11, x=width / 2, y=height / 2).points(0.01)
+    first = max(range(len(points)), key=lambda place: hypot(points[place][0] - width / 2, points[place][1] - height / 2))
+    return Path.polygon(points[first:] + points[:first])

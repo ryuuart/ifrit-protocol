@@ -3,7 +3,7 @@
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from itertools import pairwise
-from math import cos, sin, tau
+from math import cos, hypot, pi, sin, tau
 from typing import NamedTuple
 
 from sigil import Graphics, Path, kit, paths, shapes
@@ -54,8 +54,8 @@ def braid_frame() -> Path:
 
 
 def braid(count: int = 3, swing: float = 9) -> list[Path]:
-    """Waves a third of a repeat apart round a frame, and on each of its sides a whole number of them."""
-    return [moved(braid_frame(), Swing(lambda part, strand=strand: sin(tau * (part + strand / count)), swing, BRAID_EVERY))
+    """Waves a third of a repeat apart round a frame, each at its height in a corner, so that the braid is its own mirror image."""
+    return [moved(braid_frame(), Swing(lambda part, strand=strand: cos(tau * (part + strand / count)), swing, BRAID_EVERY))
             for strand in range(count)]
 
 
@@ -89,9 +89,35 @@ RULES: list[tuple[str, str, Callable]] = [
     ("By pairs", "Each strand over the next.", in_pairs),
     ("In turn, but for one", "The ringed crossing is turned over.",
      lambda subject: pinned({PINNED: other(paths.crossings(*subject, width=1)[PINNED].order)})),
-    ("One of your own", "Mirrored about the upright.",
-     lambda subject: lambda crossing: crossing.order if crossing.point[0] < X - 0.5 else other(crossing.order)),
+    ("One of your own", "The right mirrors the left.", lambda subject: mirrored(subject)),
 ]
+
+
+def mirrored(subject: Sequence[Path]) -> Callable:
+    """In turn at the left of the upright, and at the right of it whatever is over at the left, seen in a mirror.
+
+    What mirrors a strand may be another strand, so which of the two at a
+    crossing it is goes by its heading. A crossing on the upright mirrors
+    itself, and no rule can turn it into its own opposite, so it is as it was.
+    """
+    crossed = paths.crossings(*subject, width=1)
+    if not crossed:
+        return alternate
+
+    def heading(strand) -> float:
+        return subject[strand.path].point_at_length(strand.distance)[2]
+
+    def apart(first: float, second: float) -> float:
+        return abs((first - second + pi / 2) % pi - pi / 2)
+
+    orders = {}
+    for crossing in crossed:
+        x, y = crossing.point
+        across = min(crossed, key=lambda each: hypot(2 * X - x - each.point[0], y - each.point[1]))
+        if x > X + 0.5 and hypot(2 * X - x - across.point[0], y - across.point[1]) < 1:
+            facing = pi - heading(across.over)
+            orders[crossing.index] = "over" if apart(heading(crossing.first), facing) < apart(heading(crossing.second), facing) else "under"
+    return pinned(orders)
 
 
 def breaks(strands: Sequence[Path], crossed) -> list[tuple[float, float]]:
@@ -141,6 +167,9 @@ def told(count: int, broken: int) -> str:
     return f"{count} crossings, {broken or 'no'} break{'s' * (broken != 1)}"
 
 
+SMALLER = 0.86                              # than told, in the crossing of subjects and rules
+
+
 def rules():
     cells = [text("", classes="fine")] + [box(text(name, classes="label"), fine(said), gap=2) for name, said, _ in RULES]
     for subject in SUBJECTS:
@@ -150,11 +179,11 @@ def rules():
             how = make(subject.strands)
             if how is None:
                 cells.append(box(fine("A line has no pair with itself, so this rule cannot be said of it.", text_align="center"),
-                                 classes="well", padding=30, height=HIGH + 8))
+                                 classes="well", padding=30, height=SMALLER * HIGH + 8))
                 continue
             draw, count, broken = straps(subject.strands, subject.breadth, how, ringed=PINNED if "but for one" in name else None,
-                                         axis="own" in name)
-            cells.append(box(kit.well(draw, height=HIGH + 8), fine(told(count, broken)), gap=3))
+                                         axis="own" in name, unit=SMALLER)
+            cells.append(box(kit.well(draw, height=SMALLER * HIGH + 8), fine(told(count, broken)), gap=3))
     return box(*cells, display="grid", grid_template_columns="112px repeat(5, minmax(0px, 1fr))", column_gap=10, row_gap=12)
 
 
@@ -166,7 +195,6 @@ def has_to_break():
     triangle = [Path.line(ax - 0.12 * (bx - ax), ay - 0.12 * (by - ay), bx + 0.12 * (bx - ax), by + 0.12 * (by - ay))
                 for (ax, ay), (bx, by) in zip(corners_of, corners_of[1:] + corners_of[:1])]
     loose = Path.line(x - 8, y + 34, x + 78, y - 22)
-    mirrored = RULES[-1][2]([])
     panel = [shapes.xywh(x - 52, 28, 104, HIGH - 56), Path.polygon([(x, 4), (x + 78, y), (x, HIGH - 4), (x - 78, y)])]
     for strands, how, name, said, axis in (
             ([star], paths.alternate, "It need not",
@@ -175,11 +203,11 @@ def has_to_break():
             ([*triangle, loose], paths.alternate, "It must, for a loose end",
              "Three straps alternate. A fourth that ends inside the cell they close goes out through one side only, "
              "and has nothing to answer it.", False),
-            (panel, mirrored, "It must, for a mirror",
+            (panel, mirrored(panel), "It must, for a mirror",
              "A cover whose left is to mirror its right. A strap that comes to the upright through the middle "
              "meets itself there, over and over again.", True)):
-        draw, count, broken = straps(strands, 11, how, axis=axis, unit=1.6)
-        yield kit.figure(headed(name, told(count, broken)), kit.well(draw, height=300), caption=said)
+        draw, count, broken = straps(strands, 11, how, axis=axis, unit=1.36)
+        yield kit.figure(headed(name, told(count, broken)), kit.well(draw, height=254), caption=said)
 
 
 WOVEN = [
@@ -187,7 +215,7 @@ WOVEN = [
     ("Dashes in a case, in step", lambda: [Line(4, RED, dash=(9, 6)), Line(9, CUT), Line(12)]),
     ("Fanfare: two and one", lambda: [Line(1.3, across=6), Line(1.3, across=3), Line(1.3, across=-6)]),
     ("A chain", lambda: Marks(LINK, 11, outline=1.4)),
-    ("Leaves on a stem that swings", lambda: [Marks(LEAF, 16, clear=1, paint=RED), Line(1.4, across=wave(2.6, 16))]),
+    ("Leaves on a stem that swings", lambda: [Marks(LEAF, 16, clear=0, paint=RED), Line(1.4, across=wave(2.6, 16))]),
 ]
 
 

@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 from sigil import Graphics, Path, brush, kit, route, shapes
 from stroke_atlas.layers import CUT, Band, Line, Marks, lay, woven
+from stroke_atlas.letters import lettered
 
 WALL, COURSE = "#11131a", "#191c25"
 AMBER, ICE, ROSE, MINT, BONE, STRAW = "#ff7a2a", "#59c8ff", "#ff3d5c", "#4fd6a8", "#f0ebde", "#d8ad55"
@@ -56,21 +57,6 @@ def written(side: int, y: float, short: float = 0) -> Path:
 LINES = [*(written(side, y) for side in (-1, 1) for y in (198, 222)), written(-1, 246), written(1, 246, short=34)]
 THREAD = Path.from_svg("M300 300C288 344 200 352 190 322C182 296 226 292 240 322C258 362 380 380 470 352C530 333 560 300 590 236")
 NEEDLE = Path.from_svg("M590 236L640 104M596 220C588 206 598 180 606 178C614 182 604 210 596 220")
-LETTERS = {
-    "B": "M0 0V30M0 0H11C20 0 20 14 11 14H0M11 14C23 14 23 30 11 30H0", "I": "M0 0V30", "N": "M0 30V0L18 30V0",
-    "D": "M0 0V30M0 0H8C24 0 24 30 8 30H0", "E": "M17 0H0V30H17M0 14.5H14",
-    "R": "M0 30V0H11C21 0 21 15 11 15H0M10 15L19 30", "Y": "M0 0L10 15L20 0M10 15V30",
-}
-
-
-def lettered(word: str, x: float, y: float, apart: float) -> list[Path]:
-    """A word bent of tubes, one after another."""
-    made = []
-    for letter in word:
-        path = Path.from_svg(LETTERS[letter]).transformed((1.15, 0, 0, 1.15, x, y))
-        made.append(path)
-        x += path.bounds()[2] + apart
-    return made
 
 
 def wall(pen: Graphics):
@@ -100,7 +86,7 @@ def sign(time) -> tuple[Callable[[Graphics], None], Callable[[Graphics], None]]:
             for path in LINES:
                 lay(pen, path, tube(ICE))
             lay(pen, NEEDLE, tube(BONE))
-            for path in lettered("BINDERY", 164, 398, 19):
+            for path in lettered("BINDERY", 164, 398, high=34.5, apart=19):
                 lay(pen, path, tube(ROSE))
             pen.no_stroke()
             pen.fill("#05060a")
@@ -123,7 +109,7 @@ ROUTES = [
     ("Harbour", "a double rail", line((30, 372), (190, 372), (420, 142), (725, 142)), lambda: [Line(3.6, CUT), Line(9, AMBER)]),
     ("Ring", "stations on a cable", shapes.xywh(180, 84, 360, 262, corner_radius=80, corner_shape="bevel"),
      lambda: [Marks(STATION, 50, paint=WALL), Marks(STATION, 50, paint=BONE, outline=1.8), Line(2.4, BONE)]),
-    ("Airport", "arrows for the way", line((60, 40), (60, 120), (330, 390), (330, 440)),
+    ("Airport", "arrows for the way", line((60, 22), (60, 64), (400, 404), (400, 446)),
      lambda: [Marks(HEAD, at="100%", paint=ICE), Marks(HEAD, 48, paint=ICE), Line(3, ICE)]),
     ("Cable car", "a rope", line((717, 330), (577, 330), (277, 30), (130, 30)),
      lambda: [Marks(STRAND, 5.4, paint=STRAW), Line(9, "#4a3a18")]),
@@ -155,6 +141,6 @@ def night_map(pen: Graphics):
     woven(pen, [path for _, _, path, _ in ROUTES], *(call() for *_, call in ROUTES), gap=2.5)
     pen.no_stroke()
     pen.text_style(kit.SANS, 12, font_weight=700)
-    for (name, *_), (x, y), color in zip(ROUTES, ((34, 398), (436, 72), (74, 60), (622, 316), (640, 228)), (AMBER, BONE, ICE, STRAW, MINT)):
+    for (name, *_), (x, y), color in zip(ROUTES, ((34, 398), (436, 72), (74, 40), (622, 316), (640, 228)), (AMBER, BONE, ICE, STRAW, MINT)):
         pen.fill(color)
         pen.text(name, x, y)
