@@ -1,11 +1,11 @@
 """A Japanese page: two pages of a literary magazine, and each rule that set them.
 
 A page of Japanese is reckoned in squares of an em, and every rule of its
-setting says what becomes of one: a stop may not open a column, so the
-character before it goes along and leaves its square; a reading longer than
-its word opens the word; a bracket is blank in half of its square. The spread
-at the top is one text set by all of the rules at once, round a cat, and pale
-red is a square, or a part of one, that no character took. Under it the
+setting says what becomes of one: a closing bracket may not open a column, so
+the character before it goes over too and leaves its square; a reading longer
+than its word opens the word; a bracket is blank in half of its square. The
+spread at the top is one text set by all of the rules at once, round a cat, and
+pale red is a square, or a part of one, that no character took. Under it the
 squares are added up, and then each rule is shown by itself.
 
 The characters of the spread land in the order they are read. Then the squares
@@ -16,7 +16,7 @@ EDIT THESE FIRST
   EM, PITCH, DEPTH, COLUMNS, in japanese_page/opening.py: the size of the type, how far one column stands from the
     next, how many characters each has and how many columns a tier has. The headline and the cat keep their places.
   FIGURE, there: what stands in the way, how large it is and where. Any path will do.
-  HOUSE, there: the characters this house does not let open a column besides those of the language.
+  HOUSE, there: what this house does not let open a column besides what the language bars. Empty, a small kana opens one.
   SETTLE, LAID, LIFTED, LOOP, there: when the last character lands, when the squares come and go, and how long a round is.
   MARKED, in japanese_page/passage.py: the text, its readings in braces and its stressed words in brackets.
   FACE, in japanese_page/squares.py: the face of every Japanese word on the sheet.
@@ -30,7 +30,7 @@ from sigil.elements import box, canvas, span
 from sigil.motion import tween
 from sigil.signals import computed, signal
 
-WIDTH, HEIGHT = 1440, 7970
+WIDTH, HEIGHT = 1440, 8400
 
 
 def spread():
@@ -57,6 +57,7 @@ def spread():
             if since() < opening.SETTLE:
                 opening.settling(pen, since())
             else:
+                opening.washed(pen)
                 opening.written(pen)
                 opening.met(pen)
     pages = canvas(draw, width=2 * opening.PAGE, height=opening.TALL,
@@ -69,7 +70,8 @@ def spread():
 def japanese_page():
     return kit.stage(
         kit.section("Two pages, by every rule at once", box(spread(), margin_left=(WIDTH - 80) / 2 - opening.PAGE), index=1,
-                    note="Natsume Sōseki, 吾輩は猫である. A number in red is the section below that tells of it, and a red tick is a character off its square."),
+                    note="Natsume Sōseki, 吾輩は猫である. A number is the section that tells of what is grey in its column. "
+                         "A short dash is at the head of a character off its square."),
         reckoning.section(), standing.section(), edges.section(), rooms.section(), beside.section(), parting.section(), inner.section(),
         title="A Japanese page",
         subtitle=span(span("組版", font_family=FACE, font_size=44, font_weight=400),

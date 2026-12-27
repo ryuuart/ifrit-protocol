@@ -27,10 +27,12 @@ ACROSS = [
 ]
 # A character in a line, and the drawing the face has of it for a column. Two may be one mark of two squares: of the two
 # dashes this face joins the first alone. The last is a pair set across.
-FORMS = "「", "」", "（", "）", "、", "。", "ー", "〜", "ゃ", "ッ", "……", "\u2014\u2014", "\u2015\u2015", "〳〵", "！？"
+FORMS = "「", "」", "（", "）", "、", "。", "ー", "〜", "ゃ", "ッ", "が", "ず", "……", "\u2014\u2014", "\u2015\u2015", "〳〵", "！？"
+# The two whose other drawing comes only when it is asked for, and those that need their name said.
+ASKED, NAMED = "がず", {"が": '"vkna"', "ず": '"vkna"', "\u2014\u2014": "U+2014", "\u2015\u2015": "U+2015"}
 
 
-def forms(em: float = 44, step: float = 67):
+def forms(em: float = 44, step: float = 58):
     """Each form over the square it has in a line, and under it the one it has in a column."""
     def draw(pen: Graphics):
         across = 92.0
@@ -44,7 +46,8 @@ def forms(em: float = 44, step: float = 67):
             combined = form == "！？"
             long = 1 if combined else len(form)
             flat = layout(form, font_family=FACE, font_size=em, lang="ja", text_spacing_trim="space-all")
-            stood = tall(form, em, line_height=1, text_spacing_trim="space-all", **({"text_combine_upright": "all"} if combined else {}))
+            asked = {"text_combine_upright": "all"} if combined else {"font_feature_settings": '"vkna"'} if form in ASKED else {}
+            stood = tall(form, em, line_height=1, text_spacing_trim="space-all", **asked)
             pen.no_fill()
             pen.stroke(HAIR)
             for square in range(len(form)):
@@ -55,10 +58,16 @@ def forms(em: float = 44, step: float = 67):
             pen.fill(INK)
             pen.text_align("left", "alphabetic")
             pen.text(flat, across, em / 2 - (flat.lines[0].descent - flat.lines[0].ascent) / 2)
+            if form in ASKED:
+                pen.text(tall(form, em, line_height=1), across, em + 34)
             pen.fill(RED)
             pen.text(stood, across, em + 34)
+            if form in NAMED:
+                pen.fill(GREY)
+                pen.text_style(kit.MONO, 10.5)
+                pen.text(NAMED[form], across, em + 34 + long * em + 15)
             across += len(form) * em + (step - em)
-    return canvas(draw, width="100%", height=3 * em + 36)
+    return canvas(draw, width="100%", height=3 * em + 52)
 
 
 def numbers(stated: dict, features: bool, em: float = 21):
@@ -87,10 +96,11 @@ def section():
         "How a character stands",
         kit.columns(
             kit.section("Three words for the way up", kit.comparison(stands), code="text_orientation=…", minor=True),
-            kit.section("What its marks have blank", kit.comparison(closed), minor=True),
+            kit.section("What its marks have blank", kit.comparison(closed), note="This face has no \"valt\".", minor=True),
             how_many(),
             spans=(3, 3, 6)),
         kit.section("Another drawing of itself", forms(),
-                    note="The stop moves to the upper right of its square, the long mark is stood up, and small kana move right. "
-                         "〳〵, a word said again, is only ever written down a column.", minor=True),
+                    note="The stop moves to the upper right, the long mark is stood up, small kana move right. 〳〵 is only written down a column. "
+                         "Asked for vkna, this face draws a voiced kana's two dots in, from where the black ones are. Of the two dashes it joins the first alone.",
+                    minor=True),
         index=3, note="A column reads one square at a time, and 38 is one thing to read.")

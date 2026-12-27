@@ -9,17 +9,19 @@ STOP, DEEP = "名前は、まだ無い、猫だ。どこで", 11
 COMMAS = {("、", "ideographs"): -0.5}
 PAYMENTS = [
     ("Nobody pays", "The stop opens a column, which no reader expects.", dict(line_break="anywhere", text_spacing_trim="space-all")),
-    ("The characters pay", "だ goes along with the stop. Ten are spread over eleven.", dict(text_align="justify")),
+    ("The letters pay, spread", "だ goes along with the stop. Ten are spread over eleven.", dict(text_align="justify")),
     ("The margin pays", "The stop stands past the foot, and nothing moves.", dict(hanging_punctuation="allow-end")),
     ("The commas pay", "Each gives its blank half, and no letter moves nearer.",
      dict(mojikumi=COMMAS, text_spacing_trim="space-all")),
-    ("Everyone pays alike", "Kana are pressed as hard as commas.", dict(text_align="justify", justification_limits=dict(letter_spacing=(-0.125, 0.125)))),
+    ("The letters pay, pressed", "Seven give a twelfth, and the stop its blank half. The commas keep theirs.",
+     dict(text_align="justify", justification_limits=dict(letter_spacing=(-0.125, 0.125)))),
 ]
 STATED = ('line_break="anywhere"', 'text_align="justify"', 'hanging_punctuation="allow-end"', 'mojikumi={("、", "ideographs"): -0.5}',
           "letter_spacing=(-0.125, 0.125)")
 
-LISTED = "日本語と組版を学ぶ。"
-HOUSE = {"unstated": {}, "組": dict(no_line_start="組"), "組学": dict(no_line_start="組学")}
+# The looser rule lets a small kana, and the mark of a long vowel, open a column. A house may bar the one, or both.
+LISTED = "所でニャーニャー泣いて"
+HOUSE = {bars: dict(line_break="normal", no_line_start=bars) for bars in ("", "ー", "ーャ")}
 
 BREAKS = "strict", "normal", "loose", "anywhere"
 OPENERS = "っャー〜ゝ々・：？！％…、。」）"
@@ -64,8 +66,8 @@ def house_list():
     def counted(stated: dict) -> str:
         *first, last = (round((line.bottom - line.top) / 25) for line in tall(LISTED, 25, height=100, **stated).lines)
         return f"{', '.join(map(str, first))} and {last} squares."
-    figures = [kit.figure(kit.well(squares(LISTED, 25, 4, red=name if stated else "組学", **stated), height=192, padding=(18, 0), place="start center"),
-                          label="The language's alone" if not stated else f"With {name}", code=f'"{name}"' if stated else name, caption=counted(stated))
+    figures = [kit.figure(kit.well(squares(LISTED, 21, 4, red="ーャ", **stated), height=192, padding=(18, 0), place="start center"),
+                          label=f"With {name}" if name else "The language's alone", code=f'"{name}"' if name else "normal", caption=counted(stated))
                for name, stated in HOUSE.items()]
     return kit.section(
         "The house's own list", kit.comparison(figures),

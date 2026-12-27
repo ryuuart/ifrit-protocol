@@ -5,10 +5,13 @@ from sigil import Graphics, kit
 from sigil.elements import Element, canvas, column, text
 
 # The house's own table, in ems: what comes first, what comes next, and the room between them. A mark's blank half is stated beside it.
-TABLE = {("closing", "ideographs"): 0.25, ("ideographs", "opening"): 0.25, ("ideographs", "・"): 0, ("・", "ideographs"): 0,
+# "closing" is the brackets with the commas and the stops, so where a stop differs it is named by itself, after them.
+TABLE = {("closing", "ideographs"): 0.25, ("closing", "opening"): 0.25, ("closing", "digits"): 0.25, ("closing", "letters"): 0.25,
+         ("。", "ideographs"): 0.5, ("。", "opening"): 0.5, ("。", "digits"): 0.5, ("。", "letters"): 0.5,
+         ("ideographs", "opening"): 0.25, ("digits", "opening"): 0.25, ("letters", "opening"): 0.25,
          ("ideographs", "digits"): 0.25, ("digits", "ideographs"): 0.25, ("ideographs", "letters"): 0.25, ("letters", "ideographs"): 0.25}
 HOUSE = dict(mojikumi=TABLE, text_spacing_trim="trim-all")
-KINDS = {"opening": "「", "closing": "」", "middle": "・", "ideographs": "夜", "digits": "4", "letters": "G"}
+KINDS = {"opening": "「", "closing": "」", "commas": "、", "stops": "。", "middle": "・", "ideographs": "夜", "digits": "4", "letters": "G"}
 LINE = "昭和64年「冬・春」の夜、GPU展。"
 WAYS = [
     ("Solid", "no-autospace, space-all", "Every mark is whole.", dict(text_autospace="no-autospace", text_spacing_trim="space-all")),
@@ -39,10 +42,11 @@ BESIDE = [
 SPACED, SPACINGS = "文字の間に流れる白い空間", (0, 0.06, 0.12, 0.25)
 
 
-def stands(place: tuple, trim: str, em: float = 18) -> Element:
+def stands(place: tuple, trim: str, em: float = 20) -> Element:
     """The squares about a mark, what of it is blank in pale red, and how much it gave back."""
     _, words, depth, first, count, marks = place
     made = tall(words, em, height=depth * em, text_spacing_trim=trim)
+    moved = place[0] == "At a foot without" and made.text[made.lines[0].end - 1] not in marks
     whole = tall(words, em, height=99 * em, text_spacing_trim="space-all")
     mine = [(line, character, start, long) for line, character, start, long in placed(made, em) if first <= character < first + count]
     shown = mine[0][0]
@@ -75,14 +79,14 @@ def stands(place: tuple, trim: str, em: float = 18) -> Element:
         pen.fill(RED if given > 0.1 else GREY)
         pen.text_style(kit.SANS, 11, font_weight=700 if given > 0.1 else 400)
         pen.text_align("left", "alphabetic")
-        pen.text(f"{given:g}", left + em + 9, top * em + 11)
-    return canvas(draw, width=em + 34, height=max(count, long) * em + 3)
+        pen.text("goes over" if moved else f"{given:g}", left + em + 9, top * em + 11)
+    return canvas(draw, width=em + (64 if moved else 36), height=max(count, long) * em + 3)
 
 
 def trims():
     rows = [(text(place[0]), *(stands(place, trim) for trim in TRIMS)) for place in PLACES]
     return kit.section("Eight words for the blank half", kit.table(rows, heads=("where the mark stands", *TRIMS), left=range(1, 9),
-                                                                   grid_template_columns="1fr repeat(8, 84px)"),
+                                                                   grid_template_columns="1fr repeat(8, 86px)"),
                        note="Pale red is what is still blank. The number is the ems given back.", code="text_spacing_trim=…", minor=True)
 
 
@@ -92,23 +96,34 @@ def table_of_rooms():
         return [start for _, _, start, _ in placed(tall(KINDS[before] + KINDS[after], 100, **stated), 100)][-1]
 
     def cell(before: str, after: str):
-        value = second(before, after, **HOUSE) - second(before, after, text_spacing_trim="trim-all", text_autospace="no-autospace")
-        return text(f"{value:.2f}", color=RED, font_weight=700) if value > 0.005 else text("0", color=GREY)
-    rows = [(f"{sample} {before}", *(cell(before, after) for after in KINDS)) for before, sample in KINDS.items()]
-    return kit.table(rows, heads=("first, then", *KINDS.values()), grid_template_columns="1fr repeat(6, 44px)")
+        return said(second(before, after, **HOUSE) - second(before, after, text_spacing_trim="trim-all", text_autospace="no-autospace"))
+
+    def said(value: float):
+        return text(f"{value:.2f}".lstrip("0"), color=RED, font_weight=700) if value > 0.005 else text("0", color=GREY)
+
+    def foot(before: str):
+        """What is left between a character that ends a column and the foot."""
+        made = tall("夜" + KINDS[before], 100, **HOUSE)
+        return said(made.lines[0].bottom / 100 - second("ideographs", before, **HOUSE) - tall(KINDS[before], 100, text_spacing_trim="trim-all").lines[0].bottom / 100)
+
+    def head(after: str):
+        return said([start for _, _, start, _ in placed(tall(KINDS[after], 100, **HOUSE), 100)][0])
+    rows = [("the head", *(head(after) for after in KINDS), ""), *((f"{sample} {before}", *(cell(before, after) for after in KINDS), foot(before))
+                                                                   for before, sample in KINDS.items())]
+    return kit.table(rows, heads=("first, then", *KINDS.values(), "foot"), grid_template_columns="1fr repeat(9, 33px)")
 
 
 def house():
     columns = [kit.figure(kit.well(squares(LINE, 17, foot=False, halves=True, said=0.12, line_height=1.6, **stated), height=17 * 16 + 30, padding=(14, 0),
                                    place="start center"), label=label, code=code.replace(", ", "\n"), caption=caption) for label, code, caption, stated in WAYS]
     return kit.section("What a house writes down", kit.comparison(columns), table_of_rooms(),
-                       note="In ems, between marks that have no blank of their own.", minor=True)
+                       note="In ems, between marks that have no blank of their own. A table names no edge: trim-all has every head and foot flush.", minor=True)
 
 
 def letters():
     return kit.section(
         "Beside letters and digits",
-        kit.comparison(kit.figure(kit.well(squares(MIXED, 28, foot=False, said=0.12, **stated), height=290, padding=(14, 0), place="start center"),
+        kit.comparison(kit.figure(kit.well(squares(MIXED, 33, foot=False, said=0.12, **stated), height=346, padding=(14, 0), place="start center"),
                                   code=code, caption=caption) for code, caption, stated in BESIDE),
         code="text_autospace=…", minor=True)
 

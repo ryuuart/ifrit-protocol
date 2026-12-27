@@ -8,11 +8,14 @@ from sigil.text import InlineBox, Paragraph, TextLayout, layout
 
 SLOT = "\ufffc"
 NOTE = NOTES[0]
-BASE = f"俳句をやってほととぎす{SLOT}へ投書をしたり"
+SHORT = "詩歌雑誌。明治三十三年創刊"                  # cut in two, one of its lines is a character the longer
+# The note stands inside a column in the first; the second begins earlier, and has too little left at the foot for it.
+BASE = f"ほととぎす{SLOT}へ投書をしたり、新体詩を"
+LATE = f"出したがる。俳句をやってほととぎす{SLOT}へ投書"
 ASIDE, SENTENCE = "a small interruption that stays within the line", f"An aside {SLOT} can interrupt a sentence without leaving the line."
 OWN = 12.5                                        # the size of the note where every cut of it is shown
 SMALL = dict(font_family=FACE, lang="ja", writing_mode=DOWN, line_height=1, text_spacing_trim="trim-end")
-EM, DEEP = 17.5, 14
+EM, DEEP = 17.5, 19
 
 
 def warichu(note: str, size: float, lines: int = 2, **style) -> TextLayout:
@@ -110,9 +113,9 @@ def run_on(note: str, room: float, em: float) -> list[TextLayout]:
 
 def at_the_foot():
     note = warichu(NOTE, EM)
-    empty = tall(BASE, EM, height=DEEP * EM, inline_boxes=[InlineBox(EM, 0.01)])
+    empty = tall(LATE, EM, height=DEEP * EM, inline_boxes=[InlineBox(EM, 0.01)])
     pieces = run_on(NOTE, DEEP * EM - empty.inline_boxes[0].y, EM)
-    base = BASE.replace(SLOT, SLOT * len(pieces))
+    base = LATE.replace(SLOT, SLOT * len(pieces))
 
     def numbered_lines(piece: TextLayout, first: int) -> TextLayout:
         """The piece again with where each of its lines comes in the reading, before it."""
@@ -124,28 +127,26 @@ def at_the_foot():
     return kit.section(
         "Where it meets the foot",
         kit.comparison(
-            kit.figure(well(noted(BASE, note)), label="As it is set", code="one box", caption="It goes over whole."),
+            kit.figure(well(noted(LATE, note)), label="As it is set", code="one box", caption="It goes over whole."),
             kit.figure(well(noted(base, *pieces)), label="Run on", code="two boxes", caption="Cut by hand at the foot."),
             kit.figure(well(noted(base, *order)), label="How it reads", code="①② then ③④", caption="Both here, then both there.")),
         minor=True)
 
 
-# One word changed.
+# One thing changed, of one text and one note.
 
 def changed():
-    small = dict(em=EM, depth=DEEP)
+    base = f"新体詩を明星{SLOT}へ出したり、間違いだらけの"
 
-    def case(label: str, code: str, *notes: TextLayout, base: str = BASE, **stated):
-        return kit.figure(well(noted(base, *notes, **small | stated), DEEP * EM + 34), label=label, code=code)
-    note = warichu(NOTE, EM)
-    down = [
-        case("Smaller", "font_size=7.5", warichu(NOTE, EM, font_size=7.5)),
-        case("Another face", "font_family=…", warichu(NOTE, EM, font_family="'Hiragino Sans', sans-serif")),
-        case("Centred", '"center"', warichu(NOTES[1], EM, text_align="center"), base=BASE.replace("俳句をやってほととぎす", "新体詩を明星")),
-        case("By its middle", '"middle"', note, align="middle"),
-        case("Two notes", "two boxes", warichu(NOTES[0], EM), warichu(NOTES[1], EM), base=f"ほととぎす{SLOT}と明星{SLOT}へ"),
-    ]
-    return kit.section("One word changed", kit.comparison(down), minor=True)
+    def case(label: str, code: str, note: TextLayout, base: str = base, caption: str | None = None):
+        return kit.figure(well(noted(base, note)), label=label, code=code, caption=caption)
+    return kit.section("One thing changed", kit.comparison([
+        case("As it is", "lines=2", warichu(SHORT, EM)),
+        case("Smaller", "font_size=7.5", warichu(SHORT, EM, font_size=7.5)),
+        case("Another face", "font_family=…", warichu(SHORT, EM, font_family="'Hiragino Sans', sans-serif")),
+        case("Centred", '"center"', warichu(SHORT, EM, text_align="center"), caption="The shorter line starts lower, by half of its em."),
+        case("In brackets", "（…）", warichu(SHORT, EM), base.replace(SLOT, f"（{SLOT}）")),
+    ]), minor=True)
 
 
 def across():

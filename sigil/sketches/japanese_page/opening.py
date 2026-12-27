@@ -10,7 +10,7 @@ from typing import NamedTuple
 from japanese_page.figure import cat
 from japanese_page.inner import warichu
 from japanese_page.passage import NOTES, SIDELINED, passage
-from japanese_page.squares import DOWN, FACE, HAIR, INK, RED, ROSE, placed, tall
+from japanese_page.squares import CLOSING, DOWN, FACE, GREY, HAIR, INK, OPENING, RED, ROSE, placed, tall
 from sigil import Graphics, Path, kit
 from sigil.motion import tween
 from sigil.text import Flow, InlineBox, TextLayout
@@ -27,8 +27,10 @@ WIDE, HIGH = COLUMNS * PITCH, (2 * DEPTH + BETWEEN) * EM
 INNER, TOP = 15.5 * UNIT, 25 * UNIT           # the margin at the gutter, and the one at the head
 LEFT, RIGHT = PAGE - INNER - WIDE, PAGE + INNER          # where the type of either page starts
 
-FIGURE, STANDOFF = cat(24.5 * EM, LEFT + 3.9 * PITCH, 14.2 * EM), 0.5 * EM
-HOUSE = "・…"                                   # what no column may open with, besides what the language forbids
+FIGURE, STANDOFF = cat(24.5 * EM, LEFT + 4.3 * PITCH, 14.7 * EM), 0.5 * EM
+# What no column may open with besides what the language bars. It is set by the looser of its rules, line_break="normal",
+# by which a small kana may, and so may the mark of a long vowel.
+HOUSE = "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶー"
 SETTLE, LOOP = 5.0, 16.0                      # seconds until the last character has landed, and of a round
 LAID, LIFTED, OVER = (6.5, 9.5), (12.5, 14.5), (15.3, 15.9)          # when the grid comes, when it goes, and when the page is wiped
 
@@ -55,9 +57,10 @@ class Grid:
 
 
 class Part(NamedTuple):
-    """Something set, where it stands on the spread, and the room each of its characters has there, its reading's among it."""
+    """Something set, how large, where it stands on the spread, and the room each of its characters has there, its reading's among it."""
 
     made: TextLayout
+    size: float
     x: float
     y: float
     rooms: list[tuple[int, tuple[float, float, float, float]]]
@@ -68,8 +71,8 @@ def rooms_of(made: TextLayout) -> Iterator[tuple[int, tuple[float, float, float,
         yield character, (made.lines[line].left, start, made.lines[line].width * 1.12, long)
 
 
-def part(made: TextLayout, x: float, y: float) -> Part:
-    return Part(made, x, y, list(rooms_of(made)))
+def part(made: TextLayout, size: float, x: float, y: float) -> Part:
+    return Part(made, size, x, y, list(rooms_of(made)))
 
 
 @cache
@@ -95,7 +98,7 @@ def story(**style) -> TextLayout:
     return tall(words, EM, line_height=PITCH / EM, flow=tiers(), ruby=readings, inline_boxes=[InlineBox(note.width, note.height) for note in notes()],
                 spans=[*((start, end, {"text_emphasis": "sesame"}) for start, end in stressed),
                        (sideline, sideline + len(SIDELINED), {"text_decoration": f"underline {RED} 1.2px"})],
-                no_line_start=HOUSE, hanging_punctuation="allow-end", text_combine_upright="digits 2", text_overflow="（つづく）",
+                line_break="normal", no_line_start=HOUSE, hanging_punctuation="allow-end", text_combine_upright="digits 2", text_overflow="（つづく）",
                 **{"text_align": "justify"} | style)
 
 
@@ -103,13 +106,14 @@ def story(**style) -> TextLayout:
 def parts() -> list[Part]:
     """All that is set on the spread, in the order it is read."""
     edge = RIGHT + WIDE
-    title = tall("吾輩は猫である", 4.4 * EM, font_weight=600, letter_spacing="0.1em", line_height=1)
-    author = tall("夏目漱石", 1.7 * EM, ruby=[(0, 2, "なつめ"), (2, 4, "そうせき")], letter_spacing="0.12em", line_height=1.5)
-    lead = tall("名前のない猫が、書生と主人とを観察する。\n長い小説の、その書き出しから。", 1.15 * EM, line_height=1.8)
-    source = tall("初出「ホトトギス」明治38年1月号\n傍線と割注は編集部による", 0.85 * EM, text_combine_upright="digits 2", line_height=1.7)
-    return [part(title, edge - 5.2 * EM, 0), part(lead, edge - 9.2 * EM, 14 * EM),
-            part(author, edge - 9.0 * EM, HIGH - author.height), part(source, edge - 13.1 * EM, HIGH - source.height),
-            part(story(), across(story()), 0)]
+    head, name, about, small = 4.4 * EM, 1.7 * EM, 1.15 * EM, 0.85 * EM
+    title = tall("吾輩は猫である", head, font_weight=600, letter_spacing="0.1em", line_height=1)
+    author = tall("夏目漱石", name, ruby=[(0, 2, "なつめ"), (2, 4, "そうせき")], letter_spacing="0.12em", line_height=1.5)
+    lead = tall("名前のない猫が、書生と主人とを観察する。\n長い小説の、その書き出しから。", about, line_height=1.8)
+    source = tall("初出「ホトトギス」明治38年1月号\n傍線と割注は編集部による", small, text_combine_upright="digits 2", line_height=1.7)
+    return [part(title, head, edge - 5.2 * EM, 0), part(lead, about, edge - 9.2 * EM, 14 * EM),
+            part(author, name, edge - 9.0 * EM, HIGH - author.height), part(source, small, edge - 13.1 * EM, HIGH - source.height),
+            part(story(), EM, across(story()), 0)]
 
 
 def across(made: TextLayout) -> float:
@@ -121,7 +125,7 @@ def across(made: TextLayout) -> float:
 def order() -> list[tuple[float, float, float, float]]:
     """The room of every character on the spread, in the order they are read."""
     found = []
-    for made, across, down, rooms in parts():
+    for made, _, across, down, rooms in parts():
         boxes = [(made.text.index("\ufffc", made.lines[box.line].start), (box.x, box.y, box.width, box.height)) for box in made.inline_boxes]
         found += [(across + x, down + y, wide, long) for _, (x, y, wide, long) in sorted(rooms + boxes)]
     return found
@@ -129,7 +133,7 @@ def order() -> list[tuple[float, float, float, float]]:
 
 def written(pen: Graphics):
     """All that is set, and the figure's place left clear."""
-    for made, x, y, _ in parts():
+    for made, _, x, y, _ in parts():
         pen.text(made, x, y)
     for place, note in zip(story().inline_boxes, notes()):
         pen.text(note, across(story()) + place.x, place.y)
@@ -192,26 +196,42 @@ class Account(NamedTuple):
     squares: float
     headline: float
     figure: float
+    uneven: float
     characters: float
     noted: float
     indents: float
     ends: float
-    carried: float
+    barred: float
+    house: float
+    kept: float
+    parts: float
     readings: float
-    marks: float
+    brackets: float
     hung: float
 
     @property
     def balance(self) -> float:
-        return self.squares - self.headline - self.figure - sum(self[3:])
+        return self.squares - sum(self[1:])
 
 
 class Stretch(NamedTuple):
-    """One run of squares down a column: how many it has, how many are left at its foot, and why."""
+    """One run of squares down a column: how many it has, how many are left at its foot, why, and what stands there and after it."""
 
     squares: int
     lack: float
     cause: str
+    foot: str
+    after: str
+
+
+def why_left(made: TextLayout, end: int) -> str:
+    """Why a column that had a whole square left ends where it does, by the two characters after it.
+
+    The first of them had the room. Either the second may not open a column, and the first went along with it, or the
+    first begins a word that its one reading holds together.
+    """
+    second = made.text[end + 1]
+    return "house" if second in HOUSE else "barred" if second in CLOSING + "・々" else "kept"
 
 
 @cache
@@ -229,23 +249,36 @@ def told() -> tuple[Account, list[Stretch]]:
         glyphs = held.get(number, [])
         blank = sum(made.text[glyph.character] == "\u3000" for glyph in glyphs)
         gaps = [glyph.advance / EM - 1 for glyph in glyphs]
-        marks = sum(gap for gap in gaps if gap < -0.3)
+        # A bracket, or the stop before one, is half as long: nothing else is so short.
+        brackets = sum(gap for gap, glyph in zip(gaps, glyphs) if gap < -0.4 and made.text[glyph.character] in OPENING + CLOSING)
         found["characters"] += len(glyphs) - blank
         found["indents"] += blank
         found["noted"] += noted[number]
-        found["marks"] += marks
-        found["readings"] += sum(gaps) - marks
+        found["brackets"] += brackets
+        found["readings"] += sum(gaps) - brackets
         lack = stretches[place][2] - (line.bottom - line.top) / EM
-        cause = "hung" if lack < -0.01 else "ends" if made.text[line.end - 1] == "\n" or line is made.lines[-1] else "carried"
-        found[cause] += lack
-        used[place] = Stretch(stretches[place][2], lack, cause)
-    # What is not open is the figure's, and so is a stretch beside it that no word had room in.
-    found["figure"] = 2 * (2 * COLUMNS - HEADED) * DEPTH - sum(stretch.squares for stretch in used.values())
+        if lack < -0.01:
+            cause = "hung"
+        elif made.text[line.end - 1] == "\n" or line is made.lines[-1]:
+            cause = "ends"
+        else:
+            whole = int(lack + 0.01)
+            cause = why_left(made, line.end) if whole else "parts"
+            found[cause] += whole
+            found["parts"] += lack - whole
+        if cause in ("hung", "ends"):
+            found[cause] += lack
+        used[place] = Stretch(stretches[place][2], lack, cause, made.text[line.end - 3:line.end], made.text[line.end:line.end + 3])
+    # What is not open is the figure's. What is open and no character could use was cut to whole squares, or was too short.
+    room, flow = 2 * (2 * COLUMNS - HEADED), tiers().flow
+    raw = sum(long for place in range(room) for _, long in flow.band(place * PITCH + 0.01, PITCH - 0.02)) / EM
+    found["figure"] = room * DEPTH - raw
+    found["uneven"] = raw - sum(stretch.squares for stretch in used.values())
     return Account(4 * COLUMNS * DEPTH, 2 * HEADED * DEPTH, **{name: found[name] for name in Account._fields[2:]}), [used[at] for at in sorted(used)]
 
 
 def gridded(pen: Graphics, edge: float):
-    """The squares right of an edge: pale red where no character stands, and a tick at each that is off its square."""
+    """The squares right of an edge: pale red where no character stands, and a short grey dash, as on a ruler, at the head of each that is off its square."""
     if edge >= 2 * PAGE:
         return
     with pen.layer(clip=Path.rect(edge, -TOP, 2 * PAGE - edge, TALL)):
@@ -259,12 +292,12 @@ def gridded(pen: Graphics, edge: float):
         for left, head, squares in frames():
             pen.path(ladder().transformed((1, 0, 0, 1, left + inset, head)))
         pen.no_stroke()
-        pen.fill(RED)
-        for made, x, y, rooms in parts()[-1:]:
+        pen.fill(GREY)
+        for made, _, x, _, rooms in parts()[-1:]:
             for _, (left, top, _, _) in rooms:
                 off = top / EM - round(top / EM)
                 if abs(off) > 0.02:
-                    pen.rect(x + left + inset - 2.4, top, 1.8, EM * 0.45)
+                    pen.rect(x + left + inset - 4.5, top - 0.4, 4, 0.9)
     if edge > 0:
         pen.no_stroke()
         pen.fill(RED)
@@ -297,31 +330,49 @@ def empty_squares() -> Path:
     return found
 
 
-# Where on the spread each cause is met: the section it is told in, the words it is found at, and the edge its number stands at.
+# Where on the spread each cause is met: the section it is told in, the characters it is seen at and how many they are, and
+# where its number stands: in the margin over or under the column of the first of them, or in the gap between the tiers.
 MET = [
-    (3, "38", "foot"), (4, "。何を買って来た", "gap"), (5, "（中略", "gap"), (6, "名前はまだ", "head"), (8, "\ufffcへ投書", "gap"),
+    (3, "38年", 2, "foot"), (4, "た。何を買って", 2, "gap"), (4, "ずる」これ", 3, "gap"), (4, "こりゃ", 3, "foot"), (5, "、「そう", 2, "head"),
+    (6, "吾輩は猫である。", 2, "head"), (8, "\ufffcへ投書", 1, "gap"),
 ]
 
 
-def numbered(pen: Graphics, section: int, words: str, edge: str):
-    """A section's number in the margin, on a hairline that runs down the room between two columns to the words it is about."""
-    for made, x, y, rooms in parts():
-        if words in made.text:
-            break
-    start = made.text.index(words)
-    if made.text[start] == "\ufffc":
-        box = next(each for each in made.inline_boxes if made.text[made.lines[each.line].start:made.lines[each.line].end].find(words) >= 0)
-        left, top, foot = x + made.lines[box.line].left, box.y, box.y + box.height
-    else:
-        near = [room for character, room in rooms if start <= character < start + len(words)]
-        left, top, foot = x + near[0][0], y + near[0][1], y + near[0][1] + near[0][3]
-    across = left + 3
-    head = {"head": -18, "foot": HIGH + 16, "gap": (DEPTH + BETWEEN / 2) * EM}[edge]
-    pen.no_stroke()
-    pen.fill(RED)
-    start, end = sorted((head, top if head < top else foot))
-    pen.rect(across, start, 0.9, end - start)
-    disc(pen, section, across + 0.45, head)
+@cache
+def spots() -> list[tuple[int, float, str, list[tuple[float, float, float, float]]]]:
+    """Each cause: its section, the middle of its column, where its number stands, and the room of the characters it is seen at."""
+    found = []
+    for section, words, count, margin in MET:
+        made, size, x, y, rooms = next(each for each in parts() if words in each.made.text)
+        start = made.text.index(words)
+        held = [(x + left, y + top, long) for character, (left, top, _, long) in rooms if start <= character < start + count]
+        if words[0] == "\ufffc":
+            box = next(box for box in made.inline_boxes if made.lines[box.line].start <= start < made.lines[box.line].end)
+            held = [(x + made.lines[box.line].left, box.y, box.height)]
+        if not held:
+            # Of a shorter spread the passage may end before it.
+            continue
+        wide = made.lines[0].width
+        found.append((section, held[0][0] + wide / 2, margin, [(left + (wide - size) / 2, top, size, long) for left, top, long in held]))
+    return found
+
+
+def washed(pen: Graphics):
+    """Grey behind the characters each cause is seen at, under all that is set."""
+    with pen.state():
+        pen.no_stroke()
+        pen.fill("#cfc8b8")
+        for *_, rooms in spots():
+            for left, top, wide, long in rooms:
+                pen.rect(left - 1.5, top, wide + 3, long)
+
+
+def met(pen: Graphics):
+    """The number of its section over or under the column of each, so that nothing runs down beside a character."""
+    margins = {"head": -18, "foot": HIGH + 16, "gap": (DEPTH + BETWEEN / 2) * EM}
+    for section, across, margin, _ in spots():
+        disc(pen, section, across, margins[margin])
+    disc(pen, 7, LEFT + 9.5 * PITCH, 30.5 * EM)
 
 
 def disc(pen: Graphics, section: int, x: float, y: float):
@@ -332,12 +383,6 @@ def disc(pen: Graphics, section: int, x: float, y: float):
     pen.text_style(kit.SANS, 11, font_weight=700)
     pen.text_align("center", "middle")
     pen.text(f"{section}", x, y + 0.5)
-
-
-def met(pen: Graphics):
-    for each in MET:
-        numbered(pen, *each)
-    disc(pen, 7, LEFT + 9.1 * PITCH, 30 * EM)
 
 
 def furniture(pen: Graphics):

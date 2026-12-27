@@ -10,11 +10,12 @@ from sigil.elements import Element, Placed, box, canvas, column, text
 from sigil.signals import computed, signal
 from sigil.text import Flow, TextLayout, layout
 
+# Another cat of the same book, the black one of the rickshaw man's, as the narrator first sees him asleep in the sun.
 PASSAGE = (
-    "縦組みの文章が障害物に出会うと、その列は頭と足に分かれる。文字は列の心に沿って落ちてゆき、形に触れる手前で止まり、"
-    "形を過ぎたところからまた続いてゆく。除かれるのは箱ではなく形そのものだから、丸の四隅にも星の切れ込みにも字は入り込む。"
-    "列は右から左へ進み、上と下に分かれたまま、次の列へと組み上がってゆく。行に対して働くものは、四分の一だけ回した列に対しても"
-    "同じように働く。"
+    "彼は純粋の黒猫である。わずかに午を過ぎたる太陽は、透明なる光線を彼の皮膚の上に抛げかけて、きらきらする柔毛の間より"
+    "眼に見えぬ炎でも燃え出ずるように思われた。彼は猫中の大王とも云うべきほどの偉大なる体格を有している。"
+    "吾輩の倍はたしかにある。吾輩は嘆賞の念と、好奇の心に前後を忘れて彼の前に佇立して余念もなく眺めていると、"
+    "静かなる小春の風が、杉垣の上から出たる梧桐の枝を軽く誘ってばらばらと二三枚の葉が枯菊の茂みに落ちた。"
 )
 PITCH = 1.5
 
@@ -179,7 +180,7 @@ def sizes():
 
 def beneath():
     def floated(label: str, code: str, **declared):
-        words = text(PASSAGE[:52], font_family=FACE, font_size=11.5, lang="ja", line_height=PITCH, writing_mode=DOWN, height=136)
+        words = text(PASSAGE[:45], font_family=FACE, font_size=11.5, lang="ja", line_height=PITCH, writing_mode=DOWN, height=136)
         return kit.figure(kit.well(box(box(float="right", width=76, height=76, background=INK, **declared), words, width=136, height=136),
                                    height=160, padding=0), label=label, code=code)
     return kit.section(
@@ -214,7 +215,7 @@ def flows():
     def parted(pen: Graphics):
         pen.stroke(HAIR)
         pen.line(0, height / 2, width, height / 2)
-    return kit.section("Without elements", kit.comparison(shown("A shape taken out", ".exclude(cat, 6)", around, PASSAGE[:56], filled),
+    return kit.section("Without elements", kit.comparison(shown("A shape taken out", ".exclude(cat, 6)", around, PASSAGE[:45], filled),
                                                          shown("Two tiers", "Flow.columns(2, …)", two, PASSAGE[:70], parted)), minor=True)
 
 
@@ -223,4 +224,4 @@ def section():
         "What stands in the way",
         crossing(), outline_or_box(),
         kit.columns(sizes(), beneath(), flows(), spans=(6, 3, 3)),
-        index=7, note="Each column it crosses has a head above it and a foot beneath.")
+        index=7, note="Each column it crosses has a head above it and a foot beneath. The words are of the book's other cat, the black one.")

@@ -116,7 +116,8 @@ def numbered(pen: Graphics, gap: float, left: float, top: float, em: float, long
     pen.text_style(kit.SANS, size, font_weight=700)
     fits = long > size * 1.05
     pen.text_align("center" if fits else "right", "middle")
-    number = f"{round(gap + 1e-4, 2):g}"
+    # An eighth, which two places would make .13, is said whole.
+    number = f"{0.125 if abs(gap - 0.125) < 2e-3 else round(gap + 1e-4, 2):g}"
     pen.text(number if fits else number.removeprefix("0"), left + em / 2 if fits else left - 2, top + long / 2)
 
 

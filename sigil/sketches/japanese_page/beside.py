@@ -21,17 +21,18 @@ POSITIONS = [
 ]
 ALIGNED = [("fewer", "国語辞典", "じてん", {}), ("as many", "漢字", "かんじ", {}), ("far more", "志", "こころざし", {}), ("Latin", "紫陽花", "hydrangea", LATIN)]
 ALIGNS = "space-around", "space-between", "center", "start"
-LEANT = [("kana", "この志を"), ("Han", "大志士"), ("brackets", "「志」")]
+LEANT = [("kana", "この志を"), ("Han", "大志士"), ("brackets", "「志」"), ("spaces", "の　志　を")]
 OVERHANGS = "auto", "spaces", "none"
 
 STRESSED = "見逃す。"
+SHAPES = "sesame", "dot", "circle", "double-circle", "triangle"
 MARKS = [
-    *((f"{shape}", f'"{shape}"', dict(text_emphasis=f"{shape} {RED}")) for shape in ("sesame", "dot", "circle", "double-circle", "triangle")),
-    *((f"open {shape}", f'"open\n{shape}"', dict(text_emphasis=f"open {shape} {RED}")) for shape in ("sesame", "dot", "triangle")),
+    *((f"{shape}", f'"{shape}"', dict(text_emphasis=f"{shape} {RED}")) for shape in SHAPES),
+    *((f"open {shape.removesuffix('-circle')}", f'"open {shape}"', dict(text_emphasis=f"open {shape} {RED}")) for shape in SHAPES),
     ("one's own", "\"'※'\"", dict(text_emphasis=f"'※' {RED}")),
     ("in ink", '"sesame"', dict(text_emphasis="sesame")),
-    ("at the left", '"over\nleft"', dict(text_emphasis=f"sesame {RED}", text_emphasis_position="over left")),
-    ("with a reading", "ruby", dict(text_emphasis=f"sesame {RED}", ruby=[(1, 2, "のが")])),
+    ("at the left", '"over left"', dict(text_emphasis=f"sesame {RED}", text_emphasis_position="over left")),
+    ("a reading", "ruby", dict(text_emphasis=f"sesame {RED}", ruby=[(1, 2, "のが")])),
 ]
 
 PHRASE = "傍線を引く"
@@ -49,7 +50,7 @@ MET = [
     ("Moved out", "offset 1.12em", dict(text_underline_offset="1.12em")),
     ("Moved over", "position left", dict(text_underline_position="left", text_underline_offset="0.55em")),
 ]
-CROSSED = "第12回GPU展を見に行った"
+CROSSED = "第12回GPU展を見に行った"                      # lined for eleven of its fourteen, over the foot of a column of seven
 
 ABOUT, NOTED = "どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。", "薄暗いじめじめした所"
 
@@ -85,8 +86,8 @@ def readings():
                     kit.table([(name, *(aligned(case, name) for case in ALIGNED)) for name in ALIGNS], heads=("", *(case[0] for case in ALIGNED)), left=range(1, 5),
                               grid_template_columns="1fr repeat(4, 72px)"), code="ruby_align=…", minor=True),
         kit.section("What a long one leans over",
-                    kit.table([(name, *(leant(words, name) for _, words in LEANT)) for name in OVERHANGS], heads=("", *(name for name, _ in LEANT)), left=range(1, 4),
-                              grid_template_columns="1fr repeat(3, 90px)"), code="ruby_overhang=…", minor=True),
+                    kit.table([(name, *(leant(words, name) for _, words in LEANT)) for name in OVERHANGS], heads=("", *(name for name, _ in LEANT)), left=range(1, 5),
+                              grid_template_columns="1fr repeat(4, 72px)"), code="ruby_overhang=…", minor=True),
     ]
     return kit.columns(*tables)
 
@@ -104,20 +105,25 @@ def lined(words: str, start: int, end: int, stated: dict, em: float = 25, depth:
 
 
 def sidelines():
-    def case(label: str, code: str, body: Element):
-        return kit.figure(kit.well(body, height=184, padding=(14, 0), place="start center"), label=label, code=code)
+    def case(label: str, code: str, body: Element, caption: str | None = None):
+        return kit.figure(kit.well(body, height=184, padding=(14, 0), place="start center"), label=label, code=code, caption=caption)
     line = dict(text_decoration=f"underline {RED} 1.6px")
+
+    def over_foot(**stated):
+        # The columns stand far enough apart that each line is nearer its own.
+        return lined(CROSSED, 0, 11, line | {"text_underline_offset": "0.55em"}, 20, 7, line_height=2.6, **stated)
     return kit.columns(
         kit.section("A line down the side of a phrase",
-                    kit.comparison(case(label, code, lined("ここに" + PHRASE, 3, 8, stated, 19)) for label, code, stated in LINES),
+                    kit.comparison(case(label, code, lined("ここに" + PHRASE, 3, 8, stated, 19),
+                                        "The offset moves the right one alone." if label == "At both" else None)
+                                   for label, code, stated in LINES),
                     code="text_decoration=…", minor=True),
         kit.section("Where it meets a reading",
                     kit.comparison(case(label, code, lined(READ, 0, 4, line | stated, 22, ruby=READING)) for label, code, stated in MET),
                     code="text_underline_…=…", minor=True),
-        kit.section("Over figures, letters and a foot",
-                    kit.comparison([case("Turned", "unstated", lined(CROSSED, 0, 8, line | {"text_underline_offset": "0.55em"}, 20, 7)),
-                                    case("Set across", '"digits 2"', lined(CROSSED, 0, 8, line | {"text_underline_offset": "0.55em"}, 20, 7,
-                                                                           text_combine_upright="digits 2"))]), minor=True),
+        kit.section("Over figures, letters and a foot", kit.comparison([
+            case("Turned", "unstated", over_foot(), "It stops with the characters."),
+            case("Set across", '"digits 2"', over_foot(text_combine_upright="digits 2"), "And goes on at the next head.")]), minor=True),
         spans=(6, 3, 3))
 
 
@@ -181,8 +187,9 @@ def margin():
         x, y, _, long = list(phrase(made, NOTED))[-1]
         gap, over, middle = x - 0.45 * em, -9, y + long / 2
         pen.no_fill()
-        pen.stroke(RED)
-        pen.stroke_width(1.2)
+        # Grey, for a red line beside a column is a sideline.
+        pen.stroke(GREY)
+        pen.stroke_width(0.8)
         pen.lines([(made.width - across, over, gap, over), (gap, over, gap, middle), (gap, middle, x - 2, middle)])
         pen.no_stroke()
         pen.fill(RED)
