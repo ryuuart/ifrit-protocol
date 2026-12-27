@@ -24,12 +24,22 @@ STUDIO = {"reach": 3.4, "target": (0, 0.4, 0), "ground": SOIL}
 PLACES = {
     **{f"peg {index + 1}": (x + 0.01, 0.3, z + 0.05) for index, (x, _, z) in enumerate(PEGS)},
     "the ground": (0.75, 0.0, 1.75), "a step": (2.0, 0.28, -0.86), "the glass": (-1.25, 0.86, -1.72), "the wall": (-2.05, 0.95, -1.62),
-    "the low wall": (0.2, 1.05, -0.55), "the turntable": (TABLE[0] - 0.42, TABLE_HIGH, TABLE[1] + 0.28), "the block": (TABLE[0], TABLE_HIGH + BLOCK[1], TABLE[1]),
+    "the low wall": (0.2, 1.05, -0.55), "the turntable": (TABLE[0] - 0.52, TABLE_HIGH, TABLE[1] + 0.14), "the block": (TABLE[0], TABLE_HIGH + BLOCK[1], TABLE[1]),
     "the brake": (2.58, 0.03, 1.42), "the first pole": (-1.02, 0.62, 1.5),
+    "the foot of the head": (TRUNNION[0] - 0.105, TRUNNION[1] - 0.185, TRUNNION[2] + 0.05),
     "the head": (TRUNNION[0] + 0.02, TRUNNION[1] - 0.185, TRUNNION[2] + 0.12),
 }
 #: The places that go round with the head, as the head has them.
-TURNING = {"the clamp": (0.055, -0.183, 0.19)}
+TURNING = {"the clamp": (0.055, -0.183, 0.19), "the slow screw": (-0.055, -0.183, 0.16), "the lid": (-0.108, 0.13, 0.0), "the telescope": (0.0, 0.03, -0.09)}
+#: What is said beside each thing that answers a touch, where in the picture, and from which side of it the line to the thing sets out.
+CALLED = {
+    "the lid": (lambda survey: f"hood of the level, {'open' if survey.lid() else 'shut'}: click", 24, 196, "right"),
+    "the telescope": (lambda survey: "telescope: drag up and down", 24, 222, "right"),
+    "the foot of the head": (lambda survey: "head: held by the clamp" if survey.clamped() else "head: drag round", 24, 330, "right"),
+    "the slow screw": (lambda survey: "slow screw: wheel over the head" if survey.clamped() else "slow screw: wheel, once clamped", 340, 330, "left"),
+    "the clamp": (lambda survey: f"clamp, {'down' if survey.clamped() else 'up'}: click", 340, 354, "left"),
+    "the brake": (lambda survey: f"brake, {'on' if survey.braked() else 'off'}: click", 1172, 590, "top"),
+}
 
 
 def label(pen: Graphics, words: str, x: float, y: float, color: str = INK, on: str = PAPER) -> None:
@@ -74,11 +84,13 @@ class Stage:
         self.length = signal(None, equals=eq)
         self.over = canvas(self.mark, position="absolute", inset=0, pointer_events="none", key="marks")
         self.under = canvas(self.stretch, position="absolute", inset=0, pointer_events="none")
+        self.called = signal([], equals=eq)
+        self.names = canvas(self.call, position="absolute", inset=0, pointer_events="none")
         self.hand = canvas(lambda pen: self.alone() and arrow(pen, *self.pointing()[0], self.held()), position="absolute", inset=0, pointer_events="none")
         self.element = box(
-            self.space, self.under, self.over, self.hand,
+            self.space, self.names, self.under, self.over, self.hand,
             text(computed(lambda: "Nobody is here, so it goes by itself. Come over it and it is yours." if self.alone() else
-                          "Click: a pole, or a target on a wall. Double click: take it up. Drag the head or the telescope. Wheel over the head: a minute of arc."),
+                          "Click: a pole, or a target on a wall. Double click: take it up. What else is touched has its name beside it."),
                  position="absolute", left=16, top=14, font_size=12, color="#f4f2ed", pointer_events="none"),
             position="relative", width=WIDE, height=HIGH, overflow="hidden")
         survey.reset()
@@ -123,12 +135,23 @@ class Stage:
         x, y = self.over.to_local(x, y)
         return round(x, 2), round(y, 2)
 
-    def parts(self, start, end, count: int = 30) -> list[tuple[bool, list[Pair]]]:
+    def parts(self, start, end, count: int = 24) -> list[tuple[bool, list[Pair]]]:
         """A line through the yard as it is seen: in runs that nothing stands before and runs that are behind something."""
         return runs_seen(self.space, [between(start, end, step / count) for step in range(count + 1)], self.seen_at)
 
+    def name_all(self) -> None:
+        """Where each thing that is touched is now, and whether it is seen from here or behind what turns with it."""
+        eye, found = self.space.ray(*self.space.to_global(1, 1)).origin, []
+        for name in CALLED:
+            point = self.head.to_global(TURNING[name]) if name in TURNING else PLACES[name]
+            far = dist(eye, point)
+            stands = next((met.distance for met in self.space.raycast(eye, toward(eye, point)) if met.body.key not in ("shade", "pole")), far)
+            found.append((name, self.seen_at(point), stands > far - 0.03))
+        self.called.set(found)
+
     def stretched(self) -> None:
         """The tape between the last two poles, and the sight of the instrument to what it meets first."""
+        self.name_all()
         survey, drawn = self.survey, []
         tops = survey.tops()
         self.length.set(None)
@@ -139,7 +162,7 @@ class Stage:
             for open_, run in self.parts(start, end):
                 drawn.append(("tape" if open_ else "tape behind", run))
             self.length.set((whole, name_of(stops) if stops else None))
-            middle = self.seen_at(between(start, end, 0.5))
+            middle = self.seen_at(between(start, end, 0.36))
             drawn.append((f"{whole:.2f} m" + (f", if the {name_of(stops)} were not there" if stops else ""), [middle]))
         way = aimed(survey.yaw.peek(), survey.pitch.peek())
         start = along(TRUNNION, way, 0.225)
@@ -173,6 +196,26 @@ class Stage:
         pen.fill("white")
         pen.circle(*stem[1], 4)
         label(pen, words, stem[1][0] + 14, stem[1][1] + 1, on=RED, color="white")
+
+    def call(self, pen: Graphics) -> None:
+        """The name of each thing that is touched and how, with a line to it, which is broken where the thing is behind another."""
+        pen.text_style(font_family="Helvetica Neue", font_size=12, font_weight=500)
+        for name, (x, y), is_seen in self.called():
+            says, left, foot, end = CALLED[name]
+            laid = pen.text_layout(says(self.survey))
+            color = "#f4f2ed" if end == "right" else INK
+            pen.no_stroke()
+            pen.fill(color)
+            pen.text(laid, left, foot)
+            pen.no_fill()
+            pen.stroke(color)
+            pen.stroke_width(1)
+            pen.stroke_dasharray(() if is_seen else (2, 3))
+            pen.line(*{"left": (left - 5, foot - 4), "right": (left + laid.width + 5, foot - 4), "top": (left + 0.5 * laid.width, foot - 13)}[end], x, y)
+            pen.stroke_dasharray(())
+            pen.no_stroke()
+            pen.fill(color)
+            pen.circle(x, y, 2)
 
     def stretch(self, pen: Graphics) -> None:
         pen.no_fill()
@@ -247,7 +290,8 @@ class Stage:
         if what == "click":
             survey.plant()
         elif what == "double click":
-            made = min(survey.standing.peek(), key=lambda each: each.number, default=None)
+            where = survey.seen()
+            made = min(survey.standing.peek(), key=lambda each: dist(each.place, where.point), default=None) if where else None
             if made:
                 survey.take_up(made)
         elif what == "hold":

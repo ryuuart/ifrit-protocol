@@ -1,6 +1,6 @@
 """A line of sight taken apart: the cut it lies in, what the instrument sees of the ground, and what is read through its telescope."""
 
-from math import acos, atan, atan2, ceil, cos, degrees, dist, floor, hypot, pi, sin, tau
+from math import acos, atan, atan2, ceil, cos, degrees, dist, floor, hypot, pi, sin, sqrt, tau
 
 import numpy as np
 
@@ -17,7 +17,6 @@ from .yard import WIDE as BROAD
 
 INK, RED, ASH, HAIR, CELL, PAPER = (getattr(kit.PALETTE, name) for name in ("foreground", "warm", "ash", "rule", "cell", "background"))
 SMALL = {"font_family": "Helvetica Neue", "font_size": 11, "font_weight": 500, "font_variant_numeric": "tabular-nums"}
-BESIDE = {"ground"}                             # what is drawn as the ground
 #: What the instrument is made of. A ray that starts in it meets it first, and no word of the scene leaves it out.
 OWN = {"leg", "circle", "foot screws", "foot of the instrument", "standards", "telescope", "clamp", "lid", "level"}
 
@@ -66,6 +65,35 @@ def numbered(pen: Graphics, index: int | str, x: float, y: float, color: str = I
     pen.text_align("center")
     pen.text(f"{index}", x, y + 4)
     pen.text_align("left")
+
+
+def fanned(pen: Graphics, tags: list[tuple[str, float, float, str]], aside: float, over: float, within: tuple[float, float, float] | None = None) -> None:
+    """A number for each place, from the left in the order they are given, in a row over those that lie close, each with a line to its own.
+
+    With ``within``, the middle and the radius of a round, those of places in it stay in it, and the others have none.
+    """
+    if within:
+        cx, cy, radius = within
+        tags = [tag for tag in tags if hypot(tag[1] - cx, tag[2] - cy) < radius]
+    rows: list[list[tuple[str, float, float, str]]] = []
+    for tag in tags:
+        if rows and tag[1] - rows[-1][-1][1] < 40:
+            rows[-1].append(tag)
+        else:
+            rows.append([tag])
+    for row_ in rows:
+        level, places = min(y for _, _, y, _ in row_) - over, []
+        for _, to, *_ in row_:
+            places.append(max(places[-1] + 20, to + aside) if places else to + aside)
+        if within:
+            level = max(level, cy - 0.8 * radius)
+            past = places[-1] - (cx + sqrt(radius * radius - (level - cy) ** 2) - 14)
+            places = [place - max(0.0, past) for place in places]
+        for (words, to, y, color), x in zip(row_, places):
+            pen.stroke(color)
+            pen.stroke_width(0.9)
+            pen.line(to, y, x, level + 8)
+            numbered(pen, words, x, level, color)
 
 
 def last_seconds(stage: Stage, shown: float = 8.0) -> Element:
@@ -119,7 +147,8 @@ def last_seconds(stage: Stage, shown: float = 8.0) -> Element:
 class Cut:
     """The yard cut through upright where the line of sight lies, found by rays alone: down on what is there, and up from under it."""
 
-    STEP = 0.03
+    STEP, FINE, FINEST = 0.03, 0.01, 0.002      # how far apart the rays are, where the round is drawn larger, and at an edge
+    AROUND = 0.24                               # how far to each side of the first hit they are closer
 
     def __init__(self, stage: Stage):
         self.stage = stage
@@ -133,41 +162,70 @@ class Cut:
         survey, space = self.stage.survey, self.stage.space
         met, at = survey.met.peek(), survey.at.peek()
         self.frames += 1
-        if not met or (at, survey.turned.peek()) == self.last or self.frames % 3 != 1:
+        # What goes round is asked after anew only where the cut goes through it.
+        found = self.found.peek()
+        now = at, len(met), survey.turned.peek() if found and any(body.key in ("turntable", "block", "flag", "pole") for body, _ in found["solids"]) else None
+        if now == self.last or self.frames % 3 != 1 or not space.contains_point(*at):
             return
-        self.last = at, survey.turned.peek()
+        self.last = now
         eye, way = space.ray(*at)
         level = hypot(way[0], way[2])
         ux, uz = way[0] / level, way[2] / level
+        asked = 0
 
-        def ends(from_: float, step: float, half: float) -> tuple[float, float]:
+        def column(s: float) -> dict:
+            """What stands over one place of the line: for each body how low it begins there and how high it ends."""
+            nonlocal asked
+            x, z = eye[0] + s * ux, eye[2] + s * uz
+            tops = {(each.body, each.instance): each.point[1] for each in survey.cast((x, 3.4, z), (0, -1, 0))}
+            asked += 2 if tops else 1
+            return {(each.body, each.instance): (each.point[1], tops[each.body, each.instance])
+                    for each in survey.cast((x, -0.5, z), (0, 1, 0)) if (each.body, each.instance) in tops} if tops else {}
+
+        def reach(from_: float, step: float, half: float) -> tuple[float, float]:
             low, high = (-half - from_) / (step or 1e-9), (half - from_) / (step or 1e-9)
             return min(low, high), max(low, high)
 
-        (a, b), (c, d) = ends(eye[0], ux, BROAD / 2), ends(eye[2], uz, DEEP / 2)
+        # Only where to ask is known beforehand, a little past the base on both sides. Where the ground ends is found as the rest is.
+        (a, b), (c, d) = reach(eye[0], ux, BROAD / 2 + 0.05), reach(eye[2], uz, DEEP / 2 + 0.05)
         start, end = max(a, c), min(b, d)
+        hits = [level * each.distance for each in met]
+        places = {start + step * self.STEP for step in range(int((end - start) / self.STEP) + 2)} if start < end else set()
+        if hits:
+            places |= {hits[0] + self.FINE * step for step in range(-int(self.AROUND / self.FINE), int(self.AROUND / self.FINE) + 1)}
+        # A pane is thinner than the rays are apart, so one goes down just before and just within each thing the line meets.
+        places |= {hit + side * self.FINEST for hit in hits for side in (-1, 1)}
+        columns = [(s, column(s)) for s in sorted(places)]
         solids: dict = {}
-        asked = 0
-        for step in range(int((end - start) / self.STEP) + 1):
-            s = start + step * self.STEP
-            x, z = eye[0] + s * ux, eye[2] + s * uz
-            tops = {(each.body, each.instance): each.point[1] for each in survey.cast((x, 3.4, z), (0, -1, 0)) if each.body.key not in BESIDE}
-            asked += 1
-            if not tops:
-                continue
-            asked += 1
-            for each in survey.cast((x, -0.5, z), (0, 1, 0)):
-                if (each.body, each.instance) in tops:
-                    solids.setdefault((each.body, each.instance), []).append((s, each.point[1], tops[each.body, each.instance]))
+        cut: list[tuple[float, dict]] = columns[:1]
+        for place in columns[1:]:
+            # Where a body begins or ends between two rays, one more goes down half way, until the edge is found.
+            waiting = [place]
+            while waiting:
+                s, stands = waiting[-1]
+                before, stood = cut[-1]
+                if s - before > self.FINEST and stood.keys() != stands.keys():
+                    middle = (before + s) / 2
+                    waiting.append((middle, column(middle)))
+                else:
+                    cut.append(waiting.pop())
+        before: dict = {}
+        for s, stands in cut:
+            for key, (low, top) in stands.items():
+                runs = solids.setdefault(key, [])
+                if key not in before:
+                    runs.append([])
+                runs[-1].append((s, low, top))
+            before = stands
+        ground = [s for (body, _), runs in solids.items() if body.key == "ground" for run in runs for s, *_ in run] or [7.0]
         x, y = at
         edges = [space.ray(x, self.stage.over.to_global(0, down)[1]) for down in (0, HIGH)]
         self.count.set(asked)
         self.found.set({
-            "eye": eye[1], "way": (level, way[1]), "start": start, "end": end, "solids": solids, "page": [(hypot(w[0], w[2]), w[1]) for _, w in edges],
-            "met": [(each.distance, name_of(each), (each.normal[0] * ux + each.normal[2] * uz, each.normal[1]), each.body.key == "glass") for each in met]})
-        seen = survey.seen()
-        if seen:
-            back = space.project(seen.point)
+            "eye": eye[1], "way": (level, way[1]), "end": max(ground), "solids": solids, "page": [(hypot(w[0], w[2]), w[1]) for _, w in edges],
+            "met": [(each.distance, name_of(each), (each.normal[0] * ux + each.normal[2] * uz, each.normal[1])) for each in met]})
+        if met:
+            back = space.project(met[0].point)
             self.back.set((back.x - x, back.y - y))
 
     LENS, LARGER = 116, 4.0                     # the radius of the round where the line meets a thing, and how much larger that is drawn
@@ -181,8 +239,8 @@ class Cut:
         at = lambda s, h: (left + unit * s, foot - unit * h)
         level, up = found["way"]
         on = lambda distance: (level * distance, found["eye"] + up * distance)
-        seen = next((each for each in found["met"] if not each[3]), None)
-        self.parts(pen, found, at, on, unit, seen)
+        seen = found["met"][0] if found["met"] else None
+        self.parts(pen, found, at, on, seen)
         eye, near = at(0, found["eye"]), 0.75
         # The eye, and the page before it with the place where the line goes through.
         corners = [at(near * a, found["eye"] + near * b) for a, b in found["page"]]
@@ -204,7 +262,12 @@ class Cut:
         pen.text("the page", corners[1][0] - 28, corners[1][1] + 27)
         numbered(pen, "A", eye[0] - 14, eye[1])
         numbered(pen, "E", through[0] - 15, through[1] + 9)
-        if not seen:
+        if seen is None:
+            pen.fill(INK)
+            pen.text_style(**SMALL)
+            pen.text_align("right")
+            pen.text("nothing is on the line", pen.width - 10, 14)
+            pen.text_align("left")
             return
         meets = seen[0]
         x, y = at(*on(meets))
@@ -236,7 +299,7 @@ class Cut:
         s0, h0 = on(meets)
         larger = unit * self.LARGER
         with pen.layer(clip=round_):
-            self.parts(pen, found, lambda s, h: (cx + larger * (s - s0), cy - larger * (h - h0)), on, larger, seen, numbers=False)
+            self.parts(pen, found, lambda s, h: (cx + larger * (s - s0), cy - larger * (h - h0)), on, seen, (cx, cy, radius))
         pen.no_fill()
         pen.stroke(INK)
         pen.stroke_width(2)
@@ -244,34 +307,35 @@ class Cut:
         nx, ny = seen[2]
         long = max(0.3, hypot(nx, ny))
         numbered(pen, "D", cx + 74 * nx / long * min(1, long), cy - 74 * ny / long * min(1, long) - 13)
-        numbered(pen, "C", cx + 30 * level, cy - 30 * up + 15)
         pen.no_stroke()
         pen.fill(INK)
         pen.text_style(**SMALL)
-        pen.text_align("right")
-        pen.text(seen[1], cx - radius - 6, 14)
+        # Which of them it is, tied to the body itself: a little way in from where it is met.
+        name = pen.text_layout(seen[1])
+        left = cx - radius - 6 - name.width
+        pen.text(name, left, 14)
         pen.fill(ASH)
+        pen.text_align("right")
         pen.text(f"{self.LARGER:.0f} times as large", cx - radius - 6, 30)
         pen.text_align("left")
+        numbered(pen, "C", left - 12, 10)
 
-    def parts(self, pen: Graphics, found: dict, at, on, unit: float, seen, numbers: bool = True) -> None:
+    def parts(self, pen: Graphics, found: dict, at, on, seen, within: tuple[float, float, float] | None = None) -> None:
         """What was cut, and the line through it with a mark for each thing it meets."""
-        a, b = at(found["start"], 0), at(found["end"], 0)
-        base = Path.polygon([a, b, (b[0], b[1] + 0.16 * unit), (a[0], a[1] + 0.16 * unit)])
-        self.hatched(pen, base, 5, ASH)
-        pen.stroke(INK)
-        pen.stroke_width(2.6)
-        pen.line(*a, *b)
-        for (body, _), column in found["solids"].items():
-            runs = [[column[0]]]
-            for before, after in zip(column, column[1:]):
-                if after[0] - before[0] > 1.5 * self.STEP or abs(after[2] - before[2]) > 0.3:
-                    runs.append([])
-                runs[-1].append(after)
+        # The ground first, and what stands on it over that.
+        for (body, _), runs in sorted(found["solids"].items(), key=lambda each: each[0][0].key != "ground"):
             for run in runs:
                 if len(run) == 1:
-                    run = [run[0], (run[0][0] + self.STEP / 2, *run[0][1:])]
-                outline = Path.polygon([at(s, top) for s, _, top in run] + [at(s, low) for s, low, _ in reversed(run)])
+                    run = [run[0], (run[0][0] + self.FINEST, *run[0][1:])]
+                tops = [at(s, top) for s, _, top in run]
+                outline = Path.polygon(tops + [at(s, low) for s, low, _ in reversed(run)])
+                if body.key == "ground":
+                    self.hatched(pen, outline, 5, ASH)
+                    pen.no_fill()
+                    pen.stroke(INK)
+                    pen.stroke_width(2.6)
+                    pen.polygon(tops, closed=False)
+                    continue
                 pen.no_stroke()
                 pen.fill(PAPER)
                 pen.path(outline)
@@ -280,8 +344,9 @@ class Cut:
                 pen.stroke(INK)
                 pen.stroke_width(1.3)
                 pen.path(outline)
-        far = found["met"][-1][0]
-        meets = seen[0] if seen else far
+        # A line that meets nothing goes on past the yard.
+        far = found["met"][-1][0] if seen else found["end"] / found["way"][0]
+        meets = seen[0] if seen else 0.0
         pen.stroke(RED)
         pen.stroke_width(1.2)
         pen.stroke_dasharray((5, 4))
@@ -289,8 +354,8 @@ class Cut:
         pen.stroke_dasharray(())
         pen.stroke_width(2.2)
         pen.line(*at(0, found["eye"]), *at(*on(meets)))
-        last, long = None, 24 if numbers else 74
-        for index, (distance, _, (nx, ny), _) in enumerate(found["met"][:7]):
+        long, tags = 74 if within else 24, []
+        for index, (distance, _, (nx, ny)) in enumerate(found["met"][:7]):
             x, y = at(*on(distance))
             color = RED if distance == meets else INK
             if hypot(nx, ny) > 0.05:
@@ -299,11 +364,9 @@ class Cut:
                 pen.line(x, y, x + long * nx, y - long * ny)
             pen.no_stroke()
             pen.fill(color)
-            pen.circle(x, y, 3 if numbers else 4.5)
-            if numbers:
-                side = -21 if last is None or x - last > 17 else -40
-                numbered(pen, index + 1, x + 6, y + side, color)
-                last = x
+            pen.circle(x, y, 4.5 if within else 3)
+            tags.append((f"{index + 1}", x, y, color))
+        fanned(pen, tags, 16 if within else 26, 44 if within else 52, within)
 
     @staticmethod
     def hatched(pen: Graphics, outline: Path, gap: float, color: str) -> None:
@@ -324,12 +387,8 @@ class Cut:
         ray = signal(((0, 0, 0), (0, 0, 0)))
         use_frame(lambda _: ray.set(tuple(space.ray(*survey.at.peek()))))
 
-        def of_first(say) -> object:
-            def words() -> str:
-                survey.met()
-                seen = survey.seen()
-                return say(seen) if seen else "\N{EN DASH}"
-            return computed(words)
+        def of_first(say, otherwise: str = "nothing") -> object:
+            return computed(lambda: say(survey.met()[0]) if survey.met() else otherwise)
 
         def asked(index: int, question: str, code: str, *answers: object) -> Element:
             return row(kit.tag("ABCDE"[index]), box(text(question, font_weight=700, font_size=13), text(code, font_family=kit.MONO, font_size=11, color=ASH),
@@ -344,16 +403,16 @@ class Cut:
             asked(2, "Which of many?", "met[0].body, met[0].instance",
                   of_first(lambda seen: f"{seen.body.key}, " + ("one body, so none" if seen.instance is None else f"{seen.instance}, which is peg {seen.instance + 1}"))),
             asked(3, "Where, and which way does it face?", "met[0].point, met[0].normal",
-                  of_first(lambda seen: f"at  {three(seen.point)}"), of_first(lambda seen: f"facing  {three(seen.normal)}")),
-            asked(4, "Where on the page is that?", "scene.project(point)",
-                  computed(lambda: f"back within {hypot(*self.back()):.4f} of a unit")),
+                  of_first(lambda seen: f"at  {three(seen.point)}"), of_first(lambda seen: f"facing  {three(seen.normal)}", "")),
+            asked(4, "Where on the page is that?", "scene.project(met[0].point)",
+                  computed(lambda: f"back within {hypot(*self.back()):.4f} of a unit" if survey.met() else "nothing")),
             grid_template_columns="repeat(5, 1fr)", column_gap=20)
 
 
 class Ground:
     """What the instrument sees of the ground: a ray from its telescope to each place of a net, some of them in every frame."""
 
-    CELL, IN_A_FRAME = 0.08, 100
+    CELL, IN_A_FRAME = 0.08, 60
 
     def __init__(self, stage: Stage):
         self.stage = stage
@@ -415,6 +474,9 @@ class Ground:
             pen.fill(RED)
             pen.no_stroke()
             pen.circle(0.19 * unit, 0.19 * unit, 3)
+            pen.fill(INK)
+            for made in survey.riding():
+                pen.circle(made.place[0] * unit, made.place[2] * unit, 3.5)
         pen.fill(INK)
         pen.text_style(**SMALL)
         for made in survey.standing():
@@ -445,7 +507,14 @@ class Ground:
         for degree in range(0, 360, 10):
             a, inner = tau * degree / 360, 31 if degree % 90 == 0 else 35
             pen.stroke_width(1.6 if degree % 90 == 0 else 0.8)
-            pen.line(x + inner * sin(a), y + inner * cos(a), x + 40 * sin(a), y + 40 * cos(a))
+            pen.line(x + inner * sin(a), y - inner * cos(a), x + 40 * sin(a), y - 40 * cos(a))
+        pen.no_stroke()
+        pen.fill(INK)
+        pen.text_align("center")
+        for degree in range(0, 360, 90):
+            a = tau * degree / 360
+            pen.text(f"{degree}", x + 53 * sin(a), y - 51 * cos(a) + 4)
+        pen.text_align("left")
         read = self.sight()
         if read:
             way, met = read
@@ -457,6 +526,13 @@ class Ground:
             pen.no_stroke()
             pen.fill(RED)
             pen.circle(ex, ey, 4)
+            # From the nought of the circle round to the sight, which is what is read there.
+            round_ = angles(way)[0]
+            pen.no_fill()
+            pen.stroke(RED)
+            pen.stroke_width(2)
+            pen.line(x, y, x, y - 31)
+            pen.polygon([(x + 22 * sin(round_ * step / 40), y - 22 * cos(round_ * step / 40)) for step in range(41)], closed=False)
         pen.no_stroke()
         pen.fill(RED)
         pen.circle(x, y, 4)

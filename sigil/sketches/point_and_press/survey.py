@@ -59,7 +59,8 @@ class Survey:
         self.yaw, self.pitch = signal(0.0), signal(0.0)
         self.clamped, self.lid, self.braked = signal(False), signal(False), signal(False)
         self.turned = signal(0.4)                                   # the turntable, which goes on by itself
-        self.log = signal([])
+        self.log = signal([], equals=eq)                            # what was done
+        self.over = signal("")                                      # what the hand is over now
         self.held: str | None = None                                # what the hand has hold of
         self.off = False                                            # whether it has hold of it and is off the picture
         self.start, self.pressed_at = 0.0, (0.0, 0.0)
@@ -81,11 +82,9 @@ class Survey:
             if each.body.key not in UNSEEN and not (each.body.key == "ground" and ground):
                 met.append(each)
                 ground = ground or each.body.key == "ground"
-        before = self.seen()
         self.met.set(met)
         found = self.seen()
-        if found and not self.held and (before is None or name_of(before) != name_of(found)):
-            self.say(f"over     {name_of(found)}")
+        self.over.set(name_of(found) if found else "nothing")
         self.peg.set(found.instance if found and found.body.key == "pegs" else None)
         if found is None or self.held:
             self.ring.set([])
@@ -106,14 +105,19 @@ class Survey:
 
     def nowhere(self) -> None:
         self.met.set([])
+        self.over.set("")
         self.ring.set([])
         self.stem.set([])
         self.peg.set(None)
 
     # What it does.
 
-    def say(self, words: str, level: str | None = None) -> None:
-        self.log.set([*self.log.peek(), (words, level) if level else words][-40:])
+    def say(self, act: str, words: str) -> None:
+        self.log.set([*self.log.peek(), (f"{act:<14}{words}", "act")][-40:])
+
+    def lines(self) -> list:
+        """The acts in their order, and at the foot what the hand is over, which is written anew each time and so pushes none of them out."""
+        return [*self.log()[-7:], f"{'over':<14}{self.over()}"]
 
     def plant(self) -> None:
         """Sets a pole where the ground or a step bears one, and a target on a face that is upright."""
@@ -125,22 +129,22 @@ class Survey:
         if met.normal[1] < 0.8:
             made = Planted(where, met.normal, "plate")
             self.plates.set([*self.plates.peek(), made])
-            self.say(f"click     a target goes on the {name}", "act")
+            self.say("click", f"a target goes on the {name}")
         elif met.body.key in ("turntable", "block"):
             made = Planted(self.table.to_local(where), on="table")
             self.riding.set([*self.riding.peek(), made])
-            self.say(f"click     a pole on the {name}: it rides", "act")
+            self.say("click", f"a pole that rides the {name}")
         else:
             made = Planted(where)
             self.standing.set([*self.standing.peek(), made])
-            self.say(f"click     a pole at {square_of(where)}, on {'the ground' if met.body.key == 'ground' else name}", "act")
+            self.say("click", f"a pole at {square_of(where)}, on {'the ground' if met.body.key == 'ground' else name}")
         self.order.append(made)
 
     def take_up(self, made: Planted) -> None:
         for kept in (self.standing, self.riding, self.plates):
             kept.set([each for each in kept.peek() if each is not made])
         self.order = [each for each in self.order if each is not made]
-        self.say("double click     it is taken up again", "act")
+        self.say("double click", "it is taken up again")
 
     def tops(self) -> list[tuple[float, float, float]]:
         """The tops of the last two poles, as they stand now."""
@@ -150,11 +154,11 @@ class Survey:
     def take_hold(self, x: float, y: float) -> None:
         """The hand closes on the standards. From here on the head goes round as the hand does."""
         if self.clamped.peek():
-            self.say("press     the clamp is down: no turn")
+            self.say("press", "the clamp is down: no turn")
             return
         self.held, self.off = "head", False
         self.start = self.bearing(x, y) - self.yaw.peek()
-        self.say("press     the head is held, and the pointer", "act")
+        self.say("press", "the head, and the pointer")
 
     def bearing(self, x: float, y: float) -> float:
         """Which way from the instrument the hand is, where its line of sight meets the level of the telescope.
@@ -174,19 +178,21 @@ class Survey:
 
     def let_go(self, off: bool = False) -> None:
         if self.held:
-            self.say(f"release     the {self.held} is let go{', off it' if off else ''}", "act")
+            self.say("release", f"the {self.held} is let go{', off it' if off else ''}")
         self.held = None
 
     def fine(self, notches: float) -> None:
-        self.yaw.set(self.yaw.peek() + SMALL * notches)
+        """The slow screw. It bears on the clamp, so it turns the head only while that is down."""
+        if self.clamped.peek():
+            self.yaw.set(self.yaw.peek() + SMALL * notches)
         if not str(self.log.peek()[-1:]).count("wheel"):
-            self.say("wheel     a minute of arc to the notch")
+            self.say("wheel", "a minute of arc to the notch" if self.clamped.peek() else "the clamp is up: no hold")
 
     def flip(self, what: str) -> None:
-        kept, words = {"clamp": (self.clamped, ("the clamp is up", "the clamp is down")), "lid": (self.lid, ("the lid is shut", "the lid is open")),
+        kept, words = {"clamp": (self.clamped, ("the clamp is up", "the clamp is down")), "lid": (self.lid, ("the hood is shut", "the hood is open")),
                        "brake": (self.braked, ("the table goes round again", "the table is braked"))}[what]
         kept.set(not kept.peek())
-        self.say(f"click     {words[kept.peek()]}", "act")
+        self.say("click", words[kept.peek()])
 
     # The same by a pointer.
 
@@ -220,7 +226,7 @@ class Survey:
         def grab_telescope(event: PointerEvent) -> None:
             event.set_pointer_capture()
             self.held = "telescope"
-            self.say("press     the telescope is held, and the pointer", "act")
+            self.say("press", "the telescope, and the pointer")
 
         def tip(event: PointerEvent) -> None:
             if self.held == "telescope":
@@ -246,7 +252,7 @@ class Survey:
 
     def reset(self) -> None:
         """The yard as the script finds it: two poles, the table going round, the instrument looking beside the staff."""
-        self.order = [Planted((-1.02, 0.0, 1.5)), Planted((2.28, 0.42, -1.16))]
+        self.order = [Planted((2.28, 0.42, -1.16)), Planted((-1.02, 0.0, 1.5))]
         self.standing.set(list(self.order))
         self.riding.set([])
         self.plates.set([])

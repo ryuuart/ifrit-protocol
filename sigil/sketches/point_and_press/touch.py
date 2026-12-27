@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from math import pi
 
 from sigil import Frame, Graphics, Image, kit, use_frame
-from sigil.elements import Element, box, canvas, image, row, text
+from sigil.elements import Element, box, canvas, row, text
 from sigil.signals import Readable, computed, signal
 from sigil.testing import mount
 from sigil.world import Body, camera, cuboid, cylinder, group, instances, lathe, material, plane, scene
@@ -22,7 +22,7 @@ THINGS = {
     "a plumb bob": "one body",
     "a clamp": "a group: a stem, a washer and a knob, on one line",
     "three pegs": "one body in three places, one behind the other",
-    "behind a lid, hidden": "visible=False: as if it were not there",
+    "behind a hidden lid": "visible=False on the lid: as if it were not there",
     "behind glass": "seen through, and touched all the same",
     "behind glass, let through": "pointer_events=\"none\" on the glass",
     "behind a lid": "a lid that was told nothing",
@@ -33,7 +33,9 @@ WORDS = {"over": ("on_pointer_enter",), "click": ("on_click",), "double click": 
          "wheel": ("on_wheel",)}
 LEVELS = "body", "group", "scene", "page"
 SMALL = 168, 126                                                # a trial, in units
-AT = 0.15                                                       # how far to the right of a thing's middle it is touched
+AT = 0.15                                                       # how far to the right of a thing's middle it is touched, where the lid and the bob both are
+TOUCHED = SMALL[0] / 2 + AT * SMALL[1] / (2 * 9 * 0.08397), SMALL[1] / 2 - 2        # the same in the picture of a trial
+AWAY = 4, 4                                                     # where a drag ends, off the thing
 BRASS, WOOD, MASK = "#e2ba62", "#e7e0d0", "#8d9a86"
 
 
@@ -95,7 +97,7 @@ def thing(name: str, hear: Hears, lit: Callable[[int], bool], keeps: Callable[[]
         clear = material("#eaf5f1", transmission=1, roughness=0.02, ior=1.5)
         held = {
             "a plumb bob": lambda: [bob()],
-            "behind a lid, hidden": lambda: [lid(visible=False), bob(1)],
+            "behind a hidden lid": lambda: [lid(visible=False), bob(1)],
             "behind glass": lambda: [lid(made=clear), bob(1)],
             "behind glass, let through": lambda: [lid(made=clear, pointer_events="none"), bob(1)],
             "behind a lid": lambda: [lid(told=False), bob(1)],
@@ -107,7 +109,7 @@ def thing(name: str, hear: Hears, lit: Callable[[int], bool], keeps: Callable[[]
 
 def ground(height: float = -0.7) -> Body:
     """What they stand on, which the pointer passes over. The floor of a studio cannot be told that, and the scene would hear of it too."""
-    return plane(60, 60, position=(0, height, 0), rotation=(-pi / 2, 0, 0), material=dull(PALE), pointer_events="none")
+    return plane(60, 60, position=(0, height, 0), rotation=(-pi / 2, 0, 0), material=dull(PALE), pointer_events="none", key="ground")
 
 
 def told(page_or_scene: int, hear: Hears) -> dict:
@@ -155,12 +157,12 @@ def tried(name: str) -> Trial:
         return notes
 
     with mount(page, size=SMALL, pixel_ratio=2, fps=30) as shown:
-        x, y = SMALL[0] / 2 + AT * SMALL[1] / (2 * 9 * 0.08397), SMALL[1] / 2 - 2
+        x, y = TOUCHED
         trial = Trial(shown.image())
         space = shown.find(selector="scene")
         shown.pointer(x, y)
         shown.advance()
-        trial.met = [str(each.body.key) + ("" if each.instance is None else f" {each.instance}") for each in space.raycast(x, y) if each.body.key not in (None, "shade", "line")]
+        trial.met = [str(each.body.key) + ("" if each.instance is None else f" {each.instance}") for each in space.raycast(x, y) if each.body.key not in ("shade", "line")]
         trial.touches["over"] = [of("on_pointer_enter")]
         log.clear()
         shown.click(x, y)
@@ -175,7 +177,7 @@ def tried(name: str) -> Trial:
         shown.advance(seconds=1)
         steps = []
         dragging[0] = True
-        for place, pressed, word in (((x, y), True, "on_pointer_down"), ((x - 2, y), None, "on_pointer_move"), ((4, 4), None, "on_pointer_move"), ((4, 4), False, "on_pointer_up")):
+        for place, pressed, word in (((x, y), True, "on_pointer_down"), ((x - 2, y), None, "on_pointer_move"), (AWAY, None, "on_pointer_move"), (AWAY, False, "on_pointer_up")):
             log.clear()
             shown.pointer(*place, pressed)
             shown.advance()
@@ -253,6 +255,21 @@ def stave(pen: Graphics, events: list[list[Note]], share: float | None = None, s
             x = max(x + 8, start + 30)
 
 
+def ring(pen: Graphics, x: float, y: float) -> None:
+    """Where the pointer is, or was."""
+    pen.no_fill()
+    pen.stroke([("white", 2), (INK, 4)])
+    pen.circle(x, y, 6)
+
+
+def pictured(picture: Image, wide: float, high: float) -> Element:
+    """A trial as it was, with a ring where it was touched."""
+    def draw(pen: Graphics) -> None:
+        pen.image(picture, 0, 0, wide, high)
+        ring(pen, TOUCHED[0] * wide / SMALL[0], TOUCHED[1] * high / SMALL[1])
+    return canvas(draw, width=wide, height=high)
+
+
 PLAY = 0.8                                      # how long one touch is played, in seconds
 
 
@@ -261,12 +278,14 @@ class Bench:
 
     HIGH = 300
 
-    def __init__(self, trials: dict[str, Trial], start: int = 6):
+    def __init__(self, trials: dict[str, Trial], start: int = 11):
         self.trials, self.start = trials, start
         self.names = list(THINGS)
         self.lit = signal(frozenset())
         self.playing = signal((None, None, 0.0))
         self.last: Readable = signal(([], "", ""))
+        self.touched = signal(None)
+        self.over = canvas(lambda pen: self.touched() and ring(pen, *self.touched()), position="absolute", inset=0, pointer_events="none")
         self.until, self.fresh = 0.0, []
         self.there, self.time = False, 0.0
         things = [thing(name, self.hearing(name), lambda part, name=name: (name, part) in self.lit(), position=(1.78 * (index - 3.5), 0, 0)) for index, name in enumerate(THINGS)]
@@ -297,6 +316,7 @@ class Bench:
         self.there = frame.pointer.inside and self.space.contains_point(frame.pointer.x, frame.pointer.y)
         if self.there:
             self.playing.set((None, None, 0.0))
+            self.touched.set(None)
             if frame.time > self.until:
                 self.lit.set(frozenset())
             return
@@ -309,9 +329,17 @@ class Bench:
         self.last.set((events, name, TOUCHES[touch]))
         # A part is red from the note at which it hears until the touch is over.
         flat = [note for notes in events for note in notes]
-        parts, front = set(), 1 if name in ("behind a lid, hidden", "behind glass, let through", "behind a lid") else 0
+        called = int(share * (len(flat) + 1))
+        # The ring is where the pointer was at the note that is played: on the thing, and for the end of a drag off it.
+        step = next((place for place in range(len(events)) if called <= sum(map(len, events[:place + 1]))), len(events) - 1)
+        x, y, _ = self.space.project((1.78 * (index // len(touches) - 3.5) + AT, 0.0, 0.0))
+        unit = self.space.project((1.0, 0.0, 0.0)).x - self.space.project((0.0, 0.0, 0.0)).x
+        if step >= 2:
+            x, y = (at + (away - on) * unit * 2 * 9 * 0.08397 / SMALL[1] for at, away, on in zip((x, y), AWAY, TOUCHED))
+        self.touched.set(self.over.to_local(x, y))
+        parts, front = set(), 1 if name in ("behind a hidden lid", "behind glass, let through", "behind a lid") else 0
         seen: list = []
-        for note in flat[:int(share * (len(flat) + 1))]:
+        for note in flat[:called]:
             if note.level == 0 and note.distance is not None:
                 if note.distance not in seen and not any(abs(note.distance - far) < 0.02 for far in seen):
                     seen.append(note.distance)
@@ -321,7 +349,7 @@ class Bench:
     def element(self) -> Element:
         said = computed(lambda: f"{self.last()[1] or 'nothing'}: {self.last()[2]}")
         return box(
-            box(self.space, position="relative", **told(3, self.hearing(""))),
+            box(self.space, self.over, position="relative", **told(3, self.hearing(""))),
             row(*(text(name, width="12.5%", text_align="center", font_size=12, font_weight=600,
                        color=computed(lambda name=name: RED if self.last()[1] == name else INK)) for name in THINGS)),
             row(box(text("The last touch", font_weight=700, font_size=15), text(said, font_size=13, color=RED), text(computed(
@@ -337,7 +365,7 @@ def crossing(bench: Bench) -> Element:
     heads = [text("")] + [box(text(touch, font_weight=700, font_size=13), text(word, font_family=kit.MONO, font_size=10, color=ASH), gap=1) for touch, word in TOUCHES.items()]
     cells: list[Element] = [*heads]
     for index, (name, trial) in enumerate(bench.trials.items()):
-        cells.append(row(image(trial.picture, width=high * SMALL[0] / SMALL[1], height=high),
+        cells.append(row(pictured(trial.picture, high * SMALL[0] / SMALL[1], high),
                          box(row(kit.tag(index + 1), text(name, font_weight=700, font_size=13), gap=7, align_items="center"),
                              text(THINGS[name], font_size=11.5, color=ASH, line_height="15px"), gap=4, flex_grow=1, width=0), gap=12, align_items="center"))
         for touch in TOUCHES:

@@ -74,9 +74,12 @@ def pieces(points: Iterable[object]) -> list[list]:
 
 
 def angles(way: Triple) -> Pair:
-    """How far round from z a direction lies, toward x, and how far it is from straight up, which a surveyor calls the zenith."""
+    """How far round a direction lies, as the engraved circle has it, and how far it is from straight up, which a surveyor calls the zenith.
+
+    The nought of the circle is away from who looks at the yard, and it goes round as a clock does, seen from above.
+    """
     x, y, z = way
-    return atan2(x, z), acos(max(-1.0, min(1.0, y)))
+    return atan2(x, -z) % tau, acos(max(-1.0, min(1.0, y)))
 
 
 def first(met: Iterable[Intersection], without: Container[object] = ()) -> Intersection | None:

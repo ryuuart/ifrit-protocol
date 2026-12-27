@@ -252,7 +252,7 @@ def twice() -> Element:
                     planted.set([*planted(), event.point])
 
             def beside(point):
-                # Two that stand at one place are one to the eye, so the second is drawn a little beside the first.
+                # Two that stand at one place are one to the eye, so the second is drawn beside the first, as the caption says.
                 shift = 0.16 if planted.peek() and planted.peek()[0] != point else 0.0
                 return pole((point[0] + shift, point[1], point[2]))
 
@@ -276,7 +276,7 @@ def twice() -> Element:
 
     return pair("F", "A double click is two clicks first", shown_on(found[False][0], marks(found[False][1])), shown_on(found[True][0], marks(found[True][1])), ("on_click: plant(event.point)", "on_click: if not near(point):\n    plant(event.point)"),
                 ("Two poles, before it is a double click.", "The second click finds the first pole."),
-                "A thing hears click, click and then double click, and the first two cannot know of the third. So what the first click makes should be what the second one meets.")
+                "The two poles would be one to the eye, so the second is drawn a hand aside. A thing hears click, click and then double click, and the first two cannot know of the third: what the first click makes should be what the second meets.")
 
 
 def six() -> Element:

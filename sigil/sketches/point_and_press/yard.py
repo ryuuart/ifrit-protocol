@@ -21,6 +21,7 @@ STAFF, STAFF_HIGH = (0.86, -1.62), 3.0
 TABLE, ROUND = (1.72, 1.02), 0.66                   # the middle of the turntable, and its radius
 TABLE_HIGH = 0.12
 BLOCK = 0.42, 0.52, 0.42
+EASED = 0.012                                       # how round its edges are
 CORNER = BLOCK[0] / 2, BLOCK[1] / 2, BLOCK[2] / 2   # the corner with the flag, as the block has it
 PEGS = [(-0.4 + 0.048 * index, 0.0, 1.62 - 0.2 * index) for index in range(9)]        # ranged in a line, nearly the way one looks
 PEG_HIGH = 0.36
@@ -162,7 +163,7 @@ def staff_turn() -> float:
 
 def turntable(*more, size=1.0, **place) -> tuple[Body, Body]:
     """A round table with a line for every ten degrees, and a block on it with a flag at one corner. Answers it, and the block."""
-    block = cuboid(*BLOCK, radius=0.012, position=(0, BLOCK[1] / 2, 0), material=dull("#7f918a", roughness=0.5), key="block")
+    block = cuboid(*BLOCK, radius=EASED, position=(0, BLOCK[1] / 2, 0), material=dull("#7f918a", roughness=0.5), key="block")
     flag = group(cylinder(0.006, 0.24, position=(0, 0.12, 0), key="flag", material=dull("#3b3a37")),
                  cuboid(0.13, 0.08, 0.004, position=(0.068, 0.195, 0), key="flag", material=dull(RED, roughness=0.6)),
                  position=(CORNER[0] - 0.014, BLOCK[1], CORNER[2] - 0.014))

@@ -17,6 +17,7 @@ STEEL = material("#d9dad7", metallic=1, roughness=0.26)
 BLACK = material("#1b1c1a", roughness=0.42, clearcoat=0.2)
 ASH = material("#c0925a", roughness=0.5, clearcoat=0.25, clearcoat_roughness=0.3)
 GLASS = material("#1d2b33", roughness=0.05, clearcoat=1, specular=1)
+BRASS = material("#d9ae55", metallic=1, roughness=0.3)
 RED = material("#e4002b", roughness=0.35, clearcoat=0.4)
 
 
@@ -77,7 +78,7 @@ def telescope(**handlers) -> Body:
 
 
 def head(yaw, pitch, hears=None, clamped=None, lid=None) -> tuple[Body, Body]:
-    """What turns: the telescope between its two standards, a level under a lid, and the screws. Answers the head and its telescope."""
+    """What turns: the telescope between its two standards, a level under a hood on one of them, and the screws. Answers the head and its telescope."""
     hears = hears or {name: {} for name in ("head", "telescope", "clamp", "lid")}
     clamped = signal(False) if clamped is None else clamped
     lid = signal(False) if lid is None else lid
@@ -97,12 +98,14 @@ def head(yaw, pitch, hears=None, clamped=None, lid=None) -> tuple[Body, Body]:
                   group(cuboid(0.008, 0.004, 0.034, position=(0, 0.0835, 0), material=RED, key="clamp"), rotation=computed(lambda: (0, 0 if clamped() else pi / 2, 0))),
                   position=(0.055, -0.183, 0.112), rotation=(pi / 2, 0, 0), key="clamp of the head", **hears["clamp"])
     slow = knob(0.017, 0.05, position=(-0.055, -0.183, 0.114), rotation=(pi / 2, 0, 0), key="standards")
-    vial = group(cylinder(0.011, 0.085, rotation=(0, 0, pi / 2), material=material("#dfe9b9", roughness=0.08, clearcoat=1), key="level"),
-                 sphere(0.009, scale=(1.7, 0.7, 0.8), position=(0, 0.007, 0), material=material("#f7f8ef", roughness=0.2), key="level"),
-                 position=(0, -0.112, 0.045))
-    cover = group(cuboid(0.1, 0.006, 0.034, radius=0.0025, position=(0, 0, 0.017), material=ENAMEL, key="lid"), position=(0, -0.097, 0.028),
-                  rotation=computed(lambda: (-1.9 if lid() else 0.0, 0, 0)), key="lid of the level", **hears["lid"])
-    turning = group(foot, bridge, standard(-1), standard(1), drum, face, focus, slow, vial, cover, clamp, barrel, key="head of the instrument",
+    # The level stands on a standard, clear of the telescope, so that its hood is seen and reached whichever way the head is turned.
+    level = group(cuboid(0.046, 0.022, 0.13, radius=0.004, position=(0, 0.011, 0), material=STEEL, key="level"),
+                  cylinder(0.013, 0.1, position=(0, 0.034, 0), rotation=(pi / 2, 0, 0), material=material("#d3e48f", roughness=0.08, clearcoat=1), key="level"),
+                  sphere(0.01, scale=(0.8, 0.7, 1.9), position=(0, 0.042, 0), material=material("#f7f8ef", roughness=0.2), key="level"),
+                  group(cuboid(0.054, 0.04, 0.138, radius=0.008, position=(-0.027, 0.02, 0), material=BRASS, key="lid"), position=(0.027, 0.02, 0),
+                        rotation=computed(lambda: (0, 0, -1.9 if lid() else 0.0))),
+                  position=(-0.108, 0.078, 0), key="lid of the level", **hears["lid"])
+    turning = group(foot, bridge, standard(-1), standard(1), drum, face, focus, slow, level, clamp, barrel, key="head of the instrument",
                     rotation=computed(lambda: (0, yaw(), 0)), **hears["head"])
     return turning, barrel
 

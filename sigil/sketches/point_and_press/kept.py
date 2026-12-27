@@ -1,7 +1,7 @@
 """Three ways to keep an angle: what a handler wrote, what each frame adds to, and what follows the time."""
 
 from collections.abc import Callable
-from math import cos, degrees, pi, radians
+from math import cos, degrees, pi, radians, tau
 
 from sigil import Frame, Graphics, kit, sketch, use_frame, use_time
 from sigil.elements import Element, box, canvas, row, text
@@ -21,8 +21,11 @@ SHOWN = 8.0                                     # the seconds a trace goes back
 MIDDLE, SWING = 1.0, 0.22
 
 
+BREATH = 5.0                                    # the seconds in which the block of the third grows and shrinks once
+
+
 def size_at(seconds: float) -> float:
-    return MIDDLE - SWING * cos(1.2 * seconds)
+    return MIDDLE - SWING * cos(tau * seconds / BREATH)
 
 
 def turned(table) -> float:
@@ -125,7 +128,7 @@ def three_ways() -> Element:
         beats.set(int(frame.time / 0.5))
         ran["computed"].set(worked[0])
         for kept, table in zip(past, (first, second, third)):
-            kept.set([*(each for each in kept.peek() if each[0] > frame.time - SHOWN - 0.1), (frame.time, turned(table), held.peek())])
+            kept.set([*(each for each in kept.peek() if each[0] > frame.time - SHOWN), (frame.time, turned(table), held.peek())])
 
     def way(table, kept, name: str, heading: str, code: tuple[str, ...], marked: str, often: Callable[[], str], says: str) -> Element:
         return box(
@@ -198,7 +201,7 @@ def three_trials() -> Element:
     rates = {f"{fps} a second": run("a step", fps, 4) for fps in (60, 30, 12)}
     by_delta = {fps: run("clockwork", fps, 4)[-1][1] for fps in (60, 30, 12)}
     asked = [(asked_at("clockwork", 4.0)), asked_at("the clock", 4.0)]
-    time, sizes = use_time(), [(step / 10, size_at(step / 10)) for step in range(81)]
+    time, sizes = use_time(), [(step / 10, size_at(step / 10)) for step in range(int(20 * BREATH) + 1)]
     return kit.columns(
         kit.figure(kit.chart(braked, marked="the clock", x=(0, 6), y=(0, 180), y_ticks=(0, 60, 120, 180), x_ticks={0: "0", 2: "held", 4: "let go", 6: "6 s"}, y_tick_format=lambda value: f"{value:.0f}°", height=190),
                    label="Held for two seconds", caption="One goes on from where it was held. The other is at once where the clock has it."),
@@ -208,26 +211,27 @@ def three_trials() -> Element:
         box(kit.figure(kit.table([("by clockwork", f"{asked[0]:.0f}°", "in every frame on the way"), ("by the clock", f"{asked[1]:.0f}°", "at once")], heads=("asked first at 4 s", "it is at", "it needs to be run"),
                              left=[2]), label="Asked for in the middle",
                    caption="A still, a scrub back and a second machine ask for a moment and not for the way to it. What adds up has to be run from its start, and each frame shown."),
-            kit.figure(kit.chart(sizes, marked=True, at=computed(lambda: time() % 8), x=(0, 8), x_ticks={0: "0", 4: "4", 8: "8 s"}, y=(0.7, 1.3), y_ticks=(0.8, 1.0, 1.2), height=88),
+            kit.figure(kit.chart(sizes, marked=True, at=computed(lambda: time() % (2 * BREATH)), x=(0, 2 * BREATH), x_ticks={0: "0", BREATH: f"{BREATH:.0f}", 2 * BREATH: f"{2 * BREATH:.0f} s"}, y=(0.7, 1.3), y_ticks=(0.8, 1.0, 1.2), height=88),
                        label=computed(lambda: f"The block of the third is {size_at(time()):.2f} of its size at {time():.2f} s")), gap=10),
         spans=(4, 4, 4))
 
 
 def samples() -> Element:
-    """What a turn about one axis is, and a size: the head of the instrument at three values of each."""
+    """What a turn about one axis is, and a size: the head of the instrument at three values of each. The red rod is the axis."""
     def shelf(things: list, height: float, y: float) -> Element:
         return kit.studio(*things, camera((0, 3.2, 9), (0, y, 0), orthographic=height), reach=1, background=CELL, width="100%", height=170, ground=PALE)
 
     def stood(yaw: float, pitch: float, x: float, size: float = 1.0, axis: str | None = None):
         made, _ = head(signal(yaw), signal(pitch))
-        rod = {"y": cylinder(0.005, 0.56, material=dull(RED)), "x": cylinder(0.005, 0.5, rotation=(0, 0, pi / 2), material=dull(RED)), None: None}[axis]
+        # The upright is the axis of the whole head. The other is that of the telescope, which goes round with the head, so its rod is turned as the head is.
+        rod = {"y": cylinder(0.005, 0.56, material=dull(RED)), "x": group(cylinder(0.006, 0.52, rotation=(0, 0, pi / 2), material=dull(RED)), rotation=(0, yaw, 0)), None: None}[axis]
         return group(group(made, scale=size), rod, position=(x, 0, 0), rotation=(0, 0.35, 0))
 
     round_, tipped, sized = (0.0, 0.7, 1.4), (0.0, 0.35, 0.7), (MIDDLE - SWING, MIDDLE, MIDDLE + SWING)
     named = lambda values, form: row(*(text(form(value), width="33.3%", text_align="center", font_size=12, font_variant_numeric="tabular-nums") for value in values))
     return kit.columns(
         box(shelf([stood(value, 0, 0.62 * (index - 1), axis="y") for index, value in enumerate(round_)], 0.72, -0.03), named(round_, lambda value: f"rotation.y = {value}"), gap=6),
-        box(shelf([stood(0.9, value, 0.62 * (index - 1), axis="x") for index, value in enumerate(tipped)], 0.72, -0.03), named(tipped, lambda value: f"rotation.x = \N{MINUS SIGN}{value}" if value else "rotation.x = 0"), gap=6),
+        box(shelf([stood(0.55, value, 0.62 * (index - 1), axis="x") for index, value in enumerate(tipped)], 0.72, -0.03), named(tipped, lambda value: f"rotation.x = \N{MINUS SIGN}{value}" if value else "rotation.x = 0"), gap=6),
         box(shelf([stood(0.9, 0, 0.62 * (index - 1), value) for index, value in enumerate(sized)], 0.72, -0.03), named(sized, lambda value: f"scale = {value:.2f}"), gap=6),
         spans=(4, 4, 4))
 
