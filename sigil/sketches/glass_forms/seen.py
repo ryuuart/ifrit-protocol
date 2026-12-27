@@ -1,13 +1,14 @@
-"""What an eye sees through a body of glass, told to a material as three drawings of one cause.
+"""What an eye sees through a body of glass, told to a material as a drawing of its own light.
 
-The library's glass bends light once, where it goes in, and looks for what is behind so far on as ``thickness`` says. Real glass
-bends it again at every surface that it comes to. So the light that reaches each point of the picture is followed to its end, and
-the end is said in the library's own words:
+The library's glass bends light once, where it goes in, and shows what the finished frame has at the place to which that leads. Two
+things are in the way of more. Real glass bends light again at each surface that it comes to. And a frame has at each place only what is
+nearest there, which need not be what the light would come to, and nothing past its edge.
 
-- ``normal_texture`` faces each point the one way for which a single bend leads to where the whole way leads. The body goes on
-  mirroring by the way it does face, since a coat has a facing of its own.
-- ``color_texture`` is what is left of the light after its way through the glass and what is in it.
-- ``emissive_texture`` is the room, for light that comes from past the edge of the picture. A frame has nothing there to look at.
+So the light that reaches each point of a body is followed to its end, for red, green and blue apart where the glass parts them, and
+the end is written down: where on the page, or where on the table, or how bright a thing that lets nothing through. That is a table of
+places, an image. A program reads the page itself at those places, in every frame, so whatever is on the page goes on moving. What
+it finds is the light that comes out of the glass there, and is told so, as ``emissive_texture``. What the surface mirrors is
+the library's own, by the ``ior``.
 
 It holds for the eye that it was followed for.
 """
@@ -18,12 +19,14 @@ from typing import NamedTuple
 import numpy as np
 
 from sigil import Image
+from sigil.compositor import shader
+from sigil.signals import computed
 from sigil.world import Material, Mesh, material, texture
 
-from .light import Cell, follow, moved
+from .light import Cell, Followed, Standing, follow, glass_of, moved, onward
 
-INDEX = 1.15                                    # of the one bend, whatever the glass is of: the less, the finer a turn is told
-STEEPEST = 0.42                                 # how far to a side it can look, as a part of how far on
+MOST = 4.0                                      # how bright a lamp can be written down, where white paper is 1
+LONGEST = 8.0                                   # and how long a way
 
 
 class View(NamedTuple):
@@ -61,13 +64,21 @@ class View(NamedTuple):
         return start, np.tile(ahead, (len(start), 1))
 
 
+class Sheet(NamedTuple):
+    """Something flat that light can end on, and that can be read: its middle, and how wide and how high it is."""
+
+    middle: tuple[float, float, float]
+    wide: float
+    high: float
+
+
 class Around(NamedTuple):
-    """What light meets that has left the glass."""
+    """What light comes to that has left the glass."""
 
     room: np.ndarray                            # a panorama, linear light, white at 1
-    page: float                                 # how far back the page stands
-    table: float | None = None                  # how high the table lies
-    wood: tuple[float, float, float] = (0.5, 0.5, 0.5)      # how bright it is in the middle, where the frame does not show it
+    page: Sheet                                 # stands upright
+    table: Sheet | None = None                  # lies flat, its top at the back
+    others: tuple[Standing, ...] = ()           # whatever else stands there, glass or not
 
     def from_afar(self, way) -> np.ndarray:
         """The light of the room that comes from each way."""
@@ -91,22 +102,6 @@ def pixels(colors) -> Image:
     return Image.from_rgba8(wide, high, data.tobytes())
 
 
-def fitted(ways) -> np.ndarray:
-    """Ways as the colours of a normal map, each as long as rounds to eight bits with the least turn.
-
-    A map says a way by three numbers of which only the ratio counts, so of many lengths one comes out nearly true.
-    """
-    best, nearest = np.zeros_like(ways), np.full(len(ways), -1.0)
-    ways = ways / np.maximum(np.abs(ways).max(1, keepdims=True), 1e-9)
-    for length in np.linspace(0.45, 1, 48):
-        rounded = np.round((ways * length * 0.5 + 0.5) * 255) / 255
-        stands = rounded * 2 - 1
-        turn = (stands * ways).sum(1) / np.maximum(np.sqrt((stands ** 2).sum(1) * (ways ** 2).sum(1)), 1e-9)
-        better = turn > nearest
-        best[better], nearest[better] = rounded[better], turn[better]
-    return best
-
-
 def spread(values, known):
     """What is not known taken from beside it, so that the edge of a body is not that of its drawing."""
     values, known = values.copy(), known.copy()
@@ -122,6 +117,8 @@ def seen_from(view: View, mesh: Mesh, place) -> tuple[Mesh, np.ndarray]:
     """The side of a mesh that an eye sees, wearing a drawing as the frame shows it, and the part of the frame that it takes up."""
     points, normals, _, corners = mesh.measures
     points, normals, corners = np.array(points), np.array(normals), np.reshape(corners, (-1, 3))
+    if view.fov and len(corners) < 2000:
+        points, normals, corners = finer(points, normals, corners, 3)
     stands = points + place
     a, b, c = (stands[corners[:, each]] for each in range(3))
     look = np.tile(view.ways()[2], (len(a), 1)) if not view.fov else (a + b + c) / 3 - view.eye
@@ -135,76 +132,196 @@ def seen_from(view: View, mesh: Mesh, place) -> tuple[Mesh, np.ndarray]:
     return Mesh.triangles(points[used].tolist(), corners.ravel().tolist(), normals[used].tolist(), drawn.tolist()), np.stack([low, high])
 
 
+def finer(points, normals, corners, times: int):
+    """Each triangle cut in four, and each of those again. A drawing is laid straight across a triangle, which is not how an eye sees it."""
+    for _ in range(times):
+        a, b, c = corners.T
+        sides = np.sort(np.concatenate([corners[:, [0, 1]], corners[:, [1, 2]], corners[:, [2, 0]]]), axis=1)
+        ends, which = np.unique(sides, axis=0, return_inverse=True)
+        ab, bc, ca = (which.reshape(3, -1) + len(points))
+        points = np.concatenate([points, points[ends].mean(1)])
+        normals = np.concatenate([normals, normals[ends].mean(1)])
+        corners = np.concatenate([np.stack(each, 1) for each in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
+    return points, normals / np.linalg.norm(normals, axis=1, keepdims=True), corners
+
+
+READ = """
+fn byte(part: f32) -> f32 { return round(part * 255.0); }
+
+fn told(layer: i32, look: vec2<i32>) -> vec3<f32> {
+    let size = vec2<i32>(params.looks);
+    let inside = clamp(look, vec2<i32>(0), size - 1);
+    return textureLoad(input0, vec2<i32>(inside.x, inside.y + layer * size.y), 0).rgb;
+}
+
+struct End { at: vec2<f32>, kind: f32, far: f32 }
+
+fn ending(slot: i32, look: vec2<i32>) -> End {
+    let across = told(2 * slot, look);
+    let down = told(2 * slot + 1, look);
+    return End(vec2<f32>(byte(across.x) * 256.0 + byte(across.y), byte(down.x) * 256.0 + byte(down.y)) / 65535.0, byte(across.z), down.z);
+}
+
+fn light(shown: vec3<f32>) -> vec3<f32> {
+    return select(pow((shown + 0.055) / 1.055, vec3<f32>(2.4)), shown / 12.92, shown <= vec3<f32>(0.04045));
+}
+
+fn shown(light: vec3<f32>) -> vec3<f32> {
+    let held = clamp(light, vec3<f32>(0.0), vec3<f32>(1.0));
+    return select(1.055 * pow(held, vec3<f32>(1.0 / 2.4)) - 0.055, held * 12.92, held <= vec3<f32>(0.0031308));
+}
+
+fn read(kind: f32, at: vec2<f32>) -> vec3<f32> {
+    if (kind == 1.0) { return light(sample(input1, at + params.by).rgb); }
+    return light(sample(input2, at).rgb);
+}
+
+// How far the end moves from one look to the next. Where that is a leap, there is an edge between them and nothing to go along.
+fn step_to(here: End, there: End) -> vec2<f32> {
+    let by = there.at - here.at;
+    return select(vec2<f32>(0.0), by, there.kind == here.kind && dot(by, by) < 0.0036);
+}
+
+fn seen(look: vec2<i32>, number: i32, count: i32) -> vec3<f32> {
+    let split = params.colors > 1.5;
+    let slots = select(vec3<i32>(0), vec3<i32>(1, 0, 2), split);
+    let last = select(2, 6, split);
+    let kept = pow(params.kept, vec3<f32>(told(last + 2, look).r * params.longest));
+    let left = pow(told(last, look), vec3<f32>(2.0)) * kept;
+    let room = pow(told(last + 1, look), vec3<f32>(2.0)) * params.most * kept;
+    var sum = vec3<f32>(0.0);
+    for (var channel = 0; channel < 3; channel++) {
+        let slot = slots[channel];
+        let end = ending(slot, look);
+        if (end.kind == 0.0) { sum[channel] = room[channel]; continue; }
+        let right = step_to(end, ending(slot, look + vec2<i32>(1, 0)));
+        let below = step_to(end, ending(slot, look + vec2<i32>(0, 1)));
+        var part = 0.0;
+        for (var tap = 0; tap < 4; tap++) {
+            var at = end.at + right * (f32(tap % 2) - 0.5) * 0.5 + below * (f32(tap / 2) - 0.5) * 0.5;
+            if (split) {
+                // A third of all colours is one of the three: the places between two that were followed are the colours between them.
+                let along = (f32(number * 4 + tap) + 0.5) / f32(count * 4) / 3.0;
+                let toward = select(along, 1.0 / 6.0 - along, channel == 1) * 2.0;
+                let other = ending(select(0, select(1, 2, toward < 0.0), channel == 1), look);
+                if (other.kind == end.kind) { at += (other.at - end.at) * abs(toward); }
+            }
+            part += read(end.kind, at)[channel];
+        }
+        sum[channel] = part / 4.0 * left[channel] + room[channel];
+    }
+    return sum;
+}
+
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let each = params.looks / frame.resolution;
+    let corner = floor(uv * frame.resolution) * each;
+    var sum = vec3<f32>(0.0);
+    if (params.rough > 0.0) {
+        // Rough glass sends light on every way at once, so what is behind it is the less sharp the farther off it is.
+        let turn = 6.2832 * chance(floor(uv * frame.resolution));
+        for (var tap = 0; tap < 64; tap++) {
+            let out = sqrt((f32(tap) + 0.5) / 64.0);
+            let way = out * vec2<f32>(cos(f32(tap) * 2.39996 + turn), sin(f32(tap) * 2.39996 + turn));
+            let look = vec2<i32>(corner + way.yx * params.rough * 0.05 * params.looks);
+            let end = ending(0, look);
+            let last = select(2, 6, params.colors > 1.5);
+            let kept = pow(params.kept, vec3<f32>(told(last + 2, look).r * params.longest));
+            sum += pow(told(last + 1, look), vec3<f32>(2.0)) * params.most * kept;
+            if (end.kind > 0.0) {
+                let at = end.at + way * params.rough * end.far * params.longest / params.page;
+                sum += read(end.kind, at) * pow(told(last, look), vec3<f32>(2.0)) * kept;
+            }
+        }
+        return vec4<f32>(shown(sum / 64.0), 1.0);
+    }
+    let wide = max(1, i32(round(each.x)));
+    for (var look = 0; look < wide * wide; look++) {
+        sum += seen(vec2<i32>(corner + 0.5) + vec2<i32>(look % wide, look / wide), look, wide * wide);
+    }
+    return vec4<f32>(shown(sum / f32(wide * wide)), 1.0);
+}
+"""
+
+
 class Seen(NamedTuple):
-    """A body as one eye sees it, whatever its glass is coloured."""
+    """A body as one eye sees it, whatever its glass is coloured and whatever is on the page."""
 
     mesh: Mesh
-    facing: Image
-    left: np.ndarray                            # what is left of the light by its surfaces, and by what is not of the glass itself
-    long: np.ndarray                            # how far each look went in the glass
-    room: np.ndarray                            # what is seen past the edge of the picture, and where that is
-    framed: np.ndarray
-    known: np.ndarray
-    ahead: float                                # how far on the one bend looks
+    looks: Image                                # where each look ends, and what is left of it
+    size: tuple[int, int]                       # how many looks there are
+    fine: int                                   # and how many of them, across and down, go to a pixel
+    colors: int
+    page: tuple[float, float]
+    index: float
 
-    def worn(self, kept=(1, 1, 1), **said) -> Material:
-        """The material that shows it, of a glass that leaves so much of red, green and blue after one unit."""
-        light = self.left * np.asarray(kept, float) ** self.long[..., None]
-        color, room = (texture(pixels(spread(encoded(each), self.known))) for each in (light * self.framed[..., None], light * self.room))
-        return material(**{"transmission": 1, "roughness": 0, "ior": INDEX, "specular": 0, "thickness": self.ahead, "clearcoat": 1,
-                           "clearcoat_roughness": 0, "normal_texture": texture(self.facing), "color_texture": color,
-                           "emissive_texture": room, **said})
+    def worn(self, page, table=None, kept=(1, 1, 1), rough: float = 0, by=(0, 0), **said) -> Material:
+        """The material that shows it before a page, of a glass that leaves so much of red, green and blue after one unit.
+
+        ``rough`` is how far to a side a rough surface sends light, as a part of how far it goes. ``by`` is how far a body has gone from
+        where it was followed, as a part of the page, and may be a computed.
+        """
+        def through(by):
+            return texture(shader(READ, self.looks, page, page if table is None else table, looks=self.size, colors=self.colors, rough=rough,
+                                  kept=tuple(np.maximum(kept, 1e-4)), page=self.page, most=MOST, longest=LONGEST, by=by),
+                           *(side / self.fine for side in self.size))
+        shown = computed(lambda: through(by())) if callable(by) else through(by)
+        return material(**{"color": "black", "roughness": min(1, 2 * rough), "ior": self.index, "emissive_texture": shown, **said})
 
 
-def look(view: View, around: Around, mesh: Mesh, cells: list[Cell], place=(0, 0, 0), dots: float = 760) -> Seen:
+def look(view: View, around: Around, mesh: Mesh, cells: list[Cell], place=(0, 0, 0), dots: float = 760, *, fine: int = 2, colors: int = 1,
+         lit=None) -> Seen:
     """A body that stands at a place as an eye sees it, its light followed to the end.
 
-    ``dots`` is how many points of a drawing go to the height of the frame.
+    ``dots`` is how many pixels go to the height of the frame, and ``fine`` how many looks go to each, across and down. With three
+    ``colors`` red and blue are followed apart from green. ``lit`` is given what came of the looks and answers with light that
+    shows in the glass itself.
     """
     place = np.asarray(place, float)
-    shown, part = seen_from(view, mesh, place)
-    (left, low), (right, high) = part
-    wide = max(8, round((right - left) / 2 * dots * view.aspect))
-    tall = max(8, round((high - low) / 2 * dots))
+    shown, ((left, low), (right, high)) = seen_from(view, mesh, place)
+    wide, tall = (fine * max(4, round(size)) for size in ((right - left) / 2 * dots * view.aspect, (high - low) / 2 * dots))
     across, up = np.meshgrid(left + (right - left) * (np.arange(wide) + 0.5) / wide, high - (high - low) * (np.arange(tall) + 0.5) / tall)
     start, ways = view.rays(across, up)
-    found = follow(start, ways, moved(cells, place), coated=True)
+    standing = moved(cells, place)
+    layers, lamps = [], np.zeros((len(start), 3))
+    for number, bluer in enumerate((0, -0.5, 0.5)[:colors]):
+        own = follow(start, ways, standing, bluer)
+        found = onward(own, around.others, bluer)
+        ends, light, known = ended(around, found)
+        layers += [spread(each.reshape(tall, wide, 3), known.reshape(tall, wide)) for each in ends]
+        channels = slice(None) if number == 0 else 0 if number == 1 else 2
+        lamps[:, channels] = light[:, channels]
+        if number == 0:
+            first, kept, long, met = own, found.kept, own.long, known
+    if lit:
+        lamps = lamps + lit(first)
+    for values in (np.sqrt(kept), np.sqrt(np.clip(lamps / MOST, 0, 1)), np.repeat(long[:, None] / LONGEST, 3, 1)):
+        layers.append(spread(np.round(np.clip(values, 0, 1) * 255).reshape(tall, wide, 3), met.reshape(tall, wide)))
+    page = around.page.wide, around.page.high
+    return Seen(shown, pixels(np.concatenate(layers) / 255), (wide, tall), fine, colors, page, glass_of(cells).stuff.index)
 
-    # Where each comes to an end: on something solid in the glass, on the page or on the table, or nowhere that is in the frame.
-    reach = np.where(found.way[:, 2] < -1e-6, (around.page - found.at[:, 2]) / np.minimum(found.way[:, 2], -1e-6), np.inf)
-    on_table = np.zeros(len(reach), bool)
-    if around.table is not None:
-        down = np.where(found.way[:, 1] < -1e-6, (around.table - found.at[:, 1]) / np.minimum(found.way[:, 1], -1e-6), np.inf)
-        on_table, reach = down < reach, np.minimum(down, reach)
-    reach = np.where(found.ended, 0, reach)
-    ends = found.at + np.where(np.isfinite(reach), reach, 50)[:, None] * found.way
-    where = view.place(ends)
-    framed = np.isfinite(reach) & (np.abs(where[:, :2]) < 0.995).all(1) & (where[:, 2] > 0.1)
-    wood = np.asarray(around.wood) * np.exp(-(ends[:, 0] ** 2 + ends[:, 2] ** 2) / 14)[:, None]
-    room = np.where((on_table & np.isfinite(reach))[:, None], wood, around.from_afar(found.way)) * ~framed[:, None]
 
-    # The one bend looks for a point on the line from the eye to that end, as far from the surface as it goes: no farther than has
-    # nearly every end in reach, since eight bits say a turn only so finely and what is far off is moved more by it.
-    toward = ends - start if view.fov else ways
-    toward = toward / np.linalg.norm(toward, axis=1, keepdims=True)
-    offset = ends - found.first
-    along = (offset * toward).sum(1)
-    beside = np.maximum((offset ** 2).sum(1) - along ** 2, 0)
-    useful = beside[framed & found.met]
-    ahead = max(0.2, float(np.sqrt(np.quantile(useful, 0.997))) / STEEPEST) if len(useful) else 1.0
-    bent = offset + (np.sqrt(np.maximum(ahead ** 2 - beside, 0)) - along)[:, None] * toward
-    bent /= np.maximum(np.linalg.norm(bent, axis=1, keepdims=True), 1e-9)
-    wanted = ways / INDEX - np.where(framed[:, None], bent, ways)
-    wanted /= np.linalg.norm(wanted, axis=1, keepdims=True)
-    slant = -(wanted * ways).sum(1, keepdims=True)
-    wanted = np.where(slant < 0.02, wanted + (slant - 0.02) * ways, wanted)
+SUNLIT = np.array([-0.35, 0.8, 0.45]) / np.linalg.norm([-0.35, 0.8, 0.45])       # where most of the light on a dull thing comes from
 
-    # A normal map counts from the way the surface faces, along the drawing to the right of it and to its top.
-    right_of = np.cross(found.facing, np.cross(ways, view.ways()[0]))
-    right_of /= np.maximum(np.linalg.norm(right_of, axis=1, keepdims=True), 1e-9)
-    right_of *= np.where(right_of @ view.ways()[0] < 0, -1, 1)[:, None]
-    told = np.stack([(wanted * way).sum(1) for way in (right_of, np.cross(found.facing, right_of), found.facing)], 1)
 
-    shape, known = (tall, wide), found.met.reshape(tall, wide)
-    facing = pixels(spread(fitted(told).reshape(*shape, 3), known))
-    return Seen(shown, facing, found.kept.reshape(*shape, 3), found.long.reshape(shape), room.reshape(*shape, 3), framed.reshape(shape), known, ahead)
+def ended(around: Around, found: Followed):
+    """Where each look comes to its end, as two rows of bytes, how bright it is there if that is not on a sheet, and which met the glass."""
+    at, way = found.at, found.way
+    sheets = [(around.page, 2, (0, 1))] + ([(around.table, 1, (0, 2))] if around.table else [])
+    far, kind, where = np.full(len(at), np.inf), np.zeros(len(at), int), np.zeros((len(at), 2))
+    for number, (sheet, axis, flat) in enumerate(sheets, 1):
+        toward = np.minimum(way[:, axis], -1e-6)
+        reach = np.where(way[:, axis] < -1e-6, (sheet.middle[axis] - at[:, axis]) / toward, np.inf)
+        reach = np.where(np.isfinite(reach) & (reach > -1e-6), reach, 1e6)
+        places = at + reach[:, None] * way
+        across = (places[:, flat[0]] - sheet.middle[flat[0]]) / sheet.wide + 0.5
+        down = 0.5 + (places[:, flat[1]] - sheet.middle[flat[1]]) / sheet.high * (-1 if axis == 2 else 1)
+        on = (reach < far) & (reach < 1e5) & (across >= 0) & (across <= 1) & (down >= 0) & (down <= 1) & ~found.ended
+        far, kind = np.where(on, reach, far), np.where(on, number, kind)
+        where[on] = np.stack([across, down], 1)[on]
+    from_things = found.painted * (0.3 + 0.7 * np.maximum(found.struck @ SUNLIT, 0))[:, None]
+    light = np.where(found.ended[:, None], from_things, np.where((kind == 0)[:, None], around.from_afar(way), 0)) * found.kept
+    whole = np.round(where * 65535).astype(int)
+    low = np.clip(np.where(kind > 0, far, 0) / LONGEST, 0, 1) * 255
+    return ((np.stack([whole[:, 0] // 256, whole[:, 0] % 256, kind], 1), np.stack([whole[:, 1] // 256, whole[:, 1] % 256, np.round(low)], 1)),
+            light, found.met)

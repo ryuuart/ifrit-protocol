@@ -1,5 +1,6 @@
 """Bodies of glass that have a name, each both as a mesh and as the cells that light is followed through."""
 
+from collections.abc import Sequence
 from itertools import combinations
 from math import atan2, cos, pi, sin, sqrt, tau
 from typing import NamedTuple
@@ -131,10 +132,14 @@ def flask(stuff: Stuff, wide: float = 0.47, shoulder: float = 0.78, neck: float 
     return Body(mesh, cells, 2 * wide)
 
 
-def prism(stuff: Stuff, side: float = 0.6, high: float = 0.8, turn: float = 0) -> Body:
-    """Three faces at 60 degrees, standing on end about the origin."""
-    sides = [flat((sin(turn + tau * at / 3), 0, cos(turn + tau * at / 3)), side / (2 * sqrt(3))) for at in range(3)]
-    return of_planes(Cell([*sides, flat((0, 1, 0), high / 2), flat((0, -1, 0), high / 2)], stuff), deep=side * sqrt(3) / 2)
+def prism(stuff: Stuff, side: float = 0.6, high: float = 0.8, turn: float = 0, cut: float = 0) -> Body:
+    """Three faces at 60 degrees, standing on end about the origin, with so much cut off each edge."""
+    reach, ways = side / (2 * sqrt(3)), [(sin(turn + tau * at / 3), cos(turn + tau * at / 3)) for at in range(3)]
+    sides = [flat((x, 0, z), reach) for x, z in ways] + [flat((0, way, 0), high / 2) for way in (1, -1)]
+    if cut:
+        sides += [flat((-x, 0, -z), 2 * reach - cut) for x, z in ways]
+        sides += [flat((x, way, z), (reach + high / 2 - cut) / sqrt(2)) for x, z in ways for way in (1, -1)]
+    return of_planes(Cell(sides, stuff), deep=side * sqrt(3) / 2)
 
 
 def cut(stuff: Stuff, size: float = 0.44, sides: int = 8) -> Body:
@@ -161,7 +166,7 @@ def moved_sides(cell: Cell, by) -> list[Side]:
 FOUR = [((-0.2, 0.2), 0.23), ((0.27, 0.27), 0.15), ((0.16, -0.2), 0.27), ((-0.3, -0.27), 0.13)]
 
 
-def drops(stuff: Stuff, places=FOUR, deep: float = 0.55) -> Body:
+def drops(stuff: Stuff, places: Sequence[tuple[tuple[float, float], float]] = tuple(FOUR), deep: float = 0.55) -> Body:
     """Drops that hang on a pane, each half of a ball that is squeezed to a part of its radius."""
     meshes, cells = [], []
     for (x, y), radius in places:

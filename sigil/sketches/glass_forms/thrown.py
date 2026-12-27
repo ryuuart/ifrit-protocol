@@ -1,11 +1,13 @@
 """The light that a body of glass throws on a table, counted from rays that fall through it."""
 
+from math import ceil, radians
 from typing import NamedTuple
 
 import numpy as np
 
 from .light import Cell, follow, moved
 
+LAMP = 1.4                                      # degrees that the sun of the table takes up in its sky
 BLUER = {"red": -0.45, "green": 0.12, "blue": 1.0}          # how each is bent, counted from yellow
 
 
@@ -14,10 +16,16 @@ class Thrown(NamedTuple):
 
     light: np.ndarray
     wide: float
+    barred: np.ndarray                          # how much of the sun does not come to each place straight, and how much green comes to it bent
+    came: np.ndarray
 
-    @property
-    def most(self) -> float:
-        return float(self.light.max())
+    def gathered(self, radius: float) -> float:
+        """The part of all the light a body takes that comes down again within one small round, laid where that is the most."""
+        dots = len(self.light)
+        reach = radius / self.wide * dots
+        steps = np.arange(-ceil(reach), ceil(reach) + 1)
+        spots = sum(np.roll(self.came, (down, across), (0, 1)) for down in steps for across in steps if down ** 2 + across ** 2 <= reach ** 2)
+        return float(spots.max() / self.barred.sum())
 
 
 def blurred(values, sigma: float):
@@ -31,21 +39,24 @@ def blurred(values, sigma: float):
 
 
 def thrown(cells: list[Cell], sun, reach: float, *, wide: float = 3.2, dots: int = 512, rays: int = 700, soft: float = 1.3,
-           height: float = 0) -> Thrown:
+           height: float = 0, size: float = LAMP) -> Thrown:
     """What comes to the table through a body and past it, from a sun whose light goes one way.
 
-    A ray is let fall for each square of a net that covers the body, ``reach`` from its middle at ``height``. Where the rays
-    that met it would have come down without it there is shade, and where they do come down there is light: as much as they
-    have kept, over the room they have there.
+    A place is in the shade as far as the way from it to the sun is barred by the body. ``rays`` times as many rays are let fall
+    all over the body, ``reach`` from its middle at ``height``, and where those that met it come down there is light: as much as
+    they have kept, over the room they have there. The sun is a disc of so many degrees, ``size``, and each ray comes from a place on it,
+    so that where a body gathers them is as large as the sun's picture there and no smaller, however finely it is counted.
     """
     sun = np.asarray(sun, float) / np.linalg.norm(sun)
     across = np.cross(sun, (0, 1, 0))
     across /= np.linalg.norm(across)
     up = np.cross(across, sun)
-    chance = np.random.default_rng(4)
-    net = np.stack(np.meshgrid(np.arange(rays), np.arange(rays)), -1).reshape(-1, 2)
-    place = (net + chance.random(net.shape)) * (2 * reach / rays) - reach
+    count = np.arange(rays * rays)              # runs of numbers that are nowhere crowded: two for the place, two for where on the sun
+    place = 2 * reach * (np.stack([0.7548777 * count, 0.5698403 * count], 1) % 1) - reach
     start = place[:, :1] * across + place[:, 1:] * up + (0, height, 0) - 6 * sun
+    lean, round_ = radians(size) / 2 * np.sqrt((0.8191725 * count) % 1), 2 * np.pi * ((0.6710436 * count) % 1)
+    ways = sun + (lean * np.cos(round_))[:, None] * across + (lean * np.sin(round_))[:, None] * up
+    start = start + 6 * (sun - ways)
     each = (2 * reach / rays) ** 2 / -sun[1] / (wide / dots) ** 2       # how much of a square of the drawing a ray lights
     light = np.ones((dots, dots, 3))
 
@@ -53,14 +64,24 @@ def thrown(cells: list[Cell], sun, reach: float, *, wide: float = 3.2, dots: int
         edges = [[-wide / 2, wide / 2]] * 2
         return np.histogram2d(points[:, 2], points[:, 0], bins=dots, range=edges, weights=weights)[0] * each
 
+    ends = (np.arange(dots) + 0.5) * wide / dots - wide / 2
+    table = np.stack(np.meshgrid(ends, [0.0], ends, indexing="ij"), -1).reshape(-1, 3)[:, [2, 1, 0]]
+    shade, came = np.zeros((dots, dots)), {}
+    for turn in np.arange(7):
+        lean = 0 if not turn else radians(size) * 0.38
+        way = sun + lean * (np.cos(turn * np.pi / 3) * across + np.sin(turn * np.pi / 3) * up)
+        barred = follow(table - 6 * way, np.tile(way, (len(table), 1)), cells, most=1).met
+        shade += barred.reshape(dots, dots) / 7
+    light -= shade[..., None]
+
     for channel, bluer in enumerate(BLUER.values()):
-        found = follow(start, np.tile(sun, (len(start), 1)), cells, bluer)
+        found = follow(start, ways, cells, bluer)
         met = found.met
-        bare = start[met] + sun * (-start[met, 1:2] / sun[1])
         lands = met & ~found.ended & (found.way[:, 1] < -0.02) & (found.at[:, 1] > -1e-3)
         down = found.at[lands] + found.way[lands] * (-found.at[lands, 1:2] / found.way[lands, 1:2])
-        light[..., channel] = 1 - counted(bare) + counted(down, found.kept[lands, channel])
-    return Thrown(np.maximum(blurred(light, soft), 0), wide)
+        came[channel] = counted(down, found.kept[lands, channel])
+        light[..., channel] += came[channel]
+    return Thrown(np.maximum(blurred(light, soft), 0), wide, shade, came[1])
 
 
 def hue(length) -> np.ndarray:

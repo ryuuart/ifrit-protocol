@@ -4,20 +4,21 @@ from math import cos, degrees, pi, radians, sin, sqrt
 
 import numpy as np
 
-from sigil import Gradient, Graphics, kit, shapes, solids
+from sigil import Graphics, kit, solids
 from sigil.elements import box, canvas, column, row, text
 from sigil.text import layout
-from sigil.world import material, model, plane
+from sigil.world import Mesh, material, model
 
-from .bodies import Body, about, box_of, flask, lowered, of_planes, pane, prism, round_ball, tumbler, turning
+from .bodies import Body, about, box_of, carried, flask, lowered, of_planes, prism, round_ball, tumbler, turning
 from .cuts import INK, PALE, RED, Cut, cutting, ground
-from .light import AIR, CROWN, WATER, Cell, Stuff, follow, moved, turned
-from .rooms import BEHIND, ROOMS, before, places, straight
-from .seen import View, encoded, look, pixels
+from .light import AIR, CROWN, WATER, Cell, Side, Stuff, ball, flat, follow, moved, turned
+from .rooms import around, before, places, sheet_of, straight, whole
+from .seen import Sheet, View, encoded, look, pixels
 from .thrown import HUES, LENGTHS, bluer, hue, thrown
 
 WIDE, GAP = 1360, 28
 COLUMN, PICTURE, UNDER = (WIDE - 3 * GAP) // 4, 132, 164           # how wide a figure is, how high its picture, and how high its cut
+PER = 330                                       # units of a page to each unit of a scene
 
 
 def seen_in(units: float) -> View:
@@ -41,43 +42,46 @@ def letters(wide: float, high: float, step: float = 0.24) -> Graphics:
     return page
 
 
-def netted(view: View, words: str = "", size: float = 10, net: float = 0.11) -> Graphics:
-    wide, high = round(720), round(720 / view.aspect)
-    return said_on(wide, high, words, size, net=net * wide / (view.height * view.aspect))
+def page_for(view: View, words: str = "", size: float = 0, net: float = 0.22) -> Graphics:
+    """Paper with a net on it and a word in the middle, as large as what is behind a picture. Lengths are units of the scene."""
+    return said_on(sheet_of(view), words, size, net)
 
 
-def said_on(wide: float, high: float, words: str, size: float, net: float = 0, weight: int = 800) -> Graphics:
-    """Paper with a net on it and a word in the middle."""
+def said_on(sheet: Sheet, words: str = "", size: float = 0, net: float = 0, weight: int = 800) -> Graphics:
+    wide, high, size, net = (each * PER for each in (sheet.wide, sheet.high, size, net))
     pen = Graphics(wide, high)
     pen.clear(PALE)
     pen.no_stroke()
     if net:
         pen.fill("#8d9bb0")
-        for x in np.arange(net / 2, wide, net):
-            pen.rect(x - 0.8, 0, 1.6, high)
+        for x in np.arange(wide / 2 % net, wide, net):
+            pen.rect(x - 1.2, 0, 2.4, high)
         for y in np.arange(high / 2 % net, high, net):
-            pen.rect(0, y - 0.8, wide, 1.6)
+            pen.rect(0, y - 1.2, wide, 2.4)
     pen.fill(INK)
-    pen.text_style(font_family=kit.SANS, font_size=size, font_weight=weight, letter_spacing=-0.03 * size)
     if words:
-        length = layout(words, font_family=kit.SANS, font_size=size, font_weight=weight, letter_spacing=-0.03 * size).width
-        pen.text(words, (wide - length) / 2, high / 2 + 0.35 * size)
+        styled = {"font_family": kit.SANS, "font_size": size, "font_weight": weight, "letter_spacing": -0.03 * size}
+        pen.text_style(**styled)
+        pen.text(words, (wide - layout(words, **styled).width) / 2, high / 2 + 0.35 * size)
     return pen
 
 
-def one_look(view: View, body: Body, at, page: float, room="Studio", dots: float = 430, **said):
-    seen = look(view, ROOMS[room](page), body.mesh, body.cells, at, dots)
-    return model(seen.mesh, position=at, material=seen.worn(**said))
+def one_look(view: View, body: Body, at, page, sheet: Sheet, room="Studio", dots: float = 2 * PICTURE, **said):
+    """A body before a page that a program can read, in glass that is told what else it is."""
+    seen = look(view, around(room, sheet), body.mesh, body.cells, at, dots, fine=3)
+    return model(seen.mesh, position=at, material=seen.worn(page, **said))
 
 
 def shifts():
     view, turns, thick = seen_in(3.6), (0, 30, 60), 0.34
     slabs = [turning(of_planes(box_of(0.86, 1.1, thick, CROWN, cut=0.012), deep=thick), (1, radians(turn))) for turn in turns]
-    page = netted(view)
+    page, sheet = page_for(view), sheet_of(view, -0.8)
     page.fill(RED)
     for x in places(3):
-        page.rect((x / 3.6 + 0.5) * 720 - 3, 0, 6, page.height)
-    picture = before(view, *(one_look(view, slab, (x, 0, 0), -0.8) for slab, x in zip(slabs, places(3))), page=page, behind=-0.8, wide=COLUMN)
+        page.rect(page.width / 2 + PER * x - 5, 0, 10, page.height)
+    shown = whole(page, sheet.wide, sheet.high)
+    looks = [one_look(view, slab, (x, 0, 0), shown, sheet) for slab, x in zip(slabs, places(3))]
+    picture = before(view, *looks, page=shown, behind=-0.8, wide=COLUMN)
 
     def draw(pen, cut):
         cells = [cell for slab, x in zip(slabs, places(3)) for cell in moved(slab.cells, (x, 0, 0))]
@@ -96,11 +100,15 @@ def shifts():
 def enlarges():
     size, stands, pitch = 0.4, (1.05, 1.5, 2.25, 4.5), 0.95
     view, xs = seen_in(4 * pitch), [pitch * (at - 1.5) for at in range(4)]
-    things, page = [], letters(pitch, view.height)
+    things, page = [], whole(letters(4, 4), 4, 4, 420)
+    across, up = (pitch - 0.02) / 2, view.height / 2
+    corners = [(-1, 1), (1, 1), (1, -1), (-1, -1)]
+    middle = Mesh.triangles([(x * across, y * up, 0) for x, y in corners], [0, 2, 1, 0, 3, 2], [(0, 0, 1)] * 4,
+                            [(0.5 + x * across / 4, 0.5 - y * up / 4) for x, y in corners])
     for x, times in zip(xs, stands):
         behind = -times * size
-        things += [plane(pitch - 0.02, view.height, position=(x, 0, behind), material=material(color_texture=page, unlit=True)),
-                   one_look(view, round_ball(CROWN, size), (x, 0, 0), behind)]
+        things += [model(middle, position=(x, 0, behind), material=material(color_texture=page, unlit=True)),
+                   one_look(view, round_ball(CROWN, size), (x, 0, 0), page, Sheet((x, 0, behind), 4, 4))]
     picture = before(view, *things, page=None, wide=COLUMN)
 
     def draw(pen, cut):
@@ -112,21 +120,24 @@ def enlarges():
     magnified = [f"{1 / (1 - times / 1.5):+.1f}".replace("-", "−") if times != 1.5 else "∞" for times in stands]
     return picture, cutting(cut_in(4.7, 0.46), draw, COLUMN), "1.5", "radii from its middle: where it burns", (
         "Enlarges, then turns over", "One ball before one page of letters, " + ", ".join(f"{times:g}" for times in stands) +
-        " radii away: " + ", ".join(magnified) + " times as large. At the focus all of the ball is one point of the page.")
+        " radii away: " + ", ".join(magnified) + " times as large. At the focus its middle is one point of the page. Its rim is not, "
+        "since light farther out crosses sooner.")
 
 
 def turns_one_way():
-    view = seen_in(2.6)
-    page = Graphics(620, 620 / view.aspect)
-    page.clear(PALE)
-    page.no_stroke()
-    for middle in (310 - 0.6 * 620 / 2.6, 310 + 0.6 * 620 / 2.6):
+    view, behind = seen_in(2.6), -1.5
+    sheet = sheet_of(view, behind)
+    page = said_on(sheet)
+    for x in places(2):
+        middle, top = page.width / 2 + PER * x, page.height / 2 - 30
         page.fill(INK)
-        page.polygon([(middle + x, y) for x, y in ((-56, 118), (4, 118), (4, 88), (62, 136), (4, 184), (4, 154), (-56, 154))])
+        page.polygon([(middle + across, top + up) for across, up in ((-76, -20), (6, -20), (6, -62), (84, 0), (6, 62), (6, 20), (-76, 20))])
         page.fill(RED)
-        page.rect(middle - 50, 197, 100, 6)
+        page.rect(middle - 70, top + 84, 140, 12)
+    shown = whole(page, sheet.wide, sheet.high)
     glasses = [lowered(tumbler(CROWN)), lowered(tumbler(CROWN, holds=WATER, level=0.86))]
-    picture = before(view, *(one_look(view, glass, (x, 0, 0), -1.5) for glass, x in zip(glasses, places(2))), page=page, behind=-1.5, wide=COLUMN)
+    picture = before(view, *(one_look(view, glass, (x, 0, 0), shown, sheet) for glass, x in zip(glasses, places(2))), page=shown, behind=behind,
+                     wide=COLUMN)
 
     def draw(pen, cut):
         cells = [cell for glass, x in zip(glasses, places(2)) for cell in moved(glass.cells, (x, 0, 0))]
@@ -140,12 +151,15 @@ def turns_one_way():
 
 
 def mirrors_inside():
-    view, deep = seen_in(2.6), 0.9
-    bubbles = ((-0.66, 0.05), 0.28), ((0.05, 0.1), 0.34), ((0.72, 0.02), 0.2)
-    block = Body(pane(CROWN, 2.3, 0.94, deep).mesh, [*pane(CROWN, 2.3, 0.94, deep).cells, *(round_ball(AIR, r).cells[0]._replace(
-        sides=moved(round_ball(AIR, r).cells, (x, y, 0))[0].sides, stuff=AIR) for (x, y), r in bubbles)], deep)
-    page = netted(view)
-    picture = before(view, one_look(view, block, (0, 0, 0), BEHIND), page=page, wide=COLUMN)
+    view, deep, size = seen_in(2.6), 1.0, 0.42
+    sheet = sheet_of(view)
+    page = said_on(sheet, net=0.3)
+    page.fill(RED)
+    page.rect(0, page.height / 2 - 6, page.width, 12)
+    block = box_of(3.4, 2.4, deep, CROWN, cut=0)
+    bubble = Body(of_planes(block, deep=deep).mesh, [block, Cell([ball((0, 0, 0), size)], AIR)], deep)
+    shown = whole(page, sheet.wide, sheet.high)
+    picture = before(view, one_look(view, bubble, (0, 0, 0), shown, sheet), page=shown, wide=COLUMN)
     ball_ = round_ball(CROWN, 3, (((0, 0, 0), 0.5),)).cells
 
     def draw(pen, cut):
@@ -153,9 +167,9 @@ def mirrors_inside():
         edge = 0.5 / 1.5
         for x in np.linspace(-0.47, 0.47, 15):
             cut.light(pen, ball_, [x], 0.9, (0, -1), -0.9, color=RED if abs(x) > edge else INK)
-    return picture, cutting(cut_in(2.5, 0.66), draw, COLUMN), "41.8°", "the steepest slant that still gets out", (
-        "Mirrors inside", "Bubbles in a block. A bubble is a lens the other way, so it makes small. From two thirds of the "
-                          "way out light meets it too flat to go in, and it is a mirror.")
+    return picture, cutting(cut_in(2.5, 0.66), draw, COLUMN), "⅔", "of the way out, and it is a mirror: 1 / ior", (
+        "Mirrors inside", "A bubble in a block. It is a lens the other way, so it makes small. Farther out than two thirds light meets it "
+                          "too flat to go in, and all of it is sent back to the side.")
 
 
 def splits():
@@ -228,8 +242,9 @@ def takes_up(green):
     cells = [box_of(0.5, 0.8, plate * (at + 1), Stuff(1.5), cut=0) for at in range(steps)]
     wedge = [of_planes(cell, deep=1) for cell in cells]
     xs = [0.5 * (at - 2) for at in range(steps)]
-    page = netted(view)
-    picture = before(view, *(one_look(view, step, (x, 0, 0), BEHIND, kept=green) for step, x in zip(wedge, xs)), page=page, wide=COLUMN)
+    page, sheet = page_for(view), sheet_of(view)
+    shown = whole(page, sheet.wide, sheet.high)
+    picture = before(view, *(one_look(view, step, (x, 0, 0), shown, sheet, kept=green) for step, x in zip(wedge, xs)), page=shown, wide=COLUMN)
 
     def draw(pen, cut):
         placed = [cell for cell, x in zip(cells, xs) for cell in moved([cell], (x, 0, -plate / 2 * (round(x / 0.5) + 3)))]
@@ -249,18 +264,19 @@ def takes_up(green):
 
 
 def scatters():
-    view = seen_in(2.7)
-    rough = Graphics(480, 180)
-    rough.fill(Gradient.linear(0, 0, 0, 180, [("white", 0), ("black", 1)]))
-    rough.no_stroke()
-    rough.rect(0, 0, 480, 180)
-    rough.fill("black")
-    rough.circle(120, 74, 44)
-    page = netted(view, "FROST", 178)
-    # A map of roughness is read from its green part, and is a part of what the material says.
-    sheet = model(solids.extrude(shapes.xywh(-1.25, -0.46, 2.5, 0.92, corner_radius=0.02), 0.03, bevel_size=0.01), material=material(
-        transmission=1, roughness=0.75, roughness_texture=rough, thickness=0.05, clearcoat=0.3, clearcoat_roughness=0.4))
-    picture = before(view, sheet, page=page, wide=COLUMN)
+    view, lean, rough = seen_in(2.7), 0.5, 0.13
+    sheet = sheet_of(view, 0)
+    shown = whole(page_for(view, "FROST", 0.66), sheet.wide, sheet.high)
+
+    def leaning(body: Body, across: float, up: float, rough: float, by: float = 0):
+        """Glass on a sheet whose foot is close before the word and whose top stands away from it."""
+        turn, there = about(0, lean), (across, up, by)
+        body = Body(carried(carried(body.mesh, by=there), turn), turned(moved(body.cells, there), turn), 0)
+        return one_look(view, body, (0, -0.42, 0.03), shown, sheet, rough=rough)
+    round_ = Cell([Side(np.diag([1.0, 1, 0]), np.zeros(3), -0.2 ** 2), flat((0, 0, 1), 0.01), flat((0, 0, -1), 0.01)], CROWN)
+    disc = Body(carried(solids.lathe([(0, 0.01), (0.2, 0.01), (0.2, -0.01), (0, -0.01)], segments=96), about(0, pi / 2)), [round_], 0)
+    sheets = leaning(of_planes(box_of(2.5, 0.92, 0.02, CROWN, cut=0), deep=0), 0, 0.46, rough), leaning(disc, -0.68, 0.44, 0, 0.004)
+    picture = before(view, *sheets, page=shown, behind=0, wide=COLUMN)
 
     def draw(pen, cut):
         tilt = [Cell([*turned([box_of(0.035, 1.05, 0.5, CROWN, cut=0)], about(2, 0.42))[0].sides], CROWN)]
@@ -280,26 +296,30 @@ def scatters():
             pen.line(1.06, y - spread, 1.06, y + spread)
             pen.stroke_width(0.6 * (cut.right - cut.left) / pen.width)
     return picture, cutting(cut_in(2.2, 0.57, upright=True), draw, COLUMN), "×2", "as wide a blur, twice as far behind", (
-        "Scatters", "A frosted sheet with a polished round in it, leaning away from the word: sharp at its foot, where it touches. "
-                    "The library's blur knows no distance, so here the sheet is told to be rougher where it is farther off.")
+        "Scatters", "A frosted sheet, leaning away from the word: sharp at its foot, where it touches. Each place of it sends light to all "
+                    "sides alike, and what is behind it is the less sharp the farther off it is. A round in it is polished.")
+
+
+def share(part: float) -> str:
+    return f"{100 * part:.0f}%" if part >= 0.01 else "<1%"
 
 
 def gathers(amber):
     names = "Ball", "Tumbler", "Flask"
     down = np.array([0.42, -0.86, 0.28])
     made = [round_ball(CROWN, 0.4).cells, tumbler(CROWN, holds=WATER, level=0.6).cells, flask(CROWN._replace(kept=amber)).cells]
-    lights = [thrown(moved(cells, (0, 0.4, 0) if at == 0 else (0, 0, 0)), down, 0.8, wide=2.0, dots=420, rays=620, soft=1.2, height=0.5)
+    lights = [thrown(moved(cells, (0, 0.4, 0) if at == 0 else (0, 0, 0)), down, 0.8, wide=2.0, dots=560, rays=1000, soft=1.0, height=0.5)
               for at, cells in enumerate(made)]
 
     def draw(pen):
         side = pen.width / 3
         for at, light in enumerate(lights):
             pen.image(pixels(encoded(light.light * np.array([0.30, 0.29, 0.27]))), at * side, 0, side - 1, pen.height,
-                      source_rect=(210 * (1 - side / pen.height), 0, 420 * side / pen.height, 420))
+                      source_rect=(280 * (1 - side / pen.height), 0, 560 * side / pen.height, 560))
             pen.fill("#f4f2ed")
             pen.no_stroke()
             pen.text_style(font_family=kit.SANS, font_size=11, font_weight=600)
-            pen.text(f"{names[at]}  ×{light.most:.0f}", at * side + 9, pen.height - 11)
+            pen.text(f"{names[at]}  {share(light.gathered(0.04))}", at * side + 9, pen.height - 11)
 
     def below(pen, cut):
         cells = moved(made[0], (0, 0.4, 0))
@@ -307,9 +327,10 @@ def gathers(amber):
         cut.light(pen, cells, np.linspace(-0.75, 0.75, 25) - 0.26, 0.98, (0.44, -0.9), 0)
         ground(pen, cut, 0)
     return (canvas(draw, width=COLUMN, height=PICTURE), cutting(cut_in(2.05, 1.03, upright=True), below, COLUMN),
-            f"×{lights[0].most:.0f}", "as bright as the bare table, under the ball", (
+            share(lights[0].gathered(0.04)), "of its light, on a round a tenth as wide", (
         "Gathers", "What a body takes from the light round it is its shade, and where that comes down is its light. Of the two "
-                   "there is as much, but for what the glass has kept."))
+                   "there is as much, but for what the glass has taken and what its surfaces mirror away. The numbers are how "
+                   "much of it comes down on one round 0.08 wide, where the ball is 0.8."))
 
 
 def effects(green, amber):
