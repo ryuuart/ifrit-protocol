@@ -7,7 +7,7 @@ import warnings
 import weakref
 from functools import partial
 from itertools import combinations, permutations
-from math import cos
+from math import atan2, cos, degrees, dist, tau
 
 import pytest
 from conftest import SKETCHES
@@ -184,7 +184,7 @@ def test_a_class_is_mounted_the_same_way():
 
 
 def test_a_sketch_read_from_its_file_and_a_function_that_is_none_are_mounted():
-    with mount(sigil.load(SKETCHES / "turning_function.py"), size=(300, 200), pixel_ratio=0.5) as page:
+    with mount(sigil.load(SKETCHES / "hello_function.py"), size=(300, 200), pixel_ratio=0.5) as page:
         assert (page.image().width, page.image().height) == (150, 100)
     with mount(counter, size=(300, 200), fps=4) as page:
         page.advance(4)
@@ -661,24 +661,24 @@ def test_one_body_moved_is_a_picture_and_a_scene_that_stands_still_is_none(needs
 # -- two sketches ---------------------------------------------------------------------------------
 
 
-def test_the_cubes_of_turning_turn_by_their_speeds_and_the_second_goes_with_the_size(needs_device):
-    with mount(sigil.load(SKETCHES / "turning_function.py")) as shown:
-        assert shown.find("2 calls") and shown.find("frame 1")
-        first, second = shown.children(shown.find_all(selector="scene")[0])[:2]
-        # The first four cuboids are the two cubes and the hand under each; those after them stand in the row of samples.
-        samples = shown.find_all(selector="cuboid")[4:]
-        still = [(tuple(cube.rotation), tuple(cube.scale)) for cube in samples]
-        assert len(still) == 9
-        for seconds in range(4):
-            if seconds:
-                shown.advance(seconds=1)
-            assert (first.rotation.y, second.rotation.y) == pytest.approx((0.9 * seconds, 0.6 * seconds))
-            assert (first.rotation.x, second.rotation.x) == pytest.approx((0.45 * seconds, 0.3 * seconds))
-            size = 1.25 - 0.35 * cos(1.2 * seconds)
-            assert tuple(second.scale) == pytest.approx((size, size, size)) and tuple(first.scale) == (1, 1, 1)
-            assert shown.words(shown.find(selector=".huge")) == f"{size:.2f}"
-            assert shown.find(f"frame {60 * seconds + 1}") and shown.find(f"{seconds}.00 s", selector=".figure")
-        assert [(tuple(cube.rotation), tuple(cube.scale)) for cube in samples] == still
+def test_a_table_turned_by_what_each_frame_adds_falls_behind_while_it_is_held_and_one_turned_by_the_time_does_not(needs_device):
+    def turned(table):
+        (x, _, z), (along, _, away) = table.to_global((0, 0, 0)), table.to_global((0, 0, 1))
+        return degrees(atan2(along - x, away - z)) % 360
+
+    with mount(sigil.load(SKETCHES / "point_and_press.py"), pixel_ratio=0.25) as shown:
+        # The first two stand in the yard and in the view through the telescope.
+        by_hand, by_frames, by_time = shown.find_all(key="turntable", selector="lathe")[2:5]
+        block = shown.find_all(key="block")[4]
+        for seconds in range(1, 8):
+            shown.advance(seconds=1)
+            size = dist(block.to_global((0, 0, 0)), block.to_global((1, 0, 0)))
+            assert size == pytest.approx(1 - 0.22 * cos(tau * seconds / 5), abs=1e-4)
+            if seconds < 4:
+                assert (turned(by_hand), turned(by_frames), turned(by_time)) == pytest.approx((30 * seconds,) * 3)
+        # All three were held from the fourth second to the sixth.
+        assert turned(by_time) == pytest.approx(210)
+        assert turned(by_frames) == pytest.approx(150, abs=1.01) and turned(by_hand) == pytest.approx(150, abs=15.01)
 
 
 def test_the_pieces_of_collisions_are_marked_as_they_touch_and_as_the_pointer_comes_over_them():

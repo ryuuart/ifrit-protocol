@@ -598,20 +598,20 @@ def test_a_save_that_mends_a_component_that_has_only_ever_failed_brings_its_row(
     assert page.live.error is None and len(page.live.session.context.tree.root.children[0].children) == 1
 
 
-def test_the_track_without_a_length_of_the_sketch_that_folds_comes_as_it_is_given_one(tmp_path):
-    source = (SKETCHES / "fold_function.py").read_text(encoding="utf-8")
-    path = tmp_path / "fold.py"
+def test_the_car_with_no_entry_of_the_small_tower_comes_as_it_is_given_one(tmp_path):
+    source = (SKETCHES / "lists" / "inner_entries.py").read_text(encoding="utf-8")
+    path = tmp_path / "entries.py"
     path.write_text(source, encoding="utf-8")
     reports = []
     live = Live(path, target="cpu", pixel_ratio=1, report=reports.append)
     while live.playback.time < 2.5:
         live.step(0.05)
-    assert "LENGTHS[name], signal(0.0)" in live.error and "KeyError: 'Untitled'" in live.error and len(reports) == 1
-    assert live.session.context.tree.find("Untitled") is None and live.session.context.tree.find("Drift")
-    path.write_text(source.replace('"Ember": 5,', '"Ember": 5, "Untitled": 3,'), encoding="utf-8")
+    assert "ENTRIES[number]" in live.error and "KeyError: '88'" in live.error and len(reports) == 1
+    assert live.session.context.tree.find("88") is None and live.session.context.tree.find("46")
+    path.write_text(source.replace('"46": "Keane",', '"46": "Keane", "88": "Costa",'), encoding="utf-8")
     os.utime(path, (time.time() + 9, time.time() + 9))
     assert live.poll() and live.step(0.05)
-    assert live.error is None and live.session.context.tree.find("Untitled") and len(reports) == 1
+    assert live.error is None and live.session.context.tree.find("88") and len(reports) == 1
 
 
 @pytest.mark.parametrize("wrong, said", [("", "KeyError: 'bad'"), ('if name == "bad": return (name for _ in "bad")', "<generator object")])
