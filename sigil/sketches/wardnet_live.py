@@ -53,9 +53,10 @@ from sigil import Frame, Graphics, kit, on_cleanup, sketch, use_frame
 from sigil.elements import Element, box, canvas, row, rule, text
 from sigil.signals import Readable, computed, each, signal, untrack, when
 from wardnet_live import keeping
-from wardnet_live.console import HIGH, STEEL, WIDE, clock, console, mark
+from wardnet_live.console import HIGH, WIDE, console
 from wardnet_live.doors import Arrived, browser, datagrams, lines
 from wardnet_live.keeping import ARRIVALS, KEEPINGS
+from wardnet_live.signs import STEEL, clock, mark
 from wardnet_live.times import BEGINS, LASTS, delays, three_times
 from wardnet_live.wall import (HAPPENINGS, KINDS, STATES, Alarm, Said, Unread, Wall, ack, clear, counted, gauge, numbered, played, shelve,
                                spoken_of, step, wall, wants_a_hand, words)

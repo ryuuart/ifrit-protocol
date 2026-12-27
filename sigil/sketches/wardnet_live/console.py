@@ -7,42 +7,32 @@ What is normal is grey. Red, amber and white are the three grades of an alarm, e
 hand did. What flashes is what nobody has acknowledged, all of it by one clock.
 
 EDIT THESE FIRST
-  GRADES: the shape and the colour of each priority.
-  WIDE, HIGH: the size it is laid out in. LEFT is how wide the left of its two columns is, and GAP what is between them.
+  WIDE, HIGH: the size it is laid out in. GAP is what is between its columns.
   ALARMS_SHOWN, ROWS_SHOWN, STEP: how many of each there is room for, and from one row to the next.
-  RADII, UNEVEN: the ground plan, a bastioned wall of twelve lengths.
-  LIT: seconds that a new row is lit at its edge. RUNS: seconds that a mark takes along its link.
+  LIT: seconds that a new row is lit at its edge.
 """
 
 from collections.abc import Callable
 from functools import partial
-from math import cos, dist, log10, radians, sin
+from math import log10
 from typing import Any
 
 from sigil import Graphics, filters
 from sigil.elements import Element, box, canvas, row, rule, text
 from sigil.motion import clamp
 from sigil.signals import Readable, computed, each, signal, when
-from wardnet_live.network import RELAYS, WARDS
+from wardnet_live.network import WARDS
+from wardnet_live.perimeter import LEFT, PLAN_HIGH, plan
+from wardnet_live.signs import AMBER, BONE, CYAN, DIM, EDGE, GRADES, GROUND, LINE, MONO, PANEL, STEEL, age, clock, flash, mark
 from wardnet_live.wall import (ACKNOWLEDGED, LADDER, RETURNED, SHELVED, SPAN, UNACKNOWLEDGED, Alarm, Wall, spoken_of, wants_a_hand)
 
-GROUND, PANEL, LINE, EDGE = "#04060b", "#080c14", "#162231", "#2b3d54"
-BONE, STEEL, DIM = "#e8eff6", "#8fa1b8", "#566880"
-RED, AMBER, CYAN = "#ff4d5a", "#f2a33c", "#59cbe3"
-MONO = "Menlo, 'SF Mono', monospace"
-GRADES = {1: ("triangle", RED), 2: ("diamond", AMBER), 3: ("square", BONE)}
-
-WIDE, HIGH, LEFT, GAP = 1360, 1040, 580, 36
-PLAN_HIGH, LINES_HIGH = 396, 290
+WIDE, HIGH, GAP = 1360, 1040, 36
+LINES_HIGH = 290
 ALARMS_SHOWN, ROWS_SHOWN, STEP = 8, 18, 17
 UNREAD_SHOWN, NUMBERS_SHOWN = 5, 7
 SUMS = ("heard", "heard", 62), ("missing", "never came", 84), ("disordered", "out of order", 96), ("twice", "twice", 48)
-LIT, RUNS = 0.6, 0.9
+LIT = 0.6
 STILL_CALM = "Nothing wants a hand"
-
-CENTRE = LEFT / 2, PLAN_HIGH / 2 + 4
-RADII = 192, 130
-UNEVEN = [1, 1.05, 0.96, 1.03, 1.08, 0.97, 1.02, 1.06, 0.95, 1.04, 1.07, 0.98]
 
 SHEET = [
     rule(":root", width=WIDE, height=HIGH, flex_shrink=0, position="relative", overflow="hidden", background=GROUND, color=STEEL,
@@ -65,210 +55,6 @@ SHEET = [
     rule(".glass", position="absolute", inset=0,
          background="repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.16) 0 1px, transparent 1px 3px)"),
 ]
-
-
-def clock(seconds: float) -> str:
-    """A moment, to the tenth of a second that has begun."""
-    tenths = int(max(0, seconds) * 10 + 1e-6)
-    return f"{tenths // 600:02d}:{tenths // 10 % 60:02d}.{tenths % 10}"
-
-
-def age(seconds: float) -> str:
-    return f"{seconds:.1f} s" if seconds < 60 else f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
-
-
-def flash(now: float) -> bool:
-    """Whether all that flashes is lit: one clock for all of it, so that a wall of alarms is one signal and no glitter."""
-    return (now + 0.3) % 1 < 0.6
-
-
-def mark(pen: Graphics, one: Alarm, x: float, y: float, size: float, now: float) -> None:
-    """An alarm as a shape: solid where it wants a hand, and flashing until it has one; in outline once seen; half where its
-    cause has gone; two bars where it was put off."""
-    shape, color = GRADES.get(one.priority, GRADES[3])
-    half = size / 2
-    points = {"triangle": [(0, -half), (half, half * 0.8), (-half, half * 0.8)], "diamond": [(0, -half), (half, 0), (0, half), (-half, 0)],
-              "square": [(-half * 0.8, -half * 0.8), (half * 0.8, -half * 0.8), (half * 0.8, half * 0.8), (-half * 0.8, half * 0.8)]}[shape]
-    with pen.state():
-        pen.translate(x, y)
-        pen.no_fill()
-        if one.state == SHELVED:
-            pen.no_stroke()
-            pen.fill(STEEL)
-            pen.rect(-half * 0.6, -half * 0.7, half * 0.4, half * 1.4)
-            pen.rect(half * 0.2, -half * 0.7, half * 0.4, half * 1.4)
-            return
-        pen.stroke(color)
-        pen.stroke_width(max(1.2, size / 14))
-        wants = one.state in (UNACKNOWLEDGED, RETURNED)
-        if wants and flash(now):
-            pen.fill(color)
-        if one.state == RETURNED:
-            across = {"triangle": half / 1.8, "diamond": half, "square": half * 0.8}[shape]
-            points = [(-across, 0), (across, 0), *((x, y) for x, y in points if y > 0)]
-        pen.polygon(points)
-
-
-# The ground plan.
-
-def around(angle: float, share: float = 1) -> tuple[float, float]:
-    return CENTRE[0] + RADII[0] * share * sin(radians(angle)), CENTRE[1] - RADII[1] * share * cos(radians(angle))
-
-
-def between(one, other, share: float) -> tuple[float, float]:
-    return one[0] + (other[0] - one[0]) * share, one[1] + (other[1] - one[1]) * share
-
-
-TOWERS = [around(30 * place - 15, UNEVEN[place]) for place in range(12)]
-MIDDLES = {ward: between(TOWERS[place], TOWERS[(place + 1) % 12], 0.5) for place, ward in enumerate(WARDS)}
-STANDS = {relay: between(CENTRE, tuple(sum(MIDDLES[ward][axis] for ward in wards) / len(wards) for axis in (0, 1)), 0.56)
-          for relay, wards in RELAYS.items()}
-RELAY = {ward: relay for relay, wards in RELAYS.items() for ward in wards}
-
-
-def outward(point: tuple[float, float], far: float) -> tuple[float, float]:
-    away = dist(point, CENTRE)
-    return between(CENTRE, point, 1 + far / away)
-
-
-def along(points: list, share: float) -> tuple[float, float]:
-    """A point a share of the way along a line of several stretches."""
-    lengths = [dist(*pair) for pair in zip(points, points[1:])]
-    left = share * sum(lengths)
-    for pair, length in zip(zip(points, points[1:]), lengths):
-        if left <= length:
-            return between(*pair, left / length)
-        left -= length
-    return points[-1]
-
-
-def bow(one, other, out: float) -> list:
-    """A way from one point to another that goes round by one side."""
-    (x0, y0), (x1, y1) = one, other
-    across = ((y0 - y1), (x1 - x0))
-    far = dist(one, other)
-    return [(x0 + (x1 - x0) * share + across[0] / far * out * sin(share * 3.1416), y0 + (y1 - y0) * share + across[1] / far * out * sin(share * 3.1416))
-            for share in (step / 10 for step in range(11))]
-
-
-def plan(pen: Graphics, wall: Wall) -> None:
-    """The perimeter from above. One ward that stops changes its wall, its link and what is written beside it."""
-    now, standing, beats = wall.now, wall.alarms.standing, wall.beats
-    of = {sender: [one for (who, _), one in standing.items() if who == sender] for sender in (*WARDS, *RELAYS)}
-    pen.text_style(MONO, 10.5)
-
-    pen.no_fill()
-    pen.stroke(LINE)
-    pen.polygon([outward(tower, 38) for tower in TOWERS])
-    pen.lines([(*outward(point, 38), *outward(point, 32)) for place in range(12) for step in range(8)
-               for point in [between(TOWERS[place], TOWERS[(place + 1) % 12], step / 8)]])
-
-    is_split = ("relay/05", "LINK SPLIT") in standing
-    for relay, stands in STANDS.items():
-        pen.no_fill()
-        pen.stroke(EDGE)
-        if relay == "relay/05" and is_split:
-            for out in (-7, 26):
-                pen.polygon(bow(stands, CENTRE, out), closed=False)
-        else:
-            pen.line(*stands, *CENTRE)
-
-    for place, ward in enumerate(WARDS):
-        one, other, middle, beat = TOWERS[place], TOWERS[(place + 1) % 12], MIDDLES[ward], beats.get(ward)
-        is_silent, relay = beat is None or beat.is_silent, STANDS[RELAY[ward]]
-        intruded = any(each.name == "INTRUSION" and each.is_active for each in of[ward])
-        pen.stroke_width(1)
-        pen.stroke(LINE if is_silent else EDGE)
-        pen.stroke_dasharray((2, 4) if is_silent else None)
-        pen.line(*middle, *relay)
-        pen.stroke_dasharray(None)
-
-        gauge = wall.gauges.get((ward, "strain"))
-        bears = 0 if is_silent or not gauge else gauge.value
-        if is_silent:
-            pen.stroke(DIM)
-            pen.stroke_dasharray((5, 5))
-            pen.lines([(*outward(one, off), *outward(other, off)) for off in (-3, 3)])
-            pen.stroke_dasharray(None)
-        else:
-            pen.no_stroke()
-            pen.fill(STEEL)
-            thick = 2 + bears / 100 * 26
-            parts = [(0, 0.36), (0.64, 1)] if intruded else [(0, 1)]
-            for begin, end in parts:
-                a, b = between(one, other, begin), between(one, other, end)
-                pen.quad(*outward(a, 3), *outward(b, 3), *outward(b, 1.6), *outward(a, 1.6))
-                pen.quad(*outward(a, -3), *outward(b, -3), *outward(between(a, b, 0.7), -2 - thick), *outward(between(a, b, 0.3), -2 - thick))
-        if intruded:
-            first = next(each for each in of[ward] if each.name == "INTRUSION")
-            wide = [between(one, other, share) for share in (0.36, 0.64)]
-            pen.no_stroke()
-            pen.fill(RED)
-            pen.triangle(*outward(wide[0], 30), *outward(wide[1], 30), *outward(middle, -26))
-            if first.state == ACKNOWLEDGED:
-                pen.fill(GROUND)
-                pen.triangle(*outward(between(*wide, 0.17), 27), *outward(between(*wide, 0.83), 27), *outward(middle, -16))
-
-        way = [middle, relay, CENTRE]
-        runs = [(arrived, 1.3, STEEL) for _, arrived, _ in (gauge.trace[-24:] if gauge else ())]
-        runs += [(arrived, 2.6, BONE) for _, arrived in (beat.marks if beat else ()) if arrived is not None]
-        runs += [(row.arrived, 3.2, BONE) for row in wall.rows[-20:] if row.sender == ward]
-        runs += [(each.noticed, 4, GRADES.get(each.priority, GRADES[3])[1]) for each in of[ward] if each.name != "SILENT"]
-        pen.no_stroke()
-        for arrived, size, color in runs:
-            if 0 <= now - arrived < RUNS:
-                pen.fill(color)
-                pen.circle(*along(way, (now - arrived) / RUNS), size)
-        for made, arrived in beat.marks if beat else ():
-            if arrived is None and 0 <= now - made - beat.every < 1.6:
-                x, y = along(way, 0.5)
-                pen.stroke(BONE)
-                pen.stroke_width(1.4)
-                pen.lines([(x - 4, y - 4, x + 4, y + 4), (x - 4, y + 4, x + 4, y - 4)])
-                pen.no_stroke()
-
-    pen.stroke_width(1)
-    for place, tower in enumerate(TOWERS):
-        toward, off = tower[0] - CENTRE[0], tower[1] - CENTRE[1]
-        angle = dist(tower, CENTRE)
-        nx, ny = toward / angle, off / angle
-        pen.fill(PANEL)
-        pen.stroke(STEEL)
-        pen.polygon([(tower[0] + nx * out - ny * side, tower[1] + ny * out + nx * side)
-                     for out, side in ((-6, -8), (3, -13), (19, 0), (3, 13), (-6, 8))])
-
-    pen.text_align("center", "middle")
-    for relay, (x, y) in STANDS.items():
-        pen.fill(GROUND)
-        pen.stroke(STEEL)
-        pen.circle(x, y, 10)
-        pen.no_stroke()
-        pen.fill(STEEL)
-        pen.text(relay[-2:], x, y)
-        for each in of[relay]:
-            mark(pen, each, x - 19, y - 2, 10, now)
-    x, y = CENTRE
-    pen.fill(GROUND)
-    pen.stroke(BONE)
-    pen.rect(x - 15, y - 15, 30, 30)
-    pen.no_stroke()
-    pen.fill(BONE)
-    pen.text("wall", x, y)
-
-    for place, ward in enumerate(WARDS):
-        x, y = outward(MIDDLES[ward], 56 if place not in (2, 3, 8, 9) else 66)
-        beat = beats.get(ward)
-        silent = beat is not None and beat.is_silent
-        pen.no_stroke()
-        pen.fill(BONE if of[ward] else STEEL)
-        pen.text(ward[-2:], x, y)
-        for step, each in enumerate(of[ward]):
-            mark(pen, each, x - 18 - 14 * step, y - 1, 11, now)
-        if silent:
-            pen.fill(AMBER)
-            pen.text_align("left", "middle")
-            pen.text(f"{age(now - beat.made)}", x + 12, y)
-            pen.text_align("center", "middle")
 
 
 # The twelve lines.
