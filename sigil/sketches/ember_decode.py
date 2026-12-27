@@ -22,10 +22,11 @@ EDIT THESE FIRST
 
 from math import exp
 
-from sigil import Gradient, Graphics, glyphs, kit, motion, sketch
+from sigil import Gradient, Graphics, glyphs, kit, motion, sketch, use_frame, use_time
 from sigil.compositor import shader
 from sigil.elements import box, canvas, image, rule, text
 from sigil.plot import label, line
+from sigil.signals import computed
 from sigil.text import layout
 
 EACH, LASTS = 0.26, 1.0
@@ -121,14 +122,17 @@ class Burning:
             return f"They burn off again, {'the last first, ' if EACH else ''}all in {OFF_LASTS:g} s."
         return f"All have burned off, until the loop of {LOOP:g} s begins again."
 
-    def burned(self, beats, weights=WEIGHTS):
-        """The line as far as it has burned."""
+    def burn(self, beats):
+        """Draws the schedule anew, with every unit so far through its burn."""
         self.schedule.clear()
         for unit, through in zip(self.units, beats):
             x, y, width, height = unit.bounds
             seed = motion.random(unit.index)
             self.schedule.fill(Gradient.linear(x, 0, x + width, 0, [((through, seed, 0), 0), ((through, seed, 1), 1)]))
             self.schedule.rect(x, y, width, height)
+
+    def burned(self, weights=WEIGHTS):
+        """The line as far as its schedule says that it has burned."""
         return image(shader(BURN, self.letters, self.schedule, ink=INK, ember=EMBER, white_hot=WHITE_HOT, weights=weights,
                             cells=(FINE, COARSE), settles=SETTLES, glows=GLOWS, whitens=WHITENS, cools=COOLS), **self.size)
 
@@ -142,26 +146,35 @@ def alight(through):
 
 
 def bar(unit, through):
-    """How far through its burn a letter is, under the letter and as wide."""
+    """How far through its burn a letter is, under the letter and as wide. ``through`` is live."""
     x, _, width, height = unit.bounds
     return (kit.meter(through, bar=EMBER, position="absolute", left=x, top=height + 2, width=width),
-            text(f"{percent(through)}%", classes="share", left=x, top=height + 14,
-                 color=kit.DARK.foreground if alight(through) else kit.DARK.ash))
+            text(computed(lambda: f"{percent(through())}%"), classes="share", left=x, top=height + 14,
+                 color=computed(lambda: kit.DARK.foreground if alight(through()) else kit.DARK.ash)))
 
 
 def held(through, weights=WEIGHTS):
     """The first letter of the line, stopped so far through its burn."""
-    return kit.well(Burning(NAME[0], "characters", **LETTER).burned([through], weights), dark=True, height=132)
+    letter = Burning(NAME[0], "characters", **LETTER)
+    letter.burn([through])
+    return kit.well(letter.burned(weights), dark=True, height=132)
 
 
-def chart(line, time, room=22, names=66, spans=()):
+def counted(beats):
+    """How many units of a line have burned in, how many are alight and how many are dark, each a number that follows."""
+    return (computed(lambda: sum(percent(through) == 100 for through in beats())), computed(lambda: sum(map(alight, beats()))),
+            computed(lambda: sum(percent(through) == 0 for through in beats())))
+
+
+def chart(line, clock, room=22, names=66, spans=()):
     """How far through its burn each unit is over the whole loop: a row for each, as high as it is through.
 
+    ``clock`` is the time in the loop, which is live.
     ``spans`` are lengths of time to measure off under it, each its name, when it starts and how long it is.
     """
-    beats = line.beats(time)
-
     def draw(pen):
+        time = clock()
+        beats = line.beats(time)
         scale, foot = (pen.width - names - 1) / LOOP, 18 + room * len(line.units)
 
         def at(seconds):
@@ -230,61 +243,64 @@ def light():
 
 
 @sketch(size=(1200, 1512), capture_at=2.4, duration=LOOP)
-class EmberDecode:
-    def setup(self):
-        self.name = Burning(NAME, "characters", LETTERS_AT, **LETTER)
-        self.remark = Burning(REMARK, "words", WORDS_AT, font_size=40.5, letter_spacing=4.5)
-        self.moments = [kit.figure(held(through), label=f"{through * LASTS:.2f} s") for through in HELD_AT]
-        self.alone = [kit.figure(held(0.5, weights), label=name, code=code, caption=said) for name, weights, code, said in (
-            ("Sweep", (1, 0, 0), "(1, 0, 0)", "Its place across the letter."),
-            ("Speckle", (0, 1, 0), "(0, 1, 0)", f"Fine noise, in cells of {FINE:g} units."),
-            ("Blotch", (0, 0, 1), "(0, 0, 1)", f"Coarse noise, in cells of {COARSE:.0f}."),
-            ("All three", WEIGHTS, f"{WEIGHTS}", "A share of each, as above."))]
+def ember_decode():
+    name = Burning(NAME, "characters", LETTERS_AT, **LETTER)
+    remark = Burning(REMARK, "words", WORDS_AT, font_size=40.5, letter_spacing=4.5)
+    moments = [kit.figure(held(through), label=f"{through * LASTS:.2f} s") for through in HELD_AT]
+    alone = [kit.figure(held(0.5, weights), label=name, code=code, caption=said) for name, weights, code, said in (
+        ("Sweep", (1, 0, 0), "(1, 0, 0)", "Its place across the letter."),
+        ("Speckle", (0, 1, 0), "(0, 1, 0)", f"Fine noise, in cells of {FINE:g} units."),
+        ("Blotch", (0, 0, 1), "(0, 0, 1)", f"Coarse noise, in cells of {COARSE:.0f}."),
+        ("All three", WEIGHTS, f"{WEIGHTS}", "A share of each, as above."))]
 
-    def draw(self):
-        time = self.context.clock.time % LOOP
-        letters, words = self.name.beats(time), self.remark.beats(time)
-        burned = self.remark.burned(words)
-        width = self.remark.size["width"]
-        counts = [(sum(map(alight, beats)), sum(percent(through) == 100 for through in beats), len(beats)) for beats in (letters, words)]
-        return kit.stage(
-            kit.section("Letter by letter", kit.well(
-                box(self.name.burned(letters), *(bar(unit, through) for unit, through in zip(self.name.units, letters)),
-                    position="relative", margin_bottom=26, **self.name.size), dark=True, classes="burn", padding=(0, 35, 26)),
-                note="Each letter has its own clock. The bars read back the schedule that drives the burn.",
-                code="shader(BURN, letters, schedule, …)"),
-            kit.columns(
-                kit.section("When each letter burns", chart(self.name, time, spans=(
-                    ("EACH", LETTERS_AT + EACH, EACH), ("LASTS", LETTERS_AT + self.name.lasts - LASTS, LASTS), ("OFF_LASTS", OFF_AT, OFF_LASTS))),
-                            note=f"In {'one after another' if EACH else 'all at once'}, and from {OFF_AT:g} s off again{', the last first' if EACH else ''}.",
-                            code="motion.beat(progress, …)"),
-                kit.section("Letters alight", kit.numeral(f"{counts[0][0]}", f"of {len(letters)}",
-                                                          caption=self.name.going(time)),
-                            kit.table([("Burned in", *(whole for _, whole, _ in counts)), ("Alight", *(some for some, _, _ in counts)),
-                                       ("Dark", *(count - some - whole for some, whole, count in counts))],
-                                      heads=("Now", "letters", "words"), marked=1), code=f"{time:.2f} s"),
-                spans=(8, 4)),
-            kit.columns(
-                kit.section("Word by word", kit.well(burned, *(
-                    kit.figure(image(shader(CHANNEL, self.remark.schedule, channel=channel), width=width, height=18, outline=f"1px solid {kit.DARK.rule}"),
-                               caption=said)
-                    for channel, said in (((1, 0, 0), "unit.r, how far through its burn a word is"),
-                                          ((0, 1, 0), "unit.g, a number of its own, so that no two burn alike"),
-                                          ((0, 0, 1), "unit.b, how far across the word a pixel is"))),
-                    dark=True, classes="burn"), note="The program stays the same; its schedule changes. Under the words, the numbers it holds."),
-                kit.section("When each word burns", chart(self.remark, time, room=44)),
-                spans=(8, 4)),
-            kit.section("One letter through its burn", kit.comparison(self.moments),
-                        note="The first letter, held at six moments of its burn."),
-            kit.columns(
-                kit.section("What a pixel waits for", kit.comparison(self.alone), code="weights=(SWEEP, SPECKLE, BLOTCH)",
-                            note="Half way through, by one threshold alone and by all."),
-                kit.section("What it gives off", kit.figure(kit.well(light(), dark=True, place="stretch", height=132, padding=(12, 14)),
-                            label="By how far it is past its threshold",
-                            caption="How far through its burn the letter is, less the pixel's threshold."),
-                            code="past = through - dot(…)"),
-                spans=(8, 4)),
-            title="Text as a sampler",
-            subtitle="One program reads two pictures: the letters, and a schedule that says how far through its burn each of them is.",
-            stylesheet=STYLESHEET,
-        )
+    clock = use_time()
+    time = computed(lambda: clock() % LOOP)
+    letters, words = computed(lambda: name.beats(time())), computed(lambda: remark.beats(time()))
+    counts = [counted(beats) for beats in (letters, words)]
+    width = remark.size["width"]
+
+    @use_frame
+    def burn(frame):
+        name.burn(letters())
+        remark.burn(words())
+
+    return kit.stage(
+        kit.section("Letter by letter", kit.well(
+            box(name.burned(), *(bar(unit, computed(lambda index=index: letters()[index])) for index, unit in enumerate(name.units)),
+                position="relative", margin_bottom=26, **name.size), dark=True, classes="burn", padding=(0, 35, 26)),
+            note="Each letter has its own clock. The bars read back the schedule that drives the burn.",
+            code="shader(BURN, letters, schedule, …)"),
+        kit.columns(
+            kit.section("When each letter burns", chart(name, time, spans=(
+                ("EACH", LETTERS_AT + EACH, EACH), ("LASTS", LETTERS_AT + name.lasts - LASTS, LASTS), ("OFF_LASTS", OFF_AT, OFF_LASTS))),
+                        note=f"In {'one after another' if EACH else 'all at once'}, and from {OFF_AT:g} s off again{', the last first' if EACH else ''}.",
+                        code="motion.beat(progress, …)"),
+            kit.section("Letters alight", kit.numeral(counts[0][1], f"of {len(name.units)}",
+                                                      caption=computed(lambda: name.going(time()))),
+                        kit.table([*zip(("Burned in", "Alight", "Dark"), *counts)],
+                                  heads=("Now", "letters", "words"), marked=1), code=computed(lambda: f"{time():.2f} s")),
+            spans=(8, 4)),
+        kit.columns(
+            kit.section("Word by word", kit.well(remark.burned(), *(
+                kit.figure(image(shader(CHANNEL, remark.schedule, channel=channel), width=width, height=18, outline=f"1px solid {kit.DARK.rule}"),
+                           caption=said)
+                for channel, said in (((1, 0, 0), "unit.r, how far through its burn a word is"),
+                                      ((0, 1, 0), "unit.g, a number of its own, so that no two burn alike"),
+                                      ((0, 0, 1), "unit.b, how far across the word a pixel is"))),
+                dark=True, classes="burn"), note="The program stays the same; its schedule changes. Under the words, the numbers it holds."),
+            kit.section("When each word burns", chart(remark, time, room=44)),
+            spans=(8, 4)),
+        kit.section("One letter through its burn", kit.comparison(moments),
+                    note="The first letter, held at six moments of its burn."),
+        kit.columns(
+            kit.section("What a pixel waits for", kit.comparison(alone), code="weights=(SWEEP, SPECKLE, BLOTCH)",
+                        note="Half way through, by one threshold alone and by all."),
+            kit.section("What it gives off", kit.figure(kit.well(light(), dark=True, place="stretch", height=132, padding=(12, 14)),
+                        label="By how far it is past its threshold",
+                        caption="How far through its burn the letter is, less the pixel's threshold."),
+                        code="past = through - dot(…)"),
+            spans=(8, 4)),
+        title="Text as a sampler",
+        subtitle="One program reads two pictures: the letters, and a schedule that says how far through its burn each of them is.",
+        stylesheet=STYLESHEET,
+    )

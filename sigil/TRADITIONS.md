@@ -459,8 +459,8 @@ strip is in itself: grain, shells, cleft, rust, the hairs of the metal.
 the pin sees in it. `CARVED` turns drawn letters into the walls of a V.
 `bounds` places the kerbs, the drain, the flags and the slabs, `lettering`
 draws what is cut into them and what is let in, and `scribed` the two setts in
-outline. `cuts_made`, `sun_at` and `PenrosePaving.aloft` say what is done at a
-moment.
+outline. `cuts_made`, `sun_at` and `aloft` within `penrose_paving` say what is done
+at a moment.
 
 ### What an author changes, and what follows
 
@@ -1488,8 +1488,8 @@ answers its lengths. `draw_scale` draws the neck, the marks and the table with
 `bridge`, `brace` and `dotted`. `draw_interval` draws a ring from `INTERVALS`.
 `wave`, `draw_rest`, `draw_quiet` and `draw_second` draw the string in motion.
 `lay_sheet`, `passage`, `draw_initial` and `flowers` compose the page, and
-`old` puts in the long *s*. `FluddMonochord.draw_cord` moves the string of the
-plate, as `FluddMonochord.swing` says.
+`old` puts in the long *s*. `draw_cord` within `fludd_monochord` moves the
+string of the plate, as `swing` beside it says.
 
 The library gives `brush.ribbon` under `engrave`, `brush.hatch` for shade,
 `Graphics.text_on_path` for the lettering round a ring, page text that runs
@@ -1683,8 +1683,8 @@ The figures are Minard's, in four tables in `minard_1869/`. `place` puts a
 longitude and latitude on the sheet, and `cold` a reading on the graph. `Zone`
 is one column of the army: `Zone.leg` answers a length of its band with both
 ends cut, `Zone.until` all of it as far as a day, `Zone.axis` its middle line.
-`Minard1869.set_out` rules the pencil ahead, `lay` the colours, `ink` the
-words and `thermometer` the graph.
+Within `minard_1869`, `set_out` rules the pencil ahead, `lay` the colours,
+`ink` the words and `thermometer` the graph.
 
 The ronde is `RONDE`, a way of the pen for each letter. `stroke` makes a curve
 of it, `swept` moves the nib along it, `penned` writes a word by a chance of
@@ -2940,7 +2940,7 @@ must close.
 `chaucer_astrolabe`, `lead_work` in `command_of_hand`, `draw_scale` in
 `fludd_monochord`, `train_in_line` in `engine_turning`, `Sheet.lead` in
 `borges_library`, `struck` in `cosmati`, `division` in `chevreul_circle`,
-`Minard1869.set_out` in `minard_1869` and `section` with `ninths` in
+`set_out` in `minard_1869` and `section` with `ninths` in
 `borges_volume` draw the lines, pricks, stops and wheels that the finished work
 was set out by. In each they are computed from the same numbers as the work.
 

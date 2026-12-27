@@ -33,9 +33,9 @@ from pathlib import Path
 
 import numpy as np
 
-from sigil import io, sketch
+from sigil import io, sketch, use_time
 from sigil.elements import image
-from sigil.signals import computed, signal
+from sigil.signals import computed
 
 WIDTH, HEIGHT, PIXEL = 320, 200, 4
 TICKS = 10  # a second
@@ -205,31 +205,28 @@ def draw_soldier(screen):
 
 
 @sketch(size=(WIDTH * PIXEL, HEIGHT * PIXEL), capture_at=4, tags=("Interfaces/Game",))
-class XcomBattlescape:
-    def setup(self):
-        self.still = Screen()  # all that does not move
-        draw_battlefield(self.still)
-        draw_walk(self.still)
-        draw_pillar(self.still, 0)
-        draw_pillar(self.still, 272)
-        draw_buttons(self.still)
-        draw_soldier(self.still)
-        self.still.draw("rifle", 280, 148)
-        self.still.write(14, 280, 148, GREY, 3)  # the rounds in its clip
+def xcom_battlescape():
+    still = Screen()  # all that does not move
+    draw_battlefield(still)
+    draw_walk(still)
+    draw_pillar(still, 0)
+    draw_pillar(still, 272)
+    draw_buttons(still)
+    draw_soldier(still)
+    still.draw("rifle", 280, 148)
+    still.write(14, 280, 148, GREY, 3)  # the rounds in its clip
 
-        self.tick = signal(0)
-        return image(computed(self.shown), image_rendering="pixelated")
+    time = use_time()
+    tick = computed(lambda: int(TICKS * time()))
 
-    def shown(self):
-        tick = self.tick()
-        screen = Screen(self.still.pixels)
+    def shown():
+        screen = Screen(still.pixels)
         column, row = cell(*SCENE["soldiers"][0])
-        screen.draw("selected", column, row - 4 + BOB[tick % len(BOB)])
+        screen.draw("selected", column, row - 4 + BOB[tick() % len(BOB)])
         for number, top in enumerate((128, 115, 102), start=1):
             screen.rect(300, top, 15, 12, GREY, BLACK)
-            screen.rect(301, top + 1, 13, 10, RED, ALARM[tick % len(ALARM)])
+            screen.rect(301, top + 1, 13, 10, RED, ALARM[tick() % len(ALARM)])
             screen.write(number, 306, top + 4, ORANGE, 1)
         return screen.image()
 
-    def update(self):
-        self.tick.set(int(TICKS * self.context.clock.time))
+    return image(computed(shown), image_rendering="pixelated")

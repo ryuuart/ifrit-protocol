@@ -82,10 +82,11 @@ import math
 
 import numpy as np
 
-from sigil import Graphics, Path, motion, sketch
+from sigil import Graphics, Path, elements, motion, sketch, use_time
 from sigil.color import rgba
 from sigil.compositor import shader
 from sigil.io import image
+from sigil.signals import computed
 
 WIDTH, HEIGHT = 1600, 1200
 PAVED = 1022  # how far down setts are laid: past the drain on every side, which they are cut along
@@ -1219,35 +1220,35 @@ def sun_at(share):
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=22, pixel_ratio=2, duration=LOOP, tags=("Patterns/Tiling",))
-class PenrosePaving:
-    def setup(self):
-        halves = [sun()]
-        for _ in range(GENERATIONS):
-            halves.append(subdivided(*halves[-1]))
-        laid = [(setts(fat), setts(thin)) for fat, thin in halves]
-        foot = bounds()
-        generations = [np.vstack([foot, generation(*each)]) for each in laid]
-        numbers = [numbered(each) for each in generations]
-        self.numbers = [table(onto) for onto in numbers]
-        most = sum(map(len, generations[-2:]))
-        # What the light reads at once: the slabs, the setts that are laid and those that take their place.
-        self.stones = [listed(np.vstack([one, two[len(foot):]]), most)
-                       for one, two in zip(generations, generations[1:])]
-        self.second = [len(one) - len(foot) for one in generations]
-        # Each generation's faces are drawn once and kept, and only the light over them is new in every frame.
-        self.faces = [[kept(shader(DRESSED, numbers, stones=listed(each, most), sloping=sloping, tooling=TOOLING,
-                                   joint=JOINT, limestone=[tone for bed in LIMESTONE for tone in bed],
-                                   slate=[tone for bed in SLATE for tone in bed], slab=SLAB, iron=IRON, rust=RUST,
-                                   ochre=OCHRE, york=YORK, court=FLOOR, nosing=NOSING, worn=WORN,
-                                   seams=[(seam, 0, 0, 0) for seam in SLAB_ENDS[1:-1]]))
-                       for sloping in (0, 1)] for numbers, each in zip(self.numbers, generations)]
-        self.fixed = len(foot)
-        letters, self.metals = lettering([(*shown(onto, each), len(whole[0]) / len(whole[1]))
-                                          for onto, each, whole in zip(numbers, generations, halves)], halves[3])
-        self.walls = kept(shader(CARVED, letters))
+def penrose_paving():
+    clock = use_time()
+    halves = [sun()]
+    for _ in range(GENERATIONS):
+        halves.append(subdivided(*halves[-1]))
+    laid = [(setts(fat), setts(thin)) for fat, thin in halves]
+    foot = bounds()
+    generations = [np.vstack([foot, generation(*each)]) for each in laid]
+    numbers = [numbered(each) for each in generations]
+    tables = [table(onto) for onto in numbers]
+    most = sum(map(len, generations[-2:]))
+    # What the light reads at once: the slabs, the setts that are laid and those that take their place.
+    listings = [listed(np.vstack([one, two[len(foot):]]), most)
+                for one, two in zip(generations, generations[1:])]
+    second = [len(one) - len(foot) for one in generations]
+    # Each generation's faces are drawn once and kept, and only the light over them is new in every frame.
+    faces = [[kept(shader(DRESSED, numbers, stones=listed(each, most), sloping=sloping, tooling=TOOLING,
+                          joint=JOINT, limestone=[tone for bed in LIMESTONE for tone in bed],
+                          slate=[tone for bed in SLATE for tone in bed], slab=SLAB, iron=IRON, rust=RUST,
+                          ochre=OCHRE, york=YORK, court=FLOOR, nosing=NOSING, worn=WORN,
+                          seams=[(seam, 0, 0, 0) for seam in SLAB_ENDS[1:-1]]))
+              for sloping in (0, 1)] for numbers, each in zip(tables, generations)]
+    fixed = len(foot)
+    letters, metals = lettering([(*shown(onto, each), len(whole[0]) / len(whole[1]))
+                                 for onto, each, whole in zip(numbers, generations, halves)], halves[3])
+    walls = kept(shader(CARVED, letters))
 
-    def draw(self):
-        now = self.context.clock.time % LOOP
+    def court():
+        now = clock() % LOOP
         depth = (cuts_made(max(now - FIRST_CUT, 0) / CUT_EVERY) if now < GATHERED
                  else GENERATIONS - cuts_made((now - GATHERED) / GATHER_EVERY))
         standing = min(math.floor(depth), GENERATIONS - 1)
@@ -1257,11 +1258,11 @@ class PenrosePaving:
         # The metal of the threshold goes in from the left while the arcs of the court do, and is drawn as it is gathered.
         let_in = min(motion.smoothstep(*INLAID, now), 1 - motion.smoothstep(GATHERED, LOOP - GATHER_EVERY, now))
         return shader(
-            COURT, *self.numbers[standing:standing + 2], *self.faces[standing], *self.faces[standing + 1],
-            self.metals, self.walls,
-            stones=self.stones[standing], second=self.second[standing], fixed=self.fixed,
+            COURT, *tables[standing:standing + 2], *faces[standing], *faces[standing + 1],
+            metals, walls,
+            stones=listings[standing], second=second[standing], fixed=fixed,
             work=depth - standing, cuts=depth, whole=GENERATIONS, inlaid=motion.remap(now, *INLAID, 0, 1), lifted=lifted,
-            lift=LIFT, aloft=self.aloft(standing, depth - standing, lifted),
+            lift=LIFT, aloft=aloft(standing, depth - standing, lifted),
             joint=JOINT, hollow=HOLLOW, arris=ARRIS, lippage=LIPPAGE,
             radii=(EDGE / GOLDEN, EDGE / GOLDEN ** 2, EDGE / GOLDEN ** 3), wide=(BRASS[1], STEEL[1]),
             pin=(PIN.real, PIN.imag), court=FLOOR, nosing=NOSING, worn=WORN, step=STEP, upstand=UPSTAND, sunk=SUNK,
@@ -1270,12 +1271,12 @@ class PenrosePaving:
             fresh=CUT, iron=IRON, mortar=MORTAR, chalk=CHALK, brass=BRASS[0], steel=STEEL[0],
             sun=toward, sunlight=sunlight, sky=SKY, shaded=SHADED,
             eye=EYE, settled=SETTLED, front=(FRONT, HIGH, BAY, STOREY), faced=FACED, glass=GLASS,
-            zenith=ZENITH, haze=HAZE, cloud=CLOUD, drift=self.context.clock.time * DRIFT,
+            zenith=ZENITH, haze=HAZE, cloud=CLOUD, drift=clock() * DRIFT,
             trees=TREES, leaf=LEAF)
 
-    def aloft(self, standing, work, lifted):
+    def aloft(standing, work, lifted):
         """How near the pin and how far from it setts are in the air."""
-        stones = self.stones[standing][3 * (self.second[standing] + self.fixed):].reshape(-1, 12)
+        stones = listings[standing][3 * (second[standing] + fixed):].reshape(-1, 12)
         turns = stones[:, 11]
         down, again = (work - 0.45 - 0.45 * turns) / 0.1, (lifted - 0.8 * turns) / 0.2
         moving = stones[stones[:, :8].any(1) & ((0 < down) & (down < 1) | (0 < again) & (again < 1))]
@@ -1285,3 +1286,5 @@ class PenrosePaving:
         middles = corners[:, ::2].mean(1)
         away, wide = np.abs(middles - PIN), np.abs(corners - middles[:, None]).max(1)
         return float((away - wide).min()), float((away + wide).max())
+
+    return elements.image(computed(court), width=WIDTH, height=HEIGHT)

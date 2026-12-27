@@ -27,6 +27,7 @@ import numpy as np
 from sigil import Gradient, Graphics, Path, sketch
 from sigil.color import rgba
 from sigil.compositor import shader, solid, stack
+from sigil.elements import box
 from sigil.geometry import Transform
 
 SIZE = WIDTH, HEIGHT = 900, 1260
@@ -577,55 +578,52 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 
 @sketch(size=SIZE, capture_at=4, pixel_ratio=2, tags=("Studies/Cultural", "Typography/Lettering", "Drawing/Engraving"))
-class ConstructivistRadio:
-    def setup(self):
-        plates = Plates(*(Graphics(*SIZE) for _ in Plates._fields))
-        line, tone, red = plates
+def constructivist_radio():
+    plates = Plates(*(Graphics(*SIZE) for _ in Plates._fields))
+    line, tone, red = plates
 
-        lean = Transform.translate(*HORN) @ Transform.rotate(-TILT)
-        rim = Path.ellipse(0, 0, *BELL_SIZE).transformed(lean.coefficients)
-        beside_horn = Path.rect(0, 0, WIDTH, 1004)
-        beside_horn.extend(rim)
-        # Where the rings run: under the bars, over the wedge, and as far as the rules of the programme.
-        left, top, width, height = PROGRAMME
-        sky = Path.polygon([(0, 363), (441, 274), (441, 236), (left, 186), (left, top + height),
-                            (858, top + height + RISE * width), (858, 352), THROAT, (0, 725)])
+    lean = Transform.translate(*HORN) @ Transform.rotate(-TILT)
+    rim = Path.ellipse(0, 0, *BELL_SIZE).transformed(lean.coefficients)
+    beside_horn = Path.rect(0, 0, WIDTH, 1004)
+    beside_horn.extend(rim)
+    # Where the rings run: under the bars, over the wedge, and as far as the rules of the programme.
+    left, top, width, height = PROGRAMME
+    sky = Path.polygon([(0, 363), (441, 274), (441, 236), (left, 186), (left, top + height),
+                        (858, top + height + RISE * width), (858, 352), THROAT, (0, 725)])
 
-        with red.layer(clip=beside_horn, fill_rule="evenodd"), red.layer(clip=sky):
-            draw_rings(red, INK)
-            clear_the_word(red)
-        with line.layer(clip=beside_horn, fill_rule="evenodd"):
-            draw_mast(line, INK, BARE)
-            draw_mount(line)
-            with tone.layer(clip=beside_horn, fill_rule="evenodd"):
-                draw_flank(plates)
-            with line.layer(clip=Path.polygon(PANEL)):
-                plane(line, INK, *PANEL)
-                with line.layer(clip=sky):
-                    draw_rings(line, BARE, narrower=0.6)
-                draw_mast(line, BARE, INK)
-        draw_title(plates)
-        draw_programme(plates)
-        draw_antenna(line)
-        draw_note(plates)
-        line.no_fill()
-        line.stroke(INK)
-        line.stroke_width(1.6)
-        line.path(rim)
-        draw_call(plates)
-        draw_street(plates)
-        draw_wires(line)
-        plane(line, INK, *climbing(439, 958, 419, 39))
-        shape(line, BARE, lettering("ЗВУК ДЛЯ ВСЕХ", *climbing(452, 965, 250, 20)))
-        line.stroke(INK)
-        line.stroke_width(2)
-        line.line(41, 1004, 858, 1004)
-        draw_dial(plates)
-        draw_margins(plates)
+    with red.layer(clip=beside_horn, fill_rule="evenodd"), red.layer(clip=sky):
+        draw_rings(red, INK)
+        clear_the_word(red)
+    with line.layer(clip=beside_horn, fill_rule="evenodd"):
+        draw_mast(line, INK, BARE)
+        draw_mount(line)
+        with tone.layer(clip=beside_horn, fill_rule="evenodd"):
+            draw_flank(plates)
+        with line.layer(clip=Path.polygon(PANEL)):
+            plane(line, INK, *PANEL)
+            with line.layer(clip=sky):
+                draw_rings(line, BARE, narrower=0.6)
+            draw_mast(line, BARE, INK)
+    draw_title(plates)
+    draw_programme(plates)
+    draw_antenna(line)
+    draw_note(plates)
+    line.no_fill()
+    line.stroke(INK)
+    line.stroke_width(1.6)
+    line.path(rim)
+    draw_call(plates)
+    draw_street(plates)
+    draw_wires(line)
+    plane(line, INK, *climbing(439, 958, 419, 39))
+    shape(line, BARE, lettering("ЗВУК ДЛЯ ВСЕХ", *climbing(452, 965, 250, 20)))
+    line.stroke(INK)
+    line.stroke_width(2)
+    line.line(41, 1004, 858, 1004)
+    draw_dial(plates)
+    draw_margins(plates)
 
-        tones = stack(solid(BARE), shader(BELL, middle=HORN, size=BELL_SIZE, tilt=TILT), tone)
-        self.print = shader(LAMP, shader(PRESS, line, tones, stack(solid(BARE), red), paper=PAPER, black=BLACK, red=RED,
-                                         pitch=PITCH, misfit=MISFIT, spared=(286, 494)))
-
-    def draw(self):
-        return self.print
+    tones = stack(solid(BARE), shader(BELL, middle=HORN, size=BELL_SIZE, tilt=TILT), tone)
+    printed = shader(LAMP, shader(PRESS, line, tones, stack(solid(BARE), red), paper=PAPER, black=BLACK, red=RED,
+                                  pitch=PITCH, misfit=MISFIT, spared=(286, 494)))
+    return box(background=printed)

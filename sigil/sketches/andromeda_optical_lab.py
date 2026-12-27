@@ -19,9 +19,10 @@ from functools import partial
 
 import numpy as np
 
-from sigil import motion, sketch
+from sigil import motion, sketch, use_time
 from sigil.compositor import layer, shader, stack
 from sigil.elements import box, canvas, image, rule, text
+from sigil.signals import computed, when
 
 WIDTH, HEIGHT, DURATION = 1880, 800, 38
 WHITE, BLUE, RED, MAGENTA = "#dbdfda", "#175d86", "#9b122a", "#8d3f76"
@@ -358,11 +359,11 @@ def exposure(size, view, **optics):
                  layer(bright, blur=3.68, opacity=0.12, blend_mode="screen"))
 
 
-def field(left, top, width, height, view, edges=False, **optics):
+def field(left, top, width, height, view, optics, edges=False):
     """A photograph of the specimen under its rulers."""
     return box(
-        image(exposure((width, height), view, **optics), position="absolute", inset=-ROOM),
-        canvas(partial(rulers, optics["magnification"], edges), position="absolute", inset=0),
+        image(computed(lambda: exposure((width, height), view, **optics())), position="absolute", inset=-ROOM),
+        canvas(lambda graphics: rulers(optics()["magnification"], edges, graphics), position="absolute", inset=0),
         line("0.4", 25, height - 54, 12, color="#d2dccf"),
         classes="field", left=left, top=top, width=width, height=height)
 
@@ -373,8 +374,9 @@ def printed(drawing, exposure):
 
 
 def documents(time):
-    slide = -44 + 88 * motion.smoothstep(0, 7, time)
-    stamped, indexed = motion.smoothstep(4.8, 5.4, time), motion.smoothstep(5.4, 6.0, time)
+    slide = computed(lambda: -44 + 88 * motion.smoothstep(0, 7, time()))
+    stamped = computed(lambda: motion.smoothstep(4.8, 5.4, time()))
+    indexed = computed(lambda: motion.smoothstep(5.4, 6.0, time()))
     return [
         canvas(instrument, position="absolute", top=42, width=WIDTH, height=631),
         line("OBSERVATION / 023", 1260, 24, 18, color=BLUE),
@@ -399,13 +401,14 @@ def title():
 
 
 def stages(time):
-    return (line(words, 38, 718, 14, opacity=shown(time, (start, start + 0.3, end - 0.3, end)))
+    return (line(words, 38, 718, 14,
+                 opacity=computed(lambda start=start, end=end: shown(time(), (start, start + 0.3, end - 0.3, end))))
             for words, start, end in STAGES)
 
 
 def transmitted_field(time, far, near):
     return [
-        field(38, 106, 1804, 604, TRANSMITTED, **far),
+        field(38, 106, 1804, 604, TRANSMITTED, far),
         line("EXPOSURE 01 / TRANSMITTED FIELD", 39, 32, 24),
         line("OPTICAL RECORD 023", 1527, 38, 18),
         line("FIELD POSITION  0.000 / 0.000", 39, 742, 16),
@@ -416,9 +419,9 @@ def transmitted_field(time, far, near):
 
 def comparison(time, far, near):
     return [
-        field(38, 106, 1174, 604, VIOLET, edges=True, **near),
-        field(1230, 106, 612, 286, TRANSMITTED, **{**far, "focus": 0.45}),
-        field(1230, 424, 612, 286, RELIEF, **near),
+        field(38, 106, 1174, 604, VIOLET, near, edges=True),
+        field(1230, 106, 612, 286, TRANSMITTED, computed(lambda: {**far(), "focus": 0.45})),
+        field(1230, 424, 612, 286, RELIEF, near),
         line("EXPOSURE 02 / MULTIPLE ILLUMINATION", 39, 32, 24),
         line("OPTICAL RECORD 023", 1527, 38, 18),
         line("TRANSMISSION / CONTEXT", 1230, 82, 14, color="#a4b7a4"),
@@ -440,7 +443,7 @@ def report(near):
              68, 207, 25),
         line("DETERMINATION", 68, 487, 18, color="#939ead"),
         line("STRUCTURE CHANGES.\nOR THE RECORD DOES.", 65, 525, 46, classes="bold"),
-        field(1154, 202, 642, 286, VIOLET, **near),
+        field(1154, 202, 642, 286, VIOLET, near),
         line("EXPOSURE RESPONSE / RELATIVE UNITS", 1170, 509, 14, color="#a7acb3"),
         canvas(response, position="absolute", left=1170, top=536, width=610, height=174),
         line("RELIEF", 1789, 649, 14, color="#dadeda"),
@@ -453,26 +456,31 @@ def report(near):
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=24, duration=DURATION,
         tags=("Studies/Film", "Typography/Titles", "Materials/Optics", "Motion/Sequence"))
-class AndromedaOpticalLab:
-    def draw(self):
-        time = self.context.clock.time % DURATION
-        ease = partial(motion.smoothstep, value=time)
-        optics = dict(seconds=min(time, HELD), focus=0.24 + 0.55 * ease(9, 15) - 0.36 * ease(19, 26))
-        far = dict(optics, magnification=1 + 0.4 * ease(14, 16))
-        near = dict(optics, magnification=1.65 + 0.35 * ease(20, 23))
-        dark = max(0, 1 - time / 0.45) + ease(37.5, 37.95)
+def andromeda_optical_lab():
+    clock = use_time()
+    time = computed(lambda: clock() % DURATION)
 
-        def scene(cue, content, *given, **style):
-            """A scene over the whole frame, made only while some of it shows."""
-            much = shown(time, cue)
-            return much > 0 and box(content(*given), classes="scene", key=content.__name__, opacity=much, **style)
+    def ease(low, high):
+        return motion.smoothstep(low, high, time())
 
-        return box(
-            scene(DOCUMENTS, documents, time),
-            scene(TITLE, title),
-            scene(FIELD, transmitted_field, time, far, near),
-            scene(COMPARISON, comparison, time, far, near),
-            scene(REPORT, report, near, background="#040609"),
-            box(classes="scene", background="black", opacity=dark),
-            stylesheet=STYLESHEET,
-            filter=partial(printed, exposure=motion.step_index(time, frequency=24)))
+    optics = computed(lambda: dict(seconds=min(time(), HELD), focus=0.24 + 0.55 * ease(9, 15) - 0.36 * ease(19, 26)))
+    far = computed(lambda: dict(optics(), magnification=1 + 0.4 * ease(14, 16)))
+    near = computed(lambda: dict(optics(), magnification=1.65 + 0.35 * ease(20, 23)))
+    dark = computed(lambda: max(0, 1 - time() / 0.45) + ease(37.5, 37.95))
+    exposed = computed(lambda: motion.step_index(time(), frequency=24))
+
+    def scene(cue, content, *given, **style):
+        """A scene over the whole frame, made only while some of it shows."""
+        much = computed(lambda: shown(time(), cue))
+        return when(computed(lambda: much() > 0),
+                    lambda: box(content(*given), classes="scene", key=content.__name__, opacity=much, **style))
+
+    return box(
+        scene(DOCUMENTS, documents, time),
+        scene(TITLE, title),
+        scene(FIELD, transmitted_field, time, far, near),
+        scene(COMPARISON, comparison, time, far, near),
+        scene(REPORT, report, near, background="#040609"),
+        box(classes="scene", background="black", opacity=dark),
+        stylesheet=STYLESHEET,
+        filter=computed(lambda: partial(printed, exposure=exposed())))
