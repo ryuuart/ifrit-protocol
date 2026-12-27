@@ -9,14 +9,16 @@ import pytest
 
 from sigil import Graphics, Session, kit, on_cleanup, sketch, use_frame, use_time
 from sigil import world as space
+from sigil.compositor import shader
 from sigil.elements import box, linear_gradient, row, text
 from sigil.live import Live
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
 from sigil.world.values import _turned
+from sigil.world.wearing import Wearing
 from sigil.world import (
     Body, Group, Object, Scene, World, camera, cuboid, cylinder, directional_light, environment, fit_camera, group,
-    disk_light, heightfield, instances, material, plane, point_light, quaternion, rect_light, scene, sphere, spot_light, torus,
+    disk_light, heightfield, instances, material, plane, point_light, quaternion, rect_light, scene, sphere, spot_light, texture, torus,
 )
 
 SIZE = 64
@@ -514,6 +516,57 @@ def test_what_a_material_wears_is_drawn_again_as_it_changes(needs_device):
     assert drawn(session)[:3] == b"\xff\x00\x00"
     page.paint.clear("#0000ff")
     assert drawn(session)[:3] == b"\x00\x00\xff"
+
+
+def test_a_material_is_made_ready_for_the_renderer_only_as_it_becomes_another_and_told_when_its_drawing_has_another_name(
+        needs_device, monkeypatch):
+    readied = []
+    whole = Wearing.material
+    monkeypatch.setattr(Wearing, "material", lambda wearing, made: readied.append(made.roughness) or whole(wearing, made))
+    first, paint = signal(True), Graphics(8, 8)
+    made = {}
+
+    def worn(name, x, drawing, roughness):
+        look = material(color_texture=drawing, roughness=roughness, unlit=True)
+        made[name] = plane(1, 1, position=(x, 0, 0), material=look)
+        return made[name]
+
+    def filled(color):
+        # Of two that are alike but for a number the names say only which comes first.
+        return texture(shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return params.color; }", color=color), 8, 8)
+
+    def page():
+        paint.clear("#ff0000")
+        return scene(when(first, lambda: worn("green", -1, filled("#00ff00"), 0.1)), worn("blue", 0, filled("#0000ff"), 0.2),
+                     worn("painted", 1, paint, 0.3), camera(orthographic=2))
+
+    element = []
+    session = standing(lambda: element.append(page()) or element[0])
+    bands = [SIZE * (SIZE // 2) + x for x in (6, SIZE // 2, SIZE - 6)]
+
+    def seen():
+        frame = drawn(session)
+        return [frame[4 * at:4 * at + 3].hex() for at in bands]
+
+    assert seen() == ["00ff00", "0000ff", "ff0000"]
+    assert sorted(set(readied)) == [0.1, 0.2, 0.3]
+    readied.clear()
+    before = counts(element[0])
+    # What is drawn is another, by the same name, and a body that wears one moves.
+    paint.clear("#ffff00")
+    assert seen() == ["00ff00", "0000ff", "ffff00"]
+    made["blue"].position.z = -1
+    assert seen() == ["00ff00", "0000ff", "ffff00"]
+    assert not readied and "painted" not in told(before, counts(element[0]))
+
+    first.set(False)
+    assert seen() == ["000000", "0000ff", "ffff00"]
+    assert not readied and told(before, counts(element[0]))["painted"] == 1
+
+    before = counts(element[0])
+    made["blue"].material.roughness = 0.4
+    assert seen() == ["000000", "0000ff", "ffff00"]
+    assert readied == [0.4] and told(before, counts(element[0]))["painted"] == 1
 
 
 def test_what_a_layer_wears_is_drawn_and_dialled_as_a_signal_says(needs_device):

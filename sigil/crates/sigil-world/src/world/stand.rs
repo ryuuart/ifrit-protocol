@@ -13,7 +13,7 @@ use super::finish::Finish;
 use super::lights::{aimed, light_up, of_kind};
 use super::materials::{Shaded, build_material, shade};
 use super::meshes::{Shape, Worn};
-use super::shadows::Reach;
+use super::shadows::{Reach, keep_maps};
 use super::turns::Turns;
 use crate::refusals::{check_shadowed, check_suns};
 use crate::kept::{Changed, KeptScene, Kind, MaterialId, NodeId};
@@ -102,9 +102,13 @@ impl World {
         self.see(kept.setting());
         // A sun that casts no shadows asks nothing of how deep the scene is.
         let deep = |(id, light): (NodeId, &Light)| !matches!(light, Light::Directional { shadows: None, .. }) && kept.shown(id);
-        self.look(camera, kept.lights().any(deep));
+        // It is the whole scene that a sun lights, and every other only what is in its reach.
+        let reaching = |(id, light): (NodeId, &Light)| !light.is_sun() && kept.shown(id);
+        self.look(camera, kept.lights().any(deep), kept.lights().any(reaching));
         // A hidden light counts, so that no pipeline is built when it is shown.
         self.soften(kept.lights().any(|(_, light)| light.is_soft()));
+        // And no map is made then.
+        keep_maps(self.apps.main.world_mut(), kept.lights().map(|(_, light)| light));
         let anew = std::mem::take(&mut self.anew);
         if !anew.is_empty() {
             kept.repaint(&anew);

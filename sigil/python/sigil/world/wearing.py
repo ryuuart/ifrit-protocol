@@ -37,16 +37,20 @@ class Wearing:
     def material(self, made: Material) -> dict:
         """A material as the renderer takes it."""
         return {
-            "color": _color(made.color),
-            "texture": self._drawing(made.color_texture),
-            "emissive": made._glow(),
-            "emissive_texture": self._drawing(made.emissive_texture),
+            "color": _color(made.color), "emissive": made._glow(),
             "metallic": made.metallic, "roughness": made.roughness,
-            "surface_texture": self._amounts("gb", made.roughness_texture, made.metallic_texture),
-            "normal_texture": self._normals(made),
             "unlit": made.unlit, "double_sided": made.double_sided,
             "alpha": made._alpha(),
-            **made._layers(),
+            **made._layers(), **self.drawings(made),
+        }
+
+    def drawings(self, made: Material) -> dict[str, str | None]:
+        """The names of the textures a material wears, which is all of it that may be another from one frame to the next."""
+        return {
+            "texture": self._drawing(made.color_texture),
+            "emissive_texture": self._drawing(made.emissive_texture),
+            "surface_texture": self._amounts("gb", made.roughness_texture, made.metallic_texture),
+            "normal_texture": self._normals(made),
             **{name: worn for name, worn in (
                 ("layer_texture", self._amounts(
                     "rgb", made.clearcoat_texture, made.clearcoat_roughness_texture, made.transmission_texture)),

@@ -839,19 +839,18 @@ def test_after_any_history_every_answer_is_that_of_a_scene_made_afresh(seed):
 # -- in a sketch that runs ---------------------------------------------------------
 
 
-def test_the_sphere_of_arms_function_is_where_the_turns_of_its_three_arms_put_it(needs_device):
+def test_the_bulb_of_arms_function_is_where_the_turns_of_its_nine_holders_put_it(needs_device):
     with mount(sigil.load(SKETCHES / "arms_function.py"), pixel_ratio=0.25) as page:
-        ball = page.find(selector="sphere")
+        bulb = page.find(selector="sphere")
+        seen = []
         for _ in range(2):
             page.advance(seconds=2.6)
-            turned, across, back = 0.0, 0.0, 0.0
-            for length, rounds in ((1.9, 1), (1.15, 4), (0.95, -8)):
-                turned += math.tau * rounds * page.time / 32
-                across, back = across + length * math.cos(turned), back - length * math.sin(turned)
-            assert ball.to_global() == near((across, 0.46 + 3 * 0.4, back))
-            # The table of the page says so too.
-            said = page.words()
-            assert all(f"{abs(part):.2f}" in said for part in (across, 1.66, back))
+            seen.append(bulb.to_global())
+            # The page reckons the bulb's place from the mark on the paper and from none of the turns, and
+            # says how far the scene's answer for the bulb is from it.
+            assert "The light from its place, now 0.0 mm" in " ".join(page.words().split())
+        # The lamp has gone on between the two readings, so the answer is not of a thing that stands still.
+        assert math.dist(*seen) > 0.05
 
 
 def test_ray_function_marks_and_lists_what_is_under_the_pointer_and_nothing_else(needs_device):

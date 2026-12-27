@@ -8,7 +8,7 @@ use std::time::Duration;
 use bevy::app::{AppLabel, SubApps, TerminalCtrlCHandlerPlugin};
 use bevy::camera::{ManualTextureViewHandle, RenderTarget};
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::light::cluster::GlobalClusterSettings;
+use bevy::light::cluster::{ClusterConfig, GlobalClusterSettings};
 use bevy::prelude::*;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::error_handler::{RenderErrorHandler, RenderErrorPolicy};
@@ -35,6 +35,7 @@ mod meshes;
 mod shadows;
 mod sky;
 mod stand;
+mod steps;
 mod surroundings;
 mod textures;
 mod through;
@@ -259,6 +260,7 @@ impl World {
             }));
             app.finish();
             app.cleanup();
+            steps::on_one_thread(&mut app);
             // workaround: the renderer can find on the device which lights
             // reach which part of the frame, and then goes by what it read
             // back from the frames before: lights are left out of the first
@@ -293,7 +295,7 @@ impl World {
                 RenderTarget::TextureView(TARGET),
                 Tonemapping::TonyMcMapface,
                 Msaa::Sample4,
-                shadows::lit_parts(crate::Camera::default().far),
+                ClusterConfig::Single,
                 Transform::IDENTITY,
             ))
             .id();

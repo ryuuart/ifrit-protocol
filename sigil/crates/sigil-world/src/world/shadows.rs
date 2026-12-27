@@ -9,14 +9,17 @@
 use bevy::camera::CameraUpdateSystems;
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::light::cluster::{ClusterConfig, ClusterFarZMode, ClusterZConfig};
-use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, Cascades, SimulationLightSystems};
+use bevy::light::{
+    CascadeShadowConfig, CascadeShadowConfigBuilder, Cascades, DirectionalLightShadowMap, PointLightShadowMap,
+    SimulationLightSystems,
+};
 use bevy::math::Vec3A;
 use bevy::math::Vec4Swizzles;
 use bevy::prelude::*;
 
 use super::lights::ENDLESS;
 use crate::Instances;
-use crate::scene::{Camera, Shadows};
+use crate::scene::{Camera, Light, Shadows};
 
 /// How far the renderer brings a surface toward the light, along with lifting
 /// it off itself: a length, which the lift leaves nothing for.
@@ -57,6 +60,35 @@ pub(super) fn nearest(radius: f32, half_angle: f32) -> f32 {
     (radius / (1.0 + 2.0 * half_angle.tan().powi(2)).sqrt()).max(CLOSEST)
 }
 
+/// Has the shadow maps of these lights be of their full size, and those that none
+/// of them casts a shadow in of the least there can be.
+///
+/// The renderer has a map for the lamps, of six sides, and one for the suns and
+/// the spots whether or not a light casts anything, and they take more of the
+/// device than all else in a small frame. A rectangle and a disc of light have
+/// the map of a lamp. How fine a map is goes into how far a light lifts a surface
+/// off itself, which the renderer works out for a light when it is written, so this
+/// comes before the light that is the first to cast shadows is.
+pub(super) fn keep_maps<'light>(world: &mut World, lights: impl Iterator<Item = &'light Light>) {
+    let [mut lamps, mut others] = [LEAST; 2];
+    for light in lights.filter(|light| light.shadows().is_some()) {
+        match light {
+            Light::Point { .. } | Light::Rect { .. } | Light::Disk { .. } => lamps = PointLightShadowMap::default().size,
+            Light::Directional { .. } | Light::Spot { .. } => others = DirectionalLightShadowMap::default().size,
+        }
+    }
+    if world.resource::<PointLightShadowMap>().size != lamps {
+        world.insert_resource(PointLightShadowMap { size: lamps });
+    }
+    if world.resource::<DirectionalLightShadowMap>().size != others {
+        world.insert_resource(DirectionalLightShadowMap { size: others });
+    }
+}
+
+/// How many texels wide a map is that nothing is drawn into. The renderer hands
+/// every surface's shader a map of each kind, so there is always one.
+const LEAST: usize = 1;
+
 /// The furthest a scene is counted as going back, beyond which numbers this
 /// size leave a renderer nothing to divide.
 const FURTHEST: f32 = 1.0e7;
@@ -84,6 +116,8 @@ pub(super) struct Sight {
     pub(super) camera: Option<Camera>,
     /// Whether there is a light that asks how deep the scene is.
     pub(super) deep: bool,
+    /// Whether there is a light that reaches only a part of the scene: any but a sun.
+    pub(super) reaching: bool,
 }
 
 /// How many times the depth of a scene was worked out.
@@ -102,6 +136,8 @@ pub(super) struct DepthPlugin;
 
 impl Plugin for DepthPlugin {
     fn build(&self, app: &mut App) {
+        // The renderer's first step is taken before there is a light.
+        keep_maps(app.world_mut(), std::iter::empty());
         app.init_resource::<Sight>().init_resource::<Measured>().add_systems(
             PostUpdate,
             (
@@ -152,7 +188,9 @@ fn measure(
     let depth = Depth::of(camera, seen(&bodies));
     let far = depth.deepest.max(camera.far);
     for (mut parts, mut projection) in &mut views {
-        *parts = lit_parts(far);
+        if sight.reaching {
+            *parts = lit_parts(far);
+        }
         // With a perspective this cuts nothing off, and leaves out the lights
         // whose reach begins beyond it.
         if let Projection::Perspective(perspective) = &mut *projection {
@@ -243,8 +281,9 @@ impl Depth {
 /// The parts of a view that are each lit by the lights that reach them, as
 /// many as the renderer makes of its own accord. They lie as deep as the
 /// view and the scene do, and not as deep as the lights of the frame before
-/// reached.
-pub(super) fn lit_parts(far: f32) -> ClusterConfig {
+/// reached. One that no lamp, spot, rectangle or disc of light shines in is all
+/// one part, since the renderer goes through the parts of every view in each frame.
+fn lit_parts(far: f32) -> ClusterConfig {
     let far = far.min(ENDLESS);
     ClusterConfig::FixedZ {
         total: 4096,
@@ -254,5 +293,121 @@ pub(super) fn lit_parts(far: f32) -> ClusterConfig {
             far_z_mode: ClusterFarZMode::Constant(far),
         },
         dynamic_resizing: true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::app::AppLabel;
+    use bevy::light::cluster::Clusters;
+    use bevy::pbr::ViewShadowBindings;
+    use bevy::render::RenderApp;
+    use sigil_core::Color;
+
+    use crate::scene::{Light, Object, Scene, Shadows};
+    use crate::world::{World, on_a_device};
+    use crate::{Camera, Material, Mesh};
+
+    /// How wide the maps are that the last frame was drawn with, that of the
+    /// lamps and that of the suns and the spots.
+    fn maps(world: &mut World) -> [u32; 2] {
+        let renderer = world.apps.sub_apps.get_mut(&RenderApp.intern()).unwrap().world_mut();
+        let mut views = renderer.query::<&ViewShadowBindings>();
+        let widths: Vec<_> = views
+            .iter(renderer)
+            .map(|maps| [maps.point_light_depth_texture.width(), maps.directional_light_depth_texture.width()])
+            .collect();
+        assert!(!widths.is_empty() && widths.iter().all(|width| *width == widths[0]), "{widths:?}");
+        widths[0]
+    }
+
+    /// A ball over a floor, under one light.
+    fn under(light: Light) -> Scene {
+        let object = |key: &str, mesh, height| Object {
+            key: key.to_owned(),
+            mesh,
+            material: Material::default(),
+            translation: [0.0, height, 0.0],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+            instances: None,
+            cast_shadow: true,
+            receive_shadow: true,
+        };
+        Scene {
+            camera: Camera { position: [0.0, 3.0, 4.0], ..Camera::default() },
+            lights: vec![light],
+            objects: vec![
+                object("ball", Mesh::Sphere { radius: 0.5 }, 0.8),
+                object("floor", Mesh::Box { size: [6.0, 0.1, 6.0], radius: 0.0 }, 0.0),
+            ],
+            ..Scene::default()
+        }
+    }
+
+    /// A light of a kind, with such shadows or none.
+    type Shining = fn(Option<Shadows>) -> Light;
+
+    /// One of each kind, and how wide the maps are of a world that it casts shadows in.
+    const KINDS: [(Shining, [u32; 2]); 5] = {
+        const COLOR: Color = Color::WHITE;
+        const TARGET: [f32; 3] = [0.0; 3];
+        const POSITION: [f32; 3] = [1.0, 3.0, 1.0];
+        const INTENSITY: f32 = 90_000.0;
+        [
+            (|shadows| Light::Directional { direction: [-1.0, -3.0, -1.0], color: COLOR, illuminance: 9_000.0, angular_size: 0.0, shadows }, [1, 2048]),
+            (|shadows| Light::Point { position: POSITION, color: COLOR, intensity: INTENSITY, range: None, radius: 0.0, shadows }, [1024, 1]),
+            (
+                |shadows| {
+                    let [inner_cone_angle, outer_cone_angle] = [0.4, 0.7];
+                    Light::Spot { position: POSITION, target: TARGET, color: COLOR, intensity: INTENSITY, range: None, inner_cone_angle, outer_cone_angle, radius: 0.0, shadows }
+                },
+                [1, 2048],
+            ),
+            (|shadows| Light::Rect { position: POSITION, target: TARGET, width: 1.0, height: 0.5, color: COLOR, intensity: INTENSITY, range: None, shadows }, [1024, 1]),
+            (|shadows| Light::Disk { position: POSITION, target: TARGET, radius: 0.4, color: COLOR, intensity: INTENSITY, range: None, shadows }, [1024, 1]),
+        ]
+    };
+
+    /// A world whose frames are large enough to tell a shadow in.
+    fn world() -> Option<World> {
+        let mut world = on_a_device()?;
+        world.resize(64, 64).unwrap();
+        Some(world)
+    }
+
+    #[test]
+    fn a_world_has_the_shadow_maps_its_lights_cast_into_and_a_shadow_asked_for_later_is_as_one_from_the_start() {
+        let Some(mut kept) = world() else { return };
+        for (light, casting) in KINDS {
+            let (bare, shaded) = (under(light(None)), under(light(Some(Shadows::default()))));
+            let lit = kept.render(&bare).unwrap();
+            assert_eq!(maps(&mut kept), [1, 1], "{:?}", bare.lights);
+            let cast = kept.render(&shaded).unwrap();
+            assert_eq!(maps(&mut kept), casting, "{:?}", shaded.lights);
+            assert_ne!(lit, cast, "nothing is shaded by {:?}", shaded.lights);
+            assert_eq!(cast, world().unwrap().render(&shaded).unwrap(), "{:?}", shaded.lights);
+            assert_eq!(kept.render(&bare).unwrap(), lit);
+            assert_eq!(maps(&mut kept), [1, 1], "{:?}", bare.lights);
+        }
+    }
+
+    #[test]
+    fn a_view_is_in_parts_only_while_a_light_that_reaches_some_of_it_shines_and_is_lit_as_one_that_was_from_the_start() {
+        let Some(mut kept) = world() else { return };
+        let parts = |world: &World| world.apps.main.world().get::<Clusters>(world.camera).unwrap().dimensions.element_product();
+        let (sun, _) = KINDS[0];
+        for (light, _) in KINDS {
+            let (sunlit, mut both) = (under(sun(None)), under(sun(None)));
+            both.lights.push(light(None));
+            let before = kept.render(&sunlit).unwrap();
+            assert_eq!(parts(&kept), 1);
+            let after = kept.render(&both).unwrap();
+            assert_eq!(parts(&kept) > 1, !both.lights[1].is_sun(), "{:?}", both.lights[1]);
+            assert_ne!(before, after, "nothing is lit by {:?}", both.lights[1]);
+            assert_eq!(after, world().unwrap().render(&both).unwrap(), "{:?}", both.lights[1]);
+            assert_eq!(kept.render(&sunlit).unwrap(), before);
+            assert_eq!(parts(&kept), 1);
+        }
     }
 }
