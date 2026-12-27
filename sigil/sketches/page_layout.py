@@ -87,13 +87,13 @@ def programme(week, columns, hold):
             kit.figure(
                 kit.well(box(canvas(sizes(columns), height=24, font_size=12, font_weight=500, font_variant_numeric="tabular-nums"), sheet, ruler(), width="100%"), height=HIGH * UNIT + 2 * MARGIN + 62, place="start"),
                 caption=f"The page is {MEASURE} units by {HIGH}, {UNIT} px to a unit. It steps every {HELD_FOR:.1f} s, as a snap: the six are alternatives, and not frames of one. The figure is set as large as "
-                        "its columns let it, and the picture that takes what height is left is another in each."),
+                        f"its columns let it, up to {report.LARGEST} px. The chart takes what height is left, and where the table stands beside it, so do its rows."),
             index=1, note="Ten pieces of sigil.kit, each with its number in the room beside it", code=computed(lambda: f"report(week, columns={columns()})")),
         box(kit.section(
                 "The sum", kit.numeral(computed(lambda: summed(columns())), minor=True, caption="columns and units, and the units between them. 58 and 2 more is 60, which 1 to 6 divide."),
                 kit.comparison(*(small(many) for many in PLANS), columns=3, row_gap=10, column_gap=22), gap=14, note="Press a page to hold it"),
             kit.section("What it is made of", kit.table(calls, heads=("", "the call", "columns"), left=[1], grid_template_columns="26px minmax(0, 1fr) auto"), gap=8),
-            kit.section("The line chooses the column", setting.crossing(columns, UNIT), text(setting.set_at(columns), classes="caption"),
+            kit.section("The line chooses the column", setting.crossing(columns, UNIT), text(setting.set_at(columns, UNIT), classes="caption"),
                         note="Characters to a line, 45 to 75 in ink", gap=8),
             gap=20),
         spans=(8, 4))
@@ -101,7 +101,7 @@ def programme(week, columns, hold):
 
 def strained(week):
     """The page at half its measure, one thing after another made harder for it."""
-    halved = {"unit": 7, "height": 1010, "plans": report.NARROW, "settings": {2: (9, 12, 1)}}
+    halved = {"unit": 7, "height": 1030, "plans": report.NARROW, "settings": {2: (9, 12, 1)}}
     none = signal(lakes.WEEKS - 1)
 
     def field(page, dark=False):
@@ -127,7 +127,7 @@ def summed(many: int) -> str:
     return f"{many} × {wide(many)}{between} = {many * wide(many) + (many - 1) * BETWEEN}"
 
 
-@sketch(size=(1440, 9190), capture_at=0.1)
+@sketch(size=(1440, 9620), capture_at=0.1)
 def page_layout():
     time, hold = use_time(), signal(None)
     week = computed(lambda: (OPENING[0] + floor(time() / WEEK)) % lakes.WEEKS)
@@ -141,7 +141,7 @@ def page_layout():
         kit.section("Ways to share a room", placing.ways(), index=4, note="Any way with any contents. Red is the gap, and under each field is how wide its cards came to stand"),
         kit.section("How much each gives and takes", placing.sums(), index=5, note=f"The row as it is asked for, over the row as it comes to stand, {placing.GAP} px between. Red is what is left over, or too much",
                     code='box(…, flex=(grow, shrink, basis))'),
-        kit.section("Out of the flow", loose.loose(week), index=6, note="What the red name is counted from is outlined in red"),
+        kit.section("Out of the flow", loose.loose(week), index=6, note="Outlined in red is what the red name is counted from, or what holds more than it has room for"),
         kit.section("Twelve cards, four ways", *cards.twelve(columns), index=7,
                     note="The level at the first Monday of each month, set at 12 under 30 %, at 16 under 60 % and at 20 over that"),
         kit.section("Every piece of the kit", every, index=8, note=f"{named} of the {len(kit.__all__)} names of sigil.kit, each over its call" + (f"; not here: {', '.join(left)}" if left else "")),

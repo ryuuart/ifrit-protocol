@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from math import inf
+from re import findall
 from typing import Any, NamedTuple
 
 from sigil import kit, use_bounds
@@ -11,7 +12,8 @@ from sigil.signals import computed
 from sigil.text import layout
 from . import lakes
 
-GAP = 8
+GAP, SIDE = 8, 6                        # px between two cards, and at each side of a word in one
+LETTERS = {"font_family": kit.SANS, "font_size": 11, "font_weight": 500, "font_variant_numeric": "tabular-nums"}
 PAD, ROOM = 8, 84                       # how high each field is
 RED, INK, ASH, HAIR, CELL, PAPER = (getattr(kit.PALETTE, name) for name in ("warm", "figure", "ash", "rule", "cell", "background"))
 
@@ -26,7 +28,7 @@ SPANS = "span 1", "span 2", "span 1"
 
 #: The ways: what each is for, and its call. A way is a function of its cards, so that any goes with any contents.
 WAYS: dict[str, tuple[Callable[[list[Element]], Element], str]] = {
-    "One under another": (lambda cards: box(cards, gap=GAP), "A box stacks what it holds, each as wide as itself. What is too much runs out at the foot."),
+    "One under another": (lambda cards: box(cards, gap=GAP), "A box stacks what it holds, each as wide as the box. What is too much runs out at the foot."),
     "Side by side": (lambda cards: row(cards, gap=GAP), "Each as wide as its word, and narrower where it can be broken. What is still too much runs out."),
     "An even share": (lambda cards: row((box(card, flex=1) for card in cards), gap=GAP),
                       "Each grows from nothing, so all are as wide, but for one whose word is wider than its share."),
@@ -49,7 +51,7 @@ WAYS: dict[str, tuple[Callable[[list[Element]], Element], str]] = {
 }
 
 STYLESHEET = [
-    rule(".card", padding=(2, 6), background=INK, color=PAPER, font_size=11, line_height="13px", font_weight=500, font_variant_numeric="tabular-nums"),
+    rule(".card", padding=(2, SIDE), background=INK, color=PAPER, line_height="13px", **LETTERS),
     rule(".room", background=CELL, position="relative", overflow="hidden", padding=PAD),
     rule(".measures", font_size=10.5, color=ASH, font_variant_numeric="tabular-nums"),
 ]
@@ -88,14 +90,14 @@ def between(stands: Sequence[Edges]) -> list[Edges]:
 def tried(way: Callable[[list[Element]], Element], words: list[str]) -> Element:
     """A way with some contents, the gaps it left in red, and how wide each thing came to stand."""
     cards = [card(word) for word in words]
-    room = box(way(cards), classes="room", height=ROOM)
-    at, stand = use_bounds(room), [use_bounds(each) for each in cards]
-
+    longest = [max(layout(part, **LETTERS).width for part in findall(r"[^\s-]+-?", word)) + 2 * SIDE for word in words]      # what cannot be broken, in its padding
     def gaps(pen):
         pen.no_stroke()
         pen.fill(RED)
         for gap in between([Edges.of(each()) for each in stand]):
             pen.rect(gap.left - at().x, gap.top - at().y, gap.right - gap.left, gap.bottom - gap.top)
+    room = box(canvas(gaps, position="absolute", inset=0), way(cards), classes="room", height=ROOM)
+    at, stand = use_bounds(room), [use_bounds(each) for each in cards]
 
     def told() -> str:
         here, all_of = Edges.of(at()), [Edges.of(each()) for each in stand]
@@ -106,8 +108,10 @@ def tried(way: Callable[[list[Element]], Element], words: list[str]) -> Element:
             said += f", in {lines} lines"
         across = max(each.right for each in all_of) - (here.right - PAD)
         down = max(each.bottom for each in all_of) - (here.bottom - PAD)
-        return said + (f", {across:.0f} too wide" if across > 0.6 else "") + (f", {down:.0f} too high" if down > 0.6 else "")
-    return box(box(room, canvas(gaps, position="absolute", inset=0), position="relative", overflow="hidden"), text(computed(told), classes="measures"), gap=3, min_width=0)
+        out, word = max((long - (each.right - each.left), word) for long, each, word in zip(longest, all_of, words))
+        return (said + (f", {across:.0f} too wide" if across > 0.6 else "") + (f", {down:.0f} too high" if down > 0.6 else "")
+                + (f"; {word.split()[0]} runs {out:.0f} out of its card" if out > 0.6 else ""))
+    return box(room, text(computed(told), classes="measures"), gap=3, min_width=0)
 
 
 def aligned(alignment: str) -> Element:

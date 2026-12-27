@@ -11,7 +11,7 @@ from . import report
 from .report import PLANS, across, wide
 
 #: The sizes that are tried in a column of each division, and the four that share a baseline, each with its leading.
-TRIED = (9, 11, 13, 16, 20, 24, 32)
+TRIED = (9, 11, 13, 16, 20, 24, 26, 32)
 LEADED = ((9, 12), (13, 18), (20, 24), (32, 36))
 GOOD = range(45, 76)
 MEET = 72
@@ -57,13 +57,19 @@ def crossing(columns: Any, unit: float) -> Element:
     return kit.table([(f"{size} px", *(cell(size, many) for many in PLANS)) for size in TRIED], heads=("Set at", *map(head, PLANS)))
 
 
-def set_at(columns: Any) -> Any:
-    """What the page's paragraph is set in now, in words."""
+def set_at(columns: Any, unit: float) -> Any:
+    """What the page's paragraph is set in now, in words, and whether that reads well in every division."""
+    units, held = {}, {}
+    for many, (size, _, lines) in report.SETTINGS.items():
+        units[many] = (across(report.reach(PLANS[many], "I")[1], many) - report.BETWEEN * (lines - 1)) // lines
+        held[many] = characters(size, units[many], unit)
+    long = [f"{many}" for many, count in held.items() if count not in GOOD]
+
     def told() -> str:
         many = columns()
         size, leading, lines = report.SETTINGS[many]
-        units = (across(report.reach(PLANS[many], "I")[1], many) - report.BETWEEN * (lines - 1)) // lines
-        return f"The page's paragraph is set at {size} on {leading}, in lines of {units} units: {characters(size, units, 15)} characters."
+        return (f"The page's paragraph is set at {size} on {leading}, in {'two columns' if lines == 2 else 'lines'} of {units[many]} units: {held[many]} characters. "
+                + (f"Of the six divisions, {' and '.join(long)} is out of that range." if long else "The six divisions are all within that range."))
     return computed(told)
 
 

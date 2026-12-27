@@ -11,10 +11,10 @@ from . import lakes
 from .report import BETWEEN, wide
 
 RED, INK, PAPER, ASH = (getattr(kit.PALETTE, name) for name in ("warm", "figure", "background", "ash"))
-FIELD, TOP, HIGH = 404, 32, 358
-UNIT, ACROSS, COLUMNS, ROWS, GUTTER = 5, 290, 3, 4, 10
-SHEAR, APART = 12, 6
-PITCH = 30
+FIELD, TOP, HIGH = 454, 32, 408
+UNIT, ACROSS, COLUMNS, ROWS, GUTTER, CLOSE = 5, 290, 3, 4, 10, 4
+SHEAR, APART = 12, 10
+PITCH = 34
 PAD = (3, 7)
 TYPE = {"font_family": kit.SANS, "font_weight": 500, "font_variant_numeric": "tabular-nums"}
 
@@ -58,13 +58,24 @@ def twelve(columns: Any) -> list[Element]:
                 pen.rect(at + start, TOP, between, HIGH)
     left = (325 - ACROSS) // 2
 
+    def lost() -> str:
+        """How many cards have a day and a month, which are kept on one line, that reach past them."""
+        cell = wide(columns()) * UNIT
+        reached = [PAD[1] + layout(day, font_size=size_of(share), **TYPE).width - cell for day, share in MONTHS]
+        out = sum(past > 0 for past in reached)
+        # After the last of a row there is no room between, and the edge cuts at once.
+        under = sum(past > (0 if (place + 1) % columns() == 0 else BETWEEN * UNIT) for place, past in enumerate(reached))
+        if not out:
+            return f"Here a cell is {cell} px wide, and every date has room in it."
+        return f"Here a cell is {cell} px wide, and {out} of the dates run out of theirs" + (f", {under} of them under the next card or past the edge." if under else ", into the room between.")
+
     # A programme: the columns of the page, small, and as many rows as the twelve then need.
     ran = [card(place) for place in range(12)]
     programme = box(
         canvas(lambda pen: gutters(pen, left, (wide(columns()) + BETWEEN) * UNIT, BETWEEN * UNIT, columns()), position="absolute", inset=0),
-        grid(ran, classes="placed", left=left, top=TOP, width=ACROSS, height=HIGH, column_gap=BETWEEN * UNIT, row_gap=GUTTER, overflow="hidden",
+        grid(ran, classes="placed", left=left, top=TOP, width=ACROSS, height=HIGH, column_gap=BETWEEN * UNIT, row_gap=computed(lambda: GUTTER if columns() > 1 else CLOSE), overflow="hidden",
              grid_template_columns=computed(lambda: f"repeat({columns()}, minmax(0, 1fr))"), grid_auto_rows="1fr"),
-        text(computed(lambda: f"{columns()} × {wide(columns())} units, {BETWEEN} between"), classes="placed", left=left, top=12), classes="twelve")
+        text(computed(lambda: f"{columns()} × {wide(columns())} units" + (f", {BETWEEN} between" if columns() > 1 else "")), classes="placed", left=left, top=12), classes="twelve")
 
     filled = [card(place) for place in range(12)]
     across, down = (ACROSS - (COLUMNS - 1) * GUTTER) / COLUMNS, (HIGH - (ROWS - 1) * GUTTER) / ROWS
@@ -138,7 +149,7 @@ def twelve(columns: Any) -> list[Element]:
     ]
     return [
         kit.comparison(
-            kit.figure(programme, index="a", label="Run a programme", caption="The page's own columns. The cards take the size of their cells, and the rows are as many as they then need."),
+            kit.figure(programme, index="a", label="Run a programme", min_height=FIELD + 92, caption=computed(lambda: "The page's own columns, and as many rows as the twelve then need. A card takes the size of its cell and its type stays as it is. " + lost())),
             kit.figure(module, index="b", label="Fill the module", caption="Every card takes its cell's width and height, and its type stays as it is."),
             kit.figure(sheared, index="c", label="Follow a shear", caption=f"The stack leans and each card is leaned back. All stand on one line, moved by the tangent of {SHEAR}° for every px up."),
             kit.figure(rhythm, index="d", label="Share a baseline", caption="Each card comes down to its rule, so the letters line up and the cards do not.")),

@@ -1,9 +1,9 @@
 """Every piece of the kit, each in a field over the call that made it, and all that is live following the week."""
 
-from re import findall
+from re import findall, split
 
 from sigil import Path, kit, shapes
-from sigil.elements import box, image, row, rule, text
+from sigil.elements import box, image, row, rule, span, text
 from sigil.page import Page, div
 from sigil.plot import dimension, label, path, plot, rules
 from sigil.signals import computed
@@ -14,11 +14,13 @@ from .sort import DEEP, sort
 
 PALETTE = kit.PALETTE
 INK, RED, ASH, HAIR, SKY = PALETTE.figure, PALETTE.warm, PALETTE.ash, PALETTE.rule, PALETTE.sky
-FIELD = 130
+FIELD, STAGE = 130, 210                 # how high a field is, and one with a body in it
 STYLESHEET = [
     rule(".piece", background=PALETTE.cell, height=FIELD, padding=12, justify_content="center", overflow="hidden"),
     rule(".piece.open", background="transparent", border=(1, "solid", HAIR)),
     rule(".piece.room", padding=0, outline=(1, "solid", HAIR)),
+    rule(".piece.stage_of", height=STAGE),
+    rule(".call", font_family=kit.MONO, font_size=10.5, line_height=1.3),
 ]
 
 STARS = [
@@ -49,10 +51,10 @@ def stars():
         spans=(9, 3))
 
 
-def written(stylesheet: str):
-    """A page of HTML under a stylesheet, as a picture of itself."""
+def printed(html, stylesheet: str):
+    """HTML under a stylesheet, as a picture of the page it makes."""
     page = Page(434, 174, stylesheet=stylesheet)
-    page.render(kit.page(div("A page of HTML has the same classes.", classes="well"), title="Lakes", subtitle="52 weeks"))
+    page.render(html)
     return image(page, height=FIELD, align_self="center")
 
 
@@ -62,6 +64,7 @@ def groups(week, time):
     level, reading = computed(lambda: share() or 0), computed(lambda: lakes.percent(share()))
     held = computed(lambda: lakes.grouped(lakes.of(TOTAL, week())))
     at = computed(lambda: week() / (WEEKS - 1))
+    through = computed(lambda: (lakes.MONDAYS[week()].timetuple().tm_yday - 1) / 364)
     live = computed(lambda: RED if share() is not None else "transparent")
     parts = [computed(lambda region=region: (lakes.of(HELD[region], week()) or 0) / FULL) for region in HOLDS]
     turn = computed(lambda: f"{360 * week() / WEEKS - 90:.1f}deg")
@@ -87,12 +90,11 @@ def groups(week, time):
         return kit.chart(year, x_ticks=(), y_ticks=(), height=70)
 
     def view():
-        return camera((-2.7, 2.3, 5.2), (0, -0.04, 0.1), fov="23deg")
+        return camera((-2.7, 2.3, 5.2), (0, -0.04, 0.1), fov="25deg")
     letter = {"reach": 1.7, "floor": -DEEP / 2}
     room = {"flex_grow": 1}
-    window = {"Window": kit.LightPanel("-75deg", "25deg", 5, 4, 4, illuminance=5200, shadows=True), "Rim": kit.LIGHT_PANELS["Rim"]}
     lined = {"gap": 12, "padding": 14, "flex_grow": 1, "justify_content": "center"}
-    river = kit.Palette(background="#eef1f0", cell="#d5dddb", warm="#0b6e6e", figure="#12302f", foreground="#12302f")
+    well = div("A page of HTML has the same classes.", classes="well")
     small = {"size": (560, 224), "width": 297, "background": "transparent"}
 
     def swatches(palette):
@@ -115,14 +117,22 @@ def groups(week, time):
              lambda: kit.thumbnail(kit.comparison((kit.well(name, height=96) for name in HOLDS), columns=2), **small)),
         ],
         ("Holds others", "", "piece open"): [
+            ("A field under its number and its name, over the words that made it and what is to be seen in it.",
+             lambda: kit.figure(kit.well(kit.meter(level, width=180), height=42), index=1, label="All lakes", code="meter(level)", caption=day)),
             ("A field to show something on, and a dark one for what gives off light.",
              lambda: row(kit.well(kit.dial(turn), flex=1), kit.well(kit.dial(turn), dark=True, flex=1), gap=8, flex_grow=1)),
+            ("What a field holds stands in its middle, or where place says, down and then across.",
+             lambda: row((kit.well(kit.tag(where), place=where, flex=1) for where in ("start", "end", "end start")), gap=8, flex_grow=1)),
             ("A field with lines of its own, and one at its far edge.",
              lambda: kit.panel(kit.meter(level), eyebrow="Region", title="All four", note=day, ruled=True)),
-            ("A title between its lines.",
+            ("A title between its lines, and notes at the far edge that end level with it.",
+             lambda: kit.title_card("Lakes", eyebrow="Plate 9", subtitle="52 weeks", notes=[day, reading])),
+            ("With ruled the line is the title's own and stops at the notes, where a panel's runs under both.",
              lambda: kit.title_card("Lakes", eyebrow="Plate 9", subtitle="52 weeks", notes=[day, reading], ruled=True)),
             ("A picture small, and what is read from it, each under a heading of its own.",
              lambda: kit.instrument(kit.thumbnail(line(), size=(260, 84), width=130, background=PALETTE.cell), held, picture_label="The year", readings_label="GWh now")),
+            ("One thing laid out at one size and shown at three. It is drawn at each, and not scaled as a picture is.",
+             lambda: row((kit.thumbnail(kit.gauge(level, reading), size=(72, 72), width=wide) for wide in (24, 48, 96)), gap=24, align_items="flex-end", justify_content="center")),
         ],
         ("Shows a value", "", "piece"): [
             ("One figure, and what is said beside it.",
@@ -133,7 +143,7 @@ def groups(week, time):
              lambda: row(kit.gauge(level, reading, bar=live), kit.gauge(level, bar=live, start="-180deg", end="0deg"), gap=24, justify_content="center")),
             ("Which way something points: here once round in a year.", lambda: kit.dial(turn, ticks=48, align_self="center")),
             ("Where it stands among marks, some with no name.",
-             lambda: kit.timeline([(0, "Jan"), 1 / 8, (1 / 4, "Apr"), 3 / 8, (1 / 2, "Jul"), 5 / 8, (3 / 4, "Oct"), 7 / 8, (1, "Dec")], at=at)),
+             lambda: kit.timeline([(0, "Jan"), 1 / 8, (1 / 4, "Apr"), 3 / 8, (1 / 2, "Jul"), 5 / 8, (3 / 4, "Oct"), 7 / 8, (1, "31 Dec")], at=through)),
             ("Readings, each with its name.", lambda: kit.output({"Monday": day, "full": reading, "GWh": held})),
             ("What a thing is spoken of by, before its name.", lambda: box(kit.tag("a", "Valais"), kit.tag(12, "Grisons"), kit.tag("iv", "Ticino"), gap=10)),
         ],
@@ -163,20 +173,24 @@ def groups(week, time):
             ("What a function is written in. The calls here are read by it.",
              lambda: text(kit.source(lakes.share), classes="code", font_size=9.5, line_height="13px")),
         ],
-        ("Rooms for bodies", "one sort, a piece of metal type", "piece room"): [
+        ("Rooms for bodies", "one sort, a piece of metal type", "piece room stage_of"): [
             ("Five panels of light, each a lamp and each mirrored.", lambda: kit.studio(sort(), view(), **letter, **room)),
             ("The same with panels of its own, a window and a rim.",
-             lambda: kit.studio(sort(), view(), panels=window, **letter, **room)),
+             lambda: kit.studio(sort(), view(), panels={
+                 "Window": kit.LightPanel("-75deg", "25deg", 5, 4, 4, illuminance=5200, shadows=True), "Rim": kit.LIGHT_PANELS["Rim"]}, **letter, **room)),
             ("Its two halves apart, for a scene that has the rest: here with no floor.",
              lambda: scene(sort(), view(), kit.studio_lamps(reach=1.7), environment=kit.studio_surroundings(kit.LIGHT_PANELS), tonemap="neutral", **room)),
             ("Three lamps with nothing round them to mirror, and a camera that goes round. Metal is flat in it.",
-             lambda: scene(sort(), kit.three_point(shadows=True), kit.orbit_camera(time, radius=5.9, height=2.3, fov="23deg", azimuth="-27deg"), background=PALETTE.cell, **room)),
+             lambda: scene(sort(), kit.three_point(shadows=True), kit.orbit_camera(time, radius=5.9, height=2.3, fov="25deg", azimuth="-27deg"), background=PALETTE.cell, **room)),
         ],
         ("The look, on other surfaces", "", "piece room"): [
-            ("A page of HTML in the same look: written() renders kit.page(…), with these rules.", lambda: written(kit.PAGE_STYLESHEET)),
-            ("And in the dark palette.", lambda: written(kit.page_stylesheet(kit.DARK))),
+            ("A page of HTML in the same look. printed() is the sketch's, and makes a picture of it.",
+             lambda: printed(kit.page(well, title="Lakes", subtitle="52 weeks"), kit.PAGE_STYLESHEET)),
+            ("And in the dark palette.",
+             lambda: printed(kit.page(well, title="Lakes", subtitle="52 weeks"), kit.page_stylesheet(kit.DARK))),
             ("Part of a sheet in another palette: the dark one.", lambda: box(said(), stylesheet=kit.stylesheet(kit.DARK), **lined)),
-            ("Or in one of the sketch's own.", lambda: box(said(), stylesheet=kit.stylesheet(river), **lined)),
+            ("Or in one of the sketch's own.",
+             lambda: box(said(), stylesheet=kit.stylesheet(kit.Palette("#eef1f0", "#d5dddb", "#12302f", figure="#12302f", warm="#0b6e6e")), **lined)),
         ],
         ("What it is set in", "", "piece open"): [
             ("The colours by name. One is an accent, and rose is its tint.", lambda: swatches(kit.PALETTE)),
@@ -191,18 +205,18 @@ def groups(week, time):
 
 def shown(piece, said: str, field: str):
     """A piece in its field, over its call with the kit's own names in red, and what it is for."""
-    call = kit.source(piece)
+    # Every other part is a name that stands after "kit.", so a keyword or a word that is spelled as one is left in ink.
+    parts = split(r"\bkit\.(\w+)", kit.source(piece))
     return box(
         box(piece(), classes=field),
-        kit.listing(call.replace("kit.", ""), marked=findall(r"kit\.(\w+)", call), font_size=10.5, line_height=1.3, white_space="normal"),
+        text(*(span(part, color=RED, font_weight=700) if place % 2 else part for place, part in enumerate(parts) if part), classes="call"),
         text(said, classes="caption"), gap=6)
 
 
 def pieces(week, time):
-    """All of them, and a count of how many of the kit's names the sheet says."""
+    """All of them, how many of the kit's names stand in a call that is printed, and those that stand in none."""
     all_of = groups(week, time)
-    said = " ".join([*(kit.source(piece) for group in all_of.values() for _, piece in group), kit.source(written), kit.source(shown), kit.source(pieces), kit.source(stars), kit.source(groups)])
-    named = {name for name in kit.__all__ if f"kit.{name}" in said}
+    named = {name for group in all_of.values() for _, piece in group for name in findall(r"\bkit\.(\w+)", kit.source(piece))} & {*kit.__all__}
     left = sorted(set(kit.__all__) - named)
     return kit.columns(
         box(stars(), (kit.section(heading, kit.comparison((shown(piece, use, field) for use, piece in group), columns=4, row_gap=14), minor=True, note=note, gap=9)

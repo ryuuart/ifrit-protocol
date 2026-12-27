@@ -21,19 +21,20 @@ MEASURE, BETWEEN = 58, 2
 
 #: What stands where, a row of letters for a row of the page. A row with a star takes the height that the others leave.
 PLANS = {
-    1: "A B C* D* E F G H I J",
-    2: "AA BC DC* EI FI GJ HH",
-    3: "AAA BBD CCE* CCJ IIF IIG HHH",
+    1: "A B C* D E F G H I J",
+    2: "AA CC* BD EI FJ GJ HH",
+    3: "AAA BBD CCE* CCG IIJ IIF HHH",
     4: "AAAA BBDD CCCC* EEFG IIJJ HHHH",
-    5: "AAAAA BBCCC DDCCC* EEEGG IIIFF IIIJJ HHHHH",
-    6: "AAAAAA BBBEEE BBBFGG CCCCDD* CCCCJJ IIIIJJ HHHHHH",
+    5: "AAAAA BBCCC DDCCC EECCC* IIIFF IIIGG IIIJJ HHHHH",
+    6: "AAAAAA BBBDDD BBBFFF CCCCGG CCCCEE* CCCCII CCCCJJ HHHHHH",
 }
 #: The paragraph in each division: its size, its leading, and how many columns of text it runs in.
-SETTINGS = {1: (24, 30, 1), 2: (13, 18, 1), 3: (20, 24, 1), 4: (9, 12, 2), 5: (20, 24, 1), 6: (9, 12, 2)}
+SETTINGS = {1: (13, 18, 2), 2: (13, 18, 1), 3: (24, 30, 1), 4: (9, 12, 2), 5: (20, 24, 1), 6: (11, 15, 1)}
 
-LARGEST = 220
+LARGEST = 220                    # px a figure is set at, however wide its columns are
+TANKS, LOW = 11, 8               # units a tank is high, with its name, and where one column is the whole page
 RED = kit.PALETTE.warm
-HUNG = [rule(".index", font_size=9, padding=(1, 2), min_width="1.4em")]      # the number of a piece, small enough for the room between columns
+HUNG = [rule(".index", font_size=8, line_height="10px", padding=(0, 1), min_width=10)]      # the number of a piece, small enough for the room between columns
 
 
 def wide(columns: int) -> int:
@@ -82,6 +83,7 @@ class Language:
     none: str
     names: dict[str, str]
     day: Callable[[int], str]
+    whole: str
     decimal: str = "."
     rows: tuple[tuple, ...] = ()          # of the table, where it is not of the regions
 
@@ -117,6 +119,7 @@ ENGLISH = Language(
     none="no reading",
     names={name: name for name in HOLDS},
     day=day,
+    whole="All",
 )
 
 
@@ -165,6 +168,7 @@ GERMAN = Language(
     none="kein Messwert",
     names={"Valais": "Wallis", "Grisons": "Graubünden", "Ticino": "Tessin", "Elsewhere": "Übrige"},
     day=_tag,
+    whole="Alle",
     decimal=",",
     rows=(
         *(_of_the_year(name, *_POWER[name]) for name in ("Laufkraftwerke", "Speicherkraftwerke", "Photovoltaikanlagen")),
@@ -176,7 +180,7 @@ GERMAN = Language(
 )
 
 #: The page at half its measure: two columns, of which each is as wide as one of four was, and its paragraph as one of four has it.
-NARROW = {2: "AA BC DD* EE IF IG JJ HH"}
+NARROW = {2: "AA BC DD EE* IF IG JJ HH"}
 
 
 def said(week: Any, columns: Any, plan: Any, setting: Any, unit: float, say: Language, look: kit.Palette) -> dict[str, Callable[[], Element]]:
@@ -209,17 +213,21 @@ def said(week: Any, columns: Any, plan: Any, setting: Any, unit: float, say: Lan
     # A chart leaves out numbers that would touch and not names, so a narrow one is given one month of three.
     names = computed(lambda: dict([*zip(lakes.FIRSTS, say.months)][::1 if room("C") > 330 else 3]))
     size_of, leading, lines = (computed(lambda place=place: setting()[place]) for place in range(3))
-    regions = computed(lambda: each_region(say, look, room("C") > 300 and columns() > 1))
+    # The instrument's two halves are parted as the columns are, so that each is of whole columns where the instrument is.
+    halved = computed(lambda: across((reach(plan(), "D")[1] + 1) // 2, columns()) * unit if reach(plan(), "D")[1] > 1 else (room("D") - BETWEEN * unit) / 2)
+    # The names of the curves stand past their ends, where a chart is wide enough to have room there.
+    regions, named = each_region(say, look), computed(lambda: room("C") > 300)
+    curves, under = computed(lambda: {say.whole: SHARE, **regions} if named() else SHARE), computed(lambda: () if named() else tuple(regions.values()))
     log = computed(lambda: happened(week(), say))
-    picture = canvas(lambda pen: tanks(pen, week(), fullest(), look), width=computed(lambda: 0.5 * room("D")), min_height=64, flex_grow=1, font_size=10)
+    picture = canvas(lambda pen: tanks(pen, week(), fullest(), look), width=halved, height=computed(lambda: (LOW if columns() == 1 else TANKS) * unit), font_size=10)
     stretch = {"align_items": "stretch", "flex_grow": 1}
-    # In a row of the page that takes what height is left, the rows of the table share it.
-    spread = {"flex_grow": 1, "grid_template_rows": "auto", "grid_auto_rows": computed(lambda: "1fr" if plan().split()[reach(plan(), "E")[2]].endswith("*") else "auto")}
+    # In a row of the page that takes what height is left, the rows of the table share it, and its heads take none.
+    spread = {"flex_grow": 1, "grid_template_rows": "max-content"}
     return {
         "A": lambda: kit.title_card(say.title, eyebrow=say.kind, subtitle=say.subtitle, notes=[on, count]),
         "B": lambda: kit.numeral(percentage, "%", caption=of_full, font_size=size),
-        "C": lambda: kit.chart(SHARE, regions, at=now, y=(0, 1), x_ticks=names, y_ticks=4, y_tick_format=".0%", **stretch),
-        "D": lambda: kit.instrument(picture, kit.output(held), picture_label=say.lakes, readings_label=say.readings, **stretch),
+        "C": lambda: kit.chart(curves, under, at=now, y=(0, 1), x_ticks=names, y_ticks=4, y_tick_format=".0%", **stretch),
+        "D": lambda: kit.instrument(picture, kit.output(held), picture_label=say.lakes, readings_label=say.readings, gap=BETWEEN * unit),
         "E": lambda: kit.table(rows, heads=say.heads, marked=marked, **spread),
         "F": lambda: kit.meter(parts, say.all_of_it, all_held, bar=colors),
         "G": lambda: row(kit.gauge(level, percentage), kit.dial(turn, ticks=12), gap=14),
@@ -229,12 +237,9 @@ def said(week: Any, columns: Any, plan: Any, setting: Any, unit: float, say: Lan
     }
 
 
-def each_region(say: Language, look: kit.Palette, named: bool) -> list[Any]:
-    """A thin line for each region under that of all of them, with its name where the chart has the height for four."""
-    stands = {"Valais": (39, -8), "Grisons": (43, -7), "Ticino": (43, -8), "Elsewhere": (4, -9)}         # the week a name stands at, and how far over the line
-    drawn = [plot.line([(week, held / HOLDS[name]) for week, held in enumerate(HELD[name])], stroke=look.sky, stroke_width=1) for name in HOLDS]
-    return drawn + [plot.label(say.names[name], week, HELD[name][week] / HOLDS[name], offset=(0, over), color=look.ash)
-                    for name, (week, over) in stands.items() if named]
+def each_region(say: Language, look: kit.Palette) -> dict[str, Any]:
+    """A thin line for each region, by its name."""
+    return {say.names[name]: plot.line([(week, held / HOLDS[name]) for week, held in enumerate(HELD[name])], stroke=look.ash, stroke_width=1) for name in HOLDS}
 
 
 def happened(week: int, say: Language) -> list[Any]:
@@ -276,7 +281,7 @@ def report(week: Readable[int], columns: Any, *, unit: float, height: float, say
     def placed(index: int, letter: str, made: Callable[[], Element]) -> Element:
         def lines(first: int):
             return computed(lambda: "{} / span {}".format(*(reach(plan(), letter)[first] + 1, reach(plan(), letter)[first + 1])))
-        return box(made(), kit.tag(index, position="absolute", top=0, left=-14, stylesheet=HUNG),
+        return box(made(), kit.tag(index, position="absolute", top=0, right="100%", margin_right=3, stylesheet=HUNG),
                    grid_column=lines(0), grid_row=lines(2), min_width=0, position="relative")
 
     def heights() -> str:
