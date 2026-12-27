@@ -6,15 +6,21 @@ from collections.abc import Callable
 import numpy as np
 
 from sigil import Image, Session, sketch, use_time
+from sigil.color import rgba
 from sigil.signals import computed
 
 UNIT = 998                                      # the exposure at which a lux on white shows as a part in pi of white
 EXPOSURE = 1.0
 
 
-def linear(color: str) -> np.ndarray:
+def linear(color) -> np.ndarray:
     """A colour as light, from 0 to 1."""
-    return decoded(np.array([int(color[at:at + 2], 16) for at in (1, 3, 5)]) / 255)
+    return decoded(np.array(rgba(color)[:3]))
+
+
+def luminance(color) -> float:
+    """How bright the light of a colour is to the eye, where that of white is 1."""
+    return float(linear(color) @ (0.2126, 0.7152, 0.0722))
 
 
 def decoded(shown: np.ndarray) -> np.ndarray:
@@ -58,7 +64,12 @@ def taken(width: int, height: int, scenes: list[Callable], steps: int = 1, **sai
 
 
 def developed(light: np.ndarray) -> Image:
-    """Light as a picture, by the curve of a film: each part of it short of white however bright it is."""
-    shown = np.clip(255 * encoded(1 - np.exp(-1.7 * light)), 0, 255).astype(np.uint8)
+    """Light as a picture, by the curve that a scene's ``tonemap="neutral"`` has: a colour stays as it is until it nears white."""
+    least = light.min(-1, keepdims=True)
+    light = light - np.where(least < 0.08, least - 6.25 * least ** 2, 0.04)
+    most = light.max(-1, keepdims=True)
+    held = np.where(most < 0.76, most, 1 - 0.24 ** 2 / np.maximum(most - 0.52, 0.24))
+    light = held + (light * held / np.maximum(most, 1e-9) - held) / (0.15 * (most - held) + 1)
+    shown = np.clip(255 * encoded(light), 0, 255).astype(np.uint8)
     height, width, _ = shown.shape
     return Image.from_rgba8(width, height, np.dstack([shown, np.full((height, width), 255, np.uint8)]).tobytes())
