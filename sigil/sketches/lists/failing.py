@@ -17,13 +17,15 @@ from lists.drawing import ASH, INK, PAPER, ROSE, WARM, filled, stroked, words
 
 FILE = Path(__file__).parent / "inner_entries.py"
 GIVEN = '"46": "Keane",', '"46": "Keane", "88": "Costa",'       # what the save alters, and what to
-WIDE, HIGH = 240, 124
+LOOKED_AFTER = "IS_LOOKED_AFTER = False", "IS_LOOKED_AFTER = True"
+WIDE, HIGH = 176, 124
 
 
 class Told(NamedTuple):
     without: Image
     said: list[str]
     mended: Image
+    looked_after: Image                         # the same with a boundary round each row
 
 
 @cache
@@ -45,7 +47,14 @@ def told() -> Told:
         live.poll()
         for _ in range(16):
             live.step(0.05)
-        return Told(without, [line for line in said if line and set(line) - set("~^ ")], live.image)
+        mended = live.image
+        path.write_text(source.replace(*LOOKED_AFTER), encoding="utf-8")
+        guarded = Live(path, target="cpu", pixel_ratio=2, report=lambda said: None)
+        with catch_warnings():
+            simplefilter("ignore")              # a fallback is warned of, and here it is what was meant
+            for _ in range(50):
+                guarded.step(0.05)
+        return Told(without, [line for line in said if line and set(line) - set("~^ ")], mended, guarded.image)
 
 
 PICTURES, RATE = 48, 12
@@ -94,7 +103,7 @@ def back() -> Element:
     def draw(pen: Graphics) -> None:
         left, high = 104, 22
         step = (pen.width - left) / PICTURES
-        for at, said in ((LISTED, "88 is listed"), (ENTERED, "it is entered"), (ASKED, "somebody asks")):
+        for at, said in ((LISTED, "88 is listed"), (ENTERED, "its entry comes"), (ASKED, "Try again")):
             x = left + step * at
             stroked(pen, WARM, 1.2)
             pen.line(x, 2, x, 78)
@@ -114,7 +123,7 @@ def back() -> Element:
                 elif state == "fallback":
                     filled(pen, ROSE)
                     pen.rect(x, y, wide, high)
-                    words(pen, "88 has no entry. Try again", x + 8, y + 15, 11, INK, 500)
+                    words(pen, "88 no entry", x + 8, y + 15, 11, INK, 500)
                 else:
                     stroked(pen, ASH, 1, (3, 3))
                     pen.rect(x + 0.5, y + 0.5, wide - 1, high - 1)
@@ -128,9 +137,10 @@ def section() -> list[Element]:
     lines = found.said[1:found.said.index(raised)]
     return [
         kit.comparison(
-            kit.figure(image(found.without, width=WIDE, height=HIGH), label="88 crosses the line. Four go on.", caption="The hole is the dashed place under every row."),
-            kit.figure(image(found.mended, width=WIDE, height=HIGH), label="A save with its entry", caption="88 counts from 0. The others go on.")),
-        kit.figure(kit.listing(*lines, raised, marked=("ENTRIES[number]", raised), font_size=10.5, line_height=1.45), label="What the host says, for as long as 88 is listed"),
-        kit.figure(back(), label="The entry comes while the race goes on, and no file is saved",
-                   caption="With no boundary the row comes by itself in the picture in which its name can be worked out. The one that was looked after waits to be asked."),
+            kit.figure(image(found.without, width=WIDE, height=HIGH), label="88 has no entry", caption="Its row fails and leaves a hole. The four others run on."),
+            kit.figure(image(found.looked_after, width=WIDE, height=HIGH), label="With an error_boundary", caption="Something of your own stands in the place of the row."),
+            kit.figure(image(found.mended, width=WIDE, height=HIGH), label="Its entry is saved", caption="The row comes and counts from 0. The others count on."), column_gap=20),
+        kit.figure(kit.listing(*lines, raised, marked=("ENTRIES[number]", raised), font_size=10, line_height=1.45), label="What the host reports for as long as 88 is in the list"),
+        kit.figure(back(), label="The same with no save: the entry arrives while the race goes on",
+                   caption="With no boundary the row appears by itself as soon as its name can be worked out. A row inside error_boundary stays failed until someone presses Try again."),
     ]

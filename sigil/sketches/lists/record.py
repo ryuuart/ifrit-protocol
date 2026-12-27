@@ -16,6 +16,8 @@ anew with that.
 from sigil.elements import Element
 from sigil.signals import signal
 
+NAMED = 3                                       # the laps after which the score says again whose line is whose
+
 
 class Line:
     """One row, from when it was made until it was gone."""
@@ -23,7 +25,7 @@ class Line:
     def __init__(self, name: str, kept: int):
         self.name, self.kept = name, kept                       # the car, and the laps that were kept for it as the row was made
         self.number = signal(0)                                 # which row it is of all there have been
-        self.places: list[tuple[float, float]] = []             # a second and how far down it was seen, where that changed
+        self.places: list[tuple[float, float, float, float]] = []       # a second, how far down the middle of its first line was seen, its top and its height, where one of these changed
         self.rests: list[list[float | None]] = []               # from when until when it was on its way out
         self.beats = self.seen = 0
         self.seconds = self.made = 0.0
@@ -40,6 +42,8 @@ class Record:
         self.lines: list[Line] = []
         self.count = signal(dict(made=0, again=0, back=0))
         self.saves = signal([])                                 # when each run of the body of the sheet was mounted
+        self.quiet: list[float] = []                            # seconds at which every row had stood still for a while
+        self._told = 0                                          # the lap of the last of these
         self._names: set[str] = set()
         self.now = 0.0
 
@@ -69,15 +73,15 @@ class Record:
         self.count()                            # it is another as rows come and end
         return sum(line.laps() for line in self.lines if line.ended is None)
 
-    def note(self, now: float, cards: dict[Line, Element], top: float, window: float) -> None:
-        """Looks where the card of every row is seen, once a frame, and lets go of what is older than the window."""
+    def note(self, now: float, cards: dict[Line, tuple[Element, Element]], top: float, window: float, lap: int) -> None:
+        """Looks where the card of every row and the first line in it are seen, once a frame, and lets go of what is older than the window."""
         self.now = now
         for line in self.lines:
-            card = cards.get(line)
-            if line.ended is not None or card is None or card.parent is None:
+            card, head = cards.get(line, (None, None))
+            if line.ended is not None or card is None or head is None or card.parent is None:
                 continue
-            at = card.bounds
-            down = at.y + at.height / 2 - top
+            at, said = card.bounds, head.bounds
+            seen = said.y + said.height / 2 - top, at.y - top, at.height
             if line.beats == line.seen:
                 if not line.is_leaving:
                     line.rests.append([now, None])
@@ -86,11 +90,18 @@ class Record:
                 self._more("back")
             line.seen = line.beats
             places = line.places
-            if not places or abs(places[-1][1] - down) > 0.02:
-                if places and len(places) > 1 and now - places[-1][0] > 0.05:
-                    places.append((now - 1e-3, places[-1][1]))      # it stood until now
-                places.append((now if places else line.made, down))
+            if not places or any(abs(was - then) > 0.02 for was, then in zip(places[-1][1:], seen)):
+                if places and now - places[-1][0] > 0.05:
+                    places.append((now - 1e-3, *places[-1][1:]))      # it stood until now
+                places.append((now if places else line.made, *seen))
             while len(places) > 2 and places[1][0] < now - window:
                 places.pop(0)
+        running = [line for line in self.lines if line.ended is None and line.places]
+        if lap < self._told:                                    # another race
+            self._told = 0
+        if lap >= self._told + NAMED and running and all(line.places[-1][0] < now - 0.8 for line in running):
+            self.quiet.append(now)
+            self._told = lap
+        self.quiet = [second for second in self.quiet if second > now - window]
         if self.lines and self.lines[0].ended is not None and self.lines[0].ended < now - window:
             self.lines.pop(0)

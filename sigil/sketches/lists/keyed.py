@@ -2,7 +2,8 @@
 
 ``each`` knows a row by its item. So what is put in the list decides which row
 is which after a change: the car, a place, all that is shown, or the whole
-list as one. In a drawing of a change the rows stand at the left as they were
+list as one. Every change has the gaps that would come of it, since a gap is
+part of what a row shows. In a drawing of a change the rows stand at the left as they were
 and at the right as they are, and a line joins what is one row.
 """
 
@@ -26,10 +27,10 @@ KNOWN_BY = {
     "nothing": lambda order, gaps, card, tower: each(computed(lambda: [tuple(order())]), tower),
 }
 COMES_OF_IT = {
-    "the car": "Whoever moves, takes the row along.",
-    "the place": "Rows stay where they are, and cars pass through them.",
-    "all it shows": "One number is another, and so is the row.",
-    "nothing": "The list is one thing. If it is another, all is.",
+    "the car": "A car that moves takes its row with it.",
+    "the place": "The rows stand still, and the cars pass through them.",
+    "all it shows": "A row is thrown away as soon as any figure in it changes.",
+    "nothing": "The whole order is one item. Any change of it makes every row anew.",
 }
 
 
@@ -41,13 +42,13 @@ class Change(NamedTuple):
 
 
 START = ["12", "7", "31", "5", "50"]
-GAPS = {"12": "", "7": "1.9", "31": "2.2", "5": "8.0", "50": "9.4", "8": "0.7"}
+GAPS = {"12": "", "7": "1.9", "31": "2.2", "5": "8.0", "50": "9.4", "8": "0.7"}     # as each was at the last line it went over
 OPENED = "31"                                   # the row that somebody opened before anything changed
 CHANGES = [
-    Change("A gap ticks", "5 is 0.2 nearer. Nobody moves.", START, {"5": "7.8"}),
-    Change("A pass", "31 goes by 7 on the straight.", ["12", "31", "7", "5", "50"]),
-    Change("A car out", "7 stops, and stays there.", ["12", "31", "5", "50"]),
-    Change("A car back", "8 comes out of the garage, second.", ["12", "8", "7", "31", "5", "50"]),
+    Change("One lap more", "Nobody passes, and every gap changes, as it does at every line of a race.", START, {"7": "1.7", "31": "2.4", "5": "7.8", "50": "9.9"}),
+    Change("A pass", "31 goes ahead of 7, so the gaps of these two change.", ["12", "31", "7", "5", "50"], {"31": "1.8", "7": "2.1"}),
+    Change("A car out", "7 stops between two lines. No gap has changed yet.", ["12", "31", "5", "50"]),
+    Change("A car back", "8 comes out of the garage, second. No gap has changed yet.", ["12", "8", "7", "31", "5", "50"]),
 ]
 
 
@@ -103,7 +104,7 @@ def outcome(known_by: str, place: int) -> Outcome:
 STEP, EDGE = 17, 30
 
 
-def joined(found: Outcome, labels: Callable[[str], str] = str, edge: float = EDGE, marks_opened: bool = True) -> Element:
+def joined(found: Outcome, labels: Callable[[str, int], str] = lambda car, count: car, edge: float = EDGE, marks_opened: bool = True) -> Element:
     """Before at the left and after at the right, with a line for every row that is in both."""
     def draw(pen: Graphics) -> None:
         left, right = edge, pen.width - edge
@@ -112,7 +113,7 @@ def joined(found: Outcome, labels: Callable[[str], str] = str, edge: float = EDG
         for place, (row, was) in enumerate(zip(found.before, found.was)):
             y = down(place)
             opened = marks_opened and row.number == found.opened
-            words(pen, labels(was), left - 7, y + 4, 11, INK, 700 if opened else 400, "right")
+            words(pen, labels(was, row.count), left - 7, y + 4, 11, INK, 700 if opened else 400, "right")
             if row.number not in at:
                 stroked(pen, INK, 2.2 if opened else 1.2)
                 pen.line(left, y, left + 20, y)
@@ -133,14 +134,14 @@ def joined(found: Outcome, labels: Callable[[str], str] = str, edge: float = EDG
                 stroked(pen, FAINT, 1.2)
                 pen.line(right - 20, y, right, y)
                 dot(pen, right - 20, y, INK, 2.6)
-            words(pen, labels(now), right + 7, y + 4, 11, WARM if wrong else INK, 700 if opened or wrong else 400)
+            words(pen, labels(now, row.count), right + 7, y + 4, 11, WARM if wrong else INK, 700 if opened or wrong else 400)
 
     return canvas(draw, height=STEP * max(len(found.before), len(found.after)) + 2)
 
 
 def says(found: Outcome) -> str:
     was, now = found.stands_for(found.opened)
-    held = "31 is still open" if now == was else "What was open is gone" if now is None else f"What was open shows {now}"
+    held = "31 is still open" if now == was else "The open row is gone" if now is None else f"The open row now shows {now}"
     return f"{held}\n{found.made} made, {found.ended} ended, {found.travelled} travelled"
 
 
@@ -157,7 +158,7 @@ def crossing() -> Element:
             is_right = found.stands_for(found.opened)[1] == OPENED
             cells.append(box(joined(found), text(says(found), font_size=10.5, line_height="13px", color=ASH if is_right else WARM), gap=3))
     totals = [sum(outcome(name, place).made for place in range(len(CHANGES))) for name in KNOWN_BY]
-    cells.append(text("Bodies run for the four", font_size=13, font_weight=700))
+    cells.append(text("Rows made in the four", font_size=13, font_weight=700))
     cells += [text(str(total), font_size=22, font_weight=700, line_height=1) for total in totals]
     return grid(*cells, grid_template_columns="150px repeat(4, minmax(0px, 1fr))", column_gap=26, row_gap=14)
 
@@ -165,40 +166,51 @@ def crossing() -> Element:
 # One name twice.
 
 BROTHERS = ["64", "46", "33", "77"]
+COMES = {0: "64", 4: "46", 9: "33", 15: "77"}   # who comes to the list in which picture, so that no two rows have counted the same
+CHANGED = 20
 PAIRED = [
-    Change("Keane passes one of them", "The first Reyes is first of the two still.", ["46", "64", "33", "77"]),
-    Change("The first Reyes is out", "Nothing else is another, and the list has only lost one.", ["46", "33", "77"]),
-    Change("He is out as Sato passes the other", "Both in one picture. The first name goes to the first row.", ["46", "77", "33"]),
+    Change("Keane passes one of them", "The Reyes of 64 is the first of the two still.", ["46", "64", "33", "77"]),
+    Change("The first Reyes is out", "The list has lost one, and is otherwise as it was.", ["46", "33", "77"]),
+    Change("He is out just as Sato passes the other", "Two changes in one picture.", ["46", "77", "33"]),
 ]
+LISTED = {
+    "surnames": lambda surnames, numbers, card: each(surnames, card),
+    "numbers": lambda surnames, numbers, card: each(numbers, card),
+}
 
 
 @cache
-def paired(place: int, by_name: bool) -> Outcome:
-    cars = signal(BROTHERS)
-    listed = {number: ENTRIES[number].name if by_name else number for number in BROTHERS}
+def paired(place: int, by: str) -> Outcome:
+    cars = signal([])
 
     def component(rows: Rows) -> Element:
-        return column(each(computed(lambda: [listed[number] for number in cars()]), lambda name: rows.made(name, lambda row: box(height=20))))
+        surnames = computed(lambda: [ENTRIES[number].name for number in cars()])
+        return column(LISTED[by](surnames, cars, lambda name: rows.made(name, lambda row: box(height=20))))
 
-    before, after = run(component, {1: lambda page: cars.set(PAIRED[place].order)}, 2)
+    changes = {picture: lambda page, number=number: cars.set([*cars(), number]) for picture, number in COMES.items()}
+    before, after = run(component, {**changes, CHANGED: lambda page: cars.set(PAIRED[place].order)}, CHANGED + 1, settle=1)[-2:]
     return Outcome(before, after, BROTHERS, PAIRED[place].order, 0)
 
 
 def brothers() -> Element:
     """Three changes to a list in which two drivers have one surname, listed by that and by number."""
-    def label(number: str) -> str:
-        return f"{ENTRIES[number].name} {number}"
+    def label(number: str, count: int) -> str:
+        return f"{ENTRIES[number].name} {number}\N{EM SPACE}{count}"
 
-    cells: list[Element] = [box(), text("each(surnames, card)", font_family=kit.MONO, font_size=10.5), text("each(numbers, card)", font_family=kit.MONO, font_size=10.5)]
+    cells: list[Element] = [text("The figure after a name is what its row has counted.", font_size=10.5, line_height="13px", color=ASH)]
+    cells += [box(text(f"By {by}", font_size=13, font_weight=700), text(kit.source(listed), font_family=kit.MONO, font_size=10), gap=3) for by, listed in LISTED.items()]
     for place, change in enumerate(PAIRED):
         cells.append(box(text(change.said, font_size=12, font_weight=700, line_height="14px"), text(change.why, font_size=10.5, line_height="13px", color=ASH), gap=3))
-        for by_name in (True, False):
-            found = paired(place, by_name)
-            wrong = [found.stands_for(row.number) for row in found.before]
-            mistaken = [(was, now) for was, now in wrong if now is not None and now != was]
-            cells.append(box(joined(found, label, 58, marks_opened=False),
-                             text(f"{mistaken[0][1]} has the row of {mistaken[0][0]}, with its laps" if mistaken else "Each has its own", font_size=10.5, color=WARM if mistaken else ASH), gap=3))
-    cells += [text("The rule", font_size=12, font_weight=700), text("What both lists begin with and end with keeps its rows. A list that has only lost some has the rest in their order. In any other, the first of two equal goes to the first.",
-                                                                font_size=11, line_height="14px", color=ASH),
-              text("Nothing says that it was a guess. List what is one of a kind, and have the row look up the name.", font_size=11, line_height="14px", color=ASH)]
-    return grid(*cells, grid_template_columns="130px repeat(2, minmax(0px, 1fr))", column_gap=16, row_gap=12)
+        for by in LISTED:
+            found = paired(place, by)
+            taken = [(row, *found.stands_for(row.number)) for row in found.before]
+            mistaken = [(row, was, now) for row, was, now in taken if now is not None and now != was]
+            cells.append(box(joined(found, label, 72, marks_opened=False),
+                             text(f"{mistaken[0][2]} has got the row of {mistaken[0][1]}, which had counted {mistaken[0][0].count}" if mistaken else "Each keeps its own row",
+                                  font_size=10.5, line_height="13px", color=WARM if mistaken else ASH), gap=3))
+    cells.append(box(
+        text("How equal names are told apart", font_size=12, font_weight=700),
+        text("Rows at the start and at the end of the list that are as they were keep their places. If the list has only lost items, the rest are matched in order. Otherwise the first of two equal names gets the first row. "
+             "That is a guess, and no warning says so. List something that is unique, such as the number, and look the name up in the row.", font_size=11, line_height="14.5px", color=ASH),
+        gap=3, grid_column="1 / -1"))
+    return grid(*cells, grid_template_columns="108px repeat(2, minmax(0px, 1fr))", column_gap=22, row_gap=12)

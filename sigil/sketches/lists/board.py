@@ -11,12 +11,13 @@ from collections.abc import Iterable
 
 from sigil.signals import signal
 
-from lists.race import ENTRIES, FAULTS, LAPS, LINES, Happened, Passed, race
+from lists.race import ENTRIES, FAULTS, LINES, Happened, Passed, race
 
 PACE = 2.0                                      # seconds of the sheet for a lap of the race
 LAP = 104.0                                     # the seconds of that lap
 FORMING, EACH = 0.6, 0.15                       # when the first car comes to the grid, and how long after it the next
 GREEN = 3.0                                     # when the race begins
+SHOWN_FOR = 8                                   # the laps for which the row of a car that came back stays open
 AFTER, EMPTY = 5.0, 3.0                         # how long the result stands, and how long nothing does
 
 STORY = race()
@@ -46,10 +47,12 @@ class Board:
         self.garage = signal([])                # who is being mended there
         self.fight = signal(frozenset())        # the two that are closest to one another
         self.spoken = signal("")                # the car that something became of last
-        self.changes = signal(0)                # how often the order has been another since the start
+        self.returned = signal("")              # the car that came back to a new row, for its first laps in that
+        self.passes = signal(0)                 # how often one car has gone ahead of another since the start
         self.lead = signal(0)                   # the laps that the first one has behind it
         self.log = signal([])
         self.laps_at: list[tuple[int, float]] = []          # when the leader began a lap, in seconds of the sheet
+        self.pits: list[tuple[float, str]] = []             # when who went in for fuel and tyres, in the same
         self.now = 0.0
         self._begin()
 
@@ -57,11 +60,12 @@ class Board:
         self._next = 0
         self._stands: dict[str, tuple[int, float]] = {}     # lines behind it, and how long ago the last, the longer the better
         self._over: dict[tuple[int, str], float] = {}
+        self._order: list[str] = []         # who runs, after the last thing that came about
         self._gone: list[str] = []
-        self._out: set[str] = set()
         self._stopped: set[str] = set()
         self._first: dict[int, str] = {}
         self._picked = -2
+        self._since = 0                         # the laps of the car that came back, since it did
 
     def play(self, seconds: float) -> None:
         """Brings everything up to a moment of the sheet."""
@@ -81,18 +85,19 @@ class Board:
                 self.order.set([])
                 self.fight.set(frozenset())
         else:
-            before = self.order.peek()
+            self._order = self._order or self.order.peek()
             while self._next < len(STORY) and STORY[self._next].at * PACE / LAP <= time - GREEN:
                 self._tell(STORY[self._next], seconds)
+                self._rank()                    # after each line, so that no pass is missed where two fall in one frame
                 self._next += 1
             if self._stands:
-                self._rank(before)
-                self._pick(self.order())
+                self.order.set(self._ranked(self._gone))
+                self._pick(self._order)
 
     def _clear(self) -> None:
         for kept in self.cars.values():
             kept.clear()
-        for value, empty in ((self.order, []), (self.garage, []), (self.fight, frozenset()), (self.spoken, ""), (self.changes, 0), (self.lead, 0)):
+        for value, empty in ((self.order, []), (self.garage, []), (self.fight, frozenset()), (self.spoken, ""), (self.returned, ""), (self.passes, 0), (self.lead, 0)):
             value.set(empty)
         self._begin()
 
@@ -109,6 +114,10 @@ class Board:
                 kept.laps.set((*kept.laps(), (one.lap, self._in_lane(one))))
             self._stands[one.number] = one.lines, -one.at
             self._over[one.lines, one.number] = one.at
+            if one.number == self.returned.peek() and one.lap is not None:
+                self._since += 1
+                if self._since > SHOWN_FOR:
+                    self.returned.set("")
             if one.lines not in self._first:
                 self._first[one.lines] = one.number
                 if one.lines % LINES == 0:
@@ -131,8 +140,12 @@ class Board:
             self._stopped.discard(one.number)
             self.garage.set([number for number in self.garage() if number != one.number])
             kept.word.set("")
+            if FAULTS[one.number].in_garage:
+                self.returned.set(one.number)
+                self._since = 0
             said = f"goes again, {len(kept.laps())} laps"
         elif one.what == "pits":
+            self.pits = [*self.pits[-40:], (seconds, one.number)]
             said = "fuel and tyres"
         elif one.what == "flag":
             said = "the flag"
@@ -144,21 +157,24 @@ class Board:
         following = STORY[self._next + 1] if self._next + 1 < len(STORY) else None
         return isinstance(following, Happened) and following.what == "pits" and following.number == one.number
 
-    def _rank(self, before: list[str]) -> None:
-        order = sorted((number for number in self._stands if number not in self._stopped or number in self._gone), key=self._stands.get, reverse=True)
-        order += [number for number in before if number not in self._stands and number not in self._stopped]
-        if order == before:
-            return
-        self.order.set(order)
-        self.changes.set(self.changes() + 1)
-        for place, number in enumerate(order):
-            if number in before and place < before.index(number) and set(order) == set(before):
-                passed = before[place]
-                self._note(f"{number:>2} {ENTRIES[number].name} passes {ENTRIES[passed].name}, {place + 1}")
+    def _ranked(self, also: Iterable[str] = ()) -> list[str]:
+        """Who runs, by the lines each has behind it, and who has just gone where they are asked for too. One that has gone over no line yet stands as it did."""
+        still = [number for number in self._order if number not in self._stands]
+        ranked = [number for number in self._stands if number not in self._stopped or number in also]
+        return sorted(ranked, key=self._stands.__getitem__, reverse=True) + still
+
+    def _rank(self) -> None:
+        """Works the order out anew, and counts and tells every pass. A car that comes back, or leaves, has passed nobody by that."""
+        before, self._order = self._order, self._ranked()
+        for number in self._order:
+            for passed in before[:before.index(number)] if number in before else ():
+                if passed in self._order and self._order.index(number) < self._order.index(passed):
+                    self.passes.set(self.passes() + 1)
+                    self._note(f"{number:>2} {ENTRIES[number].name} passes {ENTRIES[passed].name}, {self._order.index(number) + 1}")
 
     def _pick(self, order: list[str]) -> None:
         """Every three laps, the two of one lap that were closest at the last line both of them went over."""
-        order = [number for number in order if number in self._stands and number not in self._stopped]
+        order = [number for number in order if number in self._stands]
         if self.lead() < self._picked + 3 or self.lead() < 2:
             return
 

@@ -1,5 +1,8 @@
 """Lists that are folded shut while the race goes on, and one that is empty most of the time. All three are live."""
 
+from collections.abc import Callable
+from textwrap import dedent
+
 from sigil import Frame, Graphics, kit, on_cleanup, use_frame
 from sigil.elements import Element, box, canvas, column, row, rule, text
 from sigil.signals import Readable, computed, each, signal, when
@@ -32,7 +35,17 @@ class Life:
         self.seconds = signal(0.0)
 
 
-def fold(title: str, names: Readable[list[str]], time: Readable[float], lanes: list[str], *, keeps_rows: bool = True, folds: bool = True, nobody: str = "Nobody") -> list[Element]:
+def made_outside(is_open, names, car, nobody, fold):
+    cars = each(names, car, fallback=nobody)
+    return when(is_open, lambda: fold(cars))
+
+
+def made_as_it_opens(is_open, names, car, nobody, fold):
+    return when(is_open, lambda: fold(
+        each(names, car, fallback=nobody)))
+
+
+def fold(title: str, names: Readable[list[str]], time: Readable[float], lanes: list[str], *, way: Callable[..., Element] = made_outside, folds: bool = True, nobody: str = "Nobody") -> list[Element]:
     """A heading over a list, and a chart of the rows it has had."""
     lives: list[Life] = []
     shut: list[list[float | None]] = []                 # from when until when it was
@@ -69,9 +82,6 @@ def fold(title: str, names: Readable[list[str]], time: Readable[float], lanes: l
         live("")
         return text(nobody, classes="nobody")
 
-    def cars() -> each:
-        return each(names, car, fallback=empty)
-
     def chart(pen: Graphics) -> None:
         """A line for each row, from when it was made, in the lane of its car. Grey is where the fold was shut."""
         now, left = time(), 26
@@ -98,22 +108,25 @@ def fold(title: str, names: Readable[list[str]], time: Readable[float], lanes: l
             else:
                 bar(pen, across(ends), y, inked, 4)
 
-    rows = cars() if keeps_rows else None
     height = computed(lambda: ROW * max(len(names()), 1) + 2)
     count = text(computed(lambda: str(len(names()))), margin_left="auto", font_weight=400)
     return [column(row(box(classes=["arrow", {"open": is_open}]), title, count, classes="heading_row", on_click=lambda: told.set(not is_open())),
-                   box(when(is_open, lambda: box(rows if keeps_rows else cars(), classes="fold", height=height)), height=5 * ROW + 4)),
+                   box(way(is_open, names, car, empty, lambda cars: box(cars, classes="fold", height=height)), height=5 * ROW + 4)),
             canvas(chart, height=LANE * len(lanes) + 4)]
 
 
 def folds(board: Board, time: Readable[float]) -> list[Element]:
     of_class = computed(lambda: [number for number in board.order() if ENTRIES[number].group == "GT"])
     lanes = [number for number, entry in ENTRIES.items() if entry.group == "GT"]
+
+    def written(way: Callable[..., Element]) -> Element:
+        return kit.listing(*dedent(kit.source(way).split("\n", 1)[1]).splitlines(), marked="each", font_size=10, line_height=1.45, height=30)
+
     return [kit.comparison(
-        kit.figure(*fold("GT", of_class, time, lanes), label="The list is made outside", code="when(is_open, lambda: box(rows))",
-                   caption="Shut, it stands nowhere and goes on. As it opens, the order is up to date and every count has gone on. Sato stood for longer than a row takes to go here, so he came back to a new one."),
-        kit.figure(*fold("GT", of_class, time, lanes, keeps_rows=False), label="The list is made as it opens", code="when(is_open, lambda: box(each(names, car)))",
-                   caption="Shut, there is no list. As it opens, every row is new and counts from 0."),
-        kit.figure(*fold("Garage", board.garage, time, ["8", ""], folds=False, nobody="Nobody in the garage"), label="A list with nobody in it", code="each(garage, car, fallback=nobody)",
-                   caption="What says so is a row like any other, made each time the list comes to be empty. Here it has gone while car 8 was mended."),
+        kit.figure(written(made_outside), *fold("GT", of_class, time, lanes), label="The list is made outside the fold",
+                   caption="While it is shut the rows are not seen, and go on counting. As it opens the order is up to date. Sato stopped for longer than a row takes to leave here, so he came back to a new row."),
+        kit.figure(written(made_as_it_opens), *fold("GT", of_class, time, lanes, way=made_as_it_opens), label="The list is made as the fold opens",
+                   caption="While it is shut there is no list. Every time it opens every row is new and counts from 0. The two differ by where one line stands."),
+        kit.figure(kit.listing("each(names, car, fallback=nobody)", marked="fallback", font_size=10, line_height=1.45, height=30), *fold("Garage", board.garage, time, ["8", ""], folds=False, nobody="Nobody in the garage"), label="A list with nobody in it",
+                   caption="The empty message is a row too, made each time the list empties. It was gone while car 8 was in the garage."),
     )]

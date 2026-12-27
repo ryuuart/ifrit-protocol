@@ -31,13 +31,25 @@ def words(pen: Graphics, said: object, x: float, y: float, size: float = 10.5, c
     pen.text(str(said), x, y)
 
 
-def noted(pen: Graphics, said: str, x: float, y: float, color: str = INK, align: str = "left") -> None:
+def width_of(pen: Graphics, said: str, size: float = 10.5, weight: int = 600) -> float:
+    pen.text_style(font_family=kit.SANS, font_size=size, font_weight=weight, font_variant_numeric="tabular-nums")
+    return pen.text_layout(said).width
+
+
+def noted(pen: Graphics, said: str, x: float, y: float, color: str = INK, align: str = "left", ground: str = PAPER, size: float = 10.5) -> None:
     """Words on a scrap of the ground, over whatever lines go by there."""
-    pen.text_style(font_family=kit.SANS, font_size=10.5, font_weight=600)
-    wide = pen.text_layout(said).width + 6
-    filled(pen, PAPER)
-    pen.rect(x - 3 if align == "left" else x - wide + 3, y - 10, wide, 13)
-    words(pen, said, x, y, 10.5, color, 600, align)
+    wide = width_of(pen, said, size) + 6
+    filled(pen, ground)
+    pen.rect(x - 3 if align == "left" else x - wide + 3, y - size + 0.5, wide, size + 2.5)
+    words(pen, said, x, y, size, color, 600, align)
+
+
+def noted_beside(pen: Graphics, said: str, x: float, y: float, color: str = INK, left_y: float | None = None, off: float = 7) -> None:
+    """Words at the right of a mark, and at the left of it, ``left_y`` down, while they would run off the edge there."""
+    if x + off + width_of(pen, said) <= pen.width:
+        noted(pen, said, x + off, y, color)
+    else:
+        noted(pen, said, x - off, y if left_y is None else left_y, color, "right")
 
 
 def through(pen: Graphics, places: Iterable[tuple[float, float]]) -> None:
