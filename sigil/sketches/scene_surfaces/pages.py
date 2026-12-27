@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 from math import cos, pi, sin, tau
 from pathlib import Path as File
+from typing import NamedTuple
 
 import numpy as np
 
@@ -25,41 +26,68 @@ from scene_surfaces.day import CITIES, City, Day, clock, span
 
 LAND = File(__file__).resolve().parent.parent / "armillary" / "ne_110m_land.geojson"
 PALE, DIM, DEEP, RED = "#f1ece1", "#8a93a6", "#0a0e16", "#ff2f3c"
-SHEET = 2880, 1440                              # pixels of the whole world, which every map is cut out of
 
 
-def world(draw: Callable[[Graphics], None]):
-    """What is drawn in white in degrees, 0, 0 the middle and south down, on black, as pixels."""
-    pen = Graphics(360, 180)
+class Extent(NamedTuple):
+    """A piece of the world, in degrees, and how many pixels a degree has where it is drawn."""
+
+    west: float = -180
+    east: float = 180
+    north: float = 90
+    south: float = -90
+    fine: float = 8
+
+
+WORLD = Extent()                                # what every map is cut out of, but for one that is looked at closely
+
+
+def drawn_in(extent: Extent, draw: Callable[[Graphics], None]):
+    """What is drawn in degrees, 0, 0 the middle of the world and south down, on black, as pixels of a piece of it."""
+    size = extent.east - extent.west, extent.north - extent.south
+    pen = Graphics(*size)
     pen.clear("black")
-    pen.translate(180, 90)
+    pen.translate(-extent.west, extent.north)
     pen.no_stroke()
-    pen.fill("white")
     draw(pen)
-    return render_cpu(pen.finish(), 360, 180, SHEET[0] / 360, reference=False)
+    return render_cpu(pen.finish(), *size, extent.fine, reference=False)
 
 
 @cache
-def land():
+def land(extent: Extent = WORLD):
     """White where there is ground."""
     outlines = [np.asarray(outline) * (1, -1) for feature in json.loads(LAND.read_text(encoding="utf-8"))["features"]
                 for outline in feature["geometry"]["coordinates"]]
 
-    return world(lambda pen: pen.path(Path.polygons(outlines)))
+    def draw(pen: Graphics):
+        pen.fill("white")
+        pen.path(Path.polygons(outlines))
+    return drawn_in(extent, draw)
+
+
+LEFT = {"London", "Reykjavík", "Ushuaia", "New York", "Cape Town"}      # the names that stand to the left of their dots
 
 
 @cache
-def names():
-    """The cities, white on black, each name on the side of its dot where there is room."""
-    left = {"London", "Reykjavík", "Ushuaia", "New York", "Cape Town"}
-
+def names(extent: Extent = WORLD):
+    """The cities, each name on the side of its dot where there is room: red is the name, green a rim round it, and blue which city it is."""
     def draw(pen: Graphics):
         pen.text_style(font_family=kit.SANS, font_size=4.6, font_weight=700)
-        for city in CITIES:
-            pen.circle(city.longitude, -city.latitude, 0.75)
-            pen.text_align("right" if city.name in left else "left", "middle")
-            pen.text(city.name, city.longitude + (-1.9 if city.name in left else 1.9), -city.latitude)
-    return world(draw)
+        for number, city in enumerate(CITIES):
+            left, long = city.name in LEFT, 1.9 + 3.1 * len(city.name)
+            which = 16 * number + 8
+            pen.fill(f"rgb(0 0 {which})")
+            pen.rect(city.longitude - (long if left else 1.6), -city.latitude - 3, long + 1.6, 6)
+            for ink, rim in ((f"rgb(0 255 {which})", 0.75), (f"rgb(255 255 {which})", 0)):
+                pen.fill(ink)
+                pen.stroke(ink)
+                pen.stroke_width(2 * rim)
+                pen.stroke_linejoin("round")
+                if not rim:
+                    pen.no_stroke()
+                pen.circle(city.longitude, -city.latitude, 0.75)
+                pen.text_align("right" if left else "left", "middle")
+                pen.text(city.name, city.longitude + (-1.9 if left else 1.9), -city.latitude)
+    return drawn_in(extent, draw)
 
 
 def grey(image) -> np.ndarray:
@@ -68,14 +96,14 @@ def grey(image) -> np.ndarray:
 
 LIT = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let at = vec2(uv.x * 360.0 - 180.0, mix(params.span.x, params.span.y, uv.y));
-    let sheet = vec2(uv.x, 0.5 - at.y / 180.0);
+    let at = vec2(mix(params.shown.x, params.shown.y, uv.x), mix(params.shown.z, params.shown.w, uv.y));
+    let sheet = (at - params.sheet.xz) / (params.sheet.yw - params.sheet.xz);
     let turn = radians(at.x - params.sun.x);
     let here = radians(at.y);
     let sun = radians(params.sun.y);
     let high = degrees(asin(sin(here) * sin(sun) + cos(here) * cos(sun) * cos(turn)));
     let ground = sample(input0, sheet).r;
-    let mark = sample(input1, sheet).r;
+    let mark = sample(input1, sheet).rgb;
     let day = smoothstep(-18.0, 1.0, high);
     let strong = 0.72 + 0.28 * smoothstep(0.0, 60.0, high);
     let dark = mix(params.inks[0].rgb, params.inks[1].rgb, ground);
@@ -85,7 +113,11 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     color = mix(color, vec3(0.62, 0.68, 0.76), 0.22 * (1.0 - smoothstep(0.10, 0.32, line)));
     let edge = abs(high) / max(fwidth(high), 0.02);
     color = mix(color, params.inks[4].rgb, 0.9 * (1.0 - smoothstep(1.2, 2.6, edge * params.edge)));
-    color = mix(color, mix(params.inks[3].rgb, params.inks[5].rgb, smoothstep(0.42, 0.43, dot(color, vec3(0.3, 0.6, 0.1)))), mark);
+    let city = clamp(i32(mark.b * 255.0 / 16.0), 0, 11);
+    let day_there = params.lit[city / 4][city % 4];
+    let rim = mix(params.inks[0].rgb, params.inks[3].rgb, day_there);
+    color = mix(color, rim, 0.55 * mark.g * (1.0 - mark.r));
+    color = mix(color, mix(params.inks[3].rgb, params.inks[5].rgb, day_there), mark.r);
     var off = abs(at - params.sun.xy);
     off.x = min(off.x, 360.0 - off.x);
     color = mix(color, params.inks[4].rgb, 1.0 - smoothstep(3.0, 3.3, length(off)));
@@ -139,12 +171,21 @@ def drawn(name: str, width: float, height: float, draw: Callable[[Graphics, Day,
     return Page(name, width, height, made, draw)
 
 
-def mapped(north: float, south: float) -> Callable:
-    """How a map from one latitude to another is made: a program that lights the land for the hour."""
+def lit_by_day(day: Day, hour: float) -> list[tuple[float, ...]]:
+    """For each city 1 where its name lies on what is light and is set in ink, and 0 where it lies on what is dark, by fours."""
+    def bright(city: City) -> float:
+        beside = city.longitude + (-1 if city.name in LEFT else 1) * (1.9 + 1.4 * len(city.name))
+        return float(np.dot(tone(day, hour, np.array(city.latitude), np.array(beside)), (0.2126, 0.7152, 0.0722)) > 0.13)
+    inks = [bright(city) for city in CITIES]
+    return [tuple(inks[at:at + 4]) for at in range(0, len(inks), 4)]
+
+
+def mapped(shown: Extent, sheet: Extent = WORLD) -> Callable:
+    """How a map of a piece of the world is made: a program that lights the land for the hour, out of a drawing of at least that piece."""
     def made(page: Page, day: Day, hour):
         def lit(at: float):
-            return texture(shader(LIT, land(), names(), sun=(day.overhead(at), day.north), span=(north, south), inks=INKS,
-                                  edge=1.0), page.width, page.height)
+            return texture(shader(LIT, land(sheet), names(sheet), sun=(day.overhead(at), day.north), shown=shown[:4], sheet=sheet[:4], inks=INKS,
+                                  lit=lit_by_day(day, at), edge=1.0), page.width, page.height)
         return computed(lambda: lit(hour())) if callable(hour) else lit(hour)
     return made
 
@@ -166,18 +207,25 @@ def linear(color: str) -> np.ndarray:
     return ((parts + 0.055) / 1.055) ** 2.4
 
 
+def tone(day: Day, hour: float, latitudes, longitudes) -> np.ndarray:
+    """The light of the map at some places, as three linear channels."""
+    high = day.height(latitudes, longitudes, hour)
+    light = np.clip((high + 18) / 19, 0, 1)
+    light = (light * light * (3 - 2 * light))[..., None] ** 2
+    row = np.clip((90 - np.asarray(latitudes)) * CELLS[1] / 180, 0, CELLS[1] - 1).astype(int)
+    column = np.clip((np.asarray(longitudes) + 180) * CELLS[0] / 360, 0, CELLS[0] - 1).astype(int)
+    share = ground()[row, column][..., None]
+    night_water, night_land, water, dry = map(linear, INKS[:4])
+    dark, bright = night_water + (night_land - night_water) * share, water + (dry - water) * share
+    return dark + (bright - dark) * light
+
+
 def glow(day: Day, hour: float, across: slice = slice(None), north: float = 90, south: float = -90) -> np.ndarray:
     """The light of a part of the map, as three linear channels."""
     longitudes = (np.arange(CELLS[0]) + 0.5) * 360 / CELLS[0] - 180
     latitudes = 90 - (np.arange(CELLS[1]) + 0.5) * 180 / CELLS[1]
     kept = (latitudes < north) & (latitudes > south)
-    high = day.height(latitudes[kept, None], longitudes[None, across], hour)
-    light = np.clip((high + 18) / 19, 0, 1)
-    light = (light * light * (3 - 2 * light))[..., None] ** 2
-    share = ground()[kept][:, across][..., None]
-    night_water, night_land, water, dry = map(linear, INKS[:4])
-    dark, bright = night_water + (night_land - night_water) * share, water + (dry - water) * share
-    return (dark + (bright - dark) * light).reshape(-1, 3).mean(axis=0)
+    return tone(day, hour, *np.broadcast_arrays(latitudes[kept, None], longitudes[None, across])).reshape(-1, 3).mean(axis=0)
 
 
 # Pages drawn with a pen.
@@ -191,11 +239,11 @@ def hours(place: City):
     """A day from midnight to midnight as the height of the sun over one place, whose two ends meet."""
     def draw(pen: Graphics, day: Day, now: float):
         wide, high = pen.width, pen.height
-        level, steep = 0.60 * high, 0.0165 * high
+        at, level = np.linspace(0, 24, 289), 0.60 * high
         pen.clear(DEEP)
         pen.no_stroke()
-        at = np.linspace(0, 24, 289)
-        sun = level - steep * day.height(place.latitude, place.longitude, at)
+        height = day.height(place.latitude, place.longitude, at)
+        sun = level - min(0.0165, 0.44 / max(1, height.max())) * high * height      # a high sun is drawn less steep, so that its top is on the page
         x = wide * at / 24
         up = (day.rises(place), day.rises(place) + day.length(place))
         pen.fill("#5f7796")
@@ -210,7 +258,7 @@ def hours(place: City):
         pen.rect(0, level - 0.004 * high, wide, 0.008 * high)
         step = 1 if wide / high > 6 else 2
         for hour in range(0, 24, step):
-            pen.fill(PALE if day.is_up(place, hour + place.ahead) else DIM)
+            pen.fill(PALE if day.is_up(place, hour) else DIM)
             set_in(pen, 0.13 * high, 700)
             pen.text(f"{hour:02}", wide * hour / 24 + 0.04 * high, 0.93 * high)
             pen.rect(wide * hour / 24, level, 0.007 * high, 0.07 * high)
@@ -218,13 +266,15 @@ def hours(place: City):
         pen.fill(PALE)
         pen.text(place.name, 0.10 * high, 0.24 * high)
         set_in(pen, 0.13 * high, 500)
-        pen.fill(DIM)
-        pen.text(f"sun up {span(day.length(place))}", 0.10 * high, 0.41 * high)
+        pen.fill("#c3c5cc")
+        pen.text(f"sun up {day.lasts(place)}", 0.10 * high, 0.41 * high)
         here = wide * now / 24
         pen.fill(RED)
         pen.rect(here - 0.012 * high, 0, 0.024 * high, high)
         pen.circle(here, np.interp(now, at, sun), 0.055 * high)
         set_in(pen, 0.17 * high, 700, "right" if now > 20 else "left")
+        pen.rect(here - (0.56 * high if now > 20 else 0), 0.08 * high, 0.56 * high, 0.22 * high)
+        pen.fill("#ffffff")
         pen.text(clock(now), here + (-0.06 if now > 20 else 0.06) * high, 0.24 * high)
     return draw
 
@@ -263,8 +313,7 @@ def board(pen: Graphics, day: Day, now: float):
         pen.text(city.name, edge, base)
         length, rises = day.length(city), day.rises(city)
         set_in(pen, size, 500, "right")
-        times = [clock(rises + city.ahead), clock(rises + length + city.ahead)] if length else ["—", "—"]
-        for words, x in zip([*times, "none" if not length else span(length)], columns):
+        for words, x in zip([*day.times(city), day.lasts(city)], columns):
             pen.text(words, x * wide, base)
         if not tall:
             middle = head + line * (row + 0.5)
@@ -287,32 +336,37 @@ def dial(place: City):
         tall = high > 1.3 * wide
         pen.clear(DEEP)
         x, y, radius = wide / 2, (0.56 * wide if tall else high / 2), 0.43 * min(wide, high)
-        local, length = now + place.ahead, day.length(place)
-        up = day.rises(place) + place.ahead
+        local, length = now + day.ahead(place), day.length(place)
+        up = day.rises(place) + day.ahead(place)
 
         def way(hour: float) -> float:
             return tau * hour / 24 + pi / 2
 
         pen.no_stroke()
-        pen.fill("#1b263b")
-        pen.circle(x, y, radius)
-        pen.fill(PALE)
-        pen.path(shapes.sector(start=way(up), end=way(up + length), radius=radius).transformed((1, 0, 0, 1, x, y)))
-        for hour in range(24):
-            light = up < hour < up + length
-            pen.stroke(DEEP if light else DIM)
-            pen.stroke_width(0.006 * wide)
-            inner = radius * (0.93 if hour % 3 else 0.88)
-            pen.line(x + inner * cos(way(hour)), y + inner * sin(way(hour)), x + radius * cos(way(hour)), y + radius * sin(way(hour)))
-            if hour % 3 == 0:
+
+        def face(ground: str, figures: str, marks: str):
+            """The whole clock in one set of colours. The day and the night each cut their part out of one, and a figure on the edge is half in each."""
+            pen.fill(ground)
+            pen.circle(x, y, radius)
+            for hour in range(24):
+                pen.stroke(marks)
+                pen.stroke_width(0.006 * wide)
+                inner = radius * (0.93 if hour % 3 else 0.88)
+                pen.line(x + inner * cos(way(hour)), y + inner * sin(way(hour)), x + radius * cos(way(hour)), y + radius * sin(way(hour)))
                 pen.no_stroke()
-                pen.fill(DEEP if light else PALE)
-                set_in(pen, 0.075 * wide, 700, "center", "middle")
-                pen.text(f"{hour}", x + 0.76 * radius * cos(way(hour)), y + 0.76 * radius * sin(way(hour)))
+                if hour % 3 == 0:
+                    pen.fill(figures)
+                    set_in(pen, 0.075 * wide, 700, "center", "middle")
+                    pen.text(f"{hour}", x + 0.76 * radius * cos(way(hour)), y + 0.76 * radius * sin(way(hour)))
+
+        face("#1b263b", PALE, DIM)
+        with pen.layer(clip=shapes.sector(start=way(up), end=way(up + length), radius=radius).transformed((1, 0, 0, 1, x, y))):
+            face(PALE, DEEP, DEEP)
         pen.stroke(RED)
         pen.stroke_width(0.018 * wide)
-        pen.line(x - 0.12 * radius * cos(way(local)), y - 0.12 * radius * sin(way(local)),
-                 x + 0.97 * radius * cos(way(local)), y + 0.97 * radius * sin(way(local)))
+        for near, far in ((-0.12, 0.60), (0.92, 1.0)):      # the hand stops short of the figures, and a mark on the rim goes on
+            pen.line(x + near * radius * cos(way(local)), y + near * radius * sin(way(local)),
+                     x + far * radius * cos(way(local)), y + far * radius * sin(way(local)))
         pen.no_stroke()
         pen.fill(RED)
         pen.circle(x, y, 0.03 * wide)
@@ -325,8 +379,8 @@ def dial(place: City):
             pen.fill(RED)
             set_in(pen, 0.17 * wide, 700)
             pen.text(clock(local), left, base + 0.19 * wide)
-            for row, (name, words) in enumerate((("Sun up", clock(up)), ("Sun down", clock(up + length)), ("Day", span(length)),
-                                                 ("Night", span(24 - length)))):
+            for row, (name, words) in enumerate((*zip(("Sun up", "Sun down"), day.times(place)), ("Day", day.lasts(place)),
+                                                 ("Night", span(24 - length) if length < 24 else "none"))):
                 foot = base + 0.35 * wide + line * row
                 if foot > high - 0.04 * wide:
                     break
@@ -347,17 +401,19 @@ def ticket(city: City):
         wide, high = pen.width, pen.height
         pen.clear("#e9e3d6")
         pen.no_stroke()
-        length, up = day.length(city), day.rises(city) + city.ahead
+        length, up = day.length(city), day.rises(city) + day.ahead(city)
         pen.fill("#141410")
         set_in(pen, 0.52 * high, 700, "left", "middle")
         pen.text(city.name, 0.35 * high, 0.53 * high)
         set_in(pen, 0.30 * high, 500, "right")
-        pen.text(f"{clock(up)} – {clock(up + length)}" if length else "no sun today", wide - 0.55 * high, 0.46 * high)
+        pen.text(" – ".join(day.times(city)) if 0 < length < 24 else "no sun today" if not length else "no sunset today", wide - 0.55 * high, 0.46 * high)
         left, room = wide - 2.75 * high, 2.2 * high
         pen.rect(left, 0.62 * high, room, 0.16 * high)
-        if length:
-            pen.fill("#e9e3d6")
-            pen.rect(left + room * (up % 24) / 24, 0.645 * high, room * length / 24, 0.11 * high)
+        pen.fill("#e9e3d6")
+        for turn in (-24, 0, 24):
+            start, end = max(0, up + turn), min(24, up + length + turn)
+            if end > start:
+                pen.rect(left + room * start / 24, 0.645 * high, room * (end - start) / 24, 0.11 * high)
         pen.fill("#e4002b")
         pen.rect(wide - 0.05 * high, 0, 0.05 * high, high)
     return draw
@@ -403,8 +459,9 @@ def ruled(columns: int, rows: int, unit: float = 40, ink: str = "#141410", paper
 
 REYKJAVIK, LONDON = CITIES[1], CITIES[2]
 TICKET = drawn("Tape", 880, 128, ticket(REYKJAVIK))
-WALL = Page("Map", 1440, 560, mapped(84, -56))  # a unit is a quarter of a degree, both ways
-WHOLE = Page("Map", 1440, 720, mapped(90, -90))
+SPAN = Extent(north=80, south=-60)               # what the wall shows: a unit of its page is a quarter of a degree, both ways
+WALL = Page("Map", 1440, 560, mapped(SPAN))
+WHOLE = Page("Map", 1440, 720, mapped(WORLD))
 HOURS = drawn("Hours", 1200, 300, hours(LONDON))
 BOARD = drawn("Board", 900, 580, board)
 DIAL = drawn("Dial", 560, 560, dial(REYKJAVIK))

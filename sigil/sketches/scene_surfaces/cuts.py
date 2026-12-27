@@ -7,7 +7,7 @@ import numpy as np
 from sigil import Graphics, Path, curves, kit
 
 from scene_surfaces import stand
-from scene_surfaces.mirror import View, lacquer, over
+from scene_surfaces.mirror import View, lacquer
 
 INK, ASH, RED, CELL = kit.PALETTE.foreground, kit.PALETTE.ash, kit.PALETTE.warm, kit.PALETTE.cell
 
@@ -68,7 +68,7 @@ def from_above(pen: Graphics, scale: float, view: View):
     pen.stroke_width(1)
     pen.circle(*at(0, 0.45), scale * stand.FLOOR_WIDE)
     for place in range(8):
-        turn = radians(24) + tau * place / 8
+        turn = radians(15) + tau * place / 8
         x, z = 4.52 * sin(turn), 0.45 + 4.52 * cos(turn)
         words(pen, at(x, z), f"{place + 1}", color=ASH, align="center", baseline="middle", weight=700)
     turns = np.linspace(-0.5, 0.5, 41) * stand.WALL_WIDE / stand.WALL_BOW
@@ -98,17 +98,20 @@ def from_above(pen: Graphics, scale: float, view: View):
                            "F": (-3.45, 2.05), "G": (3.35, 0.35), "H": (0, -2.05)}.items():
         tagged(pen, at(x, z), letter)
     turn = atan2(view.eye[0] - 0.1, view.eye[2] - 0.3)
-    far = [at(0.1 + reach * sin(turn), 0.3 + reach * cos(turn)) for reach in (4.75, 5.3)]
-    lined(pen, far, RED, 2)
+    far = [at(0.1 + reach * sin(turn), 0.3 + reach * cos(turn)) for reach in (4.45, 5.05)]
+    lined(pen, far, RED, 1.5, (4, 3))           # the eye is farther off than there is room for
     pen.no_stroke()
     pen.fill(RED)
     pen.circle(*far[1], 4)
+    side = -1 if far[1][0] > middle[0] + 100 else 1
+    away = hypot(view.eye[0] - view.target[0], view.eye[2] - view.target[2])
+    words(pen, (far[1][0] + 10 * side, far[1][1] + 4), f"the eye, {away:.1f} m from the middle", color=RED, align="left" if side > 0 else "right")
     lined(pen, [at(-6.4, 5.1), at(-5.4, 5.1)], width=2)
     words(pen, (at(-6.4, 5.1)[0], at(0, 5.1)[1] - 7), "1 m")
 
 
-def from_the_front(pen: Graphics, scale: float):
-    """The elevation: how high each thing stands, with a person's eye at 1.6 metres."""
+def from_the_front(pen: Graphics, scale: float, eye: float):
+    """The elevation: how high each thing stands, how high the pictures are taken from, and the eye of a person."""
     middle, ground = pen.width / 2, pen.height - 8
 
     def at(x, y):
@@ -134,14 +137,19 @@ def from_the_front(pen: Graphics, scale: float):
     pen.circle(*at(stand.GLOBE_AT[0], stand.GLOBE_AT[1]), scale * stand.GLOBE)
     lined(pen, [at(-6.4, 0), at(6.4, 0)], width=1.5)
     lined(pen, [at(-6.4, 1.6), at(6.4, 1.6)], RED, 0.75, (2, 3))
-    words(pen, (at(-6.4, 1.6)[0], at(0, 1.6)[1] - 5), "eye, standing, 1.6 m", color=RED)
+    words(pen, (at(-6.4, 1.6)[0], at(0, 1.6)[1] - 5), "someone standing, 1.6 m", color=RED)
+    lined(pen, [at(5.75, eye), at(6.4, eye)], RED, 1.5, (4, 3))
+    pen.no_stroke()
+    pen.fill(RED)
+    pen.circle(*at(5.75, eye), 4)
+    words(pen, (at(6.4, eye)[0], at(0, eye)[1] - 9), f"the eye, {eye:.1f} m", color=RED, align="right")
     for letter, place in {"A": (-0.6, 2.4), "B": stand.GLOBE_AT[:2], "C": (-0.2, 0.53), "D": stand.TOTEM_AT[:2], "E": stand.LECTERN_AT[:2], "F": (0.1, 3.43)}.items():
         tagged(pen, at(*place), letter)
     for x, low, top, side in ((-3.75, 0, 3.07, -1), (5.4, 0, stand.TOTEM_AT[1] + stand.TOTEM_HIGH / 2, 1), (4.45, 0, stand.DESK_TOP, 1)):
         lined(pen, [at(x, low), at(x, top)], ASH, 0.75)
         for y in (low, top):
             lined(pen, [at(x - 0.06, y), at(x + 0.06, y)], ASH, 0.75)
-        words(pen, (at(x, 0)[0] + 6 * side, at(0, 0.5 * top + (0.35 if side < 0 else 0))[1]), f"{top:.2f} m", color=ASH, align="right" if side < 0 else "left")
+        words(pen, (at(x, 0)[0] + 6 * side, at(0, 0.5 * top + (0.8 if side < 0 else 0))[1]), f"{top:.2f} m", color=ASH, align="right" if side < 0 else "left")
 
 
 def mirrored_eye(pen: Graphics, eye: tuple[float, float], scale: float):
@@ -220,8 +228,3 @@ def of_a_corner(pen: Graphics, spot, half: float, scale: float):
     words(pen, (at(*far)[0] + 12, at(*far)[1] + 4), "the one spot", color=RED)
     words(pen, (at(side, -side)[0] + 10, at(0, -side)[1] + 8), "two panels", weight=700)
     words(pen, (at(0, 0)[0], at(0, -2 * side)[1] - 9), "the room that is not there", color=ASH, align="center")
-
-
-def height_over(view: View) -> float:
-    """How many degrees an eye stands over the middle of the desk."""
-    return over(view.eye, (0, stand.DESK_TOP, stand.DESK_MIDDLE + (stand.DESK_BOW + stand.DESK_BACK) / 2))

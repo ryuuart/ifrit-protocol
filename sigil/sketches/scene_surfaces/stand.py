@@ -8,7 +8,7 @@ what is near, and the picture that the lacquer shows.
 """
 
 from collections.abc import Callable, Mapping
-from math import cos, pi, radians, sin
+from math import atan2, cos, pi, radians, sin
 
 import numpy as np
 
@@ -17,22 +17,22 @@ from sigil.elements import Tree, box
 from sigil.kit import LightPanel
 from sigil.signals import computed
 from sigil.world import (
-    camera, cuboid, curved_plane, cylinder, group, lathe, material, model, plane, point_light, rect_light, scene, texture,
+    camera, cuboid, curved_plane, cylinder, group, lathe, material, model, plane, point_light, rect_light, scene, spot_light, texture,
 )
 
 from scene_surfaces import mirror
-from scene_surfaces.day import CITIES, Day, clock
+from scene_surfaces.day import CITIES, Day
 from scene_surfaces.mirror import Sheet
-from scene_surfaces.pages import BOARD, DIAL, HOURS, TICKET, WALL, WHOLE, glow, set_in, tape
+from scene_surfaces.pages import BOARD, DIAL, HOURS, SPAN, TICKET, WALL, WHOLE, glow, set_in, tape
 
 HALL = "#5d5e60"                                # the paper the stand is on
 EXTENT = 3.4                                    # how far it comes from its middle
 # A bank overhead and one key, both weak, so that the displays lead, and strips behind for an edge of light.
 PANELS = {
-    "Key": LightPanel("-38deg", "48deg", 3.2, 1.5, 1.5, "#fff3e4", 1250, shadows=True),
-    "Bank": LightPanel("150deg", "66deg", 3, 3.2, 0.9, "#eef3ff", 700),
-    "Left": LightPanel("-112deg", "24deg", 3.4, 0.5, 2.6, "#ffffff", 420),
-    "Right": LightPanel("104deg", "22deg", 3.4, 0.5, 2.6, "#e8f0ff", 460),
+    "Key": LightPanel("-38deg", "48deg", 3.2, 1.5, 1.5, "#fff3e4", 60, shadows=True),
+    "Bank": LightPanel("150deg", "66deg", 3, 3.2, 0.9, "#eef3ff", 40),
+    "Left": LightPanel("-112deg", "24deg", 3.4, 0.5, 2.6, "#ffffff", 110),
+    "Right": LightPanel("104deg", "22deg", 3.4, 0.5, 2.6, "#e8f0ff", 110),
 }
 
 WALL_WIDE, WALL_HIGH, WALL_BOW, WALL_AT = 6.2, 6.2 / WALL.proportion, 4.5, (0, 1.86, -1.7)
@@ -43,12 +43,16 @@ TOTEM_WIDE, TOTEM_HIGH, TOTEM_AT, TOTEM_TURN = 0.9, 1.9, (3.05, 1.06, 0.75), rad
 LECTERN_WIDE, LECTERN_AT = 0.78, (0.72, 1.24, 0.98)
 RIBBON = 0.28
 STOOLS = [(2.05, 2.15), (-0.75, 0.05)]
+FLOOR_TOP, FLOOR_WIDE, FLOOR = 0.03, 4.9, "#85868a"
 
-WHITE = 1000                                    # candela per square metre of a display where its page is white
+WHITE = 10000                                   # candela per square metre of a display where its page is white, for what it lights
 
 
 def display(page, *, coat: float = 0.0, **said):
-    """A face that gives off a page and has a sheet of glass, or none, over it."""
+    """A face that gives off a page and has a sheet of glass, or none, over it.
+
+    It is drawn at a tenth of the light it throws on the hall: a camera open for the hall would have nothing of the page but white.
+    """
     return material("#030304", emissive_texture=page, emissive_strength=1, roughness=0.55, specular=0.3, clearcoat=coat,
                     clearcoat_roughness=0.03, **said)
 
@@ -68,10 +72,10 @@ def outline(inward: float = 0.0) -> Path:
     return paths.offset(Path.polygons([points]), inset - inward, linejoin="round")
 
 
-def desk_sheet() -> Sheet:
-    """The rectangle round the desk's top, as a drawing on it lies."""
-    left, top, wide, deep = outline(0.012).bounds()
-    return Sheet((left, DESK_TOP, top), (wide, 0, 0), (0, 0, deep))
+def sheet_round(path: Path, height: float) -> Sheet:
+    """The rectangle round a level face, as a drawing on it lies."""
+    left, top, wide, deep = path.bounds()
+    return Sheet((left, height, top), (wide, 0, 0), (0, 0, deep))
 
 
 def slab(path: Path, bottom: float, top: float, made, *, parts=("front", "sides", "back"), bevel: float = 0.0):
@@ -112,7 +116,7 @@ def lamp(at, toward, wide: float, high: float, light: Callable[[], np.ndarray]):
 def wall_lamps(day: Day, hour, columns: int = 8, rows: int = 2):
     """A row of lamps over the map, each told what of the earth is before it and how light it is there."""
     x, y, z = WALL_AT
-    north, south, cells = 84, -56, 72 // columns
+    north, south, cells = SPAN.north, SPAN.south, 72 // columns
     for column in range(columns):
         turn = ((column + 0.5) / columns - 0.5) * WALL_WIDE / WALL_BOW
         for row in range(rows):
@@ -124,7 +128,7 @@ def wall_lamps(day: Day, hour, columns: int = 8, rows: int = 2):
             yield lamp((across, height, back), (across - sin(turn), height, back + cos(turn)), WALL_WIDE / columns, WALL_HIGH / rows, part)
 
 
-def band_lamps(day: Day, count: int = 6):
+def band_lamps(day: Day, count: int = 12):
     """Lamps along the front of the desk, whose page changes only in its red line."""
     means = HOURS.sized(BAND_WIDE / BAND_HIGH * 100, 100).mean(day, 12, count)
     for place, mean in enumerate(means):
@@ -141,22 +145,36 @@ def lamps(day: Day, hour, columns: int = 8, rows: int = 2):
                         intensity=computed(lambda: float(4 * pi * pi * GLOBE ** 2 * WHITE * globe().mean())))]
 
 
+# The faces that are bent, each told what it is made of.
+
+CLOTH_BOW = WALL_BOW + 0.07                     # the back of the wall goes round the front
+
+
+def wall_face(made=None):
+    return curved_plane(WALL_WIDE, WALL_HIGH, -WALL_WIDE / WALL_BOW, position=WALL_AT, material=made)
+
+
+def cloth_face(made=None):
+    x, y, z = WALL_AT
+    return curved_plane(WALL_WIDE * CLOTH_BOW / WALL_BOW, WALL_HIGH, WALL_WIDE / WALL_BOW, position=(x, y, z - 0.07), rotation=(0, pi, 0), material=made)
+
+
+def band_face(made=None):
+    return curved_plane(BAND_WIDE, BAND_HIGH, BAND_WIDE / BAND_BOW, position=on_desk(0, BAND_BOW, 0.53), material=made)
+
+
 # The furniture.
 
 def screens(worn: Mapping):
-    """What gives off a page, over the desk."""
+    """What gives off a page and does not stand on the desk."""
     dark, steel = material("#0b0b0d", roughness=0.4), material("#8b8d92", roughness=0.3, metallic=1)
     x, y, z = WALL_AT
     half = (WALL_WIDE + 0.12) / WALL_BOW / 2
-    high = LECTERN_WIDE / BOARD.proportion
     totem = solids.extrude(Path.rounded_rect(-TOTEM_WIDE / 2 - 0.03, -TOTEM_HIGH / 2 - 0.03, TOTEM_WIDE + 0.06, TOTEM_HIGH + 0.06, 0.03),
                            0.09, bevel_size=0.008)
-    lectern = solids.extrude(Path.rounded_rect(-LECTERN_WIDE / 2 - 0.012, -high / 2 - 0.012, LECTERN_WIDE + 0.024, high + 0.024, 0.02),
-                             0.03, bevel_size=0.005)
     return [
-        curved_plane(WALL_WIDE, WALL_HIGH, -WALL_WIDE / WALL_BOW, position=WALL_AT, material=display(worn["wall"])),
-        curved_plane(WALL_WIDE * (1 + 0.07 / WALL_BOW), WALL_HIGH, WALL_WIDE / WALL_BOW, position=(x, y, z - 0.07), rotation=(0, pi, 0),
-                     material=material(color_texture=worn["back"], roughness=1, specular=0.3)),
+        wall_face(display(worn["wall"])),
+        cloth_face(material(color_texture=worn["back"], roughness=1, specular=0.3)),
         [arc_rail(y + side * (WALL_HIGH / 2 + 0.04), 0.08, 0.12, -0.03, dark) for side in (-1, 1)],
         [tube(*(on_wall(turn, -0.03)[0], y - WALL_HIGH / 2 - 0.08, y + WALL_HIGH / 2 + 0.08, on_wall(turn, -0.03)[1]), 0.06, dark)
          for turn in (-half, half)],
@@ -169,8 +187,18 @@ def screens(worn: Mapping):
             plane(TOTEM_WIDE, TOTEM_HIGH, position=(0, 0, 0.047), material=display(worn["dial"], coat=1)),
             plane(TOTEM_WIDE, TOTEM_HIGH, position=(0, 0, -0.047), rotation=(0, pi, 0), material=display(worn["board"], coat=1)),
             position=TOTEM_AT, rotation=(0, TOTEM_TURN, 0)),
+    ]
+
+
+def lectern(worn: Mapping):
+    """The screen on the desk."""
+    dark, steel = material("#0b0b0d", roughness=0.4), material("#8b8d92", roughness=0.3, metallic=1)
+    high = LECTERN_WIDE / BOARD.proportion
+    case = solids.extrude(Path.rounded_rect(-LECTERN_WIDE / 2 - 0.012, -high / 2 - 0.012, LECTERN_WIDE + 0.024, high + 0.024, 0.02),
+                          0.03, bevel_size=0.005)
+    return [
         group(
-            model(lectern, material=dark),
+            model(case, material=dark),
             plane(LECTERN_WIDE, high, position=(0, 0, 0.0165), material=display(worn["lectern"], coat=1)),
             group(cylinder(0.012, 0.16, material=steel), position=(0, -high / 2 + 0.04, -0.04)),
             position=LECTERN_AT, rotation=(radians(-8), radians(6), 0)),
@@ -183,28 +211,55 @@ def ribbon_line(points):
 
 
 RIBBON_LINE = ribbon_line([(4.02, 0.2, -0.75), (3.98, 1.4, -0.7), (3.3, 2.85, -0.35), (1.3, 3.45, 0.1), (-1.2, 3.4, 0.55), (-2.9, 3.25, 0.6),
-                           (-3.75, 2.7, 1.1), (-3.2, 1.75, 1.95), (-2.05, 1.55, 2.1), (-1.8, 1.0, 2.5), (-2.25, 0.5, 2.95), (-2.95, 0.26, 2.9)])
+                           (-3.7, 2.65, 1.3), (-3.5, 1.85, 2.0), (-3.12, 1.2, 2.25), (-2.95, 0.7, 2.28), (-2.92, 0.2, 2.28)])
+HUNG = (2.3, 0.1, -2.0)                         # how far across the tape hangs from a wire
+
+
+def tickets(line=RIBBON_LINE, width: float = RIBBON) -> int:
+    """How many cards go along a band, so that each is as wide for its height as it was drawn."""
+    return round(line.length() / (width * TICKET.proportion))
 
 
 def ribbon(day: Day, line=RIBBON_LINE, width: float = RIBBON):
-    """A band printed on both sides: two bands of one side each, the second along the same way walked backward.
-
-    How many tickets there are on it is what its length asks for.
-    """
-    count = round(line.length() / (width * TICKET.proportion))
-    cities = [CITIES[place % len(CITIES)] for place in range(count)]
+    """A band printed on both sides: two bands of one side each, the second along the same way walked backward."""
+    cities = [CITIES[place % len(CITIES)] for place in range(tickets(line, width))]
     print_of = material(color_texture=tape(cities, day), roughness=0.75, specular=0.3)
     back = ribbon_line(line.points[::-1])
     return [model(curves.ribbon(each, width, segments=24), material=print_of) for each in (line, back)]
+
+
+def spots():
+    """What gives no light of its own has some: the cloth behind, what lies on the desk, and the tape, from the edge of the floor and over the desk."""
+    yield spot_light((0.6, 5.4, 3.6), (-0.45, DESK_TOP, 1.25), intensity=4 * pi * 40000, range=9, inner_cone_angle="3deg", outer_cone_angle="9deg", color="#fff1e0")
+    yield spot_light((0, 0.4, -7.2), (0, 1.9, -1.8), intensity=4 * pi * 16000, range=12, inner_cone_angle="18deg", outer_cone_angle="42deg", color="#fff1e0")
+    for at, toward, shine in (((-3.0, 0.2, 5.0), (-2.6, 3.0, 0.8), 24000), ((1.2, 0.2, 5.0), (0.9, 3.5, 0.2), 21000), ((4.6, 0.2, 4.2), (3.7, 2.2, -0.5), 15000)):
+        yield spot_light(at, toward, intensity=4 * pi * shine, range=12, inner_cone_angle="8deg", outer_cone_angle="22deg", color="#fff1e0")
+
+
+def held():
+    """What holds the tape: a foot for each of its ends, and wires from over the hall for the run between."""
+    steel, dark = material("#8b8d92", roughness=0.3, metallic=1), material("#0b0b0d", roughness=0.4)
+    way = curves.along(RIBBON_LINE, 400)
+    for end in (way[0], way[-1]):
+        yield cuboid(0.38, 0.16, 0.08, position=(end.position[0], FLOOR_TOP + 0.08, end.position[2]),
+                     rotation=(0, atan2(end.right[0], end.right[2]), 0), material=dark)
+    for across in HUNG:
+        at = min((each for each in way if each.position[1] > 2.6), key=lambda each: abs(each.position[0] - across))
+        x, y, z = (middle + 0.5 * RIBBON * way_up for middle, way_up in zip(at.position, at.up))
+        yield tube(x, y - 0.02, 7, z, 0.004, steel)
+        yield cylinder(0.012, 0.05, position=(x, y, z), material=steel)
+
+
+MICROPHONE_AT, MUG_AT = on_desk(radians(-13), 2.72), on_desk(radians(-22), 2.86)
 
 
 def on_the_desk(worn: Mapping):
     """What says how large it all is."""
     steel, china = material("#9a9ca2", roughness=0.28, metallic=1), material("#ece7dc", roughness=0.25, clearcoat=1)
     dark = material("#101012", roughness=0.5)
-    x, _, z = on_desk(radians(-13), 2.72)
+    x, _, z = MICROPHONE_AT
     neck = curves.curve([(x, DESK_TOP, z), (x + 0.01, DESK_TOP + 0.2, z), (x + 0.04, DESK_TOP + 0.36, z - 0.02), (x + 0.10, DESK_TOP + 0.42, z - 0.12)])
-    mug_x, _, mug_z = on_desk(radians(-22), 2.86)
+    mug_x, _, mug_z = MUG_AT
     sheets = [on_desk(radians(turn), 2.62) for turn in (-5, -1)]
     return [
         cylinder(0.055, 0.02, position=(x, DESK_TOP + 0.01, z), material=dark),
@@ -228,14 +283,11 @@ def stool(x: float, z: float, turned: float = 0.0):
         position=(x, FLOOR_TOP, z), rotation=(0, turned, 0))
 
 
-FLOOR_TOP, FLOOR_WIDE = 0.03, 4.9
-
-
-def below(worn: Mapping, top, pressed: Callable | None = None, floor: str = "#77787b"):
-    """The desk under its top, the feet of what stands on the floor, and the floor."""
+def below(worn: Mapping, top, pressed: Callable | None = None):
+    """The desk under its top, and the feet of what stands on the floor."""
     dark, black = material("#0b0b0d", roughness=0.4), material("#060607", roughness=0.18)
     x, y, z = WALL_AT
-    band = curved_plane(BAND_WIDE, BAND_HIGH, BAND_WIDE / BAND_BOW, position=on_desk(0, BAND_BOW, 0.53), material=display(worn["hours"], coat=1))
+    band = band_face(display(worn["hours"], coat=1))
     if pressed:
         band.on_click = lambda event: pressed(band, event.point)
     return [
@@ -249,11 +301,16 @@ def below(worn: Mapping, top, pressed: Callable | None = None, floor: str = "#77
         group(cylinder(0.03, 0.12, position=(0, FLOOR_TOP + 0.05, 0), material=dark), cylinder(0.34, 0.02, position=(0, FLOOR_TOP + 0.01, 0), material=dark),
               position=(TOTEM_AT[0], 0, TOTEM_AT[2])),
         [stool(x, z) for x, z in STOOLS],
-        lathe([(0, FLOOR_TOP), (FLOOR_WIDE - 0.01, FLOOR_TOP), (FLOOR_WIDE, FLOOR_TOP - 0.01), (FLOOR_WIDE, 0)], segments=160,
-              position=(0, 0, 0.45), material=material(floor, roughness=0.42, specular=0.6)),
-        paper(),
-        cuboid(0.38, 0.16, 0.07, position=(4.02, FLOOR_TOP + 0.08, -0.75), material=dark),      # what holds the foot of the tape
+        held(),
     ]
+
+
+FLOOR_EDGE = Path.circle(0, 0.45, FLOOR_WIDE)
+
+
+def ground(made):
+    """The floor of the stand, and the paper it lies on."""
+    return [slab(FLOOR_EDGE, 0, FLOOR_TOP, made, parts=("front", "sides")), paper()]
 
 
 def paper():
@@ -270,10 +327,10 @@ def cloth(day: Day):
     pen.no_stroke()
     pen.fill("#141410")
     set_in(pen, 168, 700)
-    pen.text("The shortest day", 54, 206)
+    pen.text(day.title, 54, 206)
     set_in(pen, 60, 500)
     pen.text(f"{day.date.day} {day.date:%B %Y}", 62, 296)
-    left, room, line = 64, 1312, 420
+    left, room, line = 64, 1312, 474
     pen.rect(left, line, room, 4)
     for hours in range(0, 25, 6):
         at = left + room * hours / 24
@@ -281,14 +338,19 @@ def cloth(day: Day):
         set_in(pen, 24, 500, "center" if 0 < hours < 24 else "left" if not hours else "right")
         pen.text(f"{hours} h of day" if not hours else f"{hours}", at, line + 54)
     pen.fill("#e4002b")
-    free = [-1e9] * 4                           # how far each of the rows of names is taken
-    for city in sorted(CITIES, key=day.length):
+    stood: list[tuple[float, int, bool, str]] = []      # each stem, from the right, the row its name is in, and whether it is to the left of it
+    for city in sorted(CITIES, key=day.length, reverse=True):
         at = left + room * day.length(city) / 24
-        row = next(place for place, taken in enumerate(free) if taken < at - 4)
-        free[row] = at + 17 * len(city.name)
-        pen.rect(at - 3, line - 26 - 30 * row, 6, 26 + 30 * row)
-        set_in(pen, 25, 700)
-        pen.text(city.name, at + 9, line - 12 - 30 * row)
+        turned = at > left + room - 180         # a name at the far end stands to the left of its stem
+        long = 13.5 * len(city.name) + 14
+        # A name goes over every stem that it would meet, so that none is struck through.
+        row = max((row + 1 for x, row, *_ in stood if (at - long if turned else at) - 4 < x < (at if turned else at + long)), default=0)
+        stood.append((at, row, turned, city.name))
+    apart = min(23, 210 / (1 + max(row for _, row, *_ in stood)))     # many names over each other are set smaller, to stay under the title
+    for at, row, turned, name in stood:
+        pen.rect(at - 2.5, line - apart * (row + 0.95), 5, apart * (row + 0.95))
+        set_in(pen, 0.95 * apart, 700, "right" if turned else "left")
+        pen.text(name, at + (-9 if turned else 9), line - 6 - apart * row)
     return texture(pen)
 
 
@@ -304,7 +366,7 @@ def note(day: Day):
         set_in(pen, 10, 500)
         pen.text(city.name, 18, 66 + 18 * row)
         set_in(pen, 10, 500, "right")
-        pen.text(clock(day.rises(city) + city.ahead) if day.length(city) else "—", 192, 66 + 18 * row)
+        pen.text(day.times(city)[0], 192, 66 + 18 * row)
     return texture(pen)
 
 
@@ -325,24 +387,48 @@ def seen_by(view):
 
 
 def stand(day: Day, hour, view, *, worn: dict | None = None, mirrored: bool = True, lit: tuple[int, int] | None = (8, 2), rough: float = 0.0,
-          size: tuple[float, float] = (1020, 570), panels: Mapping = PANELS, around=None, floor: str = "#77787b", pressed=None, **said):
+          size: tuple[float, float] = (1020, 570), panels: Mapping = PANELS, around=None, floor: str = FLOOR, polished: bool = False, pressed=None, **said):
     """The whole of it in the hall, as a view has it. ``mirrored`` is whether the lacquer shows it, ``lit`` by how many lamps
-    the wall lights it, or ``None`` for pages that give no light. ``floor`` is its colour,
-    and ``pressed`` is told of the desk's band and the point where it is clicked."""
+    the wall lights it, or ``None`` for pages that give no light. ``floor`` is its colour, ``polished`` is whether the stand is
+    seen in that too, and ``pressed`` is told of the desk's band and the point where it is clicked."""
     hour = hour if callable(hour) else (lambda fixed=hour: fixed)
     worn = worn or dressed(day, hour)
-    around = around or kit.studio_surroundings(panels, ground=HALL, wall="#5c5d60", ceiling="#2c2d30", diffuse=1.0, specular=0.55)
-    if mirrored:
-        looks = view if callable(view) else lambda: view
-        under = computed(lambda: looks().below(DESK_TOP))
+    around = around or kit.studio_surroundings(panels, ground="#202023", wall="#18191b", ceiling="#0a0a0c", diffuse=1.0)
+    looks = view if callable(view) else lambda: view
+
+    def seen_under(height: float, *things, background):
+        """What an eye has that a level mirror at a height puts under it."""
+        under = computed(lambda: looks().below(height)) if callable(view) else view.below(height)
         picture = Tree(*size)
-        picture.render(box(scene(*screens(worn), *ribbon(day), *on_the_desk(worn), seen_by(under) if callable(view) else seen_by(view.below(DESK_TOP)),
-                                 kit.studio_lamps(panels, reach=EXTENT, target=(0, 1, 0)), environment=around, background=around, tonemap="none"),
-                           width="100%", height="100%"))
-        sheet = desk_sheet()
-        top = material("#050506", roughness=1, specular=0, emissive_strength=1,
-                       emissive_texture=computed(lambda: texture(mirror.through(picture, under(), sheet, share=None, rough=rough), *size)))
+        picture.render(box(scene(*things, seen_by(under), kit.studio_lamps(panels, reach=EXTENT, target=(0, 1, 0)), *spots(), environment=around,
+                                 background=background, tonemap="none"), width="100%", height="100%"))
+        return picture
+
+    def spread(far, near, height: float, sheet: Sheet, feet, much: float):
+        """What a level face gives back that is not quite smooth, of a picture of what is far from it and one of what stands on it."""
+        return computed(lambda: texture(mirror.satin(far, near, looks().below(height), sheet, rough=much, feet=feet, back=WALL_AT[2] + 0.3), *size))
+
+    if mirrored:
+        sheet, far, near = sheet_round(outline(0.012), DESK_TOP), [*screens(worn), *ribbon(day), *held()], [*lectern(worn), *on_the_desk(worn)]
+        if rough:
+            # What is near the desk is less spread than what is far from it, so each is a picture of its own.
+            shown = spread(seen_under(DESK_TOP, *far, background=around), seen_under(DESK_TOP, *near, background=None), DESK_TOP, sheet,
+                           [(LECTERN_AT[0], LECTERN_AT[2], LECTERN_WIDE / 2), *((x, z, 0.12) for x, _, z in (MICROPHONE_AT, MUG_AT))], rough)
+        else:
+            picture = seen_under(DESK_TOP, *far, *near, background=around)
+            shown = computed(lambda: texture(mirror.through(picture, looks().below(DESK_TOP), sheet, share=None), *size))
+        top = material("#050506", roughness=1, specular=0, emissive_strength=1, emissive_texture=shown)
     else:
         top = material("#050506", roughness=0.04)
-    return kit.studio(*screens(worn), *ribbon(day), *on_the_desk(worn), *below(worn, top, pressed, floor), *(lamps(day, hour, *lit) if lit else ()), seen_by(view),
-                      panels=panels, reach=EXTENT, target=(0, 1, 0), environment=around, **{"tonemap": "none"} | said)
+    desk = below(worn, top, pressed)
+    under_foot = material(floor, roughness=0.6, specular=0.5)
+    if polished:
+        plain = below(worn, material("#050506", roughness=0.04))
+        x, _, z = on_desk(0, BAND_BOW)
+        shown = spread(seen_under(FLOOR_TOP, *screens(worn), *ribbon(day), background=around), seen_under(FLOOR_TOP, *plain, background=None), FLOOR_TOP,
+                       sheet_round(FLOOR_EDGE, FLOOR_TOP),
+                       [(x, z, 1.8), (TOTEM_AT[0], TOTEM_AT[2], 0.5), (*STOOLS[0], 0.2)], 0.05)
+        under_foot = material(floor, roughness=1, specular=0, emissive_strength=1, emissive_texture=shown)
+    return kit.studio(*screens(worn), *lectern(worn), *ribbon(day), *on_the_desk(worn), *desk, *ground(under_foot), *spots(),
+                      *(lamps(day, hour, *lit) if lit else ()),
+                      seen_by(view), panels=panels, reach=EXTENT, target=(0, 1, 0), environment=around, **{"tonemap": "none"} | said)

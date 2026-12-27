@@ -57,30 +57,75 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let ground = params.corner.xyz + uv.x * params.along.xyz + uv.y * params.down.xyz;
     let level = abs(dot(normalize(params.eye.xyz - ground), normalize(cross(params.along.xyz, params.down.xyz))));
     let share = mix(params.share, 0.04 + 0.96 * pow(1.0 - level, 5.0), params.lacquer);
-    let looks = select(1, 40, params.rough > 0.0);
-    var light = vec3(0.0);
-    for (var look = 0; look < looks; look++) {
-        let turn = f32(look) * 2.3999632;
-        let off = params.rough * sqrt((f32(look) + 0.5) / 40.0) * vec2(cos(turn), 2.0 * sin(turn));
-        light += pow(sample(input0, clamp(at + off, vec2(0.001), vec2(0.999))).rgb, vec3(2.2));
-    }
-    return vec4(pow(light / f32(looks) * share, vec3(1.0 / 2.2)), 1.0);
+    let light = pow(sample(input0, clamp(at, vec2(0.001), vec2(0.999))).rgb, vec3(2.2));
+    return vec4(pow(light * share, vec3(1.0 / 2.2)), 1.0);
 }
 """
 
 
-def through(picture, view: View, sheet: Sheet, *, share: float | None = 1.0, rough: float = 0.0):
+def through(picture, view: View, sheet: Sheet, *, share: float | None = 1.0):
     """What a sheet shows of the picture that an eye behind it has: a share of its light, or with ``None`` what lacquer gives back.
 
     Lacquer gives back 4% of what it is looked at steeply, and more and more
     of it toward the edge of what can be seen. The light is counted as light
-    and not as the numbers of its colour. ``rough`` spreads it, by a share of
-    the picture.
+    and not as the numbers of its colour.
     """
+    return shader(THROUGH, picture, **placed(picture, view, sheet), share=1.0 if share is None else share, lacquer=1.0 if share is None else 0.0)
+
+
+def placed(picture, view: View, sheet: Sheet) -> dict:
+    """Where a sheet and an eye are, as the programs of this file are told it."""
     rows = homography(view, picture.width / picture.height, sheet)
-    return shader(THROUGH, picture, rows=[tuple(map(float, row)) for row in rows],
-                  corner=(*sheet.corner, 0), along=(*sheet.along, 0), down=(*sheet.down, 0), eye=(*view.eye, 0),
-                  share=1.0 if share is None else share, lacquer=1.0 if share is None else 0.0, rough=rough)
+    return dict(rows=[tuple(map(float, row)) for row in rows], corner=(*sheet.corner, 0), along=(*sheet.along, 0), down=(*sheet.down, 0),
+                eye=(*view.eye, 0))
+
+
+SATIN = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let place = vec3(uv, 1.0);
+    let seen = vec3(dot(params.rows[0].xyz, place), dot(params.rows[1].xyz, place), dot(params.rows[2].xyz, place));
+    let at = seen.xy / seen.z;
+    let ground = params.corner.xyz + uv.x * params.along.xyz + uv.y * params.down.xyz;
+    let away = distance(ground, params.eye.xyz);
+    let ray = (ground - params.eye.xyz) / away;
+    let level = abs(dot(ray, normalize(cross(params.along.xyz, params.down.xyz))));
+    let share = 0.04 + 0.96 * pow(1.0 - level, 5.0);
+    // How far on the light of each picture comes from: off the thing the ray would meet, or off the back of the hall.
+    var near = max((params.feet[0].y - ground.z) / ray.z, 0.0);
+    for (var thing = 0; thing < 3; thing++) {
+        let foot = params.feet[thing];
+        let on = (foot.y - ground.z) / ray.z;
+        if (on > -0.05 && abs(ground.x + on * ray.x - foot.x) < foot.z) { near = max(on, 0.0); }
+    }
+    let far = max((params.back - ground.z) / ray.z, 0.0);
+    let start = 6.2831853 * fract(52.9829189 * fract(dot(floor(uv * params.grain), vec2(0.06711056, 0.00583715))));
+    var light = vec3(0.0);
+    var held = vec4(0.0);
+    for (var look = 0; look < 144; look++) {
+        let turn = f32(look) * 2.3999632 + start;
+        let off = params.spread * sqrt((f32(look) + 0.5) / 144.0) * vec2(cos(turn), sin(turn));
+        light += pow(sample(input0, clamp(at + off * far / (far + away), vec2(0.001), vec2(0.999))).rgb, vec3(2.2));
+        let one = sample(input1, clamp(at + off * near / (near + away), vec2(0.001), vec2(0.999)));
+        held += vec4(pow(one.rgb / max(one.a, 0.001), vec3(2.2)) * one.a, one.a);
+    }
+    let both = light / 144.0 * (1.0 - held.a / 144.0) + held.rgb / 144.0;
+    return vec4(pow(both * share, vec3(1.0 / 2.2)), 1.0);
+}
+"""
+
+
+def satin(far, near, view: View, sheet: Sheet, *, rough: float, feet, back: float):
+    """What a level sheet gives back when it is polished less: each point spreads what it is sent, by ``rough`` radians to every side.
+
+    So what stands on it is sharp where it stands, and the farther off a
+    thing is the softer it comes back. ``near`` is the picture of what
+    stands on the sheet, clear where there is none of it, and ``far`` that
+    of the rest. ``feet`` are the things on it, each its middle across, how
+    far back it is and half its width, and ``back`` is how far back the rest is.
+    """
+    tall = rough / (2 * tan(view.fov / 2))
+    return shader(SATIN, far, near, **placed(far, view, sheet), spread=(tall * far.height / far.width, 2 * tall), grain=(far.width, far.height),
+                  feet=[(*map(float, foot), 0.0) for foot in feet], back=back)
 
 
 def lacquer(degrees_over: float) -> float:

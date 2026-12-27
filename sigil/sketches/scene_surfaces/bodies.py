@@ -3,7 +3,8 @@
 A body is called with a material and with how wide and how high the page is
 to be on it. All of them are asked for one page alike, so any goes with any;
 the globe alone has one proportion, and takes the page as it can. How far a
-body stretches what it wears is read off its mesh, triangle by triangle.
+body stretches what it wears is read off its mesh, triangle by triangle, and
+of the globe, whose rows end in a point, it is worked out.
 """
 
 from collections.abc import Callable
@@ -49,7 +50,7 @@ def corner(made, wide, high):
 def cone(made, wide, high):
     """As a lampshade: the page goes once round it, so its top edge is drawn together and its foot let out."""
     middle, lean = wide / tau, 0.45
-    return lathe([(middle * (1 - lean), high / 2), (middle * (1 + lean), -high / 2)], segments=96, material=made)
+    return lathe([(middle * (1 + lean * way), -way * high / 2) for way in np.linspace(-1, 1, 41)], segments=96, material=made)
 
 
 def ribbon(made, wide, high):
@@ -65,11 +66,14 @@ def globe(made, wide, high, radius=None):
     return model(solids.superellipsoid((radius, radius, radius), 2, width_segments=128, height_segments=96), material=made)
 
 
-def saddle(made, wide, high):
-    """Bent up one way and down the other at every place, as no sheet can be."""
+def saddled(wide, high) -> Callable:
+    """The places of a surface that is bent up one way and down the other everywhere, as no sheet can be."""
     deep = 0.62 * high
-    return parametric(lambda u, v: (wide * (u - 0.5), -high * (v - 0.5), deep * (((2 * u - 1) ** 2) - (2 * v - 1) ** 2)),
-                      width_segments=48, height_segments=48, material=made)
+    return lambda u, v: (wide * (u - 0.5), -high * (v - 0.5), deep * (((2 * u - 1) ** 2) - (2 * v - 1) ** 2))
+
+
+def saddle(made, wide, high):
+    return parametric(saddled(wide, high), width_segments=48, height_segments=48, material=made)
 
 
 BODIES: dict[str, Callable] = {"Flat": flat, "Bowed in": bowed_in, "Bowed out": bowed_out, "Corner": corner, "Column": column,
@@ -99,6 +103,17 @@ def worst(body, proportion: float, share: float = 0.95) -> float:
     """The most a body stretches the page, over all but the last twentieth of it."""
     ratio, area = stretch(body.mesh, proportion)
     return float(ratio[np.searchsorted(np.cumsum(area) / area.sum(), share - 1e-9).clip(0, len(ratio) - 1)])
+
+
+def worst_of_a_globe(proportion: float, share: float = 0.95) -> float:
+    """The same of a page that goes once round a ball and from pole to pole. A row of it is as long as the ball is about there."""
+    long = 2 * np.cos(pi * ((np.arange(20000) + 0.5) / 20000 - 0.5)) / proportion
+    return float(np.quantile(np.maximum(long, 1 / long), share))
+
+
+def figured(much: float) -> str:
+    """A stretch in as many figures as hold: past ten the last of them is a matter of where one stops counting."""
+    return f"{much:.2f}" if much < 10 else f"{much:.0f}"
 
 
 def place_on(body, point) -> tuple[float, float]:
@@ -187,3 +202,100 @@ def gores(radius: float, count: int = 12) -> list[Mesh]:
             return (number + 0.5 + (u - 0.5) * cos(pi * (0.5 - v))) / count, v
         return surface(point, place, 8, 48)
     return [one(number) for number in range(count)]
+
+
+class Leaning:
+    """A straight strip laid along a line that is always bending: it leans as the line does, and keeps every length.
+
+    Each straight line across it lies along what the strip turns about there, so it is only ever bent, and never pulled. The
+    line is told as places, close together.
+    """
+
+    def __init__(self, places, wide: float) -> None:
+        self.places, self.wide = np.asarray(places, float), wide
+        steps = np.linalg.norm(np.diff(self.places, axis=0), axis=1)
+        self.along = np.concatenate([[0], np.cumsum(steps)])
+
+        def rate(what):
+            return np.gradient(what, self.along, axis=0, edge_order=2)
+        ahead = rate(self.places)
+        ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
+        bend = rate(ahead)
+        curved = np.linalg.norm(bend, axis=1)
+        self.up = np.cross(bend / curved[:, None], ahead)
+        self.up *= np.sign(self.up[len(self.up) // 2, 1])
+        twist = -(rate(self.up) * bend).sum(axis=1) / curved
+        self.lean = twist / curved                  # how far along the strip a line across it runs, for each unit across
+        self.across = self.up + self.lean[:, None] * ahead
+        ends = self.along + np.array([[-0.5], [0.5]]) * wide * self.lean
+        self.left, self.long = float(ends.min()), float(ends.max() - ends.min())
+
+    def flat(self, at: int, height: float) -> tuple[float, float]:
+        """A place of the strip on its sheet, from the left and from the top: ``height`` is from the middle, up."""
+        return self.along[at] + height * self.lean[at] - self.left, self.wide / 2 - height
+
+    def mesh(self) -> Mesh:
+        last = len(self.places) - 1
+
+        def point(u, v):
+            at = round(u * last)
+            return self.places[at] + self.wide * (0.5 - v) * self.across[at]
+
+        def place(u, v):
+            x, y = self.flat(round(u * last), self.wide * (0.5 - v))
+            return x / self.long, y / self.wide
+        return surface(point, place, last, 6)
+
+
+class Strips:
+    """Any surface cut from top to bottom into strips, each laid flat as it comes and all of them side by side on one sheet.
+
+    A strip is unrolled along its two edges: every length of an edge and every line from one edge to the other is kept, so
+    what is lost is only what a strip has of a bend across itself.
+    """
+
+    def __init__(self, point: Callable, count: int, rows: int = 48, gap: float = 0.02) -> None:
+        self.point, self.count, self.rows, self.edges = point, count, rows, []
+        across = gap
+        for number in range(count):
+            left, right = (np.array([point((number + side) / count, v) for v in np.linspace(0, 1, rows + 1)], float) for side in (0, 1))
+            edges = self._unrolled(left, right)
+            middle = edges.mean(axis=0)
+            turn = middle[-1] - middle[0]
+            turn /= np.linalg.norm(turn)
+            edges = edges @ np.array([[turn[1], turn[0]], [-turn[0], turn[1]]])
+            edges += (across - edges[..., 0].min(), -edges[..., 1].min())
+            across = edges[..., 0].max() + gap
+            self.edges.append(edges)
+        self.wide, self.deep = across, max(edges[..., 1].max() for edges in self.edges)
+
+    @staticmethod
+    def _unrolled(left, right) -> np.ndarray:
+        """Two edges in the plane, joined as they are in space."""
+        def away(one, two):
+            return float(np.linalg.norm(one - two))
+
+        def third(one, two, from_one, from_two):
+            """The corner of a triangle over a side that is down already, on the far side of it."""
+            side = two - one
+            long = float(np.hypot(*side))
+            along = (from_one ** 2 - from_two ** 2 + long ** 2) / (2 * long)
+            out = max(from_one ** 2 - along ** 2, 0) ** 0.5
+            return one + (along * side + out * np.array([-side[1], side[0]])) / long
+        flat = [np.array([[0.0, 0.0], [away(left[0], right[0]), 0.0]])]
+        for row in range(len(left) - 1):
+            one, two = flat[-1]
+            lower = third(one, two, away(left[row], left[row + 1]), away(right[row], left[row + 1]))
+            flat.append(np.array([lower, third(lower, two, away(left[row + 1], right[row + 1]), away(right[row], right[row + 1]))]))
+        return np.array(flat).transpose(1, 0, 2)
+
+    def meshes(self) -> list[Mesh]:
+        def one(number: int) -> Mesh:
+            left, right = self.edges[number]
+
+            def place(u, v):
+                at = round(v * self.rows)
+                x, y = left[at] + u * (right[at] - left[at])
+                return x / self.wide, y / self.deep
+            return surface(lambda u, v: self.point((number + u) / self.count, v), place, 6, self.rows)
+        return [one(number) for number in range(self.count)]
