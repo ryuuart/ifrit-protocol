@@ -6,7 +6,7 @@ and the shell is what it lies in. A pin in two parts stands over each cut. The l
 
 from collections.abc import Sequence
 from functools import lru_cache
-from math import radians, tan
+from math import pi, radians, tan
 from typing import NamedTuple
 
 import numpy as np
@@ -21,6 +21,7 @@ SHEAR, FLOOR, TOP = -11.4, -4.6, -26            # where the plug ends and the sh
 RADIUS, DRIVER = 1.35, 4.6                      # of a pin, and how long its upper part is
 PLUG = 6.35                                     # its radius
 TOLERANCE = 0.05                                # how far from the shear line a joint may stand for the plug to turn
+HAIR = 0.02                                     # of area, in square millimetres: what two that only touch may seem to share
 
 PLACES = [FIRST + APART * at for at in range(5)]
 
@@ -48,6 +49,11 @@ def pin(x: float, foot: float, joint: float) -> Path:
     slope = RADIUS - 0.4
     return Path.polygon([(x - RADIUS, foot - slope), (x - 0.4, foot), (x + 0.4, foot), (x + RADIUS, foot - slope),
                          (x + RADIUS, joint), (x - RADIUS, joint)])
+
+
+def domed(x: float, foot: float, joint: float) -> Path:
+    """The lower part of a pin, its upper end as round as the plug, so that it stands nowhere out of the plug as that turns."""
+    return paths.intersect(pin(x, foot, joint), Path.circle(x, joint + PLUG, PLUG))
 
 
 def foot(cut: Path, x: float) -> float:
@@ -85,7 +91,12 @@ class Lock(NamedTuple):
         return [float(np.interp(out, self.drawn_out, column)) for column in self.feet.T]
 
     def turns(self) -> bool:
-        return all(abs(joint) <= TOLERANCE for joint in self.joints())
+        return all(abs(joint) <= TOLERANCE for joint in self.joints()) and self.swept() <= HAIR
+
+    def swept(self) -> float:
+        """The most of any lower part that meets the shell while the plug is turned by a quarter, in square millimetres."""
+        pins = [domed(0, at, at - length) for at, length in zip(self.standing(0), self.lengths)]
+        return max(paths.intersect(turned(each, angle), HOUSING).area() for each in pins for angle in np.linspace(0, pi / 2, 10))
 
 
 @lru_cache
@@ -123,16 +134,25 @@ def parted(lock: Lock, out: float) -> tuple[Path, Path, Path, Path]:
     """The pins with the key so far out: the lower parts, the upper parts, the springs, and all of either that lies across the shear line."""
     feet = lock.standing(out)
     ends = [at - length for at, length in zip(feet, lock.lengths)]
-    lower = [pin(x, at, end) for x, at, end in zip(PLACES, feet, ends)]
+    lower = [domed(x, at, end) for x, at, end in zip(PLACES, feet, ends)]
     upper = [Path.rect(x - RADIUS, end - DRIVER, 2 * RADIUS, DRIVER) for x, end in zip(PLACES, ends)]
-    across = [Path.rect(x - RADIUS, min(end, SHEAR), 2 * RADIUS, abs(end - SHEAR)) for x, end in zip(PLACES, ends)
-              if abs(end - SHEAR) > TOLERANCE]
+    above, below = Path.rect(-5, SHEAR - 40, 50, 40), Path.rect(-5, SHEAR, 50, 40)
+    across = [paths.intersect(low, above) if end < SHEAR else paths.intersect(high, below)
+              for low, high, end in zip(lower, upper, ends) if abs(end - SHEAR) > TOLERANCE]
     return together(lower), together(upper), together(spring(x, end - DRIVER) for x, end in zip(PLACES, ends)), together(across)
 
 
 def in_the_way(lock: Lock) -> float:
     """How much of the pins lies across the shear line with the key home, in square millimetres."""
-    return sum(2 * RADIUS * abs(joint) for joint in lock.joints() if abs(joint) > TOLERANCE)
+    return parted(lock, 0)[3].area()
+
+
+def opened(depths: Sequence[int], cut: Path) -> bool:
+    """Whether an outline goes into the plug of a lock pinned for some depths and brings its five joints to the shear line."""
+    blade = paths.intersect(cut, Path.rect(0, -30, 60, 60))
+    if paths.subtract(blade, KEYWAY).area() > HAIR:
+        return False
+    return all(abs(foot(cut, x) - depth * STEP + HIGH) <= TOLERANCE for x, depth in zip(PLACES, depths))
 
 
 # The same lock from the front, cut across at one pin.
@@ -160,4 +180,4 @@ def across_at(lock: Lock, place: int, out: float, angle: float) -> tuple[Path, P
     if blade.segments():
         _, top, _, height = blade.bounds()
         blade = paths.intersect(BLADE, Path.rect(-5, top, 10, height))
-    return turned(blade, angle), turned(pin(0, low, end), angle), Path.rect(-RADIUS, end - DRIVER, 2 * RADIUS, DRIVER)
+    return turned(blade, angle), turned(domed(0, low, end), angle), Path.rect(-RADIUS, end - DRIVER, 2 * RADIUS, DRIVER)

@@ -5,7 +5,7 @@ from math import pi
 
 import numpy as np
 
-from path_booleans.workshop import lettered, placed
+from path_booleans.workshop import lettered, placed, widened
 from sigil import Path, motion, paths, shapes
 
 
@@ -79,16 +79,32 @@ def let_out(x, y):
 
 
 SLEEVE = paths.subtract(Path.rect(-80, -30, 160, 60), lettered("FILTER", 34, font_weight=700))
-MARK = paths.union(paths.subtract(Path.circle(0, 0, 24), Path.circle(0, 0, 18)), lettered("R", 27, font_weight=700))
+MARK = paths.union(paths.subtract(Path.circle(0, 0, 18), Path.circle(0, 0, 13.6)), lettered("R", 20, font_weight=700))
 FILM = Path.rect(-33, -40, 66, 80)
 
 
-def disc(slots: int = 9) -> tuple[Path, Path]:
-    """A brake disc's ring, and its slots as straight as spokes."""
+def printed(mark: Path, film: Path) -> Path:
+    """A mark let out for the bottle. One that is then wider than its film is refused."""
+    wide = mark.transformed(let_out, step=0.6)
+    if paths.subtract(wide, film).area() > 1e-6:
+        raise ValueError("the mark runs off the film once it is let out: make it smaller, or the waist of the bottle less deep")
+    return wide
+
+
+SLOT = 3.4                                      # how wide the cutter is that makes the slots of the disc
+
+
+def disc(slots: int = 9) -> tuple[Path, list[Path]]:
+    """A brake disc's ring, and the middle line of each of its slots, as straight as a spoke."""
     ring = paths.subtract(Path.circle(0, 0, 70), Path.circle(0, 0, 38), *(Path.circle(*at, 3) for at in _round(6, 44)))
-    slot = shapes.xywh(-1.7, -65, 3.4, 15, corner_radius=1.7)
-    longer = shapes.xywh(-1.7, -65, 3.4, 13, corner_radius=1.7)
-    return ring, paths.union(*(placed(slot if at % 2 else longer, turn=2 * pi * at / slots) for at in range(slots)))
+    return ring, [placed(Path.line(0, -63.3, 0, -51.7), turn=2 * pi * at / slots) for at in range(slots)]
+
+
+def slotted(lines: list[Path], rule: Callable, bent_first: bool = True) -> Path:
+    """Slots along bent lines: each line bent and then cut as wide as its cutter, or cut out straight and then bent, width and all."""
+    if bent_first:
+        return paths.union(*(widened(line.transformed(rule, step=0.5), SLOT) for line in lines))
+    return paths.union(*(widened(line, SLOT) for line in lines)).transformed(rule, step=0.5)
 
 
 def _round(count: int, radius: float) -> list[tuple[float, float]]:

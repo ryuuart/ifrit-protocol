@@ -86,6 +86,11 @@ def shelf(changes: Sequence[tuple[str, str, Path, Path, str]], height: float, be
         for (name, code, given, answer, remark), each in zip(changes, parts)])
 
 
+def counted(count: int, one: str, more: str | None = None) -> str:
+    """A number of things, in words for one or for more."""
+    return f"{count} {one if count == 1 else more or one + 's'}"
+
+
 def pair(*wells: Element, label: str, code: str, caption: str) -> Element:
     """Wells side by side under one name, with the call and the remark under them, as those of a figure of one well stand."""
     return kit.figure(row(*wells, gap=8), text(code, classes="code"), text(caption, classes="caption"), label=label)

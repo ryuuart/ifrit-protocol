@@ -114,6 +114,13 @@ def origins(outline: Path, sources: list[Path]) -> list[Path]:
     return found
 
 
+def widened(line: Path, width: float) -> Path:
+    """The area that a round tool of a width clears along an open line: the line moved to both its sides, and a disc at each end."""
+    ends = [line.point_at_length(at)[:2] for at in (0, line.length())]
+    sides = [paths.displace(line, way * width / 2).points(0.02) for way in (1, -1)]
+    return paths.union(Path.polygon([*sides[0], *reversed(sides[1])]), *(Path.circle(x, y, width / 2) for x, y in ends))
+
+
 def stretch(line: Path, start: float, end: float, step: float = 1) -> Path:
     """The part of a line from one distance along it to another, in straight lines."""
     along = np.linspace(start, end, max(2, round(abs(end - start) / step) + 1))

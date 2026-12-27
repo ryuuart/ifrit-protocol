@@ -1,8 +1,8 @@
-"""One sheet of steel and all that is cut from it, each part over the opening that it came out of."""
+"""One sheet of brass and all that is cut from it, each part over the opening that it came out of."""
 
 from collections.abc import Callable, Mapping
 from functools import lru_cache
-from math import pi, tau
+from math import pi, sin, tau
 from typing import NamedTuple
 
 from path_booleans.workshop import grown, kept_above, pieces, placed, together
@@ -16,26 +16,31 @@ DOWN, MOVING = 0.9, 1.3                         # seconds that a part lies in it
 
 
 class Part(NamedTuple):
-    """An outline, where its middle lies on the sheet, what it is made of, how high it stands, and its turn from the one before."""
+    """An outline, where its middle lies on the sheet, how high it stands over it, and how its faces are finished."""
 
     outline: Path
     x: float
     y: float
-    finish: str
     high: float
+    finish: str = "dressed"
     meets: float = 0                            # how far it goes to the right as it rises, to touch its neighbour
-    speed: float = 0                            # turns in a round
+    turns: float = 0                            # how far it goes round before it comes back, in turns
 
 
+# The sheet and all that comes of it are one metal: rolled as it was bought, dressed where a part has been rubbed down, and brighter and
+# smoother still on every wall that the cutter has just made. The key alone has been lacquered.
 FINISHES: Mapping[str, Callable] = {
-    "steel": lambda: material("#b4b8bd", metallic=1, roughness=0.36),
-    "brass": lambda: material("#cfa75c", metallic=1, roughness=0.3),
-    "red": lambda: material("#e4002b", roughness=0.42, clearcoat=0.6, clearcoat_roughness=0.12),
-    "fibre": lambda: material("#33322f", roughness=0.9),
-    "card": lambda: material("#c79a5b", roughness=0.78),
-    "copper": lambda: material("#c9805a", metallic=1, roughness=0.34),
-    "fresh": lambda: material("#e4e6e8", metallic=1, roughness=0.16),
-    "rolled": lambda: material("#55565a", metallic=0.6, roughness=0.7),
+    "rolled": lambda: material("#a58347", metallic=1, roughness=0.54),
+    "dressed": lambda: material("#dba94c", metallic=1, roughness=0.27),
+    "fresh": lambda: material("#f7d488", metallic=1, roughness=0.18),
+    "lacquered": lambda: material("#e4002b", roughness=0.42, clearcoat=0.6, clearcoat_roughness=0.12),
+}
+
+
+# What lies flat mirrors what stands behind it as high as the eye. So a broad soft face stands there, brighter at one side for the metal
+# to go from light to dark across the sheet.
+PANELS = kit.LIGHT_PANELS | {
+    "Behind": kit.LightPanel("164deg", "47deg", 6, 3.4, 2.4, "#fff8ea", 480),
 }
 
 
@@ -77,30 +82,63 @@ def nested(sheet: Path, parts: Mapping[str, Part], kerf: float) -> Nest:
                 sum(outline.area() for outline in laid.values()), sum(grown(outline, kerf / 2).length() for outline in laid.values()))
 
 
-def stage(sheet: Path, parts: Mapping[str, Part], nest: Nest, loop: float, height: float):
-    """The sheet on the paper, in a studio. One part after another goes down into its opening and comes up again."""
-    time = use_time()
+class Round:
+    """Where every part is at each time of a round: one after another goes down into its opening and comes up again.
 
-    def risen(at: int) -> float:
-        """How much of its way up a part is, from 0 in the sheet to 1. The turn of each comes at its own time in the round."""
-        away = abs((time() - loop * (at + 0.5) / len(parts) + loop / 2) % loop - loop / 2)
-        share = min(1, max(0, (away - DOWN / 2) / MOVING))
-        return share * share * (3 - 2 * share)
+    Those that turn do so together, and only while all of them are up. They go round and come back, so that each is over its
+    opening as it was cut, teeth, bore and slot, before any of them goes down.
+    """
+
+    def __init__(self, parts: Mapping[str, Part], loop: float):
+        self.parts, self.loop = [*parts.values()], loop
+        self.away = DOWN / 2 + MOVING
+        down = [self.lowest(at) for at, part in enumerate(self.parts) if part.turns]
+        self.still = (min(down) - self.away, max(down) + self.away) if down else (0, 0)
+
+    def lowest(self, at: int) -> float:
+        """When a part lies in its opening."""
+        return self.loop * (at + 0.5) / len(self.parts)
+
+    def risen(self, at: int, time: float) -> float:
+        """How much of its way up a part is, from 0 in the sheet to 1."""
+        away = abs((time - self.lowest(at) + self.loop / 2) % self.loop - self.loop / 2)
+        return _eased((away - DOWN / 2) / MOVING)
+
+    def turned(self, at: int, time: float) -> float:
+        """How far round a part is, in radians."""
+        start, end = self.still
+        share = min(1, (time - end) % self.loop / (self.loop - end + start))
+        return tau * self.parts[at].turns * sin(pi * share) ** 2
+
+    def place(self, at: int, time: float) -> tuple[float, float, float]:
+        """Where it is, in millimetres: along the sheet, over it, and down it. It goes straight up out of its opening before it goes aside."""
+        part, up = self.parts[at], self.risen(at, time)
+        clear = min(0.9, 1.2 * THICK * UNIT / part.high)
+        return part.x + part.meets * _eased((up - clear) / (1 - clear)), part.high / UNIT * up, part.y
+
+
+def _eased(share: float) -> float:
+    share = min(1, max(0, share))
+    return share * share * (3 - 2 * share)
+
+
+def stage(sheet: Path, parts: Mapping[str, Part], nest: Nest, loop: float, height: float):
+    """The sheet on the paper, in a studio, with its parts over it."""
+    time, moves = use_time(), Round(parts, loop)
 
     def lifted(at: int, part: Part):
         def place():
-            up = risen(at)
-            return UNIT * (part.x + part.meets * up), 0.012 + part.high * up, UNIT * part.y
-        turn = computed(lambda: (0, -tau * part.speed * time() / loop, 0)) if part.speed else (0, 0, 0)
-        return group(body(part.outline, part.finish, "fresh" if part.finish in ("steel", "brass", "copper") else None),
-                     position=computed(place), rotation=turn)
+            x, up, y = moves.place(at, time())
+            return UNIT * x, 0.012 + UNIT * up, UNIT * y
+        return group(body(part.outline, part.finish, "fresh" if part.finish == "dressed" else None),
+                     position=computed(place), rotation=computed(lambda: (0, -moves.turned(at, time()), 0)) if part.turns else (0, 0, 0))
 
     return kit.studio(
-        group(body(nest.skeleton, "steel", "fresh"), body(nest.slugs, "steel", "fresh"),
+        group(body(nest.skeleton, "rolled", "fresh"), body(nest.slugs, "rolled", "fresh"),
               # The walls of the skeleton are one part, the rim that was there and the cuts that were not, so the rim is covered by its own.
               group(model(solids.extrude(grown(sheet, 0.05), THICK, bevel_size=EASED, parts="sides"), material=FINISHES["rolled"]()),
                     rotation=(-pi / 2, 0, 0), scale=UNIT, position=(0, THICK * UNIT / 2, 0)),
               position=(0, 0.012, 0)),
         *(lifted(at, part) for at, part in enumerate(parts.values())),
-        camera((0.5, 3.9, 4.5), (0.02, 0.16, 0.0), fov="29.5deg"),
-        reach=2.2, floor=0, height=height, flex_shrink=0)
+        camera((0.36, 4.5, 4.1), (0.02, 0.08, 0.06), fov="29.5deg"),
+        panels=PANELS, reach=2.2, floor=0, height=height, flex_shrink=0)
