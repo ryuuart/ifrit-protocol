@@ -87,7 +87,9 @@ def curves() -> list[Element]:
     """The first century of finding, by each way a line may go from one datum to the next."""
     count = [(when, many) for when, many in known() if when.year < 1800]
     says = {"linear": "Nine worlds and a half, by 1733.", "step": "Found half way between.", "step-before": "Known before it was found.", "step-after": "As it was.", "monotone-x": "As if it were growing."}
-    return [kit.figure(plot(axis("x", ticks=[date(year, 1, 1) for year in (1610, 1700, 1789)], tick_format="%Y", flush=True), axis("y", ticks=(0, 5, 10, 15)),
+    # The true one lies over its area, with the level marked at which it stood the longest.
+    stood = area(count, curve="step-after", fill=RULE), rules(y=9, stroke=INK, stroke_dasharray=(3, 3)), label("nine, for 97 years", date(1612, 1, 1), 9, text_align="left", text_baseline="bottom", offset=(0, -4))
+    return [kit.figure(plot(stood if name == "step-after" else None, axis("x", ticks=[date(year, 1, 1) for year in (1610, 1700, 1789)], tick_format="%Y", flush=True), axis("y", ticks=(0, 5, 10, 15)),
                             line(count, curve=name, stroke=INK if name == "step-after" else FAINT, stroke_width=1.6), dots(count, radius=2.4, fill=INK if name == "step-after" else FAINT), y=(0, 16), **SMALL),
                        code=f'curve="{name}"', caption=words) for name, words in says.items()]
 
