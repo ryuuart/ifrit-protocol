@@ -25,7 +25,7 @@ HEAD, HIGH_ARM, LOW_ARM, ELBOW = 0.62, 0.21, 0.33, 0.07     # kilograms
 FRICTION = 0.15                                 # newton metres that the pins of an arm hold by themselves
 
 LIMITS = {"lower": (35, 125), "upper": (-75, 60), "elbow": (28, 172), "spigot": (-80, 80), "shade": (-70, 70)}     # degrees
-FLOOR = 0.1                                     # the pin of the yoke goes no nearer to the bench
+FLOOR = 0.1                                     # the pin of the yoke is kept so far over the mouth of the socket, for the shade under it to clear the board
 SWING = 340                                     # degrees that the post turns before its cord is taut
 
 
@@ -57,10 +57,15 @@ def solve(head, aim, foot) -> Pose:
     return Pose(post, lower, upper, atan2(-aside, -y), asin(ahead))
 
 
+def spare(pose: Pose) -> float:
+    """By how many degrees the joint that is nearest to one of its limits is short of it, and under 0 by how many one is past it."""
+    turned = {"lower": pose.lower, "upper": pose.upper, "elbow": pose.elbow, "spigot": pose.spigot, "shade": pose.shade}
+    return min(min(degrees(turned[name]) - low, high - degrees(turned[name])) for name, (low, high) in LIMITS.items())
+
+
 def within(pose: Pose) -> bool:
     """Whether every joint can turn so far."""
-    turned = {"lower": pose.lower, "upper": pose.upper, "elbow": pose.elbow, "spigot": pose.spigot, "shade": pose.shade}
-    return all(low <= degrees(turned[name]) <= high for name, (low, high) in LIMITS.items())
+    return spare(pose) >= 0
 
 
 # Which way a thing of a scene is turned. A thing answers where its points are in the scene and not that, so it is asked for four.
@@ -95,7 +100,7 @@ def edges() -> list[tuple[str, np.ndarray]]:
 
 @cache
 def section() -> Path:
-    """What the pin of the yoke reaches at one side of the post, y down as a path has it, down to the bench."""
+    """What the pin of the yoke reaches at one side of the post, y down as a path has it, down to where it is kept over the socket."""
     return paths.intersect(shapes.polygon([(x, -y) for _, way in edges() for x, y in way]), shapes.xywh(0, -2, 2, 2 - FLOOR))
 
 
@@ -129,12 +134,16 @@ class Load(NamedTuple):
 
     def pull(self, lean, free=0.0):
         """The moment of the springs. One that pulls by its whole length has no ``free`` length, at which it would not pull yet."""
-        long = stretched(lean)
-        return self.stiffness * (long - free) * HORN * HOOK * np.cos(lean) / long
+        return self.stiffness * (stretched(lean) - free) * lever(lean)
 
 
 UPPER = Load(GRAVITY * LENGTH * (HEAD + HIGH_ARM / 2))
 LOWER = Load(GRAVITY * LENGTH * (HEAD + HIGH_ARM + ELBOW + LOW_ARM / 2))
+
+
+def lever(lean):
+    """How far off the pin the line of a spring goes by."""
+    return HORN * HOOK * np.cos(lean) / stretched(lean)
 
 
 def stretched(lean):

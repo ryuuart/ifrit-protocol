@@ -2,13 +2,13 @@
 
 import gc
 from collections.abc import Callable, Sequence
-from math import cos, dist, pi, radians, sin
+from math import cos, dist, hypot, pi, radians, sin
 
 import numpy as np
 
 from arms_function import linkage
-from arms_function.bench import BRACKET, BRACKET_TURN, CLAMP, CLAMP_TURN, WALL, bracket, clamp
-from arms_function.lamp import (CLAY, HIGH, LAMP, LOW, bars, bulb, elbow, lamp, of, post, rod, shade, spigot, springs, worn,
+from arms_function.bench import BRACKET, BRACKET_TURN, CLAMP, CLAMP_TURN, WALL, bracket, clamp, strip
+from arms_function.lamp import (CLAY, HIGH, LAMP, LOW, bars, bell, bulb, elbow, lamp, neck, of, post, rod, shade, spigot, springs, worn,
                                 wrist)
 from arms_function.linkage import BULB, LENGTH, OUT, POST, UP, Pose, solve
 from sigil import Graphics, Session, curves, kit, sketch, solids, use_frame, use_time
@@ -80,9 +80,9 @@ def parts() -> list:
     """Each part by itself, in the order that they hold one another in."""
     with worn(LAMP):
         held = [(clamp(), (CLAMP[0], CLAMP[1] - 0.05, CLAMP[2]), 0.27), (post(), (0, 0.08, 0), 0.24),
-                (group(bars(LOW), group(rod(), position=(*LOW.beside, 0)), springs(computed(lambda: 0.0))), (0.21, 0, 0), 0.40),
+                (group(bars(LOW), group(rod(LOW), position=(*LOW.beside, 0)), springs(computed(lambda: 0.0))), (0.21, 0, 0), 0.40),
                 (elbow(), (-0.005, 0.015, 0), 0.17),
-                (group(bars(HIGH), group(rod(), position=(*HIGH.beside, 0)), springs(computed(lambda: 0.0))), (0.21, 0, 0), 0.40),
+                (group(bars(HIGH), group(rod(HIGH), position=(*HIGH.beside, 0)), springs(computed(lambda: 0.0))), (0.21, 0, 0), 0.40),
                 (wrist(), (0.012, 0.012, 0), 0.15), (spigot(0.0), (OUT - 0.02, UP, 0), 0.17), (shade(0.0), (0, -0.01, 0), 0.32),
                 (sphere(0.026, material=material("#fff6e6", emissive="#ffe9c9", emissive_strength=1500)), (0, 0, 0), 0.16)]
 
@@ -98,10 +98,10 @@ def parts() -> list:
 def leaning(level: bool):
     """The lamp in five leans of its lower arm, the last in its colours."""
     made = []
-    for at, lower in enumerate((112, 98, 84, 70, 56)):
+    for at, lower in enumerate((104, 90, 76, 62, 48)):
         last = at == 4
-        made.append(lamp(still(told(0, lower, -28)), finish=LAMP if last else CLAY, level=level, lit=900 if last else 0).whole)
-    return on_clay(made, seen=camera((0.32, 0.62, 3.1), (0.24, 0.33, 0), fov="19deg"))
+        made.append(lamp(still(told(0, lower, -36)), finish=LAMP if last else CLAY, level=level, lit=900 if last else 0).whole)
+    return on_clay(made, seen=camera((0.40, 0.72, 3.1), (0.36, 0.50, 0), fov="22.5deg"))
 
 
 # Three turns in three groups, or in one.
@@ -150,24 +150,37 @@ def lands(nested: bool) -> tuple[float, float]:
 
 # What each holder adds.
 
+def red_line(points, wide: float = 2.2):
+    """A line through some places, in metres, that takes no light and gives no shadow."""
+    return model(curves.tube(curves.curve([tuple(1000 * part for part in at) for at in points]), wide, radial_segments=8, segments=4), scale=0.001,
+                 material=material(RED, unlit=True), cast_shadow=False)
+
+
 def strobe(word: str, turned: Sequence[float], eye, middle, fov: str, **rest):
     """A lamp that one joint is turned of, in clay at each step and in its colours at the last, with the way of its bulb in red."""
     poses = [told(**rest | {word: at}) for at in turned]
     ghosts = [lamp(still(pose), finish=CLAY, lit=0).whole for pose in poses[:-1]]
     whole = lamp(still(poses[-1]), lit=700).whole
-    fine = np.linspace(turned[0], turned[-1], 60)
-    way = [bulb_of(told(**rest | {word: float(at)})) for at in fine]
-    # Drawn before what goes along it, and for the spigot, whose bulb hardly moves, out where the light goes.
-    aside = (0, 0, 0.1) if word in ("lower", "upper") else (0, 0, 0)
-    if word == "spigot":
-        yoke = bulb_of(told(**rest, spigot=0))
-        rays = [[(yoke[0], yoke[1] + BULB, 0), (yoke[0], yoke[1] + BULB - 0.27 * cos(radians(at)), -0.27 * sin(radians(at)))] for at in turned]
-        way = [(yoke[0], yoke[1] + BULB - 0.27 * cos(radians(at)), -0.27 * sin(radians(at))) for at in fine]
+    way = [bulb_of(told(**rest | {word: float(at)})) for at in np.linspace(turned[0], turned[-1], 60)]
+    if word == "post":                              # on the ground, where no lamp hides it, with a line down to it from each bulb
+        drawn = [red_line([(x, 0.002, z) for x, _, z in way]), [red_line([(x, 0.002, z), (x, y - 0.075, z)], 1.2) for x, y, z in map(bulb_of, poses)]]
     else:
-        rays = []
-    drawn = lambda points: model(curves.tube(curves.curve([tuple(1000 * (part + off) for part, off in zip(at, aside)) for at in points]), 2.2, radial_segments=8, segments=4),
-                                 scale=0.001, material=material(RED, unlit=True), cast_shadow=False)
-    return on_clay(ghosts, whole, drawn(way), [drawn(ray) for ray in rays], seen=camera(eye, middle, fov=fov))
+        drawn = red_line([(x, y, z + 0.1) for x, y, z in way])
+    return on_clay(ghosts, whole, drawn, seen=camera(eye, middle, fov=fov))
+
+
+def rolled(turned: Sequence[float], eye, middle, fov: str, **rest):
+    """The same for the spigot, which leaves the bulb nearly where it is: where the light goes in red, and the shade in outline at all turns but the last."""
+    x, y, _ = bulb_of(told(**rest))
+    y += BULB
+    side = [(0, 0.098), (0.018, 0.0955), (0.0198, 0.091), (0.0205, 0.058), *neck(), *bell()]
+    edge = curves.tube(curves.curve([(0, 1000 * up, 1000 * r * way) for way, run in ((1, side), (-1, side[:0:-1])) for r, up in run], closed=True), 1.1, radial_segments=8, segments=3)
+    outlines = [model(edge, scale=0.001, position=(x, y, 0), rotation=(radians(at), 0, 0), material=material("#6f6b61", unlit=True), cast_shadow=False)
+                for at in turned[:-1]]
+    ends = lambda at: (x, y - 0.29 * cos(radians(at)), -0.29 * sin(radians(at)))
+    rays = [red_line([(x, y - 0.13 * cos(radians(at)), -0.13 * sin(radians(at))), ends(at)], 1.6) for at in turned]
+    return on_clay(lamp(still(told(**rest, spigot=turned[-1])), lit=500).whole, outlines, rays, red_line([ends(at) for at in np.linspace(turned[0], turned[-1], 40)]),
+                   seen=camera(eye, middle, fov=fov))
 
 
 def bulb_of(pose: Pose) -> tuple[float, float, float]:
@@ -180,10 +193,10 @@ def bulb_of(pose: Pose) -> tuple[float, float, float]:
 
 def added() -> list:
     return taken(330, 300, [
-        lambda: strobe("post", (100, 65, 30, -5, -40), (0.75, 1.75, 2.35), (0.2, 0.22, 0.06), "21deg", lower=66, upper=-38),
+        lambda: strobe("post", (100, 65, 30, -5, -40), (0.75, 1.75, 2.35), (0.23, 0.20, 0.06), "21.5deg", lower=66, upper=-38),
         lambda: strobe("lower", (118, 100, 82, 64, 46), (0.52, 0.62, 3.0), (0.31, 0.33, 0), "21deg", upper=-30),
         lambda: strobe("upper", (50, 25, 0, -25, -50), (0.45, 0.62, 3.0), (0.27, 0.47, 0), "22deg", lower=75),
-        lambda: strobe("spigot", (-72, 0, 72), (2.9, 0.80, 0.9), (0.42, 0.29, 0), "15deg", lower=66, upper=-30, shade=8),
+        lambda: rolled((-60, 60), (2.9, 0.80, 0.9), (0.42, 0.29, 0), "15deg", lower=66, upper=-30),
     ])
 
 
@@ -249,7 +262,7 @@ def handed(at: Pose, led: Pose) -> list[tuple[object, tuple[float, float]]]:
                      material=material(RED, unlit=True), cast_shadow=False)
         whole = made[index].whole
         return on_clay(clamp(whole if holder == "clamp" else None), bracket(whole if holder == "bracket" else None), ghost, ring,
-                       cuboid(0.06, 0.02, 0.4, position=(CLAMP[0] + 0.035, CLAMP[1] - 0.115, CLAMP[2] + 0.05), material=material("#b8976a", roughness=0.8)),
+                       strip(0.4, 0.05),
                        plane(6, 4, position=(0, 1, WALL), material=material("#d3cec1", roughness=1, specular=0)),
                        seen=camera((0.4, 1.05, 3.1), (-0.22, 0.34, -0.3), fov="23.5deg"), floor=-0.09)
 
@@ -261,14 +274,13 @@ def handed(at: Pose, led: Pose) -> list[tuple[object, tuple[float, float]]]:
     return taken(262, 194, [lambda index=index: shown(index) for index in range(5)], [lambda index=index: ask(index) for index in range(5)])
 
 
-def walked(stages: Sequence[tuple[Pose, tuple[float, float, float]]]):
-    """The lamp at stages of being led from the one socket to the other, over one another: a foot that goes and a head that stays."""
+def walked(stages: Sequence[tuple[Pose, tuple[float, float, float]]], way):
+    """The lamp at stages of being led from the one socket to the other, over one another: a foot that goes its way and a head that stays."""
     # They meet in one head, so all but the first are given nothing at the end.
     made = [lamp(still(pose), *([group()] if at else []), yaw=pose.post, position=foot, finish=CLAY if 0 < at < len(stages) - 1 else LAMP).whole
             for at, (pose, foot) in enumerate(stages)]
-    way = curves.tube(curves.curve([tuple(1000 * part for part in foot) for _, foot in stages]), 2.2, radial_segments=8, segments=8)
-    return on_clay(made, model(way, scale=0.001, material=material(RED, unlit=True)), clamp(), bracket(),
-                   cuboid(0.06, 0.02, 0.5, position=(CLAMP[0] + 0.035, CLAMP[1] - 0.115, CLAMP[2] + 0.05), material=material("#b8976a", roughness=0.8)),
+    return on_clay(made, red_line(way), clamp(), bracket(),
+                   strip(0.5, 0.05),
                    plane(60, 40, position=(0, 1, WALL), material=material("#dad7ce", roughness=1, specular=0)),
                    seen=camera((0.42, 1.15, 2.9), (-0.02, 0.30, -0.3), fov="18deg"), floor=-0.09)
 
@@ -294,18 +306,24 @@ def pencil(*held):
                  cylinder(0.011, 0.03, material=of("steel")), *held)
 
 
+LENS, STEM = 0.066, 0.106                       # how large the glass is, and how far its middle is from what holds it
+
+
 def reading_glass(*held):
     """A lens in a ring, out on a stem.
 
     Glass here bends what is seen through it by how thick it says it is, and not by how far behind it a thing is, which is what has
     a lens enlarge. So this one says it is as thick as it stands off the paper.
     """
-    faces = [(0.052 * sin(turn), 0.011 * cos(turn)) for turn in np.linspace(0, pi, 40)]
-    ring = [(0.0525, 0.0045), (0.056, 0.0045), (0.0565, 0), (0.056, -0.0045), (0.0525, -0.0045)]
+    # Two shallow bowls, whose lean grows evenly from the middle, so that it enlarges as much everywhere.
+    side = [(LENS * at, 0.013 * (1 - at * at)) for at in np.linspace(0, 1, 24)]
+    faces = [*side, *((r, -y) for r, y in side[-2::-1])]
+    ring = [(LENS + 0.0005, 0.0045), (LENS + 0.004, 0.0045), (LENS + 0.0045, 0), (LENS + 0.004, -0.0045), (LENS + 0.0005, -0.0045)]
     glass = material("white", transmission=1, roughness=0, thickness=0.16, ior=1.6)
-    return group(group(lathe(faces, segments=96, material=glass, cast_shadow=False), lathe(ring, segments=96, material=of("steel")), position=(0.088, -0.03, 0)),
+    stem = STEM - LENS
+    return group(group(lathe(faces, segments=96, material=glass, cast_shadow=False), lathe(ring, segments=96, material=of("steel")), position=(STEM, -0.03, 0)),
                  cylinder(0.0045, 0.05, position=(0, -0.012, 0), material=of("steel")),
-                 cylinder(0.0045, 0.034, position=(0.017, -0.032, 0), rotation=(0, 0, pi / 2), material=of("steel")), *held)
+                 cylinder(0.0045, stem, position=(stem / 2, -0.032, 0), rotation=(0, 0, pi / 2), material=of("steel")), *held)
 
 
 ENDS = {
@@ -324,20 +342,39 @@ def things_to_see(sheet: Graphics):
             lathe([(0, 0.11), (0.045, 0)], segments=64, position=(0.71, 0, -0.05), material=clay)]
 
 
-def ends(sheet: Graphics) -> tuple[list, list]:
+ROUND, WIDE = (0.43, 0.14), 0.1                 # the circle that a pencil is led round, by its middle on the table and its radius
+LED = radians(20), radians(300)                 # of it is drawn, from the further end
+
+
+def on_table(x: float, z: float) -> tuple[float, float]:
+    """A place of the table on the sheet that lies there, in its own millimetres."""
+    return 1000 * (x - 0.42) + 420.5, 1000 * (z - 0.02) + 297
+
+
+def ends(sheet: Callable[[], Graphics]) -> tuple[list, list]:
     """One arm with each of four things at its end, and the picture that the camera takes from there."""
-    held_at = {"shade(tilt, bulb())": (0.30, 0.05), "camera(…)": (0.40, 0.0), "pencil()": (0.145, 0.03), "reading_glass()": (0.155, 0.14)}
+    clean, marked = sheet(), sheet()
+    with marked.state():
+        marked.no_fill()
+        marked.stroke(RED)
+        marked.stroke_width(2.4)
+        marked.stroke_dasharray([])
+        marked.arc(*on_table(*ROUND), 1000 * WIDE, 1000 * WIDE, *LED)
+    round_ = [(ROUND[0] + WIDE * cos(at), 0.13, ROUND[1] + WIDE * sin(at)) for at in np.linspace(*LED[::-1], 3)]
+    # The glass is out past what holds it, so that is as much nearer than the row it is to be over.
+    row = 0.627, 0.128
+    short = 1 - STEM / hypot(*row)
+    held_at = {"shade(tilt, bulb())": (0.50, 0.30, 0.05), "camera(…)": (0.50, 0.40, 0.0), "pencil()": round_[-1], "reading_glass()": (short * row[0], 0.155, short * row[1])}
 
     def shown(name, look):
-        height, z = held_at[name]
-        at = (0.55 if name.startswith("reading") else 0.50, height, z)
-        pose = solve(at, (0, -1, 0) if name != "camera(…)" else (0.10, -1, -0.12), (0, 0, 0))
+        pose = solve(held_at[name], (0, -1, 0) if name != "camera(…)" else (0.10, -1, -0.12), (0, 0, 0))
+        before = [lamp(still(solve(at, (0, -1, 0), (0, 0, 0))), group(), finish=CLAY).whole for at in round_[:-1]] if name == "pencil()" else []
         with worn(LAMP):
             end = ENDS[name]() if look else group(camera((0, -0.07, 0), (0, -1, 0), up=(0, 0, -1), fov="58deg"))
-        return on_clay(lamp(still(pose), end).whole, things_to_see(sheet), seen=look and camera(**look))
+        return on_clay(before, lamp(still(pose), end).whole, things_to_see(marked if name == "pencil()" else clean), seen=look and camera(**look))
 
     before = {"position": (0.50, 0.80, 2.1), "target": (0.36, 0.25, 0), "fov": "24deg"}
-    near = {"position": (0.68, 0.74, 0.46), "target": (0.635, 0.06, 0.12), "fov": "16deg"}
+    near = {"position": (0.66, 0.92, 0.30), "target": (0.655, 0.0, 0.118), "fov": "15deg"}
     return (taken(330, 330, [lambda name=name: shown(name, before) for name in ENDS]),
             taken(330, 160, [lambda: shown("camera(…)", None), lambda: shown("reading_glass()", near)]))
 
@@ -364,19 +401,22 @@ def crossing() -> dict[tuple[str, str], object]:
     for at in range(0, 513, 64):
         grid.line(at, 0, at, 512)
         grid.line(0, at, 512, at)
-    ink, red = material("#26251f", roughness=0.7), material(RED, roughness=0.5)
+    ink, red, chalk = material("#26251f", roughness=0.7), material(RED, roughness=0.5), material("#f4f1e8", unlit=True)
     held = {
         "cuboid": lambda: cuboid(0.7, 0.24, 0.24, position=(0.25, 0, 0), material=red),
         "cuboid, turned": lambda: cuboid(0.7, 0.24, 0.24, position=(0.25, 0, 0), rotation=(0, 0, 0.6), material=red),
         "spot_light": lambda: spot_light((0, 0.9, 0), (0, -0.5, 0), radius=0.05, intensity=26000, inner_cone_angle="21deg", outer_cone_angle="25deg", color="#ffb9a8", shadows=True),
-        "rect_light": lambda: rect_light((0, 0.15, 0), (0, -0.5, 0), width=0.9, height=0.08, intensity=3800, color="#ffb9a8", shadows=True),
+        "rect_light": lambda: [rect_light((0, 0.1, 0), (0, -0.5, 0), width=0.9, height=0.08, intensity=3800, color="#ffb9a8", shadows=True),
+                               [cuboid(*size, position=at, material=chalk) for size, at in (
+                                   ((0.94, 0.012, 0.012), (0, 0.11, -0.05)), ((0.94, 0.012, 0.012), (0, 0.11, 0.05)),
+                                   ((0.012, 0.012, 0.1), (-0.464, 0.11, 0)), ((0.012, 0.012, 0.1), (0.464, 0.11, 0)))]],
         "camera": lambda: None,
     }
 
     def cell(kind, words):
         lit_by_it = kind.endswith("light")
         eye = camera((1.6, 1.5, 2.8), (0.1, -0.05, 0), fov="32deg")
-        return scene(plane(4, 4, position=(0, -0.5, 0), rotation=(-pi / 2, 0, 0), material=material(color_texture=grid, roughness=1, specular=0)),
+        return scene(plane(4, 4, position=(0, -0.5, 0), rotation=(-pi / 2, 0, 0), material=material(color_texture=grid, roughness=0.22 if kind == "rect_light" else 1, specular=1 if kind == "rect_light" else 0)),
                      cuboid(0.09, 0.5, 0.09, position=(0.35, -0.25, 0.35), material=ink),
                      group(eye if kind == "camera" else held[kind](), **words), None if kind == "camera" else eye,
                      None if lit_by_it else directional_light((-0.6, -1, -0.5), intensity=4200, shadows=True),

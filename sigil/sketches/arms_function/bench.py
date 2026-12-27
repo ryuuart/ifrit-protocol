@@ -59,6 +59,7 @@ def rule_and_tools():
     """A parallel rule on its two wires, a set square, a pencil and an eraser."""
     top, brass = BOARD[1] / 2, material("#c9a24e", metallic=1, roughness=0.3)
     ebony = material("#2a211b", roughness=0.4, clearcoat=0.6, clearcoat_roughness=0.1)
+    wire = material("#57534b", metallic=0.6, roughness=0.5)
     clear = material((0.85, 0.42, 0.10, 0.34), alpha_mode="blend", roughness=0.12, specular=1)
     outline = shapes.polygon([(0, 0), (0, -150), (259, 0)])
     hole = shapes.polygon([(34, -30), (34, -92), (140, -30)])
@@ -68,28 +69,37 @@ def rule_and_tools():
     return [
         group(cuboid(1.08, 0.006, 0.05, radius=0.001, position=(0, top + 0.0042, 0), material=material("#d7c39c", roughness=0.4, clearcoat=0.5, clearcoat_roughness=0.1)),
               cuboid(1.08, 0.0062, 0.007, radius=0.001, position=(0, top + 0.0042, -0.026), material=ebony),
-              [cylinder(0.007, 0.004, position=(x, top + 0.0085, 0), material=brass) for x in (-0.5, 0.5)], position=(0, 0, 0.343)),
-        [cylinder(0.0005, BOARD[2] - 0.03, position=(x, top + 0.004, 0), rotation=(pi / 2, 0, 0), material=of("steel")) for x in (-0.557, 0.557)],
-        model(square, scale=0.001, position=(-0.335, top + 0.0024, 0.317), rotation=(-pi / 2, 0, 0), material=clear),
+              [cylinder(0.007, 0.004, position=(x, top + 0.0085, 0), material=brass) for x in (-0.5, 0.5)], position=(0, 0, 0.371)),
+        [cylinder(0.0011, BOARD[2] - 0.03, position=(x, top + 0.004, 0), rotation=(pi / 2, 0, 0), material=wire) for x in (-0.557, 0.557)],
+        model(square, scale=0.001, position=(-0.39, top + 0.0024, 0.268), rotation=(-pi / 2, pi / 2, 0), material=clear),
         group(lathe(pencil[3:], segments=6, material=material("#15161a", roughness=0.35, clearcoat=0.8)),
               lathe(tip, segments=24, material=material("#d2ab78", roughness=0.8)),
               lathe([(0, 0), (0.0006, 0.001), (0.0013, 0.0062)], segments=16, position=(0, -0.0001, 0), material=material("#26262a", metallic=0.6, roughness=0.4)),
               position=(0.528, top + 0.0045, 0.02), rotation=(pi / 2, 0, -2.95)),
-        cuboid(0.052, 0.014, 0.022, radius=0.003, position=(-0.47, top + 0.007, 0.24), rotation=(0, 0.4, 0), material=material("#d9d4c8", roughness=0.95)),
+        cuboid(0.052, 0.014, 0.022, radius=0.003, position=(-0.47, top + 0.007, -0.06), rotation=(0, 0.4, 0), material=material("#d9d4c8", roughness=0.95)),
     ]
 
 
+JAW = 0.047                                     # from the mouth of the clamp's socket down to what it bites
+
+
 def clamp(*held):
-    """A cast clamp that bites the left edge of the board, a socket on its back, and what stands in that."""
-    bow = paths.subtract(shapes.xywh(-34, 0, 74, 104, corner_radius=9), shapes.xywh(-18, 23, 80, 64, corner_radius=5))
-    thread = lathe([(0.0044 + 0.0009 * (step % 2), 0.0021 * step) for step in range(36)], segments=20, material=of("steel"))
+    """A cast clamp that bites the left edge of the board, screwed down on it from above, a socket on its back, and what stands in that."""
+    bow = paths.subtract(shapes.xywh(-52, 0, 90, 71, corner_radius=8), shapes.xywh(-37, 14, 100, 43, corner_radius=4))
+    thread = lathe([(0.0044 + 0.0009 * (step % 2), 0.0021 * step) for step in range(28)], segments=20, material=of("steel"))
     wing = paths.union(Path.circle(0, 0, 8), *(Path.ellipse(side * 13, -3, 9, 7) for side in (-1, 1)))
     return group(
-        lathe([(0, -0.001), (0.0066, -0.001), (0.0066, 0), (0.0115, 0), (0.0125, -0.001), (0.0125, -0.028), (0.016, -0.034)], segments=32, material=of("black")),
-        group(cut(bow, 21), position=(0.006, -0.034, 0)),
-        group(thread, cylinder(0.012, 0.004, position=(0, 0.0755, 0), material=of("steel")), cut(wing, 5, "steel", position=(0, -0.006, 0)),
-              position=(0.026, -0.158, 0)),
+        lathe([(0, -0.001), (0.0066, -0.001), (0.0066, 0), (0.0115, 0), (0.0125, -0.001), (0.0125, -0.013), (0.0155, -0.0165)], segments=32, material=of("black")),
+        group(cut(bow, 21), position=(0.006, -0.016, 0)),
+        group(lathe([(0, 0), (0.0105, 0), (0.0115, 0.001), (0.0115, 0.0035), (0.006, 0.0055), (0, 0.0055)], segments=32, material=of("steel")),
+              group(thread, position=(0, 0.004, 0)), cut(wing, 5, "steel", position=(0, 0.066, 0), rotation=(0, pi / 2 - 0.35, 0)),
+              position=(0.030, -JAW, 0)),
         group(*held, rotation=(0, CLAMP_TURN, 0)), position=CLAMP)
+
+
+def strip(long: float, back: float):
+    """So much of the edge of the board as a clamp needs to bite, where the rest of it is not shown."""
+    return cuboid(0.1, 0.022, long, position=(CLAMP[0] + 0.02, CLAMP[1] - JAW - 0.011, CLAMP[2] + back), material=material("#b8976a", roughness=0.8))
 
 
 def bracket(*held):

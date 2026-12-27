@@ -87,6 +87,7 @@ CLAY = Finish(*[material("#cfcac0", roughness=0.9, specular=0.3)] * 6, glass=mat
 class Arm(NamedTuple):
     apart: float                                # its two bars, to each side of the plane they lie in
     beside: tuple[float, float]                 # the pin of its second rod, from the pin of the arm
+    second: bool = True                         # whether it has that rod
 
 
 LOW, HIGH = Arm(0.0175, BESIDE[0]), Arm(0.0115, BESIDE[1])
@@ -101,7 +102,7 @@ def arm(this, lean, *held):
                   rotation=(0, 0, computed(lambda: -lean()))),
             rotation=(0, 0, lean),
         ),
-        group(rod(), position=(*this.beside, 0),
+        group(rod(this), position=(*this.beside, 0),
               rotation=(0, 0, lean)),
         springs(lean),
     )
@@ -122,7 +123,7 @@ class Lamp(NamedTuple):
 def lamp(pose: Callable[[], Pose], *end, finish: Finish = LAMP, yaw=None, level: bool = True, lit: float = 900, **placed) -> Lamp:
     """The whole lamp on the pin of its post, turned as a pose says, with a shade on it or what else it is given.
 
-    ``yaw`` is the turn of the post in what holds it, where that is turned itself. Not ``level``, its plates are not turned back.
+    ``yaw`` is the turn of the post in what holds it, where that is turned itself. Not ``level``, it has no second rods and its plates are not turned back.
     """
     post_turn, lower, upper, roll, tilt = (computed(lambda word=word: getattr(pose(), word)) for word in Pose._fields)
     with worn(finish):
@@ -130,8 +131,8 @@ def lamp(pose: Callable[[], Pose], *end, finish: Finish = LAMP, yaw=None, level:
         turning = spigot(roll, *(end or (lamp_shade,)))
         elbow_plate, wrist_plate = elbow(), wrist()
         with_it = lambda lean, *held: held if level else [group(*held, rotation=(0, 0, lean))]
-        high = arm(HIGH, upper, *with_it(upper, wrist_plate, turning))
-        low = arm(LOW, lower, *with_it(lower, elbow_plate, high))
+        high = arm(HIGH._replace(second=level), upper, *with_it(upper, wrist_plate, turning))
+        low = arm(LOW._replace(second=level), lower, *with_it(lower, elbow_plate, high))
         whole = group(post(), group(low, position=(0, POST, 0)), cord(pose) if level and not end else None, rotation=(0, post_turn if yaw is None else yaw, 0), **placed)
     return Lamp(whole, low, elbow_plate, high, wrist_plate, turning, lamp_shade)
 
@@ -180,8 +181,8 @@ def bars(this: Arm):
             bolt(HOOK, 0, 0.034), cylinder(0.0055, 2 * this.apart - 0.005, position=(LENGTH / 2, 0, 0), rotation=(pi / 2, 0, 0), material=of("black"))]
 
 
-def rod():
-    return cuboid(LENGTH + 0.011, 0.0095, 0.006, radius=0.0012, position=(LENGTH / 2, 0, 0), material=of("bar"))
+def rod(this: Arm):
+    return cuboid(LENGTH + 0.011, 0.0095, 0.006, radius=0.0012, position=(LENGTH / 2, 0, 0), material=of("bar")) if this.second else None
 
 
 def cheeks(outline, apart: float, thick: float = 2.6):
@@ -255,13 +256,17 @@ def neck() -> list[tuple[float, float]]:
     return [(0.0245, 0.058), (0.0285, 0.055), (0.0302, 0.050), (0.0385, -0.012)]
 
 
+def lining() -> list[tuple[float, float]]:
+    """The inside of those, from the lip up, and across under the neck."""
+    return [(0.0848, FOOT + 0.0012), *((r - 0.0018, y - 0.0012) for r, y in reversed(dome(*SKIRT))),
+            *((r - 0.0018, y - 0.0012) for r, y in reversed(dome(*SHOULDER))), (0.030, -0.014), (0, -0.014)]
+
+
 def shade(tilt, *held):
     """A cap with a switch, a neck with holes for the heat, a shoulder and a bell, red outside and white within."""
-    lining = [(0.0848, FOOT + 0.0012), *((r - 0.0018, y - 0.0012) for r, y in reversed(dome(*SKIRT))),
-              *((r - 0.0018, y - 0.0012) for r, y in reversed(dome(*SHOULDER))), (0.030, -0.014), (0, -0.014)]
     cap = [(0, 0.098), (0.013, 0.098), (0.018, 0.0955), (0.0198, 0.091), (0.0205, 0.058), (0.026, 0.0565)]
     return group(
-        lathe(bell(), segments=96, material=of("enamel")), lathe(lining, segments=96, material=of("lining")),
+        lathe(bell(), segments=96, material=of("enamel")), lathe(lining(), segments=96, material=of("lining")),
         lathe([(0, -0.0135), (0.0384, -0.0135)], segments=48, material=of("enamel")),
         lathe(neck(), segments=96, material=of("neck")), lathe(cap, segments=48, material=of("black")),
         group(cylinder(0.0062, 0.004, material=of("steel")), cylinder(0.0036, 0.011, material=of("black")), position=(0.0035, 0.077, 0.0205), rotation=(pi / 2, 0, 0)),
