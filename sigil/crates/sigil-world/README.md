@@ -320,6 +320,11 @@ is one of that device's:
   multiplied by its coverage, as a composition leaves one; for numbers,
   the numbers.
 
+Any number of worlds may be on one device, and each draws what it would if it
+were alone there, whatever the others show and whichever of them come and go.
+`benches/worlds.rs` tells what a frame of many costs beside one world that
+holds as much.
+
 The device is shared, so what it objects to while a world renders may be
 another library's doing. The renderer goes on rendering, and the render
 the objection fell in is refused with the device's words. A device tells one
