@@ -15,7 +15,7 @@ wire that fails in its own way.
 EDIT THESE FIRST
   RIDES, GUSTS, PAGES, PALETTE: what the hand on the desk does, and when.
   STRIKES, TURNS, PAN, UNPLUGGED: the pads and the encoders.
-  FIRST, SECOND: the consoles, and when each is heard.
+  FIRST, SECOND: the consoles, and when each is heard. HUES, STROBE: what they do then.
   TRIALS: how a wire fails: the share that is lost, how late it may be, and how often all is said again.
 """
 
@@ -50,20 +50,22 @@ PALETTE = 8.6, 0.0, 0.42, 1.0                                           # a cue 
 
 STRIKES = [(1.00, 36, 0.42, 104), (1.45, 38, 0.30, 84), (1.80, 41, 0.55, 118), (2.30, 43, 0.62, 96), (2.75, 37, 0.30, 72),
            (2.75, 42, 0.95, 112), (3.35, 39, 0.35, 124), (4.10, 40, 0.008, 127), (4.55, 36, 0.80, 88), (4.55, 39, 0.80, 88),
+           (4.75, 40, 0.70, 96),
            (5.30, 41, 0.50, 108), (5.75, 38, 0.70, 120), (7.00, 44, 0.12, 100), (7.45, 43, 1.50, 116), (9.20, 37, 0.60, 80),
            (9.90, 40, 0.75, 104), (10.55, 36, 0.40, 92), (11.05, 38, 1.40, 122), (11.30, 42, 1.10, 100), (13.40, 44, 0.12, 100)]
-TURNS = [(23, 1.0, 2.0, 1), (23, 2.1, 2.5, -1), (16, 4.0, 6.0, -1)]     # an encoder, from when to when, and by which step
+TURNS = [(23, 0.9, 2.3, 1), (23, 2.4, 2.8, -1), (16, 4.0, 6.0, -1)]     # an encoder, from when to when, and by which step
 PAN = 7.5, 9.4, 0.22, 0.42                                              # the fourteen bits: from when, to when, from where, to where
 UNPLUGGED = 8.0, 8.8
 
 FIRST, SECOND = (0, 10), (5, LOOP)
-STROBE = 10.4, 11.5, 0.42                                               # the second console's: from when, until when, and how far
+HUES = [(0, 0.985), (2.2, 0.985), (3.4, 0.945), (6.8, 0.945), (8.2, 0.905)]     # the first console's wash, that goes from cue to cue and rests
+STROBE = [(10.4, 0.22), (10.95, 0.85), (11.5, 0.42), (13.0, 0)]          # the second console's, struck from one rate to the next
 SHOWN_AT = 20               # packets a second
 
 TRIAL = 5.5, 6              # when the trials begin, and for how long each is
-TAPS = [(0.20, 0.50), (0.95, 0.30), (1.45, 0.25), (1.95, 0.70), (2.95, 0.20), (3.35, 0.35), (3.95, 0.60), (4.80, 0.25), (5.30, 0.40)]
+TAPS = [(0.20, 0.50), (1.10, 0.30), (1.90, 0.50), (2.95, 0.25), (3.70, 0.45), (4.65, 0.40), (5.40, 0.30)]
 TRIALS = {"sent": (0, 0, 0), "lost": (0.2, 0, 0), "late": (0, 0.12, 0), "again": (0.2, 0, 0.5)}
-SEED = 7
+SEED = 313
 
 Score = list[tuple[float, Callable[[], bytes | None]]]
 
@@ -88,7 +90,7 @@ class Device:
         self.line.setblocking(False)
         host, port = self.line.getsockname()
         self.at, self.now, self.heard, self.sent = f"udp://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}", 0.0, 0, 0
-        self.score, self.turn, self.place = sorted(self.played(), key=itemgetter(0)), 0, 0
+        self.score, self.turn, self.place, self.done_at = sorted(self.played(), key=itemgetter(0)), 0, 0, 0.0
 
     def played(self) -> Score:
         return []
@@ -121,7 +123,8 @@ class Device:
                 self.told(message.address, *message.arguments)
         self.move(now - self.now)
         self.now = now
-        while self.score and self.turn * LOOP + self.score[self.place][0] <= now:
+        while self.score and (due := self.turn * LOOP + self.score[self.place][0]) <= now:
+            self.done_at = due
             raw = self.score[self.place][1]()
             if raw is not None:
                 self.send(raw)
@@ -139,6 +142,7 @@ class Desk(Device):
 
     def __init__(self, to: str):
         self.page, self.places, self.targets, self.names, self.finger = 1, [0.5] * 8, [0.5] * 8, [""] * 8, None
+        self.said_at = 0.0
         super().__init__(to, osc)
 
     def played(self) -> Score:
@@ -167,7 +171,7 @@ class Desk(Device):
     def moved(self, place: float) -> bytes | None:
         if abs(place - self.places[0]) < 5e-4:
             return None
-        self.places[0] = place
+        self.places[0], self.said_at = place, self.done_at
         return osc_packet(f"/{self.page}/fader1", round(place, 4))
 
     def told(self, address: str, *said) -> None:
@@ -183,7 +187,7 @@ class Desk(Device):
                 self.places[place] += max(-MOTOR * passed, min(MOTOR * passed, away))
 
     def holds(self) -> dict:
-        return {"page": self.page, "places": self.places, "names": self.names, "finger": self.finger}
+        return {"page": self.page, "places": self.places, "names": self.names, "finger": self.finger, "said_at": self.said_at}
 
 
 class Tablet(Device):
@@ -270,15 +274,15 @@ class Console(Device):
 def first(at: float) -> list[float]:
     """A wash of three, as light; a fader for the wind; the strobe, shut; and a chase on three."""
     at = min(at, FIRST[1])
-    red, green, blue = hsv_to_rgb(0.985 - 0.008 * at, 0.93, 1)
+    red, green, blue = hsv_to_rgb(eased(HUES, at), 0.93, 1)
     return [red, green, blue, 0.5 + 0.5 * sin(tau * at / 9), 0, *(float(int(2.5 * at) % 3 == lamp) for lamp in range(3))]
 
 
 def second(at: float) -> list[float]:
     """More blue than the other, and later the strobe."""
     up = min(1, max(0, at - SECOND[0]) / 1.5)
-    start, end, far = STROBE
-    return [0.10 * up, 0.03 * up, 0.75 * up, 0, far * min(1, max(0, (at - start) / (end - start))), 0, 0, 0]
+    strobe = next((rate for start, rate in reversed(STROBE) if at >= start), 0)
+    return [0.10 * up, 0.03 * up, 0.75 * up, 0, strobe, 0, 0, 0]
 
 
 class Lamps(Device):
@@ -302,7 +306,7 @@ class Trial(Device):
     def __init__(self, to: str, name: str):
         self.name, (self.loss, self.late, self.again) = name, TRIALS[name]
         self.chance, self.order, self.waiting = Random(f"{SEED} {name}"), count(), {"out": [], "in": []}
-        self.down, self.fader, self.lamp = 0, 0.5, 0
+        self.down, self.fader, self.lamp, self.lost = 0, 0.5, 0, []
         super().__init__(to, osc)
 
     def played(self) -> Score:
@@ -315,23 +319,25 @@ class Trial(Device):
 
     def pad(self, down: int) -> None:
         self.down = down
-        self.put("out", osc_packet(f"/{self.name}/pad", down))
+        self.put("out", osc_packet(f"/{self.name}/pad", down), "strike" if down else "release")
 
     def slid(self, place: float) -> None:
         self.fader = place
-        self.put("out", osc_packet(f"/{self.name}/fader", place))
+        self.put("out", osc_packet(f"/{self.name}/fader", place), "fader")
 
     def repeated(self) -> None:
-        self.put("out", osc_packet(f"/{self.name}/pad", self.down))
+        self.put("out", osc_packet(f"/{self.name}/pad", self.down), "repeat")
 
-    def put(self, way: str, raw: bytes) -> None:
+    def put(self, way: str, raw: bytes, what: str) -> None:
         """Onto the wire, which may lose it or hold it back."""
         if self.chance.random() >= self.loss:
             heappush(self.waiting[way], (self.now + self.chance.uniform(0, self.late), next(self.order), raw))
+        else:
+            self.lost = [*self.lost[-60:], (what, self.now)]
 
     def answers(self) -> list[bytes]:
         for raw in super().answers():
-            self.put("in", raw)
+            self.put("in", raw, "answer")
         return self.due("in")
 
     def due(self, way: str) -> list[bytes]:
@@ -350,7 +356,7 @@ class Trial(Device):
         self.lamp = said[0]
 
     def holds(self) -> dict:
-        return {"down": self.down, "fader": self.fader, "lamp": self.lamp}
+        return {"down": self.down, "fader": self.fader, "lamp": self.lamp, "lost": self.lost}
 
 
 def main() -> None:

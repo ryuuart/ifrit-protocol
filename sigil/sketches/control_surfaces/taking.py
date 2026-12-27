@@ -7,14 +7,16 @@ what a value makes of what a source says: `state`, `event`, `gate`, `level`,
 moved has the value.
 
 `Ears` hears every wire of a sketch in the order in which things happened, and
-hands each message to those alone that asked for its address.
+hands each message to those alone that asked for its address. It is told as
+well where a motor has put a control, since a rule for two hands goes by where
+the control stands and not by what the hand said last.
 """
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from itertools import chain
 from math import inf
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from sigil import Frame, use_frame, use_time
 from sigil.feed import Feed
@@ -24,6 +26,8 @@ from control_surfaces.wires import Said
 
 Reader = Callable[[Said, float], float | None]
 LONG_AGO = -1e6
+COUNTED = 10                        # seconds for which a console that says nothing more still counts
+NEAR = 1 / 127                      # a control that is as near as this stands where the value does: seven bits tell no more
 
 
 class Ears:
@@ -31,8 +35,9 @@ class Ears:
     would be that of the wire opened last: here all are read together and put in the order they came."""
 
     def __init__(self, *feeds: Feed):
-        self.feeds, self.asked = feeds, defaultdict(list)
-        use_frame(self.hear)
+        self.feeds, self.asked, self.standing = feeds, defaultdict(list), defaultdict(list)
+        if feeds:
+            use_frame(self.hear)
 
     def hear(self, frame: Frame):
         for message in sorted(chain(*(feed.read() for feed in self.feeds)), key=lambda message: message.time_stamp):
@@ -45,18 +50,27 @@ class Ears:
     def listen(self, address: str, function: Callable[[Said], None]):
         self.asked[address].append(function)
 
+    def brought(self, address: str, by: str, place: float):
+        """Says where a control stands that no hand moved: whoever tells a motor its place says so here too."""
+        for function in self.standing[address]:
+            function(by, place)
+
 
 class Source(NamedTuple):
-    """The addresses a control speaks by, and what makes the function that reads its messages, given where the value stands."""
+    """The addresses a control speaks by, and what makes the function that reads its messages, given where the value stands.
+
+    A control with a place of its own may stand elsewhere than the value. A blow has no place, and a step neither
+    place nor force.
+    """
     addresses: tuple[str, ...]
     reader: Callable[[], Reader]
-    placed: bool = True             # it has a place of its own, which may be another than the value's
+    kind: Literal["place", "blow", "step"] = "place"
 
 
-def placed(address: str, high: float, at: int = 0) -> Source:
+def placed(address: str, high: float, at: int = 0, kind: Literal["place", "blow"] = "place") -> Source:
     def read(said: Said, value: float) -> float | None:
         return clamp(said.arguments[at] / high) if len(said.arguments) > at else None
-    return Source((address,), lambda: read)
+    return Source((address,), lambda: read, kind)
 
 
 def fader(number: int, page: int = 1) -> Source:
@@ -68,11 +82,11 @@ def control(number: int) -> Source:
 
 
 def note(number: int) -> Source:
-    return placed(f"/note/{number}", 127)
+    return placed(f"/note/{number}", 127, kind="blow")
 
 
 def dimmer(channel: int, universe: int = 0) -> Source:
-    return placed(f"/universe/{universe}", 255, at=channel - 1)
+    return placed(f"/universe/{universe}/{channel}", 255)
 
 
 def turned(number: int, steps: int = 100) -> Source:
@@ -80,7 +94,7 @@ def turned(number: int, steps: int = 100) -> Source:
     def read(said: Said, value: float) -> float:
         step = said.arguments[0]
         return clamp(value + (step if step < 64 else step - 128) / steps)
-    return Source((f"/control/{number}",), lambda: read, placed=False)
+    return Source((f"/control/{number}",), lambda: read, "step")
 
 
 def paired(number: int) -> Source:
@@ -106,7 +120,7 @@ def jump(value: float, before: float | None, place: float) -> float | None:
 
 def pickup(value: float, before: float | None, place: float) -> float | None:
     """Nothing, until it has been where the value stands."""
-    return place if before is not None and (before - value) * (place - value) <= 1e-6 else None
+    return place if before is not None and (abs(before - value) <= NEAR or (before - value) * (place - value) <= 0) else None
 
 
 def scaled(value: float, before: float | None, place: float) -> float | None:
@@ -121,7 +135,7 @@ TAKEN = {"jump": jump, "pickup": pickup, "scaled": scaled}
 
 
 class Value(NamedTuple):
-    """A share of a whole, who moved it last, and what is told to it."""
+    """A share of a whole, and who moved it last."""
     share: Readable[float]
     by: Readable[str]
 
@@ -129,12 +143,21 @@ class Value(NamedTuple):
         return self.share()
 
 
-def hear(ears: Ears, sources: Source | tuple[Source, ...], function: Callable[[float, Said], None], value: Callable[[], float] = lambda: 0,
+def several(sources: Source | Iterable[Source]) -> tuple[Source, ...]:
+    return (sources,) if isinstance(sources, Source) else tuple(sources)
+
+
+def forceful(sources: Source | Iterable[Source]) -> tuple[Source, ...]:
+    """Those of some sources that can strike or be held. A step of an encoder is no blow."""
+    return tuple(source for source in several(sources) if source.kind != "step")
+
+
+def hear(ears: Ears, sources: Source | Iterable[Source], function: Callable[[float, Said], None], value: Callable[[], float] = lambda: 0,
          taken: str = "jump") -> Readable[str]:
     """Has a function called with every share that some sources say, and answers who said the last."""
     by = signal("")
 
-    def heard_by(source: Source) -> Callable[[Said], None]:
+    def heard_by(source: Source) -> tuple[Callable, Callable]:
         read, before = source.reader(), {}
 
         def heard(said: Said):
@@ -142,16 +165,17 @@ def hear(ears: Ears, sources: Source | tuple[Source, ...], function: Callable[[f
             if place is None:
                 return
             stood, before[said.by] = before.get(said.by), place
-            share = TAKEN[taken](value(), stood, place) if source.placed else place
+            share = TAKEN[taken](value(), stood, place) if source.kind == "place" else place
             if share is not None:
                 by.set(said.by)
                 function(share, said)
-        return heard
+        return heard, before.__setitem__
 
-    for source in (sources,) if isinstance(sources, Source) else sources:
-        heard = heard_by(source)
+    for source in several(sources):
+        heard, stands = heard_by(source)
         for address in source.addresses:
             ears.listen(address, heard)
+            ears.standing[address].append(stands)
     return by
 
 
@@ -188,7 +212,7 @@ def event(ears: Ears, sources, rise: float, fall: float) -> Value:
             seconds = said.arguments[1] if said.address == "/gust" and len(said.arguments) > 1 else fall
             thrown.set((value(), share, time(), seconds))
 
-    return Value(value, hear(ears, sources, throw))
+    return Value(value, hear(ears, forceful(sources), throw))
 
 
 def gate(ears: Ears, sources, rise: float, fall: float) -> Value:
@@ -209,7 +233,7 @@ def gate(ears: Ears, sources, rise: float, fall: float) -> Value:
         elif not share and until == inf:
             held.set((start, force, since, time()))
 
-    return Value(value, hear(ears, sources, struck))
+    return Value(value, hear(ears, forceful(sources), struck))
 
 
 def level(ears: Ears, sources) -> Value:
@@ -219,26 +243,41 @@ def level(ears: Ears, sources) -> Value:
 
 
 def latched(ears: Ears, sources) -> Value:
-    """On at one strike and off at the next."""
-    value = signal(0.0)
-    return Value(value, hear(ears, sources, lambda share, said: value.set(1 - value()) if share else None))
+    """On at one strike and off at the next. What has a place strikes as it leaves nothing, and not at every place it goes through."""
+    value, struck = signal(0.0), {}
+    blows = {address for source in several(sources) if source.kind == "blow" for address in source.addresses}
+
+    def turn(share: float, said: Said):
+        came_from, struck[said.address] = struck.get(said.address, 0), share
+        if share and (said.address in blows or not came_from):
+            value.set(1 - value())
+
+    return Value(value, hear(ears, forceful(sources), turn))
 
 
-def merged(ears: Ears, universe: int, held: float = 10) -> Callable[[], dict[str, tuple]]:
-    """One universe out of what every console says of it: each dimmer as high as the highest has it. It is heard as `/universe/0`.
+def merged(ears: Ears, universe: int, held: float = COUNTED):
+    """One universe out of what every console says of it: each dimmer as high as the highest has it, and said by that one. The
+    first dimmer is heard as `/universe/0/1`, whenever its level or its holder is another.
 
-    A console that falls silent is counted for ten seconds more, and the last of all for ever. A packet that is behind the last
+    A console that falls silent is counted for `held` seconds more, and the last of all for ever. A packet that is behind the last
     of its own sequence came late, and is thrown away.
     """
-    time, said_last = use_time(), {}
+    time, said_last, holders = use_time(), {}, {}
 
     def packet(said: Said):
         sequence, *levels = said.arguments
         if said.by in said_last and (sequence - said_last[said.by][0]) % 256 > 128:
             return
         said_last[said.by] = sequence, time(), levels
-        live = [levels for _, at, levels in said_last.values() if time() - at < held] or [levels]
-        ears.tell(Said(f"/universe/{universe}", tuple(map(max, *live)) if len(live) > 1 else tuple(live[0]), said.by))
+        live = {by: levels for by, (_, at, levels) in said_last.items() if by == said.by or time() - at < held}
+        for channel in range(max(map(len, live.values()))):
+            high = {by: levels[channel] for by, levels in live.items() if channel < len(levels)}
+            holder, _ = holders.get(channel, (None, 0))
+            level = max(high.values())
+            if high.get(holder) != level:       # of two that are as high, the one that had it keeps it
+                holder = max(high, key=high.get)
+            if (holder, level) != holders.get(channel):
+                holders[channel] = holder, level
+                ears.tell(Said(f"/universe/{universe}/{channel + 1}", (level,), holder))
 
     ears.listen(f"/artnet/{universe}", packet)
-    return said_last

@@ -23,7 +23,7 @@ from sigil.color import mix, rgba
 from sigil.motion import square
 from sigil.signals import Readable, computed
 from sigil.world import (
-    Mesh, cuboid, cylinder, environment, group, lumens, material, model, plane, rect_light, scene, spot_light, texture,
+    Mesh, cuboid, cylinder, environment, group, lumens, material, model, plane, rect_light, scene, sphere, spot_light, texture,
 )
 from control_surfaces.wires import BLINKING, PULSING
 
@@ -37,6 +37,7 @@ FEET = 8
 GEL = ["#ff9a3a", "#35c4ff", "#9a7bff"]         # over the footlights, one after another, and the colour of each one's pad
 ACTOR = 0.42                                    # where the one who stands on the stage is, as a share of its width
 WASH = 4.2                                      # lux of a head at full on the middle of the stage
+HEADS = (-1.7, 1), (0, 2.6), (1.7, 1)           # where each hangs, and how much of the wash it gives
 
 
 class Stage(NamedTuple):
@@ -93,7 +94,11 @@ def lean(stage: Stage) -> float:
 
 # The box.
 
-EYE = 0, 3.3, 7.0                               # where the viewer is, whom a beam of haze is turned to
+EYE, SEEN, FOV = (0, 3.55, 8.3), (0, 1.17, 0), "28deg"      # where the viewer is, whom a beam of haze is turned to, and what is looked at
+TAGS = {                                        # where the names stand, each beside what it names and clear of every beam
+    "wind": (2.02, 1.72, -1.42), "wash": (-2.42, 2.5, -0.3), "strobe": (1.98, 2.5, -0.3), "follow": (-0.16, 0.78, -0.62),
+    "footlights": (1.72, 0.44, -0.17), "lamp 1": (-3.9, 1.5, -0.1), "lamp 2": (1.9, 3.2, -0.45), "lamp 3": (3.2, 1.5, -0.1),
+}
 
 
 def haze() -> Graphics:
@@ -134,38 +139,66 @@ def across(share: float) -> float:
 def boards() -> Graphics:
     """The stage, planks painted black and worn along the middle, where people walk."""
     pen, chance = Graphics(1040, 460), np.random.default_rng(3)
-    pen.clear("#1b1b1d")
+    pen.clear("#232326")
     pen.no_stroke()
     for plank in range(26):
-        tone = 24 + 7 * chance.random()
+        tone = 84 + 22 * chance.random()
         pen.fill(f"rgb({tone} {tone} {tone + 1.5})")
         pen.rect(plank * 40, 0, 39, 460)
-    pen.fill(Gradient.radial(520, 250, 420, [("rgb(255 240 220 / 0.10)", 0), ("rgb(255 240 220 / 0)", 1)]))
+    pen.fill(Gradient.radial(520, 250, 420, [("rgb(255 240 220 / 0.14)", 0), ("rgb(255 240 220 / 0)", 1)]))
     pen.rect(0, 0, 1040, 460)
     return pen
 
 
 def walnut() -> Graphics:
-    """Grain that runs along the board."""
-    pen, chance = Graphics(900, 200), np.random.default_rng(11)
-    pen.clear("#7a4a2b")
+    """Grain that runs along the board: broad bands of dark and pale wood, the lines of the years in them, and pores."""
+    pen, chance = Graphics(1800, 220), np.random.default_rng(11)
+    pen.clear("#8a5a37")
     pen.no_fill()
-    for line in range(90):
-        y, bend, dark = 200 * chance.random(), 9 * chance.random(), chance.random()
-        pen.stroke(f"rgb({52 + 40 * dark} {27 + 22 * dark} 14 / {0.12 + 0.3 * chance.random()})")
-        pen.stroke_width(0.6 + 1.6 * chance.random())
-        pen.path(shapes.curve([(x, y + bend * sin(x / 130 + 5 * dark + y / 40)) for x in range(-20, 960, 60)]))
+
+    def along(y: float, bend: float, turn: float) -> Path:
+        return shapes.curve([(x, y + bend * sin(x / 210 + turn) + 0.4 * bend * sin(x / 73 + 2 * turn)) for x in range(-20, 1900, 60)])
+
+    for _ in range(26):
+        pen.stroke(f"rgb({40 + 30 * chance.random()} {20 + 14 * chance.random()} 8 / {0.10 + 0.22 * chance.random()})")
+        pen.stroke_width(5 + 16 * chance.random())
+        pen.path(along(220 * chance.random(), 7, 6 * chance.random()))
+    for line in range(70):
+        pen.stroke(f"rgb(38 18 8 / {0.25 + 0.45 * chance.random()})")
+        pen.stroke_width(0.7 + 1.3 * chance.random())
+        pen.path(along(3.2 * line, 6 + 3 * sin(line / 6), line / 14))
+    pen.stroke("rgb(26 12 6 / 0.6)")
+    pen.stroke_width(1)
+    for x, y, long in zip(1800 * chance.random(700), 220 * chance.random(700), 6 + 22 * chance.random(700)):
+        pen.line(x, y, x + long, y)
     return pen
 
 
-def actor() -> Path:
-    """Somebody in a long coat, cut from card, a hundred units from sole to crown."""
-    coat = shapes.curve([(-7, -80), (-11, -76), (-13, -60), (-13, -44), (-10, -44), (-14, -16), (-6, -15), (-5, 0), (-1, 0), (0, -14), (2, 0),
-                         (6, 0), (6, -15), (13, -17), (9, -46), (13, -56), (22, -66), (20, -69), (11, -62), (10, -77), (6, -81)], tension=0.35,
-                        closed=True)
-    coat.extend(Path.circle(0, -90, 8.5))
-    coat.extend(Path.rect(-3, -84, 6, 6))
-    return coat
+def actor(material) -> list:
+    """Somebody in a long coat, turned in wood, half a unit high: round all the way, so that a lamp from one side leaves the other dark."""
+    def turned(rows: list[tuple[float, float, float, float]], around: int = 28) -> Mesh:
+        """A body through ovals: how high each stands, how far it is off the middle, and how wide and how deep it is. The inside is not seen."""
+        height, off, wide, deep = np.array(rows, float).T
+        smooth = np.linspace(0, len(rows) - 1, 5 * len(rows))
+        height, off, wide, deep = (np.interp(smooth, range(len(rows)), each) for each in (height, off, wide, deep))
+        turn = np.linspace(0, tau, around + 1)
+        fold = 1 + 0.07 * np.outer(np.clip((0.26 - height) / 0.2, 0, 1), np.sin(7 * turn))       # the hem falls in folds
+        points = np.stack([off[:, None] + wide[:, None] * np.sin(turn) * fold, np.repeat(height[:, None], around + 1, 1),
+                           deep[:, None] * np.cos(turn) * fold], -1)
+        return Mesh.grid(points.tolist())
+
+    coat = turned([(0.436, 0, 0.022, 0.022), (0.42, 0, 0.034, 0.03), (0.405, 0, 0.066, 0.042), (0.36, 0, 0.074, 0.05), (0.27, 0, 0.052, 0.042),
+                   (0.17, 0, 0.068, 0.058), (0.065, 0, 0.088, 0.074), (0.06, 0, 0.001, 0.001)])
+    def arm(long: float, **placed):
+        return model(solids.superellipsoid((0.018, long / 2 + 0.018, 0.018), 2.8), material=material, **placed)
+
+    return [model(coat, material=material), sphere(0.043, position=(0.004, 0.478, 0.004), material=material),
+            cylinder(0.05, 0.007, position=(0.004, 0.5, 0.002), rotation=(0.1, 0, -0.1), material=material),
+            cylinder(0.034, 0.034, position=(0.006, 0.517, 0), rotation=(0.1, 0, -0.1), material=material),
+            arm(0.13, position=(-0.082, 0.33, 0.008), rotation=(0.1, 0, -0.16)),
+            arm(0.1, position=(0.098, 0.365, 0.02), rotation=(0, 0, 0.75)),
+            arm(0.09, position=(0.142, 0.372, 0.052), rotation=(0.9, 0, -0.35)),
+            *(arm(0.05, position=(x, 0.03, 0.004)) for x in (-0.03, 0.03))]
 
 
 def box_of(stage: Stage) -> list:
@@ -193,7 +226,7 @@ def box_of(stage: Stage) -> list:
                      material=material(mix("black", "#f3ede2", taken, "srgb-linear"), roughness=0.75, double_sided=True,
                                        diffuse_transmission=0.35))
         things.append(body)
-    things += [cylinder(0.018, WIDE, position=(0, hung + 0.012, z), rotation=(0, 0, pi / 2), material=steel) for z in (-1.0, -1.42)]
+    things += [cylinder(0.018, HANG[-1] - HANG[0] + 0.7, position=(0, hung + 0.012, z), rotation=(0, 0, pi / 2), material=steel) for z in (-1.0, -1.42)]
 
     def washed(share: float) -> tuple:
         flash = stage.master() * share if stage.open() else 0
@@ -201,16 +234,18 @@ def box_of(stage: Stage) -> list:
 
     truss = top - 0.13
     things.append(cylinder(0.022, WIDE, position=(0, truss, -0.3), rotation=(0, 0, pi / 2), material=steel))
-    for x, share in ((-1.7, 1), (0, 0.8), (1.7, 1)):
-        aim = 0.8 * x, 1.1, -1.3
-        tip = atan2(truss - 0.16 - aim[1], 1.0)
+    for x, share in HEADS:
+        # Two are turned to the silks, and the middle one to the floor, where a wash is seen as a pool.
+        aim = (0.8 * x, 1.1, -1.3) if x else (-0.15, FLOOR, -0.95)
+        tip = atan2(truss - 0.16 - aim[1], -0.3 - aim[2])
         head = group(cylinder(0.105, 0.2, rotation=(pi / 2, 0, 0), material=can),
                      cylinder(0.088, 0.01, position=(0, 0, -0.101), rotation=(pi / 2, 0, 0),
                               material=material("black", emissive=computed(lambda share=share: light(*washed(share))), emissive_strength=1.4 / UNIT)),
                      position=(x, truss - 0.16, -0.3), rotation=(-tip, 0, 0), cast_shadow=False)
         things += [head, spot_light((x, truss - 0.18, -0.38), aim, color=computed(lambda share=share: light(*washed(share))),
-                                    intensity=lumens(WASH, 1.4), inner_cone_angle="16deg", outer_cone_angle="42deg", radius=0.08, shadows=True),
-                   beam((x, truss - 0.2, -0.4), (0.8 * aim[0], FLOOR + 0.1, -2.0), 0.09, 0.8, partial(washed, share), 0.34)]
+                                    intensity=lumens(WASH, 1.4), inner_cone_angle="16deg", outer_cone_angle="42deg", radius=0.06, shadows=True,
+                                    shadow_samples=64, shadow_normal_bias=3),
+                   beam((x, truss - 0.2, -0.4), (0.8 * aim[0], FLOOR + 0.1, -2.0 if x else aim[2]), 0.09, 0.8, partial(washed, 1), 0.34)]
 
     for place in range(FEET):
         x, gel, value = across((place + 0.5) / FEET), GEL[place % 3], stage.feet[place]
@@ -222,16 +257,17 @@ def box_of(stage: Stage) -> list:
                   position=(x, FLOOR + 0.085, -0.17), rotation=(-0.62, 0, 0)),
             cuboid(0.05, 0.05, 0.03, position=(x, FLOOR + 0.03, -0.15), material=can),
             spot_light((x, FLOOR + 0.17, -0.24), (x * 0.94, FLOOR + 1.75, -1.35), color=given, intensity=lumens(5.5, 1.7), radius=0.05,
-                       inner_cone_angle="6deg", outer_cone_angle="24deg", shadows=True),
+                       inner_cone_angle="6deg", outer_cone_angle="24deg", shadows=True, shadow_samples=32, shadow_normal_bias=3),
             beam((x, FLOOR + 0.16, -0.22), (x * 0.96, FLOOR + 1.9, -1.2), 0.045, 0.42,
                  lambda gelled=gelled, value=value: tuple(part * value() * stage.master() for part in gelled), 0.5),
         ]
 
-    person = model(solids.extrude(actor(), 2.4), scale=0.0052, position=(across(ACTOR), FLOOR, -0.62), rotation=(0, 0.12, 0),
-                   material=material("#f2eee6", roughness=0.9))
-    foot = cylinder(0.075, 0.012, position=(across(ACTOR), FLOOR + 0.006, -0.62), material=material("#f2eee6", roughness=0.9))
-    lamp = spot_light((1.3, 2.35, 2.2), (0, 0, 0), color="#fff3dc", intensity=computed(lambda: lumens(7, 3.5) * stage.followed() * stage.master()),
-                      inner_cone_angle="4.6deg", outer_cone_angle="5deg", radius=0.03, shadows=True)
+    cloth = material("#8d7f6c", roughness=0.75)
+    person = group(*actor(cloth), position=(across(ACTOR), FLOOR + 0.012, -0.62), rotation=(0, -0.25, 0), scale=1.12)
+    foot = cylinder(0.095, 0.012, position=(across(ACTOR), FLOOR + 0.006, -0.62), material=cloth)
+    # From the side of the stage, before the silks: the coat turned to it is lit, and the other half has the wash alone.
+    lamp = spot_light((2.35, 2.35, -0.12), (0, 0, 0), color="#fff3dc", intensity=computed(lambda: lumens(9, 3.4) * stage.followed() * stage.master()),
+                      inner_cone_angle="5.4deg", outer_cone_angle="6deg", radius=0.03, shadows=True, shadow_samples=32, shadow_normal_bias=3)
     lamp.target = computed(lambda: (across(stage.follow()), FLOOR + 0.3, -0.62))
     return [*things, person, foot, lamp]
 
@@ -359,7 +395,7 @@ def motor_desk(holds: Callable[[], dict]) -> list:
 
 
 IDLE = 1                                        # the number of the dim white that a pad has with nothing to say
-COLORS = {IDLE: "#2c2b29", 9: GEL[0], 37: GEL[1], 45: GEL[2], 3: "#fff1da"}
+COLORS = {IDLE: "#8a7f6c", 9: GEL[0], 37: GEL[1], 45: GEL[2], 3: "#fff1da"}
 
 
 def glow(said: tuple | None, time: float) -> str:
@@ -392,7 +428,7 @@ def pad_controller(holds: Callable[[], dict], time: Callable[[], float]) -> list
                 pen.fill("#ffe2b0" if on else "#1a1714")
                 pen.circle(x + 46 * cos(turn), y + 46 * sin(turn), 5)
 
-    rubber = "#a9a7a0"
+    rubber = "#5a5854"
     bodies = []
     for index in range(16):
         note, x, y = 36 + index, 86 + 124 * (index % 4), 510 - 138 * (index // 4)
@@ -402,10 +438,10 @@ def pad_controller(holds: Callable[[], dict], time: Callable[[], float]) -> list
                                                                                          emissive_strength=0.95 / UNIT))
         pad.position.y = computed(lambda down=down: 0.006 if down() else 0.022)
         bodies.append(pad)
-    grip = material("#161718", roughness=0.35, clearcoat=0.4)
+    grip, lid = material("#161718", roughness=0.35, clearcoat=0.4), material("#85868a", metallic=1, roughness=0.38)
     for index, (x, y) in enumerate(knobs):
         knob = group(cylinder(0.058, 0.09, position=(0, 0.045, 0), material=grip),
-                     cuboid(0.008, 0.004, 0.04, position=(0, 0.091, -0.033), material=material(PRINT)), position=at(x, y))
+                     cylinder(0.044, 0.004, position=(0, 0.091, 0), material=lid), position=at(x, y))      # no line on it: it has no place
         bodies.append(knob)
     return faced(1.62, 1.2, printed, lit, *bodies)
 
@@ -453,10 +489,10 @@ class Panel(NamedTuple):
     lux: float
 
 
-PANELS = [                                      # each stands where the box keeps it off the stage
-    Panel(-40, 63, 6, 3.2, 1.6, "#ffe9d2", 2.1),
-    Panel(96, 22, 5.6, 0.5, 3.6, "#cfe0ff", 0.8),
-    Panel(-100, 26, 6, 0.4, 3, "#ffe2c4", 0.5),
+PANELS = [                                      # the first is so high that the roof of the box keeps it off all but the front of the stage
+    Panel(-40, 73, 6, 3.2, 1.6, "#ffe9d2", 3.2),
+    Panel(96, 22, 5.6, 0.5, 3.6, "#cfe0ff", 1.1),
+    Panel(-100, 26, 6, 0.4, 3, "#ffe2c4", 0.9),
     Panel(180, 52, 6, 5, 0.8, "#e6ecff", 0.7),
 ]
 AIM = 0, 0.2, 1.4
@@ -478,17 +514,26 @@ def dark_room() -> Graphics:
     return pen
 
 
+def table() -> Graphics:
+    """Oiled wood round the box, which goes over into the dark before it ends."""
+    pen = Graphics(1024, 1024)
+    pen.no_stroke()
+    pen.fill(Gradient.radial(512, 545, 400, [("#74675c", 0), ("#64594f", 0.3), ("rgb(70 60 52 / 0.6)", 0.6), ("rgb(50 42 36 / 0)", 1)]))
+    pen.rect(0, 0, 1024, 1024)
+    return pen
+
+
 def studio(*things, dim: float = 1, **said):
-    """Things on a dark table. `kit.studio` has the same table with a pale room round it, which no word of it makes dark."""
+    """Things on a dark table. `kit.studio` is a pale room, and no word of it turns down the lamps that it brings."""
     def lamp(panel: Panel):
         around, up = radians(panel.around), radians(panel.up)
         where = tuple(middle + panel.away * part for middle, part in zip(AIM, (sin(around) * cos(up), sin(up), cos(around) * cos(up))))
         size = {"width": panel.width, "height": panel.height}
         return rect_light(where, AIM, **size, color=panel.color, intensity=lumens(dim * panel.lux, panel.away, **size), shadows=True,
-                          shadow_samples=64)
+                          shadow_samples=256, shadow_normal_bias=3)
 
     return scene(*things, *map(lamp, PANELS),
-                 plane(40, 30, rotation=(-pi / 2, 0, 0), material=material("#5a5048", roughness=0.6)),
+                 plane(24, 24, rotation=(-pi / 2, 0, 0), material=material(color_texture=texture(table()), roughness=0.6, alpha_mode="blend")),
                  **{"environment": environment(texture(dark_room()), intensity=2.6 * dim, diffuse=0.35), "exposure": UNIT, "tonemap": "neutral", "bloom": 0.10,
                     "background": "#0b0b0c"} | said)
 
