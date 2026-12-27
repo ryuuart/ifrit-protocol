@@ -975,6 +975,27 @@ crate's `src/installed.rs`.
   them reaches that far. The reading was meant to stand outside the line. A test should assert that no ink of a
   ruby lies on the underline of its base in a column. Until then place the line by
   `text_underline_position: left`, or move it out by an offset.
+- An initial that begins on the last line a frame has room for hangs out of its foot, and the lines after the first go on in the next
+  frame with nothing at their side. It was meant to go over with its first line, since the lines beside it are one
+  piece. A test should assert that in `Frames` where two lines are left at the foot of the first, a paragraph with
+  an initial three lines tall begins in the second.
+- `Wrap::Pretty` chooses the breaks of justified text as if the room of a line were left at its end, so it may take a line whose
+  words stand far apart where taking all that fits had none. It was meant to weigh how far each line is opened.
+  A test should assert that no line of a justified paragraph is opened wider under it than the widest under `Wrap::Wrap`, but for one
+  that saves the last line from standing alone. Until then set such a paragraph with `Wrap::Wrap`.
+- Text that is opened between its letters, `TextJustify::InterCharacter`, keeps its ligatures, so the `ft` of `fifteenth` stands
+  closed in a line whose other letters are apart. It was meant to have none there, as text with a letter spacing has. A
+  test should assert that the word has nine glyphs in both. Until then state the feature `"liga" 0`.
+- U+2028, the line separator, ends a paragraph: the room of `paragraph_spacing` is put after it, as after a line feed. It was meant to end
+  the line alone, which is what it is for. A test should assert that with a spacing of 30 the lines on either side of it
+  stand as far apart as with none.
+- In text that reads from the right a tab stop of `left` has the text begin at the stop, with its right edge there, and one of
+  `right` has it end there, with its left. The two were meant to be the edges of the page they name, or to be called the start and the end. A
+  test should assert that three Hebrew letters after a tab to a `left` stop have their left edge on it.
+- A space of a width of its own, an em space or a thin one, is as wide as the space between words, or as half of
+  that, in a face that has no glyph for it, such as Iowan Old Style, where at 100 an em space is 28 wide. It was meant to be
+  as wide as it is called, an em, half of one, a fifth of one. A test should assert that U+2003 at 100 advances by 100 in such a
+  face. Until then use an `InlineBox`, or set the space in a face that has it.
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
 - A line of a text with stops of its own holds no more for the
