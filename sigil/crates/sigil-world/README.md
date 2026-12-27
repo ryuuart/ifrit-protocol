@@ -320,6 +320,11 @@ is one of that device's:
   multiplied by its coverage, as a composition leaves one; for numbers,
   the numbers.
 
+Any number of worlds may be on one device, and each draws what it would if it
+were alone there, whatever the others show and whichever of them come and go.
+`benches/worlds.rs` tells what a frame of many costs beside one world that
+holds as much.
+
 The device is shared, so what it objects to while a world renders may be
 another library's doing. The renderer goes on rendering, and the render
 the objection fell in is refused with the device's words. A device tells one
@@ -331,6 +336,14 @@ renders, so of several worlds on a device the one at fault is refused.
 - Bevy is stepped on the caller's thread and a frame is finished when the
   call returns. The plugin that moves rendering to its own thread is off,
   since a frame rendered there lands after the call that asked for it.
+- Every system of a frame runs on the caller's thread, one after another
+  (`world/steps.rs`). Bevy would hand each to a pool of threads, which takes
+  longer than most of them do in a scene of a few bodies, and a page may have
+  many worlds. The systems that go through every body still share that out
+  among threads.
+- Bevy's steps of a fixed length are not taken, since nothing here goes by
+  them. Bevy drops messages that were read only after such a step, so it is
+  told to drop them in each frame.
 - Pipelines are compiled where they are first needed, and a frame is
   rendered again while the renderer is still loading the shaders they
   are made from.
@@ -344,6 +357,9 @@ renders, so of several worlds on a device the one at fault is refused.
   the scene of that frame. Bevy can find it on the device from what it read
   back of the frames before, which leaves lights out of the first frames and
   of those after many lights come at once.
+  A frame is in some thousands of such parts, which are gone through whatever is
+  in them, so one in which no lamp, spot, rectangle or disc of light shines is a
+  single part: a sun lights all of it.
 - Bevy draws a frame with no bloom in the format of the texture it is handed,
   and averages the samples of a pixel and blends a surface with what is behind
   it as that format holds them. The view this crate hands it is of plain
@@ -419,6 +435,11 @@ renders, so of several worlds on a device the one at fault is refused.
 - A rectangle and a disc of light have one face, so their shadows are looked for
   in places of this crate's own, laid evenly over the light and each held against
   the plane of the surface.
+- Bevy makes a shadow map for lamps and one for suns and spots whether or not a
+  light casts anything, and hands both to every surface's shader. Of a kind that
+  no light of the scene casts into, the map is of one texel; it is of its full size
+  from the frame in which the first one does, and for as long as there is one, hidden
+  or not.
 - What is within the ball of a lamp or a spot is left out of its shadow map by
   the shader of what casts shadows, `world/cast.wesl`. Bevy has a near side to
   each map, which is flat, and would leave out what stands beside the ball too, and
@@ -631,6 +652,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   where the body stands, and that has none. It was meant to be lit as a sheet that thin
   is. A test should assert that a lit rectangle scaled by `[1.0, 1.0, 0.0]` has the
   pixels of one scaled by `[1.0, 1.0, 1.0]`. Until then a scale of `1.0e-6` is lit.
+- A body with a scale under 0 is inside out: its triangles keep the way they are wound, so
+  its near side is left out and the far one is seen from within, unlit, and a ray meets the
+  far one first. It was meant to be the body mirrored. A test should assert that a ball of
+  radius 0.6 with a scale of `[-1.0, 1.0, 1.0]` is met by a ray from 5 before it after 4.4, and
+  has the pixels of the ball without. Until then make it `double_sided`, or mirror its mesh
+  and turn its triangles round.
 - A relief is lit, not displaced: its outline stays flat.
 - A picture that a box wears stands as it does on a rectangle on its back and its
   top alone, with sharp edges and with rounded ones. On its front, the face toward
@@ -641,6 +668,13 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   another colour in each quarter, worn unlit, shows from the front, the back, the
   left and the right each colour in the corner where a rectangle seen from its
   front has it. Until then turn the box half round, so that its back is in front.
+- A cylinder and a torus wear a picture upside down, and their front shows not its middle but
+  what is a quarter of the way in from its end. On a torus its top edge and its bottom edge meet
+  along the outermost line of the ring, the foot of the picture above. Both were meant to wear
+  it as `sigil.world.lathe` and the solids do, its top up and its middle toward the viewer. A
+  test should assert that a picture with another colour in each quarter, worn unlit, shows the
+  same four colours in the same corners from the front of a cylinder and from that of the same
+  cylinder turned on a lathe. Until then make either with `lathe`.
 - The shadows of a sun are shared out over the whole depth of the scene
   before the camera, so in a deep one those far off are coarser than those
   as near as what the camera looks at.
@@ -701,6 +735,30 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   too. glTF has each light in the colour of its own angle. A test should assert
   that a rough sheet with a film, under one lamp far to its side, has the
   colour the film gives halfway between the lamp and the camera.
+- A film goes black at the edge of a body where it mirrors little head on. A soap film 25
+  nanometres thick over black, under an even white room, is black from 65 degrees of slant to
+  the rim, since what the film gives at a slant is turned back into one amount head on, and an
+  amount near nothing is taken to have no bright edge. All light that comes along a surface is
+  mirrored, whatever the film, so the rim was meant to be the brightest part. A test should
+  assert that such a ball is brighter at 80 degrees than at its middle. Until then a film thick
+  enough to mirror something head on keeps its rim.
+- Rough metal under a lamp, a sun or a spot does not send back what comes to it. White metal of
+  a `roughness` from 0.3 to 0.6 gives back about a fifth more, more still where it is drawn out
+  by `anisotropy`, and at 1 about two thirds, while under surroundings it gives back all of it
+  at every roughness. What is lost between the ridges of a rough surface is made up for by
+  Bevy's fitted polynomial and not by its table of what was lost, which is a feature that is not
+  asked for here (`dfg_lut`). It was meant to give back all of it under a lamp too. A test
+  should assert that white metal under one sun, summed over every way it is seen from, sends out
+  what a matte white does.
+- A `clearcoat` over metal takes a little more light than it mirrors: white metal with a coat,
+  in an even white room, is a few hundredths darker than without, where matte white keeps its
+  light under one. It was meant to be as bright as the room, as both are bare. A test should
+  assert that a coated white metal ball under a white panorama cannot be told from the panorama.
+- A `roughness` or a `clearcoat_roughness` under 0.089 is drawn as 0.089 under a sun, a lamp or
+  a spot. It was meant to be as smooth as it is stated, as it is under a rectangle of light and
+  in what it mirrors of the surroundings. A test should assert that the spot of a sun in a metal
+  ball of 0.03 is smaller than in one of 0.089. Until then what is to be smoother is lit by
+  rectangles and surroundings.
 - A sheen smoother than 0.1 is drawn as one of 0.1, since under that the lobe
   is a line at the edge of a body thinner than a pixel. It was meant to be as
   smooth as it is stated. A test should assert that a sheen of 0.02, seen
@@ -729,6 +787,19 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   shine's brightness as in a round one. Each was meant to be drawn out as a
   sun's shine is. A test should assert that a rectangle or a disc too
   small to be told from a point is mirrored in brushed metal as a lamp there is.
+- Under `anisotropy` the surroundings are mirrored as by a surface that is turned toward the
+  eye, by Bevy's bent normal, and are not drawn out. So a metal brushed crosswise shows what
+  stands somewhere else in the panorama, and is black where an even one mirrors a bright
+  patch, while one brushed the other way looks as if it were not brushed at all. The
+  surroundings were meant to be drawn out as a sun's shine is. A test should assert that a
+  brushed plate mirrors a small patch of a panorama where, and as wide each way as, it does a
+  sun that stands there. Until then light a brushed surface by lamps and suns.
+- How dull a surface with a `normal_texture` looks goes by how large it is in the picture.
+  Seen small, many texels of the map come to one pixel and their mean is a surface that faces
+  one way, so fine ripples in metal turn to a flat mirror. How far the ways that were averaged
+  lay apart was meant to be added to the roughness. A test should assert that a sheet of
+  ripples eight texels long sends back as much of a sun in all at a sixteenth of its size.
+  Until then widen the `roughness` by hand for a body that is seen from far off.
 - What a surface mirrors when it is seen along itself falls off with its
   `specular` only near 0: at a half it is still nearly whole, since Bevy
   takes all but the faintest surface to mirror everything there. glTF has it
@@ -772,6 +843,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   shown, unbent, so that a thick ball is a clear bubble on one side of a post
   before it and a lens on the other. A test should assert that a ball just outside the frame is seen in a
   thick body of glass that bends the view toward it.
+- Two bodies of glass one within the other, as a tumbler and a film on it, take their turn by
+  how far off their middles are, so with one middle by the order in which they were given, and
+  the outer one may be laid under the inner and lost. The outer was meant to be seen last from
+  every side. A test should assert that two balls of glass about one middle, the larger with an
+  `iridescence`, have the same pixels whichever is given first. Until then give the outer one
+  after the inner.
 - Where nothing stands behind glass, the background of the scene is seen through
   it. In a scene lit by surroundings that it does not show, over a black
   background, a clear ball is so black within and mirrors a bright room, where
@@ -872,12 +949,44 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   from the sum of sharp lamps than their neighbours do.
 - A shadow is as soft as the light is large only down to a texel and a half of
   its map, and a very wide one shows a fine grain, which more `samples` thin.
+- The edge of a soft shadow is let go early on its bright side, so under one square light it is
+  about a quarter narrower than the light is wide: from a tenth to nine tenths of the light, 73
+  units where the width of the light and the two distances make it 96. The last step of the
+  search fades the shade where few of the places it asks have a body before them. It was meant
+  to be as wide as they make it. A test should assert that the edge of a board under one square
+  light is within a few hundredths of that under the same light laid out of a hundred. Until
+  then lay a light whose shadows count out of sixteen smaller ones.
+- The shadow of a rectangle or a disc of light is the coarser the farther the light stands,
+  however large it is made to match: under one a twentieth as wide as it is far off, a rod an
+  eightieth of a unit thick throws its shadow from 1 unit off and none at all from 2, where a
+  spot with a `radius` throws the same from 8. The map of such a light looks every way from its
+  middle, and that of a spot down its cone. It was meant to be as fine as a spot's. A test
+  should assert that the rod is as dark under a rectangle at 8 units as under a spot there.
+  Until then light what is thin by a spot.
+- What stands before a light dims the whole of its mirrored mark and hides no part of it: a
+  board before the left half of a square light leaves the mark of the light in a chrome ball as
+  wide, and half as bright. It was meant to cut the mark, so that a slat before a window is a
+  dark bar in the eye. A test should assert that the left half of that mark is black and the
+  right half as bright as it was. Until then lay the light out of parts and leave out those that
+  are hidden.
+- The scale of a group reaches the bodies in it and the places of its lights, and not how large
+  those are: a rectangle of light in a group at twice the scale lights and is mirrored at the
+  size it was given, beside a sheet of its size that is twice as large. It was meant to go with
+  the group, as the bodies do. A test should assert that a rectangle in a group of scale 2 has
+  the pixels of one twice as wide and high outside it, for the same light in all. Until then
+  give the light its size as it is to be.
 - A lamp or a spot with a `radius` is mirrored as large as the ball and too
   dim, the more so the larger it is, by Bevy's rough measure of how a shine
   spreads under a large light. It was meant to be as bright as a ball that
   sends out so many lumens. A test should assert that the middle of a lamp
   mirrored in a smooth metal is within a tenth of its `intensity` over the
   square of `2 pi radius`.
+- The `angular_size` of a sun is in its shadows alone. In a smooth surface a sun of 20 degrees is
+  mirrored as the same point as one of 1, and as bright, where a lamp's `radius` widens what
+  is seen of it. It was meant to be mirrored as wide as it is. A test should assert that the
+  sun and a lamp whose ball covers as much of the sky are mirrored in a smooth metal ball as
+  spots of one width. Until then have a lamp with a `radius` stand far off, or paint the sun into the
+  panorama.
 - A panorama has eight bits a channel, so nothing in it is brighter than
   white, a sun no more than a wall, and it casts no shadows. A picture of a
   place was meant to light as the place does. A test should assert that a

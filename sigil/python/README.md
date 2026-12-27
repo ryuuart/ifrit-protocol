@@ -5357,7 +5357,7 @@ picture = world.image()
   a surface that is not metal mirrors what it faces head on: 1, white and 1.5
   unless given, 1.5 being glass and most plastics and 1.33 water.
 
-`sketches/surface_layers.py` shows each over the call that made it.
+`sketches/surface_layers.py` shows each on a thing, beside the same thing without it.
 
 **A layer takes a drawing as a colour or a roughness does.** The words are
 glTF's, each beside the number or the colour it goes with, and a drawing is
@@ -8645,6 +8645,19 @@ the sketch's own lines, and the command answers 2.
   two at one place are. They were meant to be told by the time of the wall. A
   test should assert that two clicks a second of the wall apart on a paused
   sketch call `on_double_click` of nothing.
+- `sigil.physics` reads whatever it is given two numbers at a time. Two rows of three,
+  `Points([[1, 2, 3], [4, 5, 6]])`, are three points, and `neighbors` of fifty places in space
+  answers pairs that name places past the fiftieth. Rows that are not `(x, y)` were meant to
+  be refused. A test should assert that both raise and name the width they were given. Until
+  then hand over `places[:, :2]`.
+- `sigil.world.instances` takes a list where it reads one word for all of its places, and a row
+  of numbers for one a place where there are as many places. `visible=[True, False]`, and
+  `[False, False]` too, shows every one of them, and `scale=(0.3, 1, 0.3)` of three places
+  makes each evenly larger or smaller, where the same of two or of four is refused. The one was meant to
+  be refused by name and the other never to go by how many places there are. A test should
+  assert that a list for `visible` raises, and that a row of three for a `scale` is taken in one
+  way at any count. Until then leave out the places that are not to be seen, and give a `scale`
+  as a row a place.
 - A sketch that is a function is painted in every frame, though nothing in it
   changed, while it shows something that does not say whether it goes on: a
   step of `paint=`, a kind of a sketch's own that is `volatile`, a world, a page
@@ -8710,6 +8723,17 @@ the sketch's own lines, and the command answers 2.
   `subgrid`: where one name wraps, its well starts lower than the others. The
   parts of all of them were meant to stand level. A test should assert that the
   wells of two figures, one with a name of two lines, have one top.
+- `sigil.kit.figure` round a `scene` puts its `code` above it, where that of a well, an image or
+  a canvas goes beneath, since it counts those three alone as a picture. A scene was meant to be
+  one. A test should assert that `kit.figure(scene(...), label="A", code="x")` has its code
+  after the scene, with the class `under`. Until then put the scene in a `kit.well`.
+- `sigil.kit.studio` shows the shine of each panel twice in what is smooth: the lamp is mirrored
+  as a rectangle, and so is the panel in the surroundings, one over the other, so a black
+  varnish has the two added up. It was meant to be mirrored once. A test should assert that the
+  mark of a panel in a smooth black ball is no brighter with the studio's lamps and surroundings
+  together than with the brighter of the two alone. Until then give `environment=` the
+  surroundings of the panels that are only to be mirrored, `studio_surroundings({...})`, or
+  `lamps=None`.
 - The sketch `paragraph_sheet` lays its own colours over the kit's stylesheet and was
   drawn for a dark ground, so on paper words of its, or lines, are too pale to read or
   are dark on a dark panel.
@@ -8795,6 +8819,23 @@ the sketch's own lines, and the command answers 2.
   in small letters, is the one function taken. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
+- `sigil.io.image` of an array of whole numbers wider than a byte keeps the low byte of each and
+  says nothing, so a `uint16` of 40000 is 64. It was meant to be scaled to the 256 levels, or
+  refused. A test should assert that a white of 65535 is white, or that a `TypeError` names what
+  to write. Until then divide by 65535.0.
+- `sigil.solids.lathe` turns the first outline of a path and leaves out the others without a
+  word, so a ring drawn as two circles, one the hole of the other, is a solid ring. It was meant
+  to turn every one, or to refuse such a path. A test should assert that two circles side by
+  side make twice the points of one. Until then turn each by itself.
+- A closed curve with corners that is swept once round from one of them, `start="25%",
+  end="125%"`, is crooked at that corner, so a square frame holds an eighth less than the same
+  frame begun at 0. It was meant to be the same body. A test should assert that the two hold as
+  much. Until then begin a lap in the middle of a side.
+- A rail of `sigil.curves.sweep` that turns back on itself more sharply than a mitre reaches, by
+  a tip of under some 29 degrees, comes apart there: the two sides end apart and the body is
+  open between them. It was meant to be closed, as a stroke past its miter limit is, by a bevel.
+  A test should assert that the mesh of a tip of 20 degrees has no edge with one triangle alone.
+  Until then round the tip with a point more to each side of it.
 - An image or a kind of a sketch's own that keeps its content's shape, in a
   box sized to what it holds, is as large as the room round that box lets it
   be, and not as large as it wants: on a surface 200 wide,
@@ -8817,6 +8858,13 @@ the sketch's own lines, and the command answers 2.
   test should assert that a tree of text in `layer(tree,
   transform=Transform.translate(20.5, 3.5))` is within two levels of itself
   rendered both ways. Until then move such a layer by whole pixels.
+- What a `layer` of `sigil.compositor` shows is cut to the size of the composition it
+  is in before its `transform` moves or shrinks it. A drawing 320 wide in a composition
+  160 wide, `layer(drawing, transform=Transform.scale(0.5))`, is so half of itself in the
+  left half and nothing in the right. It was meant to be placed first and cut then, as a
+  pen that is scaled and draws it does. A test should assert that the two are the same
+  picture. Until then draw it with a pen that was moved: `pen.scale(0.5)`, then
+  `pen.draw(drawing, 0, 0)`.
 - An `image` of a maker that shows a composition is drawn in a layer of its
   own even where the maker stays within its size and blends with nothing
   beneath it. The pixels are the same, and the layer is work for nothing; it
@@ -8836,6 +8884,16 @@ the sketch's own lines, and the command answers 2.
   and is no element of its own. A text whose pieces `move` has no line
   under it or through it and no emphasis marks, and may hold no `ruby`: none
   of them belongs to a piece.
+- `graphics.text("words", x, y, text_align="right")` starts at `x` as if `text_align` were
+  not there, since the word is of a text that is broken to a `width`. It was meant to end at
+  `x`, as after `graphics.text_align("right")`, or to be refused where no `width` is given. A
+  test should assert the one or the other. Until then say `graphics.text_align(...)` first.
+- Half of a surrogate pair, which is a `str` to Python and which JSON may write as
+  `"\ud83d"`, stops the picture when a text is given it: every frame it stands in raises a
+  `UnicodeEncodeError`, inside an `error_boundary` too, which does not show its fallback.
+  It was meant to be drawn as U+FFFD, as browsers draw it. A test should assert that
+  `text("\ud83d")` is the picture of `text("\ufffd")`. Until then
+  `words.encode("utf-8", "replace").decode()` has a question mark in its place.
 - An `initial_letter` has no ruby and no emphasis mark beside it, and stands at
   the edge of the room also where the lines beside it are centred.
 - `thing.text_rects` answers the rectangle of an `initial_letter` as wide as the letter
@@ -8921,6 +8979,15 @@ the sketch's own lines, and the command answers 2.
   Both were meant to be the one that a program calls without writing it. A test should
   assert that neither writes a `fn chance`. Every picture they draw changes with it, so
   it waits for a change of how they look.
+- `page.bounds(...)` of a `sigil.page.Page`, asked after `page.stylesheet(...)` or
+  `page.resize(...)`, answers where the element was before, until the page is next drawn or
+  updated. It was meant to lay the page out first, as it does after `page.render(...)`. A
+  test should assert that the bounds asked straight after each are the new ones. Until then
+  call `page.update(0)` between.
+- `Page.from_html("pages/one.html", ...)` where no such file is answers a page that shows
+  those words, since what is no file is taken for markup. A name that was misspelt was meant
+  to be refused, with where it was looked for. A test should assert that text with no `<` in
+  it which names no file raises. Until then give a `pathlib.Path`, which is refused.
 - In a page, CSS `backdrop-filter`, masks and filters other than blur and
   drop shadow are not drawn; see `crates/sigil-page`. An element of
   `sigil.elements` takes all three.
@@ -8938,6 +9005,11 @@ the sketch's own lines, and the command answers 2.
   where it is, `dot.bounds`, is not run again as that moves, and nothing is said.
   It was meant to be warned of, as a `canvas` that asks is. A test should assert
   that such a function warns once with what to write.
+- `sigil.render(...)` leaves the sketch as it stands once the still is drawn, so nothing given
+  to `on_cleanup` is called: a program that a sketch started goes on, and a lamp that was to
+  be put out stays lit. It was meant to end the sketch, as a session that is finished does. A
+  test should assert that a still of a sketch that gave a function to `on_cleanup` has called
+  it once. Until then make the still by a `Session` and call its `finish()`.
 - A session that a function under `@use_frame` ends, by `session.finish()`, has its
   cleanups run and then raises an `AttributeError` from the package. It was meant
   to end with that frame. A test should assert that `session.frame()` answers or
@@ -8974,6 +9046,11 @@ the sketch's own lines, and the command answers 2.
   It was meant to follow what it read itself. A test should assert that a computed which waits while another
   thread makes a signal and reads it has among its sources only those that it read. Until then a thread keeps
   what is its own in plain values.
+- A feed whose address names a group, `udp://239.255.0.77:9000`, holds the port and never
+  joins the group, so nothing sent to it is heard, while `feed.open` is true and `feed.error`
+  is `None`. It was meant to join, or to refuse the address. A test should assert that a
+  datagram sent to the group on this machine is heard. Until then give `Feed` a source of the
+  sketch's own whose socket joins.
 - A source of an author's own has no way to say that it ended or failed, so `feed.open` is true
   until the feed is closed, over a thread that is no more too. It was meant to say, as it does of an address,
   whether messages can arrive, and `feed.error` why not. A test should assert that a source which says that it

@@ -1,120 +1,104 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>WardNet desk</title>
 
 <!--
-  The page the wardnet_live sketch hands out, on the port its WebSocket
-  door listens at: open http://HOST:27031/ and the page's socket connects
-  straight back to the sketch. Every button sends one message as JSON
-  text. Nothing is fetched from anywhere else, because the only server in
-  reach is the sketch.
+  The desk of the wall: the page its browser door hands out, on the port it
+  listens at. The page's socket connects straight back there. A desk is a
+  sender like any other: it numbers what it says, says when it was made, and
+  beats once a second, so the wall notices when it is gone. Each beat is
+  answered with what still wants a hand, and that is the list.
 -->
 
 <style>
   :root { color-scheme: dark; }
   body {
-    margin: 0;
-    padding: 16px;
-    background: #04060b;
-    color: #8296ae;
-    font: 14px/1.5 Menlo, ui-monospace, monospace;
-    letter-spacing: 0.06em;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    max-width: 720px;
+    margin: 0 auto; padding: 16px; max-width: 720px; display: flex; flex-direction: column; gap: 20px;
+    background: #04060b; color: #8fa1b8; font: 14px/1.5 Menlo, ui-monospace, monospace;
   }
-  h1 { margin: 0; color: #e8eff6; font-size: 20px; letter-spacing: 0.3em; }
-  h2 { margin: 0; color: #8296ae; font-size: 11px; font-weight: normal; }
+  h1 { margin: 0; color: #e8eff6; font-size: 20px; letter-spacing: 0.3em; font-weight: normal; }
+  h2 { margin: 0; font-size: 11px; font-weight: normal; flex-basis: 100%; }
   section { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  section > h2 { flex-basis: 100%; }
-  button, input {
-    font: inherit;
-    letter-spacing: inherit;
-    min-height: 44px;
-    border-radius: 4px;
-    border: 1px solid #22344a;
-    background: #0c121c;
-    color: #e8eff6;
-    padding: 0 14px;
+  button, input, select {
+    font: inherit; min-height: 44px; border-radius: 0; border: 1px solid #2b3d54; background: #080c14; color: #e8eff6; padding: 0 14px;
   }
-  input { flex: 1 1 260px; }
-  input[type=range] { padding: 0; accent-color: #59cbe3; }
-  button:active { background: #22344a; }
-  .TRACE { color: #8296ae; }
-  .INFO, .clear { color: #59cbe3; }
-  .WARN, .warn { color: #f2a33c; }
-  .BREACH, .breach { color: #ff4d5a; }
-  #state, #answer { font-size: 12px; color: #8296ae; min-height: 1.5em; }
-  #answer { color: #59cbe3; overflow-wrap: anywhere; }
+  input { flex: 1 1 220px; min-width: 0; }
+  button:active { background: #2b3d54; }
+  ul { flex-basis: 100%; margin: 0; padding: 0; list-style: none; }
+  li { display: flex; gap: 8px; align-items: center; border-top: 1px solid #162231; padding: 8px 0; color: #f2a33c; }
+  li span { flex: 1; overflow-wrap: anywhere; }
+  li button { color: #59cbe3; }
+  #answer { min-height: 3em; font-size: 12px; overflow-wrap: anywhere; }
 </style>
 
 <h1>WARDNET DESK</h1>
-<div>
-  <div id="state">opening the door…</div>
+<div id="state" role="status">opening the door…</div>
+
+<section>
+  <h2>WHAT WANTS A HAND, AS THE WALL TELLS IT</h2>
+  <ul id="wants"></ul>
+</section>
+
+<section>
+  <h2>RAISE ONE</h2>
+  <input id="name" value="DOOR OPEN" aria-label="name of the alarm">
+  <select id="priority" aria-label="priority"><option>1<option selected>2<option>3</select>
+  <button id="raise">RAISE</button>
+  <button id="clear">ITS CAUSE HAS GONE</button>
+</section>
+
+<section>
+  <h2>A ROW OF THE LOG</h2>
+  <input id="body" value="seen from the desk · all in order" aria-label="words of the row">
+  <button id="row">WRITE</button>
+</section>
+
+<section>
+  <h2>WHAT WAS ANSWERED</h2>
   <div id="answer"></div>
-</div>
-
-<section>
-  <h2>A ROW IN THE SCROLLBACK</h2>
-  <input id="body" value="relay/05 jitter above threshold · 41 ms">
-  <button class="TRACE" data-tag="TRACE">TRACE</button>
-  <button class="INFO" data-tag="INFO">INFO</button>
-  <button class="WARN" data-tag="WARN">WARN</button>
-  <button class="BREACH" data-tag="BREACH">BREACH</button>
-</section>
-
-<section>
-  <h2>THE ALERT</h2>
-  <input id="alert" value="BREACH · CHANNEL 9">
-  <button class="clear" data-level="clear">CLEAR</button>
-  <button class="warn" data-level="warn">WARN</button>
-  <button class="breach" data-level="breach">BREACH</button>
-</section>
-
-<section>
-  <h2>THE LOAD</h2>
-  <input id="load" type="range" min="0" max="1" step="0.01" value="0.5">
-</section>
-
-<section>
-  <h2>A CARD</h2>
-  <input id="title" value="RELAY JITTER">
-  <input id="value" value="41 ms">
-  <input id="note" value="relay/05 above threshold">
-  <button id="card">SEND CARD</button>
 </section>
 
 <script>
-  const state = document.getElementById("state");
-  const field = (name) => document.getElementById(name).value;
+  const at = (id) => document.getElementById(id);
+  const desk = "desk/" + Math.floor(1000 * Math.random());
+  const numbers = {};
+  const now = () => performance.now() / 1000;
 
-  // The socket is the address this page came from: the sketch answers
-  // the page and the upgrade on one port, on the path its door names.
-  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
-  const socket = new WebSocket(scheme + location.host + "/wardnet");
-  socket.onopen = () => { state.textContent = "connected to " + location.host; };
-  socket.onclose = () => { state.textContent = "the door is closed"; };
-  // Every message is answered with what the console understood of it.
-  socket.onmessage = (event) => { document.getElementById("answer").textContent = "answered " + event.data; };
-  socket.onerror = () => { state.textContent = "the door cannot be reached"; };
+  // The socket is the address this page came from, on the path the door names.
+  const socket = new WebSocket("ws://" + location.host + "/wardnet");
+  socket.onopen = () => { at("state").textContent = desk + " is connected to " + location.host; beat(); };
+  socket.onclose = () => { at("state").textContent = "the door is closed · what is below is as of then"; };
 
-  function send(message) {
+  function say(kind, fields) {
     if (socket.readyState !== WebSocket.OPEN) return;
-    socket.send(JSON.stringify(message));
-    state.textContent = "sent " + message.kind;
+    numbers[kind] = (numbers[kind] || 0) + 1;
+    socket.send(JSON.stringify({ kind, from: desk, seq: numbers[kind], made: now(), ...fields }));
   }
 
-  for (const button of document.querySelectorAll("[data-tag]"))
-    button.onclick = () => send({ kind: "row", tag: button.dataset.tag, body: field("body") });
+  function beat() { say("beat", { every: 1 }); }
+  setInterval(beat, 1000);
 
-  for (const button of document.querySelectorAll("[data-level]"))
-    button.onclick = () => send({ kind: "alert", text: field("alert"), level: button.dataset.level });
+  socket.onmessage = (event) => {
+    const answer = JSON.parse(event.data);
+    if (answer.understood !== "beat") at("answer").textContent = event.data;
+    if (!answer.wants) return;
+    at("wants").replaceChildren(...(answer.wants.length ? answer.wants.map((of) => {
+      const line = document.createElement("li"), name = document.createElement("span");
+      name.textContent = of;                    // a stranger named it: it is words here, and never markup
+      line.append(name, ...[["ACKNOWLEDGE", "ack", {}], ["SHELVE 30 s", "shelve", { seconds: 30 }]].map(([label, kind, more]) => {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.onclick = () => { say(kind, { of, by: desk, ...more }); beat(); };
+        return button;
+      }));
+      return line;
+    }) : ["nothing"]));
+  };
 
-  document.getElementById("load").oninput = (event) =>
-    send({ kind: "meter", load: Number(event.target.value) });
-
-  document.getElementById("card").onclick = () =>
-    send({ kind: "card", title: field("title"), value: field("value"), note: field("note") });
+  at("raise").onclick = () => say("alarm", { name: at("name").value, priority: Number(at("priority").value) });
+  at("clear").onclick = () => say("clear", { name: at("name").value });
+  at("row").onclick = () => say("row", { body: at("body").value });
 </script>
+</html>
