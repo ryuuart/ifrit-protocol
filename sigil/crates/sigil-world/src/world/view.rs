@@ -4,6 +4,7 @@
 use bevy::camera::{ClearColorConfig, Exposure, Hdr};
 use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::light::ShadowFilteringMethod;
+use bevy::light::cluster::ClusterConfig;
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 
@@ -15,12 +16,14 @@ use crate::scene::{self, Setting, Tonemap};
 impl World {
     /// Has the scene be seen through a camera that is where it says in the
     /// scene itself, changing only what differs from the one before it.
-    /// `deep` tells whether there is a light that asks how deep the scene is.
-    pub(super) fn look(&mut self, camera: scene::Camera, deep: bool) {
+    /// `deep` tells whether there is a light that asks how deep the scene is, and
+    /// `reaching` whether there is one that reaches only a part of it, which is
+    /// one of those.
+    pub(super) fn look(&mut self, camera: scene::Camera, deep: bool, reaching: bool) {
         let world = self.apps.main.world_mut();
         let sight = world.resource::<Sight>();
         let before = sight.camera.as_ref();
-        if (before, sight.deep) == (Some(&camera), deep) {
+        if (before, sight.deep, sight.reaching) == (Some(&camera), deep, reaching) {
             return;
         }
         let lens = |camera: &scene::Camera| (camera.fov, camera.near, camera.far, camera.orthographic);
@@ -35,7 +38,12 @@ impl World {
         if refocused {
             entity.insert(camera.projection());
         }
-        world.insert_resource(Sight { camera: Some(camera), deep });
+        // Those of a view with such lights lie as deep as the scene does, which is
+        // worked out within the step.
+        if !reaching {
+            entity.insert(ClusterConfig::Single);
+        }
+        world.insert_resource(Sight { camera: Some(camera), deep, reaching });
     }
 
     /// Says whether a light casts soft shadows, which the shader of every

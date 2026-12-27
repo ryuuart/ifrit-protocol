@@ -8,7 +8,7 @@ use std::time::Duration;
 use bevy::app::{AppLabel, SubApps, TerminalCtrlCHandlerPlugin};
 use bevy::camera::{ManualTextureViewHandle, RenderTarget};
 use bevy::core_pipeline::tonemapping::Tonemapping;
-use bevy::light::cluster::GlobalClusterSettings;
+use bevy::light::cluster::{ClusterConfig, GlobalClusterSettings};
 use bevy::prelude::*;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::error_handler::{RenderErrorHandler, RenderErrorPolicy};
@@ -295,7 +295,7 @@ impl World {
                 RenderTarget::TextureView(TARGET),
                 Tonemapping::TonyMcMapface,
                 Msaa::Sample4,
-                shadows::lit_parts(crate::Camera::default().far),
+                ClusterConfig::Single,
                 Transform::IDENTITY,
             ))
             .id();

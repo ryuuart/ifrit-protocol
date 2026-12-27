@@ -357,6 +357,9 @@ renders, so of several worlds on a device the one at fault is refused.
   the scene of that frame. Bevy can find it on the device from what it read
   back of the frames before, which leaves lights out of the first frames and
   of those after many lights come at once.
+  A frame is in some thousands of such parts, which are gone through whatever is
+  in them, so one in which no lamp, spot, rectangle or disc of light shines is a
+  single part: a sun lights all of it.
 - Bevy draws a frame with no bloom in the format of the texture it is handed,
   and averages the samples of a pixel and blends a surface with what is behind
   it as that format holds them. The view this crate hands it is of plain

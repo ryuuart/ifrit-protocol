@@ -102,7 +102,9 @@ impl World {
         self.see(kept.setting());
         // A sun that casts no shadows asks nothing of how deep the scene is.
         let deep = |(id, light): (NodeId, &Light)| !matches!(light, Light::Directional { shadows: None, .. }) && kept.shown(id);
-        self.look(camera, kept.lights().any(deep));
+        // It is the whole scene that a sun lights, and every other only what is in its reach.
+        let reaching = |(id, light): (NodeId, &Light)| !light.is_sun() && kept.shown(id);
+        self.look(camera, kept.lights().any(deep), kept.lights().any(reaching));
         // A hidden light counts, so that no pipeline is built when it is shown.
         self.soften(kept.lights().any(|(_, light)| light.is_soft()));
         // And no map is made then.
