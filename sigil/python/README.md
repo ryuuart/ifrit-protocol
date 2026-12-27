@@ -5280,9 +5280,10 @@ a plain surface where there is none. That holds of a variant,
 material that is kept: `steel.metallic_texture = drawing` has it be metal
 where the drawing is white in the next picture, `None` takes that away
 again, and a signal of a drawing or `None` does both. A number that was
-said stays what it was said to be. Painting one page
+said stays what it was said to be. Painting one drawing
 under several looks, once in its colours and once for each map, makes
-lettering that is raised metal on stone (`sketches/plaque.py`).
+lettering that is raised out of painted iron and worn to the metal
+(`sketches/borges_well.py`).
 
 **A surface can have layers past its colour, its roughness and its metal.**
 They are glTF's material extensions under glTF's names, and each does
@@ -7971,12 +7972,12 @@ another. `sketches/masks_and_tiles.py` shows each.
 ```python
 import sigil
 
-image = sigil.render("sketches/plaque.py", time=2.0)       # a still
-sigil.io.save(image, "plaque.png")
+image = sigil.render("sketches/hello_function.py", time=2.0)       # a still
+sigil.io.save(image, "hello.png")
 sigil.render_video("sketches/shadow_play.py", "shadows.mp4", frames=60)   # its first second, as a video
 sigil.render_video("sketches/shadow_play.py", "shadows.webp", width=480, max_size="2MB")   # a clip to share
 
-session = sigil.Session(sigil.load("sketches/bounce.py"))
+session = sigil.Session(sigil.load("sketches/hello_function.py"))
 frame = session.run_to(1.5)                               # a ComposedFrame: what the makers made
 print(frame.transcript())                                 # the frame as text
 frame.render("cpu")                                       # pixels
