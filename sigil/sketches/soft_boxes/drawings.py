@@ -62,18 +62,18 @@ def little_plan(pen: Graphics, azimuth: float, others: tuple = ()):
 
 
 def plan_of(pen: Graphics, round_: float, stops: dict):
-    """The way the key goes round a face, seen from above, with a mark where each kind of portrait light is."""
-    away = 0.62 * pen.height
-    pen.translate(pen.width - 28, 0.18 * pen.height)
+    """The way the key goes round a face, seen from above, with a mark where each kind of portrait light is and its name inside of it."""
+    away = 0.68 * pen.height
+    pen.translate(pen.width - 50, 0.12 * pen.height)
     ruled(pen, SKY, 1)
     pen.arc(0, 0, away, away, np.pi / 2, np.pi, "open")
-    head_from_above(pen, 0, 0, 0.26 * pen.height)
+    head_from_above(pen, 0, 0, 0.22 * pen.height)
     for name, turn in stops.items():
         way = np.array([-sin(radians(turn)), cos(radians(turn))])
         ruled(pen, INK, 1)
-        pen.line(*(way * (away - 5)), *(way * (away + 5)))
-        written(pen, name, *(way * (away + 20) + (0, 4)), "center" if turn < 20 else "right", size=10)
-    lamp_from_above(pen, *(away * np.array([-sin(radians(round_)), cos(radians(round_))])), np.pi - radians(round_), 0.26 * pen.height, RED)
+        pen.line(*(way * (away - 6)), *(way * (away + 4)))
+        written(pen, name, *(way * (away - 9) + (0 if turn < 20 else 2, 3 if turn > 60 else 0)), "center" if turn < 20 else "left", size=10)
+    lamp_from_above(pen, *((away + 5) * np.array([-sin(radians(round_)), cos(radians(round_))])), np.pi - radians(round_), 0.24 * pen.height, RED)
 
 
 def section(pen: Graphics, cases: list, fall: float):
@@ -81,9 +81,9 @@ def section(pen: Graphics, cases: list, fall: float):
 
     ``cases`` are a name, how wide the light is and how far from the edge it stands. ``fall`` is how far the wall is behind it.
     """
-    unit, line = (pen.width - 100) / 2.9, pen.height / len(cases)
+    unit, line = (pen.width - 16) / (max(away for *_, away in cases) + fall), pen.height / len(cases)
     for at, (name, wide, away) in enumerate(cases):
-        edge_x, y = pen.width - 14 - fall * unit, line * (at + 0.5)
+        edge_x, y = pen.width - 8 - fall * unit, line * (at + 0.5)
         lamp_x, half = edge_x - away * unit, wide / 2 * unit
         reach = half * fall / away
         pen.no_stroke()
@@ -99,7 +99,8 @@ def section(pen: Graphics, cases: list, fall: float):
         pen.line(lamp_x, y - half, lamp_x, y + half)
         ruled(pen, RED, 4)
         pen.line(edge_x + fall * unit, y - reach, edge_x + fall * unit, y + reach)
-        written(pen, name, lamp_x - 10, y + 4, "right", bold=True)
+        near = lamp_x > 100                     # there is room for the name behind it, off the rays
+        written(pen, name, lamp_x + (-8 if near else 10), y + 4, "right" if near else "left", bold=True)
 
 
 def profile(pen: Graphics, along: np.ndarray):

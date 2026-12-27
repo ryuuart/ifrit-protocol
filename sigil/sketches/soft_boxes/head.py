@@ -16,7 +16,7 @@ from sigil.world import Mesh
 
 EYE = (3.15, 0.05, 6.75), 1.3                   # the middle of an eyeball, and how large it is
 FOOT = -20.5                                    # how low the bust is cut
-FINE, COARSE = 0.1, 0.3                         # how finely the face is carved, and the rest
+FINE, COARSE = 0.085, 0.24                       # how finely the face is carved, and the rest
 
 
 def ball(at, middle, radius):
@@ -49,40 +49,50 @@ def cut(one, away, soft):
     return -joined(-one, away, soft)
 
 
+def groove(away, wide):
+    """1 along a line and 0 past it, for a number that is how far a place is from the line."""
+    return np.exp(-(away / wide) ** 2)
+
+
 def field(x, y, z):
     x = np.abs(x)
     at = x, y, z
     past = np.sqrt(x * x + 0.25), y, z          # for a pair of parts that meet in the middle, so that they leave no crease there
     skin = egg(at, (0, 3.0, -1.4), (7.5, 8.5, 9.3))
-    skin = joined(skin, egg(at, (0, -2.9, 1.7), (6.3, 8.0, 6.9)), 3.0)
-    skin = joined(skin, rod(past, (4.7, -5.4, 0.2), (1.2, -9.4, 5.7), 1.5, 1.3), 3.0)        # the jaw
-    skin = joined(skin, egg(at, (0, -9.5, 6.7), (2.1, 1.6, 1.7)), 1.8)                      # the chin
+    skin = joined(skin, egg(at, (0, -2.9, 1.7), (5.9, 8.0, 6.9)), 3.0)
+    skin = joined(skin, rod(past, (4.6, -5.6, 0.0), (1.2, -9.4, 5.6), 1.5, 1.3), 3.0)       # the jaw
+    skin = joined(skin, egg(at, (0, -9.5, 6.6), (2.0, 1.5, 1.6)), 1.8)                      # the chin
     skin = joined(skin, egg(at, (0, 5.0, 3.6), (5.6, 4.4, 4.0)), 3.5)                       # the forehead
-    skin = joined(skin, rod(past, (1.0, 2.05, 7.5), (5.1, 1.8, 5.3), 0.7, 0.6), 1.7)         # the brow
-    skin = joined(skin, egg(at, (4.1, -2.5, 5.1), (2.4, 1.7, 2.0), -0.35), 3.0)             # the cheekbone
-    skin = cut(skin, egg(at, (3.2, -0.05, 9.1), (2.0, 1.25, 2.3)), 1.3)                     # the socket
-    skin = joined(skin, egg(at, (0, -6.5, 6.8), (2.7, 2.1, 1.7)), 1.6)                      # what the lips lie on
-    skin = joined(skin, rod(at, (0, 1.5, 7.75), (0, -3.0, 10.15), 0.62, 0.8), 1.1)          # the nose
-    skin = joined(skin, ball(at, (0, -3.35, 10.05), 0.92), 0.6)
-    skin = joined(skin, egg(at, (1.25, -3.65, 9.0), (0.72, 0.72, 1.05)), 0.5)
-    skin = cut(skin, egg(at, (0.62, -4.4, 9.55), (0.36, 0.42, 0.6)), 0.3)
-    skin = joined(skin, egg(past, (0.85, -6.0, 8.05), (1.5, 0.5, 0.75), -0.16), 0.5)          # the lips
-    skin = joined(skin, egg(at, (0, -7.15, 7.95), (1.75, 0.62, 0.85)), 0.5)
-    skin = cut(skin, egg(at, (0, -6.6 + 0.02 * x * x, 9.1), (2.3, 0.2, 1.0)), 0.6)
+    skin = joined(skin, rod(past, (1.1, 1.95, 7.5), (5.0, 1.9, 5.3), 0.65, 0.6), 1.7)        # the brow
+    skin = joined(skin, egg(at, (3.7, -2.5, 5.3), (2.2, 1.6, 1.8), -0.4), 3.0)              # the cheekbone
+    skin = cut(skin, egg(at, (3.2, 0.0, 9.1), (2.0, 1.25, 2.2)), 1.3)                       # the socket
+    skin = joined(skin, egg(at, (0, -6.4, 6.6), (2.7, 2.2, 1.8)), 1.6)                      # what the lips lie on
+    skin = joined(skin, rod(at, (0, 1.6, 7.7), (0, -2.6, 9.75), 0.5, 0.66), 1.3)           # the nose
+    skin = joined(skin, egg(at, (0, -2.95, 9.85), (0.78, 0.75, 0.9)), 0.7)
+    skin = joined(skin, rod(at, (0, -3.1, 9.8), (0, -4.0, 8.4), 0.34, 0.5), 0.8)           # the underside, down to the lip
+    skin = joined(skin, egg(at, (1.08, -3.3, 8.6), (0.62, 0.6, 0.95), 0.25), 0.8)         # its wing
+    skin = skin + 0.12 * groove(np.hypot(x, 0.35 * (y + 4.9)), 0.3) * (z > 6)               # the furrow over the lips
+    skin = joined(skin, egg(past, (0.72, -5.9, 8.0), (1.6, 0.46, 0.72), -0.2), 0.55)        # the lips
+    skin = joined(skin, egg(at, (0, -6.95, 7.9), (1.75, 0.56, 0.82)), 0.6)
+    parted = y + 6.42 - 0.07 * np.cos(3.0 * np.minimum(x, 1.05)) + 0.02 * x * x
+    skin = skin + 0.2 * groove(parted, 0.13) * np.clip(1 - (x / 2.45) ** 4, 0, 1) * (z > 5)
+    skin = skin + 0.12 * groove(np.hypot(x - 2.5, y + 6.62), 0.4) * (z > 5)
     (across, up, out), size = EYE
-    lid = ball(at, EYE[0], size + 0.15)
-    wide = np.clip(1 - ((x - across) / 1.36) ** 2, -1, 1)
-    slot = np.maximum(y - up - 0.05 - 0.56 * wide, up - 0.05 - 0.44 * wide - y)
-    lid = cut(lid, np.maximum(slot, out - z), 0.16)
-    skin = joined(skin, lid, 0.35)
+    lid = ball(at, EYE[0], size + 0.13)
+    wide, level = np.clip(1 - ((x - across) / 1.36) ** 2, -1, 1), y - up - 0.09 * (x - across)
+    slot = np.maximum(level - 0.38 * wide, -0.44 * wide - level)
+    lid = cut(lid, np.maximum(slot, out - z), 0.12)
+    skin = joined(skin, lid, 0.45)
+    skin = skin + 0.1 * groove(level - 0.42 * wide - 0.42, 0.16) * np.clip(1.5 - ((x - across) / 1.4) ** 2, 0, 1) * (z > 5)     # the fold of the lid
     skin = np.maximum(skin, -np.maximum(np.maximum(slot, out + 0.4 - z), ball(at, EYE[0], size + 0.6)))
-    ear = egg(at, (7.45, -1.3, -1.6), (0.75, 3.0, 1.75), -0.12)
-    ear = cut(ear, egg(at, (8.3, -0.8, -1.2), (0.7, 1.7, 0.85), -0.12), 0.5)
+    ear = egg(at, (7.35, -1.3, -1.6), (0.7, 3.0, 1.75), -0.14)
+    ear = cut(ear, egg(at, (8.15, -0.7, -1.3), (0.75, 1.9, 1.0), -0.14), 0.4)
+    ear = joined(ear, egg(at, (7.5, -0.6, -1.9), (0.5, 1.5, 0.35), -0.14), 0.4)
     skin = joined(skin, ear, 0.6)
-    round_ = np.hypot(x, (z + 2.6) * 0.95)
+    around = np.hypot(x, (z + 2.6) * 0.95)
     low = np.clip((-11.5 - y) / 9, 0, 1)
-    neck = round_ - (5.1 + 3.3 * low ** 2 * (3 - 2 * low) - 1.0 * np.clip((y + 8) / 8, 0, 1))
-    neck = np.maximum(neck * 0.8, y + 3)
+    neck = around - (5.1 + 3.3 * low ** 2 * (3 - 2 * low) - 0.5 * (1 + np.tanh((y + 5) / 3)))
+    neck = cut(neck * 0.8, -3 - y, 2.0)
     skin = joined(skin, neck, 1.8)
     return cut(skin, y - FOOT, 0.7)
 

@@ -27,6 +27,7 @@ class Lamp(NamedTuple):
     faces: list
     area: float                                 # of its face, or of its outline where it is a ball; 0 where it has no size
     wide: float                                 # how wide it is
+    most: float                                 # how wide the upright band is that holds the middle eight tenths of its light
     is_ball: bool
 
 
@@ -58,13 +59,28 @@ class Part(NamedTuple):
     turn: float = 0
 
 
+class Face(NamedTuple):
+    """A face laid out of several lights. ``seen`` is the outline it is seen by, and with None each light is seen by its own."""
+    parts: list[Part]
+    seen: object = None
+
+
+def spread_over(light, turn: float) -> np.ndarray:
+    """How far to the side places lie that are spread evenly over what a light comes from."""
+    x, y = (each.ravel() for each in np.meshgrid(*[np.linspace(-0.995, 0.995, 200)] * 2))
+    if hasattr(light, "width"):
+        return cos(turn) * light.width / 2 * x - sin(turn) * light.height / 2 * y
+    return light.radius * x[np.hypot(x, y) <= 1]
+
+
 def visible(light, housing: Callable | None = None, body: Callable | None = flat) -> Lamp:
-    """A light, or the parts of one, with the face that is seen of it, in its housing, turned to look along z.
+    """A light, or a face laid out of several, with what is seen of it, in its housing, turned to look along z.
 
     Shape, size and colour are read from the light, so none of them is said twice. ``body`` makes what the face is seen as,
     and with None it lights and is mirrored but is not seen. ``housing`` is given the width and the height of the whole.
     """
-    parts, stood, faces, area, reached = light if isinstance(light, list) else [Part(light)], [], [], 0.0, np.zeros(2)
+    parts, whole = light if isinstance(light, Face) else Face([Part(light)])
+    stood, faces, places, area, reached = [], [], [], 0.0, np.zeros(2)
     for part, x, y, turn in parts:
         part.position = 0, 0, 0
         if hasattr(part, "target"):
@@ -72,36 +88,43 @@ def visible(light, housing: Callable | None = None, body: Callable | None = flat
         shape, face = outline(part), None
         if shape:
             area += shape.area()
+            places.append(x + spread_over(part, turn))
             edge = shape.transformed((cos(turn), sin(turn), -sin(turn), cos(turn), 0, 0)).points()
             reached = np.maximum(reached, np.abs(np.add(edge, (x, y))).max(0))
-            if body:
+            if body and not whole:
                 worn = body(part.color)
                 face = sphere(part.radius, material=worn, cast_shadow=False) if is_ball(part) else \
                     model(solids.extrude(shape, 0.001, parts="front"), material=worn, cast_shadow=False)
                 faces.append(face)
         stood.append(group(part, face, position=(x, y, 0), rotation=(0, 0, turn)))
+    if body and whole:
+        faces = [model(solids.extrude(whole, 0.001, parts="front"), material=body(parts[0].light.color), cast_shadow=False)]
     wide, high = 2 * reached
-    rig = group(*stood, group(*housing(wide, high)) if housing else None)
-    return Lamp(rig, [part.light for part in parts], faces, area, float(wide), is_ball(parts[0].light))
+    rig = group(*stood, *faces[:1 if whole else 0], group(*housing(wide, high)) if housing else None)
+    most = np.ptp(np.quantile(np.concatenate(places), (0.1, 0.9))) if places else 0
+    return Lamp(rig, [part.light for part in parts], faces, area, float(wide), float(most), is_ball(parts[0].light))
 
 
 # A light has no word for what is drawn on its face, and what stands before one is not seen in a mirror. So a face with bars across
 # it, or a hole in it, is laid out of several lights here, which are mirrored as they lie.
 
-def panes(light, across: int, down: int, bar: float, samples: int = 128) -> list[Part]:
+def panes(light, across: int, down: int, bar: float, samples: int = 128) -> Face:
     """A rectangle of light parted by bars. ``samples`` are those of its shadow, shared among the panes."""
     width, height = (light.width - bar * (across - 1)) / across, (light.height - bar * (down - 1)) / down
-    return [Part(rect_light(width=width, height=height, color=light.color, shadows=light.shadows, shadow_samples=samples // (across * down)),
-                 (width + bar) * (column - (across - 1) / 2), (height + bar) * (line - (down - 1) / 2))
-            for column in range(across) for line in range(down)]
+    return Face([Part(rect_light(width=width, height=height, color=light.color, shadows=light.shadows,
+                                 shadow_samples=samples // (across * down), shadow_normal_bias=light.shadow_normal_bias),
+                      (width + bar) * (column - (across - 1) / 2), (height + bar) * (line - (down - 1) / 2))
+                 for column in range(across) for line in range(down)])
 
 
-def ring(light, hole: float, count: int = 8) -> list[Part]:
-    """A disc of light whose middle is hidden, as a cup hides that of a dish."""
+def ring(light, hole: float, count: int = 12) -> Face:
+    """A disc of light whose middle is hidden, as a cup hides that of a dish. It is laid out of ``count`` straight ones."""
     middle, deep = (light.radius + hole) / 2, light.radius - hole
-    return [Part(rect_light(width=2 * light.radius * tan(pi / count), height=deep, color=light.color, shadows=light.shadows,
-                            shadow_samples=128 // count), middle * sin(turn), middle * cos(turn), -turn)
-            for turn in (tau * at / count for at in range(count))]
+    seen = shapes.circle(radius=light.radius)
+    seen.extend(shapes.circle(radius=hole).reversed())
+    return Face([Part(rect_light(width=2 * middle * tan(pi / count), height=deep, color=light.color, shadows=light.shadows,
+                                 shadow_samples=max(8, 128 // count)), middle * sin(turn), middle * cos(turn), -turn)
+                 for turn in (tau * at / count for at in range(count))], seen)
 
 
 def luminance(color) -> float:
@@ -164,9 +187,9 @@ def placed(lamp: Lamp, azimuth, elevation: float, away: float, lux: float, targe
 
 # Housings: what stands behind a face, for the width and the height of it.
 
-def cloth_box(wide, high, deep: float = 0.38, proud: float = 0.04):
+def cloth_box(wide, high, proud: float = 0.04):
     """A black cloth box that narrows behind the face and stands a little proud of it."""
-    out = 2 ** 0.5
+    out, deep = 2 ** 0.5, min(0.38, 0.65 * max(wide, high))
     walls = solids.lathe([(out, proud), (out * 1.03, proud), (out * 1.03, -0.01), (0.3 * out, -deep), (0, -deep)],
                          segments=4, start="-135deg", end="225deg")
     yield model(walls, rotation=(pi / 2, 0, 0), scale=(wide / 2, 1, high / 2), material=CLOTH(), cast_shadow=False)
@@ -193,6 +216,11 @@ def tube(wide, high):
                 rotation=(pi / 2, 0, 0), material=CLOTH(), cast_shadow=False)
 
 
+def board(wide, high):
+    """A white card, just behind the light that stands for what it gives back."""
+    yield cuboid(wide, high, 0.004, position=(0, 0, -0.012), material=material("#f4f2ed", roughness=1, specular=0), cast_shadow=False)
+
+
 def frame(wide, high, across: int = 2, down: int = 3, bar: float = 0.05):
     """The wood of a window, its bars and what goes round it."""
     painted = material("#5d5a55", roughness=0.7)
@@ -209,9 +237,9 @@ def frame(wide, high, across: int = 2, down: int = 3, bar: float = 0.05):
 
 def stand(high):
     """A pole down to the ground, on three legs."""
-    yield cylinder(0.011, high, position=(0, -high / 2, 0), material=STEEL(), cast_shadow=False)
+    yield cylinder(0.018, high, position=(0, -high / 2, 0), material=STEEL(), cast_shadow=False)
     for turn in (0.5, 0.5 + tau / 3, 0.5 + 2 * tau / 3):
-        yield cylinder(0.008, 0.36, position=(0.15 * sin(turn), 0.1 - high, 0.15 * cos(turn)), cast_shadow=False, material=STEEL(),
+        yield cylinder(0.014, 0.36, position=(0.15 * sin(turn), 0.1 - high, 0.15 * cos(turn)), cast_shadow=False, material=STEEL(),
                        rotation=(1.0 * cos(turn), 0, -1.0 * sin(turn)))
 
 

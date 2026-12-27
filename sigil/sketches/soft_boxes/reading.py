@@ -44,7 +44,7 @@ def mark(picture: np.ndarray, whole: float) -> tuple[float, float]:
 
 def edge(picture: np.ndarray, wide: float) -> tuple[float, np.ndarray]:
     """How wide the edge of a shadow is that lies upright across a picture so many units wide, from a tenth of the light to nine
-    tenths, and the light along that way, whole at 1."""
+    tenths, and the light along that way, whole at 1. A pixel is the least there is of it, so a narrow one asks for a narrow picture."""
     middle = len(picture) // 2
     along = picture[middle - 8:middle + 8].mean(0)
     along = (along - along.min()) / np.ptp(along)

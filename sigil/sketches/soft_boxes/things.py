@@ -66,7 +66,7 @@ def bottle(worn):
 
 def glasses(worn):
     """The bottle and a glass on a stem beside it."""
-    return group(group(bottle(worn), position=(-0.055, 0, 0)), model(STEM, material=worn, position=(0.06, 0, 0.02), cast_shadow=False))
+    return group(group(bottle(worn), position=(-0.05, 0, 0)), model(STEM, material=worn, position=(0.054, 0, 0.02), cast_shadow=False))
 
 
 def cushion(worn):
