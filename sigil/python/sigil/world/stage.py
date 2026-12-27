@@ -759,8 +759,17 @@ class Stage:
             self._lowered = stated
 
     def _write_materials(self, wearing: Wearing) -> None:
-        """Adds and writes the materials that are others, those that wear a drawing asked for its name in this frame."""
-        lowered_now = {worn: wearing.material(worn.present) for worn in {**self._repainted, **self._drawing}}
+        """Adds and writes the materials that are others.
+
+        One that wears a drawing has it painted in every frame, and is another
+        too where the name of what was painted is.
+        """
+        lowered_now: dict[_Worn, dict[str, Any]] = {}
+        for worn in {**self._repainted, **self._drawing}:
+            if worn in self._repainted or worn.lowered is None:
+                lowered_now[worn] = wearing.material(worn.present)
+            elif not (named := wearing.drawings(worn.present)).items() <= worn.lowered.items():
+                lowered_now[worn] = {**worn.lowered, **named}
         added = [worn for worn in lowered_now if worn.number is None]
         if added:
             numbers = self._one_by_one(self._kept.add_materials, [(worn, lowered_now[worn]) for worn in added])
