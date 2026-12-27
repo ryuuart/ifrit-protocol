@@ -1,5 +1,6 @@
 """Through a shape: a coin that rolls over three columns, a whale that is the room and a whale that is in the way, and a line along its back."""
 
+from collections import Counter
 from functools import cache
 from math import cos, degrees, pi, sin
 
@@ -116,7 +117,8 @@ def border() -> Element:
     return kit.figure(
         kit.well(canvas(lambda pen: minted(pen, radius, 0), width=2 * radius, height=2 * radius), height=DEEP + 64 + 18 + 28),
         label="The words round its border", code='pen.text_on_path(RIM, circle, 0, text_length="100%")',
-        caption=f"One line, {lettering().width:.0f} px as it is set, brought to the {long:.0f} px of a closed path by the room between its letters.")
+        caption=f"One line, {lettering().width:.0f} px as it is set, brought to the {long:.0f} px of a closed path by the room between its letters. "
+                f"Both are of the coin in the columns. Here it is drawn {radius / COIN:.1f} times as large.")
 
 
 @cache
@@ -153,13 +155,13 @@ def room_of_words(time) -> tuple[Element, Element]:
         pen.no_stroke()
         pen.fill(RED)
         pen.text_on_path(line, back, start())
-    rows = len({round(each.top) for each in set_.lines})
-    beside_fin = sum(1 for each in set_.lines) - rows
+    stretches = Counter(round(each.top) for each in set_.lines)
+    rows, parted, most = len(stretches), sum(many > 1 for many in stretches.values()), max(stretches.values())
     poured = kit.figure(
         kit.well(box(canvas(draw, position="absolute", inset=0), canvas(riding, position="absolute", inset=0), position="relative", width=LONG, height=HIGH),
                  height=HIGH + 28, padding=14, place="start"),
         label="The outline as the room", code="Flow(…).exclude(subtract(page, whale), 5)",
-        caption=f"Father Mapple\u2019s hymn and his sermon in {rows} lines, {beside_fin} of them with a second stretch or a third, where the outline is open twice at one height. "
+        caption=f"Father Mapple\u2019s hymn and his sermon in {rows} lines, {parted} of them in two stretches or, at the most, {('two', 'three', 'four')[most - 2]}, where the outline is open more than once at one height. "
                 "It begins in the fluke, which is the highest of it. A red mark is where a verse ended.")
 
     def climbs(at):
@@ -182,7 +184,7 @@ def in_the_way() -> Element:
                wrap_flow="both", shape_outside="border-box", shape_margin=6)
     return kit.figure(
         kit.well(box(fish, words, position="relative", width=412, height=11 * 16), height=11 * 16 + 28, padding=14, place="start"),
-        label="The same outline in the way", code='box(border_shape=whale, wrap_flow="both")',
+        label="The same outline in the way", code='box(border_shape=whale, wrap_flow="both", shape_outside="border-box", shape_margin=6)',
         caption="One path is the picture, the obstacle and the room.")
 
 

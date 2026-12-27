@@ -1,7 +1,7 @@
 """The copy: passages of Moby-Dick, by Herman Melville, 1851, as they were printed, and the words the rest of the page is made of."""
 
 from pathlib import Path
-from re import MULTILINE, split
+from re import MULTILINE, finditer, split
 
 from sigil.text import hyphenate
 
@@ -26,6 +26,11 @@ def paragraphs(name: str, count: int | None = None, broken: bool = True) -> str:
     """So many paragraphs of a passage, one to a line, with the places its words may be broken at."""
     words = "\n".join(PASSAGES[name][:count])
     return hyphenate(words) if broken else words
+
+
+def end_of_words(words: str, count: int) -> int:
+    """Where the last of the words that open a copy ends, a place a word may be broken at being no end of it."""
+    return [word.end() for word in finditer("[\\w\u00ad]+", words)][count - 1]
 
 
 def spelled(words: str) -> str:

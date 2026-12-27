@@ -3,10 +3,9 @@
 from functools import cache
 from operator import eq
 from os.path import commonprefix
-from re import finditer
 
 from page_makeup import whale
-from page_makeup.passages import PASSAGES
+from page_makeup.passages import PASSAGES, end_of_words
 from page_makeup.spread import FACE, GREY, HAIR, INK, RED, ROSE
 from sigil import Frame, Graphics, kit, use_frame
 from sigil.elements import Element, box, canvas, rule, span, text
@@ -40,7 +39,7 @@ def keystrokes(edition: int) -> list[tuple[str, int]]:
 
 def words(copy: str) -> int:
     """Where the last of the words that open it ends."""
-    return [word.end() for word in finditer(r"\w+", copy)][WORDS - 1]
+    return end_of_words(copy, WORDS)
 
 
 def through(copy: str) -> int:
@@ -146,7 +145,7 @@ def section(time) -> Element:
     return kit.section(
         "The voice after the letter",
         kit.comparison(
-            opening(copy, struck, "The letter only", "span(copy[0], initial_letter=3, letter_spacing=4)", "From three lines tall to the size of the page in one step."),
+            opening(copy, struck, "The letter only", "span(copy[0], initial_letter=3, letter_spacing=4)", "From three lines tall to the size of the text in one step."),
             opening(copy, struck, "The first five words", "span(copy[1:{end}], font_variant_caps=\"small-caps\")", "It ends after \u201c{last}\u201d, wherever that leaves the sentence.", words),
             opening(copy, struck, "Through the semicolon", "span(copy[1:{end}], font_variant_caps=\"small-caps\")", 
                     "It ends at \u201c{last}\u201d and takes the mark in, however long that is.", through)),

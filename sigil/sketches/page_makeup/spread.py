@@ -2,6 +2,8 @@
 
 ``frames`` says where the columns stand for a ``Makeup``, and ``story`` and ``picture`` make the texts and the whale.
 The page that is shown, the charts and every remedy are made by those three, so what is counted is what is drawn.
+The whale is at rest over the gutter, where no line is left too narrow and the story ends at the foot of the last column.
+A place is how many px it has been drawn to the left of that, into the fourth column.
 """
 
 from dataclasses import dataclass
@@ -11,7 +13,7 @@ from operator import eq
 from typing import NamedTuple
 
 from page_makeup import whale
-from page_makeup.passages import BOOKS, HEADLINE, PULLED, ROMAN, paragraphs
+from page_makeup.passages import BOOKS, HEADLINE, PULLED, ROMAN, end_of_words, paragraphs
 from sigil import Frame, Graphics, color, kit, motion, route, use_frame
 from sigil.elements import Element, Tree, box, canvas, rule, span, text
 from sigil.motion import keyframes
@@ -24,11 +26,11 @@ FACE = "'Hoefler Text', Baskerville, Georgia, serif"
 PAGE, HIGH = 680, 930                       # each of the two pages
 OUTER, INNER, FOOT = 44, 36, 874            # the margins at the edge and at the fold, and where every column ends
 MEASURE = PAGE - OUTER - INNER
-VOICE = len("Already we are")             # how far small capitals carry the eye from the initial
+VOICE = 3                                   # how many words small capitals carry the eye from the initial
 SLIVER = 70                                 # a stretch narrower than this holds a word, or two far apart
-ROUND = 28.0                                # seconds until the whale is back where it was
-FURTHEST = 96
-DRAG = keyframes([(0, 0), (4, 0), (13, FURTHEST), (17, FURTHEST), (26, 0), (ROUND, 0)], easing="ease-in-out")
+ROUND = 36.0                                # seconds until the whale is back where it was
+FURTHEST = 96                               # px, and there it stands in the middle of the fourth column
+DRAG = keyframes([(0, 0), (12, 0), (22, FURTHEST), (25, FURTHEST), (34, 0), (ROUND, 0)], easing="ease-in-out")
 
 
 @dataclass(frozen=True)
@@ -39,8 +41,8 @@ class Makeup:
     leading: float = 18
     gutter: float = 24
     standoff: float = 10
-    whale: float = 610
-    lines: tuple[int, ...] = (22, 22, 7, 45, 45, 38)
+    whale: float = 535
+    lines: tuple[int, ...] = (22, 22, 8, 45, 45, 38)
     phrase: bool = True
     paragraphs: int = 9
     tracking: float = 0
@@ -78,20 +80,23 @@ def words(makeup: Makeup) -> str:
     return paragraphs("cetology", makeup.paragraphs, makeup.hyphens).replace("\n", "\n\t")
 
 
-def story(makeup: Makeup, name: str = "cetology", **said) -> list[Element]:
-    """The columns of a makeup, each a text that shows what the one before had no room for."""
+def story(makeup: Makeup, name: str = "cetology", open_ended: bool = False, **said) -> list[Element]:
+    """The columns of a makeup, each a text that shows what the one before had no room for. The last of them may be as deep as it needs."""
     whole, said = words(makeup), {"text_overflow": "ellipsis", **said}
+    voiced = end_of_words(whole, VOICE)
     parts = []
     for place, room in enumerate(frames(makeup)):
-        stood = dict(key=place, position="absolute", left=room.x, top=room.y, width=room.width, height=room.height, classes="story", flow_from=name)
+        stood = dict(key=place, position="absolute", left=room.x, top=room.y, width=room.width, classes="story", flow_from=name)
+        if place < 5 or not open_ended:
+            stood["height"] = room.height
         parts.append(text(**stood) if place else text(
-            span(whole[0], initial_letter=4, letter_spacing=3), span(whole[1:VOICE], font_variant_caps="small-caps", letter_spacing=0.3), whole[VOICE:],
+            span(whole[0], initial_letter=4, letter_spacing=3), span(whole[1:voiced], font_variant_caps="small-caps", letter_spacing=0.3), whole[voiced:],
             flow_into=name, font_size=makeup.size, line_height=f"{makeup.leading}px", letter_spacing=makeup.tracking, **stood, **said))
     return parts
 
 
-def picture(makeup: Makeup, left, *content, **said) -> Element:
-    """The whale, head down, at its place over the fourth and the fifth column. What is filled is what the type keeps clear of."""
+def picture(makeup: Makeup, place, *content, **said) -> Element:
+    """The whale, head down, drawn so far to the left of the gutter it rests over. What is filled is what the type keeps clear of."""
     (outline, white, black), wide, high = whale.sounding(makeup.whale, WHALE_TURN)
 
     def cut(pen: Graphics):
@@ -100,16 +105,39 @@ def picture(makeup: Makeup, left, *content, **said) -> Element:
         pen.path(white)
         pen.fill(INK)
         pen.path(black)
+    rest = at_rest(makeup)
+    left = computed(lambda: rest - place()) if callable(place) else rest - place
     return box(canvas(cut, position="absolute", inset=0), *content, position="absolute", left=left, top=MIDDLE[1] - high / 2, width=wide, height=high, background=INK,
                border_shape=lambda w, h: outline, wrap_flow="both", shape_outside="border-box", shape_margin=makeup.standoff, **said)
 
 
-WHALE_TURN = -0.172
-MIDDLE = 918, 440
+# Leaning so far and with its middle there, the whale leaves both columns lines of a useful width all the way down.
+WHALE_TURN = -0.2213
+MIDDLE = 905.5, 506.1
 
 
 def at_rest(makeup: Makeup) -> float:
     return MIDDLE[0] - whale.sounding(makeup.whale, WHALE_TURN)[1] / 2
+
+
+@cache
+def girth(makeup: Makeup) -> dict[int, tuple[float, float]]:
+    """How far left and how far right of its own left edge the whale goes, for each eight px from its top."""
+    (outline, *_), _, _ = whale.sounding(makeup.whale, WHALE_TURN)
+    found, long = {}, outline.length()
+    for step in range(1200):
+        x, y, *_ = outline.point_at_length(long * step / 1200)
+        low, high = found.get(int(y // 8), (x, x))
+        found[int(y // 8)] = min(low, x), max(high, x)
+    return found
+
+
+def beside(makeup: Makeup, room: "Room", line, place: float) -> bool:
+    """Whether the whale reaches into a column at the height of one of its lines."""
+    _, wide, high = whale.sounding(makeup.whale, WHALE_TURN)
+    left, top, off = at_rest(makeup) - place - room.x, room.y - MIDDLE[1] + high / 2, makeup.standoff
+    return any(left + low - off < room.width and left + far + off > 0
+               for step, (low, far) in girth(makeup).items() if line.top + top - off < step * 8 + 8 and step * 8 < line.bottom + top + off)
 
 
 STYLESHEET = [
@@ -122,9 +150,10 @@ STYLESHEET = [
 
 
 class Column(NamedTuple):
-    """What one column came to: the first character of every line it has."""
+    """What one column came to: the first character of every line it has, and how many stretches of them are too narrow."""
 
     starts: tuple[int, ...]
+    narrow: int
 
     @property
     def lines(self) -> int:
@@ -135,9 +164,26 @@ class Column(NamedTuple):
         return self.starts[0] if self.starts else -1
 
 
-def told(made) -> Column:
-    # A line that a picture parts is two or three to a text, all at one height.
-    return Column(tuple(next(row).start for _, row in groupby(made.lines if made else (), lambda line: round(line.top))))
+def rows(made) -> list[list]:
+    """The lines of a text by their height, since one that a picture parts is two or three to it."""
+    return [list(row) for _, row in groupby(made.lines if made else (), lambda line: round(line.top))]
+
+
+def slivers(made, whole: str) -> list:
+    """The stretches of a column that hold a word or little more, though its paragraph goes on, and the halves of a word that is broken over a picture."""
+    found = []
+    for row in rows(made):
+        split = False
+        for at, line in enumerate(row):
+            broken = at + 1 < len(row) and whole[line.end - 1] == "\u00ad"
+            if line.width < SLIVER and "\n" not in whole[line.start:line.end + 1] or broken or split:
+                found.append(line)
+            split = broken
+    return found
+
+
+def told(made, whole: str) -> Column:
+    return Column(tuple(row[0].start for row in rows(made)), len(slivers(made, whole)))
 
 
 @cache
@@ -147,9 +193,9 @@ def counted(makeup: Makeup, place: float = 0) -> list[Column]:
     parts = story(makeup)
     each = frames(makeup)[0].width
     rest = text(key="rest", flow_from="cetology", position="absolute", left=2 * PAGE + 100, top=0, width=each, classes="story")
-    tree.render(box(picture(makeup, at_rest(makeup) + place), *parts, rest, position="relative", width=2 * PAGE + 400, height=4000))
+    tree.render(box(picture(makeup, place), *parts, rest, position="relative", width=2 * PAGE + 400, height=4000))
     tree.lay_out()
-    return [told(tree.find(key).text) for key in (*range(len(parts)), "rest")]
+    return [told(tree.find(key).text, words(makeup)) for key in (*range(len(parts)), "rest")]
 
 
 def over(makeup: Makeup, place: float = 0) -> int:
@@ -197,12 +243,12 @@ def contents() -> Element:
     third = frames(SET)[2]
     lines = []
     for book, whales in BOOKS:
-        lines.append(span(book.upper() + "\n", font_size=9.5, letter_spacing=1.1, line_height="16px"))
+        lines.append(span(book.upper() + "\n", font_size=9.5, letter_spacing=1.1, line_height="15px"))
         lines += [f"\t{ROMAN[number]}.\t{name}\n" for number, name in enumerate(whales)]
     lines[-1] = lines[-1].rstrip()
     top = third.y + third.height + 12
-    return box(text("The whales, by the size of the book", font_style="italic", font_size=14, line_height="18px"),
-               text(*lines, tab_stops=[(17, "right"), (24, "left")], text_indent="24px hanging each-line", font_size=11.5, line_height="13px"),
+    return box(text("The whales, by the size of the book", font_style="italic", font_size=14, line_height="17px"),
+               text(*lines, tab_stops=[(17, "right"), (24, "left")], text_indent="24px hanging each-line", font_size=11.25, line_height="12px"),
                position="absolute", left=third.x, top=top, width=third.width, height=FOOT - top, gap=3, border_top=(1, "solid", INK),
                padding_top=5)
 
@@ -215,7 +261,7 @@ def furniture(makeup: Makeup = SET) -> list[Element]:
         text("MOBY-DICK; OR, THE WHALE", left=OUTER, top=30, **small),
         text("CHAPTER 32. CETOLOGY", right=OUTER, top=30, **small),
         text("148", left=OUTER, top=FOOT + 16, **{**small, "font_size": 13}), text("149", right=OUTER, top=FOOT + 16, **{**small, "font_size": 13}),
-        text("In which Ishmael, not yet a day out from land, sorts every whale there is as a printer sorts books: by the size of the sheet.",
+        text("In which Ishmael, some days out from land, sorts every whale there is as a printer sorts books: by the size of the sheet.",
              position="absolute", left=OUTER, top=366, width=2 * last.width + SET.gutter, font_style="italic", font_size=20, line_height="26px", text_wrap="balance"),
         *([text(PULLED, position="absolute", left=last.x, top=FOOT - SET.lines[4] * SET.leading - 3, width=last.width, font_size=27, line_height="29px",
              letter_spacing=-0.4, hanging_marks={"\u201c": (1, 0), "\u201d": (0, 1)})] if makeup.phrase else []),
@@ -224,51 +270,56 @@ def furniture(makeup: Makeup = SET) -> list[Element]:
     ]
 
 
+def whale_tag() -> Element:
+    """The number of the part that speaks of the whale, between its flukes."""
+    _, wide, _ = whale.sounding(SET.whale, WHALE_TURN)
+    return kit.tag(4, position="absolute", left=wide * 0.575, top=0)
+
+
 def tags() -> list[Element]:
-    """The numbers of the parts of the sheet that speak of what they stand beside."""
-    width = frames(SET)[0].width
+    """The numbers of the parts of the sheet that speak of what they stand beside. That of the whale goes with it."""
+    width, fifth = frames(SET)[0].width, frames(SET)[4]
     return [kit.tag(number, position="absolute", left=x, top=y) for number, x, y in (
-        (6, OUTER - 24, FOOT - 22 * SET.leading + 3), (2, OUTER + width + SET.gutter, FOOT - 23 * SET.leading - 5), (3, OUTER + width + 3, FOOT + 14),
-        (8, OUTER + 74, FOOT - 23 * SET.leading - 5), (7, OUTER - 24, FOOT - 21 * SET.leading + 5), (4, 2 * PAGE - OUTER + 5, FOOT - 36 * SET.leading),
-        (9, 2 * PAGE - OUTER + 5, FOOT - 17))]
+        (6, OUTER - 24, FOOT - 22 * SET.leading + 3), (2, OUTER + width + SET.gutter, FOOT - 23 * SET.leading - 5), (3, fifth.x, FOOT + 14),
+        (8, OUTER + 74, FOOT - 23 * SET.leading - 5), (7, OUTER - 24, FOOT - 21 * SET.leading + 5), (9, 2 * PAGE - OUTER + 5, FOOT - 17))]
 
 
 class Seen(NamedTuple):
-    """What the page shows of itself in a frame: the joins of the columns, the slivers, and every stretch in the order it is read."""
+    """What the page shows of itself in a frame: the joins of the columns, the slivers, the lines a rule left empty at a foot, and every stretch as it is read."""
 
     joins: list
     slivers: list
+    left_empty: list
     stretches: list
     starts: list
 
 
 def spread(time, place):
     """The two pages, live, and a signal of what was seen on them. ``place`` is told where the whale is."""
-    whole, held, seen = words(SET), signal(None), signal(Seen([], [], [], []), equals=eq)
+    whole, held, seen = words(SET), signal(None), signal(Seen([], [], [], [], []), equals=eq)
     parts = story(SET)
-    rest = at_rest(SET)
     where = computed(lambda: DRAG(time() % ROUND) if held() is None else held())
     grip = [0.0, False]
 
     def take(event):
         event.set_pointer_capture()
-        grip[:] = page.to_local(event.x, event.y)[0] - where(), False
+        grip[:] = page.to_local(event.x, event.y)[0] + where(), False
 
     def move(event):
         if event.pressed:
             grip[1] = True
-            held.set(max(-160, min(200, page.to_local(event.x, event.y)[0] - grip[0])))
+            held.set(max(0, min(FURTHEST, grip[0] - page.to_local(event.x, event.y)[0])))
 
     def let_go(event):
         # Pressed without being moved, it goes on by itself.
         if not grip[1]:
             held.set(None)
-    fish = picture(SET, computed(lambda: rest + where()), on_pointer_down=take, on_pointer_move=move, on_pointer_up=let_go)
+    fish = picture(SET, where, whale_tag(), on_pointer_down=take, on_pointer_move=move, on_pointer_up=let_go)
 
     @use_frame
     def look(_: Frame):
         place.set(where())
-        joins, slivers, stretches, starts, split = [], [], [], [], False
+        joins, narrow, empty, stretches, starts = [], [], [], [], []
         for before, after in pairwise(parts):
             last, start = before.text.lines[-1], after.text.lines[0].start
             start += whole[start] == "\t"
@@ -278,16 +329,13 @@ def spread(time, place):
             joins.append([[(*page.to_local(spot.x, spot.y), spot.width, spot.height) for spot in part.text_rects(first, past)]
                           for part, first, past in ((before, max(word, last.start), end), (after, start, min(ahead, after.text.lines[0].end)))])
         for column, (part, room) in enumerate(zip(parts, frames(SET))):
-            starts.append(part.text.lines[0].start)
-            for _, row in groupby(part.text.lines, lambda line: round(line.top)):
-                row = list(row)
-                for at, line in enumerate(row):
-                    stretches.append((column, line.width / room.width, at))
-                    broken = at + 1 < len(row) and whole[line.end - 1] == "\u00ad"
-                    if line.width < SLIVER and "\n" not in whole[line.start:line.end + 1] or broken or at and split:
-                        slivers.append((room.x + line.left - 2, room.y + line.top, line.width + 4, line.bottom - line.top))
-                    split = broken
-        seen.set(Seen(joins, slivers, stretches, starts))
+            lines = part.text.lines
+            starts.append(lines[0].start)
+            stretches += [(column, line.width / room.width, beside(SET, room, line, where())) for line in lines]
+            narrow += [(room.x + line.left - 2, room.y + line.top, line.width + 4, line.bottom - line.top) for line in slivers(part.text, whole)]
+            if column < 5:
+                empty += [(room.x, room.y + line * SET.leading - 4, room.width) for line in range(round(lines[-1].bottom / SET.leading) + 1, SET.lines[column] + 1)]
+        seen.set(Seen(joins, narrow, empty, stretches, starts))
 
     def under(pen: Graphics):
         pen.no_stroke()
@@ -303,6 +351,8 @@ def spread(time, place):
         pen.no_fill()
         pen.stroke(RED)
         pen.stroke_width(1.25)
+        for x, y, wide in seen().left_empty:
+            pen.line(x, y, x + wide, y)
         for (leaves, enters), room, onto in zip(seen().joins, frames(SET), frames(SET)[1:]):
             if not leaves or not enters:
                 continue

@@ -13,6 +13,7 @@ MEASURE, WIDER, LEADING, GAP = 144, 203, 16, 14          # the two measures, px 
 KEEPS = (1, 2, 3)
 ROOMS, HELD_FOR = (4, 3, 2, 1, 5), 3.4           # how many lines are left at the foot, one after another, and for how long each
 ABOVE = 2                                           # lines of another paragraph over them
+APART = 0.09                                        # of a line, between two stairs of the chart
 
 BEFORE = "Therein no fairy\u2019s arm can transcend it.\n"
 # Whole sentences of the chapter on the tail and of the first lowering, chosen for how many lines they come to.
@@ -25,7 +26,7 @@ PARAGRAPHS = [
 ]
 CATHEDRAL = ("But I now leave my cetological System standing thus unfinished, even as the great Cathedral of Cologne was left, with the crane still standing "
              "upon the top of the uncompleted tower.\n")
-CLOSE = "God keep me from ever completing anything."
+CLOSE = hyphenate("God keep me from ever completing anything.")
 TYPES = "As the type of the FOLIO I present the Sperm Whale; of the OCTAVO, the Grampus; of the DUODECIMO, the Porpoise.\n"
 CROSSHEAD = "BOOK I. (Folio)\n"
 FOLIO = ("This whale, among the English of old vaguely known as the Trumpa whale, and the Physeter whale, and the Anvil Headed whale, is the present "
@@ -128,7 +129,8 @@ def section(time) -> Element:
         minor=True, gap=8, note=("Filled to the foot", "Two at least on either side, as it is unless you say otherwise", "Three at least")[keep - 1]) for keep in KEEPS]
     longest = PARAGRAPHS[2]
     many = lines_of(longest)
-    stairs = {f"{keep} and {keep}": {room: stays(longest, keep, room) for room in range(1, many + 2)} for keep in KEEPS}
+    # Where two rules agree their stairs would hide each other, so each is drawn a little under the last.
+    stairs = {f"{keep} and {keep}": {room: stays(longest, keep, room) - (keep - 1) * APART for room in range(1, many + 2)} for keep in KEEPS}
     follow = frames("follows", CATHEDRAL, span(CLOSE, font_style="italic"), height=7 * LEADING, width=WIDER)
     waits = [text(CATHEDRAL.strip(), classes="foot", width=WIDER, height=7 * LEADING), text(CLOSE, classes="foot", font_style="italic", width=WIDER, height=7 * LEADING)]
     over_it, under_it = lines_of(TYPES.strip(), WIDER), lines_of(PARAGRAPHS[2], WIDER)
@@ -141,9 +143,9 @@ def section(time) -> Element:
         "What may stand alone at a foot",
         *crossing,
         kit.columns(
-            kit.figure(kit.chart(stairs, at=left, x=(1, many + 1), y=(0, many), marked="2 and 2", curve="step-after", height=170, x_ticks=many + 1, y_ticks=many),
+            kit.figure(kit.chart(stairs, at=left, x=(1, many + 1), y=(-0.2, many), marked="2 and 2", curve="step-after", height=170, x_ticks=many + 1, y_ticks=tuple(range(many + 1))),
                        label=f"The paragraph of {many} lines", 
-                       caption="Lines of it that stay, for each number of lines that are left. A stair under a rule lacks the treads that would part it badly."),
+                       caption="Lines of it that stay, for each number of lines that are left. A stair under a rule lacks the treads that would part it badly. Where they agree they are drawn a little apart."),
             pair(*follow, 7, "The last block uses the room that is left.", "It follows on", "text(…, CLOSE, flow_into=…)"),
             pair(*waits, 7, "The last block waits for the next column. It takes two texts, since a text says nothing of one of its paragraphs.", "It waits", "text(…), text(CLOSE)"),
             spans=(4, 4, 4)),
@@ -152,7 +154,7 @@ def section(time) -> Element:
                  'span("BOOK I. (Folio)\\n", …)', [(0, over_it)]),
             pair(*letter, under_it + 1, "It needs as many lines as it is tall, and one was left. It hangs out of the column, and the rest of its lines are not let in beside it.", "An initial",
                  'span("A", initial_letter=3)', [(0, under_it)]),
-            pair(*word, broken, "The last line ends inside a word, whose other half opens the next column. Over a fold, a reader turns the page for it.", "A word",
+            pair(*word, broken, "The last line ends inside a word, whose other half opens the next column. At the foot of a right-hand page, a reader turns the page for it.", "A word",
                  "hyphenate(…)", parted_at=broken)), minor=True, note="Three faults of a foot that no word forbids"),
         index=3, note=computed(lambda: f"Room for {left()} more under {ABOVE} lines of another paragraph. A red line is one that was left empty by the rule, and rose is a line alone"),
         code="text(…, orphans=2, widows=2)")

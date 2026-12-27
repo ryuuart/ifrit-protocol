@@ -6,14 +6,14 @@ from operator import eq
 
 from page_makeup import whale
 from page_makeup.passages import count_to, paragraphs, spelled, word_at
-from page_makeup.spread import FACE, FURTHEST, GROUND, INK, RED, ROSE, SET, counted, words
+from page_makeup.spread import FACE, FURTHEST, GREY, GROUND, INK, RED, ROSE, SET, counted, words
 from sigil import Frame, Graphics, kit, route, use_frame
 from sigil.elements import Element, Tree, box, canvas, rule, text
 from sigil.motion import sine
 from sigil.signals import computed, signal
 
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth")
-PLACES = range(0, FURTHEST + 1, 4)
+PLACES = range(FURTHEST + 1)
 
 NARROWEST, WIDEST, DRAWN = 210, 320, 16          # what the measure of the small chain goes between, and in how many seconds it is back
 LEADING, GUTTER, FIRST, REST = 16, 20, 10, 11    # and how many lines its first frame and its two columns have
@@ -38,8 +38,8 @@ def heads(place, seen) -> Element:
 
     def marks():
         found, before = [], None
-        for column, share, _ in seen().stretches:
-            found.append((RED if column != before else INK if column % 2 == 0 else kit.PALETTE.sky, min(share, 1)))
+        for column, share, near in seen().stretches:
+            found.append((RED if column != before else ROSE if near else INK if column % 2 == 0 else GREY, min(share, 1)))
             before = column
         return found or [(INK, 1)]
     return kit.section(
@@ -47,11 +47,12 @@ def heads(place, seen) -> Element:
         kit.columns(
             kit.figure(kit.chart(series, at=place, curve="step-after", marked="fifth", x=(0, FURTHEST), height=250, y_ticks=5,
                                  x_ticks={0: "0", 24: "24", 48: "48", 72: "72", FURTHEST: f"{FURTHEST} px"}),
-                       caption="The number of the word each column begins with, for every place of the whale. It lies over the fourth and the fifth, so what is "
-                               "before them never moves, and the fifth and the sixth take up the story wherever they are left it."),
+                       caption="The number of the word each column begins with, for every px the whale is drawn to the left of where it rests. It lies over the fourth and the "
+                               "fifth, so the first four never begin elsewhere, and the fifth and the sixth take up the story wherever they are left it."),
             kit.table(computed(rows), heads=("column", "begins with", "word"), left=[1], marked=4, grid_template_columns="56px minmax(0, 1fr) auto"), spans=(8, 4)),
         kit.figure(kit.strip(computed(marks), height=64),
-                   caption="Every stretch of type on the spread in the order it is read, as high as it is wide. In red, the first of each column. The low ones are beside the whale."),
+                   caption="Every stretch of type on the spread in the order it is read, as high as it is wide. In red, the first of each column, and in rose those beside the whale. "
+                           "The other low ones end a paragraph, or stand beside the initial."),
         index=2, note=f"A story of {total} words runs one way, so nobody chooses the first word of a column",
         code="STORY[column.text.lines[0].start:]")
 

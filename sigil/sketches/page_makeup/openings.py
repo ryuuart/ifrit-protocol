@@ -1,12 +1,12 @@
 """Ways to open: five letters, each let into its lines by every rule there is, and how large such a letter is."""
 
 from functools import cache
-from math import ceil, pi
+from math import ceil, cos, pi, sin
 from operator import eq
 
 from page_makeup.passages import PASSAGES
 from page_makeup.spread import FACE, GREY, GROUND, INK, RED
-from sigil import Graphics, Path, Transform, kit, on_mount, shapes, use_frame
+from sigil import Graphics, Path, Transform, kit, on_mount, paths, shapes, use_frame
 from sigil.elements import Element, box, canvas, rule, span, text
 from sigil.motion import keyframes
 from sigil.signals import computed, signal
@@ -56,47 +56,64 @@ def marked(passage: Element, shown: Element, rise: float = 0, live: bool = False
     return box(field, text(computed(lambda: "   ".join(f"{left:.1f}" for _, _, left in starts()) or "0"), classes="starts"), gap=5)
 
 
-@cache
 def rose() -> tuple[Path, Path]:
-    """The rose of a compass: eight points, each halved into its light and its dark, and the disc its letter stands on."""
-    outline, dark = shapes.star(8, inner_radius=0.5), Path()
+    """The rose of a compass, eight points, and the half of each that lies in the dark."""
+    dark = Path()
     for point in range(8):
         dark.extend(Path.polygon([(0, 0), (0, -1), (0.191, -0.462)]).transformed(Transform.rotate(point * pi / 4)))
-    return outline, dark
+    return shapes.star(8, inner_radius=0.5), dark
 
 
-def ornament(letter: str, copy: str, time) -> Element:
-    """The passage round an ornament that turns and holds its letter. A quote before it is left out, as printers leave it."""
-    side = 76
-    spoken = letter.strip("\u201c")
-    outline, dark = rose()
-    turn = computed(lambda: (time() * 0.12) % (pi / 4))
+@cache
+def ornaments() -> dict[str, tuple[Path, Path]]:
+    """What a letter may stand in, from -1 to 1 either way: the outline of each, and what is tinted in it."""
+    leaf = Path.from_svg("M 0.34 -0.34 C 0.38 -0.62 0.6 -0.78 0.8 -0.8 C 0.78 -0.6 0.62 -0.38 0.34 -0.34 Z")
+    bud = Path.from_svg("M 0 -0.6 C 0.16 -0.68 0.14 -0.8 0 -0.86 C -0.14 -0.8 -0.16 -0.68 0 -0.6 Z")
+    corners, beads, drops = Path(), Path(), Path()
+    for quarter in range(4):
+        corners.extend(leaf.transformed(Transform.rotate(quarter * pi / 2)))
+        corners.extend(bud.transformed(Transform.rotate(quarter * pi / 2)))
+        drops.extend(Path.polygon([(0, -0.88), (0.13, -0.72), (0, -0.56), (-0.13, -0.72)]).transformed(Transform.rotate(quarter * pi / 2)))
+    for bead in range(18):
+        beads.extend(Path.circle(0.77 * cos(bead * pi / 9), 0.77 * sin(bead * pi / 9), 0.075))
+    shield = Path.from_svg("M -0.86 -0.92 L 0.86 -0.92 L 0.86 -0.1 C 0.86 0.46 0.46 0.8 0 1 C -0.46 0.8 -0.86 0.46 -0.86 -0.1 Z")
+    rim = paths.subtract(shield.transformed((0.88, 0, 0, 0.88, 0, 0)), shield.transformed((0.78, 0, 0, 0.78, 0, 0)))
+    return {"A factotum": (Path.rect(-0.94, -0.94, 1.88, 1.88), corners), "A roundel": (Path.circle(0, 0, 0.98), beads),
+            "A lozenge": (Path.polygon([(0, -1), (1, 0), (0, 1), (-1, 0)]), drops), "A shield": (shield, rim), "A compass rose": rose()}
 
-    def turned(path: Path, size: float) -> Path:
+
+def ornament(name: str, time) -> Element:
+    """The speech round an ornament that holds its letter. The rose turns, and the lines go into its notches as they come."""
+    side, letter, copy = 76, "T", LETTERS["\u201cT"][1:]
+    outline, tinted = ornaments()[name]
+    turns = name == "A compass rose"
+    turn = computed(lambda: (time() * 0.12) % (pi / 4) if turns else 0)
+
+    def set_in(path: Path, size: float) -> Path:
         return path.transformed(Transform.translate(size / 2, size / 2) @ Transform.rotate(turn()) @ Transform.scale(size / 2))
 
     def edge():
-        now = turned(outline, side)
+        now = set_in(outline, side)
         return lambda width, height: now
 
     def draw(pen: Graphics):
         pen.no_stroke()
         pen.fill(INK)
-        pen.path(turned(outline, side))
+        pen.path(set_in(outline, side))
         pen.fill(kit.PALETTE.sky)
-        pen.path(turned(dark, side))
+        pen.path(set_in(tinted, side))
         pen.fill(GROUND)
         pen.circle(side / 2, side / 2, 20)
         pen.no_fill()
         pen.stroke(INK)
         pen.stroke_width(1)
         pen.circle(side / 2, side / 2, 17.5)
-    held = text(spoken, font_family=FACE, font_size=26, line_height="26px", text_box_trim="trim-both", text_box_edge="cap alphabetic")
-    star = box(canvas(draw, position="absolute", inset=0), held, position="relative", float="left", width=side, height=side, margin=(0, 9, 0, 0), display="flex", align_items="center",
-               justify_content="center", border_shape=computed(edge), shape_outside="border-box", shape_margin=6)
+    held = text(letter, font_family=FACE, font_size=26, line_height="26px", text_box_trim="trim-both", text_box_edge="cap alphabetic")
+    block = box(canvas(draw, position="absolute", inset=0), held, position="relative", float="left", width=side, height=side, margin=(0, 9, 0, 0), display="flex", align_items="center",
+                justify_content="center", border_shape=computed(edge), shape_outside="border-box", shape_margin=6)
     passage = text(hyphenate(copy[len(letter):]), classes="opening")
     # A float beside a text that has columns is not gone round by them, so what is too long is cut off by the box.
-    return marked(passage, box(star, passage, width=MEASURE, height=LINES * LEADING, overflow="hidden"), live=True, beside=4)
+    return kit.figure(marked(passage, box(block, passage, width=MEASURE, height=LINES * LEADING, overflow="hidden"), live=turns, beside=4), label=name)
 
 
 def crossing(time) -> Element:
@@ -105,12 +122,12 @@ def crossing(time) -> Element:
     return kit.section(
         "Ways to open",
         row('initial_letter=3, initial_letter_wrap="none"', "Dropped: it stands on the third line. Each line begins past the widest of it", initial_letter=3, initial_letter_wrap="none"),
-        row('initial_letter_wrap="first"', "The first line goes by the shape. An A and an L let it in, a T and a W are widest there", initial_letter=3, initial_letter_wrap="first"),
-        row('initial_letter_wrap="all"', "All three do. Now the T and the W let in the lines under their arms", initial_letter=3, initial_letter_wrap="all"),
-        row('initial_letter="4 3"', "Sunk: four lines tall and standing on the third, so it rises one over the first", initial_letter="4 3", initial_letter_wrap="first"),
-        row('initial_letter="3 raise"', "Raised: it stands on the first line, and the room over the others is the price", initial_letter="3 raise", initial_letter_wrap="first"),
-        kit.section("An ornament with its letter", kit.comparison(*(ornament(letter, copy, time) for letter, copy in LETTERS.items())), minor=True, gap=8,
-                    note="A float whose outline is a compass rose. It turns, and the lines go into its notches. The letter and the rest of its word are two texts"),
+        row('initial_letter=3, initial_letter_wrap="first"', "The first line goes by the shape. An A and an L let it in, a T and a W are widest there", initial_letter=3, initial_letter_wrap="first"),
+        row('initial_letter=3, initial_letter_wrap="all"', "All three do. Now the T and the W let in the lines under their arms", initial_letter=3, initial_letter_wrap="all"),
+        row('initial_letter="4 3", initial_letter_wrap="first"', "Sunk: four lines tall and standing on the third, so it rises one over the first", initial_letter="4 3", initial_letter_wrap="first"),
+        row('initial_letter="3 raise", initial_letter_wrap="first"', "Raised: it stands on the first line, and the room over the others is the price", initial_letter="3 raise", initial_letter_wrap="first"),
+        kit.section("An ornament with its letter", kit.comparison(*(ornament(name, time) for name in ornaments())), minor=True, gap=8,
+                    note="A float, and five outlines of it. The speech again: before an ornament printers leave out its mark. The letter and the rest of its word are two texts"),
         index=6, note="A red mark is where a line begins, and under each opening is how far in, in px. The mark of a speech is as large as its letter, and no word makes it less",
         code='span("A", initial_letter=3)')
 
@@ -166,10 +183,10 @@ def measured(time) -> Element:
         return f"initial_letter={lines():g}" if lines() == foot() else f'initial_letter="{lines():g} {foot()}"' if lines() == 2.5 else f'initial_letter="{lines():.2f} {foot()}"'
 
     def summed():
-        return [("lines under the first", f"{lines() - 1:.1f} \u00d7 {LEAD}", f"{(lines() - 1) * LEAD:.1f}"),
-                ("and one capital", f"{CAPITAL:.3f} \u00d7 {ENLARGED}", f"{CAPITAL * ENLARGED:.1f}"),
-                ("so it is tall", "", f"{tall():.1f}"),
-                ("and its type is", f"{tall():.1f} / {CAPITAL:.3f}", f"{tall() / CAPITAL:.1f}")]
+        return [("lines under the first", f"{lines() - 1:.1f} \u00d7 {LEAD}", f"{(lines() - 1) * LEAD:.2f}"),
+                ("and one capital", f"{CAPITAL:.4f} \u00d7 {ENLARGED}", f"{CAPITAL * ENLARGED:.2f}"),
+                ("so it is tall", "", f"{tall():.2f}"),
+                ("and its type is", f"{tall():.2f} / {CAPITAL:.4f}", f"{tall() / CAPITAL:.1f}")]
     return kit.section(
         "How large the letter is",
         kit.columns(
