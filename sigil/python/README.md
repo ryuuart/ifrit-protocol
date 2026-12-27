@@ -2186,10 +2186,9 @@ states one is refused: `no_line_start`, `no_line_end`, `hanging_punctuation`,
 `hyphenate_limit_zone`, `text_align_last`, `text_justify`, `text_box_trim`
 and `text_box_edge`.
 `sketches/japanese_page.py` and `sketches/optical_kerning.py` show the rules of
-the language and the kerning, `sketches/cjk_spacing.py` the room between Chinese
-and Japanese characters and columns round a shape, `sketches/breaks_and_paragraphs.py` where lines
-break, what is left of the white space, and the indents, the tabs and the limits,
-and `sketches/paragraph_sheet.py` the rest of what is of the lines.
+the language, the room between Japanese characters, columns round a shape and the kerning, and
+`sketches/paragraph_setting.py` where lines break, what is left of the white space,
+the indents, the tabs, the limits and the rest of what is of the lines.
 
 Some words CSS has for these are not drawn yet, and each is refused by name:
 a `font_stretch` as a percentage or a word (it is a number, 1.25 for CSS's
@@ -2197,7 +2196,7 @@ a `font_stretch` as a percentage or a word (it is a number, 1.25 for CSS's
 take, a `text_indent` as a percentage, and a `font_synthesis` of `small-caps` or `position`, neither of which is ever made
 up; `text_autospace` takes neither `punctuation` nor `replace`. `font_variant`, the shorthand of the six, is no word here.
 
-`sketches/text_flow.py` uses most of these.
+`sketches/page_makeup.py` uses most of these.
 
 `font_family` names a font installed on this machine, in a graphics, a
 layout or a page's CSS alike, or one a sketch registers.
@@ -2305,9 +2304,8 @@ fixed-width family the line keeps its place. `waiting=" "` leaves a letter
 blank until its turn comes, `settle` is the share of its turn, from 0 to 1,
 that a letter goes on changing for, or two shares, `settle=(0.35, 0.95)`,
 for chance to give each its own between, and `origin=`, `each`, `total` and
-`duration` are as for `enter`. `sketches/glyph_effects.py` shows each, and
-`sketches/elastic_type.py` and `sketches/karaoke_wipe.py` moves written for
-one text.
+`duration` are as for `enter`. `sketches/moving_type.py` shows each, and moves
+written for one text: a sung line, and letters that give as bodies do.
 
 ## Pages: `sigil.page`
 
@@ -3238,8 +3236,8 @@ and measured as it stands still, so what is round it does not move, and its
 colour, stroke and shadows go with each piece; a line under it or through it
 and the marks of a `text_emphasis` are not drawn, and a text with a `ruby` in
 it is refused. A function is known by its identity, so one that reads a time is
-written anew with each description, as here. `sketches/elastic_type.py` is
-such a text.
+written anew with each description, as here. `sketches/moving_type.py` has
+many such texts.
 
 How a text is broken is its own: `text_wrap`, `max_lines`, `text_overflow`,
 `paragraph_spacing` and `writing_mode` are keyword arguments
@@ -3323,7 +3321,7 @@ frame before comes to the one a new tree comes to. Text set round something,
 in columns or through a flow takes for each line all that fits, whatever its
 `text_wrap`. A vertical text is not divided by `column_count` or `column_width`,
 which it passes over, and one that states `flow_into` is refused
-(`sketches/threaded_story.py`).
+(`sketches/page_makeup.py`).
 
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch has one, `self.context.tree`, which the description its
@@ -7486,7 +7484,7 @@ meet. By hand, draw every path, then go through the crossings by their
 is `under.area`.
 
 Nothing is kept from one call to the next, so what does not move is worked
-out once, in `setup` (`sketches/crossing_rule.py`,
+out once, in `setup` or in the body of a function (`sketches/stroke_atlas.py`,
 `sketches/path_booleans.py`).
 
 Limits: a strand is drawn again where it passes over, so a paint that is
@@ -8787,14 +8785,6 @@ the sketch's own lines, and the command answers 2.
   together than with the brighter of the two alone. Until then give `environment=` the
   surroundings of the panels that are only to be mirrored, `studio_surroundings({...})`, or
   `lamps=None`.
-- The sketch `paragraph_sheet` lays its own colours over the kit's stylesheet and was
-  drawn for a dark ground, so on paper words of its, or lines, are too pale to read or
-  are dark on a dark panel.
-  In `kinetic_card` the last captions run over the
-  footer, under a header that is taller than the one they were laid out for. Each
-  was meant to be read whole. A look at its still, and no test, says when it is.
-  Until one is laid out anew, `kit.stylesheet(kit.DARK)` in place of
-  `kit.STYLESHEET` gives it a dark ground, and `spacious=False` a lower header.
 - A box that takes the width of the narrowest its words can be, `width="min-content"`, is as tall in a column as if they
   stood on one line, so what is under it stands over its words; in a row it is as tall as they are. It was meant to be that in both. A
   test should assert that `box(text("one two three"), width="min-content")` is as tall in a
