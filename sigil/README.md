@@ -592,6 +592,7 @@ world holds it and returns it.
 | `set_stagger.py` | two rows of slabs dropping onto a lit floor, one from the left and one from both edges |
 | `l_systems.py` | a curve that fills its panel and a branching tree, each a word rewritten by a rule and walked by a turtle |
 | `packing.py` | circles grown until they touch one another or the wall, which is any path |
+| `flower_moon.py` | a crescent divided into weighted Voronoi cells, with gold vines growing along the edges and flowers and leaves opening inside each cell |
 | `p5_hello.py` | a ball that drags a trail over a ground that is never cleared |
 | `p5_mixed_forms.py` | balls adrift on a noise field over a fading trail, with type and a card |
 | `p5_fractal_garden.py` | a night garden on dark water: six trunks that fork seven times round one seed head, breathing, each limb a bundle of threads, with blossoms that open as the ink's current passes, pollen and ripples |
