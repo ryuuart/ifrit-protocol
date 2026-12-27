@@ -68,7 +68,7 @@ def boxed(shape: Path | Callable) -> Callable[[float, float], Path]:
 
 
 def shelf() -> Element:
-    """The closed ones filled, and the open ones as lines, which have no inside."""
+    """The areas filled, and the lines as lines, of which some close and some do not."""
     def one(call: Callable) -> Element:
         shape = boxed(call())
         is_line = call in LINES

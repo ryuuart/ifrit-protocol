@@ -70,7 +70,7 @@ def pitch(gauge: float, loop: float) -> Element:
     stamp = Stamp(gauge)
     now = computed(lambda: wide() / steps(wide(), apart))
     chart = kit.figure(kit.chart(
-        {"pitch": np.concatenate([piece for run in runs for piece in (run, [[run[-1][0], np.nan]])])},
+        np.concatenate([piece for run in runs for piece in (run, [[run[-1][0], np.nan]])]),
         rules(y=apart, stroke=RED, stroke_dasharray=(4, 3)), at=wide,
         x=(20, 40), y=(1.36, 1.5), height=214),
         label="From one tooth to the next, mm, over the width of the stamp, mm",
@@ -122,7 +122,7 @@ def others() -> Element:
     def cogs() -> Element:
         def cog(count: int, x: float, turn: float) -> list:
             radius = count * 3.1 / tau          # so that a tooth is as long on both
-            places = [((at + part) * tau / count + turn, radius + out) for at in range(count) for part, out in ((-0.27, -1), (-0.13, 0.9), (0.13, 0.9), (0.27, -1))]
+            places = [((at + part) * tau / count + turn, radius + out) for at in range(count) for part, out in ((-0.23, -1.05), (-0.10, 0.8), (0.10, 0.8), (0.23, -1.05))]
             outline = Path.polygon([(x + far * cos(angle), far * sin(angle)) for angle, far in places])
             return [*filled(outline, CARD), *lined(outline, INK, 1.5), label(f"{count}", x, 0, font_size=24 if count > 20 else 18, font_weight=700, color=RED)]
         small, large = 13, 31
@@ -132,7 +132,7 @@ def others() -> Element:
     def one(name: str, remark: str, shown: Callable[[], Element]) -> Element:
         return kit.figure(shown(), label=name, caption=remark)
     return kit.comparison(
-        one("Cuts of a tear line", "About 2 mm each, from bite to bite, and half a step of card at both ends.", tear),
+        one("Cuts of a tear line", "A cut and its gap are about 2 mm, from bite to bite, with half a gap of card at both ends.", tear),
         one("Turns of a rope", "About 3.4 mm each. A rope that ends in the middle of a turn comes undone.", rope),
-        one("Stitches round a patch", "One dash and one gap are a share of the seam, so the last meets the first. The dash itself is given a length.", stitched),
+        one("Stitches round a patch", "One dash and its gap are a whole share of the seam, so the last meets the first. The dash is 62% of that.", stitched),
         one("Teeth of a cog", "Here the count is given, and the radius has to follow. Two that mesh have one length of tooth.", cogs))

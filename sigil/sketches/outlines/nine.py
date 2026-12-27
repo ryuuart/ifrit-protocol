@@ -82,7 +82,10 @@ def draw_nine(graphics, picture: Image, width: float, height: float, cut: float,
 
 @dataclass(frozen=True)
 class Framed:
-    """The same as one fill for a ``background``. Each place of the box asks where in the picture it comes from, so no two parts meet."""
+    """The same as one fill for a ``background``. Each place of the box asks where in the picture it comes from, so no two parts meet.
+
+    It is read half a pixel inside its own part at the least, since a place on the cut itself would be half of the pixel past it.
+    """
 
     picture: Image
     cut: float
@@ -93,15 +96,18 @@ class Framed:
         corner = shared(self.cut / self.density, width, height)
         middle = (self.picture.width - 2 * self.cut) * corner / self.cut
         count = [times(middle, room - 2 * corner, self.repeat) for room in (width, height)]
-        return shader(NINE, self.picture, box=(width, height), corner=max(corner, 1e-3), cut=self.cut / self.picture.width, count=count)
+        return shader(NINE, self.picture, box=(width, height), corner=max(corner, 1e-3), cut=self.cut / self.picture.width, half=0.5 / self.picture.width, count=count)
 
 
 NINE = """
 fn along(at: f32, room: f32, count: f32) -> f32 {
     let corner = params.corner;
-    if (at <= corner) { return at / corner * params.cut; }
-    if (at >= room - corner) { return 1.0 - (room - at) / corner * params.cut; }
-    return params.cut + fract((at - corner) / (room - 2.0 * corner) * count) * (1.0 - 2.0 * params.cut);
+    let cut = params.cut;
+    let half = params.half;
+    if (at <= corner) { return clamp(at / corner * cut, half, cut - half); }
+    if (at >= room - corner) { return 1.0 - clamp((room - at) / corner * cut, half, cut - half); }
+    let middle = 1.0 - 2.0 * cut;
+    return cut + clamp(fract((at - corner) / (room - 2.0 * corner) * count) * middle, half, middle - half);
 }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let at = uv * params.box;

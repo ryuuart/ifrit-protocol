@@ -43,7 +43,7 @@ def relief(x, y):
 
 @lru_cache
 def frame(pixels: int, turned: bool = False, tint: str | None = None) -> Image:
-    """The frame at so many pixels to a millimetre. ``turned`` is one corner of it, lit as it is, put at all four."""
+    """The frame at so many pixels to a millimetre. ``turned`` is one corner and the edge after it, lit as they are, put round four times."""
     fine = max(1, round(16 / pixels))
     size = SIDE * pixels * fine
     at = (np.arange(size) + 0.5) / (pixels * fine)
@@ -65,9 +65,11 @@ def frame(pixels: int, turned: bool = False, tint: str | None = None) -> Image:
     whole = whole.reshape(size // fine, fine, size // fine, fine, 4).mean((1, 3))
     whole[..., :3] /= np.maximum(whole[..., 3:], 1e-6)
     if turned:
-        cut = CORNER * pixels
-        for quarter, (line, column) in enumerate(((0, 0), (0, 1), (1, 1), (1, 0))):
-            whole[line * (len(whole) - cut):, column * (len(whole) - cut):][:cut, :cut] = np.rot90(whole[:cut, :cut], -quarter)
+        cut, far = CORNER * pixels, (CORNER + RUN) * pixels
+        piece = whole[:cut, :far].copy()
+        for quarter, (line, column) in enumerate(((0, 0), (0, far), (far, len(whole) - far), (cut, 0))):
+            laid = np.rot90(piece, -quarter)
+            whole[line:line + laid.shape[0], column:column + laid.shape[1]] = laid
     return Image.from_rgba8(len(whole), len(whole), (np.clip(whole, 0, 1) * 255).round().astype(np.uint8))
 
 

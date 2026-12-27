@@ -6,15 +6,17 @@ from math import dist
 from typing import NamedTuple
 
 from outlines import gilt
-from outlines.drawn import CARD, INK, RED, code, crossing, filled, lined, placed, small, two_inks
+from outlines.drawn import ASH, CARD, INK, RED, code, crossing, filled, lined, placed, small, two_inks
 from outlines.measured import Parted, parted, parted_by_place
 from outlines.nine import Framed, draw_nine, nine, shared, times
+from outlines.nine import share as shrunk
 from outlines.things import HEART, At, Balloon, Stamp, Tag, Ticket, laid
-from sigil import Graphics, Image, Path, kit, render_cpu, shapes
+from sigil import Graphics, Image, Path, kit, paths, render_cpu, shapes
 from sigil.elements import Element, box, column, image, text
-from sigil.plot import label, plot
+from sigil.plot import label, path, plot
 
 HIGH = 158                                      # of the wells that the four sizes stand in
+NEARER = 46                                     # of the page to a millimetre, in the lens beside a stamp
 MOUTH = (3, 31)                                 # where somebody stands, from the corner of what he says
 
 
@@ -35,7 +37,7 @@ def _stamp(width, height):
 
 def _ticket(width, height):
     count, stub = len(TICKET.cuts(width, height)), width - TICKET.tears(width)
-    return f"stub {stub:.3g}, {count} cuts" + ("" if stub == TICKET.stub else ", and it is half")
+    return f"stub {stub:.3g}{'' if stub == TICKET.stub else ', which is half'}, {count} cuts {(height - 2 * TICKET.bite) / count:.2f} apart"
 
 
 def _tag(width, height):
@@ -53,14 +55,15 @@ def _frame(width, height):
     corner = shared(gilt.CORNER, width, height)
     turns = [times(gilt.RUN * corner / gilt.CORNER, room - 2 * corner, "round") * gilt.RUN // gilt.ROPE if room > 2 * corner else 0
              for room in (width, height)]
-    return f"corners {corner:.3g}, {turns[0]} × {turns[1]} turns of rope" if turns[1] else f"corners {corner:.3g}, {turns[0]} turns across, none down"
+    size = f"corners {corner:.3g}" + (f" of {gilt.CORNER}" if corner < gilt.CORNER else "")
+    return f"{size}, {turns[0]} × {turns[1]} turns of rope" if turns[1] else f"{size}, {turns[0]} turns across, none down"
 
 
 STAMP, TICKET, TAG, BALLOON = Stamp(), Ticket(), Tag(), Balloon(to=MOUTH)
 THINGS = {
-    "Stamp": Thing(STAMP, "Stamp(gauge=14)", "The pin, 1 mm, and how far apart two stand. There are more teeth and never longer ones.",
+    "Stamp": Thing(STAMP, "Stamp(gauge=14)", "The pin, 1 mm. A larger one has more of them, and what is over is hundredths, which the card between two takes up.",
                    ((24, 30), (42, 26), (20, 39), (4, 4)), _stamp),
-    "Ticket": Thing(TICKET, "Ticket(stub=16, bite=2.5)", "The stub and its two bites. The card before it is what gives.",
+    "Ticket": Thing(TICKET, "Ticket(stub=16, bite=2.5)", "The stub and its two bites. The card before it gives, and each cut of the tear line by a few hundredths.",
                     ((57, 30), (82, 24), (40, 46), (22, 9)), _ticket),
     "Tag": Thing(TAG, "Tag(eyelet=4.8)", "The eyelet, which is as large as the string, and how far from the end it stands.",
                  ((95, 48), (140, 34), (44, 70), (24, 8)), _tag),
@@ -72,13 +75,14 @@ FRAME = Thing(lambda width, height: Path.rect(0, 0, width, height), "Framed(pict
 PICTURE, PAINTING = gilt.frame(8), gilt.seascape(600, 420)
 
 
-def centred(*layers: Callable, unit: float, over: tuple[Path, ...]) -> Element:
-    """Layers over a well at one scale, with the middle of some outlines in its middle. Each is asked for its lines with how far it is moved."""
+def centred(*layers: Callable, unit: float, over: tuple[Path, ...], across: str = "50%") -> Element:
+    """Layers over a well at one scale, with the middle of some outlines in its middle, or so far ``across`` it.
+    Each is asked for its lines with how far it is moved."""
     boxes = [outline.bounds() for outline in over]
     left, top = min(each[0] for each in boxes), min(each[1] for each in boxes)
     right, bottom = max(each[0] + each[2] for each in boxes), max(each[1] + each[3] for each in boxes)
     x, y = -(left + right) / 2, -(top + bottom) / 2
-    return plot(*(line for layer in layers for line in layer(x, y)), origin=("50%", "50%"), unit=unit, position="absolute", inset=0)
+    return plot(*(line for layer in layers for line in layer(x, y)), origin=(across, "50%"), unit=unit, position="absolute", inset=0)
 
 
 def together(parts: Parted) -> Path:
@@ -93,11 +97,27 @@ def share(parts: Parted) -> Element:
 
 
 def bracketed(width: float, height: float, corner: float, off: float = 2) -> Parted:
-    """What keeps and what gives of a frame, as lines beside its top and its left."""
+    """What keeps and what gives of a frame, as lines beside its top and its left. A corner that was made smaller has not kept."""
     ends = [(0, corner), (width - corner, width)], [(0, corner), (height - corner, height)]
     keeps = Path.lines([(start, -off, end, -off) for start, end in ends[0]] + [(-off, start, -off, end) for start, end in ends[1]])
     gives = Path.lines([(corner, -off, width - corner, -off)] * (width > 2 * corner) + [(-off, corner, -off, height - corner)] * (height > 2 * corner))
-    return Parted(keeps, gives)
+    return Parted(keeps, gives) if corner == gilt.CORNER else Parted(Path(), together(Parted(keeps, gives)))
+
+
+def one_tooth(width: float, unit: float = NEARER) -> Element:
+    """The card between two pins of a stamp's upper edge, from near, over how wide it was at first. In red, what it has taken up."""
+    first_width = THINGS["Stamp"].sizes[0][0]
+    first, now = (across / STAMP.teeth(across, 1)[0] for across in (first_width, width))
+    pin, high = STAMP.pin / 2, 1.1
+    card = paths.subtract(Path.rect(0, 0, now, high), Path.circle(0, 0, pin), Path.circle(now, 0, pin))
+    arcs = Path.from_svg(f"M {pin} 0 A {pin} {pin} 0 0 1 0 {pin} M {now} {pin} A {pin} {pin} 0 0 1 {now - pin} 0")
+    more = now - first
+    over = Path.rect(min(first, now), pin, abs(more), high - pin)
+    return plot(*filled(card, CARD), *(filled(over, RED) if more else []), *lined(arcs, INK, 2.25), *lined(Path.line(pin, 0, now - pin, 0), RED if more else INK, 2.25),
+                *(path(Path.line(x, pin, x, high), stroke=ASH, stroke_width=1) for x in (0, now)),
+                label(f"{now:.3f}", now / 2, 0.82, font_size=12, font_weight=700, color=INK),
+                *([label(f"{more:+.3f}".replace("-", "−"), now / 2, high + 0.24, font_size=11, font_weight=700, color=RED)] if more else []),
+                origin=(8, 42), unit=unit, position="absolute", right=10, top=0, width=86, height="100%")
 
 
 def hung(width: float, height: float, unit: float) -> Element:
@@ -131,12 +151,16 @@ def four_sizes() -> Element:
 
     def cell(name: str, thing: Thing, size: tuple[float, float]) -> Element:
         first, outline = thing.shape(*thing.sizes[0]), thing.shape(*size)
-        parts = parted(outline, first)
-        tears = Path.lines(TICKET.cuts(*size)) if name == "Ticket" else Path()
+        now, then = Path(), Path()              # with the cuts of a tear line, which are no part of an outline
+        for whole, of in ((now, size), (then, thing.sizes[0])):
+            whole.extend(thing.shape(*of))
+            if name == "Ticket":
+                whole.extend(Path.lines(TICKET.cuts(*of)))
+        parts, stamped = parted(now, then), name == "Stamp"
         well = kit.well(centred(lambda x, y: [*(lined(placed(first, x, y)) if size != thing.sizes[0] else []),
-                                              *filled(placed(outline, x, y), CARD), *two_inks(parts, 2.25, x, y),
-                                              *lined(placed(tears, x, y), INK, 1.5)],
-                                unit=unit[name], over=(first, outline)), height=HIGH, position="relative")
+                                              *filled(placed(outline, x, y), CARD), *two_inks(parts, 2.25, x, y)],
+                                unit=unit[name], over=(first, outline), across="33%" if stamped else "50%"),
+                        one_tooth(size[0]) if stamped else None, height=HIGH, position="relative")
         return column(well, share(parts), small(f"{size[0]} × {size[1]}   {thing.counted(*size)}"), gap=7)
 
     def frame(size: tuple[float, float]) -> Element:
@@ -159,6 +183,7 @@ def four_sizes() -> Element:
 WIDER, LOWER = 1.8, 0.7                         # the box that everything is asked to fit, times as wide and as high as it was drawn
 OVAL = laid(Path.circle(0, 0, 1), 40, 48)
 MARK = laid(HEART, 40, 37)
+FRAMED = {"stretched": 'image(object_fit="fill")', "contain": 'image(object_fit="contain")', "nine": "background=Framed(…)"}
 
 
 class Case(NamedTuple):
@@ -196,7 +221,7 @@ def _cases() -> dict[str, Case]:
             "asked": "eyelet 4.8, in the middle"}, ("asked",)),
         "Balloon": Case(BALLOON(44, 22), (12, 9), lambda width, height: Balloon(to=(MOUTH[0], height + below))(width, height), {
             "stretched": "points {off:.0f} off the mouth", "contain": "points {off:.0f} off the mouth",
-            "nine": "points {off:.0f} off the mouth", "asked": "points at the mouth"}, ("asked",)),
+            "nine": "points {off:.0f} off, corners at {kept:.0%}", "asked": "points at the mouth"}, ("asked",)),
         "Frame": Case(Path.rect(0, 0, 60, 45), (12, 12), None, {
             "stretched": f"corners {12 * WIDER:.1f} by {12 * LOWER:.1f}",
             "contain": "too small for the picture",
@@ -207,7 +232,7 @@ def _cases() -> dict[str, Case]:
             "contain": f"fills {less / WIDER:.0%} of its box",
             "nine": "flat along its sides",
             "asked": "the same oval, by two radii"}, ("stretched", "asked")),
-        "Drawn heart": Case(MARK, (13, 13), None, {
+        "Drawn heart": Case(MARK, (12, 12), None, {
             "stretched": f"{WIDER / LOWER:.1f} times too fat",
             "contain": "itself, only smaller",
             "nine": "its cleft is drawn out",
@@ -235,7 +260,8 @@ def crossed() -> Element:
         good = way in case.right
         said, mouth = case.said[way], (MOUTH[0], height + MOUTH[1] - 22)
         if name == "Balloon":                   # its tip is the lowest place it has
-            said = said.format(off=dist(mouth, max(laid(shape, width, height).points(), key=lambda place: place[1])))
+            said = said.format(kept=shrunk(*case.corner, width, height), off=dist(mouth, max(laid(shape, width, height).points(), key=lambda place: place[1])))
+        kept = shrunk(*case.corner, width, height)
         remark = small(said, color=INK if good else RED, font_weight=700 if good else 400)
         ground = {"background": kit.PALETTE.background, "outline": f"1px solid {INK}", "outline_offset": -1} if good else {}
         if shape is None:
@@ -244,9 +270,9 @@ def crossed() -> Element:
         if name == "Frame":
             shown = {"stretched": image(hung_once(60, 45), **size, object_fit="fill"), "contain": image(hung_once(60, 45), **size, object_fit="contain"),
                      "nine": hung(width, height, unit)}[way]
-            return column(kit.well(shown, height=104, **ground), remark, gap=6)
+            return column(kit.well(shown, height=104, **ground), code(FRAMED[way], font_size=9.5), remark, gap=6)
         outline = laid(shape, width, height)
-        parts = (parted_by_place(outline, width, height, *case.corner) if way == "nine" else parted(outline, case.path))
+        parts = (parted_by_place(outline, width, height, *case.corner, kept == 1) if way == "nine" else parted(outline, case.path))
         return column(kit.well(box(**size, background=CARD, border_shape=At(shape, unit)),
                                plot(*two_inks(parts, 2, -width / 2, -height / 2),
                                     *([label("×", mouth[0] - width / 2, mouth[1] - height / 2, font_size=15, color=INK)] if name == "Balloon" else []), origin=("50%", "50%"), unit=unit, position="absolute", inset=0),

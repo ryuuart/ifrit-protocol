@@ -12,8 +12,8 @@ import numpy as np
 
 from outlines.drawn import RED
 from outlines.printed import (
-    CARD, GOTHIC, GRID, MANILA, MAT, MOUTH, NAVY, PRINT, SEPIA, SERIF, STICKER, STOCK, UNIT, frame_print, label_print, paper, porter_print, stamp_print,
-    stub_print, tag_print, ticket_print,
+    CARD, CRIMSON, GOTHIC, GRID, LIPS, MANILA, MAT, NAVY, PETROL, PRINT, SEAL, SEPIA, SERIF, STICKER, STOCK, UNIT, fragile_print, frame_print, label_print, paper, porter_print,
+    seal_print, stamp_print, stub_print, tag_print, ticket_print,
 )
 from outlines.things import At, Balloon, Plate, Stamp, Tag, Ticket, Torn
 from sigil import Graphics, Path, arrange, kit, shapes, use_bounds, use_time
@@ -83,23 +83,27 @@ class Sheet:
                       position="relative", width=self.swung(49, 5, 0.03), height="100%", flex_shrink=0)
 
     def talk(self) -> Element:
-        """A porter, who is held to his proportions, and what he says, which points at his mouth wherever the two of them are."""
-        man = self.cut(shapes.contain(STICKER), *porter_print(), color="#ffffff", outline=None, width="52%", height=54 * UNIT, position="absolute", right=0, bottom=0)
+        """A porter, who is held to his proportions, and what he says, which points at his mouth wherever the two of them are. Round them lie a
+        strip that takes the width there is and a seal as large as the lesser side of what is left."""
+        gap = GUTTER * UNIT
+        man = self.cut(shapes.contain(STICKER), *porter_print(), color="#ffffff", outline=None, width=25.4 * UNIT, height="100%", flex_shrink=0)
         his, points = use_bounds(man), computed(lambda: pointed())
-        said = self.cut(lambda width, height: points()(width, height), text("Any size, sir. The string is the same.", font_family=SERIF, font_size=16, font_weight=700,
+        said = self.cut(lambda width, height: points()(width, height), text("Any size, sir.\nThe string is\nthe same.", white_space="pre-line", font_family=SERIF, font_size=18, font_weight=700,
                                                                             line_height=1.12, color=NAVY, text_align="center"),
-                        color="#ffffff", outline=None, worn=computed(lambda: At(points(), UNIT)), position="absolute", left=0, top=0,
-                        width="47%", height="27%", align_items="center", justify_content="center", padding=(6, 12))
+                        color="#ffffff", outline=None, worn=computed(lambda: At(points(), UNIT)),
+                        flex="1 1 0", align_items="center", justify_content="center", padding=(6, 8))
         its = use_bounds(said)
 
         def pointed() -> Balloon:
-            """The balloon whose tip is a little before his lips."""
+            """The balloon whose tip stops before the line that he is cut along: two knives never cross, and both pieces come out whole."""
             left, top, wide, high = STICKER.bounds()
             share = min(his().width / wide, his().height / high)
-            x = his().x + (his().width - wide * share) / 2 + (MOUTH[0] - left) * share - its().x
-            y = his().y + (his().height - high * share) / 2 + (MOUTH[1] - top) * share - its().y
-            return Balloon((round(x / UNIT - 2.6, 2), round(y / UNIT - 0.4, 2)), root=5, corner=6)
-        return box(man, said, flex="1 1 0", height="100%", position="relative", min_width=0)
+            x = his().x + (his().width - wide * share) / 2 + (LIPS[0] - left) * share - its().x
+            y = his().y + (his().height - high * share) / 2 + (LIPS[1] - top) * share - its().y
+            return Balloon((round(x / UNIT - 1, 2), round(y / UNIT, 2)), root=5, corner=6)
+        fragile = self.cut(Plate(5, "scoop"), *fragile_print(), color=CRIMSON, height=self.swung(13, 1.2, 0.7), flex_shrink=0)
+        seal = self.cut(shapes.inscribed(SEAL), *seal_print(), color=PETROL, outline=None, height=self.swung(26, 1.6, 0.4), flex_shrink=0)
+        return column(fragile, row(column(said, seal, gap=gap, flex="1 1 0", min_width=0), man, gap=gap, flex="1 1 0", min_height=0), gap=gap, flex="1 1 0", height="100%", min_width=0)
 
     def ticket_of(self, number: str, to: str, late: float, torn: bool = False) -> Element:
         words = {"color": CARD, "height": self.swung(29, 2, late), "flex_shrink": 0}
@@ -120,8 +124,8 @@ class Sheet:
                     flex_shrink=0)
         tickets = [self.ticket_of("2471", "Orme Quay", 0.1), self.ticket_of("2472", "Orme Quay", 0.45, torn=True), self.ticket_of("2473", "Tarn Halt", 0.8)]
         label = self.cut(Plate(9, "bevel"), *label_print(), color=NAVY, flex="1 1 0")
-        large = self.cut(self.large, *tag_print("No. 3", self.large, ("FROM", "TO", "VIA")), color=MANILA, overflow="visible", width=self.swung(88, 9, 0.62), flex_shrink=0)
-        little = self.cut(self.little, *tag_print("No. 1", self.little, ("TO", "VIA"), small=True), color=MANILA, overflow="visible", flex="1 1 0")
+        large = self.cut(self.large, *tag_print("PIECE 1 OF 3", self.large, ("FROM", "TO", "VIA")), color=MANILA, overflow="visible", width=self.swung(88, 9, 0.62), flex_shrink=0)
+        little = self.cut(self.little, *tag_print("3 OF 3", self.little, ("TO", "VIA"), small=True), color=MANILA, overflow="visible", flex="1 1 0")
         return row(column(upper, row(label, large, gap=gap, **rest), gap=gap, **rest),
                    column(*tickets, little, gap=gap, width=self.swung(60, 4, 0.33), flex_shrink=0),
                    gap=gap, position="absolute", left=LEFT * UNIT, top=TOP * UNIT, width=WIDE * UNIT, height=HIGH * UNIT, padding=EDGE * UNIT, background=paper(STOCK),
@@ -166,8 +170,15 @@ class Sheet:
         return sum(cut.outline().area() for cut in self.cuts if cut.at().width) / (WIDE * HIGH)
 
     def rule(self) -> float:
-        """How many metres of steel rule stand in the die. Stamps are torn along holes and have none."""
-        return sum(cut.outline().length() for cut in self.cuts if cut.at().width and cut.thing is not self.stamp) / 1000
+        """How many metres of steel rule stand in the die: the line that each thing is cut out along, and the toothed ones that tickets are
+        torn along. An eyelet is punched by a tube, and a stamp by pins."""
+        long = 0.0
+        for cut in self.cuts:
+            if (at := cut.at()).width and cut.thing is not self.stamp:
+                long += max(line.length() for line in Path.subpaths(cut.outline()))
+                if cut.thing is self.ticket:
+                    long += at.height / UNIT - 2 * self.ticket.bite
+        return long / 1000
 
     def waste(self, pen: Graphics) -> None:
         """What is left of the sheet, small and in red."""
@@ -212,6 +223,6 @@ def account(sheet: Sheet) -> Element:
             lambda: f"along the top of a stamp {sheet.wide():.1f} mm wide, {sheet.wide() / sheet.teeth()[0]:.3f} mm from one to the next. The gauge says {20 / sheet.stamp.gauge:.3f}.")),
         kit.numeral(f"{sheet.large.eyelet}", "mm", caption="the eyelet of both tags, whatever they come to. It is as large as the string, and that is one string.", **number),
         kit.numeral(computed(lambda: f"{sheet.used():.1%}"[:-1]), "%", caption="of the sheet is used. What is left of it is the skeleton at the right.", **number),
-        kit.numeral(computed(lambda: f"{sheet.rule():.2f}"), "m", caption="of steel rule in the die that cuts it. Stamps are torn along rows of holes, and need none.", **number),
+        kit.numeral(computed(lambda: f"{sheet.rule():.2f}"), "m", caption="of steel rule in the die that cuts it, three toothed ones to tear along among them. Pins and tubes make the holes, and are not counted.", **number),
         canvas(sheet.waste, width="100%", height=132),
         spans=(3, 2, 2, 2, 3))

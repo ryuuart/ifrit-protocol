@@ -15,6 +15,7 @@ UNIT = 4.9                                      # of the page, to a millimetre o
 
 STOCK, MAT, GRID = "#f7f3ea", "#262a2a", "#4a5252"
 PETROL, CARD, PRINT, MANILA, SEPIA, NAVY, CREAM, STRAW = "#17505a", "#c3d2bd", "#27463a", "#dcb87a", "#4b3018", "#1d3557", "#f3ead2", "#e4b94f"
+CRIMSON = "#8f2a26"
 SERIF, GOTHIC = "Baskerville, Georgia, serif", "Avenir Next Condensed, Helvetica Neue, sans-serif"
 FRAME, SEA = gilt.frame(8), gilt.seascape(600, 420)
 
@@ -144,7 +145,7 @@ def stub_print(number: str, **placed) -> Element:
 # The tag.
 
 
-def tag_print(number: str, tag: Tag, words: tuple[str, ...], small: bool = False) -> list[Element]:
+def tag_print(piece: str, tag: Tag, words: tuple[str, ...], small: bool = False) -> list[Element]:
     """A patch round the eyelet, and lines to write on, which are as long as there is room."""
     near, far = tag.stands + 8, 4
     lines = [row(text(word, font_size=8, letter_spacing=0.6, font_weight=600, width=26, flex_shrink=0),
@@ -153,7 +154,7 @@ def tag_print(number: str, tag: Tag, words: tuple[str, ...], small: bool = False
     patch = box(position="absolute", width=13.6 * UNIT, height=13.6 * UNIT, top="50%", translate_y="-50%", background=paper("#a9743f"),
                 border_radius=7 * UNIT, border="0.6px solid #4b301866", **{"right" if tag.right else "left": (tag.stands - 6.8) * UNIT})
     heading = row(text("HALDEN LIGHT RAILWAY", font_size=8.5 if small else 10.5, letter_spacing=0.8, font_weight=700, white_space="nowrap"),
-                  text(number, font_size=8.5 if small else 10.5, font_weight=700), justify_content="space-between")
+                  text(piece, font_size=8.5 if small else 10.5, font_weight=700), justify_content="space-between")
     body = [heading] if small else [heading, text("LUGGAGE", font_family=SERIF, font_size=34, font_weight=700, line_height=1, letter_spacing=2)]
     return [patch, *eyelet(tag), box(*body, box(*lines, flex_grow=1, justify_content="space-evenly"), position="absolute", top=3.4 * UNIT, bottom=2.6 * UNIT, **sides)]
 
@@ -244,8 +245,42 @@ def _porter() -> dict[str, tuple[Path, str]]:
 
 
 PORTER = _porter()
-MOUTH = (22.6, 36)                              # in his own units
+LIPS = (14.6, 37)                               # in his own units: before his mouth, just outside the line that he is cut along
 STICKER = paths.offset(paths.union(*(part for part, _ in PORTER.values())), 3.4, linejoin="round")
+
+
+def fragile_print() -> list[Element]:
+    """A strip with a hollow at each corner, and a line that keeps its distance from the edge."""
+    return [box(position="absolute", inset=1.5 * UNIT, stroke=CREAM, stroke_width=1.2, border_shape=At(Plate(3.4, "scoop", 0), UNIT)),
+            row(text("FRAGILE", font_size=29, font_family=SERIF, font_weight=700, letter_spacing=3, line_height=1),
+                box(text("THIS SIDE UP", font_size=8.5, letter_spacing=0.7, font_weight=600), text("PIECE 2 OF 3", font_size=8.5, letter_spacing=0.7, font_weight=600), gap=2),
+                position="absolute", inset=0, align_items="center", justify_content="center", gap=12, color=CREAM)]
+
+
+SEAL = shapes.star(26, inner_radius=0.91)
+
+
+def seal_print() -> list[Element]:
+    """A paper seal, which is held to its proportions as its star is, so that its words run round a circle."""
+    def drawn(pen: Graphics):
+        far = min(pen.width, pen.height) / 2
+        pen.translate(pen.width / 2, pen.height / 2)
+        pen.no_fill()
+        pen.stroke(CREAM)
+        pen.stroke_width(1.2)
+        for share in (0.85, 0.53):
+            pen.circle(0, 0, share * far)
+        pen.no_stroke()
+        pen.fill(CREAM)
+        for words, size, share, turn in (("HOTEL MERIDIAN", 0.165, 0.63, -1), ("PORTER", 0.165, 0.755, 1)):
+            reach, line = share * far, Path()
+            line.extend(Path.from_svg(f"M {-reach} 0 A {reach} {reach} 0 0 {1 if turn < 0 else 0} {reach} 0"))
+            pen.text_style(GOTHIC, size * far, font_weight=700, letter_spacing=0.02 * far)
+            pen.text_on_path(words, line, "50%", text_anchor="middle")
+        pen.text_style(SERIF, 0.52 * far, font_weight=700)
+        pen.text_align("center", "middle")
+        pen.text("35", 0, 0)
+    return [canvas(drawn, position="absolute", inset=0)]
 
 
 def porter_print() -> list[Element]:

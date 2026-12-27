@@ -1,6 +1,7 @@
 """The die that cuts such a sheet: steel rules let into a board of birch, and a tool beside each of them for what it leaves.
 
-Lengths are millimetres. A rule stands 23.8 high and goes through a board of 18, so 5.8 of it are seen.
+Lengths are millimetres. A rule stands 23.8 high and goes through a board of 18, so 5.8 of it are seen. The rubber stands
+higher than that. A press squeezes it, and when the press lets go it pushes the card up off the edges.
 """
 
 from functools import lru_cache
@@ -19,7 +20,7 @@ from sigil.world import camera, cylinder, group, instances, material, model
 UNIT = 0.02                                     # of the scene, to a millimetre
 WIDE, HIGH, BOARD = 170, 96, 18                 # of the board
 STANDS, THICK = 23.8, 0.71                      # a two point rule
-SPONGE, CLEAR = 4.4, 2.2                        # how high the rubber stands above the board, and how far inside a rule
+SPONGE, CLEAR = 7, 2.2                          # how high the rubber stands above the board, which is higher than a rule, and how far inside one
 FOAM = "#5b6a63"
 
 
@@ -78,7 +79,11 @@ def _laid() -> list[tuple[Path, Path, Path]]:
 
 
 def _steel():
-    return material("#d9dce0", metallic=1, roughness=0.34)
+    return material("#eceef0", metallic=1, roughness=0.17)
+
+
+# Two white cards laid on the bench, before the board and at its right. A rule that is looked down on mirrors what lies there and not the lamps.
+CARDS = {"Before": kit.LightPanel("-14deg", "-44deg", 6, 2.3, 1.5, illuminance=230), "Beside": kit.LightPanel("74deg", "-40deg", 6, 1.2, 3, illuminance=60)}
 
 
 def scene(height: float, loop: float) -> Element:
@@ -95,6 +100,8 @@ def scene(height: float, loop: float) -> Element:
         rubber.extend(paths.subtract(inner, core))
     ticket = Ticket()
     keeps.extend(placed(strips(Path.lines([(x0, y0 - 0.35, x1, y1 + 0.35) for x0, y0, x1, y1 in ticket.cuts(60, 30)])), 104, 6))
+    tear = 104 + ticket.tears(60)               # the rubber leaves room for the tear line as it does for every rule
+    rubber = paths.subtract(rubber, Path.rect(tear - CLEAR, 0, 2 * CLEAR, 40))
     stamp, pins = Stamp(), set()
     for across in (0, 1):
         pins |= {(round(110 + 24 * across + x, 3), round(52 + y, 3)) for x, y in stamp.holes(24, 36)}
@@ -108,8 +115,10 @@ def scene(height: float, loop: float) -> Element:
         _bodied(keeps, seen, _steel(), 0.1), _bodied(gives, seen, enamel, 0.1), _bodied(rubber, SPONGE, foam, 0.5),
         instances(cylinder(stamp.pin / 2, 5.8, material=_steel()), places),
         scale=UNIT, position=(-WIDE / 2 * UNIT, BOARD / 2 * UNIT, -HIGH / 2 * UNIT))
-    return kit.studio(whole, camera((0.42, 3.1, 3.0), (-0.05, 0.1, 0.22), fov="37deg"), reach=1.9, floor=0, turn=computed(lambda: 0.22 * sin(tau * time() / loop)),
-                      ground="#cfcabd", height=height, flex_shrink=0)
+    turn = computed(lambda: 0.22 * sin(tau * time() / loop))
+    return kit.studio(whole, camera((0.42, 3.1, 3.0), (-0.05, 0.1, 0.22), fov="37deg"), reach=1.2, floor=0, turn=turn,
+                      ground="#cfcabd", environment=kit.studio_surroundings({**kit.LIGHT_PANELS, **CARDS}, turn=turn, ground="#8f7a58"),
+                      height=height, flex_shrink=0)
 
 
 def _bodied(outline: Path, high: float, worn, bevel: float):
@@ -131,9 +140,9 @@ def tools() -> Element:
                    column(row(text(name, classes="label"), text(number, font_size=20, font_weight=700, line_height=1, color=INK if keeps else RED), justify_content="space-between", align_items="baseline"),
                           small(remark), gap=5, flex_grow=1, min_width=0), gap=14)
     return column(
-        one("Pin", "1 mm", "A hole, whatever it stands in. They stand 20 / 14 mm apart, or as near that as comes out whole.", *filled(Path.circle(0, 0, 3.4))),
+        one("Pin", "1 mm", "A hole. A larger stamp has more of them, 20 / 14 mm apart or as near that as comes out whole.", *filled(Path.circle(0, 0, 3.4))),
         one("Tube", "4.8 mm", "An eyelet. The string goes through it, so the string says how large it is.", *filled(ring)),
-        one("Bent rule", "7 mm", "A corner. It is bent once, round a block of that radius.", *bend),
-        one("Toothed rule", "2 mm", "A line to tear along: it cuts, and leaves, and cuts.", *lined(teeth, INK, 5)),
-        one("Straight rule", "any length", "It is sold by the metre and cut where you like. This is all that another size of label asks for.", *lined(straight, RED, 5), keeps=False),
-        one("Rubber", f"{CLEAR} mm", "It cuts nothing. It pushes the card off again, and stands so far inside the rule all the way round.", *filled(pad, FOAM), *lined(corner, INK, 5)), gap=12)
+        one("Bent rule", "7 mm", "The room it is given. How sharp it is within that is another number, and is what cracks it: see Corners.", *bend),
+        one("Toothed rule", "about 2 mm", "A line to tear along: a cut and a gap. A taller ticket has more of them.", *lined(teeth, INK, 5)),
+        one("Straight rule", "any length", "It is sold by the metre and cut where you like. A larger label, tag or balloon asks for more of this and of nothing else.", *lined(straight, RED, 5), keeps=False),
+        one("Rubber", f"{CLEAR} mm", f"It stands so far inside the rule, and {SPONGE - (STANDS - BOARD):.1f} mm higher. The press squeezes it, and it pushes the card off again.", *filled(pad, FOAM), *lined(corner, INK, 5)), gap=12)

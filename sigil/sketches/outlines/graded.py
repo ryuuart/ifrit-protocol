@@ -5,20 +5,20 @@ has none is read at as many places as another, and each place goes straight to i
 """
 
 from itertools import pairwise
-from math import ceil, log2, sin, tau
+from math import ceil, pi, sin, tau
 from typing import NamedTuple
 
 import numpy as np
 
-from outlines.drawn import CARD, INK, RED, ROSE, drawing, filled, lined, placed, wrong
-from outlines.things import Balloon, Stamp, Tag
+from outlines.drawn import CARD, CELL, INK, RED, drawing, filled, lined, placed, wrong
+from outlines.printed import CREAM, NAVY, PRINT, SERIF, STRAW
+from outlines.things import Balloon, Stamp, Tag, Ticket
 from sigil import Path, arrange, color, kit, paths, shapes
 from sigil.elements import Element
 from sigil.motion import lerp
 from sigil.plot import label, path
 
 PLACES = 128                                    # that an outline is read at
-SPACING = 30                                    # between two marks along the cord, in units
 
 INCH = 25.4
 FIRST, LAST = (2.75 * INCH, 1.375 * INCH), (6.25 * INCH, 3.125 * INCH)      # a shipping tag No. 1 and No. 8
@@ -45,8 +45,8 @@ def aligned(points: np.ndarray, others: np.ndarray) -> np.ndarray:
     return min(ways, key=lambda way: ((way - others) ** 2).sum())
 
 
-def blend(*keys: Key, steps: int, smooth: bool = False) -> list[Key]:
-    """The keys and `steps` more between each and the next, in straight lines or, when `smooth`, in curves. The keys stay as they were given."""
+def blend(*keys: Key, steps: int) -> list[Key]:
+    """The keys and `steps` more between each and the next, each place straight to its own. The keys stay as they were given."""
     run = [keys[0]]
     for start, end in pairwise(keys):
         closed = start.outline.is_closed()
@@ -55,15 +55,18 @@ def blend(*keys: Key, steps: int, smooth: bool = False) -> list[Key]:
             after = aligned(after, before)
         for amount in np.linspace(0, 1, steps + 2)[1:-1]:
             points = lerp(before, after, amount)
-            run.append(Key(shapes.curve(points, closed=closed) if smooth else Path.polygon(points, closed), color.mix(start.color, end.color, amount),
+            run.append(Key(Path.polygon(points, closed), color.mix(start.color, end.color, amount),
                            start.width and lerp(start.width, end.width, amount)))
         run.append(end)
     return run
 
 
 def steps_between(start: Key, end: Key) -> int:
-    """As many steps as leave no two neighbours further apart than one level of a channel."""
-    return ceil(254 * max(abs(one - other) for one, other in zip(color.rgba(start.color), color.rgba(end.color))))
+    """As many steps as leave no two neighbours further apart than one level of a channel. A mixture goes from colour to colour by a bow
+    in some of its channels, so it is looked at where it goes fastest."""
+    places = np.linspace(0, 1, 1025)
+    levels = 255 * np.array([color.rgba(color.mix(start.color, end.color, amount)) for amount in places])
+    return ceil(np.abs(np.diff(levels, axis=0)).max() * (len(places) - 1))
 
 
 def run(keys: list[Key]) -> list:
@@ -102,47 +105,118 @@ def tags() -> Element:
         spans=(6, 6))
 
 
+# What a label is printed with.
+
+
+def _label(width: float, height: float, corner: float, x: float, y: float) -> Path:
+    return placed(shapes.inset(width, height, corner_radius=corner, corner_shape="bevel"), x, y)
+
+
+def bordered() -> Element:
+    """Lines nested from the edge of a label to its middle: a count that somebody chose, and a line that grows thinner."""
+    outer = Key(_label(388, 178, 38, 26, 16), STRAW, 3.4)
+    inner = Key(Path.ellipse(220, 105, 112, 40), CREAM, 0.6)
+    nested = blend(outer, inner, steps=9)
+    return kit.figure(drawing(*filled(_label(404, 194, 42, 18, 8), NAVY), *run(nested), *filled(Path.ellipse(220, 105, 106, 34), CREAM),
+                              label("MERIDIAN", 220, 105, font_size=26, font_weight=700, font_family=SERIF, color=NAVY), of=(0, 0, 440, 210), height=210),
+                      label="A count that somebody chose", code="blend(Key(edge, straw, 3.4), Key(oval, cream, 0.6), steps=9)",
+                      caption="Eight corners become none, and a line of 3.4 units one of 0.6. Each begins where the two lie nearest, or the lines would turn as they go.")
+
+
+def _balloons() -> tuple[Key, Key, Key]:
+    """The same railwayman, by how loud he is."""
+    return (Key(placed(Balloon(to=(4, 62), root=12, corner=14)(84, 38), 12, 122), "#8fa3a9"),
+            Key(placed(Balloon(to=(6, 84), root=16, corner=16)(122, 56), 134, 74), "#2f5c67"),
+            Key(placed(Balloon(to=(8, 106), root=22, corner=20)(146, 76), 284, 16), INK))
+
+
+def _talk(keys: list[Key], given: tuple[int, ...], *words) -> list:
+    """The steps as lines, and the outlines they were made from as areas."""
+    return [*(line for key in keys for line in lined(key.outline, key.color, 1.25)), *run([keys[at] for at in given]),
+            *(label(name, x, y, font_size=size, font_weight=700, color="#ffffff") for name, x, y, size in words)]
+
+
+def by_a_third() -> Element:
+    """Two runs that share an outline, whose parts answer one another."""
+    told = blend(*_balloons(), steps=3)
+    return kit.figure(drawing(*_talk(told, (0, 4, 8), ("psst", 54, 141, 13), ("Mind the gap", 195, 102, 14), ("STAND CLEAR", 357, 54, 16)), of=(0, 0, 440, 210), height=210),
+                      label="By way of a third", code="blend(whisper, said, shout, steps=3)",
+                      caption="The second is met exactly. A tail goes to a tail and a corner to a corner, so whatever lies between is a balloon too.")
+
+
+def unanswered() -> Element:
+    """A balloon and a burst, which have no parts that answer one another."""
+    _, said, _ = _balloons()
+    said = said._replace(outline=placed(said.outline, -116, -22))
+    burst = placed(shapes.star(14, inner_radius=0.7).transformed((86, 0, 0, 72, 0, 0)), 344, 100)
+    told = [key._replace(color=RED) if 0 < at < 6 else key for at, key in enumerate(blend(said, Key(burst, INK), steps=5))]
+    return kit.figure(drawing(*_talk(told, (0, 6), ("Mind the gap", 79, 80, 14), ("STAND CLEAR", 344, 100, 16)), of=(0, 0, 440, 210), height=210),
+                      label=wrong("Nothing that answers"), code="blend(said, burst, steps=5)",
+                      caption="Fourteen points have nothing to come from. Each place still goes straight to its own, and what lies between is neither of them.")
+
+
+def sunset() -> Element:
+    """The evening on a hotel's label, from its edge to the sun: as many steps as its two colours need, and nine."""
+    wide, high, line = 300, 168, 118
+    edge = _label(wide, high, 38, 0, 0)
+    night, sun = Key(edge, "#1b2a4a"), Key(Path.circle(196, 104, 20), "#ffd98a")
+    many = steps_between(night, sun)
+    water = paths.intersect(edge, Path.rect(0, line, wide, high))
+    glints = Path.lines([(196 - reach, line + 5 + 6.5 * at, 196 + reach, line + 5 + 6.5 * at) for at, reach in enumerate((22, 13, 24, 9, 17, 11))])
+
+    def one(steps: int, x: float) -> list:
+        layers = [*blend(night, sun, steps=steps), Key(water, "#14213a"), Key(glints, "#ffd98a", 2), Key(_label(wide - 14, high - 14, 34, 7, 7), STRAW, 1.75)]
+        return [*run([key._replace(outline=placed(key.outline, x, 12)) for key in layers]),
+                label("HOTEL MERIDIAN", x + wide / 2, 12 + 33, font_size=21, font_weight=700, font_family=SERIF, color=CREAM),
+                label(f"{steps}", x + 34, 12 + 106, font_size=13, font_weight=700, color=CREAM)]
+    return kit.figure(drawing(*one(many, 18), *one(9, 342), of=(0, 0, 660, 192), height=192), label="As many as its colours need", code=f"steps_between(night, sun) == {many}",
+                      caption=f"With {many} no two neighbours differ by more than one level of any channel. With nine each has an edge.")
+
+
 def _wave(x0, y0, x1, y1, swing, times) -> Path:
     """An open line from one point to another that swings about the straight way there."""
     return shapes.parametric(lambda share: (lerp(x0, x1, share), lerp(y0, y1, share) + swing * sin(tau * times * share)), end=1, samples=96)
 
 
-def counted() -> Element:
-    """How many steps, and what decides it."""
-    wide, high = 660, 150
-    seal = shapes.star(5, inner_radius=30 / 70, radius=62, x=76, y=high / 2)
-    to_round = blend(Key(seal, RED), Key(shapes.circle(radius=56, x=wide - 74, y=high / 2), INK), steps=8)
+def underprint() -> Element:
+    """The ground under the words of a ticket: two open lines, and what lies between them."""
+    wide, high, thick, unit = 300, 164, 2, 4.6
+    ticket = Ticket()
+    card = ticket(wide / unit, high / unit).transformed((unit, 0, 0, unit, 0, 0))
+    tear = Path.lines(ticket.cuts(wide / unit, high / unit)).transformed((unit, 0, 0, unit, 0, 0))
+    first, last = _wave(-4, -16, wide + 4, -8, 13, 3), _wave(-4, high + 24, wide + 4, high + 20, 17, 2)
+    apart = max(low[1] - high_[1] for high_, low in zip(sampled(first), sampled(last)))
+    many, few = 120, 20
+    field = Path.rect(-11, -60, wide + 22, high + 120)
 
-    whisper = placed(Balloon(to=(18, 92), root=16, corner=30)(150, 66), 14, 32)
-    said = placed(Balloon(to=(18, 96), root=20, corner=16)(150, 66), 254, 14)
-    burst = shapes.star(14, inner_radius=0.7, radius=1)
-    shout = placed(burst.transformed((84, 0, 0, 62, 0, 0)), wide - 100, high / 2)
-    told = blend(Key(whisper, "#8fa3a9"), Key(said, "#2f5c67"), Key(shout, RED), steps=5)
-    words = [label(name, x, y, font_size=13, font_weight=700, color="#ffffff") for name, x, y in (("psst", 89, 65), ("Mind the gap", 329, 47), ("STAND CLEAR", wide - 100, high / 2))]
-    return kit.comparison(
-        kit.figure(drawing(*run(to_round), of=(0, 0, wide, high), height=high), label="A count that somebody chose", code="blend(star, circle, steps=8)",
-                   caption="Each begins at the place where the two lie nearest, or the star would turn as it goes."),
-        kit.figure(drawing(*(line for key in told for line in lined(key.outline, key.color, 1.25)), *run([told[0], told[6], told[-1]]), *words, of=(0, 0, wide, high), height=high), label="By way of a third", code="blend(whisper, said, shout, steps=5)",
-                   caption="Two runs that share an outline. It is met exactly: the ends and the third are as they were given."))
+    def one(steps: int, x: float) -> list:
+        lines_ = blend(Key(first, "#d9e2cf", thick), Key(last, "#7fa08a", thick), steps=steps)
+        return [*filled(placed(card, x, 14), CARD), *run([key._replace(outline=placed(key.outline, x, 14)) for key in lines_]),
+                *filled(placed(paths.subtract(field, card), x, 14), CELL), *lined(placed(card, x, 14), PRINT, 1.25), *lined(placed(tear, x, 14), PRINT, 1.5),
+                label("Orme Quay", x + 104, 14 + 76, font_size=30, font_weight=700, font_family=SERIF, color=PRINT),
+                label(f"{steps}", x + wide - 38, 14 + 76, font_size=20, font_weight=700, color=PRINT)]
+    return kit.figure(drawing(*one(many, 18), *one(few, 342), of=(0, 0, 660, 192), height=192), label="Two open lines, and the ground of a ticket", code=f"blend(wave, wave, steps={many})",
+                      caption=f"A line is {thick} units wide. With {many} between, two are {apart / (many + 1):.1f} apart at the most and close up to a tone. With {few} they are {apart / (few + 1):.0f} apart, and each is seen.")
 
 
-def lines() -> Element:
-    """Steps that change the width of a line, that a colour decides, and that make one band of two lines."""
-    middle = 105
-    seal = blend(Key(shapes.star(12, inner_radius=0.84, radius=98), INK, 3.2), Key(shapes.circle(radius=14), RED, 0.5), steps=14, smooth=True)
-    night = Key(shapes.superellipse(log2(3.2), radius=92, x=108, y=middle), "#1b2a4a")
-    sun = Key(shapes.circle(radius=14, x=124, y=92), "#ffd98a")
-    many = steps_between(night, sun)
-    glow = blend(night, sun, steps=many, smooth=True)
-    few = [key._replace(outline=placed(key.outline, 212)) for key in blend(night, sun, steps=9, smooth=True)]
-    ribbon = blend(Key(_wave(16, 46, 424, 62, 26, 3), INK, 2), Key(_wave(16, 158, 424, 166, 34, 2), RED, 2), steps=42)
-    return kit.comparison(
-        kit.figure(drawing(*run(seal), of=(-220, -105, 440, 210), height=210), label="The width of a line", code="Key(seal, ink, width=3.2), Key(hub, red, width=0.5)",
-                   caption="Fourteen between. The line goes from 3.2 units to 0.5 as the outline goes from twelve points to none."),
-        kit.figure(drawing(*run(glow), *run(few), of=(-6, 0, 440, 210), height=210), label="As many as its colours need", code=f"steps_between(night, sun) == {many}",
-                   caption=f"Left, {many}: no two neighbours differ by more than one level. Right, nine, and each has an edge."),
-        kit.figure(drawing(*run(ribbon), of=(0, 0, 440, 210), height=210), label="Two open lines, and a ribbon", code="blend(wave, wave, steps=42)",
-                   caption="Each is read from its beginning. Under about twenty steps the band comes apart into lines."))
+def strung() -> Element:
+    """The eight tags on their string, upright as they hang and turned with it."""
+    cord = shapes.curve([(2, 60), (60, 122), (130, 136), (200, 98), (270, 62), (350, 66), (438, 104)])
+    tag, scale = Tag(), 0.6
+    sizes = [lerp(np.array(FIRST), np.array(LAST), at / (BETWEEN + 1)) for at in range(BETWEEN + 2)]
+    hung = [placed(tag(*size), size[1] / 2 * scale, -tag.stands * scale, pi / 2, scale) for size in sizes]       # by its eyelet, which is at 0, 0
+
+    def one(name: str, turned) -> Element:
+        places = arrange.along(cord, len(sizes) + 2, offset_rotate=turned)[1:-1]
+        lines_ = []
+        for at, (outline, size, place) in reversed([*enumerate(zip(hung, sizes, places))]):
+            worn = outline.transformed(place.transform)
+            lines_ += [*filled(worn, CARD), *lined(worn, INK, 1.5),
+                       label(f"{at + 1}", *place.transform.apply(0, (size[0] - tag.stands - 13) * scale), font_size=11, font_weight=700, color=INK)]
+        return kit.figure(drawing(*lines_, *lined(cord, "#6b5230", 2.5), of=(0, -16, 440, 300), height=300), label=name,
+                          code=f"arrange.along(cord, {len(sizes) + 2}, offset_rotate={turned!r})",
+                          caption="No. 1 to No. 8, as far apart along the string as each other. " + ("They hang, as they do in a shop." if turned == 0 else "They stand square to it wherever it goes."))
+    return kit.comparison(one("Upright on the page", 0), one("Turned with the string", "auto"), whole())
 
 
 def whole() -> Element:
@@ -154,18 +228,3 @@ def whole() -> Element:
                            *lined(few, INK, 1.75), *lined(many, INK, 1.75), of=(-18.5, -17, 37, 34), height=300),
                    label=wrong("A count has nothing between"), code="blend(stamp, stamp, steps=3)",
                    caption=f"{stamp.teeth(20, 24)[0]} teeth and {stamp.teeth(26, 30)[0]}. Half way there are {(stamp.teeth(20, 24)[0] + stamp.teeth(26, 30)[0]) / 2:g}, and no place of either outline knows of them.")
-
-
-def strung() -> Element:
-    """A run laid along a cord."""
-    cord = shapes.spiral(2.2, start=0, radius=130)
-    count = int(cord.length() // SPACING) + 1
-    marks = blend(Key(shapes.star(3, inner_radius=16 / 34, radius=27), RED), Key(shapes.star(7, inner_radius=12 / 30, radius=23), INK), steps=count - 2)
-
-    def one(name: str, turned) -> Element:
-        threaded = [mark._replace(outline=mark.outline.transformed(place.transform)) for mark, place in zip(marks, arrange.along(cord, count, offset_rotate=turned))]
-        edged = [line for mark in threaded for line in (path(mark.outline, fill=mark.color, stroke=CARD, stroke_width=1),)]
-        return kit.figure(drawing(*lined(cord, ROSE, 1), *edged, of=(-165, -150, 330, 300), height=300), label=name,
-                          code=f"arrange.along(cord, {count}, offset_rotate={turned!r})",
-                          caption="Three points become seven, as far apart along the cord as each other. " + ("Every one stands upright." if turned == 0 else "Every one is turned as the cord is."))
-    return kit.comparison(one("Upright on the page", 0), one("Turned with the cord", "auto -90deg"), whole())

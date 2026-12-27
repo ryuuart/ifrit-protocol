@@ -1,12 +1,12 @@
 """A picture cut into nine: where it is cut, how many of its pixels make a unit, and how large it is drawn are three numbers."""
 
 from collections.abc import Callable
-from math import sin, tau
+from math import pi, sin, tau
 
 from outlines import gilt
 from outlines.drawn import INK, RED, wrong
 from outlines.nine import Framed, draw_nine, shared
-from sigil import Graphics, Image, kit, use_time
+from sigil import Graphics, Image, kit, render, sketch, use_time
 from sigil.compositor import shader, solid, stack
 from sigil.elements import Element, box, canvas, image, paint, row
 from sigil.signals import computed
@@ -58,11 +58,13 @@ def edges() -> Element:
     def one(name: str, call: str, remark: str, how: dict, good: bool) -> Element:
         return kit.figure(kit.well(box(width=314, height=112, **how), height=138), label=name if good else wrong(name), code=call, caption=remark)
 
+    corner = shared(CUT / 3, 314, 112)          # and an edge is as long as a corner in this picture
+
     def off(graphics, placed):
         draw_nine(graphics, OAK, *placed.place[2:4], CUT - 1.1 * FINE, 3)
     return kit.comparison(
         one("Round", 'repeat="round"', "It comes again as often as fits best, and the last part ends where the corner begins.", {"background": Framed(OAK, CUT, 3)}, True),
-        one("Stretched", 'repeat="stretch"', "Beads are lozenges, and a turn of the rope is as long as five.", {"paint": [sliced(OAK, density=3, repeat="stretch")]}, False),
+        one("Stretched", 'repeat="stretch"', f"One edge has to fill {(314 - 2 * corner) / corner:.1f} times its length across, and {(112 - 2 * corner) / corner:.1f} down. Beads are lozenges.", {"paint": [sliced(OAK, density=3, repeat="stretch")]}, False),
         one("Spaced", 'repeat="space"', "It keeps its length, and what is over is dealt out between. A rope has no gaps.", {"paint": [sliced(OAK, density=3, repeat="space")]}, False),
         one("Round, and cut elsewhere", f"cut={CUT - 1.1 * FINE:.0f}", "The edge is not a whole number of turns, so at each joint one is broken.", {"paint": [off]}, False), columns=2)
 
@@ -84,23 +86,29 @@ def pixels() -> list[Element]:
 
 
 def light() -> Element:
-    """One corner turned four times, and four cut from one picture."""
+    """A corner and its edge turned four times, and all of a frame cut from one picture."""
     turned = gilt.frame(FINE, turned=True)
 
-    def sun(pen: Graphics):
-        pen.stroke(INK)
-        pen.stroke_width(1.5)
-        pen.line(6, 6, 24, 24)
-        pen.no_stroke()
-        pen.fill(INK)
-        pen.circle(6, 6, 4)
-        pen.polygon([(28, 28), (18, 25), (25, 18)])
+    width, height, room = 430, 134, 34
 
     def one(picture: Image, name: str, good: bool, remark: str) -> Element:
-        return kit.figure(kit.well(canvas(sun, position="absolute", left=10, top=10, width=30, height=30), box(width=430, height=134, background=Framed(picture, CUT, 2)),
-                                   position="relative", height=170), label=name if good else wrong(name), caption=remark)
-    return kit.comparison(one(OAK, "Four corners of one picture", True, "The light stands at the upper left of all four."),
-                          one(turned, "One corner, turned four times", False, "The light goes round with it. At the lower right it comes from below."))
+        def suns(pen: Graphics):
+            """An arrow outside each corner, as its light falls."""
+            for quarter, (x, y) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+                with pen.state():
+                    pen.translate(room + x * width + (2 * x - 1) * 19, room + y * height + (2 * y - 1) * 4)
+                    pen.rotate(pi / 4 + (0 if good else quarter * pi / 2))
+                    color = INK if good or not quarter else RED
+                    pen.stroke(color)
+                    pen.stroke_width(2)
+                    pen.line(-12, 0, 6, 0)
+                    pen.no_stroke()
+                    pen.fill(color)
+                    pen.polygon([(13, 0), (3, -5), (3, 5)])
+        return kit.figure(kit.well(box(canvas(suns, position="absolute", inset=-room), width=width, height=height, position="relative", background=Framed(picture, CUT, 2)), height=184),
+                          label=name if good else wrong(name), caption=remark)
+    return kit.comparison(one(OAK, "Four corners of one picture", True, "An arrow for the light of each. It falls from the upper left on all four."),
+                          one(turned, "One corner and its edge, turned four times", False, "The light has gone round with them. The lower edge is lit from below, and the frame looks hollow there."))
 
 
 LENS = """
@@ -112,10 +120,15 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
+def still(element: Element, width: int, height: int) -> Image:
+    """An element as it is drawn alone, a pixel to a unit."""
+    return render(sketch(size=(width, height))(lambda: element), 0)
+
+
 def ways() -> Element:
     """Three ways to draw one frame, and a joint of each from near: the pixels that it was drawn in, twelve times as large."""
-    width, height = 172.4, 112.6
-    joint = (0.5, 22 / height)                 # two parts lie between the corners of the top edge, and meet here
+    width, height = 173, 113                    # both odd, so that what meets in the middle meets between two pixels
+    joint = (0.5, 22 / height)                  # two parts lie between the corners of the top edge, and meet here
 
     def drawn(pen: Graphics):
         pen.clear(STOCK)
@@ -124,13 +137,15 @@ def ways() -> Element:
     def one(name: str, call: str, remark: str, how: Element, seen) -> Element:
         lens = box(width=width, height=height, background=shader(LENS, seen, at=joint, near=12))
         return kit.figure(kit.well(row(how, lens, gap=14, align_items="center"), height=138), label=name, code=call, caption=remark)
-    size, once = {"width": width, "height": height}, Graphics(width, height)
-    drawn(once)
+    size = {"width": width, "height": height}
+
+    def painted() -> Element:
+        return box(**size, paint=[paint.fill(STOCK), sliced(CRIMSON, density=2)])
     return kit.comparison(
         one("A step of an element's paint", "paint=[sliced(crimson)]", "A rectangle of the picture at a time. Where two meet between two pixels both are soft, and the white under them shows.",
-            box(**size, paint=[paint.fill(STOCK), sliced(CRIMSON, density=2)]), once),
-        one("The pen", "canvas(direct(crimson))", "The same rectangles by the same function, and so the same threads.", canvas(drawn, **size), once),
-        one("One fill", "background=Framed(crimson, cut=96)", "Each place asks where in the picture it comes from. Nothing meets, and nothing shows.",
+            painted(), still(painted(), width, height)),
+        one("The pen", "canvas(direct(crimson))", "The same rectangles by the same function, into a canvas. The threads are the same.", canvas(drawn, **size), still(canvas(drawn, **size), width, height)),
+        one("One fill", "background=Framed(crimson, cut=96)", "Each place asks where in the picture it comes from, and stays half a pixel inside its own part. Nothing meets, and nothing shows.",
             box(**size, background=[Framed(CRIMSON, CUT, 2), STOCK]), stack(solid(STOCK), Framed(CRIMSON, CUT, 2)(width, height))))
 
 
