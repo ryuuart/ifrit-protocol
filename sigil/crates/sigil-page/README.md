@@ -105,6 +105,12 @@ drawn.
 - There is no scripting and no network: a page is its nodes and its
   style sheets.
 
+Not reported, where it was meant to be: the engine draws no `<select>` and no
+`<progress>`, and of an `<input type="range">` an empty frame, while a button, a
+check box and a line of text are drawn. A test should assert that a page with
+each of the three has something drawn for it or a report that names it. Until
+then a slider is built of `<div>`s.
+
 A limit that belongs to Blitz is fixed in a fork of Blitz pinned by the
 engine, never in a pull request to Blitz's own repository, and not
 worked around here.
