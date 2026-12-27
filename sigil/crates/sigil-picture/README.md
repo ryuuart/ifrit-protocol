@@ -284,6 +284,9 @@ image libraries hand pixels in.
 
 ## Known limits
 
+- A line whose `dashes` have a length of 0 and round caps, the dots of SVG, leaves some of them out where it bends: round a circle with a
+  radius of 80 and a gap of 10, a quarter of them. Each was meant to be a dot. A test should assert that there are as many as with
+  dashes a hundredth long. Until then write that.
 - A layer that only clips is composited as a group all the same, so a blend
   inside it meets what the layer holds and not what lies beneath it.
 - A drop shadow is several levels of 255 off in the last column of its target
