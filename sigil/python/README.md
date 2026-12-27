@@ -8815,7 +8815,10 @@ the sketch's own lines, and the command answers 2.
   `orbit_camera(1, period="2s")` is `orbit_camera(1, period=2)`, and `"-2s"`
   goes the other way round.
 - Some refusals do not say what to write. `sigil.shapes.parametric` raises
-  Python's own error for a function that answers no pair; and a
+  Python's own error for a function that answers no pair; `Path.transformed`
+  raises NumPy's for a function that calls `math.sin`, where the numbers it is
+  handed are arrays and `numpy.sin` is what to call; `sigil.curves.tube` calls a
+  `Path` an "unhashable type", with no word of `curves.curve`; and a
   `corner_radius` of `"max(26px, 4px)"`
   or `"calc(26px + 4px)"` is called no length with no word that `"min()"`,
   in small letters, is the one function taken. Each was meant to name its
@@ -8825,6 +8828,13 @@ the sketch's own lines, and the command answers 2.
   says nothing, so a `uint16` of 40000 is 64. It was meant to be scaled to the 256 levels, or
   refused. A test should assert that a white of 65535 is white, or that a `TypeError` names what
   to write. Until then divide by 65535.0.
+- `sigil.shapes.rounded` goes by the sides a path is written with and not by those that are
+  seen. `Path.transformed` with a function answers short straight lines, and of each no
+  more than half is cut, so a square of 100 rounded by 8 loses its
+  corners, and the same square after `transformed(lambda x, y: (x, y))` hardly anything. It was
+  meant to cut as much from both, since short lines on one straight way have no corner between
+  them. A test should assert that the two have one area. Until then round before the outline is
+  moved, or join its straight sides again by `paths.union(outline)`.
 - `sigil.solids.lathe` turns the first outline of a path and leaves out the others without a
   word, so a ring drawn as two circles, one the hole of the other, is a solid ring. It was meant
   to turn every one, or to refuse such a path. A test should assert that two circles side by
@@ -9007,11 +9017,23 @@ the sketch's own lines, and the command answers 2.
   where it is, `dot.bounds`, is not run again as that moves, and nothing is said.
   It was meant to be warned of, as a `canvas` that asks is. A test should assert
   that such a function warns once with what to write.
+- Nor is such a function run again as a signal that it reads is written, so the picture
+  stays the first one. `thing.shape` runs it anew, so a box of `border_shape=lambda w, h:
+  Path.rect(0, 0, wide(), h)` answers the new outline and shows the old. It was meant to be
+  followed, as a `canvas` follows what it reads. A test should assert that after `wide.set(80)`
+  the box is painted 80 wide, as wide as its `shape`. Until then read the signal in a computed that answers
+  the function: `computed(lambda: (lambda w, h, to=wide(): Path.rect(0, 0, to, h)))`.
 - `sigil.render(...)` leaves the sketch as it stands once the still is drawn, so nothing given
   to `on_cleanup` is called: a program that a sketch started goes on, and a lamp that was to
   be put out stays lit. It was meant to end the sketch, as a session that is finished does. A
   test should assert that a still of a sketch that gave a function to `on_cleanup` has called
   it once. Until then make the still by a `Session` and call its `finish()`.
+- A still too large for the device is refused only once the sketch has run: one of
+  `size=(1440, 9000)` at a `pixel_ratio` of 2, on a device whose textures have 16384 pixels
+  to a side, runs its body, makes all that is on it and is then told that its frame
+  cannot be made. The size is known before. It was meant to be refused there. A test should
+  assert that the body of such a sketch is not called. Until then keep the longer side times
+  the `pixel_ratio` within what the refusal names.
 - A session that a function under `@use_frame` ends, by `session.finish()`, has its
   cleanups run and then raises an `AttributeError` from the package. It was meant
   to end with that frame. A test should assert that `session.frame()` answers or
