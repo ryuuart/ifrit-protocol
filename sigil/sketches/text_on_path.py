@@ -28,7 +28,7 @@ from math import atan2, cos, degrees, sin, tau
 
 from sigil import Graphics, io, kit, motion, render_cpu, shapes, sketch
 from sigil.color import rgba
-from sigil.elements import Tree, box, image, row
+from sigil.elements import box, image, row
 from sigil.geometry import Transform
 from sigil.text import layout
 
@@ -310,47 +310,43 @@ def compared():
 
 
 @sketch(size=(1292, 2482), capture_at=0.05, tags=("Typography/Lettering",))
-class TextOnPath:
-    def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=kit.STYLESHEET)
-        middle = dict(text_anchor="middle")
-        self.tree.render(kit.stage(
-            kit.columns(*close(), spans=(8, 4)),
-            kit.section("Where along it", kit.comparison(
-                cell("Start", BEGINS, "The run begins at the offset.", start_offset="75%", text_anchor="start"),
-                cell("Middle", BEGINS, "The run straddles the offset.", start_offset="75%", **middle),
-                cell("End", BEGINS, "The run ends at the offset.", start_offset="75%", text_anchor="end"),
-                cell("Wrapped", "ROUND AND ROUND", "A closed path goes round again: 160% is 60%.", start_offset="160%", **middle),
-            ), index=1, note="start_offset is a share of the path, and text_anchor the part of the run that stands there. "
-                             "Under each ring, the same pulled straight, with its first letter and its last."),
-            kit.section("Off the baseline", kit.comparison(
-                cell("Outward", "RIDING OUTSIDE", "Above 0 is left of travel: outside a clockwise ring.", ring=SMALLER,
-                     figure="14 px", start_offset="75%", **middle, baseline_shift=14),
-                cell("As engraved", UNDER, "Every letter points outward, here upside down.", start_offset="25%", **middle, side="left"),
-                cell("Flipped", UNDER, "Turned over where it stands, as signs are lettered.", start_offset="25%", **middle,
-                     side="auto"),
-                cell("Along the radius", "NORTH · EAST · SOUTH · WEST · ", "Each letter is a spoke, as on a compass rose.",
-                     figure="−90°", unsaid=["length_adjust"], offset_rotate="auto -90deg", **SPACED),
-            ), index=2, note="How far from the path, which way up below it, and a quarter turn from the way it heads."),
-            kit.section("Open paths, and fit", kit.comparison(
-                cell("An open arc", "OVER THE ARCH OF THE DOOR", "From its own start. A letter past the end is left out.", shape=ARC,
-                     made=['sector(start="200deg", end="540deg", inner_radius=1)'], start_offset="0%"),
-                cell("A spiral", "a tight spiral carries its whole run", "All its turns are one length, and the run winds in.",
-                     shape=SPIRAL, made=["spiral(3.2, start=0)"], start_offset="42%", **middle),
-                cell("Fitted by size", WHOLE, "The type grows until the run closes on its own seam.", ring=SMALLER,
-                     size=LABEL * fits(WHOLE, SMALLER), figure=f"{LABEL * fits(WHOLE, SMALLER):.0f} px",
-                     made=[f"font_size={LABEL} * path.length() / setting.width"]),
-                cell("Fitted by spacing", WHOLE, "The size holds, and every advance is stretched.",
-                     figure=f"× {fits(WHOLE, RING):.2f}", **SPACED),
-            ), index=3, note="A path with two ends, and a run brought to the length of a ring."),
-            kit.section("On a ladder of angles, and exact", kit.columns(*compared()), index=4, code="round(turn / step) * step",
-                        note=f"A turn has {rungs(DISPLAY):,} rungs at {DISPLAY} px. "
-                             "A letter takes the nearest, as in the rows above, or its tangent as it is."),
-            title="Type on a curve",
-            subtitle="One run, one baseline. Each option moves the run along it, off it or round it. "
-                     "Red is where start_offset falls.",
-            footer="Each run is one layout, placed by on_path() and drawn by glyphs().",
-        ))
-
-    def draw(self):
-        return self.tree
+def text_on_path():
+    middle = dict(text_anchor="middle")
+    return kit.stage(
+        kit.columns(*close(), spans=(8, 4)),
+        kit.section("Where along it", kit.comparison(
+            cell("Start", BEGINS, "The run begins at the offset.", start_offset="75%", text_anchor="start"),
+            cell("Middle", BEGINS, "The run straddles the offset.", start_offset="75%", **middle),
+            cell("End", BEGINS, "The run ends at the offset.", start_offset="75%", text_anchor="end"),
+            cell("Wrapped", "ROUND AND ROUND", "A closed path goes round again: 160% is 60%.", start_offset="160%", **middle),
+        ), index=1, note="start_offset is a share of the path, and text_anchor the part of the run that stands there. "
+                         "Under each ring, the same pulled straight, with its first letter and its last."),
+        kit.section("Off the baseline", kit.comparison(
+            cell("Outward", "RIDING OUTSIDE", "Above 0 is left of travel: outside a clockwise ring.", ring=SMALLER,
+                 figure="14 px", start_offset="75%", **middle, baseline_shift=14),
+            cell("As engraved", UNDER, "Every letter points outward, here upside down.", start_offset="25%", **middle, side="left"),
+            cell("Flipped", UNDER, "Turned over where it stands, as signs are lettered.", start_offset="25%", **middle,
+                 side="auto"),
+            cell("Along the radius", "NORTH · EAST · SOUTH · WEST · ", "Each letter is a spoke, as on a compass rose.",
+                 figure="−90°", unsaid=["length_adjust"], offset_rotate="auto -90deg", **SPACED),
+        ), index=2, note="How far from the path, which way up below it, and a quarter turn from the way it heads."),
+        kit.section("Open paths, and fit", kit.comparison(
+            cell("An open arc", "OVER THE ARCH OF THE DOOR", "From its own start. A letter past the end is left out.", shape=ARC,
+                 made=['sector(start="200deg", end="540deg", inner_radius=1)'], start_offset="0%"),
+            cell("A spiral", "a tight spiral carries its whole run", "All its turns are one length, and the run winds in.",
+                 shape=SPIRAL, made=["spiral(3.2, start=0)"], start_offset="42%", **middle),
+            cell("Fitted by size", WHOLE, "The type grows until the run closes on its own seam.", ring=SMALLER,
+                 size=LABEL * fits(WHOLE, SMALLER), figure=f"{LABEL * fits(WHOLE, SMALLER):.0f} px",
+                 made=[f"font_size={LABEL} * path.length() / setting.width"]),
+            cell("Fitted by spacing", WHOLE, "The size holds, and every advance is stretched.",
+                 figure=f"× {fits(WHOLE, RING):.2f}", **SPACED),
+        ), index=3, note="A path with two ends, and a run brought to the length of a ring."),
+        kit.section("On a ladder of angles, and exact", kit.columns(*compared()), index=4, code="round(turn / step) * step",
+                    note=f"A turn has {rungs(DISPLAY):,} rungs at {DISPLAY} px. "
+                         "A letter takes the nearest, as in the rows above, or its tangent as it is."),
+        title="Type on a curve",
+        subtitle="One run, one baseline. Each option moves the run along it, off it or round it. "
+                 "Red is where start_offset falls.",
+        footer="Each run is one layout, placed by on_path() and drawn by glyphs().",
+        stylesheet=kit.STYLESHEET,
+    )
