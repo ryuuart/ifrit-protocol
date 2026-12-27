@@ -197,6 +197,20 @@ def surface(*meshes: Mesh) -> float:
     return float(np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2)
 
 
+def flats(mesh: Mesh) -> tuple[int, int, int]:
+    """How many corners, edges and faces a body of flat faces has: triangles in one plane are one face, and an edge is where two faces meet."""
+    triangles = corners(mesh)[:, :, :3]
+    size = np.ptp(triangles.reshape(-1, 3), axis=0).max()
+    a, b, c = triangles.transpose(1, 0, 2)
+    facing = unit(np.cross(b - a, c - a))
+    planes = one_place(np.column_stack([facing, (a * facing).sum(axis=1) / size]), 10)
+    places, edges = one_place(triangles.reshape(-1, 3), size), {}
+    for (a, b, c), plane in zip(places.reshape(-1, 3).tolist(), planes.tolist()):
+        for side in ((a, b), (b, c), (c, a)):
+            edges.setdefault(frozenset(side), set()).add(plane)
+    return len(set(places.tolist())), sum(len(both) == 2 for both in edges.values()), len(set(planes.tolist()))
+
+
 def open_edges(mesh: Mesh) -> int:
     """How many edges have a triangle on one side alone."""
     points = np.asarray(mesh.measures[0], float)

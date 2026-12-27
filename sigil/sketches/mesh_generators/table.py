@@ -3,12 +3,13 @@
 from math import atan2, pi, tau
 
 from sigil import Path, curves, shapes, solids
-from sigil.world import cylinder, group, instances, model, sphere
+from sigil.world import cylinder, group, instances, model, sphere, torus
 
 from .carving import across, cut, moved
 from .things import (
-    BALUSTER, BRASS, CHROME, CROSS, DRAWN, FOOT, GLAZE, KING, KNURL, NEWEL, NUT, PIPE, PLINTH, POST, RAIL, SPOUT, STRING,
-    blown, castle, hanging, helix, horse_head, profile, ring_at, tread, twisted_leg,
+    BALUSTER, BRASS, CHROME, CROSS, DRAWN, FACE, FOOT, GLAZE, GOLDEN, IVORY, KING, KNURL, NEWEL, NUT, PIPE, PLINTH, POST, RAIL, RESIN, SHELL,
+    SPOUT, STRING,
+    blown, castle, die, hanging, helix, horse_head, lowest, numerals, profile, ring_at, shell, tread, twisted_leg,
 )
 from .wood import BOXWOOD, WALNUT, bent, grown
 
@@ -110,6 +111,16 @@ def chain(start, end, longer=1.25):
 
 def plug():
     return model(solids.lathe(profile((0, 0), (1.5, 0), (1.9, 0.7), (2.1, 0.75), (2.1, 1, 0.8), (0.6, 1.2), (0.3, 1.3), (0.3, 1.9, 1), (0, 1.9))), material=CHROME)
+
+
+def shell_on_a_ring():
+    whole = shell()
+    return group(model(whole, position=(0, 0.2, 0) - lowest(whole), material=SHELL), torus(0.75, 0.17, position=(0, 0.17, 0), material=BRASS))
+
+
+def twelve_sided():
+    """The die, its numbers let into it."""
+    return group(model(die(), material=RESIN), *(model(number, material=IVORY) for number in numerals()), position=(0, FACE * GOLDEN ** 2 / 2, 0))
 
 
 def king_cross():

@@ -1,11 +1,11 @@
 """What a body should hold, by a rule from its drawing, so that its mesh may be held against it. None of these is shown the mesh."""
 
-from math import gamma, pi
+from math import gamma, pi, sin
 
 import numpy as np
 
 from sigil import Path, curves
-from .things import FLOOR, ROOK, SLOTS, SLOT_LOW, SLOT_WIDE, STEM, WALL, eased, strand_depth
+from .things import FACE, FLOOR, ROOK, SLOTS, SLOT_LOW, SLOT_WIDE, STEM, WALL, WHORLS, eased, strand_depth, whorl
 
 
 def turned(line) -> float:
@@ -58,6 +58,20 @@ def bars() -> float:
         """What of a disc is as near its middle line as half a bar, on one side."""
         return half * np.sqrt(radius ** 2 - half ** 2) + radius ** 2 * np.arcsin(half / radius)
     return 2 * len(SLOTS) * up(SLOT_LOW, top, lambda height: under(np.interp(height, *zip(*wall))) - under(inner))
+
+
+def wound(within: bool) -> float:
+    """All that is within the shell's outside, or within its inside: Pappus's rule for a round that grows as it goes about the axis."""
+    def swept(turns):
+        out, reach = whorl(turns, within)
+        return 2 * pi * out * pi * reach ** 2
+    return up(0, WHORLS, swept)
+
+
+def twelve_faced() -> float:
+    """What twelve regular pentagons enclose, by the length of an edge."""
+    edge = 2 * FACE * sin(pi / 5)
+    return (15 + 7 * 5 ** 0.5) / 4 * edge ** 3
 
 
 def superellipsoid(radii, exponent: float) -> float:

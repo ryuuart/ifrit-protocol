@@ -13,6 +13,11 @@ device stays there, what is an array is sent over once. A texture that another
 engine already holds on the device has no way in from Python yet, and the last
 road says so.
 
+Another program's picture comes in the shape that program gave it, and not in
+the square the others are laid out in. The last two parts fit a picture whole by
+its own width and height, and wait for guests asked for in four ways, each said
+by name once it is there.
+
 EDIT THESE FIRST: each is one word, or one line, and everything else follows.
   MAKERS      who makes the pictures: change, add or leave out a line. The sheet and the crossing make room for it.
   PAIR        the two that stand in the large scene: another name, or one name twice.
@@ -25,6 +30,8 @@ EDIT THESE FIRST: each is one word, or one line, and everything else follows.
   TILT, APART, EYE: how the pair stands, and from where it is seen.
   GUEST       the publication that is waited for: run `python -m sigil watch sketches/flock.py --syphon Sigil`
               and this sketch beside it.
+  PROGRAM     the program that a guest is taken from, where one is asked for by its program: `python -m sigil info`
+              says what is published now, and by which.
 """
 
 import hashlib
@@ -42,14 +49,14 @@ from sigil.compositor import layer, shader, solid, stack
 from sigil.elements import Tree, box, canvas, column, row, rule, text
 from sigil.guest import Guest
 from sigil.page import Page
-from sigil.signals import computed
+from sigil.signals import computed, signal
 from sigil.video import Video, save
 from sigil.world import (camera, cuboid, curved_plane, directional_light, environment, group, lathe, material, model, plane, scene,
                          sphere, texture, torus)
 
 SIZE = 512                                  # units a side, which all ten are laid out in
 RATIO = 2                                   # pixels a unit of the sheet
-GUEST = "Sigil"
+GUEST, PROGRAM = "Sigil", "TouchDesigner"
 WIDE = 200                                  # units of a scene that a screen is wide
 TILT, APART, EYE = 17, 250, (0, 90, 470)
 CELL = 88                                   # how large each body of the crossing is shown, where there is room
@@ -373,6 +380,79 @@ def before_a_ball(source, alpha_mode: str):
         exposure=998, tonemap="none")
 
 
+def whole(pen, source):
+    """All of a picture in the middle of a field, in its own shape and as large as the field allows."""
+    wide, high = source.width, source.height
+    pen.translate(pen.width / 2, pen.height / 2)
+    pen.scale(min(pen.width / wide, pen.height / high))
+    pen.image(source, -wide / 2, -high / 2)
+
+
+def chart(pen: Graphics) -> Graphics:
+    """A test card of squares, nine of them along its shorter side, with a circle that a dot goes round."""
+    square = min(pen.width, pen.height) / 9
+    x, y = pen.width / 2, pen.height / 2
+
+    @use_frame
+    def draw(frame):
+        pen.clear(PAPER)
+        pen.no_fill()
+        pen.stroke(INK)
+        pen.stroke_width(square / 14)
+        pen.lines([(at * square, 0, at * square, pen.height) for at in range(1, round(pen.width / square))]
+                  + [(0, at * square, pen.width, at * square) for at in range(1, round(pen.height / square))])
+        pen.fill(PAPER)
+        pen.stroke_width(square / 3)
+        pen.circle(x, y, 3.5 * square)
+        pen.no_stroke()
+        pen.fill(INK)
+        pen.text_style(font_family=kit.SANS, font_size=2.5 * square, font_weight=700, letter_spacing=-square / 9)
+        pen.text_align("center")
+        pen.text(f"{round(pen.width / square)}:{round(pen.height / square)}", x, y + 0.88 * square)
+        pen.fill(RED)
+        pen.circle(x + 3.5 * square * cos(frame.time), y + 3.5 * square * sin(frame.time), 0.62 * square)
+    return pen
+
+
+def heard(guest: Guest):
+    """What a guest answers in each frame: whether it has a picture, from which publication, and of what size."""
+    answered = signal((False, None, 1, 1))
+
+    @use_frame
+    def ask(frame):
+        answered.set((guest.publishing, guest.publication, guest.width, guest.height))
+    return answered
+
+
+def monitor(guest: Guest, answered, **said):
+    """A field that shows a guest whole and is captioned with its name. Until one arrives it has what is waited for."""
+    def shown(pen):
+        if answered()[1]:
+            whole(pen, guest)
+            return
+        pen.no_stroke()
+        pen.text_style(font_family=kit.SANS, font_size=12)
+        for line, (what, asked) in enumerate((("Name", guest.name), ("Program", guest.application))):
+            pen.fill(kit.DARK.ash)
+            pen.text(what, 12, 24 + 19 * line)
+            pen.fill(kit.DARK.foreground if asked else kit.DARK.ash)
+            pen.text(asked or "any", 68, 24 + 19 * line, font_weight=700 if asked else 400)
+        left, top, right, foot = 12.5, 58.5, pen.width - 12.5, pen.height - 12.5
+        pen.no_fill()
+        pen.stroke(kit.DARK.foreground)
+        pen.rect(left, top, right - left, foot - top)
+        pen.lines([(left, top, right, foot), (left, foot, right, top)])
+
+    def remark() -> str:
+        _, offered, width, height = answered()
+        if not offered:
+            return "Nothing has arrived."
+        named = f"“{offered.name}” from {offered.application}" if offered.name else offered.application
+        return f"{named}, {width} by {height}."
+
+    return kit.figure(kit.well(shown, dark=True, height=170, padding=0), caption=computed(remark), **said)
+
+
 def roads():
     """From left to right where a picture is: hairlines carry a description, and heavy lines the pixels themselves."""
     host, outside, device, slot = 380, 520, 660, 786
@@ -433,7 +513,17 @@ SHAPES = {name: make for name, make in BODIES.items() if name != BODY}
 OTHERS = {name: make for name, make in SLOTS.items() if name != SLOT}
 IN_A_ROW = 5
 CROSSED = CELL * (len(SHAPES) + 0.3)
-HEIGHT = round(1840 + 285 * ceil(len(MAKERS) / IN_A_ROW) + CROSSED)
+CHARTS = [
+    ("Wider than its field", lambda: chart(Graphics(960, 540)), "Letterboxed: bars over and under."),
+    ("Higher than its field", lambda: chart(Graphics(540, 960)), "Pillarboxed: bars at the sides."),
+]
+ASKED = {
+    "Any at all": lambda: Guest(),
+    "One by its name": lambda: Guest(GUEST),
+    "One by its program": lambda: Guest(application=PROGRAM),
+    "One by both": lambda: Guest(GUEST, PROGRAM),
+}
+HEIGHT = round(2256 + 285 * ceil(len(MAKERS) / IN_A_ROW) + CROSSED)
 
 
 @sketch(size=(1200, HEIGHT), pixel_ratio=RATIO, capture_at=3.4)
@@ -444,6 +534,9 @@ def import_native():
     turn = computed(lambda: int(time() / STEP) % len(MAKERS))
     sway = computed(lambda: 0.45 * sin(0.8 * time()))
     worn = made[WORN]
+    guests = {label: make() for label, make in ASKED.items()}
+    answers = {label: heard(guest) for label, guest in guests.items()}
+    first, *_ = answers
 
     pair = column(
         dark_well(pair_of([made[name] for name in PAIR]), 404),
@@ -491,6 +584,25 @@ def import_native():
                                       ("mask", "What is under a half is cut away."),
                                       ("blend", "What is behind shows through."))), index=8,
                 note="Two thirds of the paper are taken out.")),
+        kit.columns(
+            kit.section("What shape", kit.comparison(
+                kit.figure(kit.well(lambda pen, card=make(): whole(pen, card), dark=True, height=170, padding=0),
+                           label=label, code=kit.source(make), caption=caption)
+                for label, make, caption in CHARTS), written(whole, marked=("source.width", "source.height")), index=9,
+                note="Fitted by its own width and height."),
+            kit.section("Whose picture", kit.comparison(
+                monitor(guest, answers[label], label=label, code=kit.source(ASKED[label])) for label, guest in guests.items()),
+                kit.table([
+                    (text("publishing", classes="code"), "Whether a picture is arriving.",
+                     computed(lambda: str(answers[first]()[0]))),
+                    (text("publication", classes="code"), "The name it is offered under, and the program that offers it.",
+                     computed(lambda: " from ".join(filter(None, answers[first]()[1] or ())) or "None")),
+                    (text("width, height", classes="code"), "Its size in pixels, which is one by one while nothing arrives.",
+                     computed(lambda: "{2}, {3}".format(*answers[first]())))],
+                    heads=("What a guest is asked", "What it answers", f"{first}, now"), left=(1,),
+                    grid_template_columns="1fr 2fr 1fr"), index=10,
+                note="A guest is asked for by a name, by a program, by both or by neither."),
+            spans=(4, 8)),
         title="One slot, any picture",
         subtitle="A surface asks what its colour is, and never who made it.",
         footer="What another program publishes arrives only while the sketch is shown live. A still has the card of the guest.",

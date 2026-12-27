@@ -1830,14 +1830,14 @@ A layout keeps what setting found, for an author to use:
   digits lie on their side, and brackets and punctuation take the forms
   their face drew for a column. `layout.lines` are the columns, and
   everything else about a layout holds: glyphs, words, outlines, placed
-  glyphs (`sketches/tategaki.py`). `text_orientation="upright"` stands
+  glyphs (`sketches/japanese_page.py`). `text_orientation="upright"` stands
   every character up, one below another, and `"sideways"` lays every one on
   its side, where `"mixed"` is each as its script has it.
   `text_combine_upright="all"` sets a few characters across the column in
   the room of one, narrowed if they are wider, and `"digits 2"`, `"digits
   3"` or `"digits 4"` every number of so many digits or fewer, as a date's
   are. Either may be a span's, and text set in lines reads neither
-  (`sketches/tategaki.py`).
+  (`sketches/japanese_page.py`).
 - **Hyphenation.** A soft hyphen (`"\u00ad"`) in the text is a place a
   word may break; a line that ends at one ends in a hyphen, inside its
   width. `sigil.text.hyphenate(text, lang)` returns the text with the

@@ -6,7 +6,9 @@ the character before it goes over too and leaves its square; a reading longer
 than its word opens the word; a bracket is blank in half of its square. The
 spread at the top is one text set by all of the rules at once, round a cat, and
 pale red is a square, or a part of one, that no character took. Under it the
-squares are added up, and then each rule is shown by itself.
+squares are added up, and then each rule is shown by itself. The last section
+is of what moves once all of them have set it: a number let out past its
+square, and characters and columns that come in as they are read.
 
 The characters of the spread land in the order they are read. Then the squares
 are drawn over the page from the right, held, and lifted. The pointer on the
@@ -21,16 +23,18 @@ EDIT THESE FIRST
   MARKED, in japanese_page/passage.py: the text, its readings in braces and its stressed words in brackets.
   FACE, in japanese_page/squares.py: the face of every Japanese word on the sheet.
   TABLE, in japanese_page/rooms.py: the room a house wants between one kind of character and the next.
+  SPREAD, EACH, ROUND, in japanese_page/moved.py: how far apart in time the first character and the last set out, and one
+    column and the next, and how long it is until they come in again.
 """
 
-from japanese_page import beside, edges, inner, opening, parting, reckoning, rooms, standing
+from japanese_page import beside, edges, inner, moved, opening, parting, reckoning, rooms, standing
 from japanese_page.squares import FACE, INK
 from sigil import Graphics, kit, sketch, use_time
 from sigil.elements import box, canvas, span
 from sigil.motion import tween
 from sigil.signals import computed, signal
 
-WIDTH, HEIGHT = 1440, 8400
+WIDTH, HEIGHT = 1440, 8832
 
 
 def spread():
@@ -72,7 +76,7 @@ def japanese_page():
         kit.section("Two pages, by every rule at once", box(spread(), margin_left=(WIDTH - 80) / 2 - opening.PAGE), index=1,
                     note="Natsume Sōseki, 吾輩は猫である. A number is the section that tells of what is grey in its column. "
                          "A short dash is at the head of a character off its square."),
-        reckoning.section(), standing.section(), edges.section(), rooms.section(), beside.section(), parting.section(), inner.section(),
+        reckoning.section(), standing.section(), edges.section(), rooms.section(), beside.section(), parting.section(), inner.section(), moved.section(),
         title="A Japanese page",
         subtitle=span(span("組版", font_family=FACE, font_size=44, font_weight=400),
                       "\nA page is a grid of em squares. Pale red is a square no character took, with how many ems it is."),
