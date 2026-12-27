@@ -726,5 +726,10 @@ and drops their machinery:
   is an angle in radians. They were meant to have turned as often as is
   counted. A test should assert that a mark at a whole number of turns
   stands upright. Its still is another once that is mended.
+- A folder of parts beside a sketch, `sketches/arms_function/` beside `sketches/arms_function.py`,
+  hides the sketch from `import`: with `sketches/` on Python's path `import arms_function` is
+  the folder, which has the parts and no sketch. The one name was meant to be of the sketch,
+  whose parts are its own. A test should assert that no folder in `sketches/` has the name of
+  a file there. Until then a script that wants the sketch says `sigil.load("sketches/arms_function.py")`.
 - Audio and capture devices are not adapted yet, and a video written of a
   sketch has no sound.
