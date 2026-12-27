@@ -829,14 +829,34 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 
 ### Lights and surroundings
 
+- A surface that is not `double_sided` stops the light that comes to its front
+  and none that comes to its back. So a closed ball round a lamp lets all of it
+  out, and a sheet casts its shadow or none by which way it is turned. It was
+  meant to stop light from either side. A test should assert that the floor
+  under a lamp in a closed opaque ball is dark. Until then make a shade
+  `double_sided`.
+- The `intensity` of a spot is what would leave it if it shone every way with
+  the strength it has along its middle, so a narrower cone is no brighter and
+  gives less light in all. It is stated in lumens, which were meant to be those
+  that leave it. A test should assert that the light on a wall which takes in
+  the whole cone, summed over the wall, is the `intensity` at any angle of the cone.
+- Lights that cast shadows are refused where they are more than the device has
+  shadow maps for, and well within that number they can fail otherwise: on a Mac
+  that has maps for over three hundred lamps, sixty end in a panic of the
+  renderer, for which a buffer it asks the device for is not valid. In Python it is a
+  `PanicException`, which `except Exception` does not take. They were meant to be
+  drawn or refused in words. A test should assert that a scene of sixty lamps
+  that cast shadows is a picture or an error.
 - A soft shadow is worked out from what the middle of the light sees. A body
   that only the rim of the light is hidden by, behind another that hides it from
   the middle, shades nothing, and where bodies at two heights shade one point
   the edge is as wide as the mean of the two would have it. So the ground under
   the near side of a ball that stands on it, and close behind the foot of a box, is
-  lighter under a large light than it should be. A test of a better one should
-  assert that two boards one over the other shade the floor as the sum over a
-  hundred points of light does.
+  lighter under a large light than it should be. And the light that a large lamp
+  sends through a small hole is too bright in the middle of where it falls, which the
+  middle of the light sees, where it was meant to be spread over it. A test of a better one should assert that two boards one over the other,
+  and a board with one round hole, shade the floor as the sum over a hundred
+  points of light does.
 - Bodies are looked for up to three quarters of the way from a surface to a light
   that has a size, so the shadow of one held closer to a large light than that
   ends in a faint rim where it was meant to fall off to nothing. A test should
