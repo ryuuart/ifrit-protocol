@@ -441,6 +441,33 @@ def test_a_table_that_fills_stands_as_high_from_the_start_and_has_no_more_than_t
         assert every(tree.root, "table")[0].place.height == pytest.approx(height([("one", 1)] * count, min_rows=3))
 
 
+def test_the_empty_rows_of_a_table_in_a_function_are_filled_as_its_signal_gains_rows():
+    rows, headless = signal([]), signal([])
+
+    def page():
+        return box(kit.table(rows, heads=("a", "b"), min_rows=3, classes="headed"), kit.table(headless, min_rows=3, classes="headless"))
+
+    with mount(page, size=(200, 200), target="cpu") as mounted_page:
+        def shown(table):
+            cells = [cell.text.text for cell in mounted_page.children(mounted_page.find(selector=f".{table}"))]
+            return [cells[at:at + 2] for at in range(0, len(cells), 2)]
+
+        empty = ["\N{NO-BREAK SPACE}"] * 2
+        height = mounted_page.find(selector=".headed").bounds.height
+        assert shown("headed") == [["a", "b"], empty, empty, empty]
+        for given in ([("one", "1")], [("one", "1"), ("two", "2"), ("three", "3")], [("two", "2")]):
+            rows.set(given)
+            headless.set(given)
+            mounted_page.advance()
+            filled = [[*row] for row in given] + [empty] * (3 - len(given))
+            assert shown("headed") == [["a", "b"], *filled]
+            assert shown("headless") == filled
+            assert mounted_page.find(selector=".headed").bounds.height == pytest.approx(height)
+        rows.set([("one", "1")] * 4)
+        mounted_page.advance()
+        assert shown("headed") == [["a", "b"], *[["one", "1"]] * 4]
+
+
 def test_a_timeline_marks_where_it_stands_across_its_rail_and_never_past_either_end():
     def now(at):
         mark, = every(mounted(kit.timeline([0, 1], at=at)).root, "now")

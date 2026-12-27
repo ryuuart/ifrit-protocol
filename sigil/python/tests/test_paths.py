@@ -5,7 +5,8 @@ import math
 import numpy
 import pytest
 
-from sigil import Graphics, Path, paths, render_cpu, shapes
+from sigil import Graphics, Path, Transform, paths, render_cpu, shapes
+from sigil.text import layout
 
 
 def test_an_ellipse_is_closed_as_a_circle_is():
@@ -91,6 +92,79 @@ def test_a_curve_is_no_finer_than_rounding_tells_its_lines_from_it():
     assert len(Path.circle(0, 0, 100).points(1e-300)) < 100_000
 
 
+def test_a_path_is_moved_by_a_transform_as_by_its_six_numbers():
+    ring = Path.circle(0, 0, 50)
+    ring.extend(Path.rect(-20, -20, 40, 40).reversed())
+    for transform in (Transform.translate(3, 4), Transform.rotate(0.3) @ Transform.scale(2, 0.5)):
+        assert ring.transformed(transform) == ring.transformed(transform.coefficients)
+        assert ring.transformed(numpy.array(transform.coefficients)) == ring.transformed(transform)
+    assert Path().transformed(Transform.translate(3, 4)) == Path()
+
+
+def test_a_path_is_moved_by_a_function_of_all_its_places_which_is_asked_once():
+    asked = []
+
+    def bent(x, y):
+        asked.append((type(x), x.dtype, x.shape, y.shape))
+        return (100 + y) * numpy.cos(x / 100), (100 + y) * numpy.sin(x / 100)
+
+    bar = Path.rect(0, 0, 100, 20)
+    arc = bar.transformed(bent)
+    [(kind, numbers, across, down)] = asked
+    assert kind is numpy.ndarray and numbers == numpy.float64 and across == down and across[0] > 100
+    assert arc.is_closed() and abs(arc.area()) == pytest.approx((120 ** 2 - 100 ** 2) / 2, rel=1e-3)
+    reaches = {round(math.hypot(x, y)) for x, y, _ in map(arc.point_at_length, range(10, 100, 10))}
+    assert reaches == {100}
+    # A step as long as the sides leaves them straight.
+    assert len(bar.transformed(bent, step=100).points()) == 4
+
+
+def test_a_bloated_star_keeps_its_corners_and_its_hole():
+    star = shapes.star(7, inner_radius=0.55, radius=74)
+    star.extend(Path.circle(0, 0, 20).reversed())
+
+    def bloated(x, y):
+        times = (numpy.hypot(x, y) / 74) ** -0.4
+        return x * times, y * times
+
+    moved = star.transformed(bloated)
+    outer, hole = moved.subpaths()
+    assert moved.is_closed() and len(paths.corners(outer)) == 14 and paths.corners(hole) == []
+    assert {letter for letter, _ in hole.segments()} == {"M", "C", "Z"}
+    assert hole.area() == pytest.approx(-math.pi * (20 * (20 / 74) ** -0.4) ** 2, rel=1e-3)
+
+
+def test_a_rule_answers_an_array_a_list_or_one_number_for_all_and_may_work_in_place():
+    line = Path.line(0, 0, 10, 0)
+
+    def pushed(x, y):
+        y += 3
+        return x, y
+
+    for rule in (lambda x, y: (x, 3), lambda x, y: (list(x), y + 3), lambda x, y: numpy.array([x, y + 3]), pushed,
+                 lambda x, y: (x.astype("float32"), numpy.full(len(y), 3, dtype=int))):
+        assert line.transformed(rule, step=20) == Path.line(0, 3, 10, 3)
+    assert Path().transformed(lambda x, y: 1 / 0) == Path()
+
+
+@pytest.mark.parametrize("rule, options, error, words", [
+    ("matrix", {}, TypeError, "'transform' is a sigil.Transform, six numbers, or a function"),
+    ((1, 0, 0, 1), {}, TypeError, "'transform' is a sigil.Transform, six numbers, or a function"),
+    (Transform(), {"step": 2}, ValueError, "'step' is how long the pieces are"),
+    (lambda x, y: (x, y), {"step": 0}, ValueError, "'step' is a distance above 0"),
+    (lambda x, y: (x, y), {"step": math.nan}, ValueError, "'step' is a distance above 0"),
+    (lambda x, y: x, {}, ValueError, "the function answers two arrays"),
+    (lambda x, y: (x[1:], y), {}, ValueError, "the function answers two arrays"),
+    (lambda x, y: ("left", y), {}, ValueError, "the function answers two arrays"),
+    (lambda x, y: None, {}, ValueError, "the function answers two arrays"),
+    (lambda x, y: (x, y * math.inf), {}, ValueError, "not a finite number"),
+    (lambda x, y: {}["gone"], {}, KeyError, "gone"),
+])
+def test_what_cannot_move_a_path_is_refused_and_what_a_rule_raises_is_raised(rule, options, error, words):
+    with pytest.raises(error, match=words):
+        Path.rect(1, 1, 10, 10).transformed(rule, **options)
+
+
 # sigil.paths: what is made of other paths, and where they cross.
 
 ONE, OTHER = Path.rect(0, 0, 10, 10), Path.rect(5, 5, 10, 10)
@@ -154,6 +228,40 @@ def test_an_offset_moves_the_edge_out_and_in():
     assert paths.offset(ONE, -6) == Path()
 
 
+@pytest.mark.parametrize("letter", "8&")
+@pytest.mark.parametrize("weight", [400, 700])
+def test_a_letter_with_two_counters_keeps_both_as_its_edge_moves(letter, weight):
+    outline = paths.union(layout(letter, font_family="sans-serif", font_size=200, font_weight=weight).outline())
+    counters = [each for each in outline.subpaths() if each.area() < 0]
+    assert counters
+    for distance in (1, 3, -1, -3):
+        moved = paths.offset(outline, distance)
+        assert sum(each.area() < 0 for each in moved.subpaths()) == len(counters)
+        assert moved.area() == pytest.approx(outline.area() + distance * outline.length(), rel=0.02)
+
+
+@pytest.mark.parametrize("letters, family, distances", [
+    ("vwM", "Impact", (-1, -3)), ("ae", "Impact", (8.5, 9.75, 10, -10)), ("Y&", "sans-serif", (2, -2)), ("Y", "Zapfino", (2, -2)),
+])
+def test_a_letter_of_sharp_corners_is_moved_by_every_join(letters, family, distances):
+    # Where a family is not installed another takes its place, and the same is asked of it.
+    for letter in letters:
+        outline = layout(letter, font_family=family, font_size=200, font_weight=700).outline()
+        for distance in distances:
+            rounded = paths.offset(outline, distance, linejoin="round").area()
+            allowed = 0.05 * abs(rounded) + 8 * distance**2
+            for linejoin in ("miter", "bevel"):
+                assert paths.offset(outline, distance, linejoin=linejoin).area() == pytest.approx(rounded, abs=allowed), letter
+
+
+def test_an_outline_that_crosses_itself_is_moved_just_as_far_as_it_is_told():
+    figure = shapes.lissajous(5, 4, radius=100)
+    x, y, width, height = figure.bounds()
+    for distance in (10, 30, 60):
+        grown = paths.offset(figure, distance, linejoin="round").bounds()
+        assert grown == pytest.approx((x - distance, y - distance, width + 2 * distance, height + 2 * distance), abs=0.05)
+
+
 def test_a_line_is_moved_sideways_by_a_distance_a_run_or_a_function_of_the_way_along():
     line = Path.line(0, 0, 100, 0)
     assert paths.displace(line, 5) == Path.line(0, -5, 100, -5)
@@ -168,6 +276,42 @@ def test_a_line_is_moved_sideways_by_a_distance_a_run_or_a_function_of_the_way_a
     reaches = [math.hypot(x, y) for x, y in wavy.points()]
     assert (min(reaches), max(reaches)) == (pytest.approx(46, abs=0.05), pytest.approx(54, abs=0.05))
     assert paths.displace(Path(), 3) == paths.displace(Path(), lambda distance: 3) == Path()
+
+
+def test_a_waved_outline_is_moved_again_and_a_ring_keeps_both_its_edges():
+    waved = paths.displace(shapes.circle(radius=80), lambda along: 6 * math.sin(along / 80 * 12))
+    for across in (2, -2, lambda along: 2 * math.sin(along / 7)):
+        again = paths.displace(waved, across)
+        assert again.is_closed() and len(again.subpaths()) == 1
+        assert again.area() == pytest.approx(waved.area() + (0 if callable(across) else across * waved.length()), rel=0.01)
+    ring = shapes.circle(radius=50)
+    ring.extend(shapes.circle(radius=30).reversed())
+    moved = paths.displace(ring, lambda along: 3 * math.sin(along / 5))
+    assert moved.is_closed()
+    assert [each.area() for each in moved.subpaths()] == pytest.approx([each.area() for each in ring.subpaths()], rel=0.02)
+
+
+def test_every_contour_of_a_letter_with_a_wave_along_it_is_kept():
+    for letter, family in (("B", "serif"), ("b", "serif"), ("8", "Georgia"), ("B", "Times New Roman")):
+        outline = layout(letter, font_family=family, font_size=200).outline()
+        waved = paths.displace(outline, lambda along: 2 * math.sin(along * math.tau * 10 / outline.length()))
+        for given, moved in zip(outline.subpaths(), waved.subpaths(), strict=True):
+            assert moved.length() > 0.8 * given.length(), (letter, family)
+
+
+def test_a_path_moved_to_one_place_has_no_length_and_goes_nowhere_sideways():
+    for place in ((0, 0), (5, 5)):
+        still = shapes.circle(radius=100).transformed(lambda x, y: place)
+        assert still.length() == 0
+        assert paths.displace(still, [1, -1, 2]) == Path()
+    assert paths.displace(Path.circle(5, 5, 0), 3) == Path()
+
+
+def test_a_curve_that_goes_back_along_itself_is_as_long_when_a_rule_leaves_it():
+    back = Path.from_svg("M0 0 Q100 0 0 0")
+    left = back.transformed(lambda x, y: (x, y))
+    assert left.length() == pytest.approx(100, abs=0.01) and back.length() == pytest.approx(100, abs=0.01)
+    assert left.transformed(lambda x, y: (x, y), step=1).length() == pytest.approx(100, abs=0.01)
 
 
 def test_a_path_moved_sideways_is_cut_off_inside_a_corner_and_goes_round_it_outside():

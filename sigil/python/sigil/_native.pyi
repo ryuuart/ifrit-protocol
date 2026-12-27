@@ -4,7 +4,11 @@ from collections.abc import Callable, Iterable, Sequence
 from os import PathLike
 from typing import Any, ClassVar, Literal, Protocol, TypeAlias, final
 
+from numpy import float64
+from numpy.typing import ArrayLike, NDArray
 from typing_extensions import Buffer
+
+from .geometry import Transform
 
 # A name that starts with an underscore here is the stub's own word for a
 # type and is not in the module, except where a class holds it.
@@ -16,6 +20,8 @@ _NamedSurface: TypeAlias = tuple[str, float, float]
 _Paint: TypeAlias = _Color | Gradient | Image | Pattern | _NamedSurface
 # The six coefficients of an affine transform, in the order of CSS's matrix().
 _Transform: TypeAlias = Sequence[float]
+# Where the places of a path go: a function of all their x and all their y that answers both.
+_Rule: TypeAlias = Callable[[NDArray[float64], NDArray[float64]], tuple[ArrayLike, ArrayLike]]
 # A gradient's stop: its colour, and where it stands from 0 to 1.
 _Stop: TypeAlias = tuple[_Color, float]
 # Top, right, bottom and left, or x, y, width and height.
@@ -655,7 +661,22 @@ class Path:
     def bounds(self) -> tuple[float, float, float, float]:
         """The path's bounding box as `(x, y, width, height)`."""
 
-    def transformed(self, transform: _Transform) -> Path: ...
+    def transformed(self, transform: Transform | _Transform | _Rule, *, step: float | None = None) -> Path:
+        """The path moved by `transform`: a `sigil.Transform`, or the six
+        numbers of one, or a function that says where each place of the page
+        goes::
+
+            outline.transformed(lambda x, y: (x + 8 * numpy.sin(y / 20), y))
+
+        The function is called once, with two arrays of NumPy's, all the x
+        and all the y of the places the path is written with, and answers two
+        as long, or one number for all of either. The sides and curves of the
+        path are cut first into pieces no longer than `step`, a 64th of the
+        larger side of its bounds until given, so a straight side bends, in
+        short lines. A curve stays one, its control points moved as its ends
+        are, and a closed path stays closed.
+        """
+
     def reversed(self) -> Path:
         """The path with every subpath run the other way round. Under the
         non-zero rule a subpath run against the one that holds it is a hole

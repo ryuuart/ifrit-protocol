@@ -22,6 +22,10 @@ const NO_HEADING: f64 = 1e-9;
 /// the finest its curves are taken for lines to.
 const ROUNDING: f64 = 1e-9;
 
+/// How far a quadratic stands from one line where it turns, as a share of how
+/// far it bends, to be told from one that goes back along itself.
+const STRAIGHT: f64 = 1e-6;
+
 /// An ellipse about `center`, closed.
 ///
 /// workaround: kurbo writes an ellipse as an arc once round, which comes
@@ -141,7 +145,41 @@ fn leave_out(points: &mut Vec<Point>, from: usize, end: Point) {
 
 /// The length of `path`, every subpath end to end.
 pub fn length(path: &BezPath) -> f64 {
-    path.segments().map(|segment| segment.arclen(ARCLEN_ACCURACY)).sum()
+    path.segments().map(|segment| segment_length(segment, ARCLEN_ACCURACY)).sum()
+}
+
+/// The length of one segment, to within about `accuracy`. A segment whose
+/// points all coincide has none.
+pub fn segment_length(segment: PathSeg, accuracy: f64) -> f64 {
+    measurable(segment).map_or(0.0, |segment| segment.arclen(accuracy))
+}
+
+/// The parameter of the place `distance` along `segment`, measured as
+/// [`segment_length`] measures it and held between its two ends.
+pub fn segment_parameter(segment: PathSeg, distance: f64, accuracy: f64) -> f64 {
+    measurable(segment).map_or(0.0, |segment| segment.inv_arclen(distance, accuracy))
+}
+
+/// `segment` as kurbo can measure it, or `None` where its points coincide.
+///
+/// workaround: kurbo measures a quadratic by a formula that, along one line
+/// and turning back on itself, comes to the logarithm of nought or less where
+/// it turns at an end of what is measured. Of a cubic whose points coincide it
+/// asks for ever shorter halves, as deep as it goes. So a quadratic all but
+/// straight is measured as the cubic that is the same curve, and one point is
+/// not measured.
+fn measurable(segment: PathSeg) -> Option<PathSeg> {
+    let cubic = segment.to_cubic();
+    if [cubic.p1, cubic.p2, cubic.p3].iter().all(|point| *point == cubic.p0) {
+        return None;
+    }
+    let PathSeg::Quad(quad) = segment else {
+        return Some(segment);
+    };
+    let (leaves, bends) = (quad.p1 - quad.p0, (quad.p2 - quad.p1) - (quad.p1 - quad.p0));
+    // How sharply it turns at its tightest, which no part of it falls below.
+    let straight = leaves.cross(bends).abs() <= STRAIGHT * bends.hypot2();
+    Some(if straight { PathSeg::Cubic(cubic) } else { segment })
 }
 
 /// The point `distance` along `path` and the direction it heads in there,
@@ -156,12 +194,12 @@ pub fn sample(path: &BezPath, distance: f64) -> Option<(Point, f64)> {
     let mut remaining = distance.max(0.0);
     let mut last = None;
     for segment in path.segments() {
-        let length = segment.arclen(ARCLEN_ACCURACY);
-        if length.is_nan() || length <= 0.0 {
+        let length = segment_length(segment, ARCLEN_ACCURACY);
+        if length <= 0.0 {
             continue;
         }
         if remaining <= length {
-            let parameter = segment.inv_arclen(remaining, ARCLEN_ACCURACY);
+            let parameter = segment_parameter(segment, remaining, ARCLEN_ACCURACY);
             return Some((segment.eval(parameter), heading(segment, parameter)));
         }
         remaining -= length;
@@ -261,8 +299,8 @@ pub fn nearest(path: &BezPath, point: Point) -> Option<(Point, f64)> {
         return sample(path, 0.0).map(|(point, _)| (point, 0.0));
     };
     let segment = path.segments().nth(index)?;
-    let before: f64 = path.segments().take(index).map(|segment| segment.arclen(ARCLEN_ACCURACY)).sum();
-    Some((segment.eval(parameter), before + segment.subsegment(0.0..parameter).arclen(ARCLEN_ACCURACY)))
+    let before: f64 = path.segments().take(index).map(|segment| segment_length(segment, ARCLEN_ACCURACY)).sum();
+    Some((segment.eval(parameter), before + segment_length(segment.subsegment(0.0..parameter), ARCLEN_ACCURACY)))
 }
 
 /// The direction `segment` heads in at `parameter`, in radians.
@@ -306,6 +344,56 @@ mod tests {
 
     fn path(data: &str) -> BezPath {
         BezPath::from_svg(data).unwrap()
+    }
+
+    #[test]
+    fn a_quadratic_along_one_line_is_as_long_as_the_way_it_goes_there_and_back() {
+        for (control, end) in (-6..=6).flat_map(|control| (-6..=6).map(move |end| (f64::from(control), f64::from(end)))) {
+            let across = |turn: f64| Affine::rotate(turn) * Affine::translate((0.1, 0.0));
+            for place in [across(0.0), across(0.7)] {
+                let quad = kurbo::QuadBez::new(place * Point::ZERO, place * Point::new(control, 0.0), place * Point::new(end, 0.0));
+                // It turns where the way it is going comes to nought.
+                let turn = control / (2.0 * control - end);
+                let far = if turn > 0.0 && turn < 1.0 { control * turn } else { 0.0 };
+                let meant = |from: f64, to: f64, turn: bool| if turn { (far - from).abs() + (to - far).abs() } else { (to - from).abs() };
+                let whole = PathSeg::Quad(quad);
+                assert!((segment_length(whole, 1e-6) - meant(0.0, end, true)).abs() < 1e-5, "{control} {end}");
+                // Its pieces add up to it, whichever way rounding has moved their points.
+                let cuts = [0.0, 0.25, turn.clamp(0.0, 1.0), 0.75, 1.0];
+                let mut cuts = cuts.map(|cut| if cut.is_finite() { cut } else { 0.5 });
+                cuts.sort_by(f64::total_cmp);
+                let pieces: f64 = cuts.windows(2).map(|cut| segment_length(whole.subsegment(cut[0]..cut[1]), 1e-6)).sum();
+                assert!((pieces - meant(0.0, end, true)).abs() < 1e-5, "{control} {end} in pieces");
+                for share in [0.2, 0.5, 0.9] {
+                    let distance = meant(0.0, end, true) * share;
+                    let parameter = segment_parameter(whole, distance, 1e-6);
+                    let place = (control * 2.0 * parameter * (1.0 - parameter)) + end * parameter * parameter;
+                    let gone = meant(0.0, place, parameter > turn && turn > 0.0 && turn < 1.0);
+                    assert!((gone - distance).abs() < 1e-4, "{control} {end} at {share}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_ends_of_every_segment_are_as_far_along_as_they_lead_back_from() {
+        let outline = path("M0 0 Q5 1 30 0 L40 0 C40 10 60 10 60 0 Q80 0 70 0 Q70 20 90 20");
+        for end in outline.segments().flat_map(|segment| [segment.start(), segment.end()]) {
+            let (place, distance) = nearest(&outline, end).unwrap();
+            assert!((place - end).hypot() < 1e-3 && distance.is_finite());
+            assert!((sample(&outline, distance).unwrap().0 - end).hypot() < 0.05, "{end:?} is not {distance} along");
+        }
+        assert_eq!(nearest(&path("M0 0 Q5 1 30 0"), Point::new(-1.0, -1.0)), Some((Point::ZERO, 0.0)));
+    }
+
+    #[test]
+    fn a_curve_all_in_one_place_has_no_length_and_no_place_along_it() {
+        // Four hundred of them, each of which would be halved twenty times over.
+        let point = "C5 5 5 5 5 5".repeat(400);
+        let still = path(&format!("M5 5 {point} L8 5"));
+        assert_eq!(length(&still), 3.0);
+        assert_eq!(sample(&still, 1.0), Some((Point::new(6.0, 5.0), 0.0)));
+        assert_eq!(segment_parameter(still.segments().next().unwrap(), 1.0, 1e-3), 0.0);
     }
 
     #[test]

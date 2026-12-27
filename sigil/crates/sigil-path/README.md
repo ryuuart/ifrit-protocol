@@ -14,11 +14,14 @@ It also keeps to itself the library that finds where outlines meet,
   it fills the same by either rule. Curves stay curves, and lines that go
   on in one direction become one. A subpath that surrounds next to nothing
   for the size of the paths is left out, and two that share a whole edge
-  become one.
+  become one. An edge shorter than about a hundred millionth of the farthest
+  coordinate, which heads nowhere in particular, is left out too.
 - **`offset`** moves the edge of a filled path outward, or inward by a
   distance less than nought, with a stroke's words for the corners it
   opens. The area is united with the band a stroke of twice the distance
-  covers, or has the band taken off it. The band of a long outline is made
+  covers, or has the band taken off it. A hole that the area does not grow
+  over stays one, however many there are, and beside a sharp corner a bevel
+  covers less than the distance on every side. The band of a long outline is made
   a few edges at a time and united with its neighbours, so the time grows
   about as the corners do and not as their square.
 - **`displace`** moves the line of a path sideways, to the left of the way
@@ -26,7 +29,16 @@ It also keeps to itself the library that finds where outlines meet,
   outline. The outer side of a corner goes round in an arc, as it does round
   the tip of a curve that turns back on itself, and the inner
   ones are cut off where they meet, or at the point of the mitre where the
-  distance changes so fast that they do not. It answers straight lines.
+  distance changes so fast that they do not. Where the two sides cross again
+  far from their corner is no part of it, and corners that between them would
+  cut off a whole subpath do not. It answers straight lines.
+- **`transformed`** moves the places of a path by a rule, a function of the
+  caller's that is handed all of them in one slice. Lines and curves are cut
+  first into pieces of a length, no longer than the `step` given or a 64th of
+  the larger side of the bounds, and the line that closes a subpath with them.
+  So a straight side bends, in short lines, and a curve stays a curve, whose
+  control points are moved as its ends are. An affine map needs none of this:
+  that is kurbo's `Affine`.
 - **`crossings`** finds every place where strands pass one another, a
   strand being one subpath of one of the paths. `widths` is how wide the
   widest line of each path is drawn, one for each or one for all, and any
@@ -91,28 +103,15 @@ or how anything is drawn.
   frame lasts, which is work for a sketch's `setup` and not for each frame.
 - `displace` takes no loop out but at a corner: a line that bends more
   tightly than it is moved inward crosses itself there, and so does one whose
-  sides are shorter than what a corner cuts off them.
-- `displace` panics where a side of a path, from one corner to the next, is
-  left with one point: an index out of bounds. The sides of a waved outline that
-  `displace` answered may be so short: a circle of radius 80 moved by a sine of
-  6 units along it is right, and moving that again, by 2 or by another sine,
-  panics. So may those of an outline that was never waved: the letter `r` of a
-  bold Helvetica 100 units high moved by -4, the outer ring of its `8`
-  drawn as a polygon of 200 even places and moved by 1, or a saw of 41 places a
-  unit apart, every other one 6 higher, closed 20 below them and moved by -1. Any
-  path was meant to be taken, an answer among them. A test should assert that a
-  waved circle moved again, outward, inward and by a wave, the ring of that `8`
-  moved by 1 and the saw moved by 1 and by -1 are closed outlines with an area.
-  Until then move the places of such an outline by a function of the sketch's own.
-- `displace` by distances that vary leaves nothing of the curved outlines of a
-  path that has several: a ring of two circles, moved by a sine, is two closed
-  subpaths of no length, where the same ring moved by one distance is right,
-  and so is each circle moved by itself. The end of a smooth closed outline is
-  looked at for where it crosses its beginning, and one that stands for fewer
-  than about a thousand lines is short enough for the two to be the same lines.
-  Each subpath was meant to be moved as it is alone. A test should assert that a
-  ring moved by a sine keeps two closed outlines, each with an area. Until then
-  displace each subpath as a path of its own.
+  sides are shorter than what the corners at their two ends cut off them. An
+  outline moved inward past its middle comes out on the other side of it, where
+  `offset` leaves nothing.
+- `displace` spreads distances along the whole of a path, so a wave that comes
+  round whole on one of several closed subpaths need not on another, and there a
+  short straight line joins the end to the beginning.
+- `transformed` goes by the length of a piece and not by how far the answer
+  stands from the true one, which only asking the rule again would tell. A rule
+  that bends the plane within less than a `step` is followed coarsely.
 - A curve is followed to a hundred thousandth of its length. Two curves that
   pass and pass back nearer than that only touch.
 - Where many strands run along one line, or several double back along a

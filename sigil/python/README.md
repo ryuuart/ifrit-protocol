@@ -1703,6 +1703,32 @@ fills, by `fill_rule="nonzero"` or `"evenodd"`, and `path.nearest(x, y)`
 answers `(x, y, distance, gap)`: the place on it nearest a point, how far
 along the path that is and how far from the point.
 
+`path.transformed(transform)` is the path moved, by a `sigil.Transform`, by the
+six numbers of one, or by a rule of your own: a function that says where each
+place of the page goes, so that an outline is blown out, puckered, twirled or
+bent. It is handed all the x and all the y of the path's places as two arrays
+of NumPy's and answers two:
+
+```python
+import numpy
+from sigil import Graphics, shapes
+
+def twirled(x, y):
+    turn = 1.2 * (1 - numpy.hypot(x, y) / 90)         # all of it in the middle, none at the points
+    return x * numpy.cos(turn) - y * numpy.sin(turn), x * numpy.sin(turn) + y * numpy.cos(turn)
+
+graphics = Graphics(200, 200)
+graphics.translate(100, 100)
+graphics.path(shapes.star(7, radius=90).transformed(twirled))
+```
+
+Sides and curves are cut first into pieces no longer than `step=`, a 64th of
+the larger side of the path's bounds until given, so a straight side bends. Give
+a shorter one to a rule that swings within less than that. A curve stays a curve,
+a corner stays where the rule puts it, and a closed path stays closed. To move
+a line by a distance along it and not across the page, see
+`sigil.paths.displace`.
+
 The values every module shares, `sigil.Path`, `sigil.Picture`,
 `sigil.Gradient` and `sigil.Image`, are imported from the package
 itself, not from the module that uses them.
@@ -4033,7 +4059,7 @@ step in its `paint` list draws `placed.outline` with `sigil.brush`.
 `sigil.kit` is a house look to reach for, not a requirement: a palette,
 type scale and stylesheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 `sigil.kit.page` for a title, content and footer frame,
-`sigil.kit.studio` for a scene in soft light on a ground,
+`sigil.kit.studio` for a scene among light panels on a ground,
 `sigil.kit.three_point` for three bare lights, whose `azimuth` and `elevation`
 say where the key stands, and `sigil.kit.orbit_camera(time, radius, height)`
 for a camera that goes round a `target` once every `period` seconds, a number,
@@ -4821,13 +4847,12 @@ kit.section("Ask the scene", kit.listing("met = scene.raycast(x, y)", "met[0].po
 kit.section("The step, as it is written", kit.listing(kit.source(hatch), marked="clip"))
 ```
 
-**A scene.** `sigil.kit.studio(*things, reach=, floor=)` is a `scene` in the
-look's light: a soft key from over the viewer's left shoulder, which shows a face
-turned to the viewer in its own colour, a window behind, and a pale room
-round it all that a smooth surface mirrors. `reach` is how far the subject comes
-from the middle of the scene, and the lamps stand off by it, so a subject of any
-size is lit alike. `floor` is how high a ground lies for it to throw its shadow
-on, and without it there is none. What else it is given is what `scene` takes:
+**A scene.** `sigil.kit.studio(*things, reach=, floor=)` is a `scene` in a
+photographer's studio. What a smooth surface looks like is what it mirrors, so
+its light comes from panels that are there to be seen. Each `sigil.kit.LightPanel`
+is said once, and is both a lamp, which lights and casts, and a bright shape with
+an edge in the surroundings, where the lamp stands. Every sketch that stands in it
+is lit alike:
 
 ```python
 from sigil import kit
@@ -4837,8 +4862,69 @@ kit.studio(sphere(0.8, material=material("#1b1b18", roughness=0.3)), camera((0, 
            reach=1.5, floor=-0.8)
 ```
 
+- `reach` is how far the subject comes from its middle, which is `target`, the
+  middle of the scene unless it is said. The panels are as many times farther off
+  and larger, so a subject of any size is lit alike; at 1 their lengths are units of
+  the scene.
+- `floor` is how high a ground lies for the subject to throw its shadow on, and
+  without it there is none. `ground` is its colour, and what a mirror sees below
+  with a floor or without, so a scene that brings a floor of its own says the colour
+  of that.
+- `panels` are the light there is, by name. `sigil.kit.LIGHT_PANELS` is what it has
+  otherwise: a key at the left of the camera and above it, a tall strip across from it,
+  a strip behind for an edge of light, a bank overhead and a broad dim fill at the right.
+  The camera looks in between the key and the fill, so what is flat and faces it mirrors
+  the dark there.
+- `turn` turns them all about the subject, lamps and surroundings by one angle, and
+  may be a signal or a computed.
+- What else it is given is what `scene` takes. Its `tonemap` is `neutral` unless it is told.
+
+A panel is `LightPanel(azimuth, elevation, distance, width, height, color=,
+illuminance=, shadows=)`: where it stands round the subject and how high, as
+`three_point` says it, how far off, how large, and how many lux it brings to the
+subject. As many from a larger one make a softer shadow and a dimmer shape in the
+mirror. One that is left out is gone from the light, from the shadows and from every
+mirror:
+
+```python
+from sigil import kit
+from sigil.kit import LIGHT_PANELS, LightPanel
+from sigil.world import World, camera, material, scene, sphere
+
+steel, view = sphere(0.8, material=material(metallic=1, roughness=0.05)), camera((0, 0.6, 6), fov="24deg")
+window = {"Window": LightPanel("-70deg", "20deg", 5, 3.2, 3.4, "#c9dcff", illuminance=4000, shadows=True)}
+
+rooms = [
+    kit.studio(steel, view, reach=1, turn="30deg"),
+    kit.studio(steel, view, reach=1, panels={name: panel for name, panel in LIGHT_PANELS.items() if name != "Over"}),
+    kit.studio(steel, view, reach=1, panels={"Rim": LIGHT_PANELS["Rim"], **window}, ground="#2b2a28"),
+    kit.studio(steel, view, reach=1, lamps=None),                             # mirrored, and no lamp is lit
+    scene(steel, view, kit.studio_lamps(window, reach=1), ambient_intensity=0),             # the lamps alone
+    scene(steel, view, environment=kit.studio_surroundings(window, ceiling="#0b0b0c")),     # what is mirrored alone
+]
+pictures = []
+for room in rooms:
+    world = World(240, 240)
+    world.render(room)
+    pictures.append(world.image())
+```
+
+The two halves are `sigil.kit.studio_lamps`, a list of rectangles of light, and
+`sigil.kit.studio_surroundings`, an `environment`, for a scene that has the other of
+its own. `studio` takes either in its place, `lamps=` and `environment=`, and `None`
+for none of it. The surroundings say what is between the panels, `ceiling` and
+`wall`, which are dark, since a panel is seen by the dark beside it; `white`, the
+candela per square metre that white stands for, which a scene with an `exposure` 1000
+times as high says 1000 times lower; and the `diffuse` and `specular` of an
+`environment`. `studio_surroundings({})` is the room with no panel in it, for lamps
+that go their own ways. Nothing in it is brighter than white, so a panel that is
+is shown white, and lights by its lamp. The lamps stand near and the surroundings far off,
+so on a mirror that is not in the middle, the shine of a lamp and the panel in the
+surroundings lie a little apart.
+
 `sigil.kit.three_point` is three bare lights from far off, for a scene that has
-no ground and no room, and `sigil.kit.orbit_camera` goes round a subject.
+no ground and no room. A smooth surface mirrors spots of them and is dark between, so
+they are for dull bodies. `sigil.kit.orbit_camera` goes round a subject.
 
 **Restyling.** A piece states no colour, size or distance. It carries a class:
 its own name (`.stage`, `.well`, `.title_card`, `.meter`), and for a line of text
@@ -7312,7 +7398,9 @@ graphics.path(badge)
   wave along an outline. The outer side of a corner goes round in an arc, as
   it does round the tip of a curve that turns back on itself, and
   the inner one is cut off. What it answers is straight lines, and it
-  crosses itself where the path bends more tightly than it is moved
+  crosses itself where the path bends more tightly than it is moved. An
+  outline whose places go by where on the page they are is
+  `path.transformed(function)`
 
 **Corners.** `sigil.paths.corners(path)` answers where a path turns, and
 `sigil.paths.around_corners(path, reach)` the stretches of it within `reach` of a
@@ -8618,14 +8706,6 @@ the sketch's own lines, and the command answers 2.
   follow the palette, as the kit's other pieces do. A test should assert that a
   marked word in `kit.well(kit.listing(...), dark=True)` is drawn in
   `kit.DARK.warm`. Until then give `accent=kit.DARK.warm` there.
-- `kit.table` with `min_rows=` refuses rows that are a signal in a sketch that is a
-  function: `kit.table(signal([]), heads=("a", "b"), min_rows=3)` is a `RuntimeError`
-  that `text(...)` is called inside the function of a computed. The rows that are not
-  filled were meant to be drawn empty, as they are of a plain list, and to be taken by
-  what comes. A test should assert that in such a sketch a table of an empty signal
-  with `min_rows=3` has three empty rows, and that one of them is filled when the
-  signal gains a row. Until then give the table a plain list of as many rows as it is
-  to have, each cell of which is a computed.
 - The figures of a `sigil.kit.comparison` share no rows, since a grid has no
   `subgrid`: where one name wraps, its well starts lower than the others. The
   parts of all of them were meant to stand level. A test should assert that the
@@ -8771,6 +8851,14 @@ the sketch's own lines, and the command answers 2.
   CSS they divide its height, and `flow_into` refuses one. A test should assert
   that a vertical text 100 tall with `column_count=2` and no gap has a second row
   of columns 50 down.
+- A text of one paragraph of three lines, set in two columns, has its last line alone
+  in the second, whatever `widows` and `orphans` say. A column gives up lines it would
+  leave alone, or send on alone, only while it keeps one, and three lines cannot be
+  parted into two and two, so they are parted as they stood. The columns were meant to
+  be as tall as such a paragraph where nothing states their height, as CSS has it. A
+  test should assert that with `column_count=2` and no `height` all three lines stand in
+  the first column. Until then give the text a `height` that holds them and
+  `column_fill="auto"`.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
@@ -8779,22 +8867,25 @@ the sketch's own lines, and the command answers 2.
   any run of two or of four numbers was meant to be one, as the points of
   `graphics.polygon` are. A test should assert that the path is the one of
   `route.through([(0, 0), (10, 10)])`. Until then give `stops.tolist()`.
-- `Path.transformed` takes six numbers and refuses a
-  `sigil.geometry.Transform`, which the pen's `apply` takes, with a
-  `TypeError` that it is no `Sequence`. It was meant to take either. A test
-  should assert that `path.transformed(Transform.translate(3, 4))` is the path
-  of `path.transformed((1, 0, 0, 1, 3, 4))`. Until then give
-  `transform.coefficients`.
 - `motion.loop` does not allow for rounding where a period begins, as
   `hold` and `step_index` do: `loop(0.6, 0.2)` is a hair below 1 where
   `step_index(0.6, period=0.2)` is 3 already, so the two disagree for a
   frame. They were meant to turn over together. A test should assert that
   `loop(step * 0.2, 0.2)` is 0, to within a millionth, for every whole `step`
   up to 1000. Until then take the way through a period from `hold`.
-- In a world a relief is lit, not displaced, no layer of a material wears a drawing, and there is no thin film, no glass
-  that splits colours and no round light but the ball of a `radius`. These and
-  finer limits of surfaces, glass and lights are told in
-  `crates/sigil-world`.
+- `sigil.surface.brushed` answers the way of the brush, and a material draws its shine
+  out that way, where a scratch throws light out across itself. So a disc brushed round
+  is lit to the left and the right of its middle under a lamp that stands toward the
+  top, and is dark on the line toward the lamp, and a stroke brushed along itself
+  shines where it runs toward the lamp. It was meant to look as brushed metal does,
+  which is lit on that line and where a stroke lies across it. A test should assert that
+  a disc in `anisotropy_texture=brushed(disc, shoulder=...)`, seen from straight
+  before it under a `directional_light` from in front and above, is brighter halfway up
+  from its middle than halfway to the side. Until then turn it by
+  `anisotropy_rotation="90deg"` beside the texture.
+- In a world a relief is lit, not displaced: it turns the light that falls on
+  a surface, moves no edge of the body and casts no shadow. This and finer
+  limits of surfaces, glass and lights are told in `crates/sigil-world`.
 - A gradient that repeats over no length at all is its last colour: a
   `repeating-radial-gradient(0px, red, blue)`, or one whose stops all stand at
   one place. It was meant to be the mean of its colours, as CSS has it, which
