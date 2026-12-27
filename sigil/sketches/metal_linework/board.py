@@ -8,14 +8,16 @@ from sigil import Graphics, Path, kit, paths, route, shapes, solids
 from sigil.compositor import shader
 from sigil.surface import normal
 from sigil.text import layout
-from sigil.world import Material, group, lathe, material, model, texture
+from sigil.world import Material, cuboid, group, lathe, material, model, texture
 
 from metal_linework.light import FLAT
+from metal_linework.lines import crowned
 from metal_linework.platings import Route, plain, wrought
 from metal_linework.solder import joint
 
 LONG, DEEP, THICK = 84, 56, 1.6
-BUS = [route.through([(7, 6 + 1.6 * at), (30 - 0.663 * at, 6 + 1.6 * at), (47 - 0.663 * at, 23 + 1.6 * at), (71 + 3.4 * (at % 3), 23 + 1.6 * at)],
+STANDS = 1.4                                    # on two battens, so that what comes through it clears the table
+BUS = [route.through([(7, 6 + 1.6 * at), (30 - 0.663 * at, 6 + 1.6 * at), (47 - 0.663 * at, 23 + 1.6 * at), (70.2 + 3.4 * (at % 3), 23 + 1.6 * at)],
                      corner_radius=2) for at in range(8)]
 PINS = [(44 + 5.08 * at, 6.4) for at in range(6)]
 VIAS = [(71 + 3.4 * (at % 3), 23 + 1.6 * at) for at in range(8)]
@@ -48,15 +50,16 @@ def teared(pad: float, width: float, reach=2.4):
     return lambda far, long: 1 + (pad / width - 1) * np.clip(1 - np.minimum(far, long - far) / reach, 0, 1) ** 2
 
 
-RUN = route.through([(38, 49.5), (57, 49.5), (67, 40), (75.5, 40)], corner_radius=6)
-HISTORY = {"joints": (RUN.length(),), "heated": 1, "tin": 1, "spread": 9, "reach": 1.1, "age": 0.8}
-BOARD = {
+COPPER = 0.35                                    # one thickness all over, as a board has: heavy copper, ten ounces to the square foot
+RUN = route.through([(40.4, 49.5), (57, 49.5), (67, 40), (75.5, 40)], corner_radius=6)
+HISTORY = {"joints": (RUN.length(),), "heated": 1, "tin": 1, "spread": 9, "reach": 1.1, "age": 0.75}
+BOARD = {name: each._replace(told={"thick": COPPER} | each.told) for name, each in {
     "Bus": Route(joined(*BUS), 0.75, "etched", "Under mask"),
-    "Fingers": Route(joined(*(Path.line(0.7, 6 + 1.6 * at, 7.2, 6 + 1.6 * at) for at in range(8))), 1.15, "etched", "Gold", {"age": 0.2}),
-    "Meander": Route(meander(), 0.95, "etched", "Copper", {"age": 0.6, "reach": 0.35, "swell": teared(2.6, 0.95), "tapered": False, "step": 0.3}),
-    "Coil": Route(coil(), 1.25, "etched", "Silver", {"age": 0.7, "reach": 0.4}),
+    "Fingers": Route(joined(*(Path.line(0.7, 6 + 1.6 * at, 7.2, 6 + 1.6 * at) for at in range(8))), 1.15, "etched", "Gold"),
+    "Meander": Route(meander(), 0.95, "etched", "Copper", {"age": 0.3, "reach": 0.35, "swell": teared(2.6, 0.95), "tapered": False, "step": 0.3}),
+    "Coil": Route(coil(), 1.25, "etched", "Silver", {"age": 0.4, "reach": 0.4}),
     "Run": Route(RUN, 6, "etched", "Copper", HISTORY),
-}
+}.items()}
 
 
 def printed() -> Graphics:
@@ -89,7 +92,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 def tube(x: float, y: float, radius: float, plating: str = "Copper", deep=1.6):
     """A plated hole: a rim on the board and a wall down through it."""
     hole = 0.55 * radius
-    return lathe([(0.96 * hole, -deep), (hole, 0), (1.1 * hole, 0.2), (1.35 * hole, 0.28), (0.94 * radius, 0.28), (radius, 0.19),
+    return lathe([(0.96 * hole, -deep), (hole, 0), (1.1 * hole, 0.2), (1.35 * hole, 0.42), (0.94 * radius, 0.42), (radius, 0.33),
                   (radius + 0.05, 0), (0.96 * hole, -deep)], position=(x, 0, y), material=plain(plating, 0.18))
 
 
@@ -101,19 +104,21 @@ def board(lines: dict[str, Route] = BOARD, ground: Material | None = None, ridin
     coated.fill("black")
     coated.rect(*WINDOW, 0.6)
     worn = lambda drawing: texture(drawing, LONG, DEEP, density=10)
-    face = ground or material(color_texture=worn(printed()), roughness=0.5, clearcoat_texture=worn(coated), clearcoat_roughness=0.07,
+    face = ground or material(color_texture=worn(printed()), roughness=0.55, specular=0.4, clearcoat_texture=worn(coated), clearcoat=0.5, clearcoat_roughness=0.38,
                               normal_texture=worn(normal(shader(WEAVE, coated), depth=0.1)))
     drilled = [Path.circle(*each) for each in HOLES] + [Path.circle(*place, 0.5) for at, place in enumerate(VIAS) if at not in TENTED]
     outline = paths.subtract(Path.rounded_rect(0, 0, LONG, DEEP, 3), *drilled).transformed((1, 0, 0, 1, -LONG / 2, -DEEP / 2))
-    slab = [model(solids.extrude(outline, THICK, parts=parts), position=(LONG / 2, -THICK / 2, DEEP / 2), rotation=FLAT, material=made)
-            for parts, made in (("front", face), (("sides", "back"), ground or material("#b9a468", roughness=0.6)))]
+    slab = [model(made_of(solids.extrude(outline, THICK, parts=parts)), position=(LONG / 2, -THICK / 2, DEEP / 2), rotation=FLAT, material=made)
+            for parts, made, made_of in (("front", face, lambda mesh: crowned(mesh, LONG, DEEP, 0.10, 0.12)), (("sides", "back"), ground or material("#b9a468", roughness=0.6), lambda mesh: mesh))]
     dome = material("#1f7a54", roughness=0.4, clearcoat=1, clearcoat_roughness=0.06)
+    battens = [cuboid(3, STANDS, DEEP - 8, radius=0.2, position=(x, -THICK - STANDS / 2, DEEP / 2), material=material("#2a2724", roughness=0.8))
+               for x in (13, LONG - 13)]
     return group(
-        *riding, *slab, *(wrought(each, cut=name == "Fingers") for name, each in lines.items()),
+        *riding, *battens, *slab, *(wrought(each, cut=name == "Fingers") for name, each in lines.items()),
         *(lathe([(0, 0.3), (0.5, 0.26), (0.95, 0.1), (1.1, 0)], position=(x, 0, y), material=dome) if at in TENTED else tube(x, y, 0.95)
           for at, (x, y) in enumerate(VIAS)),
         *(joint(x, y) for x, y in PINS), joint(75.5, 40, pin=1.4, wets=24, volume=30, tall=5.4, pad=3.9, up=0.45),
         tube(18.5, 40, 1.9, "Silver"), tube(27.9, 49.6, 1.3, "Silver"), tube(38, 49.5, 3.1),
         *(lathe([(radius, -THICK), (radius, 0.1), (radius + 0.1, 0.22), (radius + 1.4, 0.22), (radius + 1.5, 0), (radius, -THICK)],
                 position=(x, 0, y), material=plain("Tin", 0.2)) for x, y, radius in HOLES),
-        position=(-LONG / 2, THICK, -DEEP / 2))
+        position=(-LONG / 2, THICK + STANDS, -DEEP / 2))

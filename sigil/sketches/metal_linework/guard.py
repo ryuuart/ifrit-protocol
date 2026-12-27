@@ -19,7 +19,8 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let gold = sample(input0, uv).r;
     let silver = sample(input0, uv).g;
     let seam = sample(input0, uv).b;
-    let cut = abs(fract(vec2(at.x + at.y, at.x - at.y) * 1.5) - 0.5) * 2.0;
+    let bare = sample(input1, uv).r;            // a band where no gold was laid, and the tooth it would have held to is left to see
+    let cut = abs(fract(vec2(at.x + at.y, at.x - at.y) * mix(1.5, 0.8, step(0.5, bare))) - 0.5) * 2.0;
     let tooth = min(cut.x, cut.y);
     let rust = noise(at * 0.5) * 0.5 + noise(at * 2.2) * 0.3 + noise(at * 6.0) * 0.2;
     let rubbed = smoothstep(0.62, 0.74, noise(at * 1.1 + 7.0) * 0.7 + 0.3 * tooth + 0.06);
@@ -28,12 +29,12 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 IRON_WORDS = {
-    "color": "let iron = mix(vec3(0.17, 0.125, 0.10), vec3(0.30, 0.18, 0.12), smoothstep(0.45, 0.75, rust)); "
-             "return vec4(mix(mix(iron, vec3(0.88, 0.86, 0.82), silver), vec3(0.93, 0.72, 0.36), leaf), 1.0);",
-    "metallic": "return vec4(vec3(max(max(silver, leaf), 0.55 - 0.4 * smoothstep(0.5, 0.75, rust))), 1.0);",
-    "roughness": "return vec4(vec3(mix(0.62 + 0.2 * rust, 0.27, max(silver, leaf))), 1.0);",
+    "color": "let iron = mix(mix(vec3(0.17, 0.125, 0.10), vec3(0.30, 0.18, 0.12), smoothstep(0.45, 0.75, rust)), vec3(0.46, 0.38, 0.33), bare); "
+             "return vec4(mix(mix(iron, vec3(0.90, 0.88, 0.84), silver) * mix(1.0, 0.55 + 1.1 * tooth, bare), vec3(0.93, 0.72, 0.36), leaf), 1.0);",
+    "metallic": "return vec4(vec3(max(max(max(silver, leaf), 0.9 * bare), 0.55 - 0.4 * smoothstep(0.5, 0.75, rust))), 1.0);",
+    "roughness": "return vec4(vec3(mix(mix(0.62 + 0.2 * rust, 0.4, bare), 0.24 + 0.1 * noise(at * vec2(9.0, 0.7)), max(silver, leaf))), 1.0);",
 }
-IRON_RISES = "return vec4(vec3(0.45 + 0.16 * rust + 0.10 * tooth * (1.0 - silver) + 0.28 * gold - 0.3 * seam * (1.0 - silver)), 1.0);"
+IRON_RISES = "return vec4(vec3(0.45 + 0.16 * rust + (0.10 + 0.35 * bare) * tooth * (1.0 - silver) + 0.28 * gold - 0.12 * seam * (1.0 - silver)), 1.0);"
 
 
 def lobed(size: float) -> Path:
@@ -42,9 +43,9 @@ def lobed(size: float) -> Path:
     return Path.polygon(np.stack([28.1 * radius * np.cos(turn), 26.2 * radius * np.sin(turn)], 1))
 
 
-def vine(pen: Graphics, waves=11, high=2.1):
+def vine(pen: Graphics, waves=11, high=1.95):
     """A stem that runs once round the plate in waves, a scroll in the hollow of each and a leaf where it leaves the stem."""
-    ground = lobed(0.725)
+    ground = lobed(0.70)
     long = ground.length()
     base = np.array([ground.point_at_length(far) for far in np.linspace(0, long, 40 * waves, endpoint=False)])
     out = np.stack([np.sin(base[:, 2]), -np.cos(base[:, 2])], 1)
@@ -82,22 +83,31 @@ def guard():
     laid.clear("black")
     laid.translate(-x, -y)
     laid.no_fill()
-    for color, width in (("blue", 1.05), ("cyan", 0.8)):
+    for color, width in (("blue", 1.15), ("cyan", 0.85)):
         laid.stroke(color)
         laid.stroke_width(width)
-        laid.path(lobed(0.885))
+        laid.path(lobed(0.905))
     laid.stroke("red")
     vine(laid)
-    drawn = lambda read: shader(IRON % read, laid, size=(wide, high))
-    worn = lambda drawing: texture(drawing, wide, high, density=12)
+    toothed = Graphics(wide, high)
+    toothed.clear("black")
+    toothed.translate(-x, -y)
+    toothed.no_fill()
+    toothed.stroke("white")
+    toothed.stroke_width(1.6)
+    toothed.path(lobed(0.85))
+    drawn = lambda read: shader(IRON % read, laid, toothed, size=(wide, high))
+    worn = lambda drawing: texture(drawing, wide, high, density=18)
     face = material(**{f"{word}_texture": worn(drawn(read)) for word, read in IRON_WORDS.items()},
                     normal_texture=worn(normal(drawn(IRON_RISES), depth=0.32)))
     return group(
         model(solids.extrude(plate, 3.6, bevel_size=0.35, parts="front"), material=face),
         model(solids.extrude(plate, 3.6, bevel_size=0.35, parts=("sides", "back")), material=material("#3a2c25", metallic=0.5, roughness=0.6)),
-        model(swept(lobed(0.965), bowed(3.4, 1.7)), rotation=(pi / 2, 0, 0), position=(0, 0, 1.7),
+        model(swept(lobed(0.965), bowed(1.9, 0.9)), rotation=(pi / 2, 0, 0), position=(0, 0, 1.7),
               material=material("#4a382e", metallic=0.75, roughness=0.42)),
-        model(swept(slot, bowed(1.1, 0.55)), rotation=(pi / 2, 0, 0), position=(0, 0, 1.75), material=plain("Copper", 0.3)))
+        # Wire hammered into its groove and rubbed down with the iron stands a hair above it, so along it light comes and goes.
+        model(swept(lobed(0.905), bowed(0.8, 0.13)), rotation=(pi / 2, 0, 0), position=(0, 0, 1.78), material=plain("Silver", 0.2)),
+        model(swept(slot, bowed(0.75, 0.4)), rotation=(pi / 2, 0, 0), position=(0, 0, 1.75), material=plain("Copper", 0.3)))
 
 
 def leaning(lean=radians(52), low=25.2):

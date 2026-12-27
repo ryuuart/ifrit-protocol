@@ -47,7 +47,7 @@ class Shot(NamedTuple):
             stood = (group(*things, position=((at - (self.count - 1) / 2) * self.across * apart / self.wide, 0, 0))
                      for at, things in enumerate(cells))
             return box(lit(*stood, felt(LOW, 700), self.camera(), width=apart * self.count, height=self.high,
-                           **{"turn": radians(HELD), "exposure": 0.86 * EXPOSURE} | said))
+                           **{"turn": radians(HELD), "exposure": 1.05 * EXPOSURE} | said))
 
         picture = Session(row).frame(0).draw("device", pixel_ratio=2).image()
         pixels = np.frombuffer(picture.rgba8(), np.uint8).reshape(picture.height, picture.width, 4)

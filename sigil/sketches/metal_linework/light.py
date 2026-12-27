@@ -4,10 +4,11 @@ from math import cos, pi, radians, sin
 from typing import NamedTuple
 
 from sigil import Gradient, Graphics
+from sigil.color import mix
 from sigil.compositor import shader, stack
 from sigil.world import directional_light, environment, group, material, plane, scene, texture
 
-EXPOSURE = 998 * 1.25
+EXPOSURE = 998 * 1.35
 FLAT = -pi / 2, 0, 0                            # how what stands up is laid down
 
 
@@ -21,7 +22,7 @@ class Panel(NamedTuple):
 
 
 PANELS = [
-    Panel(-24, 47, 50, 20, "#fff6ea", 1.6),     # the key
+    Panel(-24, 47, 17, 44, "#fff6ea", 1.1),    # the key: narrow, so that what is flat and smooth shows it as a band with an edge
     Panel(82, 32, 66, 38, "#dcdad4", 0.3),
     Panel(138, 34, 12, 70, "#e8efff", 0.6),
     Panel(-104, 38, 74, 46, "#a9a6a0"),
@@ -39,10 +40,11 @@ def room(panels: list[Panel]):
                                             ("#6a645b", 1)]))
     pen.rect(0, 0, 1024, 512)
     for each in panels:
-        pen.fill(each.color)
         wide, high = 1024 * each.wide / 360, 512 * each.high / 180
         x, y = 1024 * ((0.5 + each.around / 360) % 1) - wide / 2, 512 * (0.5 - each.up / 180) - high / 2
-        for whole in (-1024, 0, 1024):
+        for whole in (-1024, 0, 1024):          # brightest near one side, as a cloth is with its bulb behind that side
+            pen.fill(Gradient.linear(x + whole, 0, x + whole + wide, 0, [(mix("black", each.color, amount), at)
+                                                                         for amount, at in ((0.8, 0), (1, 0.25), (0.35, 1))]))
             pen.rect(x + whole, y, wide, high, 6)
     return stack(pen).blurred(2)
 
@@ -51,7 +53,7 @@ def lamp(panel: Panel):
     """A panel's light comes from far off, all one way: a shine is drawn out of a sun or a bulb, and not of a rectangle that is near."""
     side, up = radians(panel.around), radians(panel.up)
     return directional_light((-sin(side) * cos(up), -sin(up), cos(side) * cos(up)), color=panel.color, intensity=panel.lux,
-                             shadows=panel.lux > 1, angular_size="3deg")
+                             shadows=panel.lux > 1, angular_size=f"{min(panel.wide, 14)}deg")
 
 
 def lit(*things, turn=0, panels=PANELS, **said):

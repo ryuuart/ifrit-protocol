@@ -9,7 +9,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from sigil import Path, curves, solids
+from sigil import Path, curves, paths, solids
 from sigil.world import Material, Mesh, group, instances, model
 
 
@@ -45,17 +45,18 @@ def edged(points, closed=False, step=0.0, crease=radians(28)) -> Edge:
 
 
 def swept(line: Path, section, *, swell: Callable | None = None, rise: Callable | None = None, over: Callable | None = None,
-          tapered=True, step=0.0) -> Mesh:
+          tapered=True, sunk=False, step=0.0) -> Mesh:
     """A section set along one line that lies on the ground, a texture's length along it and its width over the section.
 
     ``swell`` answers how wide the line is at each distance along it, as a part of its width, and ``rise`` how high it is lifted there;
-    ``over`` is the height of the ground at a place. A strip that is not ``tapered`` keeps its height as it narrows.
+    ``over`` is the height of the ground at a place. A strip that is not ``tapered`` keeps its height as it narrows. One that is
+    ``sunk`` is the wall of a cut, and is seen from inside.
     ``curves.sweep`` has one outline for all of its length, and joins the sides of a bend with one normal, so a mitre is a smear there.
     """
     around, along = edged(section), edged(line.points(0.003), line.is_closed(), step)
     girth, long = around.far[-1], along.far[-1]
     facing = np.stack([around.way[:, 1], -around.way[:, 0]], 1)
-    if ((around.at - np.mean(section, axis=0)) * facing).sum() < 0:
+    if (((around.at - np.mean(section, axis=0)) * facing).sum() < 0) != sunk:
         facing = -facing
     size = np.ones(len(along.far)) if swell is None else np.asarray(swell(along.far, long), float)
     side = np.stack([-along.way[:, 1], along.way[:, 0]], 1)
@@ -67,8 +68,10 @@ def swept(line: Path, section, *, swell: Callable | None = None, rise: Callable 
         up = up + over(flat[..., 0], flat[..., 1])
     rows, columns = up.shape
     places = np.stack([flat[..., 0], up, flat[..., 1]], -1).reshape(-1, 3)
-    normals = np.stack([facing[:, None, 0] * side[None, :, 0], np.broadcast_to(facing[:, None, 1], up.shape),
-                        facing[:, None, 0] * side[None, :, 1]], -1).reshape(-1, 3)
+    climb = np.gradient(rise(along.far), np.maximum.accumulate(along.far + 1e-6 * np.arange(columns))) if rise else np.zeros(columns)
+    upward = np.stack([-climb * along.way[:, 0], np.ones(columns), -climb * along.way[:, 1]], -1) / np.hypot(1, climb)[:, None]
+    level = np.stack([side[:, 0], np.zeros(columns), side[:, 1]], -1)
+    normals = (facing[:, None, None, 0] * level + facing[:, None, None, 1] * upward).reshape(-1, 3)
     corner = (np.arange(rows - 1)[:, None] * columns + np.arange(columns - 1)).ravel()
     faces = np.stack([corner, corner + columns, corner + 1, corner + 1, corner + columns, corner + columns + 1], 1).reshape(-1, 3)
     a, b, c = places[faces.T]
@@ -78,12 +81,28 @@ def swept(line: Path, section, *, swell: Callable | None = None, rise: Callable 
     return Mesh.triangles(places.tolist(), faces.ravel().tolist(), normals.tolist(), uvs.tolist())
 
 
-def cut_ends(line: Path, section, made: Material):
+def crowned(face: Mesh, wide: float, long: float, across: float, along: float) -> Mesh:
+    """A flat face lit as one that is a little bowed, by so many radians at its edges. No face is ever quite true, and on one that were, what
+    it mirrors would come and go all at once. A slope as slow as this is in the mesh, for a normal map has 255 steps and each would show."""
+    places, _, uvs, corners = face.measures
+    return Mesh.triangles(places, corners, [(2 * across * x / wide, 2 * along * y / long, 1) for x, y, _ in places], uvs)
+
+
+def cut_ends(line: Path, section, made: Material, rise: Callable | None = None):
     """The flat faces a line has where it was sawn through, which no brush has been over."""
     for at, turned in ((0, pi), (line.length(), 0)):
         x, y, way = line.point_at_length(at)
         outline = Path.polygon([(across if turned else -across, -up) for across, up in section])
-        yield model(solids.extrude(outline, 0.01, parts="front"), position=(x, 0, y), rotation=(0, pi / 2 - way + turned, 0), material=made)
+        yield model(solids.extrude(outline, 0.01, parts="front"), position=(x, float(rise(np.array([at]))[0]) if rise else 0, y),
+                    rotation=(0, pi / 2 - way + turned, 0), material=made)
+
+
+def stretch(line: Path, width: float, swell: Callable | None = None, step=0.0) -> Path:
+    """The ground a line covers, as an area: what is etched from a sheet, or opened in one. A stroke is only ever ink, so it is made here."""
+    along = edged(line.points(0.003), step=step)
+    half = width / 2 * (np.ones(len(along.far)) if swell is None else np.maximum(np.asarray(swell(along.far, along.far[-1]), float), 0.002))
+    left, right = along.at + half[:, None] * along.out, along.at - half[:, None] * along.out
+    return paths.union(Path.polygon(np.vstack([left, right[::-1]])))
 
 
 # Sections, for a width.
@@ -101,26 +120,38 @@ def etched(width: float, thick: float | None = None):
     return half + [(-across, up) for across, up in reversed(half)]
 
 
+def lacquered(width: float, thick: float | None = None):
+    """Lacquer over an etched line: it hangs on the shoulders, a hair thick there, and fills the corner at the foot."""
+    thick = thick or min(0.45, 0.35 * width)
+    turns = np.linspace(0, pi, 33)
+    square = lambda amount: np.sign(amount) * np.abs(amount) ** 0.55
+    return [((width / 2 + 0.16) * across, (thick + 0.05) * up) for across, up in zip(square(np.cos(turns)), square(np.sin(turns)))]
+
+
 def wire(width: float):
     return [(width / 2 * sin(turn), width / 2 * (1 - cos(turn))) for turn in np.linspace(0, tau, 29)]
-
-
-def chased(width: float):
-    """A channel, with the metal it held thrown up along both sides."""
-    half = [(width / 2, 0), *((width * (0.38 + 0.10 * cos(turn)), width * (0.10 + 0.10 * sin(turn))) for turn in np.linspace(-0.2, 0.9 * pi, 9)),
-            (0.24 * width, 0.07 * width), (0.13 * width, 0.025 * width), (0, 0.01 * width)]
-    return half + [(-across, up) for across, up in reversed(half[:-1])]
 
 
 SECTIONS = {
     "etched": etched,
     "half round": lambda width: bowed(width, width / 2),
     "round": wire,
-    "chased": chased,
     "knife edge": lambda width: [(width / 2, 0), (0.02 * width, 0.42 * width), (-0.02 * width, 0.42 * width), (-width / 2, 0)],
+    "cut": lambda width: [(across, -up) for across, up in bowed(width, 0.28 * width)],      # a round graver leaves a channel
+    "cut to a V": lambda width: [(width / 2, 0), (0, -0.42 * width), (-width / 2, 0)],
     "on edge": lambda width: [(width / 2, 0), (width / 2, 5 * width), (-width / 2, 5 * width), (-width / 2, 0)],
-    "lacquered": lambda width: bowed(width + 0.35, 0.2, 11),
+    "lacquered": lacquered,
 }
+SUNK = "cut", "cut to a V"
+
+
+def shoulder(section) -> float:
+    """How far round a section it is from the foot to where the top begins, for one that has a flat top, and 0 for any other."""
+    points = np.asarray(section, float)
+    top = points[points[:, 1] > points[:, 1].max() - 1e-6]
+    if np.ptp(top[:, 0]) < 0.3 * np.ptp(points[:, 0]):
+        return 0.0
+    return float(np.hypot(*np.diff(points[:np.argmax(points[:, 1]) + 1], axis=0).T).sum())
 
 
 def strung(line: Path, spacing: float, up: float, over: Callable | None = None) -> np.ndarray:
@@ -134,12 +165,12 @@ def grains(places, radius: float, made: Material):
     return instances(model(solids.superellipsoid((radius,) * 3, 2, width_segments=24, height_segments=16), material=made), np.asarray(places))
 
 
-def beaded(line: Path, width: float, made: Material, over=None):
+def beaded(line: Path, width: float, made: Material, over=None, sawn: Material | None = None):
     return grains(strung(line, 0.86 * width, 0.42 * width, over), width / 2, made)
 
 
-def twisted(line: Path, width: float, made: Material, over=None, pitch=2.4, hand=1, strands=2):
-    """Wires wound round one another. A closed line has a whole number of turns, or its ends would not meet."""
+def twisted(line: Path, width: float, made: Material, over=None, sawn: Material | None = None, pitch=2.4, hand=1, strands=2):
+    """Wires wound round one another. A closed line has a whole number of turns, or its ends would not meet. ``sawn`` is what cut ends are of."""
     long, closed, radius = line.length(), line.is_closed(), width / 4
     turns = max(1, round(long / (pitch * width)))
     far = np.linspace(0, long, 16 * turns + 1)[:-1 if closed else None]
@@ -151,7 +182,11 @@ def twisted(line: Path, width: float, made: Material, over=None, pitch=2.4, hand
         x_out, y_out = x - np.sin(way) * across, y + np.cos(way) * across
         up = up + over(x_out, y_out) if over else up
         wound = curves.curve(np.stack([x_out, up, y_out], 1).tolist(), closed=closed)
-        wires.append(model(curves.tube(wound, 1.06 * radius, segments=1, radial_segments=12), material=made))
+        wires.append(model(curves.tube(wound, 1.06 * radius, segments=1, radial_segments=12, open_ended=sawn is not None), material=made))
+        if sawn and not closed:
+            for end, turned in ((0, pi), (-1, 0)):
+                wires.append(model(solids.extrude(Path.circle(0, 0, 1.06 * radius), 0.01, parts="front"), material=sawn,
+                                   position=(x_out[end], up[end], y_out[end]), rotation=(0, pi / 2 - way[end] + turned, 0)))
     return group(*wires)
 
 
