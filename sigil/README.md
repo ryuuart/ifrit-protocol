@@ -694,5 +694,12 @@ and drops their machinery:
   the folder, which has the parts and no sketch. The one name was meant to be of the sketch,
   whose parts are its own. A test should assert that no folder in `sketches/` has the name of
   a file there. Until then a script that wants the sketch says `sigil.load("sketches/arms_function.py")`.
+- A sheet that prints `guest.width` as code is told by `python/tests/test_sketches.py` that the
+  name leads to nothing. The test reads what is before the dot as the module of the package of that
+  name, and `guest` is also what a sketch calls the `Guest` it holds. It was meant to take
+  the names that such a value has as well, as it does for `frame`. A test should assert that
+  `guest.publishing`, `guest.publication`, `guest.width` and `guest.height` are found and that
+  `guest.wide` is not. Until then print the name of the attribute alone, as
+  `sketches/import_native.py` does.
 - Audio and capture devices are not adapted yet, and a video written of a
   sketch has no sound.
