@@ -88,23 +88,27 @@ def edge_cut(width: float, rounded: bool = False):
     return draw
 
 
-def groove(kind: str):
-    """What stands in a cut 1.4 wide: nothing, or paint that is level with the face or a little under it."""
+def groove(kind: str, wiped: float = 0.2):
+    """What stands in a cut 1.4 wide: nothing, or paint that is level with the face or is ``wiped`` so far under it."""
     def draw(pen: Graphics):
         cut = Cut(pen, 2.6, (0, 0.5))
         deep = 0.9 if kind != "v" else 0.75
         shape = [(-0.7, 0), (0, 0.75), (0.7, 0)] if kind == "v" else [(-0.7, 0), (-0.7, deep), (0.7, deep), (0.7, 0)]
         cut.metal(shapes.polygon([(-4, 0), *shape, (4, 0), (4, 3), (-4, 3)]))
-        level = {"flush": 0.0, "sunk": 0.22}.get(kind)
+        level = {"flush": 0.0, "sunk": wiped}.get(kind)
         if level is not None:
             cut.solid(shapes.polygon([(-0.7, level), (-0.7, deep), (0.7, deep), (0.7, level)]))
         if kind == "empty" or kind == "v":
-            for x, way in ((-1.15, 1), (-0.8, 1)):          # light from the upper left, which meets one wall alone
-                end = (x + 1.15 * way, 0.32) if kind == "v" else (0.7, 0.75 - 0.35 * (x > -1))
-                cut.line((x - 0.35, -0.6), end, color=RED, width=1)
+            # Light from the upper left, which meets the far wall alone. A ray falls by ``fall`` for each step along, from where it passes the face.
+            fall = 0.62
+            for x in (-0.62, -0.2):
+                down = 0.75 / 0.7
+                end = (0.7 - (0.7 - x) * fall / (fall + down), (0.7 - x) * fall * down / (fall + down)) if kind == "v" else (0.7, (0.7 - x) * fall)
+                cut.line((x - 0.72 / fall, -0.72), end, color=RED, width=1)
         if kind == "sunk":
-            cut.measured("", (0.95, 0), (0.95, 0.22))
-            cut.said("0.2", 0.95, -0.12, color=RED, weight=700)
+            cut.measured("", (0, 0), (0, wiped))
+            cut.line((-0.7, 0), (0.7, 0), color=RED, width=0.8, dash=(2, 2))
+            cut.said(f"{wiped:g}", 0, -0.12, color=RED, weight=700)
     return draw
 
 
@@ -137,8 +141,9 @@ def _area(path: Path) -> float:
     return abs(total)
 
 
-def meter_cut(meter: Movement, slant: float):
-    """Card, needle and glass, cut across the way the needle points, and the two ways an eye looks past it."""
+def meter_cut(meter: Movement, slant: float, hidden: float):
+    """Card, needle and glass, cut across the way the needle points, and the two ways an eye looks past it. From
+    ``slant`` aside the needle lies over the place ``hidden``."""
     def draw(pen: Graphics):
         cut = Cut(pen, 17, (0, 3.6))
         half = 14.0
@@ -149,12 +154,11 @@ def meter_cut(meter: Movement, slant: float):
         cut.metal(shapes.xywh(-half, card, 2 * half, 0.9), apart=4)
         cut.solid(block(3, 0.9, 0, -4, card + 0.45), "#aab0b3")
         cut.solid(shapes.polygon([(-0.16, blade - 0.55), (0.16, blade - 0.55), (0.16, blade), (-0.16, blade)]))
-        across = meter.needle * sin(slant) / cos(slant)
         rise = blade + 5.4
         cut.line((0, card), (0, -4.6), color=ASH, width=1, dash=(3, 3))
-        cut.line((-across, card), (rise * sin(slant) / cos(slant), -5.4 + 0.0), color=RED, width=1.3)
-        cut.solid(shapes.circle(x=-across, y=card, radius=0.28), RED)
-        cut.measured(f"{across:.1f}", (-across, card + 2.0), (0, card + 2.0), off=1.5)
+        cut.line((hidden, card), (rise * sin(slant) / cos(slant), -5.4 + 0.0), color=RED, width=1.3)
+        cut.solid(shapes.circle(x=hidden, y=card, radius=0.28), RED)
+        cut.measured(f"{-hidden:.1f}", (hidden, card + 2.0), (0, card + 2.0), off=1.5)
         cut.measured(f"{meter.needle:g}", (9, blade), (9, card), off=0.7)
         cut.measured(f"{meter.glass:g}", (12.6, glass), (12.6, card), off=0.7)
         cut.said("glass", -half + 0.2, -0.9, color=ASH, align="left")
@@ -165,26 +169,32 @@ def meter_cut(meter: Movement, slant: float):
     return draw
 
 
-def gap_cut(gap: float):
-    """A button in its hole. What light finds its way down the gap is drawn as far as it comes, at 45 degrees."""
+def gap_cut(gap: float, aside: float = 0.0, radius: float = 7):
+    """A button in its hole, both sides of it, ``aside`` of the middle to the right. Where no light comes in at 45 degrees the gap is dark."""
     def draw(pen: Graphics):
-        cut = Cut(pen, 7, (0.6, 1.7))
-        cut.metal(shapes.polygon([(-12, 0), (-gap, 0), (-gap, 9), (-12, 9)]))
-        cut.metal(shapes.polygon([(0, -1.6), (0.4, -2), (12, -2), (12, 9), (0, 9)]), lean=-1)
-        cut.solid(block(gap, 9 - min(gap, 6), 0, -gap / 2, (9 + min(gap, 6)) / 2))
-        cut.line((-gap - 1.7, -1.7), (0, 0 + gap), color=RED, width=1)
+        cut = Cut(pen, 6.6, (0, 2.3))
+        left, right = gap + aside, gap - aside
+        for side, wide in ((-1, left), (1, right)):
+            inner, outer = side * radius + aside, side * (radius + gap)
+            cut.metal(shapes.polygon([(side * 14, 0), (outer, 0), (outer, 9), (side * 14, 9)]))
+            cut.solid(block(wide, 9 - wide, 0, (inner + outer) / 2, (9 + wide) / 2))
+            if gap != left:
+                cut.said(f"{wide:g}", outer + side * (0.5 if side > 0 else 1.25), -0.45, color=RED, weight=700, align="left" if side > 0 else "right")
+        low, high = -radius + aside, radius + aside
+        cut.metal(shapes.polygon([(low, 0.1), (low + 0.1, 0), (high - 0.1, 0), (high, 0.1), (high, 9), (low, 9)]), lean=-1)
+        cut.line((-radius - gap - 0.95, -0.95), (low, left), color=RED, width=1)
     return draw
 
 
 def screw_cut(proud: float):
-    """A head in its cone."""
+    """A head in its cone, to scale."""
     def draw(pen: Graphics):
-        cut = Cut(pen, 6.4, (0, 0.9))
+        cut = Cut(pen, 3.7, (0, 0.95))
         cut.metal(shapes.polygon([(-9, 0), (-2.95, 0), (-1.6, 1.35), (-1.6, 5), (-9, 5)]))
         cut.metal(shapes.polygon([(9, 0), (2.95, 0), (1.6, 1.35), (1.6, 5), (9, 5)]))
-        up = -proud * 1.6
-        head = [(-2.75, up), (-1.3, up), (-1.3, up + 1.1), (1.3, up + 1.1), (1.3, up), (2.75, up), (2.75, up + 0.12), (1.45, up + 1.5), (1.45, 5), (-1.45, 5),
-                (-1.45, up + 1.5), (-2.75, up + 0.12)]
+        up = -proud
+        head = [(-2.92, up), (-1.3, up), (-1.3, up + 1.1), (1.3, up + 1.1), (1.3, up), (2.92, up), (2.92, up + 0.1), (1.5, up + 1.52), (1.5, 5), (-1.5, 5),
+                (-1.5, up + 1.52), (-2.92, up + 0.1)]
         cut.metal(shapes.polygon(head), lean=-1, apart=4)
         if proud:
             cut.line((-9, 0), (9, 0), color=RED, width=1, dash=(3, 3))

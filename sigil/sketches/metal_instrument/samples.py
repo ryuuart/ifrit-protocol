@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
-from math import cos, pi, sin
+from math import atan, cos, pi, sin
 
 from sigil import curves, paths, shapes, solids
 from sigil.compositor import shader
 from sigil.surface import normal
 from sigil.world import group, material, model, plane, texture
-from .finishes import EDGE, FACE, WALL, Done, done, worn
+from .finishes import BORE, EDGE, FACE, WALL, Done, done, worn
 from .forms import (
     FACING, block, bottom, countersink, dark, dished, extruded, knurled, paint, plate, reached, round_hole, screw, turned, words,
 )
-from .instrument import METER, Making, knob
+from .instrument import METER, RANGE, SKIRT, TALL, WINDOW_CORNER, Making, knob
 
 
 def corner(steps: str, *, edge: float = 0.8, rounded: bool = False, wide: float = 46, high: float = 32, letter: str = "4", fine: float = 5):
@@ -26,7 +26,7 @@ def corner(steps: str, *, edge: float = 0.8, rounded: bool = False, wide: float 
         opened = outline
     figure = reached(words(letter, -13.5, 11, 13, weight=600)) if "engrave" in made else None
     floor = [] if opened is outline else [
-        model(extruded(block(w + 1, h + 1, 2.5, x, y), 0.1, parts="front"), position=(0, 0, -4), material=worn(made.skins[WALL], w, h, fine=0)),
+        model(extruded(block(w + 1, h + 1, 2.5, x, y), 0.1, parts="front"), position=(0, 0, -4), material=worn(made.skins[BORE])),
         group(countersink(made.skins[EDGE]) if EDGE in made.skins else bottom(3, -6), position=(hole[0], -hole[1], 0))]
     return group(plate(opened, 14, made, edge=edge, rounded=rounded, engraved=figure, filled="#e9e6dc", deep=0.45, fine=fine, back=True), *floor)
 
@@ -57,7 +57,7 @@ def pocketed(made: Done):
 
 def lettered(made: Done):
     cut = done(" ".join((*made.steps, "engrave fill")))
-    pale = "black" in made or "red" in made
+    pale = any(step in made for step in ("black", "red", "polish"))
     return plate(block(21, 21, 1.5), 6, cut, edge=0.6, engraved=reached(words("4", 0, 6.6, 13.2, weight=600), 0.8), deep=0.8,
                  filled="#e9e6dc" if pale else "#101011", back=True)
 
@@ -74,11 +74,14 @@ def edged(width: float, rounded: bool = False):
     return plate(block(20, 20, 2.5), 7, done("mill blast black chamfer" if width else "mill blast black"), edge=width, rounded=rounded, back=True)
 
 
-def legend(kind: str, said: str = "0.775 V"):
-    """The same words on a brushed plate: printed, cut, or cut and filled, level with the face or under it."""
-    outline, drawn = block(54, 19, 1.5), reached(words(said, 0, 4.1, 8.2, weight=600), 0.8)
+WIPED = 0.2                                     # how far under the face the paint of a sample lies
+
+
+def legend(kind: str, said: str = "dB"):
+    """The same letters on a brushed plate: printed, cut, or cut and filled, its paint wiped a little hollow."""
+    outline, drawn = block(20, 13, 1), reached(words(said, 0, 3.6, 7.2, weight=600), 0.8)
     steps = "mill brush clear chamfer" + {"printed": "", "cut": " engrave"}.get(kind, " engrave fill")
-    parts = [plate(outline, 6, done(steps), edge=0.5, engraved=None if kind == "printed" else drawn, deep=0.8, back=True)]
+    parts = [plate(outline, 6, done(steps), edge=0.5, engraved=None if kind == "printed" else drawn, deep=0.8, wiped=WIPED, back=True)]
     if kind == "printed":
         parts.append(model(extruded(drawn, 0.04), position=(0, 0, 0.02), material=paint()))
     return group(*parts)
@@ -86,28 +89,30 @@ def legend(kind: str, said: str = "0.775 V"):
 
 def lining(radius: float, top: float):
     """The dark of a gap, on a wall of it, from as far down as light at 45 degrees comes in. Nothing here shades its neighbour from the room, so it is laid by hand."""
-    return model(solids.lathe([(radius, -6), (radius, min(top, -0.31))], segments=120), rotation=FACING,
+    return model(solids.lathe([(radius, -6), (radius, top)], segments=200), rotation=FACING,
                  material=material("#040405", roughness=1, specular=0, double_sided=True))
 
 
 def fitted(gap: float, aside: float = 0.0):
-    """A button in the hole it was made for, ``gap`` wide all round, or ``aside`` from its middle."""
-    silver, black = done("turn clear chamfer"), done("mill brush clear chamfer")
-    around = paths.subtract(block(24, 24, 1.5), round_hole(0, 0, 7 + gap))
-    head = group(turned([(0, -8), (7, -8), (7, 1.6)], silver.skins[WALL]), turned([(7, 1.6), (6.5, 2.1)], silver.skins[EDGE]),
-                 turned(dished(6.5, 2.1, 0.4), silver.skins[FACE]), lining(7.01, -gap), position=(aside, 0, 0))
-    return group(lining(6.99 + gap, -gap), plate(around, 7, black, edge=0.3, back=True), head, plane(18, 18, position=(0, 0, -6), material=dark()))
+    """A button level in the hole it was made for, ``gap`` wide all round, or ``aside`` from its middle. No more is taken off an edge than
+    keeps it from cutting a finger, so what is dark between them is as wide as the gap."""
+    silver, black = done("turn clear"), done("mill brush clear")
+    around = paths.subtract(block(17.6, 17.6, 1.2), round_hole(0, 0, 7 + gap))
+    head = group(turned([(0, -7), (7, -7), (7, -0.1)], silver.skins[WALL]), turned([(7, -0.1), (6.9, 0)], silver.skins[WALL]),
+                 turned(dished(6.9, 0, 0.35), silver.skins[FACE]), lining(7.03, -gap - aside), position=(aside, 0, 0))
+    return group(lining(6.97 + gap, -gap - aside), plate(around, 7, black, back=True), head, plane(17, 17, position=(0, 0, -6), material=dark()))
 
 
 def bezel():
     """The rim of the window a meter is seen through, as the panel has it."""
-    return group(plate(paths.subtract(block(77, 51, 5), block(METER.wide - 0.4, METER.high - 0.4, 3)), 3, done("mill brush clear chamfer"), edge=0.4),
+    return group(plate(paths.subtract(block(77, 51, 5), block(METER.wide - 0.4, METER.high - 0.4, WINDOW_CORNER)), 3, done("mill brush clear chamfer"), edge=0.4),
                  model(extruded(block(76, 50, 5), 9, parts="sides"), position=(0, 0, -7), material=material("#1b1b1c", roughness=0.7)))
 
 
 def held(proud: float):
-    """A screw in its cone, its head so far over the face."""
-    return group(plate(paths.subtract(block(12, 12, 1), round_hole(0, 0, 2.95)), 6, done("mill brush clear chamfer"), edge=0.3, back=True),
+    """A screw in its cone, its head so far over a face that is dyed, as the back of the instrument is. Bare metal shows no shade: it has the
+    light of what it mirrors, and a shade takes that of the lamp alone."""
+    return group(plate(paths.subtract(block(9.4, 9.4, 0.8), round_hole(0, 0, 2.95)), 6, done("mill blast black"), back=True),
                  countersink(done("turn").skins[FACE]), screw(done("turn").skins[FACE], proud=proud, turn=0.35))
 
 
@@ -167,10 +172,12 @@ def offcut():
 
 def spare(making: Making):
     """A knob on its side, turned to show the way in for the shaft and the hole for the screw that grips it."""
-    radius = 19
+    radius = RANGE[2]
     bore = group(turned([(3.1, 2), (3.1, -2.2), (3.6, -2.7), (14, -2.7), (14.4, -2.3), (14.4, 2), (3.1, 2)], done("turn").skins[FACE]),
-                 plane(7, 7, position=(0, 0, -2.3), rotation=(0, pi, 0), material=dark()))
-    return group(group(knob(radius, 20, making), bore), position=(0, radius + 1, 0))
+                 group(bottom(3.15, 0), position=(0, 0, -2.2), rotation=(0, pi, 0)))
+    # It lies on the rim of its skirt and the far end of its knurl.
+    lean = atan(SKIRT / (TALL - 3.4))
+    return group(group(knob(radius, TALL, making), bore), rotation=(lean, 0, 0), position=(0, (radius + SKIRT) * cos(lean) + 0.35 * sin(lean), 0))
 
 
 def key(size: float = 2.5, long: float = 58, short: float = 17):
@@ -183,5 +190,5 @@ def key(size: float = 2.5, long: float = 58, short: float = 17):
 
 def loose():
     """A screw lying on the table: it rests on the rim of its head and the end of its thread."""
-    lean = 0.13
-    return group(group(screw(done("turn").skins[FACE], long=10, turn=0.4), rotation=(0, pi / 2, 0)), position=(0, 2.75, 0), rotation=(0, 0, -lean))
+    lean = 0.14
+    return group(group(screw(done("turn").skins[FACE], long=10, turn=0.4), rotation=(0, pi / 2, 0)), position=(0, 2.92, 0), rotation=(0, 0, -lean))

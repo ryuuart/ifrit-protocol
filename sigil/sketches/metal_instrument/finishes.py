@@ -1,7 +1,7 @@
 """What a surface looks like is what was done to it last: operations in a list, and the skin each leaves on what it reaches.
 
-A part of the instrument has four surfaces, its face, the edge cut round
-its outlines, its walls and the walls of what is engraved in it. An
+A part of the instrument has five surfaces: its face, the edge cut round
+its outlines, its walls, the bore of whatever is opened in it and the walls of what is engraved. An
 operation is a word. It reaches some of them, those that are there yet, and leaves each another
 :class:`Skin`, which is a colour, a roughness, a way it is brushed and the
 marks of the tool. So one place in one list changes several words of a
@@ -19,7 +19,7 @@ from sigil.compositor import shader
 from sigil.surface import normal
 from sigil.world import material, texture
 
-FACE, EDGE, WALL, CUT = "face", "edge", "wall", "cut"
+FACE, EDGE, WALL, BORE, CUT = SURFACES = "face", "edge", "wall", "bore", "cut"
 
 
 class Skin(NamedTuple):
@@ -39,25 +39,27 @@ TURNED = Skin("#dadbdc", 0.27, 0.9, "turned")
 BORED = Skin("#c4c5c6", 0.38)
 CUTTING = Skin("#eff0f1", 0.17)                 # what a diamond leaves
 
-BATHS = {"clear": "#dcdcdb", "black": "#4b4c51", "red": "#b5231c", "gold": "#d9a441"}
+BATHS = {"clear": "#dcdcdb", "black": "#51504e", "red": "#b5231c", "gold": "#d9a441"}
 
 
 def _dyed(skin: Skin, bath: str) -> Skin:
     """A hard clear skin over the metal, as rough as what it grew on and a little more, with a dye in its pores."""
     dye, under = rgba(BATHS[bath]), rgba(skin.color)
     color = "#" + "".join(f"{round(255 * a * b):02x}" for a, b in zip(dye[:3], under[:3]))
-    return skin._replace(color=color, roughness=min(1, max(skin.roughness + 0.03, 0.2)), metallic=1 if bath == "clear" else 0.92)
+    # A dye scatters some of the light by itself, so what is dyed keeps a form where it has only the dark of a room to mirror.
+    return skin._replace(color=color, roughness=min(1, max(skin.roughness + 0.03, 0.2)), metallic={"clear": 1, "black": 0.55}.get(bath, 0.9))
 
 
 # An operation is what it reaches and what it leaves there. One that opens a surface leaves it where there was none.
 OPERATIONS = {
     "saw": ((FACE, WALL), lambda skin: SAWN),
+    "square": ((WALL,), lambda skin: MILLED),
     "mill": ((FACE,), lambda skin: MILLED),
     "turn": ((FACE, WALL), lambda skin: TURNED),
-    "pocket": ((WALL,), lambda skin: BORED),
+    "pocket": ((BORE,), lambda skin: BORED),
     "chamfer": ((EDGE,), lambda skin: CUTTING),
     "engrave": ((CUT,), lambda skin: CUTTING._replace(roughness=0.3)),
-    "brush": ((FACE,), lambda skin: skin._replace(roughness=0.36, brush=0.86, marks="brushed", color=BARE)),
+    "brush": ((FACE,), lambda skin: skin._replace(roughness=0.2, brush=0.86, marks="brushed", color=BARE)),
     "blast": (None, lambda skin: skin._replace(roughness=0.6, brush=0.0, marks="blasted", color="#c3c4c5")),
     "polish": ((FACE,), lambda skin: Skin("#e6e7e8", 0.05)),
     **{bath: (None, lambda skin, bath=bath: _dyed(skin, bath)) for bath in BATHS},
@@ -83,6 +85,7 @@ def done(steps: str) -> Done:
         for name in skins if reached is None else reached:
             skins = {**skins, name: leaves(skins.get(name))}
     skins.setdefault(WALL, skins.get(FACE, BORED))
+    skins.setdefault(BORE, skins[WALL])
     return Done(skins, order)
 
 
@@ -102,14 +105,14 @@ MARKS = {
     for (var layer = 0.0; layer < 4.0; layer += 1.0) {
         high += (noise(vec2(at.x * (0.03 + 0.03 * layer) + 17.0 * layer, at.y * (1.7 + 2.3 * layer) + 5.0 * layer)) - 0.5) * 0.34;
     }""", 0.02),
-    # The arcs of a cutter 34 across that goes along the part, a step for every turn, seen before and behind its middle.
+    # The arcs of a cutter 34 across that goes along the part, 1.8 for every turn, seen before and behind its middle.
     "milled": ("""
     let row = floor(at.y / 26.0);
     let down = at.y - 26.0 * row - 13.0;
     let bow = sqrt(max(17.0 * 17.0 - down * down, 0.0));
-    let front = fract((at.x - bow) / 1.1);
-    let behind = fract((at.x + bow) / 1.1);
-    high = 0.5 * front + 0.24 * behind + 0.2 * noise(at * vec2(0.3, 0.3)) + 0.06 * step(abs(down), 12.8);""", 0.13),
+    let front = fract((at.x - bow) / 1.8);
+    let behind = fract((at.x + bow) / 1.8);
+    high = 0.5 * front + 0.24 * behind + 0.2 * noise(at * vec2(0.3, 0.3)) + 0.06 * step(abs(down), 12.8);""", 0.3),
     # Slanted grooves of the blade, some deeper.
     "sawn": ("""
     let along = at.x + 0.22 * at.y;
@@ -127,14 +130,15 @@ def _worn(marks: str, wide: float, high: float, fine: float, deep: float):
     return texture(normal(shader(_AT % drawn, size=(wide, high)), depth=deep * depth), wide, high, density=fine)
 
 
-def worn(skin: Skin, wide: float = 0, high: float = 0, *, fine: float = 5, deep: float = 1, across: bool = False):
+def worn(skin: Skin, wide: float = 0, high: float = 0, *, fine: float = 5, deep: float = 1, across: bool = False, inside: bool = False):
     """The material of a skin on a surface so many millimetres wide and high.
 
     A texture covers its surface edge to edge, so the marks are drawn anew at the size of each; ``fine`` is how many places of a
     drawing there are to a millimetre. Without a size there are none. A brush draws a light out across its own way, and
-    ``material`` is told which way that is, not which way the brush went: ``across`` has it gone up the texture.
+    ``material`` is told which way that is, not which way the brush went: ``across`` has it gone up the texture. ``inside`` is for
+    a surface that is seen from within, as the wall of a hole is.
     """
-    said = {}
+    said = {"double_sided": True} if inside else {}
     if skin.marks and wide and high and fine:
         said["normal_texture"] = _worn(skin.marks, round(wide, 3), round(high, 3), fine, deep)
     if skin.brush:

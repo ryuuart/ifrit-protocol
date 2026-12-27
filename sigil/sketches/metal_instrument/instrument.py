@@ -8,22 +8,22 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from functools import lru_cache
-from math import cos, pi, radians, sin
+from math import atan, cos, hypot, pi, radians, sin
 from typing import Any, NamedTuple
 
 from sigil import Path, paths, shapes
-from sigil.world import cuboid, group, material, model, plane
+from sigil.world import cuboid, group, model
 from . import meter
-from .finishes import EDGE, FACE, WALL, done, worn
+from .finishes import BORE, EDGE, FACE, WALL, done, worn
 from .forms import (
-    CUTTER, FINE, block, countersink, dark, dished, extruded, foot, knurled, paint, plate, reached, round_hole, screw, shade, turned, words,
+    CUTTER, FINE, block, bored, bottom, countersink, dark, dished, extruded, foot, knurled, paint, plate, reached, round_hole, screw, shade, turned, words,
 )
 
 
 class Making(NamedTuple):
     """How the instrument is made: a list of operations for each part, in their order, and the sizes a tool was set to."""
 
-    body: str = "saw mill pocket blast black chamfer"
+    body: str = "saw square mill pocket blast black chamfer"
     panel: str = "mill pocket brush clear chamfer engrave fill"
     knob: str = "turn clear chamfer"
     skirt: str = "turn blast black engrave fill"
@@ -33,18 +33,21 @@ class Making(NamedTuple):
     pitch: float = 1.0                          # of the knurl
     rounded: bool = False                       # the edges are turned over and not cut
     enamel: str = "#0e0e0f"                     # what the legends of the panel are filled with
+    number: str = "mill brush clear chamfer engrave fill"           # the plate that says which one it is
 
 
 WIDE, HIGH, DEEP = 212.0, 84.0, 46.0
 CORNER, LIP, FEET = 6.0, 4.0, 5.0               # the body's radius, how much of it stands round the panel, and how high it stands
-PANEL = 3.0                                     # thick
+PANEL, FLOOR = 3.0, 27.0                        # how thick it is, and how deep the case is hollow behind it
 METER = meter.Movement()
 WINDOW = (-54.0, -6.0)                          # the middle of each
 RANGE, TRIM = (32.5, -2.0, 19.0), (83.0, -18.0, 9.5)
+TALL, SKIRT = 14.0, 3.4                         # how far the range knob stands out, and how much wider its skirt is than itself
 BUTTONS = {"HOLD": (-26.0, 26.5), "WTD": (-40.0, 26.5)}
 LAMPS = {"OVER": (-8.5, -25.5), "SIGNAL": (-8.5, -9.5), "POWER": (-8.5, 6.5)}
 CHECK = (-8.5, 25.5)
 READOUT = (83.0, 10.5, 26.0, 8.0)
+WINDOW_CORNER, READOUT_CORNER = 3.0, 1.5        # a corner inside is as round as the tool that went into it
 VENTS = [(83 + 3.5 * (at - 3.5), 23.5) for at in range(8)]
 SCREWS = {(x, y): turn for (x, y), turn in zip([(x, y) for y in (-33.2, 33.2) for x in (-97.2, 97.2)], (0.3, 1.0, 0.72, 0.1))}
 DETENTS = range(-60, 60, 10)
@@ -73,11 +76,11 @@ def legends() -> Path:
     x, y, _ = RANGE
     for value in DETENTS:
         angle = detent(value)
-        across, down = toward(x, y, angle, 29.2)
-        said += [tick(x, y, angle, 22.4, 25.4, 0.5), words(f"+{value}" if value > 0 else f"−{-value}" if value else "0", across, down + 1.35, 2.7)]
+        across, down = toward(x, y, angle, 30.6)
+        said += [tick(x, y, angle, 23.6, 26.8, 0.5), words(f"+{value}" if value > 0 else f"−{-value}" if value else "0", across, down + 1.35, 2.7)]
         if value < 50:
-            said += [tick(x, y, detent(value + part), 22.4, 23.8, 0.32) for part in (2, 4, 6, 8)]
-    said.append(words("RANGE dBu", x, 33.6, 2.4))
+            said += [tick(x, y, detent(value + part), 23.6, 25.1, 0.32) for part in (2, 4, 6, 8)]
+    said.append(words("RANGE dBu", x, 34.2, 2.3))
     x, y, _ = TRIM
     said += [tick(x, y, radians(turn), 12, 14 if turn % 90 == 0 else 13.2, 0.4) for turn in range(-135, 136, 45)]
     fine += [words("−", x - 12.4, y + 12.6, 2.2), words("+", x + 12.4, y + 12.6, 2.2), words("TRIM", x, 2.4, 1.9)]
@@ -87,12 +90,12 @@ def legends() -> Path:
 
 
 def openings(making: Making) -> list[Path]:
-    """What goes through the panel. A corner inside is as round as the tool that went into it."""
+    """What goes through the panel."""
     x, y = WINDOW
     rx, ry, rw, rh = READOUT
     return [
-        block(METER.wide, METER.high, 3, x, y), block(rw, rh, 1, rx, ry),
-        *(round_hole(kx, ky, radius + 1 + making.gap) for kx, ky, radius in (RANGE, TRIM)),
+        block(METER.wide, METER.high, WINDOW_CORNER, x, y), block(rw, rh, READOUT_CORNER, rx, ry),
+        *(round_hole(kx, ky, 3.6 + making.gap) for kx, ky, _ in (RANGE, TRIM)),
         *(round_hole(bx, by, 4 + making.gap) for bx, by in BUTTONS.values()),
         *(round_hole(lx, ly, 3.9 + making.gap) for lx, ly in LAMPS.values()),
         round_hole(*CHECK, 4.6 + making.gap), *(block(1.7, 11, 0.85, vx, vy) for vx, vy in VENTS),
@@ -105,11 +108,11 @@ def at(x: float, y: float, z: float = 0.0) -> dict[str, tuple[float, float, floa
     return {"position": (x, -y, z)}
 
 
-def knob(radius: float, tall: float, making: Making, *, straight: bool = False, skirted: bool = True):
-    """A knob that stands on z = 0: a skirt with a pointer, a band of knurl, a groove, a chamfer and a spun face, dished."""
+def knob(radius: float, tall: float, making: Making, *, straight: bool = False, skirt: float = SKIRT):
+    """A knob that stands on z = 0: a sloped skirt so much wider, with a pointer close over the scale, a band of knurl, a groove, a chamfer and a spun face, dished."""
     metal, under = done(making.knob), done(making.skirt)
     face, edge = metal.skins[FACE], metal.skins.get(EDGE, metal.skins[FACE])
-    foot_, waist = 2.6 if skirted else 0.4, radius - 0.9
+    foot_, waist = 2.6, radius - 0.9
     band = tall - foot_ - 4.0
     rim = radius - 0.2
     cut = 1.0
@@ -122,10 +125,18 @@ def knob(radius: float, tall: float, making: Making, *, straight: bool = False, 
         # The index: a slot milled in the face and filled.
         group(cuboid(0.9, 0.42 * radius, 0.1, position=(0, 0.66 * radius, tall - 0.02 * radius), material=paint("#c8102e"))),
     ]
-    if skirted:
-        parts += [turned([(0, -2), (radius + 1, -2), (radius + 1, foot_ - 0.9), (radius + 0.4, foot_ - 0.3), (0, foot_ - 0.3)], under.skins[FACE]),
-                  cuboid(0.7, 0.05, 1.8, position=(0, radius + 1.0, 0.5), material=paint("#e9e6dc"))]
+    outer, low = radius + skirt, 0.9
+    parts += [turned([(0, 0.35), (outer, 0.35), (outer, low), (radius - 0.2, foot_), (0, foot_)], under.skins[FACE]),
+              cuboid(0.9, hypot(skirt, foot_ - low) - 0.5, 0.08, position=(0, radius + skirt / 2, (low + foot_) / 2),
+                     rotation=(-atan((foot_ - low) / (skirt + 0.2)), 0, 0), material=paint("#f3efe4"))]
     return group(*parts)
+
+
+def spindle(making: Making, long: float):
+    """What turns under a knob: a shaft in its bush, the nut that holds the bush to the panel, and the can behind with what is turned in it."""
+    metal = done("turn").skins[FACE]
+    return group(turned([(0, long), (2.6, long), (3, long - 0.4), (3, -4)], metal), turned([(3.4, 0.2), (3.5, 0.2), (3.5, -PANEL - 1)], metal),
+                 turned([(0, -PANEL - 1), (8, -PANEL - 1), (8, -13), (0, -13)], done("turn blast").skins[FACE]))
 
 
 def button(making: Making):
@@ -138,7 +149,7 @@ def socket(making: Making):
     """A jack: a turned bush with its thread, and the dark of it."""
     metal = done("turn")
     return group(turned([(3.2, -4), (3.2, 0.9), (3.6, 1.3), (4.2, 1.3), (4.6, 0.9), (4.6, -2)], metal.skins[FACE]),
-                 plane(7, 7, **at(0, 0, -3.9), material=dark()))
+                 bottom(3.25, -3.9))
 
 
 SOCKETS = {"INPUT": 58.0, "OUTPUT": 28.0}       # on the back, seen from behind
@@ -150,14 +161,14 @@ def back_legends() -> Path:
     return paths.union(*said, reached(words("600 Ω", 43, -16.5, 2.2), FINE))
 
 
-def serial() -> Any:
+def serial(making: Making = Making()) -> Any:
     """The plate that says which one it is: thin, bright, held by two rivets, its words cut and filled."""
-    made = done("mill brush clear engrave fill")
+    made = done(making.number)
     said = [words("TARNFELD", -17, -3.4, 2.6, anchor="start", weight=700), *(reached(words(line, -17, y, 1.7, anchor="start"), FINE) for line, y in (
         ("MODEL LM 2   No 0217", 0.8), ("230 V 50 Hz  4 W", 4.4), ("MADE FOR NO ONE", 8.0)))]
     outline = paths.subtract(block(46, 22, 2), round_hole(-20.4, 0, 0.8), round_hole(20.4, 0, 0.8))
     rivets = [turned([(0, 0.55), (0.7, 0.45), (1.2, 0)], done("turn").skins[FACE], segments=48) for _ in range(2)]
-    return group(plate(outline, 0.6, made, engraved=paths.union(*said), deep=0.15, fine=4),
+    return group(plate(outline, 0.8, made, edge=0.2, engraved=paths.union(*said), deep=0.15, fine=4),
                  *(group(rivet, position=(x, 0, 0)) for rivet, x in zip(rivets, (-20.4, 20.4))))
 
 
@@ -175,7 +186,7 @@ def back(making: Making, fine: float):
     return group(plate(paths.subtract(outline, *(round_hole(x, y, 2.95) for x in (-97, 97) for y in (-33, 33))), 3, made, edge=making.edge,
                        engraved=back_legends(), filled="#d8d5cb", fine=fine, back=True), *shells, *corners,
                  model(extruded(block(180, 60), 0.4, parts="front"), position=(0, 0, -7.2), material=dark()),
-                 group(serial(), position=(-68, 0, 0.6)))
+                 group(serial(making), position=(-68, 0, 0.8)))
 
 
 class Assembly(NamedTuple):
@@ -202,7 +213,11 @@ def assembled(making: Making = Making(), *, needle=0.0, ranged=0.0, trim=0.4, ov
     shell = group(
         model(extruded(lip, 0.2, parts="front"), position=(0, 0, -0.1), material=worn(black.skins[FACE], WIDE, HIGH, fine=fine)),
         model(extruded(lip, 0.2, parts="back"), position=(0, 0, 0.1 - DEEP), material=worn(black.skins[FACE], WIDE, HIGH, fine=fine)),
-        *(model(extruded(recess.reversed(), 5, parts="sides"), position=(0, 0, z), material=worn(walls)) for z in (-2.5, 2.5 - DEEP)),
+        # Hollow from the front to a floor, with a post in each corner for a screw to go into, and from the back.
+        bored(recess, FLOOR, black.skins[BORE], fine=2), bored(recess, DEEP - FLOOR - 3, black.skins[BORE], -FLOOR - 3),
+        model(extruded(recess, 3), position=(0, 0, -FLOOR - 1.5), material=worn(black.skins[BORE], WIDE, HIGH, fine=2)),
+        *(group(model(extruded(paths.subtract(round_hole(0, 0, 4.2), round_hole(0, 0, 1.25)), FLOOR - PANEL, parts=("front", "sides")),
+                      position=(0, 0, -(FLOOR + PANEL) / 2), material=worn(black.skins[BORE])), bottom(1.3, -PANEL - 2), **at(*place)) for place in SCREWS),
         model(extruded(outline, deep, parts="sides"), position=(0, 0, -DEEP / 2), material=worn(walls, outline.length(), deep, fine=fine)),
         *rims)
     holes = openings(making)
@@ -211,24 +226,23 @@ def assembled(making: Making = Making(), *, needle=0.0, ranged=0.0, trim=0.4, ov
                   *(group(countersink(silver.skins.get(EDGE, silver.skins[FACE])), **at(*place)) for place in SCREWS))
     # What is behind the openings, black, but where the meter stands.
     x, y = WINDOW
-    behind = model(extruded(paths.subtract(recess, block(METER.wide - 1, METER.high - 1, 0, x, y)), 0.5, parts="front"),
-                   position=(0, 0, -PANEL - 2.5), material=dark())
-    well = model(extruded(block(METER.wide + 0.6, METER.high + 0.6, 3, x, y).reversed(), METER.glass, parts="sides"),
-                 position=(0, 0, -METER.glass / 2 - 0.5), material=material("#1b1b1c", roughness=0.7))
+    behind = None if apart else model(extruded(paths.subtract(recess, block(METER.wide - 1, METER.high - 1, 0, x, y)), 0.5, parts="front"),
+                                      position=(0, 0, -PANEL - 2.5), material=dark())
     lit = (lambda on, off: on if over else off) if over is None or isinstance(over, bool) else over
     parts = {
-        "Glass, card and needle": group(meter.movement(needle, METER, glass=glass), **at(x, y, -0.3)),
+        "Glass, card and needle": group(meter.movement(needle, METER, glass=glass), meter.tray(METER), **at(x, y, -0.3)),
         "Panel": panel,
         "Screws": group(*(group(screw(done("turn").skins[FACE], turn=turn, long=9), **at(*place, -0.05)) for place, turn in SCREWS.items())),
-        "Range knob": group(group(knob(RANGE[2], 20, making), rotation=(0, 0, ranged)), **at(*RANGE[:2])),
-        "Trim": group(group(knob(TRIM[2], 13, making, straight=True), rotation=(0, 0, trim)), **at(*TRIM[:2])),
+        "Range knob": group(group(knob(RANGE[2], TALL, making), rotation=(0, 0, ranged)), **at(*RANGE[:2])),
+        "Trim": group(group(knob(TRIM[2], 11, making, straight=True, skirt=1.8), rotation=(0, 0, trim)), **at(*TRIM[:2])),
+        "Spindles": group(*(group(spindle(making, tall - 3), **at(kx, ky)) for (kx, ky, _), tall in ((RANGE, TALL), (TRIM, 11)))),
         "Buttons": group(*(group(button(making), **at(*place)) for place in BUTTONS.values())),
         "Lamps": group(*(group(meter.lens(*colors, lights, ring=done("turn").skins[FACE]), **at(*LAMPS[name])) for name, colors, lights in (
             ("OVER", ("#c8102e", "#ff4a2a", "#3a0a0c"), lit), ("SIGNAL", ("#8fb36a", "#e8ffc8", "#3c4034"), lambda on, off: 0.8 * on),
             ("POWER", ("#d8c9a0", "#fff0cc", "#55524a"), lambda on, off: 0.7 * on)))),
         "Socket": group(socket(making), **at(*CHECK)),
-        "Readout": group(meter.display(page, READOUT[2] + 1, READOUT[3] + 1), **at(*READOUT[:2], -1.2)) if page else None,
-        "Body": group(shell, behind, well),
+        "Readout": group(meter.display(page, READOUT[2] - 0.2, READOUT[3] - 0.2, PANEL - 0.9), **at(*READOUT[:2], -0.9)),
+        "Body": group(shell, behind),
         "Back": group(back(making, fine), position=(0, 0, -DEEP), rotation=(0, pi, 0)),
         "Feet": group(*(group(foot(7, FEET), position=(fx, -HIGH / 2 - FEET, fz)) for fx in (-86, 86) for fz in (-10, -DEEP + 10))),
     }

@@ -9,14 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from functools import lru_cache
-from math import cos, pi, sin, tau
+from math import pi, tau
 
 import numpy as np
 
 from sigil import Graphics, Path, kit, paths, shapes, solids
 from sigil.text import layout
 from sigil.world import Mesh, group, material, model, plane
-from .finishes import CUT, EDGE, FACE, WALL, Done, Skin, paint, worn
+from .finishes import BORE, CUT, EDGE, FACE, WALL, Done, Skin, paint, worn
 
 FACING = (pi / 2, 0, 0)                         # turns the axis of a lathe toward the viewer
 CUTTER, FINE = 0.3, 0.16                        # how wide the tools are that letters are engraved with, large ones and those under 2.2
@@ -39,6 +39,24 @@ def extruded(outline: Path, thick: float, *, parts: str | tuple[str, ...] = ("fr
         bevel = {"bevel_size": bevel_size, "bevel_segments": bevel_segments} if bevel_size else {}
         _EXTRUDED[asked] = solids.extrude(outline, thick, parts=parts, **bevel)
     return _EXTRUDED[asked]
+
+
+def parted(outline: Path) -> tuple[Path, Path | None]:
+    """What goes round an outline, and what is opened in it, if anything is."""
+    largest, *others = sorted(outline.subpaths(), key=lambda part: -abs(part.area()))
+    if not others:
+        return outline, None
+    opened = Path()
+    for each in others:
+        opened.extend(each)
+    return largest, opened
+
+
+def bored(opening: Path, deep: float, skin: Skin, z: float = 0.0, *, fine: float = 0, marks: float = 1):
+    """The wall of a hole that goes down from ``z``. An outline by itself is extruded as a solid whichever way it runs, so this is the wall
+    of a plug as it is seen from within."""
+    return model(extruded(opening, deep, parts="sides"), position=(0, 0, z - deep / 2),
+                 material=worn(skin, opening.length(), deep, fine=fine, deep=marks, inside=True))
 
 
 def round_hole(x: float, y: float, radius: float) -> Path:
@@ -68,12 +86,12 @@ def reached(drawn: Path, cutter: float = CUTTER) -> Path:
 # Plates.
 
 def plate(outline: Path, thick: float, made: Done, *, edge: float = 0.5, rounded: bool = False, engraved: Path | None = None,
-          filled: str = "#0e0e0f", deep: float = 0.3, fine: float = 5, marks: float = 1, back: bool = False):
+          filled: str = "#0e0e0f", deep: float = 0.3, wiped: float = 0.06, fine: float = 5, marks: float = 1, back: bool = False):
     """A plate with whatever openings its outline has, each surface in the skin that its operations left on it.
 
     An extrusion has its bevel in one piece with its walls, so a plate whose edge was cut after it was dyed is several bodies: a face
     that stands in from the edge, a slice that is all edge, and the walls behind. The bevel of an extrusion is as wide at every
-    outline too, so what is engraved is a thinner plate of its own.
+    outline too, so what is engraved is a thinner plate of its own, ``deep`` down, with its paint ``wiped`` so far under the face.
     """
     skins, (left, top, wide, high) = made.skins, outline.bounds()
     edge = edge if EDGE in skins else 0
@@ -83,23 +101,27 @@ def plate(outline: Path, thick: float, made: Done, *, edge: float = 0.5, rounded
     if engraved is not None and "engrave" in made:
         inner = paths.offset(outline, -edge, linejoin="round") if edge else outline
         cut, bevel = paths.subtract(inner, engraved), 0.06
-        said += [model(extruded(paths.offset(cut, -bevel, linejoin="round"), 0.1, parts="front"), position=(0, 0, -0.05), material=face),
+        opened = paths.offset(engraved, bevel, linejoin="round")
+        said += [model(extruded(paths.subtract(inner, opened), 0.1, parts="front"), position=(0, 0, -0.05), material=face),
                  model(extruded(cut, deep + 0.1, parts="sides", bevel_size=bevel, bevel_segments=1), position=(0, 0, -deep / 2 - 0.05),
                        material=worn(skins[CUT])),
-                 # What lies in the cut: paint a twentieth under the face, or its own floor.
-                 model(extruded(inner, 0.02, parts="front"), position=(0, 0, -0.06 if "fill" in made else -deep),
+                 # What lies in the cut: paint, or its own floor.
+                 model(extruded(inner, 0.02, parts="front"), position=(0, 0, -wiped if "fill" in made else -deep),
                        material=paint(filled) if "fill" in made else worn(skins[CUT]))]
     else:
         said.append(model(extruded(outline, thick, parts="front", bevel_size=edge, bevel_segments=segments),
                           position=(0, 0, -thick / 2), material=face))
-    long = outline.length()
     if edge:
         said.append(model(extruded(outline, 2 * edge + 0.02, parts="sides", bevel_size=edge, bevel_segments=segments),
                           position=(0, 0, -edge - 0.01), material=worn(skins[EDGE])))
     if thick - edge > 0.05:
-        said.append(model(extruded(outline, thick - edge, parts=("sides", "back") if back else "sides"),
-                          position=(0, 0, -(thick + edge) / 2),
-                          material=worn(skins[WALL], long, thick - edge, fine=fine, deep=marks)))
+        around, opened = parted(outline)
+        said.append(model(extruded(around, thick - edge, parts="sides"), position=(0, 0, -(thick + edge) / 2),
+                          material=worn(skins[WALL], around.length(), thick - edge, fine=fine, deep=marks)))
+        if opened is not None:
+            said.append(bored(opened, thick - edge, skins[BORE], -edge, fine=fine, marks=marks))
+        if back:
+            said.append(model(extruded(outline, 0.1, parts="back"), position=(0, 0, 0.05 - thick), material=worn(skins[WALL])))
     return group(*said)
 
 
@@ -167,16 +189,17 @@ def knurled(radius: float, low: float, tall: float, skin: Skin, *, pitch: float 
 
 # Fasteners.
 
-def screw(skin: Skin, *, radius: float = 2.75, turn: float = 0.0, proud: float = 0.0, long: float = 0.0):
+def screw(skin: Skin, *, radius: float = 2.92, turn: float = 0.0, proud: float = 0.0, long: float = 0.0):
     """A countersunk head whose rim is ``proud`` of z = 0, a cone of 90 degrees, with a socket for a hexagon key, and as much of its thread as is
     ``long``."""
-    key, deep, core, rim = shapes.regular_polygon(6, radius=radius * 0.47), 1.1, 1.22, 0.12
-    neck = -rim - (radius - core)
+    across, deep, core, rim = 1.3, 1.1, 1.22, 0.1
+    key, neck = shapes.regular_polygon(6, radius=across), -rim - (radius - core)
     parts = [
-        model(extruded(paths.subtract(shapes.circle(radius=radius - 0.09), key), 0.02, parts="front"), position=(0, 0, -0.01), material=worn(skin)),
-        model(extruded(key.reversed(), deep, parts="sides"), position=(0, 0, -deep / 2), material=worn(skin._replace(brush=0))),
-        bottom(radius * 0.47, -deep),
-        turned([(core, neck), (radius, -rim), (radius, -0.09), (radius - 0.09, 0)], skin),
+        # The face is turned, a little lower at the middle, but for a narrow ring about the socket, which has six sides.
+        turned([(core, neck), (radius, -rim), (radius, -0.08), (radius - 0.08, 0), (across + 0.08, -0.05)], skin),
+        model(extruded(paths.subtract(shapes.circle(radius=across + 0.09), key), 0.02, parts="front"), position=(0, 0, -0.06), material=worn(skin._replace(brush=0))),
+        bored(key, deep, skin._replace(brush=0)),
+        bottom(across, -deep),
     ]
     if long:
         pitch, crest = 0.5, 1.5

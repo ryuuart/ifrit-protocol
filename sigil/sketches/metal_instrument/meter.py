@@ -1,4 +1,4 @@
-"""A level meter: the signal it is given, a needle with a mass, the lamp that sees what the needle cannot, and the bodies of it.
+"""A level meter: the signal it is given, a needle with a mass, a peak reading and a lamp that have none, and the bodies of it.
 
 Levels are in decibels over 0.775 volts, dBu. A needle hangs in a coil
 and is turned by a voltage, so its scale is even in volts and its decibels crowd at the left. Everything on the sheet that
@@ -11,7 +11,7 @@ from math import cos, exp, log, log10, pi, radians, sin, sqrt
 from typing import NamedTuple
 
 from sigil import Gradient, Graphics, kit, paths, shapes, solids
-from sigil.world import group, lumens, material, model, plane, point_light, texture
+from sigil.world import cuboid, group, lumens, material, model, plane, point_light, texture
 from .finishes import Skin
 from .forms import FACING, block, turned
 
@@ -21,8 +21,8 @@ SIGNAL = [(0.0, 2.4, 7), (3.0, 0.3, 10), (4.0, 0.1, 10), (5.0, 0.02, 10), (6.0, 
 #: Where the range knob stands, from when.
 RANGES = [(0.0, 10), (8.6, 20), (10.6, 10)]
 STEP_TIME = 0.09                                # the knob takes to go from one detent to the next
-HOLD = 1.0                                      # the lamp stays lit after a peak
-OVER = 3.0                                      # over the scale, in dB, at which it lights
+HOLD = 1.0                                      # the peak reading looks so far back
+OVER = 3.0                                      # what the peak reads, in dB, when the lamp lights
 
 OVERSHOOT, RISE = 0.0125, 0.3                   # how far a needle runs past, and when it has come 99 per cent of the way
 DAMPING = -log(OVERSHOOT) / sqrt(pi ** 2 + log(OVERSHOOT) ** 2)
@@ -98,13 +98,25 @@ def reading(share: float) -> float:
 
 
 def peak_at(time: float) -> float:
-    """The loudest since a second ago, over the scale: what the lamp goes by, which has no mass."""
-    return max((level - range_at(max(start, time % LOOP - HOLD)) for start, long, level in SIGNAL
-                if start <= time % LOOP <= start + long + HOLD), default=-60.0)
+    """The loudest of the last second, over the scale as it stood at that moment: the reading that has no mass, which the lamp goes by.
+
+    A level holds still while it is played and the range goes one way from detent to detent, so the loudest is where one of them begins or ends.
+    """
+    now = time % LOOP
+    turns = [at for start, long, _ in SIGNAL for at in (start, start + long - 1e-6)] + [at for start, _ in RANGES for at in (start, start + STEP_TIME)]
+    moments = [now - HOLD, now, *(at for turn in turns for at in (turn, turn - LOOP) if now - HOLD <= at <= now)]
+    return max((level - range_at(at) for at in moments if (level := played(at)) is not None), default=-60.0)
 
 
 def over_at(time: float) -> bool:
     return peak_at(time) >= OVER
+
+
+def misread(aside: float, meter: Movement) -> tuple[float, float]:
+    """Which place of the card a needle hides from an eye that stands ``aside`` of square to it, to the right, and what a needle at 0 dB is
+    read as from there. The place is on the other side of the needle, to the left, where the scale is quieter."""
+    hidden = -meter.needle * sin(aside) / cos(aside)
+    return hidden, reading(1 + hidden / meter.radius / (angle_of(1) - angle_of(0)))
 
 
 # The scale.
@@ -200,6 +212,14 @@ def needle(meter: Movement, color: str = "#141312"):
     return model(solids.extrude(shape, 0.5), material=material(color, roughness=0.55))
 
 
+def tray(meter: Movement):
+    """What the movement is built into: a box behind its card, open in front, seen from outside and from within."""
+    outline, deep = block(meter.wide + 0.6, meter.high + 0.6, 3), meter.glass + 4
+    dull = {"roughness": 0.6, "specular": 0.4}
+    return group(model(solids.extrude(outline, deep, parts="sides"), position=(0, 0, -deep / 2), material=material("#232220", double_sided=True, **dull)),
+                 model(solids.extrude(outline, 0.4), position=(0, 0, -deep), material=material("#232220", **dull)))
+
+
 def hung(meter: Movement, turn, z: float, color: str = "#141312", **said):
     """A needle at its place over the card, turned by an angle to the right of straight up."""
     return group(group(needle(meter, color), rotation=(0, 0, turn)), position=(0, -meter.below, z), **said)
@@ -224,8 +244,11 @@ def movement(turn, meter: Movement = Movement(), *, glass: bool = True, lamp: fl
                              bevel_size=0.3), position=(0, 0, floor + 3.4), material=material("#1a1a1b", roughness=0.5)),
     ]
     if glass:
-        parts.append(plane(meter.wide, meter.high, position=(0, 0, -0.4), cast_shadow=False,
-                           material=material(roughness=0.01, transmission=1, thickness=0.05, ior=1.5)))
+        parts += [plane(meter.wide, meter.high, position=(0, 0, -0.4), cast_shadow=False,
+                        material=material(roughness=0.01, transmission=1, thickness=0.05, ior=1.5)),
+                  # Its edge is ground, so it is seen: a line of the green that a sheet of glass has along itself.
+                  model(solids.extrude(paths.subtract(block(meter.wide, meter.high, 3), block(meter.wide - 1.5, meter.high - 1.5, 2.3)), 0.3, bevel_size=0.12),
+                        position=(0, 0, -0.35), cast_shadow=False, material=material("#8fa79c", roughness=0.25, specular=1))]
     if lamp:
         parts += [point_light((x, meter.high / 2 - 3, floor + 5.5), color="#ffd9a0", intensity=lumens(2300 * lamp, 20), range=90, radius=1.5)
                   for x in (-20, 20)]
@@ -255,7 +278,10 @@ def lens(color: str, glow: str, dim: str, lit, *, radius: float = 2.3, ring: Ski
     return group(*said)
 
 
-def display(page, wide: float, high: float):
-    """Black glass with a page alight behind it."""
-    return group(plane(wide, high, material=material("#020203", emissive_texture=page, emissive_strength=1, roughness=0.05, specular=0.6)))
+def display(page, wide: float, high: float, deep: float = 0):
+    """Black glass with a page alight behind it, or with none, and the box of it so far ``deep`` behind."""
+    dull = material("#26251f", roughness=0.6)
+    lit = {"emissive_texture": page, "emissive_strength": 1} if page else {}
+    return group(plane(wide, high, material=material("#020203", roughness=0.05, specular=0.6, **lit)),
+                 cuboid(wide - 0.1, high - 0.1, deep, position=(0, 0, -deep / 2 - 0.02), material=dull), cuboid(wide + 2, high + 2, 5, position=(0, 0, -deep - 2.6), material=dull))
 
