@@ -13,10 +13,10 @@ from typing import NamedTuple
 
 import numpy as np
 
-from sigil import curves, io, solids
+from sigil import Path, curves, io, solids
 from sigil.compositor import shader
 from sigil.surface import normal
-from sigil.world import Material, Mesh, camera, cylinder, material, texture, torus
+from sigil.world import Material, Mesh, camera, material, texture
 
 UP = np.array((0.0, 1.0, 0.0))
 
@@ -51,7 +51,20 @@ def settled(normal) -> np.ndarray:
     return np.column_stack([np.cross(UP, half), half @ UP])
 
 
+# What is turned on a lathe. A shape of the world is a body from the start, which only the body of a sketch may make, and these are shapes alone.
+
+def rod(radius: float, long: float) -> Mesh:
+    return solids.lathe([(0, long / 2), (radius, long / 2), (radius, -long / 2), (0, -long / 2)], segments=24)
+
+
+CAP, STAKE = rod(0.052, 0.02), rod(0.032, 0.46)
+COIL = solids.lathe(Path.circle(0.036, 0, 0.009), segments=32)
+
+
 # A part.
+
+ROWS = "rotation", "scale", "color", "size", "lies_on"      # what a place says beside where it is
+
 
 @dataclass(frozen=True)
 class Part:
@@ -68,7 +81,7 @@ class Part:
     lies_on: np.ndarray = field(default_factory=lambda: np.array([""]))        # the kind of what is under it
 
     def __post_init__(self):
-        for name in ("position", "rotation", "scale", "color", "size", "lies_on"):
+        for name in ("position", *ROWS):
             rows = getattr(self, name)
             if rows is not None:
                 rows = np.atleast_1d(rows)
@@ -82,9 +95,21 @@ class Part:
         """How far each of its places is from a point."""
         return np.linalg.norm(self.position - point, axis=1)
 
+    def triangles(self) -> "Part":
+        """The triangles of a body of one place, as if each of them were a place."""
+        points, _, _, corners = self.mesh.measures
+        stands = turned(self.rotation, np.array(points) * self.scale) + self.position
+        return replace(self, position=stands[np.reshape(corners, (-1, 3))].mean(1), **{name: rows[:1] for name in ROWS if (rows := getattr(self, name)) is not None})
+
+    def of_triangles(self, which) -> "Part":
+        """The same body with some of its triangles."""
+        points, normals, places, corners = self.mesh.measures
+        kept = np.reshape(corners, (-1, 3))[which]
+        used, corners = np.unique(kept, return_inverse=True)
+        return replace(self, mesh=Mesh.triangles([points[at] for at in used], corners.ravel(), normals and [normals[at] for at in used], [places[at] for at in used]))
+
     def rows(self, which) -> "Part":
-        return replace(self, **{name: rows[which] for name in ("position", "rotation", "scale", "color", "size", "lies_on")
-                                if (rows := getattr(self, name)) is not None})
+        return replace(self, **{name: rows[which] for name in ("position", *ROWS) if (rows := getattr(self, name)) is not None})
 
 
 class Eye(NamedTuple):
@@ -108,6 +133,10 @@ class Eye(NamedTuple):
         deep, high = self.depth(points), tan(radians(self.fov / 2))
         across, up = (points - self.position) @ right, (points - self.position) @ np.cross(right, ahead)
         return (deep > 0) & (np.abs(across) < deep * high * shape + room) & (np.abs(up) < deep * high + room)
+
+
+EYE = Eye((2.3, 1.55, 7.6), (0.35, 1.12, -1.2), 26)       # where the large picture is taken from
+SHAPE = 1360 / 640                              # and how many times as wide as high it is
 
 
 def one(kind: str, mesh, surface, position=(0, 0, 0), rotation=(0, 0, 0, 1), scale=1.0, **facts) -> Part:
@@ -237,6 +266,11 @@ class Lie:
             base = ground(np.array([stone.x]), np.array([stone.z]))
             high = np.where(out < 1, np.maximum(high, base + stone.high * crown_of(out, way, stone.cut)), high)
         return high
+
+    def areas(self) -> np.ndarray:
+        """How much room there is on each stone, in square metres."""
+        way = np.linspace(0, tau, 180, endpoint=False)
+        return np.array([stone.wide * stone.deep * pi * (rim(way, stone.cut) ** 2).mean() for stone in self.stones])
 
     def beside(self, x, z) -> np.ndarray:
         """How far each point is from the nearest edge of a stone, as a share of the stone."""
@@ -388,7 +422,7 @@ def leaf_surface():
 
 
 def lying(at, normal, chance, spin=True, tip=0.2, lift=0.012) -> dict:
-    """Leaves set down on a surface: turned about their own up, tipped a little, and then settled to it. The turns are made in that order."""
+    """Leaves set down on a surface: spun about their own up, tipped a little, and then settled to it, the turns made in that order."""
     count = len(at)
     turns = turn(UP, chance.uniform(0, tau, count) if spin else np.zeros(count))
     way = chance.uniform(0, tau, count)
@@ -507,7 +541,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 def greens(x, z) -> np.ndarray:
     """What colour the moss is at a place: yellower on a rise, and deep in a hollow."""
     share = np.clip(0.5 + 0.35 * waves(x, z, 1.5, 4) + 0.25 * waves(x, z, 0.35, 5), 0, 1)[..., None]
-    return np.array((0.20, 0.28, 0.07)) * (1 - share) + np.array((0.52, 0.53, 0.12)) * share
+    return np.array((0.15, 0.23, 0.08)) * (1 - share) + np.array((0.37, 0.43, 0.15)) * share
 
 
 @lru_cache
@@ -516,7 +550,8 @@ def earth() -> Part:
     x, z = np.meshgrid(np.linspace(-9, 9, 140), np.linspace(WALL, 8.5, 100))
     high = ground(x.ravel(), z.ravel()).reshape(x.shape)
     drawn = texture(shader(NAP, picture(greens(*np.meshgrid(np.linspace(-9, 9, 512), np.linspace(WALL, 8.5, 384))))), 4096, 2776)
-    return one("moss", Mesh.grid(np.stack([x, high, z], -1).tolist()), lambda: material(color_texture=drawn, roughness=1, specular=0))
+    level = facing(ground, x.ravel(), z.ravel()).reshape(*x.shape, 3)
+    return one("moss", Mesh.grid(np.stack([x, high, z], -1).tolist(), level.tolist()), lambda: material(color_texture=drawn, roughness=1, specular=0))
 
 
 def picture(rows):
@@ -666,7 +701,7 @@ def wall() -> list[Part]:
         *(one("tile", block(15.6, 0.022, 0.62), slate, (0, HIGH + 0.245, WALL + way * away), turn((1, 0, 0), way * SLOPE)) for way in (-1, 1)),
         Part("tile", half_pipe(0.048, 0.60), slate, middle, lean, size=np.array([0.6]), lies_on=np.array(["wall"]),
              color=np.array((0.33, 0.35, 0.38)) * np.random.default_rng(3).uniform(0.75, 1.25, (len(both), 1))),
-        Part("tile", cylinder(0.052, 0.02).mesh, slate, middle + 0.30 * down + 0.012 * square,
+        Part("tile", CAP, slate, middle + 0.30 * down + 0.012 * square,
              after(lean, turn((1, 0, 0), np.full(len(both), pi / 2))), size=np.array([0.1]), lies_on=np.array(["wall"]),
              color=np.full((len(both), 3), (0.42, 0.44, 0.47))),
         *(one("tile", half_pipe(wide, 15.6), slate, (0, HIGH + 0.40 + up, WALL), turn(UP, pi / 2)) for wide, up in ((0.12, -0.02), (0.075, 0.075))),
@@ -696,16 +731,26 @@ def half_pipe(radius, long, around=10) -> Mesh:
     return Mesh.grid([[(radius * cos(a), radius * sin(a), z) for a in way[::-1]] for z in (long / 2, -long / 2)][::-1])
 
 
+POST = 0.43                                     # how high a post stands
 RAIL = 0.62                                     # how far to each side of the walk a post stands
-POSTS = 9                                       # to a side, as many as the walk has room for
+POSTS = 8                                       # to a side, as many as there is room for
 
 
+@lru_cache
 def post_places(walk) -> np.ndarray:
-    """Where a post may stand, from the camera on, by turns to the left of the walk and to the right."""
+    """Where a post may stand, from the wall toward you, by turns to the left of the walk and to the right.
+
+    They count something, so they stand along that stretch of the walk on which the lens has both of a pair from head to foot."""
     way = path(walk)
-    places = curves.along(way, POSTS, start=0.9, end=way.length() - 0.4)
-    at = np.array([np.array(place.position) + side * RAIL * np.array(place.right) for place in places for side in (-1, 1)])
-    return at + ground(at[:, 0], at[:, 2])[:, None] * UP
+
+    def pairs(places) -> np.ndarray:
+        at = np.array([np.array(place.position) + side * RAIL * np.array(place.right) for place in places for side in (-1, 1)])
+        return at + ground(at[:, 0], at[:, 2])[:, None] * UP
+
+    tried = curves.along(way, 200)
+    whole = [EYE.frames(pairs(tried) + up * UP, SHAPE, room=-0.06).reshape(-1, 2).all(1) for up in (0, POST)]
+    seen = np.flatnonzero(whole[0] & whole[1]) * way.length() / (len(tried) - 1)
+    return pairs(curves.along(way, POSTS, start=seen[0], end=min(seen[-1], way.length() - 2.3)))[::-1]
 
 
 def twine():
@@ -715,9 +760,9 @@ def twine():
 def tally(leaves: int, each: int, walk=WALK) -> list[Part]:
     """A charred post for every so many leaves that are down, and a rope that is wound twice round those that stand."""
     at = post_places(walk)[:leaves // each]
-    parts = [Part("post", cylinder(0.032, 0.46).mesh, lambda: material(color_texture=texture(CHARRED, 256, 256), roughness=0.8, specular=0.35),
+    parts = [Part("post", STAKE, lambda: material(color_texture=texture(CHARRED, 256, 256), roughness=0.8, specular=0.35),
                   at + 0.2 * UP, turn(UP, 2.4 * np.arange(len(at))), size=np.array([0.46])),
-             Part("rope", torus(0.036, 0.009).mesh, twine, np.concatenate([at + (0.35 + up) * UP for up in (-0.013, 0.004)]),
+             Part("rope", COIL, twine, np.concatenate([at + (0.35 + up) * UP for up in (-0.013, 0.004)]),
                   turn((1, 0, 0), np.full(2 * len(at), 0.14)))] if len(at) else []
     for side in (at[::2], at[1::2]):
         if len(side) > 1:
@@ -730,6 +775,7 @@ def tally(leaves: int, each: int, walk=WALK) -> list[Part]:
 # The light. The sun is said once: it is a lamp, and a bright place in the sky that everything is lit by and that whatever is smooth mirrors.
 
 SUN = 0.62, -0.66, 0.60                         # the way its light goes
+AIR = "#eae7e0"                                 # what is behind everything
 
 SKY = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
@@ -739,10 +785,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let near = max(dot(way, normalize(-params.sun)), 0.0);
     var light = mix(vec3(0.82, 0.80, 0.75), vec3(0.60, 0.65, 0.71), smoothstep(0.0, 0.9, up));
     light = light + vec3(0.34, 0.27, 0.16) * pow(near, 6.0) + vec3(1.0, 0.92, 0.75) * pow(near, 220.0);
+    let ragged = 0.6 * noise(vec2(around * 9.0, 3.0)) + 0.4 * noise(vec2(around * 31.0, up * 40.0));
+    let round = mix(vec3(0.045, 0.055, 0.030), vec3(0.34, 0.32, 0.27), smoothstep(-0.25, -0.6, way.z));
+    light = mix(light, round, smoothstep(0.03, -0.03, up - mix(0.20 + 0.26 * ragged, 0.17, smoothstep(-0.25, -0.6, way.z))));
     let under = mix(vec3(0.20, 0.20, 0.13), vec3(0.09, 0.10, 0.05), smoothstep(0.0, -0.5, up));
     return vec4(mix(under, light, smoothstep(-0.02, 0.02, up)), 1.0);
 }
-"""
+"""                                             # trees stand round the garden, and on one side its wall: what is smooth has something dark to mirror
 
 
 def sky(sun=SUN):
@@ -751,17 +800,23 @@ def sky(sun=SUN):
 
 # What is far off.
 
-HILLS = (("#dcdbd5", -26, 5.6, 9.0, 31), ("#cfd0ca", -19, 3.2, 6.0, 35))        # colour, how far back, how high, how long a hill is, and which
+HILLS = (("#d6d8d6", -44, 8.6, 21.0, 35), ("#c9cec9", -31, 5.1, 13.0, 31), ("#b7bfb5", -20, 3.1, 8.0, 52))      # colour, how far back, how high, how long a hill is, and which
+MIST = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    return vec4(mix(params.hill.rgb, params.air.rgb, smoothstep(0.05, 0.75, uv.y + 0.10 * (noise(uv * vec2(9.0, 3.0)) - 0.5))), 1.0);
+}
+"""                                             # each stands in the mist of the valley before it
 
 
 @lru_cache
 def hills() -> list[Part]:
-    """What lies beyond the wall, as a brush would have it: two washes, the farther the paler."""
-    x = np.linspace(-36, 36, 260)
+    """What lies beyond the wall, as a brush would have it: three washes, the farther the paler, each let run out to its foot."""
+    x = np.linspace(-60, 60, 900)
     parts = []
     for color, z, high, long, seed in HILLS:
-        top = high + 0.30 * high * waves(x, 0 * x, long, seed) + 0.02 * high * waves(x, 0 * x, 0.5, seed)
-        parts.append(one("hill", Mesh.grid([[(a, b, z) for a, b in zip(x, top)], [(a, -1, z) for a in x]]), lambda color=color: material(color, unlit=True)))
+        top = high * (1 + 0.30 * waves(x, 0 * x, long, seed) + 0.030 * waves(x, 0 * x, long / 6, seed + 1))
+        parts.append(one("hill", Mesh.grid([[(a, b, z) for a, b in zip(x, top)], [(a, -1, z) for a in x]]),
+                         lambda color=color: material(color_texture=texture(shader(MIST, hill=color, air=AIR), 1024, 256), unlit=True)))
     return parts
 
 
