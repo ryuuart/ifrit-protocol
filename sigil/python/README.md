@@ -8607,6 +8607,27 @@ the sketch's own lines, and the command answers 2.
   `arrange` is of the whole page. A test should assert that beside a part with an
   element whose `measure` raises everything else goes on moving, with the
   fallback in the part's place. Until then have `measure` answer a size whatever it is given.
+- With no `error_boundary` round it, what fails holds the picture for as long as it fails where it is a
+  drawing or a function under `@use_frame`, and for one frame alone where it is a computed, an
+  effect or a handler: it is told of once, and what moves beside it goes on with
+  the part as it last was. The first was meant of all of them. A test should assert that a `text` of
+  a computed that raises and a `canvas` whose function raises hold a box that turns beside them for as many
+  frames as one another. Until then put what may fail in a boundary, under which all of them are alike.
+- An `error_boundary` round `image(tree)`, where the `Tree` was made outside it, does not take what
+  fails in that tree in a frame in which nothing else is another: the error is reported once, no
+  fallback is shown, and the picture goes on as it was. It was meant to be of the part it is shown in.
+  A test should assert that the fallback stands where a computed in such a tree begins
+  to raise. Until then make the tree in the component that is given to the boundary.
+- `try_again` makes the part anew and leaves a computed that was made outside of it as it is: one that failed
+  for a reason that is no signal, a file that was missing or a line that was down, keeps its error, is not
+  run again, and the fallback is there at once. It was meant to be tried as well. A test should assert that a
+  computed of the body that raised until a plain variable was set is right after one `try_again`. Until
+  then make it in the part, or have it read a signal that the button writes.
+- A thing that `functools.cache` or a dictionary keeps past the row it was made in is shown again when its row
+  is back, and the functions under `@use_frame` that its component gave are no longer called, with no word of
+  it: `each(names, cache(lamp))` has a lamp that counts stand still from its second time on. It was meant to be refused, with
+  the advice to hold what is dear in a signal or a computed. A test should assert that such a row
+  is left out with a message that names the component. Until then keep what a thing is made of, and not the thing.
 - In a scene a body in a new row whose `position` follows a computed that raises is left
   out alone, but is reported once and no more, and the functions of that row are called all the
   same. It was meant to be told of for as long as it is left out, as on a page. A test should
@@ -8648,6 +8669,14 @@ the sketch's own lines, and the command answers 2.
   two at one place are. They were meant to be told by the time of the wall. A
   test should assert that two clicks a second of the wall apart on a paused
   sketch call `on_double_click` of nothing.
+- In the live preview a key that changes what it types while it is held stays down. The page sends the name of
+  the key as it goes down and as it comes up, so `Shift`, `A`, `Shift` let go and then `a` let go leave
+  `"A"` in `frame.keys.held` until the sketch is started again, and `A` is not heard any more. It was meant to
+  come up by the name it went down by, as in the window. A test should assert that after those
+  four on one key of the board nothing is held. Until then ask for both names, or use the window.
+- The colours CSS spells with `grey`, `grey` itself, `lightgrey`, `slategrey` and the four like them, are
+  refused, where those with `gray` are taken. They were meant to be the same colours. A test should
+  assert that `color.rgba("grey")` is `color.rgba("gray")`, and so each of the seven.
 - `sigil.physics` reads whatever it is given two numbers at a time. Two rows of three,
   `Points([[1, 2, 3], [4, 5, 6]])`, are three points, and `neighbors` of fifty places in space
   answers pairs that name places past the fiftieth. Rows that are not `(x, y)` were meant to
@@ -8731,6 +8760,15 @@ the sketch's own lines, and the command answers 2.
   a canvas goes beneath, since it counts those three alone as a picture. A scene was meant to be
   one. A test should assert that `kit.figure(scene(...), label="A", code="x")` has its code
   after the scene, with the class `under`. Until then put the scene in a `kit.well`.
+- `sigil.kit.chart` leaves out numbers along x that would touch, and draws all those up y, and
+  `sigil.kit.timeline` all of its names, one over another where they do not fit. They were
+  meant to be left out as those along x are. A test should assert that no two of the numbers of
+  `kit.chart([0.1, 0.9, 0.4], y=(0, 1), y_ticks=4, height=60)` overlap. Until then state fewer
+  `y_ticks`, and names for the ends of the line alone.
+- `kit.chart(values, at=signal)` has room at its right for the dot of `at` only while that holds a value, so
+  the chart grows by some units when it is `None` and shrinks again after. It was meant to keep one
+  size. A test should assert that the axis ends in one place with `at=None` and with `at=1`. Until then
+  let `at` stay at an end, and not at `None`.
 - `sigil.kit.studio` shows the shine of each panel twice in what is smooth: the lamp is mirrored
   as a rectangle, and so is the panel in the surroundings, one over the other, so a black
   varnish has the two added up. It was meant to be mirrored once. A test should assert that the
@@ -8790,6 +8828,13 @@ the sketch's own lines, and the command answers 2.
   should assert that a kind that writes `repr(placed.own["level"])` paints
   the same in both after `level=1` is described as `level=True`. Until then
   give such a kind values that differ.
+- A transition that names `variables`, `transition="variables 1s"`, is taken and moves nothing: what
+  wears the variable has the new value at once. It was meant to be refused, as `"--ink 1s"` is, or to move them. A test
+  should assert the one or the other. Until then name the declarations that wear it, on each thing that does.
+- `wrap_flow="start"`, `"end"` and `"clear"` part a text by the border box of an element and pass over its
+  `shape_outside` and its `shape_margin`; `"both"` goes by them. All were meant to. A test should
+  assert that a `shape_margin` of 60 makes the lines beside a box that states `"start"` shorter by 60. Until then
+  state `"both"`, or make the box as large as its shape and its margin are.
 - A border stated with a width, one of no style among them, is refused under
   a layout of a sketch's own whose settings have no `border_width`:
   `box(border="none")` is told that `border_width` is not something a box
@@ -8816,6 +8861,15 @@ the sketch's own lines, and the command answers 2.
   the durations of `sigil.motion` are. A test should assert that
   `orbit_camera(1, period="2s")` is `orbit_camera(1, period=2)`, and `"-2s"`
   goes the other way round.
+- `motion.keyframes` with two frames at one time, which is a jump, answers the value before it at that
+  very time, where a `tween` and an easing of `linear()` with a jump answer the one after. It was meant to have
+  arrived. A test should assert that `keyframes([(0, 0), (1, 0), (1, 5), (2, 5)])(1)` is 5. Until then
+  set the jump a hair earlier.
+- `motion.noise` sets out for a new value at the same moments whatever its `seed`, and all its octaves do
+  too, so two of one `frequency` stand still together at every step, and a place given by a
+  seed for x and another for y goes from corner to corner in straight lines. Two seeds were meant to owe each other
+  nothing. A test should assert that at `time=1` the speed of `noise(time, frequency=3, seed=seed)` is not 0
+  for each of several seeds. Until then give each a time of its own, `noise(time + 0.37 * seed, ...)`.
 - Some refusals do not say what to write. `sigil.shapes.parametric` raises
   Python's own error for a function that answers no pair; `Path.transformed`
   raises NumPy's for a function that calls `math.sin`, where the numbers it is
@@ -8824,7 +8878,12 @@ the sketch's own lines, and the command answers 2.
   `corner_radius` of `"max(26px, 4px)"`
   or `"calc(26px + 4px)"` is called no length with no word that `"min()"`,
   in small letters, is the one function taken. `material(color=drawing)` says what a colour is
-  written as, with no word of `color_texture`. Each was meant to name its
+  written as, with no word of `color_texture`. `motion.spring` and the waves answer with Python's own error for
+  a pair or a colour, which `motion.tween` takes, and an easing with NumPy's for an array; `time() * 2` said as `time * 2`, and
+  `time > 1`, with Python's, and no word that a signal is called; `kit.meter(None)`, `kit.table(rows, left=10)`, `fills.dots(drawing)`
+  and `fills.turbulence(("red", "3px"), "blue")` with Python's as well. A word that is none, as in `plot.label("a", 0, 0, anchor="left")`,
+  is refused only as the plot is drawn, and `fills.distance(path, *stops, repeat="reflect")` is taken for
+  `repeat=True`. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
 - `sigil.io.image` of an array of whole numbers wider than a byte keeps the low byte of each and
@@ -8837,6 +8896,12 @@ the sketch's own lines, and the command answers 2.
   along the lines within. It was meant to go by the edge of what is filled, as `solids.extrude`
   and the pen do. A test should assert that a cross of two rectangles is as deep just inside
   their crossing as `paths.union` of it. Until then give it `paths.union(outline)`.
+- `sigil.fills.grain` and `sigil.fills.turbulence` ask one point of each pixel, so where a grain or a
+  feature is smaller than a pixel they sparkle at full strength, and shimmer as they are scaled. So does a `tile` of an image with
+  `image_rendering="pixelated"` that is laid smaller than it is. All were meant to turn into their
+  mean colour, as `stripes`, `dots` and `checker` do. A test should assert that `grain("gray",
+  amount=0.6, size=0.2)` at one pixel a unit spreads no wider than the same at eight pixels a unit, averaged by
+  eight. Until then keep a grain and a feature as large as a pixel, and leave such a tile at `"auto"`.
 - `sigil.shapes.rounded` goes by the sides a path is written with and not by those that are
   seen. `Path.transformed` with a function answers short straight lines, and of each no
   more than half is cut, so a square of 100 rounded by 8 loses its
@@ -8957,7 +9022,8 @@ the sketch's own lines, and the command answers 2.
   `step_index(0.6, period=0.2)` is 3 already, so the two disagree for a
   frame. They were meant to turn over together. A test should assert that
   `loop(step * 0.2, 0.2)` is 0, to within a millionth, for every whole `step`
-  up to 1000. Until then take the way through a period from `hold`.
+  up to 1000. The waves have it too: `square(0.6, 0, 1, period=0.2)` is 0, still at the end of
+  the third swing, where it was meant to be 1. Until then take the way through a period from `hold`.
 - `sigil.surface.brushed` answers the way of the brush, and a material draws its shine
   out that way, where a scratch throws light out across itself. So a disc brushed round
   is lit to the left and the right of its middle under a lamp that stands toward the
@@ -9020,6 +9086,10 @@ the sketch's own lines, and the command answers 2.
   those words, since what is no file is taken for markup. A name that was misspelt was meant
   to be refused, with where it was looked for. A test should assert that text with no `<` in
   it which names no file raises. Until then give a `pathlib.Path`, which is refused.
+- `classes={"lit": False}` of an element of `sigil.page` is the class `lit`, since a dict is
+  read as the list of its names. It was meant to be none, as for an element of `sigil.elements`. A test should
+  assert that `page.div("a", classes={"lit": False})` has no class. Until then write
+  `classes=["lit"] if lit else []`.
 - In a page, CSS `backdrop-filter`, masks and filters other than blur and
   drop shadow are not drawn; see `crates/sigil-page`. An element of
   `sigil.elements` takes all three.
