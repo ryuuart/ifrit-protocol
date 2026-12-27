@@ -37,9 +37,10 @@ from math import ceil, log10
 from pathlib import Path
 from typing import NamedTuple
 
-from sigil import kit, scales, sketch
+from sigil import Frame, kit, on_cleanup, scales, sketch, use_frame
 from sigil.elements import box, row, rule, span, text
 from sigil.plot import area, dots, label, line, rules
+from sigil.signals import computed, each, signal
 from sigil.text import layout
 
 LIVE = False
@@ -97,8 +98,8 @@ class Source:
 
     def __init__(self, address):
         self.address = address
-        self.state = "waiting" if LIVE else "replaying"
-        self.count = 0
+        self.state = signal("waiting" if LIVE else "replaying")
+        self.count = signal(0)
 
 
 def recorded(name):
@@ -277,7 +278,7 @@ def wind(weather):
 
 def account(source, name, how, code, *lines, marked):
     """What state a source is in and how much it has brought, over the lines that read it."""
-    state = source.state if source.state in WELL else span(source.state, color=RED)
+    state = computed(lambda: source.state() if source.state() in WELL else span(source.state(), color=RED))
     return kit.section(name, row(
         kit.listing(*lines, marked=marked, font_size=12, flex_grow=1),
         kit.output({"state": state, "arrivals": source.count}, width=208), gap=20),
@@ -285,104 +286,114 @@ def account(source, name, how, code, *lines, marked):
 
 
 @sketch(size=(1440, 1480), capture_at=12)
-class PythonMarketTape:
-    def setup(self):
-        self.trades = deque(maxlen=KEPT)
-        self.weather = None
-        self.stream = Source(STREAM)
-        self.forecast = Source(FORECAST)
-        self.recordings, self.tasks = [], []
-        if LIVE:
-            # Nothing turns an event loop for a sketch, so it has one of its own: made here, turned in update and
-            # closed in finish.
-            self.loop = asyncio.new_event_loop()
-            self.tasks = [self.loop.create_task(task) for task in (self.listen(), self.poll())]
-        else:
-            self.recordings = [(recorded("tape.jsonl"), self.trade), (recorded("weather.jsonl"), self.reading)]
+def python_market_tape():
+    trades = deque(maxlen=KEPT)
+    weather = None
+    stream, forecast = Source(STREAM), Source(FORECAST)
+    recordings, tasks = [], []
 
-    async def listen(self):
+    async def listen():
         """Hands over every trade the stream pushes, connecting again whenever it drops."""
         import websockets
 
-        self.stream.state = "connecting"
+        stream.state.set("connecting")
         async for connection in websockets.connect(STREAM):
-            self.stream.state = "open"
+            stream.state.set("open")
             try:
                 async for message in connection:
-                    self.trade(json.loads(message))
+                    trade(json.loads(message))
             except websockets.ConnectionClosed:
                 pass
-            self.stream.state = "reconnecting"
+            stream.state.set("reconnecting")
 
-    async def poll(self):
+    async def poll():
         """Asks for the weather, over and over."""
         import httpx
 
         async with httpx.AsyncClient(timeout=10) as client:
             while True:
-                self.forecast.state = "asking"
+                forecast.state.set("asking")
                 try:
                     response = await client.get(FORECAST, params=PLACE)
-                    self.reading(response.raise_for_status().json())
+                    reading(response.raise_for_status().json())
                 except httpx.HTTPError as error:
-                    self.forecast.state = f"failed: {type(error).__name__}"
+                    forecast.state.set(f"failed: {type(error).__name__}")
                 await asyncio.sleep(POLL_SECONDS)
 
-    def trade(self, message):
-        self.trades.append(Trade.read(message))
-        self.stream.count += 1
+    def trade(message):
+        trades.append(Trade.read(message))
+        stream.count.set(stream.count() + 1)
 
-    def reading(self, message):
-        self.weather = message["current_weather"]
-        self.forecast.count += 1
-        self.forecast.state = "ok"
+    def reading(message):
+        nonlocal weather
+        weather = message["current_weather"]
+        forecast.count.set(forecast.count() + 1)
+        forecast.state.set("ok")
 
-    def update(self):
-        for arrivals, arrived in self.recordings:
-            while arrivals and arrivals[0]["at"] <= self.context.clock.time:
+    if LIVE:
+        # Nothing turns an event loop for a sketch, so it has one of its own: made here, turned in update()
+        # and closed in finish().
+        loop = asyncio.new_event_loop()
+        tasks = [loop.create_task(task) for task in (listen(), poll())]
+    else:
+        recordings = [(recorded("tape.jsonl"), trade), (recorded("weather.jsonl"), reading)]
+
+    @use_frame(time_step=1 / 60)
+    def update(frame: Frame):
+        for arrivals, arrived in recordings:
+            while arrivals and arrivals[0]["at"] <= frame.time:
                 arrived(arrivals.popleft()["message"])
-        if self.tasks:
-            self.loop.call_soon(self.loop.stop)  # so the loop runs what is ready, and waits for nothing
-            self.loop.run_forever()
-        for task in self.tasks:
+        if tasks:
+            loop.call_soon(loop.stop)  # so the loop runs what is ready, and waits for nothing
+            loop.run_forever()
+        for task in tasks:
             if task.done():
                 task.result()  # raises what ended it, a library that is not installed among them
 
-    def draw(self):
-        trades = list(self.trades)
-        shown, newest = trades[-HISTORY:], trades[-ROWS:]
-        return kit.stage(
-            kit.section("The tape", tape(shown), note="A price over how much bitcoin went at it, the newest at the right. Each new trade pushes the oldest out.",
-                        code="trades[-NEWEST:]"),
-            kit.columns(
-                kit.section("The price of one bitcoin", price(shown), note="In USDT, a token held at a dollar.",
-                            code="shown[-1].price", gap=18),
-                kit.section(f"The last {len(newest)}" if newest else "No trade yet", listed(newest), note="Newest first, worth in USDT.",
-                            code="reversed(trades[-ROWS:])"),
-                spans=(8, 4)),
-            kit.columns(
-                kit.section("How fast they come", arriving(trades), code="rate(trades)", gap=18),
-                kit.section("How warm Chicago is", temperature(self.weather), code='weather["temperature"]', gap=18),
-                kit.section("How it blows there", wind(self.weather), code='weather["windspeed"]', gap=18),
-            ),
-            kit.columns(
-                account(self.stream, "websockets", "Pushed: a trade lands when it is struck.", "self.listen()",
-                       "async for message in connection:", "    self.trade(json.loads(message))", marked="async for"),
-                account(self.forecast, "httpx", f"Polled: asked again every {POLL_SECONDS} seconds.", "self.poll()",
-                       "response = await client.get(FORECAST, params=PLACE)",
-                       "self.reading(response.raise_for_status().json())", marked="await"),
-            ),
-            title="Market tape",
-            subtitle="Bitcoin's trades and Chicago's weather, handed to the page by two ordinary Python libraries with "
-                     "nothing between.",
-            footer="Two asyncio tasks on one event loop, turned once a step on the sketch's own thread" if LIVE else
-                   "Replayed from tape.jsonl and weather.jsonl, sixteen recorded seconds. LIVE = True listens to the servers",
-            stylesheet=STYLESHEET,
-        )
-
-    def finish(self):
-        if self.tasks:
-            for task in self.tasks:
+    @on_cleanup
+    def finish():
+        if tasks:
+            for task in tasks:
                 task.cancel()
-            self.loop.run_until_complete(asyncio.gather(*self.tasks, return_exceptions=True))
-            self.loop.close()
+            loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
+            loop.close()
+
+    def shown():
+        return list(trades)[-HISTORY:]
+
+    def newest():
+        return list(trades)[-ROWS:]
+
+    def after(source, component):
+        """What a component makes of all that has arrived, made again after each arrival from a source."""
+        return each(computed(lambda: [source.count()]), lambda count: component())
+
+    return kit.stage(
+        kit.section("The tape", after(stream, lambda: tape(shown())), note="A price over how much bitcoin went at it, the newest at the right. Each new trade pushes the oldest out.",
+                    code="trades[-NEWEST:]"),
+        kit.columns(
+            kit.section("The price of one bitcoin", after(stream, lambda: price(shown())), note="In USDT, a token held at a dollar.",
+                        code="shown[-1].price", gap=18),
+            kit.section(computed(lambda: f"The last {min(stream.count(), ROWS)}" if stream.count() else "No trade yet"),
+                        after(stream, lambda: listed(newest())), note="Newest first, worth in USDT.",
+                        code="reversed(trades[-ROWS:])"),
+            spans=(8, 4)),
+        kit.columns(
+            kit.section("How fast they come", after(stream, lambda: arriving(list(trades))), code="rate(trades)", gap=18),
+            kit.section("How warm Chicago is", after(forecast, lambda: temperature(weather)), code='weather["temperature"]', gap=18),
+            kit.section("How it blows there", after(forecast, lambda: wind(weather)), code='weather["windspeed"]', gap=18),
+        ),
+        kit.columns(
+            account(stream, "websockets", "Pushed: a trade lands when it is struck.", "self.listen()",
+                   "async for message in connection:", "    self.trade(json.loads(message))", marked="async for"),
+            account(forecast, "httpx", f"Polled: asked again every {POLL_SECONDS} seconds.", "self.poll()",
+                   "response = await client.get(FORECAST, params=PLACE)",
+                   "self.reading(response.raise_for_status().json())", marked="await"),
+        ),
+        title="Market tape",
+        subtitle="Bitcoin's trades and Chicago's weather, handed to the page by two ordinary Python libraries with "
+                 "nothing between.",
+        footer="Two asyncio tasks on one event loop, turned once a step on the sketch's own thread" if LIVE else
+               "Replayed from tape.jsonl and weather.jsonl, sixteen recorded seconds. LIVE = True listens to the servers",
+        stylesheet=STYLESHEET,
+    )

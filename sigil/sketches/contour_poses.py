@@ -290,62 +290,61 @@ def cell(label, code, caption, shown):
 
 
 @sketch(size=(1440, 2022), capture_at=0.05, tags=("Geometry/Paths",))
-class ContourPoses:
-    def setup(self):
-        return kit.stage(
-            kit.columns(
-                kit.section("The star by the distance along it", large(560, 2.9, 292, 296),
-                            note=f"A small tick is 10 units. In red, the seam, and what is asked at {AT}.",
-                            code=f"place = arrange.on_path(star, {AT})"),
-                measured(), spans=(8, 4)),
-            kit.section("The way it heads, pulled straight", heading(230),
-                        note=f"Round the star once is a full turn. A corner is where the heading jumps by more than "
-                             f"{TURN.replace('deg', '°')}. At the foot, tinted is within {WINDOW} units of one, black is between two.",
-                        code=f'threshold_angle="{TURN}"'),
-            kit.columns(
-                kit.section("Dealt evenly, and past the ends", kit.comparison(
-                    cell("Stations", f"arrange.along(star, {STATIONS})", f"{STATIONS} equal steps, ticks square to it.",
-                         stations()),
-                    cell("Held at the ends", "star.point_at_length(distance)", "Each red dot is two, held at an end.",
-                         past_the_ends(lambda distance: arrange.Placement(*STAR.point_at_length(distance)),
-                                       lambda share: min(1, max(0, share)), 1)),
-                    cell("Going round again", "arrange.on_path(star, distance)", "The same, carried on over the seam.",
-                         past_the_ends(lambda distance: arrange.on_path(STAR, distance), lambda share: share % 1, -1)),
-                ), note=f"The last two from −0.2 to 1.2 times the length, dotted {BESIDE} units aside."),
-                kit.section("Cut at its corners", kit.comparison(
-                    cell("Found", "corners(star)", "Come to in black, and left in red.", tangents()),
-                    cell("Near one", f"around_corners(star, {WINDOW})", f"The outline within {WINDOW} units of a turn.",
-                         cut(NEAR, RED)),
-                    cell("Between two", "BETWEEN", "What the windows leave of it.", cut(BETWEEN, INK)),
-                ), note="What is near a corner and what is between two come to the whole length.")),
-            kit.columns(
-                kit.section("A line moved aside", kit.comparison(
-                    cell("By a constant", f"displace(hexagon, {RAIL})", "Outside a corner it goes round in an arc.",
-                         rail(f"{RAIL}", RAIL)),
-                    cell("By a wave", "displace(hexagon, wave)", f"Up to {SWING} units out, and as far in.",
-                         rail(f"±{SWING}", wave)),
-                    cell("A wave as a width", "band(wave)", "It pinches shut where the wave is 0.",
-                         filled(f"0–{SWING}", WAVED)),
-                ), note="Black is the hexagon, red the line one rule walks."),
-                kit.section("A band on one side", kit.comparison(
-                    cell("Astride", f'band({RAIL}, "both")', "Half of the width on each side.",
-                         filled(f"{RAIL / 2:g} + {RAIL / 2:g}", BANDS["both"])),
-                    cell("Outside", f'band({RAIL}, "outside")', "The hexagon is the inner edge.", filled(f"{RAIL} out", BANDS["outside"])),
-                    cell("Inside", f'band({RAIL}, "inside")', "The hexagon is the outer edge.", filled(f"{RAIL} in", BANDS["inside"])),
-                ), note=f"{RAIL} units wide in each.")),
-            kit.columns(
-                kit.section("How far aside, by the distance along the hexagon", kit.chart(
-                    {"constant": lambda distance: RAIL, "wave": wave}, x=(0, HEXAGON.length()), y=(-SWING, RAIL), marked="wave",
-                    x_ticks=range(0, 481, 80), y_ticks=(-SWING, 0, RAIL), height=108), minor=True),
-                kit.section("What each band measures", kit.table(
-                    [*((name, f"{outer.length():.1f}", f"{inner.length():.1f}", f"{room.area():,.1f}")
-                       for name, (outer, inner, room) in zip(("Astride", "Outside", "Inside"), BANDS.values())),
-                     ("A wave as a width, whose edges cross", None, None, f"{WAVED[2].area():,.1f}")],
-                    heads=("In units", "outer edge", "inner edge", "area"),
-                    grid_template_columns="2fr 1fr 1fr 1fr"), minor=True)),
-            title="Read a path by distance",
-            subtitle="How far along an outline a place lies is one number. It says where the place is, which way the line "
-                     "runs there and which way is aside.",
-            footer="A rail is the same walk with a distance aside, and a band is the room between two rails.",
-            stylesheet=kit.STYLESHEET,
-        )
+def contour_poses():
+    return kit.stage(
+        kit.columns(
+            kit.section("The star by the distance along it", large(560, 2.9, 292, 296),
+                        note=f"A small tick is 10 units. In red, the seam, and what is asked at {AT}.",
+                        code=f"place = arrange.on_path(star, {AT})"),
+            measured(), spans=(8, 4)),
+        kit.section("The way it heads, pulled straight", heading(230),
+                    note=f"Round the star once is a full turn. A corner is where the heading jumps by more than "
+                         f"{TURN.replace('deg', '°')}. At the foot, tinted is within {WINDOW} units of one, black is between two.",
+                    code=f'threshold_angle="{TURN}"'),
+        kit.columns(
+            kit.section("Dealt evenly, and past the ends", kit.comparison(
+                cell("Stations", f"arrange.along(star, {STATIONS})", f"{STATIONS} equal steps, ticks square to it.",
+                     stations()),
+                cell("Held at the ends", "star.point_at_length(distance)", "Each red dot is two, held at an end.",
+                     past_the_ends(lambda distance: arrange.Placement(*STAR.point_at_length(distance)),
+                                   lambda share: min(1, max(0, share)), 1)),
+                cell("Going round again", "arrange.on_path(star, distance)", "The same, carried on over the seam.",
+                     past_the_ends(lambda distance: arrange.on_path(STAR, distance), lambda share: share % 1, -1)),
+            ), note=f"The last two from −0.2 to 1.2 times the length, dotted {BESIDE} units aside."),
+            kit.section("Cut at its corners", kit.comparison(
+                cell("Found", "corners(star)", "Come to in black, and left in red.", tangents()),
+                cell("Near one", f"around_corners(star, {WINDOW})", f"The outline within {WINDOW} units of a turn.",
+                     cut(NEAR, RED)),
+                cell("Between two", "BETWEEN", "What the windows leave of it.", cut(BETWEEN, INK)),
+            ), note="What is near a corner and what is between two come to the whole length.")),
+        kit.columns(
+            kit.section("A line moved aside", kit.comparison(
+                cell("By a constant", f"displace(hexagon, {RAIL})", "Outside a corner it goes round in an arc.",
+                     rail(f"{RAIL}", RAIL)),
+                cell("By a wave", "displace(hexagon, wave)", f"Up to {SWING} units out, and as far in.",
+                     rail(f"±{SWING}", wave)),
+                cell("A wave as a width", "band(wave)", "It pinches shut where the wave is 0.",
+                     filled(f"0–{SWING}", WAVED)),
+            ), note="Black is the hexagon, red the line one rule walks."),
+            kit.section("A band on one side", kit.comparison(
+                cell("Astride", f'band({RAIL}, "both")', "Half of the width on each side.",
+                     filled(f"{RAIL / 2:g} + {RAIL / 2:g}", BANDS["both"])),
+                cell("Outside", f'band({RAIL}, "outside")', "The hexagon is the inner edge.", filled(f"{RAIL} out", BANDS["outside"])),
+                cell("Inside", f'band({RAIL}, "inside")', "The hexagon is the outer edge.", filled(f"{RAIL} in", BANDS["inside"])),
+            ), note=f"{RAIL} units wide in each.")),
+        kit.columns(
+            kit.section("How far aside, by the distance along the hexagon", kit.chart(
+                {"constant": lambda distance: RAIL, "wave": wave}, x=(0, HEXAGON.length()), y=(-SWING, RAIL), marked="wave",
+                x_ticks=range(0, 481, 80), y_ticks=(-SWING, 0, RAIL), height=108), minor=True),
+            kit.section("What each band measures", kit.table(
+                [*((name, f"{outer.length():.1f}", f"{inner.length():.1f}", f"{room.area():,.1f}")
+                   for name, (outer, inner, room) in zip(("Astride", "Outside", "Inside"), BANDS.values())),
+                 ("A wave as a width, whose edges cross", None, None, f"{WAVED[2].area():,.1f}")],
+                heads=("In units", "outer edge", "inner edge", "area"),
+                grid_template_columns="2fr 1fr 1fr 1fr"), minor=True)),
+        title="Read a path by distance",
+        subtitle="How far along an outline a place lies is one number. It says where the place is, which way the line "
+                 "runs there and which way is aside.",
+        footer="A rail is the same walk with a distance aside, and a band is the room between two rails.",
+        stylesheet=kit.STYLESHEET,
+    )

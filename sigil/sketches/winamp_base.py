@@ -33,8 +33,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from sigil import io, motion, sketch
+from sigil import Frame, io, motion, sketch, use_frame, use_time
 from sigil.elements import image
+from sigil.signals import computed, signal
 
 WIDTH, HEIGHT, PIXEL = 440, 649, 3
 
@@ -433,66 +434,69 @@ def curve(bands):
 TITLE = spelled(f"{PLAYING + 1}. {TRACKS[PLAYING][0]} ({minutes(TRACKS[PLAYING][1])})  ***  ")
 
 
+def draw_playing(window, time, played, bars, caps):
+    clock = f"{int(played) // 60:2}{int(played) % 60:02}"
+    for x, digit in zip((48, 60, 78, 90), clock):
+        if digit != " ":
+            window.stamp(DIGITS[int(digit)], x, 26, "lit")
+
+    shift = int(TITLE_SPEED * max(0, time - 1))
+    window.stamp(np.roll(TITLE, -shift, axis=1)[:, :154], 111, 27, "lit")
+
+    x = 16 + round(219 * played / TRACKS[PLAYING][1])
+    window.rect(x, 72, 29, 10, "key")
+    window.edge(x, 72, 29, 10, "key-light", "key-deep")
+    window.rect(x + 1, 80, 27, 1, "key-shadow")
+    window.rect(x + 13, 74, 1, 6, "key-shadow")
+    window.rect(x + 15, 74, 1, 6, "key-light")
+
+    view = window.part(24, 43, 76, ROWS)
+    if TRACE[0] <= time < TRACE[1]:
+        view.trace(wave(time), TRACE_COLORS[np.minimum(4, abs(np.arange(ROWS) - 8) // 2)])
+        return
+    for index, (bar, cap) in enumerate(zip(np.rint(bars).astype(int), np.rint(caps).astype(int))):
+        view.rect(4 * index, ROWS - bar, 3, bar, BAR_COLORS[ROWS - bar:, None])
+        if cap:
+            view.rect(4 * index, max(0, ROWS - 1 - cap), 3, 1, CAP_COLOR)
+
+
+def draw_faders(window, gains):
+    graph = window.part(87, 18, 111, 17)
+    graph.rect(0, 8 - round(7 * gains[0]), 111, 1, "preamp")
+    graph.trace(curve(gains[1:]), BAR_COLORS[np.arange(17) * 15 // 16])
+    for left, gain in zip(FADERS, gains):
+        window.rect(left + 6, 40, 3, 59, FADER_COLORS[round((1 - gain) / 2 * 5)])
+        top = 39 + thumb(gain)
+        window.rect(left + 1, top, 12, 11, "key")
+        window.edge(left + 1, top, 12, 11, "key-light", "key-deep")
+        window.rect(left + 3, top + 5, 8, 1, "key-shadow")
+
+
 @sketch(size=(WIDTH * PIXEL, HEIGHT * PIXEL), capture_at=7.4, tags=("Interfaces/Desktop",))
-class WinampBase:
-    def setup(self):
-        self.still = np.zeros((HEIGHT, WIDTH, 3), np.uint8)
-        screen = Screen(self.still)
-        draw_desktop(screen)
-        draw_player(screen.part(*PLAYER))
-        draw_equalizer(screen.part(*EQUALIZER))
-        draw_playlist(screen.part(*PLAYLIST))
-        self.bars, self.caps, self.falling = np.zeros((3, BARS))  # in rows, and rows a second
+def winamp_base():
+    time = use_time()
+    still = np.zeros((HEIGHT, WIDTH, 3), np.uint8)
+    screen = Screen(still)
+    draw_desktop(screen)
+    draw_player(screen.part(*PLAYER))
+    draw_equalizer(screen.part(*EQUALIZER))
+    draw_playlist(screen.part(*PLAYLIST))
+    bars, caps, falling = map(signal, np.zeros((3, BARS)))  # in rows, and rows a second
 
-    def update(self):
-        delta = self.context.clock.delta
-        self.bars = np.maximum(spectrum(self.context.clock.time), self.bars - 40 * delta)
-        self.falling = np.where(self.bars >= self.caps, 0, self.falling + 30 * delta)
-        self.caps = np.maximum(self.bars, self.caps - self.falling * delta)
+    @use_frame(time_step=1 / 60)
+    def fall(frame: Frame):
+        bars.set(np.maximum(spectrum(frame.time), bars() - 40 * frame.delta))
+        falling.set(np.where(bars() >= caps(), 0, falling() + 30 * frame.delta))
+        caps.set(np.maximum(bars(), caps() - falling() * frame.delta))
 
-    def draw(self):
-        time = self.context.clock.time
-        screen = Screen(self.still.copy())
-        played = (START + time) % TRACKS[PLAYING][1]
-        gains = [gain(fader, time) for fader in range(len(FADERS))]
-        self.draw_playing(screen.part(*PLAYER), time, played)
-        self.draw_faders(screen.part(*EQUALIZER), gains)
+    def shown():
+        screen = Screen(still.copy())
+        played = (START + time()) % TRACKS[PLAYING][1]
+        gains = [gain(fader, time()) for fader in range(len(FADERS))]
+        draw_playing(screen.part(*PLAYER), time(), played, bars(), caps())
+        draw_faders(screen.part(*EQUALIZER), gains)
         screen.part(*PLAYLIST).write(f"{minutes(int(played)):>5}", 187, 330, "list")
-        screen.draw("cursor", *pointer(time))
-        return image(io.image(screen.pixels), image_rendering="pixelated")
+        screen.draw("cursor", *pointer(time()))
+        return io.image(screen.pixels)
 
-    def draw_playing(self, window, time, played):
-        clock = f"{int(played) // 60:2}{int(played) % 60:02}"
-        for x, digit in zip((48, 60, 78, 90), clock):
-            if digit != " ":
-                window.stamp(DIGITS[int(digit)], x, 26, "lit")
-
-        shift = int(TITLE_SPEED * max(0, time - 1))
-        window.stamp(np.roll(TITLE, -shift, axis=1)[:, :154], 111, 27, "lit")
-
-        x = 16 + round(219 * played / TRACKS[PLAYING][1])
-        window.rect(x, 72, 29, 10, "key")
-        window.edge(x, 72, 29, 10, "key-light", "key-deep")
-        window.rect(x + 1, 80, 27, 1, "key-shadow")
-        window.rect(x + 13, 74, 1, 6, "key-shadow")
-        window.rect(x + 15, 74, 1, 6, "key-light")
-
-        view = window.part(24, 43, 76, ROWS)
-        if TRACE[0] <= time < TRACE[1]:
-            view.trace(wave(time), TRACE_COLORS[np.minimum(4, abs(np.arange(ROWS) - 8) // 2)])
-            return
-        for index, (bar, cap) in enumerate(zip(np.rint(self.bars).astype(int), np.rint(self.caps).astype(int))):
-            view.rect(4 * index, ROWS - bar, 3, bar, BAR_COLORS[ROWS - bar:, None])
-            if cap:
-                view.rect(4 * index, max(0, ROWS - 1 - cap), 3, 1, CAP_COLOR)
-
-    def draw_faders(self, window, gains):
-        graph = window.part(87, 18, 111, 17)
-        graph.rect(0, 8 - round(7 * gains[0]), 111, 1, "preamp")
-        graph.trace(curve(gains[1:]), BAR_COLORS[np.arange(17) * 15 // 16])
-        for left, gain in zip(FADERS, gains):
-            window.rect(left + 6, 40, 3, 59, FADER_COLORS[round((1 - gain) / 2 * 5)])
-            top = 39 + thumb(gain)
-            window.rect(left + 1, top, 12, 11, "key")
-            window.edge(left + 1, top, 12, 11, "key-light", "key-deep")
-            window.rect(left + 3, top + 5, 8, 1, "key-shadow")
+    return image(computed(shown), image_rendering="pixelated")

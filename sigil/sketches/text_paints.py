@@ -20,7 +20,7 @@ from typing import Any, NamedTuple
 
 from sigil import Gradient, kit, sketch
 from sigil.compositor import shader
-from sigil.elements import Tree, box, canvas, rule, text
+from sigil.elements import box, canvas, rule, text
 from sigil.text import hyphenate, layout
 
 MOMENT = 6.4
@@ -359,45 +359,41 @@ def proofs(inks):
 
 
 @sketch(size=(1200, 1798))
-class TextPaints:
-    def setup(self):
-        paragraph, run = body(PARAGRAPH, 13, 453), body(LONG_RUN, 9, 453)
-        # What one line's capitals cross of the unit square stretched over the whole passage.
-        shares = [each.capital / each.square[3] for each in (WORD, paragraph, run)]
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
-        self.tree.render(kit.stage(
-            kit.columns(
-                kit.section("The unit square of an ink", kit.well(four_sizes, dark=True, height=330),
-                            note="Bare at the left; in red, its top and its foot.", code="ramp(SUNSET)"),
-                kit.section("What one line gets of it", kit.numeral(
-                    f"{shares[2]:.1%}", font_size=160,
-                    caption="of the ink falls on a line of the long run, from cap top to baseline"),
-                    kit.table([(kit.tag(index, name), f"{len(each.setting.lines)}", f"{each.square[3]:.0f} px", f"{share:.1%}")
-                               for index, (name, each, share) in enumerate(zip(("A word", "A paragraph", "A long run"),
-                                                                               (WORD, paragraph, run), shares), 1)],
-                              heads=("passage", "lines", "height", "one line"), marked=2),
-                    kit.listing("top = lines[0].baseline - capital", "bottom = lines[-1].baseline", marked=("top", "bottom")), gap=14),
-                spans=(8, 4)),
-            kit.columns(
-                kit.section("A hard horizon", page_proof(ramp(SUNSET), paragraph, run),
-                            text("The word shows the whole horizon; a paragraph spreads it over its lines; the run's top slice never "
-                                 "reaches it.", classes="caption"),
-                            note="In red, how much of the ink is seen.", code="ramp(SUNSET)"),
-                kit.section("A broad colour field", page_proof(field(MESH), paragraph, run),
-                            text("The same four regions cover every run. A long passage samples them far more slowly "
-                                 "down the page.", classes="caption"),
-                            note="In red, how much of the ink is seen.", code="field(MESH)")),
-            kit.section("Eight inks, bare, on a word and on body type", proofs(INKS[:4]), proofs(INKS[4:]),
-                        note="An ink with a pale part stands on a dark field, where that reads, and the rest on a light one.", gap=20),
-            title="Paint that follows the type",
-            subtitle="An ink runs from the first cap top to the last baseline: a horizon follows the size of a word, and a "
-                     "column stretches it.",
-            footer=f"The programs are held at {MOMENT} s; a ramp has no time. Every ink is stated once and laid over each "
-                   "passage's own box.",
-        ))
-
-    def draw(self):
-        return self.tree
+def text_paints():
+    paragraph, run = body(PARAGRAPH, 13, 453), body(LONG_RUN, 9, 453)
+    # What one line's capitals cross of the unit square stretched over the whole passage.
+    shares = [each.capital / each.square[3] for each in (WORD, paragraph, run)]
+    return kit.stage(
+        kit.columns(
+            kit.section("The unit square of an ink", kit.well(four_sizes, dark=True, height=330),
+                        note="Bare at the left; in red, its top and its foot.", code="ramp(SUNSET)"),
+            kit.section("What one line gets of it", kit.numeral(
+                f"{shares[2]:.1%}", font_size=160,
+                caption="of the ink falls on a line of the long run, from cap top to baseline"),
+                kit.table([(kit.tag(index, name), f"{len(each.setting.lines)}", f"{each.square[3]:.0f} px", f"{share:.1%}")
+                           for index, (name, each, share) in enumerate(zip(("A word", "A paragraph", "A long run"),
+                                                                           (WORD, paragraph, run), shares), 1)],
+                          heads=("passage", "lines", "height", "one line"), marked=2),
+                kit.listing("top = lines[0].baseline - capital", "bottom = lines[-1].baseline", marked=("top", "bottom")), gap=14),
+            spans=(8, 4)),
+        kit.columns(
+            kit.section("A hard horizon", page_proof(ramp(SUNSET), paragraph, run),
+                        text("The word shows the whole horizon; a paragraph spreads it over its lines; the run's top slice never "
+                             "reaches it.", classes="caption"),
+                        note="In red, how much of the ink is seen.", code="ramp(SUNSET)"),
+            kit.section("A broad colour field", page_proof(field(MESH), paragraph, run),
+                        text("The same four regions cover every run. A long passage samples them far more slowly "
+                             "down the page.", classes="caption"),
+                        note="In red, how much of the ink is seen.", code="field(MESH)")),
+        kit.section("Eight inks, bare, on a word and on body type", proofs(INKS[:4]), proofs(INKS[4:]),
+                    note="An ink with a pale part stands on a dark field, where that reads, and the rest on a light one.", gap=20),
+        title="Paint that follows the type",
+        subtitle="An ink runs from the first cap top to the last baseline: a horizon follows the size of a word, and a "
+                 "column stretches it.",
+        footer=f"The programs are held at {MOMENT} s; a ramp has no time. Every ink is stated once and laid over each "
+               "passage's own box.",
+        stylesheet=STYLESHEET,
+    )
 
 
 # The long run, set whole: how deep it comes to is the height its ink is stretched over.
