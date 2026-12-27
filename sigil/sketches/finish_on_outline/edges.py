@@ -6,7 +6,6 @@ so everything here starts from the union, whose lines are that edge and
 nothing else.
 """
 
-import re
 from collections.abc import Iterable
 from functools import lru_cache
 
@@ -76,7 +75,7 @@ def _rings(drawn: str) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
     found = []
     for ring in outline.subpaths():
         points, leaves, arrives = [], [], []
-        for bent in _bends(ring.to_svg()):
+        for bent in _bends(ring):
             at, along = _along(bent, np.linspace(0, 1, _pieces(bent) + 1)[:, None])
             points.append(at[:-1])
             leaves.append(along[:-1])
@@ -87,11 +86,11 @@ def _rings(drawn: str) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
     return found
 
 
-def _bends(drawn: str) -> list[np.ndarray]:
+def _bends(ring: Path) -> list[np.ndarray]:
     """The lines and curves of one closed ring, each by its two, three or four points."""
     bends, start, at = [], None, None
-    for command, numbers in re.findall(r"([MLQCZ])([^MLQCZ]*)", drawn):
-        places = np.array(re.findall(r"[-+.\de]+", numbers), float).reshape(-1, 2)
+    for command, numbers in ring.segments():
+        places = np.array(numbers, float).reshape(-1, 2)
         if command == "M":
             start = at = places[0]
             continue
