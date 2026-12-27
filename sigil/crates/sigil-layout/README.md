@@ -100,6 +100,26 @@ caller is `sigil-elements`, which knows both.
   only then resolves or from shrinking. CSS gives the child the height
   it has at its final width: a text `50%` wide in a row as wide as the
   text is one line high here, where it wraps.
+- Children of a row whose grow factors come to less than 1 have the gaps between them taken off
+  the room twice: in a row 400 wide with a gap of 40, two of a basis of 100 that grow by 0.2 and
+  0.3 come to 116 and 124. They were meant to share half of the 160 that are left, as CSS has it. A test
+  should assert 132 and 148. With no gap they are right. Until then keep the sum at 1 or more.
+- A row, and a grid with a track in `fr`, whose width comes from its content is as wide as that would like to
+  be, past the room there is, so a text in it stays on one line and runs over the edge; in the middle of
+  a box it runs over both. A block stops at the room. They were meant to as well. A test should assert that in
+  a root of 300 a row that is not stretched and holds a text 600 wide is 300 wide and the text has
+  several lines. Until then state a `max_width` of `100%`.
+- A leaf whose size its caller measures is told the room it is offered as if that were its width. So one that is itself an item
+  of a grid is as wide as its cell whatever `justify_items` says, and in a box that is as narrow as its
+  content can be, `min-content`, it comes out several times as tall as the box, over what is
+  under that. It was meant to be asked its own size wherever its parent has not
+  decided one. A test should assert that a text in a grid of `justify_items: center` is as wide
+  as its words, and that a `min-content` box is as tall as the text in it. Until then put the leaf in
+  a box of its own, and state a width.
+- A border's width is what is left between two edges that were each rounded, so one of 1.5 is 2 wide
+  at the top and at the left and 1 at the others. It was meant to be one width all round, rounded down and
+  never under 1, as CSS has it. A test should assert that the four sides of such a border are
+  1. Until then state whole widths.
 - A content is asked its size and not its baseline, so a leaf aligned by
   its baseline stands on its bottom edge. A flex column has the baseline
   of its first child, which is how a caller says where one is.
