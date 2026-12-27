@@ -94,6 +94,11 @@ caller is `sigil-elements`, which knows both.
   in single precision, so where an edge falls on a half unit the room
   inside a box's padding can come out a unit shorter than it was laid
   out.
+- A border of part of a unit is rounded with the edges it stands between, so it is not of one width all round: one of 0.5 on a box
+  that begins at a whole unit is 1 at the left and at the top and nothing at the right and at the foot, and one of 1.5 is 2 there and
+  1 here, however many pixels a unit has. It was meant to be alike on every side, as a browser makes a border a whole number
+  of pixels and one at the least. A test should assert that a border of 0.5 comes out as wide at the right as at the
+  left. Until then state whole units, or draw the line by a stroke or by a shadow with `inset=True`.
 - A flex container whose width comes from its content asks each child
   its height at the width the child takes on its own, and keeps that
   height when the child ends up narrower, from a percentage width that
