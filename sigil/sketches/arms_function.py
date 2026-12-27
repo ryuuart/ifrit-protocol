@@ -1,405 +1,545 @@
-"""Three arms, each held by the one before it: things of a scene nest, and an arm is a component that holds others.
+"""A drafting lamp of two balanced arms, which is a thing held by another nine times over: that is what a scene is made of.
 
-`arm` answers a group: a joint, a bar, and at the bar's far end another group
-with whatever the arm was given to hold. It is told its own turn and nothing of
-what holds it. Nothing puts the sphere where it is but the groups it stands in,
-and nothing works that out again: the page asks the sphere, and goes once through
-the whole round before the first picture to draw its way on the floor.
+A clamp holds a post, the post an arm, the arm a plate, the plate an arm, and so on out to a bulb. Each is told its own turn and
+nothing of what holds it, so to turn one is to move all that it holds and to touch none of it. The lamp is drawn by the sheet it
+lights, as it stands. In a round of 32 seconds it reads from a clamp, is lifted out and led across while its light stays where it
+was, and reads from a bracket on the wall, which holds it another way round.
 
-EDIT THESE FIRST
-  ARMS, ROUND — how long each arm is and how many turns it makes in a round, below 0 the other way; the round's seconds.
-  the scene, in arms() — take an arm out of what holds it, or give one arm two things to hold.
-  BLACK, WHITE, GLOSS — what joints, bars and the sphere are made of.
+Under the bench that is taken apart: who holds whom, what the second rod of an arm is for, what each joint adds, all the lamp
+reaches, what holds it up, how it is handed over, and what else its last arm can hold.
+
+EDIT THESE FIRST, a word or a number each
+  LENGTH, POST, OUT, BESIDE: how long the arms are and where their pins go, in arms_function.linkage. All else is had from them.
+  LIMITS, FLOOR: how far each joint turns. What the lamp reaches is what these leave of it.
+  arm(this, lean, *held): the lesson, in arms_function.lamp. Take the minus from its second turn and the plate leans with the arm.
+  LAMP, CLAY, RED: what the lamp is made of, a finish a row. lamp(pose, end) takes what goes at the end of it in place of the shade.
+  READ: how the light goes over the sheet from each socket. ROUND, STEPS: how long each part of the round takes.
+  HELD_OFF: where the head is from what it lights. CLAMP, BRACKET: where the two sockets are, in arms_function.bench, with how each is turned.
+  HEAD, HIGH_ARM, FRICTION: what the springs must hold. They are this drawing's own numbers, and no maker's.
+  PANELS, LUMENS, EXPOSURE, EYE: the light in the room, that of the lamp, and how the picture is taken.
 """
 
-from cmath import rect
-from inspect import getsource
-from math import cos, floor, hypot, pi, sin, tau
+from math import acos, asin, cos, degrees, dist, hypot, sin, tau
+from typing import NamedTuple
 
-from sigil import Frame, Gradient, Graphics, Path, shapes, sketch, use_frame, use_time
-from sigil.elements import Element, box, canvas, row, rule, span, text
+import numpy as np
+
+from arms_function import drawing, linkage, studies
+from arms_function.bench import BRACKET, BRACKET_TURN, CLAMP, CLAMP_TURN, PANELS, board, bracket, clamp, room
+from arms_function.lamp import arm, lamp
+from arms_function.linkage import BULB, FRICTION, HOOK, HORN, LENGTH, LIMITS, SHEET, UPPER, Pose, solve, stands, within
+from sigil import Frame, Graphics, Path, kit, sketch, use_frame, use_time
+from sigil.elements import box, canvas, image, row, text
+from sigil.plot import area, label, line
 from sigil.signals import computed, signal
-from sigil.solids import extrude
-from sigil.world import (camera, cylinder, environment, group, instances, lathe, lumens, material, model, plane, rect_light,
-                         scene, sphere, spot_light)
+from sigil.world import camera, group, texture
 
-ARMS, ROUND = [(1.9, 1), (1.15, 4), (0.95, -8)], 32
-POST, RISE, BALL = 0.46, 0.4, 0.35  # how high the first arm stands, and each over its holder; how large the sphere is
-BLACK = material("#1b1b18", roughness=0.34)
-WHITE = material("#f0eee8", roughness=0.45, clearcoat=0.6, clearcoat_roughness=0.15)
-GLOSS = material("#141412", roughness=0.15, clearcoat=1, clearcoat_roughness=0.04)
+STAGE = 1360, 800
+LUMENS, EXPOSURE = 900, 4.6
+EYE = {"position": (0.60, 0.88, 1.66), "target": (-0.02, 0.268, -0.06), "fov": "31deg"}
 
+ROUND, STEPS = 32, (12, 16, 28, 32)             # it reads, is led across, reads, and is led back
+READ = {                                        # where the light goes on the sheet, right and down from its middle, by a share of the reading
+    "clamp": lambda share: (-0.09 + 0.20 * sin(tau * share), 0.13 * sin(2 * tau * share)),
+    "bracket": lambda share: (-0.09 + 0.16 * (1 - cos(tau * share)), 0.11 * sin(2 * tau * share)),
+}
+HELD_OFF = 0.04, 0.36, -0.10                    # the pin of the yoke, from what is lit
+SOCKETS = {"clamp": (CLAMP, CLAMP_TURN), "bracket": (BRACKET, BRACKET_TURN), "hand": (None, 0.0)}
+LIFT = 0.07                                     # what the pin is drawn out by before it goes anywhere
 
-def arm(length, turn, *held):
-    """A bar that holds things at its far end."""
-    return group(
-        joint(), bar(length),
-        group(*held, position=(length, RISE, 0)),
-        rotation=(0, turn, 0),
-    )
+INK, ASH, RULE, WARM, PAPER, CELL = (getattr(kit.PALETTE, name) for name in ("figure", "ash", "rule", "warm", "background", "cell"))
 
 
-def turns(seconds: float) -> list[float]:
-    """The own turn of each arm."""
-    return [tau * rounds * seconds / ROUND for _, rounds in ARMS]
+# The round.
+
+class Moment(NamedTuple):
+    """What is lit, right and down from the middle of the sheet, where the foot of the lamp is, and what holds that."""
+
+    spot: tuple[float, float]
+    foot: tuple[float, float, float]
+    holder: str
 
 
-@sketch(size=(1440, 1212), capture_at=14.8)
+def eased(share: float) -> float:
+    """From rest to rest."""
+    return share - sin(tau * share) / tau
+
+
+def led(share: float) -> tuple[float, float, float]:
+    """The way of the foot from the clamp to the bracket: up out of the one, over, and down into the other."""
+    along = eased(min(1, max(0, (share - 0.12) / 0.76)))
+    x, y, z = (start + (end - start) * along for start, end in zip(CLAMP, BRACKET))
+    return x, y + LIFT * min(1, eased(min(1, share / 0.2)), eased(min(1, (1 - share) / 0.2))), z
+
+
+def moment(seconds: float) -> Moment:
+    now, (over, across, again, _) = seconds % ROUND, STEPS
+    if now < over:
+        return Moment(READ["clamp"](eased(now / over)), CLAMP, "clamp")
+    if now < across:
+        return Moment(READ["clamp"](1), led((now - over) / (across - over)), "hand")
+    if now < again:
+        return Moment(READ["bracket"](eased((now - across) / (again - across))), BRACKET, "bracket")
+    return Moment(READ["bracket"](1), led(1 - (now - again) / (ROUND - again)), "hand")
+
+
+def over(u: float, v: float) -> tuple[float, float, float]:
+    """Where the head is held to light a place of the sheet."""
+    return tuple(at + off for at, off in zip(linkage.on_paper(u, v), HELD_OFF))
+
+
+def lighting(u: float, v: float, foot) -> Pose:
+    """The pose of a lamp that stands there and lights that."""
+    return solve(over(u, v), [-off for off in HELD_OFF], foot)
+
+
+def posed(seconds: float, aside=(0.0, 0.0)) -> tuple[Pose, tuple[float, float]]:
+    """The pose at a second and what it lights, as far aside from its way as a pointer has it, or as far as the joints let it."""
+    (u, v), foot, _ = moment(seconds)
+    for share in (1, 0.85, 0.7, 0.5, 0.3, 0.15):
+        at = u + share * aside[0], v + share * aside[1]
+        pose = lighting(*at, foot)
+        if within(pose):
+            return pose, at
+    return lighting(u, v, foot), (u, v)
+
+
+def given_to(name, holder, lamp):
+    """The lamp, for as long as that is what holds it."""
+    return computed(lambda: lamp if holder() == name else None)
+
+
+# What is drawn beside the bench.
+
+def pen_on(pen: Graphics, size: float = 11, color=INK, weight: int = 400, align: str = "left"):
+    pen.no_stroke()
+    pen.fill(color)
+    pen.text_align(align, "alphabetic")
+    pen.text_style(font_family=kit.SANS, font_size=size, font_weight=weight, font_variant_numeric="tabular-nums")
+
+
+def drawn_line(pen: Graphics, color=INK, width: float = 1.0, dash=()):
+    pen.no_fill()
+    pen.stroke(color)
+    pen.stroke_width(width)
+    pen.stroke_dasharray(list(dash))
+
+
+def leaders(pen: Graphics, pins, lit):
+    """The number of each joint on a line from it, as on the sheet under it, and a mark where the light is measured."""
+    offs = {1: (-46, 30), 2: (-52, -14), 3: (-54, 4), 4: (28, -40), 5: (-8, 58), 6: (54, -34), 7: (64, 22)}
+    for number, (x, y) in pins:
+        across, down = offs[number]
+        drawn_line(pen, "#f4f2edd0", 1)
+        pen.line(x, y, x + across, y + down)
+        pen.no_stroke()
+        pen.fill(PAPER)
+        pen.circle(x + across, y + down, 10.5)
+        pen_on(pen, 12, INK, 700, "center")
+        pen.text(f"{number}", x + across, y + down + 4.3)
+    if lit:
+        drawn_line(pen, WARM, 1.6)
+        pen.circle(*lit, 7)
+        for across, down in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            pen.line(lit[0] + 7 * across, lit[1] + 7 * down, lit[0] + 14 * across, lit[1] + 14 * down)
+
+
+def adding(pen: Graphics, first: float, second: float, whole: float, names, about: str):
+    """Two turns laid end to end, and in red what they come to."""
+    x, y, radius = 116, 98, 84
+    drawn_line(pen, RULE, 1)
+    pen.circle(x, y, radius)
+    for at in np.arange(0, tau, tau / 36):
+        pen.line(x + (radius - 5) * cos(at), y + (radius - 5) * sin(at), x + radius * cos(at), y + radius * sin(at))
+    pen.line(x, y, x + radius + 12, y)
+    for start, turned, color, out in ((0, first, INK, 74), (first, second, ASH, 60), (0, whole, WARM, 42)):
+        drawn_line(pen, color, 7 if color != WARM else 10)
+        if abs(turned) > 0.004:
+            pen.arc(x, y, out, out, min(-start, -start - turned), max(-start, -start - turned))
+        end = start + turned
+        drawn_line(pen, color, 1.2)
+        pen.line(x, y, x + (out + 14) * cos(end), y - (out + 14) * sin(end))
+    for place, (name, turned, color) in enumerate(((names[0], first, INK), (names[1], second, ASH), ("One turn", whole, WARM))):
+        pen_on(pen, 12, color)
+        pen.text(name, 246, 28 + 50 * place)
+        pen_on(pen, 25, color, 700)
+        pen.text(drawing.signed(turned), 246, 52 + 50 * place)
+    pen_on(pen, 11, ASH)
+    pen.text(about, 246, 178)
+
+
+def section_of(pen: Graphics, pose: Pose):
+    """All that the pin of the yoke reaches, cut through the post: which limit stops it at each edge, and where it is now."""
+    pen.translate(112, 452)
+    by = drawing.Draughtsman(pen, 0.44)
+    with pen.state():
+        pen.scale(440)
+        pen.no_stroke()
+        pen.fill(kit.PALETTE.rose)
+        pen.path(linkage.section())
+    outline = linkage.section().transformed(lambda x, y: (440 * x, 440 * y))
+    drawing.hatched(pen, outline, WARM, 7, 0.7)
+    drawn_line(pen, ASH, 0.8, (5, 4))
+    for _, way in linkage.edges():
+        pen.path(Path.polygon([(440 * x, -440 * y) for x, y in way], False))
+    drawn_line(pen, ASH, 0.7, (12, 4, 2, 4))
+    pen.line(0, -440, 0, 20)
+    drawn_line(pen, INK, 1.4)
+    pen.path(outline)
+    pen.line(-100, 0, 440, 0)
+    drawing.elevation(drawing.Draughtsman(pen, 0.44, paper=PAPER, weight=0.8), pose._replace(spigot=0.0), springs=False)
+    x, y = by.at(*drawing.joints(pose)["yoke"])
+    pen.no_stroke()
+    pen.fill(WARM)
+    pen.circle(x, y, 5.5)
+    says = {"upper arm down": (-14, -8, "right"), "elbow folded": (-14, 6, "right"), "lower arm back": (26, 4, "left"), "upper arm up": (-22, -14, "right"),
+            "elbow straight": (20, -18, "left"), "lower arm forward": (16, 6, "left")}
+    limits = {"upper arm down": f"{LIMITS['upper'][0]}°", "elbow folded": f"{LIMITS['elbow'][0]}°", "lower arm back": f"{LIMITS['lower'][1]}°",
+              "upper arm up": f"{LIMITS['upper'][1]}°", "elbow straight": f"{LIMITS['elbow'][1]}°", "lower arm forward": f"{LIMITS['lower'][0]}°"}
+    for name, way in linkage.edges():
+        (at_x, at_y), (across, down, align) = way[len(way) // 2], says[name]
+        at_x, at_y = 440 * at_x, -440 * at_y
+        drawn_line(pen, INK, 0.7)
+        pen.line(at_x, at_y, at_x + across, at_y + down)
+        if name == "lower arm back":            # that stands on the hatching
+            pen.no_stroke()
+            pen.fill(PAPER)
+            pen.rect(at_x + across, at_y + down - 9, 92, 29)
+        for turned, words, weight in ((0, name[0].upper() + name[1:], 700), (13, limits[name].replace("-", "−"), 400)):
+            pen_on(pen, 11, INK, weight, align)
+            pen.text(words, at_x + across + (4 if align == "left" else -4), at_y + down + 3 + turned)
+    pen_on(pen, 11, ASH)
+    pen.text("The bench", 356, 16)
+
+
+def plan_of(pen: Graphics, reached: dict[str, np.ndarray], spot, holder: str, name: str):
+    """The sheet from above: what of it the lamp lights from one socket, that socket, and the way that the light takes."""
+    scale, (wide, high) = 268, SHEET
+    pen.translate(170, 106 if name == "clamp" else 152)
+    mask = reached[name]
+    rows, across = mask.shape
+    size = scale * wide / across, scale * high / rows
+    pen.no_stroke()
+    pen.fill("#fbfaf6")
+    pen.rect(-scale * wide / 2, -scale * high / 2, scale * wide, scale * high)
+    pen.fill(kit.PALETTE.rose)
+    for down in range(rows):
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], mask[down].astype(int), [0]])))
+        for start, end in zip(edges[::2], edges[1::2]):
+            pen.rect(-scale * wide / 2 + start * size[0], -scale * high / 2 + down * size[1], (end - start) * size[0], size[1] + 0.3)
+    drawn_line(pen, INK, 1.2)
+    pen.rect(-scale * wide / 2, -scale * high / 2, scale * wide, scale * high)
+    drawn_line(pen, WARM, 1.2, (4, 3))
+    pen.path(Path.polygon([(scale * u, scale * v) for u, v in (READ[name](share) for share in np.linspace(0, 1, 90))], False))
+    foot, _ = SOCKETS[name]
+    x, y = scale * (foot[0] - linkage.MIDDLE[0]), scale * (foot[2] - linkage.MIDDLE[1])
+    drawn_line(pen, INK, 1.2)
+    pen.fill(PAPER)
+    pen.circle(x, y, 6)
+    pen.circle(x, y, 2)
+    if holder == name:
+        drawn_line(pen, INK, 2.2)
+        pen.line(x, y, scale * (spot[0] + HELD_OFF[0]), scale * (spot[1] + HELD_OFF[2]))
+        pen.no_stroke()
+        pen.fill(WARM)
+        pen.circle(scale * spot[0], scale * spot[1], 5)
+
+
+def pulling(pen: Graphics, pose: Pose):
+    """The upper arm as a lever: the weight at its end, the spring to the horn over its pin, and what each comes to about that."""
+    lean, scale = pose.upper, 0.64
+    pen.translate(76, 96)
+    by = drawing.Draughtsman(pen, scale, paper=PAPER)
+    end = LENGTH * cos(lean), LENGTH * sin(lean)
+    hook = HOOK * cos(lean), HOOK * sin(lean)
+    at = lambda x, y: (1000 * scale * x, -1000 * scale * y)
+    drawn_line(pen, RULE, 1, (5, 4))
+    pen.line(0, 0, 420, 0)
+    by.part(drawing.shapes.xywh(-7, -7, 1000 * LENGTH + 14, 14, corner_radius=6), (0, 0), lean, 1.4)
+    drawn_line(pen, WARM, 2.4)
+    pen.line(*at(0, HORN), *at(*hook))
+    drawn_line(pen, INK, 1.4)
+    pen.line(*at(0, 0), *at(0, HORN))
+    for place in ((0, 0), (0, HORN), hook, end):
+        by.pin((1000 * place[0], 1000 * place[1]), 5)
+    weight = UPPER.level / LENGTH
+    x, y = at(*end)
+    def arrow(x, y, to_x, to_y, color):
+        drawn_line(pen, color, 2.4)
+        pen.line(x, y, to_x, to_y)
+        long = hypot(to_x - x, to_y - y)
+        ahead, aside = ((to_x - x) / long, (to_y - y) / long), ((y - to_y) / long, (to_x - x) / long)
+        pen.no_stroke()
+        pen.fill(color)
+        pen.polygon([(to_x + 11 * ahead[0], to_y + 11 * ahead[1]), *((to_x + side * 5 * aside[0], to_y + side * 5 * aside[1]) for side in (-1, 1))])
+    arrow(x, y + 8, x, y + 8 + 8 * weight, INK)
+    long = float(linkage.stretched(lean))
+    pull = UPPER.stiffness * long
+    away = (0 - hook[0]) / long, (HORN - hook[1]) / long
+    x_, y_ = at(*hook)
+    arrow(x_, y_, x_ + 1.15 * pull * away[0], y_ - 1.15 * pull * away[1], WARM)
+    pen_on(pen, 12, INK, 700, "right")
+    pen.text(f"{weight:.1f} N", x - 10, y + 8 + 8 * weight)
+    pen_on(pen, 12, WARM, 700, "left")
+    pen.text(f"{pull:.0f} N in the springs", 14, -58)
+    pen_on(pen, 11, ASH, 400, "right")
+    pen.text("horn", -12, -1000 * scale * HORN + 4)
+    pen.text("pin", -12, 4)
+
+
+@sketch(size=(1440, 6220), capture_at=2.6, pixel_ratio=2)
 def arms():
     time = use_time()
-    at = signal(0.0)  # the second of the round that the arms are turned to
-    one, two, three = (computed(lambda index=index: turns(at())[index]) for index in range(3))
+    aside = signal((0.0, 0.0))                  # how far a pointer has the light from its way
+    now = computed(lambda: moment(time()))
+    holder = computed(lambda: now().holder)
+    both = computed(lambda: posed(time(), aside()))
+    pose, spot = computed(lambda: both()[0]), computed(lambda: both()[1])
+    own_post = computed(lambda: pose().post - SOCKETS[holder()][1])
 
-    ball = sphere(BALL, material=GLOSS)
-    third = arm(ARMS[2][0], three, ball)
-    second = arm(ARMS[1][0], two, third)
-    first = arm(ARMS[0][0], one, second)
-    stands = signal([(0.0, 0.0, 0.0)] * 4)  # where the near end of each arm is in the scene, and the sphere
-    ways = signal([stands.peek()])          # the same at each tenth of a second of the round, once that is gone through
+    # One lamp. What holds it is a matter of which of three groups it stands in, and it is told a turn of its own in that.
+    made = lamp(pose, yaw=own_post, lit=LUMENS)
+    given = lambda name: given_to(name, holder, made.whole)
+    other = computed(lambda: CLAMP if holder() == "bracket" else BRACKET)
+    sheet = computed(lambda: texture(drawing.sheet(pose(), lighting(*spot(), other()), own_post()), density=2.4))
+    paper, table = board(sheet)
+    space = kit.studio(
+        table, clamp(given("clamp")), bracket(given("bracket")), group(given("hand"), position=computed(lambda: now().foot)),
+        room(texture(drawing.blueprint(), density=2)), camera(**EYE),
+        panels=PANELS, reach=0.6, target=(0, 0.2, 0), ground="#6a665f", exposure=EXPOSURE,
+        environment=kit.studio_surroundings(PANELS, ground="#6a665f", specular=1.1, diffuse=0.7), width=STAGE[0], height=STAGE[1])
 
-    @use_frame
-    def measure(frame: Frame):
-        def places(seconds: float) -> list[tuple[float, float, float]]:
-            at.set(seconds)
-            return [each.to_global() for each in (first, second, third, ball)]
-
-        if len(ways.peek()) == 1:
-            ways.set([places(step / 10) for step in range(10 * ROUND)])
-        stands.set(places(frame.time))
-
-    seen = camera((0, 15.16, 13.4), (0, 0.3, 0.02), fov=0.413)
-    space = scene(
-        group(first, position=(0, POST, 0)), foot(), ground(ways), trail(time, ways),
-        # A key with a soft shadow, a window for the edges to mirror, and a room for the rest.
-        spot_light((-5, 15, -2.5), radius=2.6, intensity=lumens(2450, 16), inner_cone_angle=0.2, outer_cone_angle=0.85,
-                   shadows=True),
-        rect_light((-3.6, 8, -8.4), width=4, height=4, intensity=lumens(420, 12.4, width=4, height=4)),
-        seen,
-        environment=environment(room(), intensity=420), tonemap="neutral",
-    )
-    return page(space, stands, ways, time)
-
-
-# What the scene is made of: turned joints, bevelled bars, a floor that is drawn on, and a room round it.
-
-
-def joint():
-    """A head with its edges turned over, and the pin it stands on, which goes down into the bar under it."""
-    return lathe([(0, 0.16), (0.265, 0.16), (0.297, 0.151), (0.318, 0.131), (0.325, 0.1), (0.325, -0.09), (0.313, -0.118),
-                  (0.28, -0.13), (0.14, -0.13), (0.14, -POST), (0, -POST)], material=BLACK)
-
-
-def bar(length: float):
-    outline = shapes.xywh(-0.21, -0.21, length + 0.42, 0.42, corner_radius=0.21)
-    return model(extrude(outline, 0.17, bevel_size=0.05), rotation=(-pi / 2, 0, 0), material=WHITE)
-
-
-def foot():
-    return lathe([(0, 0.08), (0.4, 0.08), (0.43, 0.07), (0.44, 0.05), (0.44, 0)], material=BLACK)
-
-
-def way(places: list, end: int, unit: float) -> Path:
-    """The way of the near end of an arm, or of the sphere, through a round, seen from above."""
-    return shapes.polygon([(unit * x, unit * z) for x, _, z in (each[end] for each in places)])
-
-
-def ticks(pen: Graphics, count: int, radius: float, short: float, long: float):
-    """Marks inward from a circle, every sixth of them the long one."""
-    for tick in range(count):
-        out = rect(1, tau * tick / count)
-        near = radius - (short if tick % 6 else long)
-        pen.line(near * out.real, near * out.imag, radius * out.real, radius * out.imag)
-
-
-def ground(ways):
-    """The floor, with the way of the sphere on it as soon as that is known."""
-    return plane(4000 / 130, 4000 / 130, rotation=(-pi / 2, 0, 0),
-                 material=material(color_texture=computed(lambda: ruled(ways())), roughness=1, specular=0))
-
-
-def ruled(places: list) -> Graphics:
-    """What is drawn on the floor, 130 to a unit: a ring for each unit, the degrees round the post, the way of the sphere."""
-    pen = Graphics(4000, 4000)
-    pen.clear(RED)
-    pen.translate(2000, 2000)
-    pen.no_fill()
-    pen.stroke("#ffffff80")
-    pen.stroke_width(1.7)
-    for ring in range(1, 5):
-        pen.circle(0, 0, 130 * ring)
-    pen.line(-520, 0, 520, 0)
-    pen.line(0, -520, 0, 520)
-    pen.path(way(places, 3, 130))
-    pen.stroke("white")
-    pen.stroke_width(2)
-    ticks(pen, 72, 520, 11, 22)
-    return pen
-
-
-def trail(time, ways):
-    """Where the sphere was at each fifth of a second, for eight seconds, down on the floor."""
-    def behind() -> list[tuple[float, float, float]]:
-        spots = [ways()[2 * (floor(5 * time()) - step) % len(ways())][3] for step in range(40)]
-        return [(x, 0.004, z) for x, _, z in spots]
-
-    return instances(cylinder(1, 0.008, material=material(roughness=1, specular=0)), computed(behind),
-                     scale=[(0.062 - 0.001 * step, 1, 0.062 - 0.001 * step) for step in range(40)])
-
-
-def room() -> Graphics:
-    """What surrounds the scene and is mirrored in it: a pale ceiling with a window, over the red of the floor."""
-    pen = Graphics(1024, 512)
-    pen.no_stroke()
-    pen.fill(Gradient.linear(0, 0, 0, 512, [("#f4f2ed", 0), ("#8d8a84", 0.5), ("#5a1018", 0.56), ("#7a0c1c", 1)]))
-    pen.rect(0, 0, 1024, 512)
-    pen.fill("white")
-    pen.rect(90, 60, 170, 110)
-    return pen
-
-
-# The page round the scene: nothing below is needed to have an arm hold an arm.
-
-INK, PAPER, RED, GREY, HAIR, FIELD = "#141410", "#f4f2ed", "#e4002b", "#66625a", "#c9c4b8", "#e6e2d7"
-WIDE, HIGH, SIDE, GUTTER = 899, 690, 437, 24
-
-STYLESHEET = [
-    rule(":root", background=PAPER, color=INK, padding=(32, 40), font_family="Helvetica Neue", font_size=12, line_height=1.4,
-         font_variant_numeric="tabular-nums"),
-    rule(".columns", gap=GUTTER),
-    rule(".apart", justify_content="space-between", align_items="baseline"),
-    rule(".section", border_top=(3, "solid", INK), padding_top=8),
-    rule(".title", font_size=72, font_weight=700, letter_spacing=-3, line_height=1),
-    rule(".heading", font_size=13, font_weight=700),
-    rule(".note", color=GREY),
-    rule(".code", font_family="Menlo", font_size=11),
-    rule(".part", border_top=(1, "solid", INK), margin_top=16, padding_top=8),
-    rule(".frame", border=(1, "solid", INK), padding=(0, 8, 8)),
-    rule(".name", height=27, line_height="27px"),
-    rule(".turns", height=28, line_height="27px", border_top=(1, "solid", HAIR)),
-    rule(".turn", width=84, text_align="right"),
-    rule(".places", border_top=(1, "solid", "#ffffff80"), height=20, line_height="19px", font_size=11),
-    rule(".place", width=44, text_align="right"),
-    rule(".large", font_size=76, font_weight=700, letter_spacing=-3, line_height=1),
-    rule(".middling", font_size=34, font_weight=500, letter_spacing=-1, line_height=1),
-    rule(".small", font_size=11, color=GREY),
-    rule(".over", position="absolute", color="white"),
-    rule(".entry", padding=(3, 0), border_top=(1, "solid", HAIR)),
-    rule(".red", color=RED),
-]
-
-
-def shown(seconds: float) -> list[int]:
-    """The own turn of each arm in whole degrees, which is what the page writes and adds up."""
-    return [round(turn * 180 / pi) % 360 for turn in turns(seconds)]
-
-
-def signed(number: float, digits: int = 2) -> str:
-    return f"{round(number, digits) + 0.0:+.{digits}f}".replace("-", "−")
-
-
-def page(space: Element, stands, ways, time) -> Element:
-    """The scene with what its turns come to: who holds whom, what each adds, and the sum."""
-    heads, degrees = signal([]), signal([])  # where the page has the head of each joint and the sphere, and each degree mark
+    # What the scene is asked, which says where a point of each part is and not how the part is turned.
+    pins, lit = signal([]), signal(None)
+    stood = signal(None)                        # for each part, how far it is off upright in the scene
+    miss = signal((0.0, 0.0))
+    over_it = canvas(lambda pen: leaders(pen, pins(), lit()), position="absolute", inset=0)
+    before = [None]
 
     @use_frame
-    def look(frame: Frame):
-        def on_tags(x: float, y: float, z: float) -> complex:
-            place = space.project((x, y, z))
-            return complex(*tags.to_local(place.x, place.y))
+    def ask(frame: Frame):
+        met = space.raycast(frame.pointer.x, frame.pointer.y) if frame.pointer.inside else []
+        there = next((hit for hit in met if hit.body is paper), None)
+        way, old = (0.0, 0.0), aside.peek()
+        if there is not None:
+            u, v = linkage.met(there.point, (0, -1, 0))
+            way = u - now().spot[0], v - now().spot[1]
+        share = 1 - 0.02 ** min(frame.delta, 0.1)
+        moved = tuple(start + (end - start) * share for start, end in zip(old, way))
+        if max(map(abs, moved)) > 1e-5 or old != (0.0, 0.0):
+            aside.set(moved if max(map(abs, moved)) > 1e-5 else (0.0, 0.0))
+        changed, before[0] = before[0] not in (None, holder()), holder()
+        if changed:                             # what has just been given to another holder has not been laid out there yet
+            return
+        # An arm is asked where its two pins are. The rest are asked how they stand, which is where four of their points are.
+        leaning = lambda start, end: asin((end.to_global()[1] - start.to_global()[1]) / LENGTH)
+        off = lambda part: acos(max(-1, min(1, stands(part).up[1])))
+        stood.set({"post": off(made.whole), "lower": abs(leaning(made.lower, made.elbow)), "elbow": off(made.elbow), "upper": abs(leaning(made.upper, made.wrist)),
+                   "wrist": off(made.wrist), "spigot": off(made.spigot), "shade": off(made.shade)})
 
-        *near_ends, ball = stands()
-        heads.set([on_tags(x, y + 0.16, z) for x, y, z in near_ends] + [on_tags(*ball)])
-        degrees.set([on_tags(4.35 * cos(angle * pi / 180), 0, -4.35 * sin(angle * pi / 180)) for angle in range(0, 360, 30)])
+        def seen(point):
+            at = space.project(point)
+            return over_it.to_local(at.x, at.y)
 
-    def numbers(pen: Graphics):
-        """The number of each arm on its joint, a letter on the sphere, and the degrees round the floor."""
-        pen.no_stroke()
-        pen.text_align("center", "middle")
-        pen.fill("white")
-        pen.text_style("Helvetica Neue", 12, font_weight=500)
-        for angle, place in zip(range(0, 360, 30), degrees()):
-            if all(abs(place - head) > 44 for head in heads()):
-                pen.text(f"{angle}°", place.real, place.imag)
-        pen.text_style("Helvetica Neue", 14, font_weight=700)
-        for index, (name, head) in enumerate(zip(("01", "02", "03", "S"), heads())):
-            if all(abs(head - later) > 40 for later in heads()[index + 1:]):  # else what stands over it covers it
-                pen.text(name, head.real, head.imag)
+        places = [(1, made.whole, (0, 0, 0)), (2, made.lower, (0, 0, 0)), (3, made.elbow, linkage.BESIDE[0] + (0,)), (4, made.elbow, (0, 0, 0)),
+                  (5, made.wrist, (0, 0, 0)), (6, made.spigot, (-0.03, 0, 0)), (7, made.shade, (0, 0, 0))]
+        pins.set([(number, seen(part.to_global(place))) for number, part, place in places])
+        lit.set(seen(linkage.on_paper(*spot())))
+        bulb, wanted = made.shade.to_global((0, -BULB, 0)), studies.bulb_of(pose())
+        socket = min(dist(made.whole.to_global(), at) for at in (CLAMP, BRACKET))
+        miss.set((1000 * dist(bulb, [part + foot for part, foot in zip(wanted, now().foot)]), 1000 * socket))
 
-    def adds(end: int) -> Element:
-        """What the arms up to one of them come to: the way of its far end, seen from above, and the arms now."""
-        unit = 135 / 8.8
-        round_way = computed(lambda: way(ways(), end, unit))
+    return page(box(space, over_it, *said_over(time, spot, holder, pose, now), position="relative", flex="none", width=STAGE[0], height=STAGE[1], overflow="hidden"),
+                time, pose, own_post, spot, holder, stood, miss)
 
-        def plan(pen: Graphics):
-            pen.translate(pen.width / 2, pen.height / 2)
-            pen.no_fill()
-            pen.stroke(HAIR)
-            pen.circle(0, 0, 4 * unit)
-            pen.stroke(RED)
-            pen.path(round_way())
-            pen.stroke(INK)
-            pen.stroke_width(3)
-            places = [(unit * x, unit * z) for x, _, z in stands()[:end + 1]]
-            for near, far in zip(places, places[1:]):
-                pen.line(*near, *far)
-            pen.no_stroke()
-            pen.fill(INK)
-            pen.circle(*places[-1], 5)
 
-        return box(text(" holds ".join(f"0{number + 1}" for number in range(end)), classes="small", color=INK),
-                   canvas(plan, height=135, background=FIELD), flex_grow=1, flex_basis=0, gap=5)
+def said_over(time, spot, holder, pose, now):
+    """What is live, over the picture: the second, where the light is, how strong, and what holds the lamp."""
+    words = {"clamp": "The clamp holds the lamp", "bracket": "The bracket holds the lamp", "hand": "It is led across. The light stays"}
 
-    def cell(start: int, stop: int, heading: str, sign: str, *entries, width: float, beside=None,
-             color: str = INK) -> Element:
-        """What the own turns of some arms come to together: on a dial, as a number, and through a round."""
-        def turn() -> float:
-            return sum(turns(time())[start:stop])
+    def millimetres(length):
+        return f"{round(1000 * length) or 0} mm".replace("-", "−")
 
-        def figure() -> str:
-            return f"{sum(shown(time())[start:stop]) % 360}°"
+    def strength():
+        bulb = [part + foot for part, foot in zip(studies.bulb_of(pose()), now().foot)]
+        return f"{linkage.lux(LUMENS, bulb, linkage.on_paper(*spot())):,.0f} lux"
+    cells = [("Second", computed(lambda: f"{time() % ROUND:.1f}")), ("Right of the middle", computed(lambda: millimetres(spot()[0]))),
+             ("Down from it", computed(lambda: millimetres(spot()[1]))), ("On the paper", computed(strength))]
+    yield box(text(computed(lambda: words[holder()]), font_size=22, font_weight=700, color=PAPER, letter_spacing="-0.01em"),
+              row(*(box(text(name, font_size=11, color="#c9c4b8"), text(said, font_size=17, font_weight=700, color=PAPER, font_variant_numeric="tabular-nums"), width=112)
+                    for name, said in cells), gap=4), position="absolute", left=22, top=18, gap=10)
+    yield text("The sheet is drawn anew in every frame, by the turns of the lamp that lights it.", position="absolute", left=22, bottom=16, width=250, font_size=12, color="#e2ded2")
 
-        def dial(pen: Graphics):
-            pen.translate(50, 50)
-            pen.rotate(-sum(turns(time())[:start]))
-            pen.no_stroke()
-            pen.fill(f"{color}2e")
-            pen.path(shapes.sector(start=-(turn() % tau), end=0, radius=38))
-            pen.no_fill()
-            pen.stroke(color)
-            pen.circle(0, 0, 49)
-            ticks(pen, 24, 49, 5, 9)
-            pen.stroke_dasharray([2, 3])
-            pen.line(0, 0, 49, 0)
-            pen.stroke_dasharray([])
-            pen.rotate(-turn())
-            pen.stroke_width(5)
-            pen.line(0, 0, 38, 0)
 
-        def through(pen: Graphics):
-            laps, left, high = sum(rounds for _, rounds in ARMS[start:stop]), 34, 56
-            wide = pen.width - left
-            pen.text_style("Helvetica Neue", 11)
-            pen.fill(GREY)
-            pen.text("360°", 0, 8)
-            pen.text("0°", 0, high)
-            for part in range(5):
-                across = left + wide * part / 4
-                pen.stroke(HAIR)
-                pen.line(across, 0, across, high)
-                pen.no_stroke()
-                pen.text_align("left" if part == 0 else "right" if part == 4 else "center")
-                pen.text(f"{ROUND * part / 4:g} s", across, high + 14)
-            pen.stroke(color)
-            for lap in range(abs(laps)):
-                start_height, end_height = (high, 0) if laps > 0 else (0, high)
-                pen.line(left + wide * lap / abs(laps), start_height, left + wide * (lap + 1) / abs(laps), end_height)
-            pen.no_stroke()
-            pen.fill(color)
-            pen.circle(left + wide * (time() / ROUND % 1), high * (1 - turn() / tau % 1), 4)
+def picture(drawn, width, height, **said):
+    return image(drawn, width=width, height=height, **said)
 
-        return box(
-            text(heading, classes="heading"),
-            row(canvas(dial, width=100, height=100), text(computed(figure), classes="large"),
-                beside, text(sign, position="absolute", right=-14, font_size=40, line_height=1),
-                gap=16, align_items="center", position="relative"),
-            canvas(through, height=74),
-            box([row(text(name, classes="note"), text(value, color=INK), classes="apart entry") for name, value in entries]),
-            width=width, gap=10, color=color,
-        )
 
-    def own(index: int, sign: str) -> Element:
-        length, rounds = ARMS[index]
-        return cell(index, index + 1, f"0{index + 1}  Own turn", sign, ("length", f"{length:.2f}"),
-                    ("turns in a round", signed(rounds, 0)), width=(WIDE - 2 * GUTTER) / 3)
+def nested(pictures, own_post, pose, stood):
+    """Who holds whom, as frames: each part is a frame with the next one in it."""
+    about = ("the board", "y, upright", "z, level", "z, the other way", "z, level", "z, the other way", "x, its own length", "z, in the yoke", "nothing")
+    names = ("Clamp", *drawing.NAMES, "Bulb")
+    keys = (None, "post", "lower", "elbow", "upper", "wrist", "spigot", "shade", None)
+    turned = computed(lambda: (CLAMP_TURN, *drawing.turns(pose(), own_post()), None))
 
-    def held_arm(index: int, *held) -> Element:
-        return box(text(f"0{index + 1}  arm({ARMS[index][0]}, turn, …)", classes="code name"), held, classes="frame")
+    def upright(key):
+        return f"{degrees(stood()[key]):.1f}°" if stood() else "–"
 
-    def turned(own_turn, resulting) -> Element:
-        return row(text(own_turn, classes="turn"), text(resulting, classes="turn red"), classes="turns")
+    inner = None
+    for at in reversed(range(9)):
+        plate, key = names[at].endswith("plate"), keys[at]
+        color = WARM if plate else INK
+        column = box(
+            row(text(f"{at}", font_size=12, font_weight=700, color=ASH), text(names[at], font_size=13, font_weight=700), gap=6),
+            picture(pictures[at], 136, 109),
+            text(f"on {about[at]}" if at == 0 else f"about {about[at]}" if at < 8 else "turns about nothing", font_size=11, color=ASH),
+            text(computed(lambda at=at: "" if turned()[at] is None else drawing.signed(turned()[at])), font_size=23, font_weight=700, color=color, font_variant_numeric="tabular-nums",
+                 letter_spacing="-0.02em", height=28),
+            text(computed(lambda key=key: f"{upright(key)} off upright" if key else "stands upright" if key is None and at == 0 else "")
+                 if at < 8 else "goes where all of these go", font_size=11, color=color if plate else INK, font_variant_numeric="tabular-nums"),
+            width=136, gap=5, flex="none")
+        inner = row(column, inner, align_items="stretch", gap=5, border=f"1px solid {INK if not plate else WARM}", padding="6px 4px 6px 5px", background=PAPER)
+    return inner
 
-    def standing(index: int, name: str) -> Element:
-        """Where a joint or the sphere is in the scene, as x, y and z."""
-        return row(text(name, width=26, font_weight=700),
-                   [text(computed(lambda axis=axis: signed(stands()[index][axis])), classes="place") for axis in range(3)],
-                   classes="places")
 
-    tags = canvas(numbers, position="absolute", inset=0)
-    lesson = "group(*held, position=(length, RISE, 0)),"
-    before, _, after = getsource(arm).strip().partition(lesson)
-    nested = f"arm({ARMS[0][0]}, one, arm({ARMS[1][0]}, two, arm({ARMS[2][0]}, three, sphere({BALL}))))"
+def page(stage, time, pose, own_post, spot, holder, stood, miss):
+    start = lighting(*READ["clamp"](1), CLAMP)
+    finish = lighting(*READ["clamp"](1), BRACKET)
+    parts = studies.parts()
+    rods = studies.taken(446, 340, [lambda: studies.leaning(True), lambda: studies.leaning(False)])
+    heads = studies.taken(446, 320, [lambda: studies.head(True), lambda: studies.head(False)])
+    joints = studies.added()
+    reached = studies.taken(560, 460, [studies.reached])[0]
+    fallen = studies.taken(440, 300, [lambda said=said: studies.dropped(said) for said in studies.DROPS])
+    walk = studies.taken(900, 440, [lambda: studies.walked([(lighting(*READ["clamp"](1), led(share)), led(share)) for share in (0, 0.2, 0.36, 0.5, 0.64, 0.8, 1)])])[0]
+    handed = studies.handed(start, finish)
+    ends, taken = studies.ends(drawing.sheet(start, None, start.post - CLAMP_TURN))
+    crossed = studies.crossing()
+    area_, volume = linkage.swept()
+    masks = {name: np.array([[within(lighting(u, v, SOCKETS[name][0])) for u in np.linspace(-0.4175, 0.4175, 120)] for v in np.linspace(-0.2935, 0.2935, 84)])
+             for name in ("clamp", "bracket")}
+    apart = degrees(acos(min(1, sum(a * b for a, b in zip(*(np.array((x, -1, z)) / hypot(x, 1, z) for x, z in map(studies.lands, (True, False))))))))
+    wide = 420 * dist(studies.lands(True), studies.lands(False))
+    one = computed(lambda: 2 * acos(min(1, abs(cos(pose().spigot / 2) * cos(pose().shade / 2)))))
+    leans = np.radians(np.linspace(-75, 60, 80))
+    marked = computed(lambda: degrees(pose().upper))
+    springs = {free: UPPER.pull(leans, free / 1000) - UPPER.weight(leans) for free in (0, 20, 40)}
+    caption = lambda words: text(words, classes="caption")
+
+    told_of = [
+        ("In the clamp", "clamp(lamp)", "The ring is where the light is to stay."),
+        ("Given as it is", "bracket(lamp)", "It keeps its own turns, and not its place."),
+        ("And its place", "position=bracket.to_local(foot)", "The foot is where it was, and turned as the bracket is."),
+        ("And its turn", "rotation=(0, scene − bracket, 0)", "The light has not moved. Nor has the foot, which hangs in the air."),
+        ("Led", "solve(head, aim, bracket)", "The foot is in the socket, and all five turns are others."),
+    ]
+    return kit.stage(
+        stage,
+        kit.section("Who holds whom", nested(parts, own_post, pose, stood),
+                    note="A frame stands in the frame of what holds it. The large number is what a part is told, the last line what the scene answers of it.",
+                    code="group(*held, position=…, rotation=…)"),
+        kit.columns(
+            kit.section("What the second rod does", kit.comparison(
+                kit.figure(picture(rods[0], "100%", 340), label="With it", code="rotation=(0, 0, −lean)",
+                           caption="A plate is turned back by what its arm leans. The arms go to and fro and the shade hangs as it hung."),
+                kit.figure(picture(rods[1], "100%", 340), label="Without", code="rotation=(0, 0, 0)",
+                           caption="The same leans. What a plate holds takes them all, so the next arm leans by both and the shade by both again."), columns=2),
+                note="Bar, rod and two plates are a parallelogram."),
+            kit.section("Turns add about one pin", canvas(lambda pen: adding(pen, pose().lower, -pose().lower, 0.0, ("Lower arm", "Elbow plate"), "both about one z"), height=196),
+                        kit.section("And not about two", canvas(lambda pen: adding(pen, pose().spigot, pose().shade, one(), ("Spigot", "Shade"), "about x, then about z"), height=196), minor=True)),
+            spans=(8, 4)),
+        kit.section("What each holder adds", kit.comparison(
+            *(kit.figure(picture(drawn, "100%", 300), label=name, code=code, caption=says) for drawn, (name, code, says) in zip(joints, (
+                ("The post", "rotation=(0, turn, 0)", "All of it goes round. Nothing in it is told so."),
+                ("The lower arm", "rotation=(0, 0, lean)", "The upper arm keeps its lean, and goes along an arc of 420 mm."),
+                ("The upper arm", "rotation=(0, 0, lean)", "The same arc from another middle. The lower arm does not know."),
+                ("The spigot", "rotation=(roll, 0, 0)", "Only what it holds: a shade, a bulb and a light. Red is how that goes.")))), columns=4),
+            note="One joint is turned and the rest are held. Red is the way of the bulb."),
+        kit.columns(
+            kit.section("Three holders", kit.figure(picture(heads[0], "100%", 320), code="group(group(group(shade)))",
+                                                    caption="Tilted 30° in the yoke, that rolled 40° in the wrist, and that turned 35° by the post. Each turn is about an axis that goes with what holds it.")),
+            kit.section("Or one that is told all three", kit.figure(picture(heads[1], "100%", 320), code="rotation=(roll, turn, tilt)",
+                                                    caption="The same three numbers about three axes that stay. They are not the same turn.")),
+            kit.section("So it lights another place", kit.numeral(f"{wide:.0f}", "mm", caption=f"between the middles of the two pools, from a bulb 420 mm up. The two ways are {apart:.1f}° apart. "
+                        "A joint is a holder because its axis is something: a pin, which goes where the arm goes."),
+                        caption("The dot is where the lamp shines, the ring where the other one does."),
+                        kit.listing("group(", "    group(", "        group(shade, rotation=(0, 0, tilt)),", "        rotation=(roll, 0, 0)),", "    rotation=(0, turn, 0))", "",
+                                    "group(shade, rotation=(roll, turn, tilt))", marked=("group",), font_size=11)),
+            spans=(4, 4, 4)),
+        kit.columns(
+            kit.section("All that it reaches", kit.figure(picture(reached, "100%", 440), caption=f"With the pin of its yoke, as a body with a piece taken out. It is {volume:.2f} m³ for a lamp of "
+                        f"{linkage.HEAD + linkage.HIGH_ARM + linkage.LOW_ARM + linkage.ELBOW:.1f} kg. In the middle is a core that no pose gets to.")),
+            kit.section("The cut, by what stops it", canvas(lambda pen: section_of(pen, pose()), height=480),
+                        caption(f"{area_:.2f} m². Every edge is a joint at its limit, but the lowest, which is the bench. Dashed is what the joints would let it reach under that.")),
+            kit.section("What of the sheet", *(
+                kit.figure(canvas(lambda pen, name=name: plan_of(pen, masks, spot(), holder(), name), height=192 if name == "clamp" else 238),
+                           label=f"From the {name}", caption=f"{100 * masks[name].mean():.0f}% of it." + (" The bar ends at the head, and the dot is what that lights." if name == "clamp" else "")) for name in ("clamp", "bracket"))),
+            spans=(4, 5, 3)),
+        kit.section("What holds it up", kit.columns(
+            box(canvas(lambda pen: pulling(pen, pose()), height=330),
+                caption(f"The spring goes from the arm to a horn {1000 * HORN:.0f} mm over its pin. The weight has most of a lever when the arm is level. What the spring gains in length as the arm comes down it loses in lever, so the two are one at every lean.")),
+            kit.figure(kit.chart([(degrees(lean), float(UPPER.pull(lean))) for lean in leans],
+                                 line([(degrees(lean), float(UPPER.weight(lean))) for lean in leans], stroke=kit.PALETTE.sky + "70", stroke_width=9),
+                                 label("weight, the wide line", 2, 2.5, color=ASH), label("springs, the red", 2, 2.28, color=WARM),
+                                 x=(-75, 60), y=(0, 3.5), at=marked, marked=True, height=276,
+                                 x_ticks={-75: "−75°", -30: "−30°", 0: "level", 30: "30°", 60: "60°"}, y_ticks={0: "0", 1: "1", 2: "2", 3: "3 Nm"}),
+                       label="About the pin, both", caption=f"One curve, twice. {UPPER.stiffness / 2:.0f} N/m in each of two springs, that pull by all of their length."),
+            kit.figure(kit.chart(
+                *(line([(degrees(lean), float(left)) for lean, left in zip(leans, over_)], stroke=color) for over_, color in zip(springs.values(), (WARM, INK, ASH))),
+                area([(-75, -FRICTION), (60, -FRICTION)], base=FRICTION, fill=CELL + "a0"),
+                *(label(f"{free} mm", 58, float(springs[free][-1]), text_align="right", offset=(0, dy), color=color) for free, color, dy in ((0, WARM, -10), (20, INK, 16), (40, ASH, 30))),
+                label("friction holds this much", 0, 0, text_align="left", offset=(0, 12), color=ASH),
+                x=(-75, 60), y=(-1.2, 0.4), at=marked, height=276, x_ticks={-75: "−75°", -30: "−30°", 0: "level", 30: "30°", 60: "60°"}, y_ticks={-1: "−1", -0.5: "−0.5", 0: "0 Nm"}),
+                label="What is left over, by how long a spring is slack", caption="A coil has a length at which it pulls nothing. Wound with none to spare, it balances everywhere."),
+            spans=(4, 4, 4)),
+            kit.comparison(*(kit.figure(picture(drawn, "100%", 300), label=name, code=code, caption=says) for drawn, (name, code, says) in zip(fallen, (
+                ("As it was made", "let_go(UPPER, 8°)", "A hand leaves it and it stays."),
+                ("100 g on its cap", "more=0.1", "It is more than friction holds, so it sinks to where the weight has less of a lever."),
+                ("Springs 20 mm slack", "free=0.02", "It sinks as well, with nothing on it.")))), columns=3),
+            note="Each lamp was let go of at 8° over the level. The weights and the friction are this drawing's own, and no maker's."),
+        kit.section("Given from one holder to another", kit.columns(
+            kit.figure(picture(walk, "100%", 440), caption="It is lifted 70 mm out of the clamp and let down into the bracket. For every place of the foot there is one set of turns that keeps the head where it is."),
+            box(kit.numeral(computed(lambda: f"{miss()[0]:.1f}"), "mm", label="The light from its place, now", caption="Asked of the bulb in every frame, wherever its foot is."),
+                kit.numeral(computed(lambda: f"{miss()[1]:.0f}"), "mm", label="The foot from the nearer socket", minor=True),
+                kit.table([(name, drawing.signed(a), drawing.signed(b)) for name, a, b in zip(
+                    ("Post", "Lower arm", "Upper arm", "Spigot", "Shade"), (start.post - CLAMP_TURN, *start[1:]), (finish.post - BRACKET_TURN, *finish[1:]))],
+                    heads=("One light, one place", "clamp", "bracket")), gap=18), spans=(8, 4)),
+            kit.comparison(*(kit.figure(picture(drawn, "100%", 194), label=name, code=code, caption=f"{away:,.0f} mm off. {says}" if away > 0.5 else says)
+                             for (drawn, (away, _)), (name, code, says) in zip(handed, told_of)), columns=5),
+            note="A holder is a space of its own, so to change holders is to change what every number means. Pale is where it was."),
+        kit.section("Anything at the end", kit.comparison(
+            *(kit.figure(picture(drawn, "100%", 262), code=f"arm(HIGH, lean, {name})", caption=says) for drawn, name, says in zip(ends, studies.ENDS, (
+                "It lights.", "It takes. The camera of the scene stands in it.", "It marks.", "It enlarges, by a body of glass."))),
+            box(kit.figure(picture(taken[0], "100%", 118, object_fit="cover"), caption="What the camera takes from there."),
+                kit.figure(picture(taken[1], "100%", 118, object_fit="cover"), caption="What is seen through the glass."), gap=10), columns=5),
+            note="The arm is not told what it holds."),
+        kit.columns(
+            kit.section("What a holder says, by what it holds", crossing(crossed), code="group(thing, …)"),
+            kit.section("The arm", kit.listing(*kit.source(arm).splitlines(), marked=("*held", "-lean", "lean"), font_size=11),
+                        caption("In red are the two things it is told: how far it leans, and what it holds. It is used twice, and once within itself."),
+                        kit.section("Its joints", kit.table(computed(lambda: [
+                            (name, axis, f"{low}…{high}°".replace("-", "−"), drawing.signed(turned)) for name, axis, (low, high), turned in (
+                                ("Post", "y", (-170, 170), own_post()), ("Lower arm", "z", LIMITS["lower"], pose().lower), ("Upper arm", "z", LIMITS["upper"], pose().upper),
+                                ("Elbow, open", "z", LIMITS["elbow"], pose().elbow), ("Spigot", "x", LIMITS["spigot"], pose().spigot), ("Shade", "z", LIMITS["shade"], pose().shade))]),
+                            heads=("Joint", "about", "goes", "now")), minor=True),
+                        kit.section("Its holder", kit.listing(*kit.source(given_to).splitlines(), marked=("lamp", "None"), font_size=11),
+                                    caption("Three holders are asked at once, and the lamp stands in the one that is meant. Nothing of it is made again."), minor=True),
+                        kit.section("What the scene does not say", *map(caption, (
+                            "Which way a thing is turned. It says where a point of it is, so the last lines of the frames above are had from four points of each part. Nor does a group say what it holds.",
+                            "How wide a light is under a holder with a scale. The light keeps its size while what it stands in is made larger.",
+                            "That what is mirrored is turned inside out. It is drawn from within, darker, as in the last row but one.")), minor=True)),
+            spans=(8, 4)),
+        title="Arms that hold arms", subtitle="One thing held by another, nine deep. Metres and degrees.",
+        footer="sigil.world.group", stylesheet=[kit.STYLESHEET])
+
+
+def crossing(crossed):
+    names = {"camera": "camera, that sees it"}
+    wrong = {("scale=1.5", "rect_light"), ("scale=(1.8, 1, 1)", "rect_light"), ("scale=(-1, 1, 1)", "cuboid"), ("scale=(-1, 1, 1)", "cuboid, turned")}
     return box(
-        row(
-            text("Arms that hold arms", classes="title", width=WIDE),
-            text("A group is a space that things stand in, and is not seen itself. A component that takes things, and "
-                 "answers a group that holds them, is a container: arm() is one.", width=SIDE, font_size=14),
-            classes="columns", align_items="flex-end", margin_bottom=18,
-        ),
-        row(
-            box(
-                row(text("The scene", classes="heading"), text(nested, classes="code note"), classes="apart", margin_bottom=8),
-                box(
-                    space, tags,
-                    text("The way of the sphere, straight under it on the floor. The dots are the last "
-                         "eight seconds, and the line is the whole round. The rings are a unit apart.",
-                         classes="over", left=16, top=14, width=200, text_wrap="balance"),
-                    box(text(computed(lambda: f"{time() % ROUND:.1f} s"), classes="middling", font_weight=700),
-                        text(f"of a round of {ROUND}"), classes="over", top=14, right=16, align_items="flex-end", gap=2),
-                    box(text("Where each stands, in units", margin_bottom=4),
-                        row([text(axis, classes="place") for axis in "xyz"], classes="places", padding_left=26),
-                        [standing(index, name) for index, name in enumerate(("01", "02", "03", "S"))],
-                        classes="over", left=16, bottom=14),
-                    width=WIDE, height=HIGH, position="relative",
-                ),
-                classes="section",
-            ),
-            box(
-                row(text("Who holds whom", classes="heading"),
-                    row(text("own turn", classes="turn"), text("in the scene", classes="turn red")), classes="apart"),
-                text("Each arm is told its own turn. What holds it carries it round as well.", classes="note"),
-                row(
-                    box(text("scene(…)", classes="code name", height=25, line_height="25px"),
-                        held_arm(0, held_arm(1, held_arm(2, box(text(f"S   sphere({BALL})", classes="code name"),
-                                                                background=INK, color="white", padding_left=8)))),
-                        classes="frame", border=(3, "solid", RED), flex_grow=1),
-                    box(turned("", "0°"),
-                        [turned(computed(lambda index=index: f"{shown(time())[index]}°"),
-                                computed(lambda index=index: f"{sum(shown(time())[:index + 1]) % 360}°")) for index in range(3)],
-                        turned("0°", computed(lambda: f"{sum(shown(time())) % 360}°")),
-                        text("own turn + its holder's in the scene, less whole turns", classes="small",
-                             line_height=1.2, margin_top=-1, padding_top=5, border_top=(1, "solid", HAIR)), width=168),
-                    margin_top=8, gap=16,
-                ),
-                row(text("What each holder adds", classes="heading"), text("arm(…, arm(…))", classes="code note"),
-                    classes="apart part"),
-                text("The way of the far end through a round, seen from above.", classes="note"),
-                row(adds(1), adds(2), adds(3), gap=16, margin_top=6),
-                row(text("The container", classes="heading"), text("*held", classes="code note"), classes="apart part"),
-                text("All there is of an arm. In red, where what it is given stands.", classes="note"),
-                text(before, span(lesson, color=RED, font_weight=700), after, classes="code", font_size=12, line_height=1.6,
-                     margin=(6, 0, 10)),
-                [row(text(name, classes="code", width=72), text(said, classes="note"), text(value, margin_left="auto"),
-                     classes="entry", align_items="baseline")
-                 for name, said, value in (
-                     ("length", "how far out what it holds stands", ", ".join(f"{length:.2f}" for length, _ in ARMS)),
-                     ("RISE", "how far up", f"{RISE:.2f} for them all"))],
-                width=SIDE, classes="section",
-            ),
-            classes="columns",
-        ),
-        row(text(span("Each arm's own turn, and what they add up to", font_size=13, font_weight=700, color=INK),
-                 "   A dial has its zero, the dotted line, where the holder points.", classes="note", white_space="pre"),
-            text("rotation=(0, turn, 0)", classes="code note"), classes="apart section", margin=(GUTTER, 0, 12)),
-        row(
-            own(0, "+"), own(1, "+"), own(2, "="),
-            cell(0, 3, "01 + 02 + 03  Turn in the scene", "",
-                 ("whole turns left out", computed(lambda: f"{sum(shown(time())) // 360}")),
-                 ("turns in a round", signed(sum(rounds for _, rounds in ARMS), 0)), color=RED, width=SIDE,
-                 beside=box(text("sphere from the post", classes="small"),
-                            text(computed(lambda: f"{hypot(*stands()[-1][::2]):.2f}"), classes="middling"),
-                            text(f"of {sum(length for length, _ in ARMS):.2f} at the most", classes="small"),
-                            gap=4, align_items="flex-end", position="absolute", right=0)),
-            classes="columns",
-        ),
-        stylesheet=STYLESHEET,
-    )
+        row(text("", width=150), *(text(names.get(kind, kind), font_size=11, font_family=kit.MONO, width=140) for kind in studies.HELD), gap=8),
+        *(row(text(said, font_size=10.5, font_family=kit.MONO, width=150), *(
+            picture(crossed[said, kind], 140, 92, outline=f"2px solid {WARM}" if (said, kind) in wrong else None) for kind in studies.HELD), gap=8, align_items="center")
+          for said in studies.SAID),
+        text("The first row is the thing by itself. Framed in red is what does not follow: a light as wide as before in a holder that is larger, and a body that is mirrored "
+             "and drawn from its inside. The last column is one scene, seen by a camera that is held.", classes="caption"), gap=8)
