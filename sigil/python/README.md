@@ -8830,6 +8830,14 @@ the sketch's own lines, and the command answers 2.
   much as the corner is long. They were meant to be one outline. A test should assert that the point a quarter of the way along
   `placed.outline` is where a stroke with `stroke_end=0.25` ends. Until then give the box its outline as
   a `border_shape`, which both begin where the path does.
+- Each background of a list is cut by the corners of the box for itself, so those beneath show along a round edge: a disc of
+  `background=["white", "black"]` on a white page has a grey rim. They were meant to be laid over one another and then cut once, so that what is
+  covered is not seen. A test should assert that such a disc is the picture of one with `background="white"`. Until then give
+  one fill that has all of them in it.
+- A `mask_image` does not cut the `backdrop_filter` of the same element. What the element paints is gone where the mask is clear, and what is
+  beneath it is blurred there all the same, up to the edge of the box. It was meant to be cut as well, as CSS has it and as `opacity` takes
+  both away. A test should assert that under a box with a `backdrop_filter` of `"invert(1)"` and a mask that is clear in its right half
+  the right half is as it is without the box.
 - A shader that is given to `paint.border`, or as a `border_color`, is stretched over the page, where one given to `paint.fill`,
   `paint.stroke`, a `background` or a `stroke` is stretched over the element. It was meant to be of the element for all of them. A test should assert that a
   shader of `uv.x` as a border 10 wide is as red at the right end of a box 100 wide on a page of 200 as on one of 100. Until then
