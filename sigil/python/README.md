@@ -9302,3 +9302,15 @@ the sketch's own lines, and the command answers 2.
 - The live preview sends each frame to a browser or a window through
   the CPU: it shows a sketch as it is edited, not at the pace of a
   window that shares the sketch's device.
+- A process that draws one sketch after another does not come back to the memory
+  it began with. Dropping a `Session` frees the session at once, but the elements
+  and values it made refer to one another and wait for Python's collector, and
+  after a collection the process still holds much of what its largest still
+  needed. A tall sheet drawn at a pixel ratio of two needs far more memory than
+  its still holds while it is drawn. So the test that draws the still of every
+  sketch in one process outgrows a machine of little memory before it ends, while
+  the same sketches drawn a few to a process pass. What holds the memory is not
+  found. A session that is dropped was meant to give back what it held. A test
+  should assert that when a still is drawn, its session dropped and the same
+  still drawn again, the process is no larger after the second than after the
+  first.
