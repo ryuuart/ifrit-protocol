@@ -6,18 +6,25 @@ there. `Marks` are one small drawing put down again and again. What repeats is
 fitted: however far apart it was asked to stand, a whole number of repeats
 goes from one end of the line to the other, or from each corner of an outline
 to the next.
+
+A stroke is laid along the whole of a line or along one ``stretch`` of it, from
+one distance to another, and what repeats stands in a stretch where it would
+stand in the whole. So a strand laid again where it passes over another is in
+step with itself, and `woven` weaves any stroke there is.
 """
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
-from math import hypot, inf, pi, sin, tau
+from math import ceil, hypot, inf, pi, sin, tau
 from random import Random
 
 from sigil import Gradient, Path, arrange, brush, kit, paths
 
-INK, RED, GREY = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash
+INK, RED = kit.PALETTE.figure, kit.PALETTE.warm
 CUT = "cut"         # a paint that takes away what the layers under it have laid
+
+Stretch = tuple[float, float]           # from one distance along a line to another, past the start of a closed one or its end
 
 
 @dataclass(frozen=True)
@@ -32,16 +39,36 @@ class Line:
     over: Callable[[Path], Sequence[tuple[float, float]]] | None = None    # the stretches it is drawn on, not all of it
     glow: float = 0                 # how far its light spreads, which is added to the light beneath
 
-    def lay(self, pen, line: Path):
+    def lay(self, pen, line: Path, stretch: Stretch | None = None):
+        whole = line.length()
         line = moved(line, self.across)
         pen.no_fill()
         pen.stroke(painted(self.paint, line))
         pen.stroke_width(self.width)
         pen.stroke_linecap(self.cap)
-        pen.stroke_dasharray(*self.dashes(line))
+        if stretch:
+            longer = line.length() / whole
+            pen.stroke_dasharray(*drawn_over(self.drawn(line, tuple(end * longer for end in stretch)), line.length()))
+        else:
+            pen.stroke_dasharray(*self.dashes(line))
         pen.path(line)
         pen.stroke_linecap("butt")
         pen.stroke_dasharray(None)
+
+    def drawn(self, line: Path, stretch: Stretch) -> list[Stretch]:
+        """What of a stretch of the line is drawn: all of it, or the dashes that stand in it."""
+        dashes, offset = self.dashes(line)
+        if not dashes:
+            return [stretch]
+        start, end = stretch
+        found, period = [], sum(dashes)
+        at = start - (start + offset) % period
+        while at < end:
+            for place, length in enumerate(dashes):
+                if place % 2 == 0 and at + length > start and at < end:
+                    found.append((max(at, start), min(at + length, end)))
+                at += length
+        return found or [(start, start)]
 
     def dashes(self, line: Path):
         whole = line.length()
@@ -70,10 +97,14 @@ class Band:
     paint: object = INK
     glow: float = 0
 
-    def lay(self, pen, line: Path):
+    def lay(self, pen, line: Path, stretch: Stretch | None = None):
         pen.no_stroke()
         pen.fill(self.paint)
-        pen.path(brush.ribbon(line, self.widths.along(line) if isinstance(self.widths, Nib) else self.widths))
+        area = brush.ribbon(line, self.widths.along(line) if isinstance(self.widths, Nib) else self.widths)
+        if stretch:
+            # A band is an area, so the part of it that goes with a stretch is what lies within its reach of that.
+            area = paths.intersect(area, brush.ribbon(piece(line, stretch), 2 * self.reach() + 1))
+        pen.path(area)
 
     def repeat(self) -> None:
         return None
@@ -95,7 +126,7 @@ class Marks:
     stray: float = 0                # how far a mark may stand off the line, and be turned and shrunk with it
     glow: float = 0
 
-    def lay(self, pen, line: Path):
+    def lay(self, pen, line: Path, stretch: Stretch | None = None):
         if self.outline:
             pen.no_fill()
             pen.stroke(self.paint)
@@ -104,21 +135,30 @@ class Marks:
             pen.no_stroke()
             pen.fill(self.paint)
         chance = Random(11)
-        for place in self.places(line):
+        for distance, place in self.places(line):
+            strayed = [chance.uniform(-1, 1) for _ in range(3)] if self.stray else None
+            if stretch and not reaches(stretch, distance, line, self.length()):
+                continue
             with pen.state():
                 pen.apply(place)
-                if self.stray:
-                    pen.translate(0, chance.uniform(-self.stray, self.stray))
-                    pen.rotate(chance.uniform(-0.7, 0.7))
-                    pen.scale(chance.uniform(0.5, 1))
+                if strayed:
+                    pen.translate(0, self.stray * strayed[0])
+                    pen.rotate(0.7 * strayed[1])
+                    pen.scale(0.75 + 0.25 * strayed[2])
                 pen.path(self.mark)
 
     def places(self, line: Path) -> list:
+        """How far along each stands, and what puts it there."""
         if self.at == "corners":
-            return [arrange.Placement(*corner.point, self.faces(corner)).transform for corner in paths.corners(line)]
+            return [(corner.distance, arrange.Placement(*corner.point, self.faces(corner)).transform)
+                    for corner in paths.corners(line)]
         if self.at is not None:
-            return [arrange.on_path(line, self.at).transform]
-        return [arrange.on_path(line, distance).transform for distance in dealt(line, self.every, self.clear)]
+            return [(line.length() if self.at == "100%" else 0, arrange.on_path(line, self.at).transform)]
+        return [(distance, arrange.on_path(line, distance).transform) for distance in dealt(line, self.every, self.clear)]
+
+    def length(self) -> float:
+        left, _, width, _ = self.mark.bounds()
+        return 2 * max(-left, left + width)
 
     def faces(self, corner: paths.Corner) -> float:
         return corner.before + corner.turn / 2 - pi / 2 if self.bisects else corner.after
@@ -138,9 +178,12 @@ def layered(stroke: Layer | Sequence[Layer]) -> list[Layer]:
     return list(stroke) if isinstance(stroke, Sequence) else [stroke]
 
 
-def lay(pen, line: Path, stroke: Layer | Sequence[Layer], share: float = 1):
+def lay(pen, line: Path, stroke: Layer | Sequence[Layer], share: float = 1, stretch: Stretch | None = None):
     """A stroke along a line, or as much of its making as ``share`` says: its layers run along it one after another."""
     layers = layered(stroke)
+    if len(layers) == 1 and share >= 1 and not layers[0].glow:
+        layers[0].lay(pen, line, stretch)
+        return
     reach = 2 * max(layer.reach() for layer in layers) + 8
     with pen.layer():
         for place, layer in enumerate(reversed(layers)):
@@ -149,7 +192,7 @@ def lay(pen, line: Path, stroke: Layer | Sequence[Layer], share: float = 1):
                 return
             blend = "destination-out" if layer.paint == CUT else "plus-lighter" if layer.glow else "normal"
             with pen.layer(blend_mode=blend, blur=layer.glow or None):
-                (replace(layer, paint="black") if layer.paint == CUT else layer).lay(pen, line)
+                (replace(layer, paint="black") if layer.paint == CUT else layer).lay(pen, line, stretch)
                 if made < 1:
                     # What lies along the first part of the line is kept: one dash, as broad as the whole stroke.
                     with pen.layer(blend_mode="destination-in"):
@@ -159,6 +202,32 @@ def lay(pen, line: Path, stroke: Layer | Sequence[Layer], share: float = 1):
                         pen.stroke_dasharray((made * line.length(), 2 * line.length()))
                         pen.path(line)
                         pen.stroke_dasharray(None)
+
+
+def woven(pen, strands: Sequence[Path], *strokes: Layer | Sequence[Layer], rule=paths.alternate, gap: float = 1):
+    """Strands laid in any stroke, or each in one of its own, passing over and under one another wherever they cross.
+
+    ``paths.weave`` takes a list of paints and widths, so a strand of dashes, of
+    marks or with nothing between its lines is woven here: at each crossing what
+    the lower strand laid is taken away, with ``gap`` to spare, and the upper
+    one is laid again there in step.
+    """
+    strokes = strokes * len(strands) if len(strokes) == 1 else strokes
+    broad = [breadth(stroke) + 2 * gap for stroke in strokes]
+    crossed = sorted(paths.crossings(*strands, width=broad, rule=rule), key=lambda crossing: crossing.turn)
+    with pen.layer():
+        for strand, stroke in zip(strands, strokes):
+            lay(pen, strand, stroke)
+        for crossing in crossed:
+            over, area = crossing.over, crossing.under.area
+            half = (over.patch.length() + broad[over.path]) / 2
+            with pen.layer(clip=area, blend_mode="destination-out"):
+                pen.no_fill()
+                pen.stroke("black")
+                pen.stroke_width(broad[over.path])
+                pen.path(over.patch)
+            with pen.layer(clip=area):
+                lay(pen, strands[over.path], strokes[over.path], stretch=(over.distance - half, over.distance + half))
 
 
 # What swings, and what is fitted.
@@ -214,8 +283,9 @@ def moved(line: Path, across) -> Path:
         return paths.displace(line, across.over(line), step=across.every / across.steps)
     if not across:
         return line
-    # An outline moved by one distance keeps its corners sharp, as a mitred strip does.
-    return paths.offset(line, across) if line.is_closed() else paths.displace(line, across)
+    # An outline with corners keeps them sharp as it is moved. Any other line is moved as a line: `paths.offset` moves the
+    # edge of an area, so of a line that crosses itself only the outermost way round would be left.
+    return paths.offset(line, across) if line.is_closed() and paths.corners(line) else paths.displace(line, across)
 
 
 def fitted(length: float, every: float) -> float:
@@ -250,6 +320,23 @@ def dealt(line: Path, every: float, clear: float = 0) -> list[float]:
                 for place in range(count)]
     return [start + (end - start) * place / count for (start, end), count in zip(runs, counts)
             for place in range(count + (not line.is_closed()))]
+
+
+def reaches(stretch: Stretch, distance: float, line: Path, long: float) -> bool:
+    """Whether a mark so long, so far along a line, stands in a stretch of it."""
+    start, end = stretch
+    whole = line.length()
+    round_again = (0, whole, -whole) if line.is_closed() else (0,)
+    return any(start - long / 2 <= distance + again <= end + long / 2 for again in round_again)
+
+
+def piece(line: Path, stretch: Stretch) -> Path:
+    """A stretch of a line, as a line of its own."""
+    start, end = stretch
+    whole, steps = line.length(), max(2, ceil((end - start) / 2))
+    at = [start + (end - start) * step / steps for step in range(steps + 1)]
+    held = [distance % whole if line.is_closed() else min(max(distance, 0), whole) for distance in at]
+    return Path.polygon([line.point_at_length(distance)[:2] for distance in held], closed=False)
 
 
 def drawn_over(stretches: Sequence[tuple[float, float]], whole: float) -> tuple[list[float], float]:
@@ -290,6 +377,23 @@ def painted(paint: object, line: Path) -> object:
 
 
 # What is measured.
+
+
+def lands(stroke) -> list[tuple[float, float, object]]:
+    """What of a finisher's wheel touches the leather: each land from one distance across to another, and its ink.
+
+    Across goes from the left of the line to its right. A layer lies over those
+    after it, and one that cuts is a groove.
+    """
+    standing = []
+    for layer in reversed(layered(stroke)):
+        across = getattr(layer, "across", 0)
+        middle, half = (0, layer.reach()) if isinstance(across, Swing) or not isinstance(layer, Line) else (-across, layer.width / 2)
+        start, end = middle - half, middle + half
+        standing = [(left, right, ink) for a, b, ink in standing for left, right in ((a, min(b, start)), (max(a, end), b)) if left < right]
+        if layer.paint != CUT:
+            standing.append((start, end, layer.paint))
+    return sorted(standing, key=lambda land: land[0])
 
 
 def breadth(stroke) -> float:
