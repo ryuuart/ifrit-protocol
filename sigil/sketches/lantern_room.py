@@ -29,7 +29,10 @@ from typing import NamedTuple
 
 import numpy as np
 
-from sigil import Frame, Gradient, Graphics, Image, Session, kit, paths, shapes, sketch, solids, use_frame, use_time
+from lantern_room.pictures import EXPOSURE, UNIT, coded, developed, linear, taken
+from lantern_room.ribbon import bow
+from lantern_room.shades import GLASSES, TIN, caged, canned, glazed, hooded, louvred, papered, pierced
+from sigil import Frame, Graphics, Session, kit, paths, shapes, sketch, solids, use_frame, use_time
 from sigil.color import mix
 from sigil.compositor import shader
 from sigil.elements import box, canvas, image, row, rule, text
@@ -39,11 +42,10 @@ from sigil.signals import computed
 from sigil.surface import normal
 from sigil.world import (
     camera, cuboid, cylinder, directional_light, group, lathe, lumens, material, model, plane, point_light, rect_light, scene, sphere,
-    spot_light, texture, torus,
+    spot_light, texture,
 )
 
-UNIT = 998                                      # the exposure at which a lux on white shows as a part in pi of white
-EXPOSURE, NIGHT = 1.0, 0.004
+NIGHT = 0.004
 WIDE, HIGH, BACK, FRONT = 7.6, 3.8, -2.6, 9.4   # the room, in metres. Its front wall is behind the camera
 EYE, DRIFT, LOOP = {"position": (0, 1.75, 8.3), "target": (0, 1.55, 0), "fov": "26deg"}, 0.9, 24
 HAZE, SHEETS, NEAR = 0.2, (34, 22), 1.68        # the air goes from the back wall to NEAR, and is finer in its last part
@@ -60,7 +62,6 @@ AMBER, EMBER, ROSE, BLUE, GREEN, MOON, WARM = "#ffa54a", "#ff6420", "#ff6a86", "
 
 TROWEL = turbulence("black", "white", type="fractalNoise", base_frequency=(0.006, 0.011), num_octaves=4, seed=5)
 PLASTER = lambda: material("#d9d5cc", roughness=0.95, specular=0.2)
-TIN = lambda: material("#23262a", metallic=0.7, roughness=0.5, double_sided=True)
 
 
 def limed(color):
@@ -143,127 +144,6 @@ def plaster():
                     rotation=(0, 0.5, 1.45), material=cast),
               position=(0, up, 0)),
         position=(0, 0, 0.1))
-
-
-# What stands round a flame. The flame is at 0, and a shade knows nothing of it.
-
-STARS = shader("""
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let line = (uv.y - 0.14) * params.lines / 0.72;
-    let odd = 0.5 * abs(floor(line) % 2.0);
-    let star = abs(vec2(fract(uv.x * params.round + odd), fract(line)) - 0.5);
-    let hole = vec2(fract(uv.x * params.round + odd + 0.5), fract(line)) - 0.5;
-    let points = min(max(star.x, star.y), (star.x + star.y) * 0.7071);
-    let open = max(1.0 - smoothstep(0.235, 0.25, points), 1.0 - smoothstep(0.10, 0.115, length(hole)));
-    return vec4(params.metal.rgb, 1.0 - open * step(0.0, line) * step(line, params.lines));
-}
-""", round=20, lines=9, metal="#c99046")        # two squares laid over one another, with a round hole between each two
-
-RIBS = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let up = (uv.y - 0.5) * 2.0;
-    let rib = 0.6 + 0.4 * smoothstep(0.03, 0.2, abs(fract(uv.y * 17.0) - 0.5));
-    let at = vec2(abs(fract(uv.x * params.cuts + 0.5) - 0.5) * 6.2832 / params.cuts, (uv.y - 0.5) * 1.6);
-    let moon = step(length(at), 0.34) * step(0.27, length(at - vec2(0.0, 0.13)));
-    return vec4(params.color.rgb * rib * mix(1.0, mix(0.32, 1.0, exp(-2.6 * up * up)), params.lit), 1.0 - moon * step(0.5, params.cuts));
-}
-"""                                             # hoops across paper, brightest where that is nearest to its flame
-
-
-def pierced():
-    """A brass lantern, cut through by a drawing, with a neck and a drop soldered on."""
-    cut = material(color_texture=texture(STARS, 2048, 1024), metallic=1, roughness=0.35, alpha_mode="mask", double_sided=True)
-    solid = material("#c99046", metallic=1, roughness=0.3, double_sided=True)
-    y = np.linspace(-0.6, 0.52, 40)
-    return [lathe([*zip(0.345 * np.cos((y + 0.04) / 0.62 * pi / 2 * 0.98).clip(0.02) ** 0.62, y)], segments=96, material=cut),
-            lathe([(0.13, 0.49), (0.09, 0.53), (0.02, 0.58), (0.035, 0.63), (0, 0.66)], segments=48, material=solid),
-            lathe([(0, -0.72), (0.03, -0.69), (0.015, -0.65), (0.07, -0.61), (0.135, -0.57)], segments=48, material=solid)]
-
-
-def papered(color=ROSE, cuts: int = 0, glow: float = 3.2, radius: float = 0.46):
-    """A paper globe. The renderer lets no light through a body, so a whole one casts no shadow and its flame is as large
-    as it is; the glow of its skin is a drawing. One that is cut casts, and is dark but for the cut."""
-    y, card = np.linspace(-0.8, 0.8, 33) * radius, material("#0f0d0c", double_sided=True)
-    ribbed, lit_through = (texture(shader(RIBS, color=color, cuts=cuts, lit=lit), 2048, 1024) for lit in (0, 1))
-    skin = material(color_texture=ribbed, roughness=0.9, emissive_texture=lit_through, emissive_strength=glow / UNIT, alpha_mode="mask",
-                    double_sided=True)
-    return [lathe([*zip(np.sqrt(radius ** 2 - y ** 2), y)], segments=96, material=skin, cast_shadow=bool(cuts)),
-            *(torus(0.28, 0.012, position=(0, side * 0.8 * radius, 0), material=card, cast_shadow=bool(cuts)) for side in (-1, 1)),
-            lathe([(0, 0.83 * radius), (0.28, 0.81 * radius)], segments=48, material=card, cast_shadow=bool(cuts))]
-
-
-GLASSES = {"Ruby": "#ff2412", "Amber": "#ff9d12", "Cobalt": "#2348ff", "Emerald": "#12d25a"}
-PANES = """
-fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let along = uv.x * params.round;
-    let up = (uv.y - 0.08) * params.lines / 0.84;
-    let at = vec2(along + up * 0.5, along - up * 0.5);
-    let pane = floor(at);
-    let level = pane.x - pane.y;
-    let place = floor((pane.x + pane.y) * 0.5);
-    let glass = 2.0 * (((level % 2.0) + 2.0) % 2.0) + (((place % 2.0) + 2.0) % 2.0);
-    let edge = 0.5 - max(abs(fract(at.x) - 0.5), abs(fract(at.y) - 0.5));
-    let is = step(params.lead, edge) * step(abs(glass - params.only), 0.5) * step(0.0, up) * step(up, params.lines);
-    return vec4(params.color.rgb * mix(0.35, 1.0, smoothstep(0.0, 0.5, edge)), mix(1.0 - is, is, params.inside));
-}
-"""                                             # quarries of glass set in lead, of which one colour is open and the others are shut
-
-
-def glazed(glass: str):
-    """A lantern of coloured glass, by one of its colours: the panes of that are holes, with what is seen of them behind, and the
-    rest is lead."""
-    color, only = GLASSES[glass], [*GLASSES].index(glass)
-    lead, panes = (texture(shader(PANES, round=18, lines=13, lead=0.06, only=only, inside=inside, color=color if inside else "#0b0b0c"),
-                           2048, 1024) for inside in (0, 1))
-    y = np.linspace(-0.44, 0.4, 40)
-    out = 0.31 * np.cos((y - 0.02) / 0.46 * pi / 2 * 0.95).clip(0.02) ** 0.42
-    solid = material("#17181a", metallic=0.6, roughness=0.5, double_sided=True)
-    return [lathe([*zip(out, y)], segments=96, material=material(color_texture=lead, metallic=0.5, roughness=0.6, alpha_mode="mask",
-                                                                 double_sided=True)),
-            lathe([*zip(out - 0.006, y)], segments=96, cast_shadow=False, material=material(
-                "black", color_texture=panes, emissive=color, emissive_strength=1.6 / UNIT, alpha_mode="mask", double_sided=True)),
-            lathe([(0.2, 0.37), (0.1, 0.45), (0.03, 0.5), (0.04, 0.55), (0, 0.58)], segments=48, material=solid),
-            lathe([(0, -0.56), (0.03, -0.54), (0.02, -0.5), (0.1, -0.46), (0.2, -0.41)], segments=48, material=solid)]
-
-
-def caged():
-    """A storm lantern: a tank, a hood, six wires and two rings."""
-    tin = TIN()
-    around = [tau * at / 6 + 0.2 for at in range(6)]
-    return [*(cylinder(0.01, 0.48, position=(0.19 * sin(angle), 0, 0.19 * cos(angle)), material=tin) for angle in around),
-            *(torus(0.195, 0.008, position=(0, y, 0), material=tin) for y in (-0.09, 0.09)),
-            lathe([(0, -0.4), (0.21, -0.4), (0.24, -0.38), (0.21, -0.24), (0.1, -0.22), (0, -0.22)], segments=64, material=tin),
-            lathe([(0, 0.24), (0.25, 0.23), (0.09, 0.37), (0.08, 0.46), (0.1, 0.47), (0.1, 0.5), (0, 0.5)], segments=64, material=tin),
-            torus(0.2, 0.006, position=(0, 0.5, 0), rotation=(pi / 2, 0.5, 0), material=tin)]
-
-
-def louvred(apart: float = 0.1, rings: int = 8):
-    """Tin rings that lie level, the flame between the middle two, so that light leaves in flat sheets."""
-    tin = TIN()
-    levels = [apart * (at - (rings - 1) / 2) for at in range(rings)]
-    return [*(lathe([(0.2, y), (0.3, y), (0.3, y + 0.004), (0.2, y + 0.004), (0.2, y)], segments=64, material=tin) for y in levels),
-            *(cylinder(0.008, levels[-1] - levels[0], position=(0.3 * sin(angle), 0, 0.3 * cos(angle)), material=tin)
-              for angle in (0.5, 0.5 + tau / 3, 0.5 + 2 * tau / 3)),
-            lathe([(0.3, levels[-1]), (0.05, levels[-1] + 0.14), (0, levels[-1] + 0.14)], segments=64, material=tin)]
-
-
-def hooded():
-    """A railwayman's hand lamp, which looks along z through a lens at 0."""
-    tin = TIN()
-    return [cuboid(0.3, 0.42, 0.3, radius=0.02, position=(0, 0, -0.24), material=tin),
-            cuboid(0.32, 0.44, 0.01, position=(0, 0, -0.4), material=material("black", specular=0)),
-            cylinder(0.1, 0.1, position=(0, 0.26, -0.24), material=tin), cylinder(0.13, 0.03, position=(0, 0.32, -0.24), material=tin),
-            group(lathe([(0.115, 0), (0.115, 0.12), (0.13, 0.12), (0.13, 0), (0.115, 0)], segments=48, material=tin),
-                  position=(0, 0, -0.1), rotation=(pi / 2, 0, 0)),
-            torus(0.13, 0.01, position=(0, 0.33, -0.24), rotation=(pi / 2, 0, 0), material=tin),
-            *(cylinder(0.018, 1, position=(0.15 * sin(angle), -0.7, 0.15 * cos(angle) - 0.24), material=tin) for angle in (0.5, 2.6, 4.7)),
-            cylinder(0.2, 0.035, position=(0, -0.225, -0.24), material=tin)]
-
-
-def canned():
-    """The housing of the spot in the ceiling."""
-    return [group(lathe([(0.1, 0), (0.1, 0.3), (0.05, 0.36), (0, 0.36)], segments=48, material=TIN()), rotation=(-pi / 2, 0, 0),
-                  position=(0, 0, 0.12))]
 
 
 # The lamps. Lux is what a lamp would give the plaster with nothing in its way.
@@ -406,23 +286,6 @@ def bounced(at, to, wide: float, high: float, lux: float, wall: str, lamp: str =
     return rect_light(at, to, width=wide, height=high, intensity=lux * most * wide * high, color=coded(np.array(color) / most))
 
 
-def linear(color: str) -> np.ndarray:
-    """A colour as light, from 0 to 1."""
-    return decoded(np.array([int(color[at:at + 2], 16) for at in (1, 3, 5)]) / 255)
-
-
-def decoded(shown: np.ndarray) -> np.ndarray:
-    return np.where(shown <= 0.04045, shown / 12.92, ((shown + 0.055) / 1.055) ** 2.4)
-
-
-def coded(light: np.ndarray) -> tuple:
-    return tuple(float(part) for part in encoded(light))
-
-
-def encoded(light: np.ndarray) -> np.ndarray:
-    return np.where(light <= 0.0031308, 12.92 * light, 1.055 * np.maximum(light, 1e-9) ** (1 / 2.4) - 0.055)
-
-
 RETURNED = {
     BRASS.name: lambda: bounced((-WIDE / 2 + 0.02, 1.9, 0.2), (0, 1.2, 0.2), 3, 2.4, 1.3, LIME, AMBER),
     STORM.name: lambda: bounced((2.1, 0.02, 1.2), (2.1, 1, 1.2), 2.2, 2.2, 4, "#a59a89", BLUE),
@@ -441,34 +304,6 @@ def room(lamps=LAMPS, haze: float = HAZE, returned=RETURNED, exposure: float = E
 
 # Pictures that the sheet takes of itself, to be read and added.
 
-def taken(width: int, height: int, scenes: list[Callable], steps: int = 1, **said) -> list[np.ndarray]:
-    """Pictures of scenes as light: rows of pixels of red, green and blue, where 1 is white and more is brighter than white.
-
-    Each is taken twice, as a photographer brackets, and what is burnt out in the first is read from the second. The first may be
-    many frames laid over one another, for a scene that is told which of its ``steps`` it is at.
-    """
-    given = {"tonemap": "none", "bloom": 0, "ambient_intensity": 0, "samples": 4} | said
-
-    def one(made):
-        @sketch(size=(width, height))
-        def picture():
-            time = use_time()                   # a second is a frame, and the one before the first is the dark one
-            at = {"step": computed(lambda: max(0, round(time()) - 1))} if steps > 1 else {}
-            return made(exposure=computed(lambda: UNIT * EXPOSURE / (12 if time() < 0.5 else 1)), **at, **given)
-
-        session = Session(picture)
-
-        def frame(at):
-            return decoded(np.frombuffer(session.frame(at).draw("device", pixel_ratio=1).image().rgba8(), np.uint8)
-                           .reshape(height, width, 4)[..., :3] / 255)
-
-        short, long = frame(0), sum(frame(at + 1) for at in range(steps)) / steps
-        gc.collect()                            # a session is a ring of references, and keeps its renderer until those are collected
-        return np.where(long.max(-1, keepdims=True) < 0.9, long, short * 12)
-
-    return [one(made) for made in scenes]
-
-
 def still(made: Callable, width: int, height: int, **placed):
     """What stands still, drawn once by a renderer of its own that is then let go, so that the sheet keeps one for the room alone."""
     @sketch(size=(width, height), pixel_ratio=2)
@@ -478,13 +313,6 @@ def still(made: Callable, width: int, height: int, **placed):
     drawn = Session(one).frame(0).draw("device", pixel_ratio=2).image()
     gc.collect()
     return image(drawn, width=width, height=height, **placed)
-
-
-def developed(light: np.ndarray) -> Image:
-    """Light as a picture, by the curve of a film: each part of it short of white however bright it is."""
-    shown = np.clip(255 * encoded(1 - np.exp(-1.7 * light)), 0, 255).astype(np.uint8)
-    height, width, _ = shown.shape
-    return Image.from_rgba8(width, height, np.dstack([shown, np.full((height, width), 255, np.uint8)]).tobytes())
 
 
 def one_by_one() -> tuple[list[np.ndarray], np.ndarray, np.ndarray, float]:
@@ -627,54 +455,6 @@ def on_the_wall() -> list[float]:
 # Three lanterns make a colour.
 
 SCREEN = 140
-
-
-def bow() -> Graphics:
-    """A bow of tartan ribbon on a pale ground: two ends, four loops and a knot, each a length of one ribbon seen from the front."""
-    pen = Graphics(1024, 1024)
-    pen.clear("#dcd6ca")
-
-    def ribbon(shape, long, wide, folded):
-        """A length of ribbon from the knot out, in the shape it is folded to, dark where it goes into the knot and pale over its bend."""
-        with pen.layer(clip=shape):
-            pen.no_stroke()
-            pen.fill("#b91f2b")
-            pen.rect(0, -wide, long, 2 * wide)
-            for at in range(-1, round(long / (1.5 * wide)) + 1):
-                for middle, color, thick in ((0.32, "#17613d", 0.4), (0.62, "#1b3a8c", 0.16), (0.86, "#f5d438", 0.05)):
-                    pen.fill(color + "b0")
-                    pen.rect(1.5 * wide * (at + middle - thick / 2), -wide, 1.5 * wide * thick, 2 * wide)
-            for middle, color, thick in ((-0.5, "#17613d", 0.42), (0.5, "#17613d", 0.42), (0, "#1b3a8c", 0.24),
-                                         (-0.14, "#f5d438", 0.06), (0.14, "#f5d438", 0.06)):
-                pen.fill(color + "c0")
-                pen.rect(0, wide * (middle - thick / 2), long, wide * thick)
-            if folded:
-                pen.fill(Gradient.linear(0, 0, long, 0, [("#0a0810d0", 0), ("#0a081000", 0.42), ("#fffaf000", 0.6), ("#fffaf070", 0.82),
-                                                         ("#0a081060", 1)]))
-                pen.rect(0, -wide, long, 2 * wide)
-        pen.no_fill()
-        pen.stroke("#17101a")
-        pen.stroke_width(7)
-        pen.path(shape)
-
-    def laid(angle, long, wide, end=False):
-        along = np.linspace(0, 1, 40)
-        half = wide * (0.22 + 0.78 * np.sin(0.5 * pi * along.clip(0, 0.75) / 0.75)) * (1 - ((along - 0.75).clip(0) / 0.25) ** 3 * 0.75)
-        tail = [(0, -0.3 * wide), (long, -wide), (0.86 * long, 0), (long, wide), (0, 0.3 * wide)]
-        with pen.state():
-            pen.translate(512, 440)
-            pen.rotate(radians(angle))
-            ribbon(shapes.polygon(tail if end else [*zip(long * along, half), *zip(long * along[::-1], -half[::-1])]), long, wide, not end)
-
-    for angle in (62, 118):
-        laid(angle, 520, 105, end=True)
-    for angle, long, wide in ((-38, 400, 120), (-142, 400, 120), (4, 470, 150), (176, 470, 150)):
-        laid(angle, long, wide)
-    with pen.state():
-        pen.translate(512, 360)
-        pen.rotate(pi / 2)
-        ribbon(shapes.xywh(0, -72, 160, 144, corner_radius=34), 160, 100, False)
-    return pen
 
 
 PICTURE = bow
