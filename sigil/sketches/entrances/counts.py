@@ -6,7 +6,7 @@ from sigil import Graphics, kit, motion
 from sigil.elements import box, canvas, text
 from sigil.signals import computed
 
-from entrances.drawing import ASH, CURVE, INK, LASTS, RATE, STILL, WARM, bar, doll, filled, stroked, words
+from entrances.drawing import ASH, CURVE, INK, LASTS, RATE, STILL, WARM, bar, doll, filled, present, stroked, words
 
 SIZES = {5: "principals", 12: "a jury", 40: "a chorus"}
 WAYS = {"each": dict(each="60ms"), "total": dict(total="0.6s")}
@@ -17,7 +17,8 @@ SPAN = 40 * 0.06 + LASTS                        # seconds: all six are on one ax
 SECOND = (WIDE - 4) / SPAN
 MOST = 4                                        # of them on one frame, at the most
 AT = 0.4                                        # seconds, in the still
-ROUND = SPAN + 0.8
+LEAVE = SPAN + 0.1                              # when they go again, the last on first
+ROUND = LEAVE + 1.6
 DEEP = LADDER + STANDS + 8 + COUNTED
 
 
@@ -74,7 +75,7 @@ def section(time):
 
         def company(pen: Graphics):
             for place, cue in enumerate(cues):
-                doll(pen, WIDE / count * (place + 0.5), LADDER + STANDS, 24 * motion.tween(now(), 0, 1, LASTS, cue, CURVE))
+                doll(pen, WIDE / count * (place + 0.5), LADDER + STANDS, 24 * present(now(), cue, cues[-1], LEAVE))
         return box(
             box(canvas(company, position="absolute", inset=0), canvas(spread(count, way), position="absolute", inset=0), canvas(line, position="absolute", inset=0), position="relative", height=DEEP + 16),
             box(*(box(text(name, classes="caption"), text(value, font_size=14, font_weight=700, font_variant_numeric="tabular-nums")) for name, value in facts), display="grid", grid_template_columns="repeat(4, 1fr)"), gap=6)

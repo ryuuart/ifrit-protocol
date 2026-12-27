@@ -65,6 +65,7 @@ class Sequence:
             said += f", each={each:g}, origin={origin!r}"
         for index, (name, value) in enumerate(zip(names, ends)):
             self.moves.append(Placed(name, begins + motion.stagger(index, each, count=len(names), origin=origin), lasts, start, value, easing, said, hangs))
+        self.length = max(self.length, begins + each * (len(names) - 1) + lasts)
         return self if hangs[0] == "on" else self._next(names[0], begins, begins + each * (len(names) - 1) + lasts)
 
     def cue(self, name: str, **placed) -> Sequence:
@@ -94,20 +95,25 @@ class Sequence:
         return at + offset, f"at={at:g}{further}", ("time", None)
 
     def when(self, name: str, value: float) -> float | None:
-        """When a move that only grows has come to a value.
+        """When a value that only grows has come so far, in whichever of its moves takes it there.
 
         An easing answers how far a move is at a time and not when it is so
         far, so the moment is looked for by halving.
         """
-        move = next((move for move in self.moves if move.name == name), None)
-        if move is None:
-            return None
-        before, after = 0.0, 1.0
-        for _ in range(24):
-            middle = (before + after) / 2
-            short = motion.ease(move.easing)(middle) * (move.end - (move.start or 0)) < value - (move.start or 0)
-            before, after = (middle, after) if short else (before, middle)
-        return move.begins + after * move.lasts
+        rests = 0.0
+        for move in self.moves:
+            if move.name != name:
+                continue
+            start = rests if move.start is None else move.start
+            if start <= value <= move.end:
+                before, after = 0.0, 1.0
+                for _ in range(24):
+                    middle = (before + after) / 2
+                    short = start + motion.ease(move.easing)(middle) * (move.end - start) < value
+                    before, after = (middle, after) if short else (before, middle)
+                return move.begins + after * move.lasts
+            rests = move.end
+        return None
 
     def value(self, name: str, time: float) -> float:
         value = 0.0
@@ -161,7 +167,9 @@ class Sequence:
 # The title sequence of a film, which the head of the sheet plays, its book lists, and the section under that one edits.
 
 OPEN, CREDITS, OUT = 0.4, 3.0, 6.9
-ENTERS, LEAVES = 0.6, 0.25                      # of a credit: seconds to come on, and to go before the next is due
+LETTERS_SPREAD, LETTER_LASTS = 0.8, 0.6         # of the title: seconds from its first letter to its last, and how long one of them takes
+ENTERS, LEAVES = 0.6, 0.35                      # of a credit: seconds to come on, and for the last of them to go
+SHUTS = 0.15                                    # of a station, once the end of the line has passed it
 FREEZE, HOLD = 5.0, 0.8                         # what the transport holds by itself, and for how long. The end is held as long
 
 STATIONS = {"Morden": 0.08, "Kennington": 0.29, "Camden Town": 0.58, "High Barnet": 0.86}          # and how far along the line each is
@@ -174,7 +182,7 @@ def titles() -> Sequence:
     sequence = (
         Sequence()
         .label("open", OPEN)
-        .tween("title", 0, 1, 1.4, "linear", at="open")
+        .tween("title", 0, 1, LETTERS_SPREAD + LETTER_LASTS, "linear", at="open")
         .tween("line", 0, 1, 1.4, "cubic-in-out", with_previous=0.5)
         .tween("subtitle", 0, 1, 0.5, "quad-out", after_previous=0))
     for name, share in STATIONS.items():
@@ -183,26 +191,45 @@ def titles() -> Sequence:
     for turn, name in enumerate(CREDIT_LINES):
         sequence.cue(name, at="credits", offset=round(1.3 * turn, 2))
     # The value of the line is its head up to 1 and its tail from there to 2, so that it goes off the way it came.
-    return sequence.tween(("title", "line", "subtitle"), None, (0, 2, 0), 0.5, "quad-in", each=0.15, origin="last", at=OUT)
+    sequence.tween(("title", "line", "subtitle"), None, (0, 2, 0), 0.5, "quad-in", each=0.15, origin="last", at=OUT)
+    for name, share in STATIONS.items():
+        sequence.tween(name, None, 0, SHUTS, "quad-in", on=("line", 1 + share))
+    return sequence
 
 
-def stay(sequence: Sequence, name: str) -> tuple[float, float]:
-    """From when to when a credit is on: until the next is due, and the last until all goes."""
+def stay(sequence: Sequence, name: str) -> tuple[float, float, float]:
+    """When a credit comes, when it starts to go, and when it has gone.
+
+    The credits are printed on one blind, so what brings the next one takes
+    the one before it away, and it goes for as long as the next one comes.
+    The last goes with all the rest, and quicker.
+    """
     cues = sorted(sequence.cues, key=lambda cue: cue.begins)
     begins = next(cue.begins for cue in cues if cue.name == name)
-    return begins, min([cue.begins for cue in cues if cue.begins > begins] + [move.begins for move in sequence.moves if move.start is None])
+    out = min(move.begins for move in sequence.moves if move.start is None)
+    due = next((cue.begins for cue in cues if cue.begins > begins), out)
+    return (begins, due, due + ENTERS) if due < out else (begins, out, out + LEAVES)
+
+
+def rolled(sequence: Sequence, name: str, time: float) -> float:
+    """Where a credit is on the blind: 0 before it has come, 1 in the window, 2 when it has gone."""
+    begins, goes, gone = stay(sequence, name)
+    return motion.tween(time, 0, 1, ENTERS, begins, "cubic-out") + motion.tween(time, 0, 1, gone - goes, goes, "cubic-out" if gone - goes > LEAVES else "quad-in")
 
 
 def on(sequence: Sequence, name: str, time: float) -> float:
-    """How much of a credit is on, from 0 to 1."""
-    begins, ends = stay(sequence, name)
-    return motion.tween(time, 0, 1, ENTERS, begins, "cubic-out") * motion.tween(time, 1, 0, LEAVES, ends - LEAVES, "quad-in")
+    """How much of a credit is in the window, from 0 to 1."""
+    return max(1 - abs(1 - rolled(sequence, name, time)), 0)
 
 
-def transport(ran: float) -> float:
-    """Where the sequence stands after it has run for a while: it plays to FREEZE, holds that frame, plays on, holds the end and begins again."""
+def transport(ran: float) -> tuple[float, bool]:
+    """Where the sequence stands after it has run for a while, and whether it is held there: it plays to FREEZE, holds that frame, plays on, holds the end and begins again."""
     ran %= titles().length + 2 * HOLD
-    return ran if ran < FREEZE else FREEZE if ran < FREEZE + HOLD else min(ran - HOLD, titles().length)
+    if ran < FREEZE:
+        return ran, False
+    if ran < FREEZE + HOLD:
+        return FREEZE, True
+    return min(ran - HOLD, titles().length), ran - HOLD >= titles().length
 
 
 def ran_to(at: float) -> float:

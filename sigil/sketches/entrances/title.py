@@ -5,13 +5,14 @@ from functools import lru_cache
 from sigil import Graphics, Path, glyphs, kit, motion, text
 from sigil.glyphs import Move
 
-from entrances.sequence import CREDIT_LINES, STATIONS, on, titles
+from entrances.sequence import CREDIT_LINES, LETTER_LASTS, LETTERS_SPREAD, STATIONS, rolled, titles
 
 WIDE, HIGH = 1360, 440                          # of the screen
 LIGHT, GREY, RED = kit.DARK.foreground, kit.DARK.ash, "#ff2f3e"
 LEVEL, LOWER, BEND = 232, 314, 930              # how far down the line runs, and to where it goes down from the bend on
 THICK = 13
 BRANCH = 44                                     # how far over the line the other branch runs
+WINDOW = 470, 340, 440, 74                      # where the blind of the credits is seen: from the left, from the top, how wide and how high
 
 LINE = Path.from_svg(f"M0 {LEVEL} H{BEND} L{BEND + LOWER - LEVEL} {LOWER} H{WIDE}")
 LONG = LINE.length()
@@ -42,19 +43,28 @@ def part(pen: Graphics, path: Path, first: float, last: float, long: float):
         pen.path(path)
 
 
+def title_letters():
+    return pieces("The Northern Line", 158, 700, "-0.038em")
+
+
+def letter_there(shown: float, index: int, count: int) -> float:
+    """How far one letter of the title has come, of the way that all of them have."""
+    return motion.beat(shown, index, count, total=LETTERS_SPREAD, duration=LETTER_LASTS)
+
+
 def paint(pen: Graphics, at: float):
     """The screen as it stands at a time of the sequence."""
     sequence = titles()
     shown = sequence.value("title", at)
     if shown > 0:
-        line, letters = pieces("The Northern Line", 158, 700, "-0.038em")
+        line, letters = title_letters()
         top = 8
         # Each comes up from under the line it stands on, and what is under that is not seen.
         with pen.layer(clip=Path.rect(0, 0, WIDE, top + line.lines[0].baseline + 40)):
             pen.no_stroke()
             pen.fill(LIGHT)
             for piece in letters:
-                there = motion.beat(shown, piece.index, piece.count, total="800ms", duration="600ms")
+                there = letter_there(shown, piece.index, piece.count)
                 piece.draw(pen, 34, top, Move((0, 190 * (1 - motion.ease("cubic-out")(there)))))
 
     head = sequence.value("line", at)
@@ -67,7 +77,7 @@ def paint(pen: Graphics, at: float):
     part(pen, OTHER, (first - FORK) / (JOIN - FORK) * OTHER_LONG, (last - FORK) / (JOIN - FORK) * OTHER_LONG, OTHER_LONG)
     pen.stroke_dasharray([])
     for name, share in STATIONS.items():
-        opened = sequence.value(name, at) * (1 - motion.smoothstep(share - 0.05, share, head - 1))
+        opened = sequence.value(name, at)
         if opened > 0:
             x, y = at_share(share)
             pen.fill(kit.DARK.background)
@@ -88,15 +98,23 @@ def paint(pen: Graphics, at: float):
             pen.text_align("left", "alphabetic")
             pen.text_style(font_family=kit.SANS, font_size=24, font_weight=500)
             pen.text("A film in four stations", 42, 398 + 12 * (1 - under))
-    for name, (role, who) in CREDIT_LINES.items():
-        there = on(sequence, name, at)
-        if there > 0:
-            with pen.layer(opacity=there):
-                rise = 16 * (1 - there)
-                pen.text_align("left", "alphabetic")
-                pen.fill(GREY)
-                pen.text_style(font_family=kit.SANS, font_size=15, font_weight=400)
-                pen.text(role, 470, 364 + rise)
-                pen.fill(LIGHT)
-                pen.text_style(font_family=kit.SANS, font_size=34, font_weight=700, letter_spacing="-0.02em")
-                pen.text(who, 470, 398 + rise)
+    # The credits are printed one under another on a blind that rolls up behind a window, so that one is never gone before the next is seen.
+    left, over, wide, high = WINDOW
+    opened = min(max(rolled(sequence, name, at) for name in CREDIT_LINES), 1) - max(rolled(sequence, list(CREDIT_LINES)[-1], at) - 1, 0)
+    pen.no_stroke()
+    pen.fill(GREY)
+    for edge in (over, over + high):
+        pen.rect(left, edge - 0.5, wide * opened, 1)
+    with pen.layer(clip=Path.rect(left, over, wide, high)):
+        for name, (role, who) in CREDIT_LINES.items():
+            at_roll = rolled(sequence, name, at)
+            if not 0 < at_roll < 2:
+                continue
+            down = over + high * (1 - at_roll)
+            pen.text_align("left", "alphabetic")
+            pen.fill(GREY)
+            pen.text_style(font_family=kit.SANS, font_size=15, font_weight=400)
+            pen.text(role, left, down + 24)
+            pen.fill(LIGHT)
+            pen.text_style(font_family=kit.SANS, font_size=34, font_weight=700, letter_spacing="-0.02em")
+            pen.text(who, left, down + 58)

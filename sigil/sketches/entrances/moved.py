@@ -5,7 +5,7 @@ from sigil.elements import box, canvas, text
 from sigil.signals import computed, signal
 
 from entrances.book import lane, rows
-from entrances.drawing import ASH, FAINT, INK, PALE, ROSE, RULE, WARM, filled, stroked, words
+from entrances.drawing import ASH, FAINT, INK, PALE, ROSE, RULE, WARM, filled, grounded, stroked, words
 from entrances.sequence import OUT, Sequence, stay, titles
 
 LONGER = 0.7                                    # seconds. The end of the red bar in the first book is taken hold of
@@ -19,7 +19,7 @@ EDITS = {
 }
 
 WIDE, STEP, BAR, TOP = 440, 14, 9, 28
-NAME, SECOND = 92, (440 - 92) / 8.3
+NAME, SECOND = 98, (440 - 98) / 8.3
 NAMES = [(move.name, move.start is None) for move in rows(titles())]
 
 
@@ -52,9 +52,9 @@ def small_book(pen: Graphics, changed: str, sequence: Sequence):
         old = was[name]
         if not stood:
             filled(pen, PALE)
-            pen.rect(x(old.begins), foot - BAR, SECOND * (old.lasts or stay(titles(), old.name)[1] - old.begins), BAR)
+            pen.rect(x(old.begins), foot - BAR, SECOND * (old.lasts or stay(titles(), old.name)[2] - old.begins), BAR)
         if told:
-            words(pen, told, x(old.ends) + 6, foot, 9.5, WARM if told == "cut" else ASH)
+            grounded(pen, told, x(old.ends) - 6 - SECOND * old.lasts if name[1] else x(old.ends) + 6, foot, 9.5, WARM if told == "cut" else ASH, "right" if name[1] else "left")
             continue
         move = now[name]
         lane(pen, sequence, move, x, foot, BAR, SECOND, WARM if name == (changed, False) else INK, ROSE if name == (changed, False) else PALE)
@@ -65,21 +65,21 @@ def small_book(pen: Graphics, changed: str, sequence: Sequence):
         stroked(pen, WARM, 1.2)
         high = TOP + STEP * NAMES.index((second, False))
         pen.rect(x(first[0]), high + 0.5, max(SECOND * (first[1] - first[0]), 2), STEP - 1)
-        begins, ends = stay(titles(), second)
+        begins, _, ends = stay(titles(), second)
         early = x(ends) < 300                   # it is said beside the credit, on the side where there is room
-        words(pen, says, x(ends) + 6 if early else x(begins) - 6, high + STEP - 3, 9.5, WARM, align="left" if early else "right")
+        grounded(pen, says, x(ends) + 6 if early else x(begins) - 6, high + STEP - 3, 9.5, WARM, "left" if early else "right")
 
 
 def meets(sequence: Sequence) -> list:
     """Where an edit makes two things meet that did not: the subtitle and the first credit, and the last credit and the end."""
     found = []
     under = next(move for move in sequence.moves if move.name == "subtitle" and move.start is not None)
-    begins, _ = stay(sequence, "credit 1")
+    begins, *_ = stay(sequence, "credit 1")
     if under.ends > begins + 1e-6:
         found.append((((begins, under.ends), "credit 1"), f"meets the subtitle for {under.ends - begins:.1f} s"))
-    begins, ends = stay(sequence, "credit 3")
-    if ends - begins < 1:
-        found.append((((begins, ends), "credit 3"), f"on for {ends - begins:.1f} s, and not {stay(titles(), 'credit 3')[1] - stay(titles(), 'credit 3')[0]:.1f}"))
+    begins, goes, _ = stay(sequence, "credit 3")
+    if goes - begins < 1:
+        found.append((((begins, goes), "credit 3"), f"{goes - begins:.1f} s till it goes, and not {stay(titles(), 'credit 3')[1] - stay(titles(), 'credit 3')[0]:.1f}"))
     return found
 
 
@@ -118,5 +118,5 @@ def section():
         name = computed(lambda: f"The line is {abs(longer()):.2f} s {'longer' if longer() >= 0 else 'shorter'}") if place == 0 else title
         books.append(box(text(name, font_size=12.5, font_weight=700), text(says, classes="caption", margin_bottom=6), drawn, gap=1))
     table = kit.table(computed(lambda: cells(longer())), heads=("", "Placed", "Was", "Line\nlonger", "Title\nlater", "Label\nlater", "Line\ncut"), left=[1],
-                      grid_template_columns="86px 1fr repeat(5, auto)", font_size=11)
+                      grid_template_columns="104px 1fr repeat(5, auto)", font_size=11)
     return box(box(*books, display="grid", grid_template_columns="1fr 1fr", column_gap=20, row_gap=20, width=2 * WIDE + 20), box(table, flex_grow=1, flex_basis=0), flex_direction="row", gap=20)

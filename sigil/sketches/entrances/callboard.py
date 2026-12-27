@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sigil import Frame, Graphics, Picture, kit, motion, use_frame
+from sigil import Frame, Graphics, Path, Picture, kit, motion, use_frame
 from sigil.elements import Element, Tree, box, canvas, rule, text
 from sigil.signals import each, signal
 
@@ -59,20 +59,20 @@ ASIDE = dict(opacity=0, translate_x=14)
 
 WAYS: dict[str, Way] = {
     "Comes, each after the last": Way(
-        lambda name, place: dict(transition=f"opacity 400ms {0.09 * place}s, translate_x 400ms {0.09 * place}s", transition_timing_function="cubic-out", starting_style=ASIDE),
-        "starting_style=dict(\n  opacity=0, translate_x=14)", "It says what it comes from, and is brought from there. The room is all there at once.", (), NAMES, ways=(0.09, 0.4, "first")),
+        lambda name, place: dict(transition="opacity 400ms cubic-out, translate_x 400ms cubic-out", transition_delay=motion.stagger(place, "90ms"), starting_style=ASIDE),
+        "starting_style=dict(\n  opacity=0, translate_x=14)\ntransition_delay=stagger(i, \"90ms\")", "It says what it comes from, and is brought from there. What puts one after another is the wait. The room is all there at once.", (), NAMES, ways=(0.09, 0.4, "first")),
     "Goes, and its room with it": Way(
         lambda name, place: dict(ending_style=dict(**OFF, transition=LEAVES)),
-        "ending_style=dict(\n  opacity=0, height=0)", "It is still one of the rows until it has gone."),
+        "ending_style=dict(\n  opacity=0, height=0,\n  transition=\"250ms quad-in\")", "It is still one of the rows until it has gone. The steps in the line are the page's: a row is laid out at whole units only."),
     "The same, in a gap": Way(
         lambda name, place: dict(ending_style=dict(**OFF, transition=LEAVES)),
-        "gap=8", "The gap is the holder's. It is left over when the row is gone, and shuts at once.", gap=8),
+        "gap=8", "The gap is the holder's, and does not shut with the row. It is left over, and is gone at once.", gap=8),
     "Gives the gap up too": Way(
         lambda name, place: dict(ending_style=dict(**OFF, margin_bottom=-8, transition=LEAVES)),
-        "gap=8\nending_style=dict(\n  …, margin_bottom=-8)", "The row has to be told of the gap it is in.", gap=8),
+        "gap=8\nending_style=dict(\n  …, margin_bottom=-8)", "The row has to be told how wide the gap is.", gap=8),
     "Goes, out of the way": Way(
-        lambda name, place: dict(ending_style=dict(**ASIDE, position="absolute", transition=LEAVES)),
-        "ending_style=dict(\n  …, position=\"absolute\")", "It stands where it stood. The rows under it are up at once."),
+        lambda name, place: dict(ending_style=dict(translate_x=WIDE, position="absolute", z_index=1, transition="translate_x " + LEAVES)),
+        f"ending_style=dict(\n  translate_x={WIDE}, z_index=1,\n  position=\"absolute\",\n  transition=\"translate_x 250ms …\")", "It is in nobody's way, so the rows under it are up at once, behind it. It is drawn off them sideways."),
     "All go, the last first": Way(
         lambda name, place: dict(ending_style=dict(**ASIDE, transition=LEAVES, transition_delay=motion.stagger(place, "70ms", count=5, origin="last"))),
         "transition_delay=stagger(i,\n  \"70ms\", count=5, origin=\"last\")", "What is left is still a list, from its top.", NAMES, (), ways=(0.07, 0.25, "last")),
@@ -84,24 +84,25 @@ WAYS: dict[str, Way] = {
         "transition_delay=\"300ms\"", "The wait it was given to come by is on it for good, so it hangs there half gone.", called=True),
     "As tall as its words": Way(
         lambda name, place: dict(height="auto", display="grid", grid_template_rows="1fr", transition="grid_template_rows 400ms cubic-out", starting_style=dict(grid_template_rows="0fr")) if name == IT else {},
-        "starting_style=dict(\n  grid_template_rows=\"0fr\")", "No height is stated. From height=0 it would be there at once, on the grey line.", WITHOUT, NAMES, more="Twenty minutes."),
+        "display=\"grid\"\ngrid_template_rows=\"1fr\"\ntransition=\"grid_template_rows 400ms …\"\nstarting_style=dict(\n  grid_template_rows=\"0fr\")", "No height is stated. From height=0 it would be there at once, on the grey line.", WITHOUT, NAMES, more="Twenty minutes."),
 }
 
 
 def held(way: Way) -> tuple[list[Picture], list[float | None]]:
-    """The list at the five moments, and how far down the row after the one spoken of stands at every 120th of a second.
+    """The list at the five moments, and how far down the row after the one spoken of stands: before the change, and then at every 120th of a second.
 
     What an element is on its way through goes by the clock of the frame that
     paints it, so the five are painted here, in one tree that is told the
     time by hand, and what is kept is the pictures.
     """
-    tree = Tree(WIDE, way.high, stylesheet=SHEET, gap=way.gap)
+    tree = Tree(WIDE, way.high, stylesheet=SHEET, gap=way.gap, overflow="hidden")
     show = lambda names: tree.render([line(name, way) for name in names])
     show(way.before)
     for time in (0.0, 9.0):
         tree.update(time)
+    stood = lambda names: tree.bounds(NEXT)[1] if NEXT in names else None
+    pictures, stands, back = [], [stood(way.before)], False
     show(way.after)
-    pictures, stands, back = [], [], False
     for tick in range(int(SPAN * 120) + 1):
         now = tick / 120
         if way.called and not back and now >= CALLED:
@@ -110,50 +111,51 @@ def held(way: Way) -> tuple[list[Picture], list[float | None]]:
         tree.update(9 + now)
         if any(abs(now - moment) < 1e-6 for moment in MOMENTS):
             pictures.append(tree.paint())
-        at = tree.bounds(NEXT) if NEXT in (way.after if not back else way.before) else None
-        stands.append(at[1] if at else None)
+        stands.append(stood(way.before if back else way.after))
     return pictures, stands
 
 
 DEEP = 84                                       # of the picture beside a list, down to the line of the seconds
+LEAD = 16                                       # and how much of it is before the change
 
 
-def seconds(pen: Graphics):
+def seconds(pen: Graphics, x: Callable[[float], float]):
     stroked(pen, RULE, 1)
     for moment in MOMENTS:
-        pen.line(pen.width * moment / SPAN, 2, pen.width * moment / SPAN, DEEP)
+        pen.line(x(moment), 2, x(moment), DEEP)
     stroked(pen, INK, 1)
     pen.line(0, DEEP, pen.width, DEEP)
     for moment in MOMENTS:
-        words(pen, f"{moment:g}" + (" s" if moment == 0 else ""), pen.width * moment / SPAN + 3, DEEP + 11, 9.5, ASH)
+        words(pen, f"{moment:g}" + (" s" if moment == 0 else ""), x(moment) + 3, DEEP + 11, 9.5, ASH)
 
 
 def stood(way: Way, stands: list[float | None]):
     """Where the next row stands, down as on the page, against the time. Where all are on the way, when each of them is."""
     def draw(pen: Graphics):
-        seconds(pen)
-        x, y = lambda time: pen.width * time / SPAN, lambda down: 14 + (down - 40) * 1.4
+        long = (pen.width - LEAD) / SPAN        # of a second
+        x, y = lambda time: LEAD + long * time, lambda down: 14 + (down - 40) * 1.4
+        seconds(pen, x)
         if way.ways:
             apart, lasts, origin = way.ways
             for place in range(len(NAMES)):
-                bar(pen, x(motion.stagger(place, apart, count=len(NAMES), origin=origin)), 16 + 15 * place, x(lasts), 11, "cubic-out" if way.after else "quad-in")
+                bar(pen, x(motion.stagger(place, apart, count=len(NAMES), origin=origin)), 16 + 15 * place, long * lasts, 11, "cubic-out" if way.after else "quad-in")
             return
         if way.more:
             stroked(pen, FAINT, 1.6)
-            through(pen, [(0, y(stands[0])), (0, y(stands[-1])), (x(SPAN), y(stands[-1]))])
+            through(pen, [(x(0), y(stands[0])), (x(0), y(stands[-1])), (x(SPAN), y(stands[-1]))])
         if way.called:
             stroked(pen, INK, 1)
             pen.line(x(CALLED), 2, x(CALLED), DEEP)
             words(pen, "called back", x(CALLED) + 4, 10, 9.5, INK)
         stroked(pen, INK, 1.8)
-        corners, before = [], stands[0]
-        for tick, stand in enumerate(stands):
+        corners, before = [(0, y(stands[0]))], stands[0]
+        for tick, stand in enumerate(stands[1:]):
             if abs(stand - before) > 3:         # further than a row goes in one tick: it is a jump, and drawn as one
                 corners.append((x(tick / 120), y(before)))
             corners.append((x(tick / 120), y(stand)))
             before = stand
         through(pen, corners)
-        words(pen, f"{stands[0]:.0f}", 5, y(stands[0]) + (12 if stands[-1] <= stands[0] < 70 else -4), 9.5, ASH)
+        words(pen, f"{stands[0]:.0f}", 0, y(stands[0]) + (12 if stands[-1] <= stands[0] < 70 else -4), 9.5, ASH)
         words(pen, f"{stands[-1]:.0f}", pen.width - 2, y(stands[-1]) - 4, 10, INK, 700, "right")
     return draw
 
@@ -186,7 +188,7 @@ def board():
     return box(*heads, *lines, display="grid", grid_template_columns=f"minmax(0px, 1fr) repeat(6, {WIDE}px) 300px", column_gap=18, row_gap=0)
 
 
-# One goes and one comes: two credits over one place, and the least light there is on the way from one to the other.
+# One goes and one comes: two credits over one place, and how much of the place is covered, at the least, on the way from one to the other.
 
 LONG, FINE = 0.4, 384                            # seconds that a change takes, and in how many parts it is drawn
 
@@ -196,28 +198,33 @@ CHANGES: dict[str, tuple[Callable[[float], tuple[float, float]], str]] = {
     "One, then the other": (lambda t: (motion.tween(t, 1, 0, 0.2, 0, "linear"), motion.tween(t, 0, 1, 0.2, 0.2, "linear")), "For a moment nobody is on, and the eye goes elsewhere."),
     "Both at once": (lambda t: (motion.tween(t, 1, 0, 0.4, 0, "linear"), motion.tween(t, 0, 1, 0.4, 0, "linear")), "Two halves over one another are three quarters. The ground shows through."),
     "The new over the old": (lambda t: (float(t < 0.4), motion.tween(t, 0, 1, 0.4, 0, "linear")), "Whole all the way. It is only for what covers what it comes over."),
+    "One pushes the other": (lambda t: (motion.tween(t, 1, 0, 0.4, 0, "cubic-out"), motion.tween(t, 0, 1, 0.4, 0, "cubic-out")), "As much comes as goes, and both can be read. The credits of the film do it."),
 }
+PUSHED = "One pushes the other"                  # the one in which neither is seen through
 
 
-def light(first: float, second: float) -> float:
-    """How much of the ground is covered where both of them are."""
-    return 1 - (1 - first) * (1 - second)
+def covered(name: str, now: float) -> float:
+    """How much of the ground is covered: by one beside the other, or by one over the other, each of which may be seen through."""
+    first, second = CHANGES[name][0](now)
+    return min(first + second, 1) if name == PUSHED else 1 - (1 - first) * (1 - second)
 
 
 def changes(time):
-    def plate(pen: Graphics, now: float, change, x: float, y: float, wide: float, high: float, new="#8b8577"):
-        for there, (role, who), ground, ink in zip(change(now), (ONE, OTHER), (INK, new), (PAPER, "white")):
+    def plate(pen: Graphics, now: float, name: str, x: float, y: float, wide: float, high: float, new="#8b8577"):
+        for there, way, (role, who), ground, ink in zip(CHANGES[name][0](now), (-1, 1), (ONE, OTHER), (INK, new), (PAPER, "white")):
             if there <= 0:
                 continue
-            with pen.layer(opacity=min(there, 1.0)):
+            pushed = name == PUSHED
+            with pen.layer(opacity=1 if pushed else min(there, 1.0), clip=Path.rect(x, y, wide, high)):
+                down = y + (way * high * (1 - there) if pushed else 0)
                 filled(pen, ground)
-                pen.rect(x, y, wide, high)
-                words(pen, role, x + 5, y + 14, 6.8, ink)
-                words(pen, who, x + 5, y + 26, 9, ink, 700)
+                pen.rect(x, down, wide, high)
+                words(pen, role, x + 4, down + 14, 6.2, ink)
+                words(pen, who, x + 4, down + 26, 8, ink, 700)
 
     def one(name: str):
         change, says = CHANGES[name]
-        least = min(light(*change(LONG * tick / FINE)) for tick in range(FINE + 1))
+        least = min(covered(name, LONG * tick / FINE) for tick in range(FINE + 1))
 
         def still(pen: Graphics):
             wide = (pen.width - 4 * 6) / 5
@@ -225,11 +232,11 @@ def changes(time):
                 x = place * (wide + 6)
                 stroked(pen, RULE, 1)
                 pen.rect(x + 0.5, 0.5, wide - 1, 35)
-                plate(pen, now + (1e-6 if name == "One, then the other" else 0), change, x, 0, wide, 36)
+                plate(pen, now + (1e-6 if name == "One, then the other" else 0), name, x, 0, wide, 36)
                 words(pen, f"{now:g} s" if place == 0 else f"{now:g}", x, 48, 9.5, ASH)
             foot, high = 104, 44
             filled(pen, PALE)
-            pen.polygon([(0, foot), *((pen.width * tick / FINE, foot - high * light(*change(LONG * tick / FINE))) for tick in range(FINE + 1)), (pen.width, foot)])
+            pen.polygon([(0, foot), *((pen.width * tick / FINE, foot - high * covered(name, LONG * tick / FINE)) for tick in range(FINE + 1)), (pen.width, foot)])
             stroked(pen, INK, 1.4)
             for which in (0, 1):
                 through(pen, [(pen.width * tick / FINE, foot - high * change(LONG * tick / FINE)[which]) for tick in range(FINE + 1)])
@@ -238,10 +245,10 @@ def changes(time):
 
         def now_shown(pen: Graphics):
             since = (time() - STILL + 0.13) % 1.6
-            plate(pen, since, change, 0, 0, pen.width, 36, WARM)
-        return kit.figure(canvas(still, height=106), row_of(canvas(now_shown, width=96, height=36), text(f"{least:.2f}", font_size=22, font_weight=700, letter_spacing="-0.02em"), text("of the light,\nat the least", classes="caption", white_space="pre")),
+            plate(pen, since, name, 0, 0, pen.width, 36, WARM)
+        return kit.figure(canvas(still, height=106), row_of(canvas(now_shown, width=96, height=36), text(f"{least:.2f}", font_size=22, font_weight=700, letter_spacing="-0.02em"), text("covered,\nat the least", classes="caption", white_space="pre")),
                           label=name, caption=says)
-    return kit.comparison(*map(one, CHANGES))
+    return kit.comparison(*map(one, CHANGES), columns=5)
 
 
 def row_of(*parts):

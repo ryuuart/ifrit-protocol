@@ -1,6 +1,5 @@
 """Who starts: the origins of a stagger, each as the ladder of its delays with the company as one moment has it, and orders of one's own on a house of seats."""
 
-import random
 from collections.abc import Callable, Sequence
 from math import atan2, hypot, tau
 
@@ -8,31 +7,33 @@ from sigil import Graphics, Path, kit, motion
 from sigil.elements import canvas
 from sigil.signals import computed, signal
 
-from entrances.drawing import ASH, CAUGHT, CURVE, INK, LASTS, PALE, ROUND, WARM, caught_in, doll, filled, ladder, stroked, words
+from entrances.drawing import ASH, CAUGHT, INK, PALE, ROUND, WARM, caught_in, doll, drawn_by_chance, filled, ladder, present, stroked, words
 
-COUNT, EACH = 9, 0.09
+COUNT, EVEN, EACH = 9, 8, 0.09                  # how many there are, and in the even company, and the seconds between two
 CUES = [0.0, 0.05, 0.10, 0.30, 0.35, 0.40, 0.60, 0.65, 0.70]       # three threes, as a song would have them
 
-ORIGINS: dict[str, tuple[Callable[[int], float], str]] = {
-    "First": (lambda place: motion.stagger(place, 0.09), "One after another."),
-    "Last": (lambda place: motion.stagger(place, 0.09, count=9, origin="last"), "The same, from the other end."),
-    "Center": (lambda place: motion.stagger(place, 0.09, count=9, origin="center"), "One cause, and the eye finds it. Of an even company two go first."),
-    "Edges": (lambda place: motion.stagger(place, 0.09, count=9, origin="edges"), "Two causes, which meet."),
-    "An index": (lambda place: motion.stagger(place, 0.09, origin=2), "From whoever is spoken of."),
-    "A list": (lambda place: motion.stagger(place, CUES), "A time for each, as cues are."),
+ORIGINS: dict[str, tuple[dict, str, str]] = {
+    "First": (dict(each=EACH), f"each={EACH}", "One after another."),
+    "Last": (dict(each=EACH, origin="last"), 'origin="last"', "The same, from the other end."),
+    "Center": (dict(each=EACH, origin="center"), 'origin="center"', "One cause, and the eye finds it. Of the eight, two go first."),
+    "Edges": (dict(each=EACH, origin="edges"), 'origin="edges"', "Two causes, which meet. Of the eight, two are the last."),
+    "An index": (dict(each=EACH, origin=2), "origin=2", "From whoever is spoken of."),
+    "A list": (dict(each=CUES), "each=CUES", "A time for each, as cues are."),
 }
 
 
-def come(time: float, delay: float) -> float:
-    """How far one of a company is on, from 0 to 1."""
-    return motion.tween(time, 0, 1, LASTS, delay, CURVE)
+def delays_of(said: dict, count: int) -> list[float]:
+    """When each of a company sets out. A list of times is as long as the company."""
+    if isinstance(said["each"], list):
+        said = said | {"each": said["each"][:count]}
+    return [motion.stagger(place, count=count, **said) for place in range(count)]
 
 
 def company(pen: Graphics, delays: Sequence[float], time: float, floor: float, high: float, color=INK, room: float | None = None):
     """The dolls of a company as they stand at a moment, each growing from the floor, in the outline of its full height."""
     apart = (room or pen.width) / len(delays)
     for place, delay in enumerate(delays):
-        doll(pen, apart * (place + 0.5), floor, high * come(time, delay), color)
+        doll(pen, apart * (place + 0.5), floor, high * present(time, delay, max(delays)), color)
     stroked(pen, INK, 1)
     pen.line(0, floor, room or pen.width, floor)
 
@@ -53,16 +54,25 @@ def one_origin(delays: Sequence[float]):
     return draw
 
 
+def even(delays: Sequence[float]):
+    """A company of eight at the same moment, smaller, with when each sets out."""
+    def draw(pen: Graphics):
+        company(pen, delays, CAUGHT, 32, 30, ASH)
+        for place, delay in enumerate(delays):
+            words(pen, f"{delay:.2f}"[1:], pen.width / len(delays) * (place + 0.5), 44, 9, ASH if delay > CAUGHT else INK, align="center")
+    return draw
+
+
 def origins(time):
-    """The six, with a company that goes on doing it under each."""
+    """The six, each with a company of eight under the nine, and with one that goes on doing it."""
     figures = []
-    for name, (call, says) in ORIGINS.items():
-        delays = [call(place) for place in range(COUNT)]
+    for name, (said, code, says) in ORIGINS.items():
+        delays = delays_of(said, COUNT)
         figures.append(kit.figure(
             canvas(one_origin(delays), height=6 + STEP * COUNT + 14 + HIGH + 18),
+            canvas(even(delays_of(said, EVEN)), height=49),
             canvas(lambda pen, delays=delays: company(pen, delays, caught_in(time() + 0.18), 34, 32, WARM), height=36),
-            label=name, code=kit.source(call).partition("place, ")[2].removeprefix("0.09, ").removeprefix("count=9, ").removesuffix(")").replace("CUES", "each=CUES").replace("0.09", "each=0.09"),
-            caption=says))
+            label=name, code=code, caption=says))
     return kit.comparison(*figures)
 
 
@@ -70,7 +80,7 @@ def origins(time):
 
 COLUMNS, ROWS = 9, 6
 FAR = hypot((COLUMNS - 1) / 2, (ROWS - 1) / 2)
-SHUFFLED = random.Random(11).sample(range(COLUMNS * ROWS), COLUMNS * ROWS)
+SHUFFLED = drawn_by_chance(COLUMNS * ROWS)
 SEATS = 0.8                                     # seconds, from the first to set out to the last
 
 ORDERS: dict[str, tuple[Callable[[int, int], float], str]] = {
@@ -104,10 +114,11 @@ def seats(delays: Sequence[float], time: Callable[[], float], numbers: bool = Tr
     def draw(pen: Graphics):
         across = (pen.width + GAP) / COLUMNS
         now, asked = time(), access(delays)
+        last = max(asked)
         for seat, listed in enumerate(asked):
             delay = motion.stagger(seat, asked)
             x, y = across * (seat % COLUMNS), DOWN * (seat // COLUMNS)
-            there = come(now, delay)
+            there = present(now, delay, last)
             wide, high = across - GAP, DOWN - GAP
             filled(pen, PALE)
             pen.rect(x, y, wide, high)
@@ -147,5 +158,5 @@ def own_orders(time):
         since.set(time())
 
     house.on_click = pick
-    figures.append(kit.figure(house, label="From the seat you click", code="hypot(column - clicked[0], row - clicked[1])", caption="It goes on doing this. The seat in red is the one."))
+    figures.append(kit.figure(house, label="From the seat you click", code="hypot(column - clicked[0], row - clicked[1])", caption="It goes on doing this, and empties from the far seats. The seat in red is the one."))
     return kit.comparison(*figures, columns=4)

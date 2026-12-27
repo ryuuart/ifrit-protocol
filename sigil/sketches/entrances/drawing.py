@@ -1,11 +1,12 @@
 """The pen of the sheet: its inks, a line, a field, a word, a bar with its curve in it, the ladder of a company, and the doll that stands for one of it."""
 
+import random
 from collections.abc import Iterable, Sequence
 
 import numpy as np
 
-from sigil import Graphics, Path, kit
-from sigil.motion import ease
+from sigil import Graphics, Path, kit, text
+from sigil.motion import ease, tween
 
 INK, ASH, RULE, WARM, PAPER, CELL, ROSE = (
     getattr(kit.PALETTE, name) for name in ("figure", "ash", "rule", "warm", "background", "cell", "rose"))
@@ -16,9 +17,11 @@ RATE = 24                                       # frames a second, wherever fram
 CAUGHT = 0.42                                   # seconds: when every order and every move of the sheet is caught
 LASTS = 0.4                                     # how long one of a company takes, and by what curve
 CURVE = "cubic-out"
-ROUND = 2.4                                     # of what is live: the seconds from one entrance to the next
+LEAVE = 1.7                                     # when a company that is live goes off again, the last on first
+ROUND = 2.6                                     # and the seconds from one entrance to the next
 HELD = 3.0                                      # and how long what is to be read is held where it is caught
-STILL = 1.55                                    # when the still of the sheet is taken
+STILL = 4.5                                     # when the still of the sheet is taken: one credit is going and the next one comes
+SEED = 11                                       # of every order that is drawn by chance
 
 
 def stroked(pen: Graphics, color=INK, width: float = 1.0, dash: Sequence[float] = ()):
@@ -40,6 +43,14 @@ def words(pen: Graphics, said: object, x: float, y: float, size: float = 10.5, c
     pen.text_align(align, "alphabetic")
     pen.text_style(font_family=face, font_size=size, font_weight=weight, font_variant_numeric="tabular-nums")
     pen.text(str(said), x, y)
+
+
+def grounded(pen: Graphics, said: str, x: float, y: float, size: float, color=INK, align: str = "left", weight: int = 400):
+    """Words on a piece of the paper of their own, so that no line runs through them."""
+    wide = text.layout(said, font_family=kit.SANS, font_size=size, font_weight=weight).width
+    filled(pen, PAPER)
+    pen.rect(x - 2 - (wide if align == "right" else 0), y - 0.86 * size, wide + 4, 1.12 * size)
+    words(pen, said, x, y, size, color, weight, align)
 
 
 def through(pen: Graphics, places: Iterable[tuple[float, float]]):
@@ -88,6 +99,16 @@ def doll(pen: Graphics, x: float, floor: float, high: float, color=INK):
         pen.scale(high, high)
         filled(pen, color)
         pen.path(DOLL)
+
+
+def present(time: float, delay: float, last: float, leaves: float = LEAVE) -> float:
+    """How far one of a company is on, from 0 to 1: it comes after its delay, and goes by the way it came, twice as fast, the last on first off."""
+    return tween(time, 0, 1, LASTS, delay, CURVE) * tween(time, 1, 0, LASTS / 2, leaves + (last - delay) / 2, "quad-in")
+
+
+def drawn_by_chance(count: int) -> list[int]:
+    """The turn of each of a company, as the seed has it."""
+    return random.Random(SEED).sample(range(count), count)
 
 
 def caught_in(time: float) -> float:

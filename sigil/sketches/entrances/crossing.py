@@ -13,22 +13,21 @@ from sigil.glyphs import Move
 from sigil.signals import computed, signal
 from sigil.world import camera, directional_light, group, instances, lathe, material, plane, scene
 
-from entrances.drawing import ASH, CAUGHT, CURVE, INK, LASTS, OUTLINE, PAPER, RULE, filled, held_there, stroked, words
+from entrances.drawing import ASH, CAUGHT, INK, OUTLINE, PAPER, RULE, drawn_by_chance, filled, held_there, present, stroked, words
 
 MOVES = ("Rises", "Is wiped", "Grows", "Drops", "Fades")
 ORDER = "center"                                # the order that the table opens in
-TOTAL = 0.34                                    # seconds from the first to set out to the last, however many there are
-CHANCE = (4, 1, 7, 2, 8, 0, 5, 3, 6)            # who goes first, second and so on: an order that was drawn once
+TOTAL = 0.6                                     # seconds from the first to set out to the last, however many there are: at CAUGHT some are on, some on the way and some not yet
 ORDERS = ("first", "last", "center", "edges", "chance")
 
 
 def come(time: float, place: int, count: int, order: str) -> float:
-    """How far one of a company has come."""
+    """How far one of a company is on."""
     if order == "chance":
-        delay = motion.stagger([each for each in CHANCE if each < count].index(place), total=TOTAL, count=count)
+        delay = motion.stagger(drawn_by_chance(count)[place], total=TOTAL, count=count)
     else:
         delay = motion.stagger(place, total=TOTAL, count=count, origin=order)
-    return motion.tween(time, 0, 1, LASTS, delay, CURVE)
+    return present(time, delay, TOTAL)
 
 
 # How each of them says each move. `s` is how far it has come. At 0 each is out of sight by where it is, under what it
@@ -59,7 +58,7 @@ BODY: tuple[Callable[[float, float], dict], ...] = (
     lambda s, x: dict(position=(x, s - 1, 0)),
     lambda s, x: dict(color_texture=filled_to(s), alpha_mode="mask"),
     lambda s, x: dict(position=(x, 0, 0), scale=s),
-    lambda s, x: dict(position=(x, 1.5 * (1 - s), 0)),
+    lambda s, x: dict(position=(x, 1.7 * (1 - s), 0)),
     lambda s, x: dict(color=(*COAT, s), alpha_mode="blend"),
 )
 
