@@ -5357,7 +5357,7 @@ picture = world.image()
   a surface that is not metal mirrors what it faces head on: 1, white and 1.5
   unless given, 1.5 being glass and most plastics and 1.33 water.
 
-`sketches/surface_layers.py` shows each over the call that made it.
+`sketches/surface_layers.py` shows each on a thing, beside the same thing without it.
 
 **A layer takes a drawing as a colour or a roughness does.** The words are
 glTF's, each beside the number or the colour it goes with, and a drawing is
@@ -8723,6 +8723,17 @@ the sketch's own lines, and the command answers 2.
   `subgrid`: where one name wraps, its well starts lower than the others. The
   parts of all of them were meant to stand level. A test should assert that the
   wells of two figures, one with a name of two lines, have one top.
+- `sigil.kit.figure` round a `scene` puts its `code` above it, where that of a well, an image or
+  a canvas goes beneath, since it counts those three alone as a picture. A scene was meant to be
+  one. A test should assert that `kit.figure(scene(...), label="A", code="x")` has its code
+  after the scene, with the class `under`. Until then put the scene in a `kit.well`.
+- `sigil.kit.studio` shows the shine of each panel twice in what is smooth: the lamp is mirrored
+  as a rectangle, and so is the panel in the surroundings, one over the other, so a black
+  varnish has the two added up. It was meant to be mirrored once. A test should assert that the
+  mark of a panel in a smooth black ball is no brighter with the studio's lamps and surroundings
+  together than with the brighter of the two alone. Until then give `environment=` the
+  surroundings of the panels that are only to be mirrored, `studio_surroundings({...})`, or
+  `lamps=None`.
 - The sketch `paragraph_sheet` lays its own colours over the kit's stylesheet and was
   drawn for a dark ground, so on paper words of its, or lines, are too pale to read or
   are dark on a dark panel.
@@ -8808,6 +8819,23 @@ the sketch's own lines, and the command answers 2.
   in small letters, is the one function taken. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
+- `sigil.io.image` of an array of whole numbers wider than a byte keeps the low byte of each and
+  says nothing, so a `uint16` of 40000 is 64. It was meant to be scaled to the 256 levels, or
+  refused. A test should assert that a white of 65535 is white, or that a `TypeError` names what
+  to write. Until then divide by 65535.0.
+- `sigil.solids.lathe` turns the first outline of a path and leaves out the others without a
+  word, so a ring drawn as two circles, one the hole of the other, is a solid ring. It was meant
+  to turn every one, or to refuse such a path. A test should assert that two circles side by
+  side make twice the points of one. Until then turn each by itself.
+- A closed curve with corners that is swept once round from one of them, `start="25%",
+  end="125%"`, is crooked at that corner, so a square frame holds an eighth less than the same
+  frame begun at 0. It was meant to be the same body. A test should assert that the two hold as
+  much. Until then begin a lap in the middle of a side.
+- A rail of `sigil.curves.sweep` that turns back on itself more sharply than a mitre reaches, by
+  a tip of under some 29 degrees, comes apart there: the two sides end apart and the body is
+  open between them. It was meant to be closed, as a stroke past its miter limit is, by a bevel.
+  A test should assert that the mesh of a tip of 20 degrees has no edge with one triangle alone.
+  Until then round the tip with a point more to each side of it.
 - An image or a kind of a sketch's own that keeps its content's shape, in a
   box sized to what it holds, is as large as the room round that box lets it
   be, and not as large as it wants: on a surface 200 wide,
