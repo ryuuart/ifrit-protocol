@@ -2,10 +2,11 @@
 
 from collections.abc import Callable
 from functools import cache
+from math import hypot
 from typing import NamedTuple
 
 from sigil import Graphics, color, kit, motion
-from sigil.elements import canvas
+from sigil.elements import canvas, text
 from sigil.glyphs import Move
 from sigil.signals import Readable, computed
 
@@ -55,20 +56,24 @@ OF = {
     "Slide": Curve("across", lambda given, share: 1 + given["move"].translate[0] / 26, "26 units left"),
     "Pop": Curve("scale", lambda given, share: (wide(given) - 0.2) / 0.8, "0.2 of its size"),
     "Spin": Curve("turn", lambda given, share: 1 + given["move"].rotate / 1.5708, "a quarter turn"),
-    "Scatter": Curve("across", lambda given, share: 1 - given["move"].translate[0] / START.translate[0],
-                     f"{abs(START.translate[0]):.0f} and {abs(START.translate[1]):.0f} units"),
+    "Scatter": Curve("nearness", lambda given, share: 1 - hypot(*given["move"].translate) / hypot(*START.translate),
+                     f"{hypot(*START.translate):.0f} units away"),
     "Squash": Curve("width", lambda given, share: wide(given), "1.3 wide, 0.7 high", lambda given, share: high(given)),
     "Type on": Curve("there", lambda given, share: given["move"].opacity, "not there", None),
     "Tint": Curve("ink", lambda given, share: share, "pale", None),
-    "Flash": Curve("ink", lambda given, share: 1 - motion.clamp((color.rgba(given["fill"])[0] - 0.08) / 0.82), "all red"),
+    "Flash": Curve("ink", lambda given, share: 1 - motion.clamp((color.rgba(given["fill"])[0] - 0.08) / 0.5), "all pale"),
     "Decode": Curve("itself", lambda given, share: float(given["letter"] == "a"), "another letter", None),
     "Draw on": Curve("outline", lambda given, share: min(share / 0.8, 1), "no outline", lambda given, share: motion.clamp((share - 0.8) / 0.2)),
     "Thicken": Curve("grade", lambda given, share: share, "grade 400", None),
 }
 
 
+TOLD = ("Can be told: from here on at least half of it is there, it is under 6 units from its place, turned by under 23° and over 0.65 of its size, "
+        "and it is the right letter. Its outline is seven eighths drawn, and its ink a quarter of the way from pale.")
+
+
 def readable(name: str) -> int:
-    """The first frame from which the letter can be told: half there, near its place, upright, near its size, and itself."""
+    """The first frame from which the letter can be told, as ``TOLD`` has it."""
     def told(frame: int) -> bool:
         given = answered(name, frame)
         move, share = given["move"], turned(name, frame).share
@@ -78,9 +83,12 @@ def readable(name: str) -> int:
 
 
 def exposures(pen: Graphics, name: str, now: int):
-    """The letter on every frame, one drawing over another, with the way its middle takes."""
+    """The letter on every frame, one drawing over another, with the way that the point it is held by takes."""
     piece = pieces("a", name)[0]
     room, held = piece.bounds, {}
+    # A letter that grows where it stands would be hidden by itself, so that one is drawn as outlines alone.
+    grows = name == "Pop"
+    foot = piece.layout.lines[0].baseline if name == "Squash" else room.center.y
     with pen.state():
         size = LARGE[name]
         pen.scale(size)
@@ -94,9 +102,9 @@ def exposures(pen: Graphics, name: str, now: int):
             ink = RED if frame == now else INK if end else ASH
             pen.stroke_linejoin("round")
             move = given["move"]
-            piece.draw(pen, left, top, Move(move.translate, move.rotate, move.scale), fill=CELL,
+            piece.draw(pen, left, top, Move(move.translate, move.rotate, move.scale), fill="transparent" if grows else CELL,
                        stroke=(ink, (1.7 if frame == now or end else 0.8) / size), transform_origin=given.get("transform_origin", "center"))
-            held[frame] = left + room.center.x + move.translate[0], top + room.center.y + move.translate[1]
+            held[frame] = left + room.center.x + move.translate[0], top + foot + move.translate[1]
         stroked(pen, INK, 0.8 / size)
         through(pen, [held[frame] for frame in range(FRAMES + 1)])
         for frame, (x, y) in held.items():
@@ -168,6 +176,7 @@ def section(film: Readable[int]):
     return kit.section(
         "One letter of each",
         kit.comparison(tile(name, now) for name in names[:6]), kit.comparison(tile(name, now) for name in names[6:]),
+        text(TOLD, classes="caption"),
         index=3, note=f"Every frame of a turn, which is {FRAMES} of them. Six moves carry a letter, and its frames lie over one another; six leave it where it "
                       "stands, and its frames are side by side.",
         code="piece.draw(…, move)")

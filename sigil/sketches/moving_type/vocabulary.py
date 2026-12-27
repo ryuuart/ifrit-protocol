@@ -6,7 +6,7 @@ from typing import Any, NamedTuple
 from sigil import Graphics, color, kit, motion
 from sigil.glyphs import Move, Piece, enter, jitter
 
-from moving_type.drawing import INK, RATE, RED, RULE, filled, lettering, letters
+from moving_type.drawing import INK, PAINT, RATE, RULE, filled, lettering, letters
 
 WORDS, BROKEN = "a trip in my airship", "a trip in\nmy airship"
 SIZE = 25
@@ -92,7 +92,7 @@ EASED = [SPREAD * motion.ease("quad-in")(index / 15) for index in range(16)]
 
 
 def flashed(opacity: float, lift: float, glow: float) -> dict:
-    return dict(move=Move((0, lift), opacity=opacity), fill=color.blend(INK, color.with_alpha(RED, glow), "screen"))
+    return dict(move=Move((0, lift), opacity=opacity), fill=color.blend(INK, color.with_alpha(PAINT, glow), "screen"))
 
 
 def pieces(words: str, move: str) -> tuple[Piece, ...]:
@@ -144,9 +144,35 @@ def drawn_on(pen: Graphics, piece: Piece, share: float, x: float, y: float, line
         pen.stroke_dasharray(None)
 
 
-def move_words(name: str) -> str:
-    return kit.source(MOVES[name]).replace("turn.enter", "enter")
+# Three moves are drawn by more than one call, and these are the calls that ``posed`` makes for them.
+CALLS = {
+    "Flash": 'dict(move=Move((0, lift), opacity=there), fill=color.blend(INK, color.with_alpha(PAINT, glow), "screen"))\n'
+             "there, lift, glow = FLASHED(share)",
+    "Decode": "letter if share >= random(piece.index, 0.4, 0.95) else random_item((piece.index, frame), nearest)",
+    "Draw on": "stroke_dasharray([min(share / 0.8, 1) * longest, longest])\npath(outline)",
+}
+OWN = {
+    "Squash": "SQUASHED is a table of this sheet, crossed by keyframes.", "Flash": "FLASHED is a table of this sheet, crossed by keyframes.",
+    "Decode": "nearest is this sheet’s own: the six letters closest to it in width.",
+    "Draw on": "longest is the longest line round the letter. Its ink comes in the last fifth.",
+    "Eased": "EASED is a list of this sheet: sixteen times, by quad-in.", "By cues": "syllable and CUES are this sheet’s, read off the song.",
+}
 
 
-def order_words(name: str) -> str:
-    return kit.source(ORDERS[name]).removeprefix("dict(").removesuffix(")").replace("SPREAD", f"{SPREAD}")
+def words_for(move: str, order: str) -> tuple[str, str]:
+    """The words that draw a cell, its move in its order, and which names among them are this sheet's own."""
+    turns = kit.source(ORDERS[order]).removeprefix("dict(index=").removesuffix(")").replace("SPREAD", f"{SPREAD}").replace("syllable(piece)", "syllable")
+    place, said = turns.split(", ", 1)
+    call = CALLS.get(move) or kit.source(MOVES[move]).replace("turn.piece", "piece").replace("turn.share", "share")
+    opens = call.find("turn.enter(")
+    if opens >= 0:
+        # The parenthesis that closes enter is where the order goes in.
+        depth, at = 1, opens + len("turn.enter(")
+        while depth:
+            depth += {"(": 1, ")": -1}.get(call[at], 0)
+            at += 1
+        call = f"{call[:at - 1]}, {said}, duration={LASTS:.3f}{call[at - 1:]}".replace("turn.enter(", f"enter({place}, time, ")
+    if "share" in call:
+        # What enter works out by itself is worked out here, for the parts of a letter that it has no word for.
+        call += f"\nshare = clamp((time - stagger({place}, {said})) / {LASTS:.3f})"
+    return call, " ".join(OWN[name] for name in (move, order) if name in OWN)

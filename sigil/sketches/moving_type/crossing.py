@@ -6,7 +6,7 @@ from sigil.motion import stagger, tween
 from sigil.signals import Readable, computed, signal
 
 from moving_type.drawing import ASH, INK, RATE, RED, RULE, bar, looped, said, stroked
-from moving_type.vocabulary import BROKEN, LASTS, MOVES, ORDERS, SPREAD, WORDS, Turn, move_words, order_words, pieces, posed
+from moving_type.vocabulary import BROKEN, LASTS, MOVES, ORDERS, SPREAD, WORDS, Turn, pieces, posed, words_for
 
 WIDE, HEAD, NAMES, DOWN = 1360, 92, 152, 86
 ACROSS = (WIDE - NAMES) / len(ORDERS)
@@ -15,12 +15,12 @@ LARGE = 3.3
 
 WRITTEN = {
     "Rise": "Move((0, 20))", "Slide": 'Move((-26, 0))\n"cubic-out"', "Pop": 'Move(scale=0.2)\n"back-out"',
-    "Spin": 'Move((0, 10), \n  rotate="-90deg")', "Scatter": "jitter(index, 0, …)", "Squash": "Move(scale=\n  squashed(share))",
+    "Spin": 'Move((0, 10), \n  rotate="-90deg")', "Scatter": "jitter(index, 0, …)", "Squash": "Move(scale=\n  keyframes(…)(share))",
     "Type on": "opacity=\n  share >= 0.5", "Tint": "tint=mix(…, share)", "Flash": 'fill=blend(…, \n  "screen")', "Decode": "random_item(…)",
     "Draw on": "stroke_dasharray", "Thicken": "font_variation_settings",
 }
 SAID = {"First": 'origin="first"', "Last": 'origin="last"', "Centre": 'origin="center"', "Edges": 'origin="edges"', "By word": "index=piece.word",
-        "By line": "index=line", "Eased": "each=[…]", "By cues": "each=cues"}
+        "By line": "piece.word > 2", "Eased": "each=[…]", "By cues": "each=cues"}
 
 
 def heads(pen: Graphics, time: float):
@@ -93,12 +93,11 @@ def section(film: Readable[int]):
     return kit.section(
         "Every move, in every order",
         kit.well(box(canvas(large, position="absolute", inset=0, opacity=left),
-                     box(text(computed(lambda: names()[0]), classes="heading"),
-                         text(computed(lambda: move_words(names()[0])), classes="code"),
-                         text(computed(lambda: names()[1]), classes="heading", margin_top=12),
-                         text(computed(lambda: order_words(names()[1])), classes="code"),
-                         position="absolute", left=900, top=24, width=440, gap=5),
+                     box(text(computed(lambda: f"{names()[0]}, {names()[1].lower()}"), classes="heading"),
+                         text(computed(lambda: words_for(*names())[0]), classes="code", white_space="pre-wrap"),
+                         text(computed(lambda: words_for(*names())[1]), classes="caption"),
+                         position="absolute", left=880, top=24, width=460, gap=8),
                      position="relative", width=WIDE, height=160), height=160, padding=0),
         shown,
-        index=2, note=f"Down, how far from rest; across, whose turn. Each has {SPREAD} s from the first letter setting out to the last. The pointer plays one large.",
+        index=2, note=f"Down, how far from rest; across, whose turn. Each has {SPREAD} s from the first letter setting out to the last. Share is how far through its turn a letter is. The pointer plays one large.",
         code="enter(index, time, move, …)")

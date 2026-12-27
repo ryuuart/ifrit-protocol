@@ -6,7 +6,7 @@ sheet. It is a waltz, and the print gives no metronome figure: 144 beats a minut
 
 from typing import NamedTuple
 
-from sigil import glyphs
+from sigil import glyphs, motion
 
 from moving_type.drawing import lettering
 
@@ -15,6 +15,7 @@ LEAD_IN, LINE, REST = 40, 120, 20               # frames before the first note, 
 SUNG = 2 * LINE
 LOOP = LEAD_IN + SUNG + REST
 SIZE = 76
+COOLS = 9                                       # frames in which a letter that was sung comes to rest
 
 # A syllable, how many beats it is held for, and its note.
 NOTES = (
@@ -38,12 +39,27 @@ class Note(NamedTuple):
 
 
 class Letter(NamedTuple):
-    """A letter of a line: when it is sung and for how long, which is an equal share of its note."""
+    """A letter of a line with the marks beside it, when it is sung and for how long, and how long it takes to settle after that."""
 
     piece: glyphs.Piece
+    marks: tuple[glyphs.Piece, ...]
     opens: float
     lasts: float
+    settles: float
     note: int
+
+
+class Turn(NamedTuple):
+    """Where a letter is on a frame: how much of it is sung, how far it has settled since, and whether it is at either now."""
+
+    sung: float
+    settled: float
+    singing: bool
+    settling: bool
+
+    @property
+    def moving(self) -> bool:
+        return self.singing or self.settling
 
 
 def sung(line: int) -> tuple[Note, ...]:
@@ -57,8 +73,38 @@ def sung(line: int) -> tuple[Note, ...]:
 
 
 LINES = sung(0), sung(1)
-LETTERS = tuple(tuple(Letter(piece, note.opens + note.lasts * place / len(note.letters), note.lasts / len(note.letters), at)
-                      for at, note in enumerate(line) for place, piece in enumerate(note.letters)) for line in LINES)
+
+
+def shared(note: Note, at: int, ends: float) -> list[Letter]:
+    """A note among its letters by their widths. A mark has no time of its own, and goes with the letter it stands by."""
+    sounds = [piece for piece in note.letters if is_sung(piece)]
+    beside: dict[int, list[glyphs.Piece]] = {}
+    for piece in note.letters:
+        if not is_sung(piece):
+            nearest = min(sounds, key=lambda sound: abs(sound.index - piece.index))
+            beside.setdefault(nearest.index, []).append(piece)
+    letters, opens, wide = [], note.opens, sum(piece.bounds.width for piece in sounds)
+    for piece in sounds:
+        lasts = note.lasts * piece.bounds.width / wide
+        # What has not settled when its line is over goes with it.
+        letters.append(Letter(piece, tuple(beside.get(piece.index, ())), opens, lasts, min(COOLS, max(round(ends - opens - lasts, 6), 0)), at))
+        opens += lasts
+    return letters
+
+
+def is_sung(piece: glyphs.Piece) -> bool:
+    return piece.layout.text[piece.glyphs[0].character].isalpha()
+
+
+LETTERS = tuple(tuple(letter for at, note in enumerate(line) for letter in shared(note, at, (number + 1) * LINE)) for number, line in enumerate(LINES))
+
+
+def turn_of(letter: Letter, frame: float) -> Turn:
+    """What the letters, their rows and the count of them are all read from. A frame shows what is over by its end."""
+    since, after = frame + 1 - letter.opens, frame - letter.opens - letter.lasts
+    singing, settling = since > 1e-6 and after < -1e-6, -1e-6 <= after < letter.settles - 1e-6
+    return Turn(motion.clamp(since / letter.lasts), motion.clamp((after + 1) / letter.settles) if letter.settles and after >= -1e-6 else 0.0,
+                singing, settling)
 
 
 def note_at(frame: float) -> tuple[int, int] | None:

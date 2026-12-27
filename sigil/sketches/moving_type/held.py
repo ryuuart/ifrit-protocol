@@ -4,19 +4,19 @@ from math import ceil
 
 from sigil import Graphics, kit, motion
 from sigil.elements import canvas
-from sigil.glyphs import Move
+from sigil.glyphs import Move, Piece
 from sigil.signals import Readable
 
-from moving_type.drawing import ASH, FAINT, INK, RATE, RED, RULE, filled, lettering, letters, looped, said, stroked
+from moving_type.drawing import ASH, FAINT, INK, PAPER, RATE, RED, RULE, filled, lettering, letters, looped, said, stroked
 
-WORD, SIZE = "jumpy A8", 36
+WORD, SIZE = "jumpy", 54
 POINTS = "center", "baseline", "left bottom"
 KINDS = {
     "Squash": ("Move(scale=(1.3, 0.6))", Move(scale=(1.3, 0.6)), "a landing"),
     "Turn": ('Move(rotate="24deg")', Move(rotate="24deg"), "a sway"),
     "Lean": ('Move(skew_x="-26deg")', Move(skew_x="-26deg"), "a gust"),
 }
-WIDE, NAMES, HEAD, DOWN = 670, 130, 26, 92
+WIDE, NAMES, HEAD, DOWN = 670, 136, 26, 98
 ROUND, SHOWN = 50, 12                           # a swing there and back, and far out in the still
 
 LETTERS = "abcdefghijklmnopqrstuvwxyz"[:24]
@@ -25,7 +25,7 @@ SPAN, UNIT, TALL = 27, 21.4, 76
 
 
 def points(frame: Readable[int]):
-    """Three moves about three points: a hairline is where the word stands, and the grey is the word at rest."""
+    """Three moves about three points: the rule is where the word stands, the grey is the word at rest, and a ring is on the point that each letter is held by."""
     across = (WIDE - NAMES) / 3
     line = lettering(WORD, SIZE)
 
@@ -41,7 +41,7 @@ def points(frame: Readable[int]):
             for number, words in enumerate(code.replace("(", "(\n  ", 1).split("\n")):
                 said(pen, words, 0, y + 39 + 12.5 * number, 10, ASH, face=kit.MONO)
             for column, point in enumerate(POINTS):
-                x, top = NAMES + across * column, y + 26
+                x, top = NAMES + across * column, y + 18
                 for piece in glyphs_of_word():
                     piece.draw(pen, x, top, fill="transparent", stroke=(FAINT, 0.8))
                 stroked(pen, ASH, 1)
@@ -50,11 +50,23 @@ def points(frame: Readable[int]):
                 for piece in glyphs_of_word():
                     # A squash goes one way and comes back; what sways goes both.
                     piece.draw(pen, x, top, move * (abs(amount) if name == "Squash" else amount), transform_origin=point)
+                for piece in glyphs_of_word():
+                    pen.fill(PAPER)
+                    pen.stroke(INK)
+                    pen.stroke_width(1.2)
+                    pen.circle(x + held(piece, point)[0], top + held(piece, point)[1], 2.6)
     return canvas(draw, width=WIDE, height=HEAD + DOWN * len(KINDS))
 
 
 def glyphs_of_word():
     return letters(WORD, SIZE)
+
+
+def held(piece: Piece, point: str) -> tuple[float, float]:
+    """Where in its line the point of a letter is that ``transform_origin`` names."""
+    room = piece.bounds
+    return {"center": (room.center.x, room.center.y), "baseline": (room.center.x, piece.layout.lines[0].baseline),
+            "left bottom": (room.x, room.y + room.height)}[point]
 
 
 def shows(index: int, step: float) -> int:
@@ -100,7 +112,7 @@ def section(film: Readable[int]):
     swing, count = looped(film, ROUND, SHOWN), looped(film, 50, 16)
     return kit.columns(
         kit.section("The point that is held still", points(swing), index=4,
-                    note="Squashed on its baseline a word still stands on it.", code="transform_origin=…"),
+                    note="Each letter has its own, the ring. Held by the baseline, a squashed one still stands on it.", code="transform_origin=…"),
         kit.section("Time comes in frames", frames(count), index=5,
                     note="24 letters set out one after another, each over the frame that first shows it. A frame is 41.7 ms.", code="each=…"),
         spans=(6, 6))

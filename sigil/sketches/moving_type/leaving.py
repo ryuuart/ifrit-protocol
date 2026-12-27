@@ -12,7 +12,7 @@ LINE = "Come, take a trip in my airship"
 WHOLE = 96                                      # frames from the first letter setting out to the last one gone
 IN = dict(each=0.03, duration=0.45)
 QUICK = dict(each=0.008, duration=0.2, easing="cubic-out")
-A_WORD = 0.33                                   # seconds a word is given to be read in
+A_WORD = 0.33                                   # seconds a word is given to be read in: a rule of thumb, and this sheet's
 UP = Move((0, -18))
 
 # How a letter goes, told the seconds that are left. An exit is an entrance whose time runs out, and so its order is turned round too.
@@ -66,10 +66,13 @@ def lives(frame: Readable[int]):
                 pen.rect(at(lands), top, unit * (sets - lands), THIN + 0.3)
                 for first, last in ((opens, lands), (sets, ends)):
                     bar(pen, at(first), top + 0.3, unit * (last - first), THIN - 0.6, motion.clamp((now - first) / (last - first)))
-            middle = (at(29) + min(at(gone(piece, how, origin)[0]) for piece in pieces)) / 2
+            # The line at rest, so that it is seen how far a letter has gone and which of them have.
+            filled(pen, RULE)
+            for piece in pieces:
+                piece.draw(pen, at(26), y + THIN * 13 - line.height / 2)
             filled(pen, INK)
             for piece in pieces:
-                piece.draw(pen, middle - line.width / 2, y + THIN * 13 - line.height / 2,
+                piece.draw(pen, at(26), y + THIN * 13 - line.height / 2,
                            enter(piece.index, now / RATE, Move((0, 18)), **IN) + leave(piece, (WHOLE - now) / RATE))
         foot = 8 + TALL * len(EXITS) - 8
         stroked(pen, INK, 1)
@@ -108,8 +111,8 @@ def told(name: str):
 
 FIRST, SECOND = WORDS
 KEPT = 10                                       # letters both lines begin with, a comma among them
-SMALL = 18
-AT = 7, 11, 15                                   # the frames that stand beside the one that is now
+SMALL = 20
+AT = 7, 11                                      # the frames that stand beside the one that is now
 
 
 def cut(piece, second: bool, frame: float) -> Move:
@@ -132,8 +135,8 @@ HANDED = [("A cut", cut, "Nothing moves, and nothing says what is new."), ("Out,
 
 
 def handover(frame: Readable[int]):
-    wide, names, down = 1360, 138, 72
-    across = (wide - names) / 4
+    wide, names, down = 1360, 146, 72
+    across = (wide - names) / (1 + len(AT))
     lines = letters(FIRST, SMALL), letters(SECOND, SMALL)
 
     def draw(pen: Graphics):
@@ -156,20 +159,21 @@ def handover(frame: Readable[int]):
 
 
 def section(film: Readable[int]):
-    frame, change = looped(film, 100, 22), looped(film, 60, 5)
+    frame, change = looped(film, 100, 93), looped(film, 60, 5)
     needs = A_WORD * len(LINE.split())
     comes = (max(came(piece)[1] for piece in letters(LINE, 25))) / RATE
-    rows = [(name, f"{comes:.2f}", f"{still(how, origin):.2f}", f"{WHOLE / RATE - comes - still(how, origin):.2f}") for name, (_, how, origin, _) in EXITS.items()]
+    rows = [(name, f"{comes:.2f}", f"{still(how, origin):.2f}", f"{WHOLE / RATE - comes - still(how, origin):.2f}",
+             "long enough" if still(how, origin) >= needs else f"{needs - still(how, origin):.2f} short") for name, (_, how, origin, _) in EXITS.items()]
     return kit.section(
         "In, long enough, and out",
         kit.columns(
             lives(frame),
-            box(kit.table(rows, heads=("seconds", "in", "still", "out"), marked=None),
-                text(f"Seven words at {A_WORD} s each want {needs:.2f} s standing still. Gone the way it came, the line has {still(IN, 'first'):.2f}. "
-                     "A quick exit gives it the time back.", classes="caption"),
+            box(kit.table(rows, heads=("seconds", "in", "still", "out", f"of {needs:.2f}")),
+                text(f"If a word is given a third of a second, which is a rule of thumb, seven words want {needs:.2f} s standing still. "
+                     "A quick exit gives the line the time that going the way it came takes from it.", classes="caption"),
                 kit.figure(kit.chart({name: told(name) for name in ("at once", "by word", "center", "first")}, x_ticks=(0, 6, 12, 18, 24, 30), y_ticks=(0, 5, 10, 15, 20, 25), curve="step-after", names_at={"at once": 6, "by word": 11, "first": 17, "center": 22}, height=196),
-                           label="How many letters can be read from the first on, by frame", caption="A line that comes from its centre has a middle early and a beginning last of all."),
+                           label="How many letters can be read from the first on, by frame", caption="Read: each letter from the first up to it is half there and within 4 units of its place. A line that comes from its centre has a middle early and a beginning last of all."),
                 gap=16),
             spans=(8, 4)),
         kit.section("From this line to the next", handover(change), minor=True, note="Three ways from one line of the song to the other."),
-        index=10, note="An entrance slows into its place, and an exit gathers speed and takes less than half as long: it has been read.", code="enter(index, left, …)")
+        index=10, note="An entrance slows into its place. An exit gathers speed, and a quick one takes less than half as long: the line has been read.", code="enter(index, left, …)")

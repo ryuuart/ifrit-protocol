@@ -10,7 +10,7 @@ from sigil.elements import box, text
 from sigil.plot import dots
 from sigil.signals import Readable, computed
 
-from moving_type.drawing import FACE, FAINT, INK, RATE, RED, lettering, looped
+from moving_type.drawing import FACE, FAINT, INK, PAINT, RATE, lettering, looped
 
 # When, then how wide, how tall and how many degrees leant both ways.
 RUBBER_BAND = [(0, (1, 1, 0)), (0.3, (1.25, 0.75, 0)), (0.4, (0.75, 1.25, 0)), (0.5, (1.15, 0.85, 0)),
@@ -21,9 +21,9 @@ RUBBER, SHEAR = motion.keyframes(RUBBER_BAND, "ease"), motion.keyframes(JELLO, "
 EACH = 0.062                                    # seconds from one letter to the next
 ROUND = 60
 COLUMN = (1360 - 40) / 3
-# What the letters are painted with. A tint multiplies, so it can take the red down to ink at rest and let it out in a letter under strain.
-FACE_PAINT = Gradient.linear(0, 0, 0, 90, [("#ff4a63", 0), (RED, 0.6), ("#b80022", 1)])
-RESTING = 0.09, 0.09, 0.09
+# What the letters are painted with. A tint multiplies, so it can take the pale down to ink at rest and let it out in a letter under strain.
+FACE_PAINT = Gradient.linear(0, 0, 0, 90, [("#c2bba9", 0), (PAINT, 0.6), ("#6b665a", 1)])
+RESTING = 0.13, 0.13, 0.12
 
 
 def tint(wide: float, tall: float, lean: float) -> tuple[float, ...]:
@@ -50,7 +50,7 @@ def word(said: str, size: float, table, frame: Readable[int], way: str):
         position="relative")
 
 
-WAYS = {"turn": ("Letters in turn", "each 62 ms after the last"), "together": ("Letters at once", "none after another"), "body": ("One body", "scale_x=…, skew_x=…")}
+WAYS = {"turn": ("Letters in turn", f"table(time - {EACH} * piece.index)"), "together": ("Letters at once", "table(time)"), "body": ("One body", "text(…, scale_x=…, skew_x=…)")}
 PULLED = "The pull runs through the word.", "Each is pulled about its own middle, and the room between them is not.", "The room between them is pulled too: nothing touches."
 LEANT = "The lean runs through the word.", "Each leans where it stands, and the line stays level.", "The line itself leans: what was level climbs."
 
@@ -79,5 +79,5 @@ def section(film: Readable[int]):
             chart("rubberBand, how wide", RUBBER_BAND, lambda at: RUBBER(at)[0], band, (0.75, 1, 1.25)),
             chart("rubberBand, how tall", RUBBER_BAND, lambda at: RUBBER(at)[1], band, (0.75, 1, 1.25)),
             chart("jello, degrees leant", JELLO, lambda at: SHEAR(at)[2], jello, (-12.5, 0, 12.5))),
-        index=6, note="animate.css’s tables, stop for stop. The outline is the word at rest, and a letter goes to red as it is pulled out of shape.",
+        index=6, note="animate.css’s tables, stop for stop. The outline is the word at rest, and a letter goes from ink to pale as it is pulled out of shape.",
         code='tint=…, transform_origin="baseline"', gap=18)

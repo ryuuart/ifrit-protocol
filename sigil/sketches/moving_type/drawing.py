@@ -10,6 +10,7 @@ from sigil.text import TextLayout
 INK, ASH, RULE, RED, PAPER, CELL = (
     getattr(kit.PALETTE, name) for name in ("figure", "ash", "rule", "warm", "background", "cell"))
 FAINT = "#b4ae9f"
+PAINT = kit.PALETTE.sky                         # the second tone, for a letter that a move has painted: red is kept for what is now
 RATE = 24                                       # frames a second, all over the sheet
 STILL = 106                                     # the frame of the film that the still is taken on
 FACE = dict(font_family=kit.SANS, font_weight=700)
@@ -55,9 +56,9 @@ def through(pen: Graphics, places: Iterable[tuple[float, float]]):
     pen.polygon(list(places), closed=False)
 
 
-def bar(pen: Graphics, x: float, y: float, width: float, height: float, share: float):
-    """A turn: an outline before it, red in it for as much of it as is over, and ink after."""
-    if share >= 1:
+def bar(pen: Graphics, x: float, y: float, width: float, height: float, share: float, runs: bool | None = None):
+    """A turn: an outline before it, red in it for as much of it as is over, and ink after. ``runs`` says that it is not over yet, on its last frame."""
+    if share >= 1 and not runs:
         filled(pen, INK)
         pen.rect(x, y, width, height)
         return
