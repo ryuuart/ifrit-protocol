@@ -49,10 +49,20 @@ def silver(across: int = 190, tilt: float = 0.34) -> Material:
     return material("#dcdee2", metallic=1, roughness=0.36, normal_texture=flakes(across, tilt))
 
 
-def dyed(color: str, passes: float = 1, **said) -> Material:
-    """A clear coat with a dye in it: after one pass white light is ``color``, after two it is that twice over."""
-    return material(transmission=1, roughness=0, ior=1.5, thickness=0.05 * passes, attenuation_color=color,
-                    attenuation_distance=0.05, **said)
+def dyed(color: str, coats: float = 1, **said) -> Material:
+    """So many clear coats with a dye in them, as one body. White light that has gone into one coat and out again is ``color``.
+
+    A body is dyed once however light comes to it, so the way in and the way out are both in the thickness it is told.
+    """
+    coat = 0.025
+    return material(transmission=1, roughness=0, ior=1.5, thickness=2 * coat * coats, attenuation_color=color,
+                    attenuation_distance=2 * coat, **said)
+
+
+def satin(dull: float = 0.36) -> Material:
+    """A varnish with a dull shine over a ground that stays sharp. How rough a clear body is blurs what is seen through it as well,
+    so the body is smooth and has no shine, and the shine is a coat's."""
+    return material(transmission=1, roughness=0, specular=0, clearcoat=1, clearcoat_roughness=dull)
 
 
 AMBER, CANDY = "#dd9a4c", "#d8131f"
@@ -63,26 +73,41 @@ def wood(way: str = "along") -> Material:
 
 
 GRIT = clouds(frequency=0.35, octaves=2, seed=8)
-NAP = clouds(("#a05a90", 0.3), ("#ffb4e4", 0.7), frequency=(0.003, 0.02), octaves=5, seed=11)       # the pile, where a hand has turned it
+PILE = clouds(frequency=0.45, octaves=2, seed=5)
+NAP = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let at = uv * params.across;
+    let bent = at + 0.7 * vec2(noise(at * 0.9), noise(at * 0.9 + 31.0));
+    let turned = smoothstep(0.35, 0.65, noise(bent * vec2(1.6, 0.8) + 4.0));      // where a hand has laid the pile the other way
+    return vec4(mix(params.away, params.toward, turned).rgb * (0.78 + 0.44 * noise(at * 130.0)), 1.0);
+}
+"""
 
 
-def velvet() -> Material:
-    return material("#3d0a34", roughness=1, specular=0, sheen_color_texture=worn(NAP), sheen_roughness=0.42)
+def velvet(across: tuple[float, float] = (3, 2)) -> Material:
+    """A short dense pile that is dark to look into and light along its edge, with so many marks of a hand ``across`` and down it."""
+    fine = 2048, 1024
+    return material("#260720", roughness=1, specular=0, sheen_roughness=0.45,
+                    sheen_color_texture=worn(shader(NAP, across=across, away="#7f4170", toward="#ffa2de"), fine),
+                    normal_texture=worn(normal(PILE, depth=2), fine))
 
 
-def part(start: float, end: float, along: str = "u", inside: str = "white", outside: str = "black"):
-    """A drawing that is one thing from one place to another along a form, and another thing elsewhere."""
+def part(start: float, end: float, slant: float = 0.0, inside: str = "white", outside: str = "black"):
+    """A drawing that is one thing from one place to another along a form, and another thing elsewhere. Its two ends lean as a coat's
+    do on a form with that ``slant``."""
     return worn(shader("""
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let along = select(uv.y, uv.x, params.across > 0.5);
+    let lean = params.slant * (uv.y - 0.5);
+    let near = uv.x - lean * sqrt(max(sin(3.14159265 * uv.x), 0.0));
+    let along = uv.x - lean * sqrt(max(sin(3.14159265 * near), 0.0));
     return mix(params.outside, params.inside, step(params.start, along) * step(along, params.end));
 }
-""", start=start, end=end, across=float(along == "u"), inside=inside, outside=outside))
+""", start=start, end=end, slant=slant, inside=inside, outside=outside), (2048, 1024))
 
 
 SPECKS = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let at = uv * vec2(420.0, 210.0);
+    let at = uv * vec2(280.0, 140.0);
     let lies = params.thick * (0.45 + 1.1 * noise(uv * vec2(14.0, 7.0)));
     var found = vec4(0.0);
     for (var index = 0; index < 9; index++) {
@@ -97,9 +122,9 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
-def dust(thick: float = 0.55) -> Material:
+def dust(thick: float = 1.2) -> Material:
     """Grains that lie apart from each other, each of which hides what is under it."""
-    return material(color_texture=worn(shader(SPECKS, thick=thick, color="#cfc6b2"), (4096, 2048)), alpha_mode="mask", roughness=1, specular=0)
+    return material(color_texture=worn(shader(SPECKS, thick=thick, color="#7a705c"), (4096, 2048)), alpha_mode="mask", roughness=1, specular=0)
 
 
 LEAVES = """

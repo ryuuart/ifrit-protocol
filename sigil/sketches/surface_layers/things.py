@@ -1,17 +1,20 @@
 """The things on the table that are not a form in coats: a worn tray, a cased tumbler, a leaf, a jade disc, a candle, a lantern."""
 
+from collections.abc import Callable
 from dataclasses import replace
 from math import cos, pi, radians, sin, sqrt, tau
 
 import numpy as np
 
-from sigil import Graphics, paths, shapes, solids
+from sigil import Gradient, Graphics, paths, shapes, solids
 from sigil.compositor import shader, stack
+from sigil.signals import computed
 from sigil.surface import normal
-from sigil.world import cuboid, cylinder, group, lumens, material, model, point_light, torus
+from sigil.world import cuboid, cylinder, group, lumens, material, model, plane, point_light, torus
 
 from surface_layers.coats import clouds, velvet, worn
 from surface_layers.forms import Form, skin, through, turned
+from surface_layers.light import shade
 
 BLACK = "#0d0b0a"
 
@@ -85,13 +88,14 @@ def stood_tray(**placed):
 
 
 def cloth(**placed):
-    """A length of velvet, thrown down in folds."""
+    """A length of velvet, thrown down in soft folds that cross each other, with no straight edge left in it."""
     def folded(u, v):
         x, z = 0.98 * (2 * u - 1), 0.60 * (2 * v - 1)
-        lean = x + 0.9 * z + 0.12 * np.sin(4 * z + 1)
-        front = np.clip((z + 0.05) / 0.4, 0, 1)
-        crest = np.abs(np.sin(2.6 * lean + 0.4)) ** 5 + 0.6 * np.abs(np.sin(4.1 * lean + 2.2 + z)) ** 7
-        return x + 0.07 * np.sin(5 * z + x), 0.012 + 0.12 * crest * front, z + 0.05 * np.sin(5 * x) * (0.3 + v)
+        one, other = x + 0.9 * z + 0.12 * np.sin(4 * z + 1), 1.3 * x - 0.5 * z + 0.25 * np.sin(3 * x + 2 * z)
+        high = 0.10 * (0.5 + 0.5 * np.sin(5.2 * one)) ** 2.2 + 0.05 * (0.5 + 0.5 * np.sin(7.5 * other + 1)) ** 2
+        level = np.clip(np.hypot(x / 0.42, (z + 0.02) / 0.34) - 0.7, 0, 1)                      # pressed flat under what stands on it
+        return (x + 0.10 * np.sin(4 * z + x) + 0.05 * np.sin(9 * z), 0.012 + high * level,
+                z + 0.09 * np.sin(4 * x + 0.6) + 0.04 * np.sin(9 * x))
     return model(skin(Form(folded, fine=(120, 240)), 0, 1), material=velvet(), **placed)
 
 
@@ -111,7 +115,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     let at = vec2(uv.x, (uv.y - params.outside) / params.span);
     var deep = lens(at, 10.0, 0.0, 0.235, vec2(0.106, 0.135));
     deep = max(deep, lens(at, 10.0, 0.5, 0.455, vec2(0.066, 0.075)));
-    deep = max(deep, lens(at, 20.0, 0.25, 0.745, vec2(0.036, 0.185)));
+    deep = max(deep, 0.35 * lens(at, 20.0, 0.25, 0.745, vec2(0.036, 0.185)));
     return vec4(vec3(select(0.0, sqrt(max(deep, 0.0)), at.y > 0.0 && at.y < 1.0)), 1.0);
 }
 """, outside=-GLASS.body[0] / (GLASS.body[1] - GLASS.body[0]), span=1 / (GLASS.body[1] - GLASS.body[0]), round=2.2)
@@ -130,6 +134,27 @@ def tumbler(**placed):
     behind = material(transmission=1, roughness=0, specular=0.4, color_texture=worn(RUBY, fine))
     return group(model(skin(FAR, 0, 1), material=behind, cast_shadow=False),
                  model(skin(GLASS, *GLASS.body), material=made, cast_shadow=False), **placed)
+
+
+def carded(wide: float, high: float, apart: float, **placed):
+    """A ruled card on a foot, with the shade it stands in, for glass to stand before."""
+    drawn = ruled(round(200 * wide), round(200 * high), 200 * apart)
+    return group(plane(wide, high, position=(0, 0.04 + high / 2, 0.012), material=material(color_texture=drawn, roughness=1)),
+                 cuboid(wide, high, 0.02, position=(0, 0.04 + high / 2, 0), material=ink()),
+                 cuboid(wide + 0.08, 0.045, 0.14, radius=0.012, position=(0, 0.0225, 0.01), material=ink()), shade(1.35 * wide, 0.5), **placed)
+
+
+def stained(turn: Callable, **placed):
+    """The light that has come through the tumbler, red on the ground away from the key, which goes round as the studio is turned by ``turn``."""
+    pen = Graphics(256, 128)
+    pen.no_stroke()
+    with pen.state():
+        pen.scale(1, 0.5)
+        pen.fill(Gradient.radial(128, 128, 128, [("rgb(120 6 14 / 0.72)", 0), ("rgb(120 6 14 / 0.60)", 0.55), ("rgb(120 6 14 / 0)", 1)]))
+        pen.circle(128, 128, 128)
+    light = plane(1.75, 0.72, position=(0.80, 0.006, 0), rotation=(-pi / 2, 0, 0), cast_shadow=False,
+                  material=material(color_texture=pen, unlit=True, alpha_mode="blend"))
+    return group(group(light, rotation=(0, computed(lambda: radians(40) + turn()), 0)), **placed)
 
 
 def ruled(wide: float, high: float, apart: float) -> Graphics:
@@ -246,7 +271,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 def leaf(**placed):
     blade = material(color_texture=worn(GREEN, LEAF), roughness=0.42, double_sided=True, diffuse_transmission=0.8,
                      normal_texture=worn(normal(VEINS.blurred(7), depth=5), LEAF))
-    ribs = material(color_texture=worn(RIBS, LEAF), alpha_mode="mask", roughness=0.5, double_sided=True, diffuse_transmission=0.05,
+    ribs = material(color_texture=worn(RIBS, LEAF), alpha_mode="mask", roughness=0.5, double_sided=True,
                     normal_texture=worn(normal(VEINS.blurred(3), depth=8), LEAF))
     return group(model(skin(BLADE, 0.002, 1), material=blade), model(skin(BLADE, 0.002, 1, 0.004), material=ribs, cast_shadow=False), **placed)
 
@@ -315,8 +340,23 @@ def runs(u, v):
     return x + swollen * np.sin(around), y, z + swollen * np.cos(around)
 
 
+# How much wax a level look goes through, front to back: a whole chord of the stump below the pool, and two thin walls at the lip.
+WAX = shader("""
+fn chord(radius: f32, aside: f32) -> f32 { return sqrt(max(radius * radius - aside * aside, 0.0)); }
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let place = uv.y * 63.0;
+    let low = u32(place);
+    let at = mix(params.line[low].xy, params.line[min(low + 1u, 63u)].xy, fract(place));
+    let aside = at.x * sin(6.2831853 * (uv.x - 0.5));
+    let hollow = 0.235 * smoothstep(0.76, 0.88, at.y);
+    let deep = (chord(at.x, aside) - chord(hollow, aside)) / 0.262;
+    return vec4(pow(params.color.rgb, vec3(0.55 + 2.6 * max(deep, 0.0))), 1.0);
+}
+""", line=[(float(np.hypot(x, z)), float(y)) for x, y, z in (STUMP.at(np.array(0.5), np.array(at)) for at in np.linspace(0, 1, 64))], color="#f0dcbd")
+
+
 def wax():
-    return material("#f1dfbd", roughness=0.42, diffuse_transmission=0.8, clearcoat=0.25, clearcoat_roughness=0.3)
+    return material(color_texture=worn(WAX), roughness=0.42, diffuse_transmission=0.8, clearcoat=0.25, clearcoat_roughness=0.3)
 
 
 def stump(**placed):
@@ -353,12 +393,12 @@ def sprig(**placed):
 GORES = 12
 OVERLAPS = shader("""
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let half = 0.028 / max(sin(3.14159265 * uv.y), 0.12);
-    let sheets = 1.0 + smoothstep(half, half - 0.006, abs(fract(uv.x * params.gores + 0.5) - 0.5));
+    let half = 0.055 / max(sin(3.14159265 * uv.y), 0.12);
+    let lapped = smoothstep(half, half - 0.006, abs(fract(uv.x * params.gores + 0.5) - 0.5));
     let fibre = 0.24 * (sample(input0, uv).r - 0.5);
-    return vec4(pow(params.color.rgb, vec3(sheets + fibre)), 1.0);
+    return vec4(pow(params.color.rgb, vec3(1.0 + fibre)) * mix(vec3(1.0), params.second.rgb, lapped), 1.0);
 }
-""", clouds(frequency=(0.03, 0.05), octaves=5, seed=5), color="#e6d3ab", gores=GORES)
+""", clouds(frequency=(0.03, 0.05), octaves=5, seed=5), color="#e6d3ab", second="#c4baa2", gores=GORES)     # half of what comes through one
 
 
 def globe(u, v):
