@@ -10,7 +10,7 @@ from sigil.motion import (EASINGS, clamp, decay, ease, envelope, hold, keyframes
                           smoothstep, spring, square, step_index, triangle)
 from sigil.signals import computed
 
-from timing.drawing import ASH, FAINT, INK, RULE, WARM, stroked, through, words
+from timing.drawing import ASH, INK, RULE, WARM, stroked, through
 
 FAMILIES = [name[:-3] for name in EASINGS if name.endswith("-in") and f"{name[:-3]}-in-out" in EASINGS and name != "ease-in"]
 STOCK = [name for name in EASINGS if name.rsplit("-in", 1)[0].removesuffix("-out") not in FAMILIES]
@@ -50,10 +50,13 @@ CURVE, WAVE, HIGH = 108, 152, 52                # how wide the plot of the one a
 LASTS = 4.0                                     # seconds the dots take to cross
 
 
+ENDS = {"-in-out": (ASH, (4, 2.5)), "-in": (ASH, ()), "-out": (INK, ())}      # how each end of a family is drawn
+
+
 def plotted(name, curves, spans: float, now, wide: float):
-    """Some curves over one another in a range that holds all of them, under their words, with how far they go past their ends."""
+    """Some curves, each with its ink and its dashes, over one another in a range that holds all of them, under their words, with how far they go past their ends."""
     at = np.linspace(0, 1, 641).tolist()
-    values = [[float(curve(share * spans)) for share in at] for curve, _ in curves]
+    values = [[float(curve(share * spans)) for share in at] for curve, *_ in curves]
     low, high = min(0.0, *map(min, values)), max(1.0, *map(max, values))
     y_of = lambda value: HIGH - (HIGH - 2) * (value - low) / (high - low) - 1
 
@@ -61,19 +64,21 @@ def plotted(name, curves, spans: float, now, wide: float):
         stroked(pen, RULE, 1)
         for level in (0, 1):
             pen.line(0, y_of(level), wide, y_of(level))
-        for lane, (_, ink) in zip(values, curves):
-            stroked(pen, ink, 1.5)
-            through(pen, [(wide * share, y_of(value)) for share, value in zip(at, lane)])
+        for lane, (_, ink, dash) in zip(values, curves):
+            stroked(pen, ink, 1.5, dash)
+            line = [(wide * share, y_of(value)) for share, value in zip(at, lane)]
+            # An easing goes from 0 to 1, so one that is elsewhere at its first or its last moment is there by a jump.
+            through(pen, [(0, y_of(0)), *line, (wide, y_of(1))] if spans == 1 else line)
 
     curve = curves[-1][0]
     mark = box(position="absolute", left=-3, top=-3, width=6, height=6, border_radius=3, background=WARM,
                translate_x=computed(lambda: wide * now()), translate_y=computed(lambda: y_of(float(curve(now() * spans)))))
-    said = "" if high < 1.004 and low > -0.004 else f"{low:.3g} to {high:.3g}".replace("-", "−") if spans != 1 else f"past an end by {100 * max(high - 1, -low):.0f}%"
+    said = "" if high < 1.004 and low > -0.004 else f"{min(map(min, values)):.3g} to {max(map(max, values)):.3g}".replace("-", "−") if spans != 1 else f"past an end by {100 * max(high - 1, -low):.0f}%"
     code = dict(font_family=kit.MONO, font_size=9.5, line_height="12px")
     if isinstance(name, str):
         words_ = text(name, color=INK, **code)
     else:
-        words_ = box(text(name[0], color=INK, font_weight=700, **code), row(*(text(end, color=ink, **code) for end, (_, ink) in zip(name[1:], curves)), gap=5))
+        words_ = box(text(name[0], color=INK, font_weight=700, **code), row(*(text(end, color=ink, **code, border_width=(0, 0, 1, 0), border_style="dashed" if dash else "solid", border_color=ink if dash else "transparent") for end, (_, ink, dash) in zip(name[1:], curves)), gap=5))
     return box(box(words_, height=24, justify_content="flex-end"),
                box(canvas(still, position="absolute", inset=0), mark, position="relative", width=wide, height=HIGH), text(said, font_size=9.5, color=ASH, height=11), gap=5)
 
@@ -81,9 +86,8 @@ def plotted(name, curves, spans: float, now, wide: float):
 def shelf(time):
     """The easings, eleven to a row, and the functions of the seconds, eight to a row."""
     now = computed(lambda: loop(time(), LASTS))
-    ends = "-in-out", "-in", "-out"
-    curves = [plotted(name, [(ease(name), INK)], 1, now, CURVE) for name in (*STOCK, *WRITTEN)]
-    curves += [plotted((name, *ends), [(ease(name + end), ink) for end, ink in zip(ends, (FAINT, ASH, INK))], 1, now, CURVE) for name in FAMILIES]
-    waves = [plotted(KEYED if at == 1 else kit.source(wave), [(wave, INK)], 2, now, WAVE) for at, wave in enumerate(WAVES)]
+    curves = [plotted(name, [(ease(name), INK, ())], 1, now, CURVE) for name in (*STOCK, *WRITTEN)]
+    curves += [plotted((name, *ENDS), [(ease(name + end), *drawn) for end, drawn in ENDS.items()], 1, now, CURVE) for name in FAMILIES]
+    waves = [plotted(KEYED if at == 1 else kit.source(wave), [(wave, INK, ())], 2, now, WAVE) for at, wave in enumerate(WAVES)]
     shelved = lambda parts, across, wide: grid(*parts, grid_template_columns=f"repeat({across}, {wide}px)", justify_content="space-between", row_gap=20)
     return shelved(curves, 11, CURVE), shelved(waves, 8, WAVE)

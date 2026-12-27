@@ -1,4 +1,4 @@
-"""Told to go elsewhere on the way: six things that are sent to one place, and at one moment to another, read at every tick."""
+"""Told to go elsewhere on the way: eight things that are sent to one place, and at one moment to another, read at every tick."""
 
 from collections.abc import Callable
 
@@ -10,7 +10,7 @@ from sigil.motion import Spring, loop, tween
 
 from timing.drawing import ASH, FAINT, INK, RATE, ROSE, RULE, WARM, filled, stroked, through, words
 
-SPAN, TICK = 1.6, 240                           # the seconds that are read, and how many times in each
+SPAN, TICK = 2.0, 240                           # the seconds that are read, and how many times in each
 TOLD = 0.4                                      # when the new target comes
 FIRST, ON, BACK = 0.62, 0.95, 0.0               # where it was going, and where it is sent then
 LASTS = 0.9                                     # seconds a move takes that has a duration
@@ -40,8 +40,11 @@ def flown(name: str, first: str, second: str, easing: str) -> np.ndarray:
     return np.array(lane)
 
 
+EASY = dict(period=1.8, damping_ratio=0.55)      # a spring slow enough to be half way when it is told, and at its fastest
+
+
 def sprung(second: float) -> np.ndarray:
-    spring, lane = Spring(0.0, period=0.8, damping_ratio=0.62), []
+    spring, lane = Spring(0.0, **EASY), []
     for now in TICKS:
         spring = spring.step(FIRST if now < TOLD - 1e-9 else second, 1 / TICK)
         lane.append(spring.value)
@@ -49,26 +52,45 @@ def sprung(second: float) -> np.ndarray:
 
 
 def tweened(second: float) -> np.ndarray:
-    """A tween, and from the moment it is told another that begins where the first is."""
-    at = tween(TOLD, 0, FIRST, LASTS, easing="linear")
-    return np.array([tween(now, 0, FIRST, LASTS, easing="linear") if now < TOLD - 1e-9 else tween(now, at, second, LASTS, delay=TOLD, easing="linear") for now in TICKS.tolist()])
+    """A tween, and from the moment it is told another that begins where the first is. One that is told nothing new is left alone."""
+    first = lambda now: tween(now, 0, FIRST, LASTS, easing="ease-in-out")
+    if second == FIRST:
+        return np.array([first(now) for now in TICKS.tolist()])
+    return np.array([first(now) if now < TOLD - 1e-9 else tween(now, first(TOLD), second, LASTS, delay=TOLD, easing="ease-in-out") for now in TICKS.tolist()])
+
+
+def handed_on(second: float) -> np.ndarray:
+    """The same tween, and from the moment it is told a spring that is given its place and its speed.
+
+    A tween answers where it is and not how fast it goes, so its speed is
+    taken from two places of it.
+    """
+    lane = tweened(FIRST)
+    if second == FIRST:
+        return lane
+    first = lambda now: tween(now, 0, FIRST, LASTS, easing="ease-in-out")
+    spring = Spring(first(TOLD), (first(TOLD) - first(TOLD - 1e-4)) / 1e-4, **EASY)
+    return np.array([place if now < TOLD - 1e-9 else spring.step(second, now - TOLD).value for now, place in zip(TICKS.tolist(), lane.tolist())])
 
 
 def length(share: float) -> str:
     return f"{UNITS * share:g}px"
 
 
+# Four are sent on, and under them four are turned back. A "{}" is given how much of its way the one above had gone, and how long the way back takes.
 FLIGHTS: list[tuple[str, str, Callable[[float], np.ndarray], float, str]] = [
-    ("A tween begun again", 'tween(…, easing="linear")', tweened, BACK, "It turns on the spot, and takes the whole 0.9 s for what took 0.4 s."),
-    ("A transition sent on", 'transition="0.9s ease-in-out"', lambda to: flown("width", length(FIRST), length(to), "ease-in-out"), ON, "It stops dead, and sets out again from rest."),
-    ("By another curve", 'transition="0.9s quad-out"', lambda to: flown("width", length(FIRST), length(to), "quad-out"), ON, "It is thrown again. This curve begins at its fastest."),
-    ("A transition turned back", 'transition="0.9s ease-in-out"', lambda to: flown("width", length(FIRST), length(to), "ease-in-out"), BACK, "It turns on the spot too, and is back in the time it had taken."),
-    ("A Spring", "spring.step(target, delta)", sprung, ON, "It is told a place, and has a speed of its own. It bends."),
-    ("Nothing between", 'grid_template_columns="… …"', lambda to: flown("grid_template_columns", length(FIRST), length(to) if to == FIRST else f"{length(ON)} {length(1 - ON)}", "ease-in-out"), ON,
+    ("A transition sent on", 'transition="width 0.9s ease-in-out"', lambda to: flown("width", length(FIRST), length(to), "ease-in-out"), ON, "It stops dead, and sets out again from rest."),
+    ("By another curve", 'transition="width 0.9s quad-out"', lambda to: flown("width", length(FIRST), length(to), "quad-out"), ON, "It is thrown again. This curve begins at its fastest."),
+    ("Nothing between", 'transition="grid_template_columns 0.9s"', lambda to: flown("grid_template_columns", length(FIRST), length(to) if to == FIRST else f"{length(ON)} {length(1 - ON)}", "ease-in-out"), ON,
      "One track to two has no half way. It is there."),
+    ("A Spring sent on", "spring.step(target, delta)", sprung, ON, "It is told a place, and has a speed of its own. It bends."),
+    ("A tween begun again", "tween(time, here, target, 0.9, delay=now)", tweened, BACK, "It stops dead too, and takes the whole 0.9 s for what took 0.4 s."),
+    ("A transition turned back", 'transition="width 0.9s ease-in-out"', lambda to: flown("width", length(FIRST), length(to), "ease-in-out"), BACK, "{share:.2f} of the way there, it takes {share:.2f} of its 0.9 s back: {lasts:.2f} s."),
+    ("A tween handed to a Spring", "Spring(place, speed).step(target, …)", handed_on, BACK, "Its speed is taken from two places of it. No corner is left."),
+    ("A Spring turned back", "spring.step(target, delta)", sprung, BACK, "It goes on the way it was going, and only then turns."),
 ]
-PLACE, SPEED = (46, 124), (190, 104)            # top and height of the two fields in a column
-FASTEST, SLOWEST = 3.2, -2.4                    # shares of the way in a second, on the scale of the speeds
+PLACE, SPEED = (46, 104), (166, 84)            # top and height of the two fields in a column
+FASTEST, SLOWEST = 1.9, -1.4                    # shares of the way in a second, on the scale of the speeds
 
 
 def speeds(lane: np.ndarray) -> np.ndarray:
@@ -85,14 +107,14 @@ def around(lane: np.ndarray) -> tuple[float, float]:
 def flight(pen: Graphics, lane: np.ndarray, alone: np.ndarray, jumps: bool):
     wide = pen.width - 14
     x_of = lambda time: wide * time / SPAN
-    way = pen.width - 26
+    ball_at = lambda share: 22 + (pen.width - 48) * share      # with room at both ends for one that passes them
     # Its frames, and the same frames had it been left alone.
     for row, (went, color) in enumerate(((alone, FAINT), (lane, INK))):
         y = 11 if row else 31
         for frame in range(0, round(SPAN * RATE)):
             at = went[min(len(went) - 1, max(0, round(frame / RATE * TICK) - 1))] if frame else 0
             stroked(pen, color, 0.9)
-            pen.circle(9 + way * at, 13 if row else 32, 8 if row else 4)
+            pen.circle(ball_at(at), 13 if row else 32, 8 if row else 4)
     (top, high), (over, tall) = PLACE, SPEED
     level = lambda share: top + high * (1 - share / 1.08)
     pace = lambda speed: over + tall * (FASTEST - max(min(speed, FASTEST), SLOWEST)) / (FASTEST - SLOWEST)
@@ -112,21 +134,21 @@ def flight(pen: Graphics, lane: np.ndarray, alone: np.ndarray, jumps: bool):
         else:
             through(pen, zip(x_of(TICKS), map(pace, speed)))
     words(pen, "Place", 0, top + 4, 10, ASH)
-    words(pen, "Speed", 0, over + 8, 10, ASH)
+    words(pen, "Speed", 0, over + 2, 10, ASH)
     before, after = around(lane)
     foot = over + tall + 26
     words(pen, "before", 0, foot, 10, ASH)
     words(pen, f"{before:.2f}", 38, foot, 17, INK, 700)
     words(pen, "after", 92, foot, 10, ASH)
-    words(pen, "none" if jumps else f"{after:.2f}".replace("-", "−"), 122, foot, 17, WARM if jumps or abs(after - before) > 0.1 else INK, 700)
+    words(pen, "none" if jumps else f"{round(after, 2) + 0.0:.2f}".replace("-", "−"), 122, foot, 17, WARM if jumps or abs(after - before) > 0.1 else INK, 700)
 
 
 def flights(time):
-    """The six with their pictures, and by how much a track differs from a length that is sent the same way."""
+    """The eight with their pictures, and by how much a track differs from a length that is sent the same way."""
     shown = []
     for name, code, told, second, says in FLIGHTS:
         lane, alone = told(second), told(FIRST)
-        shown.append((name, code, says, lane, alone))
+        shown.append((name, code, says.format(share=lane[TICKS < TOLD - 1e-9][-1] / FIRST, lasts=TICKS[np.flatnonzero(lane > 1e-4)[-1]] - TOLD), lane, alone))
 
     def live(pen: Graphics, lane: np.ndarray):
         seconds = 3 * loop(time(), 3)
@@ -134,13 +156,13 @@ def flights(time):
         place, wide = float(lane[at]), pen.width - 14
         stroked(pen, WARM, 2)
         pen.fill(ROSE)
-        pen.circle(9 + (pen.width - 26) * place, 13, 8)
+        pen.circle(22 + (pen.width - 48) * place, 13, 8)
         if seconds < SPAN:
             filled(pen, WARM)
             pen.circle(wide * seconds / SPAN, PLACE[0] + PLACE[1] * (1 - place / 1.08), 3)
 
     same = flown("grid_template_columns", length(FIRST), length(ON), "ease-in-out")
-    most = float(np.abs(same - shown[1][3]).max())
+    most = float(np.abs(same - shown[0][3]).max())
     figures = [(name, code, says, box(
         canvas(lambda pen, lane=lane, alone=alone, name=name: flight(pen, lane, alone, name == "Nothing between"), position="absolute", inset=0),
         canvas(lambda pen, lane=lane: live(pen, lane), position="absolute", inset=0), position="relative", height=SPEED[0] + SPEED[1] + 32)) for name, code, says, lane, alone in shown]

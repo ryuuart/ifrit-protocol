@@ -1,11 +1,15 @@
 """Along a path: a car on a circuit with a straight, a hairpin and one square corner, told how far along it is and which way to face."""
 
+from math import atan2, cos, sin
+
+import numpy as np
+
 from sigil import Frame, Graphics, Path, use_frame
 from sigil.elements import box, canvas
 from sigil.motion import lerp, loop
 from sigil.signals import computed
 
-from timing.drawing import ASH, CELL, FAINT, INK, PAPER, WARM, stroked, words
+from timing.drawing import ASH, CELL, FAINT, INK, PAPER, WARM, stroked, through, words
 
 # It is gone round from its lower left, along the straight and into the hairpin. The corner is at the far right.
 CIRCUIT = Path.from_svg("M44 160 H184 A26 26 0 0 0 184 108 H128 C96 108 96 74 128 74 H226 V44 Q226 20 202 20 H48 Q20 20 20 48 V136 Q20 160 44 160 Z")
@@ -53,7 +57,7 @@ def share(value: float) -> str:
 TOLD = [
     ("Its place alone", "offset_rotate=0", (0, 1), lambda gone: 0, CIRCUIT, "It is carried round, and never turns."),
     ("By the way it goes", 'offset_rotate="auto"', (0, 1), lambda gone: "auto", CIRCUIT, "Along the tangent. At the corner it snaps."),
-    ("And a spin added", 'offset_rotate="auto 2turn"', (0, 1), lambda gone: f"auto {2 * gone:.4f}turn", CIRCUIT, "Two turns to a lap, over those of the road."),
+    ("And a spin added", 'offset_rotate=f"auto {2 * share}turn"', (0, 1), lambda gone: f"auto {2 * gone:.4f}turn", CIRCUIT, "Two turns to a lap, over those of the road."),
     ("Two laps", 'offset_distance="200%"', (0, 2), lambda gone: "auto", CIRCUIT, "A closed road goes on: 125% is 25%."),
     ("An open road", '"-30%" to "130%"', (-0.3, 1.3), lambda gone: "auto", OPEN, "It has two ends, and past either it waits."),
 ]
@@ -91,13 +95,16 @@ def corner(way: Path, time):
 
 # Two ways to one place.
 
+SENT = 0.2                                      # seconds before the car sets out
+
+
 def two_ways(end: str):
-    """A car that a transition takes from 90 % of a lap to a place that has two names, there and back every three seconds."""
+    """A car that a transition takes from 90 % of a lap to a place that has two names, there and back every four seconds. It is sent when the first frame has been seen."""
     moved = car(CIRCUIT, "90%", "auto", WARM, 1.25, transition="offset_distance 1.4s ease-in-out")
 
     @use_frame
     def send(frame: Frame):
-        moved.offset_distance = end if frame.time % 4 < 2 else "90%"
+        moved.offset_distance = end if SENT <= frame.time % 4 < SENT + 2 else "90%"
 
     last = float(end[:-1]) / 100
 
@@ -109,6 +116,17 @@ def two_ways(end: str):
             stroked(pen, INK, 1.2)
             pen.circle(x, y, 14)
             words(pen, said, x + (20 if at == 0.9 else -10), y + (4 if at == 0.9 else -19), 10.5, INK, 700)
+        # The way it sets out, beside the road on its inner side, with a head at its end.
+        toward = 1 if last > 0.9 else -1
+        beside = []
+        for at in np.linspace(0.9 + 0.035 * toward, 0.9 + (last - 0.9 if last > 0.9 else -0.29) - 0.035 * toward, 90).tolist():
+            x, y, angle = CIRCUIT.point_at_length(CIRCUIT.length() * (at % 1))
+            beside.append((x + 15 * sin(angle), y - 15 * cos(angle)))
+        stroked(pen, WARM, 1.4)
+        through(pen, beside)
+        (x, y), (was_x, was_y) = beside[-1], beside[-4]
+        heading = atan2(y - was_y, x - was_x)
+        through(pen, [(x + 7 * cos(heading + turn), y + 7 * sin(heading + turn)) if turn else (x, y) for turn in (2.6, 0, -2.6)])
 
     still = [car(CIRCUIT, share(lerp(0.9, last, at / 6)), "auto", ASH) for at in range(7)]
     return box(canvas(plan, position="absolute", inset=0), *still, moved, position="relative", width=WIDE, height=HIGH)

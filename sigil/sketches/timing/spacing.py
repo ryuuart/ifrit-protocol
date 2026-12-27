@@ -17,11 +17,11 @@ SPACINGS = {
     "back-out": ease("back-out"),
     "bounce-out": ease("bounce-out"),
     "steps(6)": ease("steps(6)"),
-    "spring": lambda t: spring(t, 0, 1, period=0.55, damping_ratio=0.45),
+    "spring": lambda t: spring(t, 0, 1, period=0.9, damping_ratio=0.4),
 }
 SAYS = {
     "linear": "no key is felt", "ease": "leaves fast, arrives slowly", "quad-in": "falls, and is stopped", "back-out": "passes the end and returns",
-    "bounce-out": "meets the end four times", "steps(6)": "is held, then is elsewhere", "spring": "is not done at frame 24",
+    "bounce-out": "meets the end four times", "steps(6)": "is held, then is elsewhere", "spring": "is still on its way at frame 24",
 }
 START, WAY, BALL = 176, 372, 12                 # where the way begins, how long it is, and the ball
 CURVE, SPEED, MOST = (664, 96), (786, 112), 996  # where a row has its curve, its speed, and the figure at its end
@@ -43,8 +43,9 @@ def spacing_rows(pen: Graphics):
         places = [move(frame / RATE) for frame in range(RATE + 1)]
         if name == "spring":
             for frame in range(RATE + 1, 2 * RATE):
-                stroked(pen, FAINT, 0.7)
+                stroked(pen, ASH, 0.7)
                 pen.circle(START + WAY * move(frame / RATE), y, BALL)
+                pen.line(START + WAY * move(frame / RATE), y + 17, START + WAY * move(frame / RATE), y + 13)
         for frame, place in enumerate(places):
             stroked(pen, INK, 1.8 if frame in (0, RATE) else 0.8)
             pen.circle(START + WAY * place, y, BALL)
@@ -69,7 +70,7 @@ def spacing_rows(pen: Graphics):
                 stroked(pen, INK, 1.2, (2, 2))
                 pen.line(x, level, x, top + 4)
             words(pen, "none", MOST, y + 8, 22, INK, 700, "right")
-            words(pen, "it is nowhere between", MOST, y + 21, 10, ASH, align="right")
+            words(pen, "nowhere between", MOST, y + 21, 10, ASH, align="right")
         else:
             speeds = np.diff(held) / np.diff(at)
             stroked(pen, INK, 1.2)
@@ -123,7 +124,7 @@ def by_duration(pen: Graphics):
             pen.line(x + 20, y, x + 20, y + way)
             pen.lines([(x + 20, y + way * place, x + 27, y + way * place) for place in places])
             words(pen, name if column == 0 else "", x + 34, y + 4, 10.5, INK, 700)
-            words(pen, f"{100 * float(np.abs(np.diff(places)).max()):.0f}%", x + 34, y + way / 2 + 2, 15, INK, 700)
+            words(pen, f"{100 * float(np.abs(np.diff(places)).max()):.1f}%", x + 34, y + way / 2 + 2, 15, INK, 700)
             words(pen, "widest gap", x + 34, y + way / 2 + 14, 9.5, ASH)
 
 
@@ -142,10 +143,10 @@ SHOWN = {                                       # what is told an amount, and ho
     "Distance": lambda amount: dict(offset_distance=f"{100 * amount:.3f}%"),
 }
 TOLD = {
-    "Place": ("translate_x=lerp(0, 100, amount)", ""), "Turn": ("rotate=lerp(-70, 70, amount)", ""), "Size": ("scale=lerp(0.3, 1, amount)", ""),
-    "Colour": ("background=lerp(a, b, amount)", "Below, as a transition between the two has it: by sRGB, not Oklab."),
-    "Weight": ("font_weight=lerp(100, 900, …)", "Below, in the face of this sheet, which has but some weights."),
-    "Distance": ("offset_distance=amount", "An open road has two ends."),
+    "Place": ("translate_x=lerp(0, 100, amount)", ""), "Turn": ('rotate=f"{lerp(-70, 70, amount)}deg"', ""), "Size": ("scale=lerp(0.3, 1, amount)", ""),
+    "Colour": ("background=color.css(lerp(a, b, amount))", "Below, as a transition between the two has it: by sRGB, not Oklab."),
+    "Weight": ("font_weight=clamp(lerp(100, 900, amount), 1, 1000)", "Below, in the face of this sheet, which has but some weights."),
+    "Distance": ('offset_distance=f"{100 * amount}%"', "An open road has two ends."),
 }
 SEEN = 7                                        # exposures in a cell
 HIGH = {"Place": 40, "Turn": 62, "Size": 62, "Colour": 40, "Weight": 52, "Distance": 62}
@@ -176,7 +177,7 @@ def past_an_end(name: str, curve) -> str:
     if name == "Colour":
         return "held where the screen ends"
     if name == "Weight":
-        return "held at 1000" if 100 + 800 * (1 + most) > 1000 else f"on to {100 + 800 * (1 + most):.0f}"
+        return "refused past 1000, so clamped here" if 100 + 800 * (1 + most) > 1000 else f"on to {100 + 800 * (1 + most):.0f}"
     return "held at the end" if name == "Distance" else f"on to {100 * (1 + most):.0f}%"
 
 

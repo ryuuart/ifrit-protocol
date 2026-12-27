@@ -6,10 +6,10 @@ becomes of a move that is told to go elsewhere on the way, a spring by its perio
 way along a path, and every curve and wave there is. What is red is now. Click the head and the bell.
 
 EDIT THESE FIRST, a word or a number each
-  AWAY, RISE, FALL, KEPT, CUP: how the ball is thrown, how it leaves the ground, and what catches it, in timing.throw.
+  AWAY, RISE, FALL, KEPT, CUP: how the ball is thrown, how it leaves the ground, and what catches it, in timing.throw. JOURNEY: how a click sends it on.
   SPACINGS: the seven moves, by name, in timing.spacing. CURVES and SHOWN: what goes across the crossing, and what down.
   CLOCKS: a name and a function of the seconds for each strip of the walker, in timing.walk.
-  FIRST, ON, BACK, TOLD: where a move is going, where it is sent, and when, in timing.flights.
+  FIRST, ON, BACK, TOLD, EASY: where a move is going, where it is sent, and when, and the spring among them, in timing.flights.
   RATIOS, PERIODS, SNAP: the grid of springs, and the panel, in timing.sprung.
   FADES, EVERY: how fast a hit is forgotten, and how often the bell is struck, in timing.hits.
   SEEDS, REACH, OFTEN: the shake, in timing.shake. CIRCUIT, LAP: the road and how long a lap is, in timing.circuit.
@@ -27,7 +27,7 @@ STYLESHEET = [
 ]
 
 
-@sketch(size=(1440, 6690), capture_at=0.9, pixel_ratio=2)
+@sketch(size=(1440, 7050), capture_at=0.9, pixel_ratio=2)
 def timing():
     time = use_time()
     sent, most = flights.flights(time)
@@ -43,9 +43,9 @@ def timing():
             kit.section("One move, many spacings", spacing.spacings(time), note="One ball, one way, one second."),
             kit.section("Spacing by duration", canvas(spacing.by_duration, height=480)), spans=(9, 3)),
         kit.section("Any curve on anything", spacing.crossing(time), note="A curve has no units. What it does past its ends is for whoever is told."),
-        kit.section("What a clock can be made into", walk.strips(time), note="A walk of two steps, one second of it in 24 frames. A drawing that is held over is pale. Under it is what was read at 120 ticks a second."),
-        kit.section("Told to go elsewhere on the way", figures([(name, code, shown, says) for name, code, says, shown in sent]),
-                    note=f"At 0.4 s, on the red line. Grey is the move left alone. A grid of one track goes as a width does: {most:.3f} of the way apart at most.", code="speed in ways a second"),
+        kit.section("What a clock can be made into", walk.strips(time), note="A walk of two steps, one second of it in 24 frames. A drawing that is held over is pale. Under each strip is what was read at 120 ticks a second."),
+        kit.section("Told to go elsewhere on the way", figures([(name, code, shown, says) for name, code, says, shown in sent[:4]]), figures([(name, code, shown, says) for name, code, says, shown in sent[4:]]),
+                    note=f"At 0.4 s, on the red line: four are sent on, and four are turned back. Grey is the move left alone. A grid of one track goes as a width does: {most:.3f} of the way apart at most.", code="speed in ways a second"),
         kit.columns(
             kit.section("A target that never stands still", chased, minor=True, note="It is another in every frame, as a pointer is. Black is 120 frames a second, dashed is 30."),
             kit.section("Half way through", kit.table([
@@ -64,7 +64,7 @@ def timing():
             kit.section("Four curves of an age", figures(curves), kit.section("Hit again at 0.18 s, 0.4 as hard", figures(twice), minor=True, note="Grey is the first alone."), note="Marked in time constants, τ = 0.5 s."),
             spans=(4, 8)),
         kit.columns(
-            kit.section("A shake", shake.finder(time), caption("The head of this sheet, in a hand. Across, down and roll have a seed each, and each is asked at a moment of its own.")),
+            kit.section("A shake", shake.finder(time), caption("The head of this sheet, in a hand. Red is the frame ¼, ½ and ¾ s ago. Across, down and roll have a seed each, and each is asked at a moment of its own.")),
             kit.section("Seeds are not enough", figures(shake.walks(time)), note="A noise turns at the same moments whatever its seed. A dot is where it stands still."),
             spans=(4, 8)),
         kit.columns(

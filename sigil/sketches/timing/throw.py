@@ -10,6 +10,7 @@ import numpy as np
 
 from sigil import Frame, Graphics, motion, use_frame
 from sigil.elements import box, canvas, row, text
+from sigil.motion import lerp, smoothstep
 from sigil.signals import computed, signal
 
 from timing.drawing import ASH, FAINT, INK, PAPER, RATE, ROSE, RULE, WARM, filled, stroked, through, timing_chart, words
@@ -76,14 +77,13 @@ def ball_at(seconds: float) -> Ball:
 FLAT = 0.7                                      # how high it is on the ground, of how high it is. It is wider by as much
 
 
-def exposed(seconds: float) -> Ball:
-    """The ball as it is drawn: the contact has a drawing of its own, that stands for as long as a frame does."""
-    ball = ball_at(seconds)
-    met = any(abs(seconds * RATE - frame) < 0.5 - 1e-6 for frame in (LAND, AGAIN))
-    return ball._replace(flat=True, y=RADIUS * FLAT) if met else ball
+def exposed(frame: int) -> Ball:
+    """The ball as it is drawn on a frame. A contact has a drawing of its own."""
+    ball = ball_at(frame / RATE)
+    return ball._replace(flat=True, y=RADIUS * FLAT) if frame in (LAND, AGAIN) else ball
 
 
-FRAMES = [exposed(frame / RATE) for frame in range(CATCH + SETTLES + 1)]
+FRAMES = [exposed(frame) for frame in range(CATCH + SETTLES + 1)]
 
 
 def on_page(x: float, y: float) -> tuple[float, float]:
@@ -146,8 +146,15 @@ def light_table(pen: Graphics):
     timing_chart(pen, 262, 236, 206, down(TOPS[0], LAND), TOPS[0], LAND, "slow at\nthe top")
     timing_chart(pen, 760, 330, 130, down(TOPS[1], AGAIN), TOPS[1], AGAIN)
     way = np.subtract(REST, (held.x, held.y))
-    past = [float(np.subtract((ball.x, ball.y), (held.x, held.y)) @ way / (way @ way)) for ball in FRAMES[CATCH + 1:CATCH + 12]]
-    timing_chart(pen, 1150, 170, 64, past, CATCH, "rest", "past it\nand back")
+    past = [float(np.subtract((ball.x, ball.y), (held.x, held.y)) @ way / (way @ way)) for ball in FRAMES[CATCH:]]
+    far = int(np.argmax(past))                  # the frame it is carried farthest on, and the one from which it goes on again
+    near = far + int(np.argmin(past[far:]))
+    high = 150 / past[far]
+    timing_chart(pen, 1092, 170, 150, [share / past[far] for share in past[1:far]], CATCH, CATCH + far, "gives way")
+    timing_chart(pen, 1168, 170 + high * past[near], high * (past[far] - past[near]), [(share - past[near]) / (past[far] - past[near]) for share in past[far + 1:near]], CATCH + near, CATCH + far, "back")
+    stroked(pen, ASH, 0.9, (3, 3))
+    pen.line(1074, 170 + high, 1198, 170 + high)
+    words(pen, "rest", 1202, 170 + high + 3.5, 10.5, ASH)
     settling(pen)
 
 
@@ -212,83 +219,125 @@ def exposure_sheet(pen: Graphics):
     words(pen, f"{quickest:.1f} m/s", 0, 125, 10.5, ASH)
 
 
-# What is live over it.
+# What is live over it. All of it stands on a frame, as the drawings do.
 
-ROUND = 4.4                                     # seconds from one throw to the next, while nobody clicks
-WAITS = 5.0                                     # and after a click
+ROUND = 106                                     # frames from one throw to the next, while nobody clicks
+WAITS = 120                                     # and after a click
+JOURNEY = dict(period=1.2, damping_ratio=0.6)   # how a ball that is sent on is drawn to the cup
+REACH = 0.15                                    # metres: how near the cup it is when it is taken
+PARTS = 8                                       # of a frame, in which a meeting is looked for
 
 
 class Shown(NamedTuple):
-    ball: Ball
-    cup: tuple[float, float]                    # where it stands
-    seconds: float | None                       # since the ball was let go, or none where it was sent on by a click
-    trail: tuple[tuple[float, float], ...]
-    kept: float | None                          # the speed it had at the click
+    frame: int                                  # since the ball was let go, or sent on
+    ball: Ball                                  # on this frame, and on the next
+    after: Ball
+    cup: tuple[float, float]                    # where the cup stands when nothing is in it
+    held: bool = False                          # whether the ball is in it
+    kept: float | None = None                   # the speed the ball had when it was sent on, where it was
+    trail: tuple[tuple[float, float], ...] = ()
+
+
+def in_cup(ball: Ball, cup_at) -> bool:
+    return hypot(ball.x - cup_at[0], ball.y - cup_at[1]) < REACH
+
+
+def onward(ball: Ball, cup_at, held: bool) -> tuple[Ball, bool]:
+    """A ball that was sent on, a frame later, and whether the cup has it.
+
+    One spring draws it to the cup and another holds it there. Each is begun
+    with the place and the speed that the ball has, and so is what comes after
+    the ground, which ends the frame that it is met in.
+    """
+    (x, y), (across, up) = (ball.x, max(ball.y, RADIUS)), (ball.across, ball.up)
+    for _ in range(PARTS):
+        spring = motion.Spring(np.array([x, y]), np.array([across, up]), **(CUP if held else JOURNEY)).step(np.array(cup_at), 1 / RATE / PARTS)
+        (x, y), (across, up) = map(float, spring.value), map(float, spring.velocity)
+        if y < RADIUS and up < 0 and not held:
+            return Ball(x, RADIUS * FLAT, 5 / 7 * across, -KEPT * up, ball.turned, True), False
+        held = held or in_cup(Ball(x, y, 0, 0), cup_at)
+    return Ball(x, y, across, up, ball.turned), held
+
+
+def thrown(frame: int) -> Shown:
+    return Shown(frame, exposed(frame), exposed(frame + 1), REST, frame >= CATCH)
+
+
+def sent(ball: Ball, cup_at: tuple[float, float]) -> Shown:
+    held = in_cup(ball, cup_at)
+    return Shown(0, ball, onward(ball, cup_at, held)[0], cup_at, held, ball.speed, ((ball.x, ball.y),))
+
+
+def next_frame(now: Shown) -> Shown:
+    if now.kept is None:
+        return thrown((now.frame + 1) % ROUND)
+    if now.frame == WAITS:
+        return thrown(0)
+    ball, held = onward(now.ball, now.cup, now.held)
+    return Shown(now.frame + 1, ball, onward(ball, now.cup, held)[0], now.cup, held, now.kept, (*now.trail[-39:], (ball.x, ball.y)))
+
+
+def reached(now: Shown):
+    """Where the cup is: at the ball once it has it, and before that it goes some of the way to meet it."""
+    if now.held:
+        return now.ball.x, now.ball.y
+    taken = REACH if now.kept is not None else hypot(CAUGHT.x - REST[0], CAUGHT.y - REST[1])
+    away = hypot(now.ball.x - now.cup[0], now.ball.y - now.cup[1])
+    return lerp(now.cup, (now.ball.x, now.ball.y), 1 - smoothstep(taken, 3 * taken, away))
 
 
 def stage():
     """The picture, the live ball in it, and what is read of that. A click stands the cup there and sends the ball on to it."""
-    since = [0.0]                               # when it was let go
-    sent: list = [None, 0.0]                    # the spring it goes by once a click has sent it, and when that was
+    seen = [0]                                  # the frame of the clock that is shown
     asked: list = [None]
-    shown = signal(Shown(FRAMES[0], REST, 0.0, (), None))
+    shown = signal(thrown(0))
 
     @use_frame
     def follow(frame: Frame):
-        before = shown.peek()
+        now, count = shown.peek(), motion.step_index(frame.time, frequency=RATE)
+        for _ in range(count - seen[0]):
+            now = next_frame(now)
+        seen[0] = count
         if asked[0] is not None:
-            ball, cup_at = before.ball, asked[0]
-            # The same line as the catch: a spring that is handed the place and the speed.
-            sent[:] = motion.Spring(np.array([ball.x, ball.y]), np.array([ball.across, ball.up]), **CUP), frame.time
-            asked[0] = None
-            before = before._replace(cup=cup_at, kept=ball.speed, trail=((ball.x, ball.y),))
-        if sent[0] is not None and frame.time - sent[1] > WAITS:
-            sent[0], since[0] = None, frame.time
-        if sent[0] is None:
-            seconds = motion.loop(frame.time - since[0], ROUND) * ROUND
-            shown.set(Shown(exposed(seconds), REST, seconds, (), None))
-            return
-        sent[0] = sent[0].step(np.array(before.cup), frame.delta)
-        ball = Ball(*map(float, sent[0].value), *map(float, sent[0].velocity), before.ball.turned)
-        shown.set(Shown(ball, before.cup, None, (*before.trail[-39:], (ball.x, ball.y)), before.kept))
+            now, asked[0] = sent(now.ball, asked[0]), None
+        if now is not shown.peek():
+            shown.set(now)
 
     def live(pen: Graphics):
         now = shown()
+        stroked(pen, WARM + "77", 0.9)
         for at in now.trail:
-            stroked(pen, WARM + "66", 0.9)
             pen.circle(*on_page(*at), SCALE * RADIUS)
-        held = now.seconds is None or now.seconds * RATE >= CATCH
-        cup(pen, *((now.ball.x, now.ball.y) if held and now.seconds is not None else now.cup), now.cup, WARM)
+        cup(pen, *reached(now), now.cup, WARM)
         drawn(pen, now.ball, WARM, 2.2, ROSE)
-        if now.seconds is not None and now.seconds * RATE >= CATCH:
-            place = min(now.seconds * RATE - CATCH, SETTLES)
+        if now.kept is None and now.frame >= CATCH:
             filled(pen, WARM)
-            pen.circle(1292 + 0.8 * SCALE * (now.ball.x - REST[0]), 26 + 16.6 * place, 5)
+            pen.circle(1292 + 0.8 * SCALE * (now.ball.x - REST[0]), 26 + 16.6 * min(now.frame - CATCH, SETTLES), 5)
 
     def head(pen: Graphics):
         now = shown()
-        if now.seconds is not None and now.seconds * RATE < len(FRAMES):
+        if now.kept is None and now.frame < len(FRAMES):
             cell = (WIDE - 74) / len(FRAMES)
-            filled(pen, WARM)
-            pen.rect(74 + cell * (now.seconds * RATE + 0.5) - 1, 18, 2, 124)
+            stroked(pen, WARM, 1.6)
+            pen.rect(74 + cell * now.frame, 17, cell, 123)
 
     def aim(event):
         x, y = over.to_local(event.x, event.y)
-        asked[0] = min(max((x - LEFT) / SCALE, 0.05), 3.15), min(max((GROUND - y) / SCALE, 0.16), 1.25)
+        asked[0] = min(max((x - LEFT) / SCALE, 0.1), 3.1), min(max((GROUND - y) / SCALE, 0.34), 1.15)
 
     over = canvas(live, position="absolute", inset=0)
     read = lambda said: computed(lambda: said(shown()))
     cells = [
-        ("Frame", read(lambda now: "sent on" if now.seconds is None else f"{int(now.seconds * RATE + 1e-6)}")),
+        ("Frame", read(lambda now: f"{now.frame}" if now.kept is None else f"click + {now.frame}")),
         ("Metres a second", read(lambda now: f"{now.ball.speed:.2f}")),
-        ("To the next frame", read(lambda now: f"{100 * now.ball.speed / RATE:.1f} cm")),
+        ("To the next frame", read(lambda now: f"{100 * hypot(now.after.x - now.ball.x, now.after.y - now.ball.y):.1f} cm")),
         ("Speed kept at the click", read(lambda now: "–" if now.kept is None else f"{now.kept:.2f}")),
     ]
     said = row(*(box(text(name, font_size=11, color=ASH), text(value, font_size=22, font_weight=700, letter_spacing="-0.02em", font_variant_numeric="tabular-nums"), gap=1, width=138)
                  for name, value in cells), position="absolute", left=560, top=4)
     return (
         box(canvas(light_table, position="absolute", inset=0), over, said,
-            text("Click anywhere: the cup stands there, and the ball goes on to it with the speed it has.", position="absolute", left=560, top=52, font_size=12, color=ASH),
+            text("Click anywhere: the cup stands there, and the ball goes on to it with the speed it has, by the ground if need be.", position="absolute", left=560, top=52, font_size=12, color=ASH),
             position="relative", width=WIDE, height=HIGH, flex="none", on_click=aim),
         box(canvas(exposure_sheet, position="absolute", inset=0), canvas(head, position="absolute", inset=0), position="relative", height=144, flex="none"),
     )

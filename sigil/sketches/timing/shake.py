@@ -10,7 +10,7 @@ from sigil.motion import decay, noise
 from sigil.signals import computed
 
 from timing import throw
-from timing.drawing import ASH, FAINT, INK, PAPER, RULE, WARM, filled, stroked, through, words
+from timing.drawing import ASH, FAINT, INK, RULE, WARM, filled, stroked, through, words
 
 SEEDS = "x", "y", "roll"                        # one for each axis: make two the same and they go as one
 REACH, OFTEN = 26, 3                            # units either way, and how many times a second it sets out for a new place
@@ -29,31 +29,67 @@ def held(seconds, seed, later: float = 0.0, frequency: float = OFTEN, octaves: i
     return noise(seconds + later / frequency, -reach, reach, frequency=frequency, seed=seed, num_octaves=octaves)
 
 
+def hand(seconds):
+    """Where a hand has a camera at a moment, or at each of an array of them: across and down in units, and rolled in radians."""
+    return held(seconds, "x", 0, 2.2, 3, REACH), held(seconds, "y", 0.5, 2.2, 3, REACH), np.radians(held(seconds, "roll", 0.25, 1.4, 2, 5))
+
+
+FINDER = 430, 262                               # the viewfinder, how small the picture is in it, and the place it is rolled about
+SMALL, ABOUT = 0.62, (545, 183)
+EARLIER = 0.75, 0.5, 0.25                       # seconds ago, of the frames that are left standing in the picture
+
+
+def corners(pen: Graphics, color, width: float):
+    wide, high = FINDER
+    stroked(pen, color, width)
+    for x, across in ((22, 1), (wide - 22, -1)):
+        for y, down in ((22, 1), (high - 22, -1)):
+            through(pen, [(x + 24 * across, y), (x, y), (x, y + 24 * down)])
+
+
 def finder(time):
     """The head of this sheet through a viewfinder. The picture is moved, and the frame is the hand's."""
-    wide, high, small = 430, 262, 0.62
-    place = lambda seed, later, reach: computed(lambda: held(time(), seed, later, 2.2, 3, reach))
-    picture = box(canvas(throw.light_table, width=throw.WIDE, height=throw.HIGH, flex="none"),
-                  position="absolute", left=-330, top=-52, width=throw.WIDE, height=throw.HIGH, transform_origin="545px 183px",
-                  scale=small, translate_x=place("x", 0, REACH), translate_y=place("y", 0.5, REACH), rotate=computed(lambda: radians(held(time(), "roll", 0.25, 1.4, 2, 5))))
+    wide, high = FINDER
+    now = computed(lambda: hand(time()))
+    aside = -330, -52                           # of the picture, from the corner of the frame
+
+    def framed(pen: Graphics):
+        """The frame as it stood in the picture a little earlier, paler the longer ago, each by the way back from where the hand had it."""
+        for ago in EARLIER:
+            across, down, roll = hand(time() - ago)
+            with pen.layer(opacity=0.9 - ago), pen.state():
+                pen.translate(*ABOUT)
+                pen.scale(1 / SMALL)
+                pen.rotate(-roll)
+                pen.translate(-ABOUT[0] - across - aside[0], -ABOUT[1] - down - aside[1])
+                corners(pen, WARM, 1.6)
+
+    picture = box(canvas(throw.light_table, position="absolute", inset=0), canvas(framed, position="absolute", inset=0),
+                  position="absolute", left=aside[0], top=aside[1], width=throw.WIDE, height=throw.HIGH, transform_origin=f"{ABOUT[0]}px {ABOUT[1]}px",
+                  scale=SMALL, translate_x=computed(lambda: now()[0]), translate_y=computed(lambda: now()[1]), rotate=computed(lambda: float(now()[2])))
 
     def marks(pen: Graphics):
-        stroked(pen, INK, 2)
-        for x, across in ((22, 1), (wide - 22, -1)):
-            for y, down in ((22, 1), (high - 22, -1)):
-                through(pen, [(x + 24 * across, y), (x, y), (x, y + 24 * down)])
+        corners(pen, INK, 2)
         stroked(pen, INK, 1)
         pen.line(wide / 2 - 9, high / 2, wide / 2 + 9, high / 2)
         pen.line(wide / 2, high / 2 - 9, wide / 2, high / 2 + 9)
-        x, y = held(time(), "x", 0, 2.2, 3, REACH), held(time(), "y", 0.5, 2.2, 3, REACH)
-        filled(pen, WARM)
-        stroked(pen, FAINT, 1)
-        pen.fill(PAPER)
-        pen.rect(wide - 88, high - 88, 52, 52)
-        filled(pen, WARM)
-        pen.circle(wide - 62 + 22 * x / REACH, high - 62 + 22 * y / REACH, 3.4)
 
-    return box(picture, canvas(marks, position="absolute", inset=0), position="relative", width="100%", height=high, overflow="hidden", border=(1, "solid", RULE))
+    def lanes(pen: Graphics):
+        """The three axes over the last two seconds, each between its rails."""
+        at = np.linspace(time() - 2, time(), 160)
+        for row, (name, reach, walked) in enumerate(zip(("across", "down", "roll"), (REACH, REACH, radians(5)), hand(at))):
+            left, y = 64, 14 + 26 * row
+            words(pen, name, 0, y + 3.5, 10.5, INK, 700)
+            stroked(pen, RULE, 1)
+            pen.line(left, y, pen.width - 8, y)
+            places = list(zip(np.linspace(left, pen.width - 8, len(at)).tolist(), (y + 13 * walked / reach).tolist()))
+            stroked(pen, INK, 1.2)
+            through(pen, places)
+            filled(pen, WARM)
+            pen.circle(*places[-1], 3.2)
+
+    return box(box(picture, canvas(marks, position="absolute", inset=0), position="relative", width="100%", height=high, overflow="hidden", border=(1, "solid", RULE)),
+               canvas(lanes, height=80), gap=10)
 
 
 WALKS = [

@@ -1,6 +1,6 @@
 """After a hit: a bell that swings and flares and is quiet again, the four curves of an age, and what a second hit does to the first."""
 
-from math import radians, sin
+from math import radians
 
 import numpy as np
 
@@ -17,8 +17,16 @@ SWING = 22                                      # degrees
 
 
 def swung(age: float) -> float:
-    """How far it is turned, so long after it was struck."""
-    return SWING * sine(age, frequency=1.45) * decay(age, FADES)
+    """How far it is turned, so long after it was struck from the left: its lip goes to the right first, which is a turn below nothing."""
+    return -SWING * sine(age, frequency=1.45) * decay(age, FADES) if age > 0 else 0.0
+
+
+LAGS = 0.11                                     # seconds the clapper is behind the bell
+
+
+def clapper(age: float) -> float:
+    """How far the clapper is turned from the middle of the bell: it hangs from the crown and does later what the bell does now."""
+    return swung(age - LAGS) - swung(age)
 
 
 def flash(age: float) -> float:
@@ -35,16 +43,21 @@ BELL = _bell()
 BANDS = [Path.from_svg(f"M{-x} {y} Q0 {y + 5} {x} {y}") for x, y in ((41, 66), (43, 71), (60, 150), (80, 177))]
 
 
-LARGE = 1.52                                    # units of the page to one of the bell's own
+LARGE = 1.42                                    # units of the page to one of the bell's own
 
 
-def bell(pen: Graphics, turn: float, ink=INK, width: float = 1.2, fill=None, whole: bool = True):
+def bell(pen: Graphics, turn: float, ink=INK, width: float = 1.2, fill=None, inside: float | None = None):
+    """The bell at a turn, with its bands and with its clapper at a turn ``inside`` it, or its outline alone."""
+    whole = inside is not None
     with pen.state():
         pen.rotate(radians(turn))
         stroked(pen, ink, width)
-        if whole:                               # the clapper hangs behind, and lags
-            pen.line(0, 40, 6 * sin(radians(3 * turn)) * -4, 206)
-            pen.circle(6 * sin(radians(3 * turn)) * -4, 214, 9)
+        if whole:                               # it hangs behind, and is seen under the lip
+            with pen.state():
+                pen.translate(0, 40)
+                pen.rotate(radians(inside))
+                pen.line(0, 0, 0, 166)
+                pen.circle(0, 174, 9)
         if fill:
             pen.fill(fill)
         pen.path(BELL)
@@ -58,12 +71,12 @@ def bell(pen: Graphics, turn: float, ink=INK, width: float = 1.2, fill=None, who
 
 def hanging(pen: Graphics):
     """The beam, and the bell at every 1/12 of a second after a strike, fainter as what is left of it is less."""
-    pen.translate(pen.width / 2 + 24, 34)
+    pen.translate(pen.width / 2 + 18, 34)
     pen.scale(LARGE)
     for step in reversed(range(1, 15)):
         age = step / 12
         with pen.layer(opacity=0.16 + 0.84 * decay(age, FADES)):
-            bell(pen, swung(age), INK, 0.9, None, False)
+            bell(pen, swung(age), INK, 0.9)
     filled(pen, INK)
     pen.rect(-120, -14, 240, 7)
     pen.rect(-9, -8, 18, 9)
@@ -155,7 +168,7 @@ TWICE = [
 
 
 def struck():
-    """When it was last struck: every three seconds, and at each click. It answers the age of that and what a click calls."""
+    """When it was last struck: every ``EVERY`` seconds, and at each click. It answers the age of that and what a click calls."""
     last, age = [0.0], signal(0.0)
     clicked = [False]
 
@@ -174,10 +187,10 @@ def struck():
 def live_bell(age):
     def draw(pen: Graphics):
         now = age()
-        pen.translate(pen.width / 2 + 24, 34)
+        pen.translate(pen.width / 2 + 18, 34)
         pen.scale(LARGE)
         flare = flash(now) if now > 0 else 0.2
-        bell(pen, swung(now), WARM, 1.4 + 5 * max(0.0, flare - 0.2), ROSE if now < 2.4 else PAPER)
+        bell(pen, swung(now), WARM, 1.4 + 5 * max(0.0, flare - 0.2), ROSE if now < 2.4 else PAPER, clapper(now))
         # The hammer comes to it, and is back before the bell is.
         away = 22 * min(1.0, max(0.0, now / 0.35)) if now < EVERY - 0.12 else 22 * max(0.0, (EVERY - now) / 0.12)
         with pen.state():

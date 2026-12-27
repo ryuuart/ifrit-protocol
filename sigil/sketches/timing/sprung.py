@@ -6,7 +6,7 @@ import numpy as np
 
 from sigil import Frame, Graphics, color, kit, use_frame
 from sigil.elements import box, text
-from sigil.motion import Spring, decay, envelope, lerp, loop, spring
+from sigil.motion import Spring, envelope, lerp, loop, spring
 from sigil.signals import computed, signal
 
 from timing.drawing import ASH, FAINT, INK, PAPER, RATE, RULE, WARM, filled, stroked, through, words
