@@ -20,9 +20,11 @@ from typing import NamedTuple
 
 import numpy as np
 
-from sigil import Gradient, Graphics, Path, arrange, brush, color, motion, sketch, text
+from sigil import Frame, Gradient, Graphics, Path, arrange, brush, color, motion, sketch, text, use_frame, use_time
 from sigil.compositor import layer, stack
+from sigil.elements import image
 from sigil.fills import grain
+from sigil.signals import computed
 
 WIDTH, HEIGHT = 1480, 800
 PUPIL = WIDTH / 2, HEIGHT / 2
@@ -269,23 +271,27 @@ class Card:
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=5.2, tags=("Studies/Motion", "Motion/Trajectories"))
-class VertigoTitles:
-    def setup(self):
-        self.grey, self.stained = eye(GREY), eye(STAINED)
-        self.spirals = [Spiral(figure) for figure in FIGURES]
-        self.cards = [Card(credit) for credit in CREDITS]
+def vertigo_titles():
+    grey, stained = eye(GREY), eye(STAINED)
+    spirals = [Spiral(figure) for figure in FIGURES]
+    cards = [Card(credit) for credit in CREDITS]
+    canvas, clock = Graphics(WIDTH, HEIGHT), use_time()
 
-    def draw(self):
-        canvas, clock = self.context.canvas, self.context.clock
-        time = clock.time % LOOP
+    @use_frame
+    def draw(frame: Frame):
+        time = frame.time % LOOP
         canvas.clear("black")
-        canvas.image(self.grey, opacity=during(time, 0, 2.4, 0.8, 0.1))
-        canvas.image(self.stained, opacity=during(time, 2, 9, 0.2, 1.4))
+        canvas.image(grey, opacity=during(time, 0, 2.4, 0.8, 0.1))
+        canvas.image(stained, opacity=during(time, 2, 9, 0.2, 1.4))
         with canvas.state():
             canvas.translate(*PUPIL)
-            for spiral in self.spirals:
+            for spiral in spirals:
                 spiral.draw(canvas, time)
-        for card in self.cards:
+        for card in cards:
             card.draw(canvas, time)
-        film = grain("#808080", amount=0.4, size=1.4, seed=int(clock.time * FILM))
+
+    def printed():
+        film = grain("#808080", amount=0.4, size=1.4, seed=int(clock() * FILM))
         return stack(canvas, layer(film, opacity=0.06))
+
+    return image(computed(printed), width=WIDTH, height=HEIGHT)
