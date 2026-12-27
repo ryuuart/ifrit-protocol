@@ -65,6 +65,17 @@ def fading(distance):
     return np.exp(-np.maximum(distance, 0) / FADES)
 
 
+def over(places, facing, top: float, half: float) -> np.ndarray:
+    """Where each place of a body lies on a sheet laid over it as leaf is: what is below the face lies as far out as it is down."""
+    level = np.hypot(*facing[:, :2].T)
+    out = facing[:, :2] / np.maximum(level, 1e-6)[:, None] * np.where(level > 0.05, top - places[:, 2], 0)[:, None]
+    return on_sheet(places[:, :2] + out, half)
+
+
+def on_sheet(across_and_up, half: float) -> np.ndarray:
+    return 0.5 + across_and_up * (1, -1) / 2 / half
+
+
 # How far from an outline.
 
 @lru_cache(maxsize=64)
@@ -99,18 +110,13 @@ def struck(outline: Path, depth: float = 20, bevel: float = 7, steps: int = 6) -
     """Cut from plate and its edge turned over. The bevel is as large as the narrowest place of the outline lets it be."""
     places, facing, _, corners = taken(solids.extrude(outline, depth, bevel_size=bevel, bevel_segments=steps, crease_angle="40deg"))
     top, half = depth / 2, reach(outline) + depth
-    # The texture is laid over the plate as leaf is: what is below the face lies as far out past the outline as it is down.
-    level = np.hypot(*facing[:, :2].T)
-    out = facing[:, :2] / np.maximum(level, 1e-6)[:, None] * np.where(level > 0.05, top - places[:, 2], 0)[:, None]
-    laid = places[:, :2] + out
-    shares = np.stack([0.5 + laid[:, 0] / 2 / half, 0.5 - laid[:, 1] / 2 / half], axis=1)
     x, y = lattice(half)
     inside, turned = inward(outline, x, y), fitted(outline, depth, bevel, steps)
     hollow = fading(np.abs(inside + depth))
     for corner in paths.corners(outline):
         if corner.turn * turning(outline, corner) < 0:
             hollow = np.maximum(hollow, fading(np.hypot(x - corner.point[0], y - corner.point[1]) - turned / 3))
-    return Piece(body(places + (0, 0, top), facing, shares, corners), (2 * half, 2 * half),
+    return Piece(body(places + (0, 0, top), facing, over(places, facing, top, half), corners), (2 * half, 2 * half),
                  marked(fading(np.abs(inside - turned / 2) - turned / 4) * (1 - hollow), hollow))
 
 
@@ -148,11 +154,10 @@ def carved(edge: Path, height: Callable, deep: float, step: float = GRAIN) -> Pi
     a, b, c, d = lanes[1:, :-1], lanes[1:, 1:], lanes[:-1, 1:], lanes[:-1, :-1]
     face = kept(np.concatenate([np.stack([a, b, c], axis=2), np.stack([a, c, d], axis=2)]).reshape(-1, 3, 9))
     places, turned, _, corners = taken(solids.extrude(edge, deep, parts=("sides", "back")))
-    flat = np.stack([0.5 + (places[:, 0] + turned[:, 0] * (deep / 2 - places[:, 2])) / 2 / half,
-                     0.5 - (places[:, 1] + turned[:, 1] * (deep / 2 - places[:, 2])) / 2 / half], axis=1)
     count = len(face) * 3
     mesh = body(np.concatenate([face[..., :3].reshape(-1, 3), places + (0, 0, deep / 2)]),
-                np.concatenate([face[..., 3:6].reshape(-1, 3), turned]), np.concatenate([face[..., 6:8].reshape(-1, 2), flat]),
+                np.concatenate([face[..., 3:6].reshape(-1, 3), turned]),
+                np.concatenate([face[..., 6:8].reshape(-1, 2), over(places, turned, deep / 2, half)]),
                 np.concatenate([np.arange(count), np.ravel(corners) + count]))
     # What stands over the mean of what is near it is an edge, and what lies under that is a hollow.
     proud = (lifted - softened(lifted, FADES, x[0, 1] - x[0, 0])) / FADES
@@ -190,12 +195,16 @@ COIN = 76               # how far a medal reaches from its middle, in millimetre
 
 
 def struck_up(high: float, inside):
-    """How high metal is pushed up: steep at the outline and nearly level within, so a broad stroke stands over a thin one."""
-    return high * (1 - np.exp(-np.maximum(inside, 0) / 6))
+    """How high metal is pushed up: steep at the outline and nearly level within, so a broad stroke stands over a thin one. It leaves
+    the field in a small round and not in a line, which a lattice would cut into teeth."""
+    return high * (1 - np.exp(-SOFT * np.logaddexp(0, inside / SOFT) / 6))
+
+
+SOFT = 0.7              # how wide that round is, in millimetres
 
 
 def rim(outside):
-    return 2.6 * np.exp(-((outside - 4) / 2.6) ** 4)
+    return 2.6 * np.exp(-((outside - 4.2) / 2.1) ** 2)
 
 
 def raised(outline: Path, high: float = 10, coin: float = COIN) -> Piece:
@@ -206,22 +215,32 @@ def raised(outline: Path, high: float = 10, coin: float = COIN) -> Piece:
 
 
 def sunk(outline: Path, high: float = 10, coin: float = COIN) -> Piece:
-    """The die that strikes it: the same outline, turned over and cut in as deep as the medal is high."""
+    """The die that strikes it: the same outline, turned over and cut in as deep as the medal is high. Its lips are seen against what is
+    under them, so its face has more points than a medal's."""
     drawn = outline.transformed((-0.76 * coin / COIN, 0, 0, 0.76 * coin / COIN, 0, 0))
     return carved(shapes.circle(radius=coin + 8),
-                  lambda x, y, inside: -struck_up(high, inward(drawn, x, y)) - rim(inside - 8) * (inside > 1), 24,
-                  GRAIN * coin / COIN)
-
-
-GOLD = material("#f3cd78", metallic=1, roughness=0.17)
+                  lambda x, y, inside: -struck_up(high, inward(drawn, x, y)) - rim(inside - 8), 24,
+                  0.6 * GRAIN * coin / COIN)
 
 
 def celled(outline: Path, wall: float = 3.2, deep: float = 10) -> Piece:
-    """A gold wall that follows the outline round a sunken floor, which is where enamel goes. Of the piece only the floor is worked."""
-    within = paths.offset(outline, -wall, linejoin="round")
-    ring = solids.extrude(paths.subtract(outline, within), deep, bevel_size=wall / 3, crease_angle="40deg")
-    level = carved(within, lambda x, y, inside: 0.7 * np.exp(-np.maximum(inside, 0) / 1.5), 0.62 * deep)
-    return level._replace(held=lambda mesh, worn: group(model(ring, position=(0, 0, deep / 2), material=GOLD), model(mesh, material=worn)))
+    """A wall that follows the outline round a sunken floor, which is where enamel goes. Wall and floor are on one sheet, all the wall
+    marked as what stands out, and the floor beside it as a hollow."""
+    within, half = paths.offset(outline, -wall, linejoin="round"), reach(outline) + deep
+    places, facing, _, corners = taken(solids.extrude(paths.subtract(outline, within), deep, bevel_size=wall / 3, crease_angle="40deg"))
+    # The side of the wall that looks at the floor has no room on the sheet but the wall's own, and is worked as its top is.
+    looks_in = inward(outline, places[:, 0], -places[:, 1]) > wall / 2
+    shares = np.where(looks_in[:, None], on_sheet(places[:, :2] - facing[:, :2] * wall / 2, half), over(places, facing, deep / 2, half))
+    floor = carved(within, lambda x, y, inside: 0.7 * np.exp(-np.maximum(inside, 0) / 1.5), 0.62 * deep)
+    low, faces, on_floor, triangles = taken(floor.mesh)
+    x, y = lattice(half, GRAIN / 2)
+    inside, outside = inward(within, x, y), -inward(outline, x, y)
+    ends = GRAIN / 2                                # the wall's mark ends as far short of the floor as one place of the sheet is wide
+    return Piece(body(np.concatenate([places + (0, 0, deep / 2), low]), np.concatenate([facing, faces]),
+                      np.concatenate([shares, 0.5 + (on_floor - 0.5) * floor.sheet[0] / 2 / half]),
+                      np.concatenate([np.ravel(corners), np.ravel(triangles) + len(places)])), (2 * half, 2 * half),
+                 marked(np.where(inside < -ends, 0.85 - 0.15 * (outside > 0), 0),
+                        np.maximum(np.where(inside < -ends, 0, fading(inside)), fading(np.abs(outside - deep)))))
 
 
 # Carried round: the outline is a section.

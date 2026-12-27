@@ -7,15 +7,18 @@ much of a metal it is, how rough, and a mask of where it is.
 
 from typing import NamedTuple
 
+import numpy as np
+
+from sigil import io
 from sigil.compositor import Node, shader, solid
 from sigil.fills import turbulence
 from sigil.surface import normal
 from sigil.world import Material, material, texture
 
-from .bodies import Piece
+from .bodies import FADES, Piece
 
 CLAY, LEAF, SOOT = "#8e3019", "#f6c768", "#1c130c"
-SILVER = "#e9e6df"
+SILVER, GILT, STEEL = "#e9e6df", "#f3cd78", "#aaa5a0"
 
 
 def grey(amount: float) -> str:
@@ -50,8 +53,8 @@ def layered(piece: Piece, *layers: Layer, fine: float = 1, **said) -> Material:
 
 
 def on(piece: Piece, drawing: Node, fine: float = 1):
-    """A drawing in millimetres, laid over the whole sheet of a piece."""
-    return texture(drawing, *piece.sheet, density=fine)
+    """A drawing in millimetres, laid over the whole sheet of a piece, and as many times finer on what is small."""
+    return texture(drawing, *piece.sheet, density=fine * min(4, max(1, 150 / min(piece.sheet))))
 
 
 # No hand makes a plane. A face that is one mirrors a single place of the room, and is all of one brightness; this one, which leans a
@@ -85,9 +88,10 @@ def clouds(frequency, octaves=4, seed=1, *stops):
     return turbulence(*(stops or ("black", "white")), type="fractalNoise", base_frequency=frequency, num_octaves=octaves, seed=seed)
 
 
-def rubbed(piece: Piece, begins=0.72, over=0.1, chance=0.9, seed=4, most=1) -> Node:
-    """Where a hand or a cloth goes first: the edges that stand out."""
-    return shader(NEAR, piece.edge, clouds(0.09, 5, seed), hollow=0, begins=begins, over=over, chance=chance, most=most)
+def rubbed(piece: Piece, begins=0.9, over=0.12, chance=2.2, seed=4, most=1) -> Node:
+    """Where a hand or a cloth goes first: the edges that stand out, in patches, which are smaller on what is small."""
+    return shader(NEAR, piece.edge, clouds(max(0.09, 13 / min(piece.sheet)), 5, seed), hollow=0, begins=begins, over=over,
+                  chance=chance, most=most)
 
 
 def gathered(piece: Piece, begins=0.3, over=0.5, chance=0.5, seed=7, most=1) -> Node:
@@ -124,18 +128,21 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         wave = 0.5 * cos(36.0 * atan2(place.y, place.x));
     }
     let cut = min(saw(line + wave), saw(line - wave));
-    return vec4(vec3(sqrt(cut)), 1.0);
+    let bare = smoothstep(params.bare, params.bare + 0.2, sample(input0, uv).r);
+    return vec4(vec3(mix(sqrt(cut), 1.0, bare)), 1.0);
 }
 """
 
 
-APART = 3.6             # millimetres from one cut of the engine to the next
+APART = 3.6             # millimetres from one cut of the engine to the next, on a piece as large as an outline is drawn
+BARE = 0.55             # how much of an edge there is where the tool lifts off and glass does not hold
 
 
 def barleycorn(piece: Piece, apart: float = APART) -> Node:
     """Barleycorn: a wave cut again and again, each over the last with its crests in the other's troughs. A square sheet
-    is turned on the rose engine, round its middle, and a long one goes along the straight-line engine."""
-    return shader(ENGINE, sheet=piece.sheet, apart=apart)
+    is turned on the rose engine, round its middle, and a long one goes along the straight-line engine. What is large is cut
+    more broadly, and what stands out is left smooth."""
+    return shader(ENGINE, piece.edge, sheet=piece.sheet, apart=apart * max(1, min(piece.sheet) / 180), bare=BARE)
 
 
 # The surfaces.
@@ -147,10 +154,10 @@ def silver(piece: Piece, **said) -> Material:
 
 GLASS = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let edge = sample(input0, uv);
-    let deep = params.deep * (1.0 - params.thins * smoothstep(0.1, 1.0, edge.r)) + params.pools * edge.g;
+    let deep = params.white * sample(input0, uv).r;
     let light = params.metal.rgb * pow(params.kept, vec3(2.0 * deep));              // it goes down, and comes back
-    return vec4(pow(light, vec3(1.0 / 2.2)), 1.0);
+    let bare = 1.0 - smoothstep(0.0, 0.06, deep);
+    return vec4(mix(pow(light, vec3(1.0 / 2.2)), params.gold.rgb, params.gilt * bare), 1.0);
 }
 """
 SKIN = """
@@ -167,10 +174,18 @@ def engraved(piece: Piece, depth: float = 0.8, fine: float = 1, **said) -> Mater
     return silver(piece, fine=fine, **dict(normal_texture=on(piece, normal(barleycorn(piece), depth=depth), fine)) | said)
 
 
-def enamel(piece: Piece, kept=BLUE, deep: float = 0.7, pools: float = 1.1, fine: float = 1, **said) -> Material:
-    """Glass melted over engine-turned silver. It runs off what stands out and pools in the hollows, so it is pale at an arris and
-    deep at a wall, and its own skin is smooth over the cuts."""
-    color = shader(GLASS, piece.edge, metal=(0.9, 0.89, 0.86), kept=kept, deep=deep, thins=0.72, pools=pools)
+def glass(piece: Piece, deep: float = 0.7, pools: float = 1.4) -> np.ndarray:
+    """How many millimetres of glass lie at each place of a sheet. It climbs what it meets and is deepest there, and is stoned off
+    whatever stands out until the metal shows."""
+    out, hollow = (io.to_array(piece.edge)[..., mark] / 255 for mark in (0, 1))
+    return (deep + pools * hollow) * np.clip((BARE + 0.1 - out) / 0.2, 0, 1)
+
+
+def enamel(piece: Piece, kept=BLUE, deep: float = 0.7, pools: float = 1.4, gilt: float = 1, fine: float = 1, **said) -> Material:
+    """Glass melted over engine-turned silver, pale where it is thin and dark where it is deep, with a skin of its own that is smooth
+    over the cuts. What metal it leaves bare is gilt."""
+    depths = glass(piece, deep, pools)
+    color = shader(GLASS, io.image(depths / 3), white=3, metal=(0.9, 0.89, 0.86), kept=kept, gold=GILT, gilt=gilt)
     return material(**dict(color_texture=on(piece, color, fine), metallic=1, roughness=0.22,
                            normal_texture=on(piece, normal(barleycorn(piece), depth=0.6), fine), clearcoat=1, clearcoat_roughness=0.03,
                            clearcoat_normal_texture=on(piece, normal(shader(SKIN, piece.edge, sheet=piece.sheet), depth=1.6), fine)) | said)
@@ -202,16 +217,27 @@ def bronze(piece: Piece, **said) -> Material:
     return layered(piece, *founders(piece), **dict(clearcoat=0.5, clearcoat_roughness=0.2) | said)
 
 
+TEMPER = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let edge = sample(input0, uv);
+    let away = -params.fades * log(max(edge.r, 0.004)) + 5.0 * (sample(input1, uv).r - 0.5);        // its mark says how far off it is
+    return vec4(vec3(mix(params.cool, 1.0, exp(-max(away, 0.0) / params.runs))), 1.0);
+}
+"""
+
+
 def steel(piece: Piece, fine: float = 1, **said) -> Material:
-    """Blued by heat, which gets into an edge from two sides and so has gone further there."""
-    film = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4(vec3(0.74 + 0.26 * sample(input0, uv).r), 1.0); }", piece.edge)
-    return material(**dict(color="#9d9691", metallic=1, roughness=0.2, iridescence=0.9, iridescence_ior=1.9, iridescence_thickness=114,
-                           iridescence_thickness_texture=on(piece, film, fine)) | said)
+    """Hardened, and drawn with a flame at its edges. The skin of oxide is thickest where it was hottest, and a wave of light is as long
+    as that is deep: past blue at an edge, then blue, purple, brown and straw, and bare grey steel where no heat came or a cloth went."""
+    film = shader(TEMPER, piece.edge, clouds(0.05, 3, 9), fades=FADES, runs=9, cool=0.12)
+    kept = shader(NOT, rubbed(piece, 0.95, 0.2, 1.6, seed=11))
+    return layered(piece, Layer(STEEL, 1, 0.24), **dict(iridescence=0.75, iridescence_ior=1.9, iridescence_thickness=122,
+                   iridescence_texture=on(piece, kept, fine), iridescence_thickness_texture=on(piece, film, fine)) | said)
 
 
 def lacquer(piece: Piece, **said) -> Material:
     """Black over red, polished, and rubbed through to the red where it is held."""
-    return layered(piece, Layer("#9c1c14", 0, 0.5), Layer("#0b090a", 0, 0.5, shader(NOT, rubbed(piece, 0.78, 0.16, 0.6))),
+    return layered(piece, Layer("#9c1c14", 0, 0.5), Layer("#0b090a", 0, 0.5, shader(NOT, rubbed(piece, 0.9, 0.16, 1.8))),
                            clearcoat=1, clearcoat_roughness=0.1, **said)
 
 

@@ -27,8 +27,8 @@ from typing import NamedTuple
 import numpy as np
 
 from shapeworks_lab import bodies, surfaces
-from shapeworks_lab.bodies import Piece, carried, celled, faceted, fitted, inward, laid, raised, sized, struck, sunk, swept, turned
-from shapeworks_lab.surfaces import BLUE, RED, SURFACES, bronze, enamel, engraved, founders, gilders, gilding, layered
+from shapeworks_lab.bodies import Piece, carried, celled, faceted, fitted, inward, laid, raised, reach, sized, struck, sunk, swept, turned
+from shapeworks_lab.surfaces import BLUE, RED, SURFACES, bronze, enamel, engraved, founders, gilders, gilding, glass, layered
 from sigil import Frame, Graphics, Path, curves, io, kit, motion, paths, shapes, sketch, solids, use_frame, use_time
 from sigil.compositor import shader
 from sigil.elements import box, canvas, column, row, rule, text
@@ -77,12 +77,13 @@ def twirl(x, y, by=0.9):
     return x * np.cos(turn) - y * np.sin(turn), x * np.sin(turn) + y * np.cos(turn)
 
 
-def bend(x, y, by=1.1):
+def bend(x, y, by=0.5):
+    """About a point that lies ``74 / by`` under the middle, which has to be farther than the outline comes."""
     turn, out = x * by / 74, 74 / by - y
     return out * np.sin(turn), 74 / by - out * np.cos(turn) + 2
 
 
-def shake(x, y, by=1.6):
+def shake(x, y, by=3):
     return tuple(along + motion.noise((x, y), -by, by, frequency=1 / 14, seed=seed) for along, seed in ((x, 1), (y, 2)))
 
 
@@ -169,17 +170,19 @@ class Stand(NamedTuple):
 
 
 BENCH = [
-    Stand("Square frame", ("moulding", "as it is", "squared", "gilding"), (-388, 128, 0), 0, {}, 230, shapes.xywh(-90, -64, 180, 128)),
+    Stand("Square frame", ("moulding", "as it is", "squared", "gilding"), (-388, 128, 0), 0, {"wide": 110, "high": 84, "thick": 62},
+          230, shapes.xywh(-90, -64, 180, 128)),
     Stand("", ("thin &", "as it is", "struck", "silver"), (-388, 128, 0), 0, {"times": 0.62, "depth": 12}, 230),
     Stand("Oval frame", ("moulding", "as it is", "swept", "gilding"), (-62, 128, 0), 0, {"wide": 92, "high": 116, "thick": 54}, 286,
           shapes.circle(radius=80).transformed((1, 0, 0, 1.28, 0, 0))),
     Stand("", ("quatrefoil", "twirled", "faceted", "silver"), (-62, 128, 0), 0, {"times": 0.72}, 286),
-    Stand("Domed lid", ("star", "as it is", "laid", "enamel"), (212, 268, STEP - 6), 0, {"radius": 86}),
+    Stand("Domed lid", ("star", "as it is", "laid", "enamel"), (212, 278, STEP + 8), 0, {"radius": 86}),
+    Stand("", ("moulding", "as it is", "swept", "silver"), (212, 278, STEP), 0, {"wide": 92, "high": 92, "thick": 26}),
     Stand("Medal", ("star", "twirled", "raised", "bronze"), (440, 128, 0), 0, {"coin": 92}, 184),
     Stand("Salver", ("moulding", "as it is", "turned", "silver"), (-408, -158, 0), 0, {"across": 112, "deep": 34}),
     Stand("Star of an order", ("star", "as it is", "faceted", "engraved"), (-74, -160, 0), 0.2, {"times": 1.9, "slope": 0.17}),
     Stand("", ("quatrefoil", "as it is", "celled", "enamel"), (-74, -160, 20), 0.2, {"times": 1.2}),
-    Stand("", ("&", "as it is", "raised", "gilding"), (-74, -160, 27), 0, {"high": 6, "coin": 48}),
+    Stand("", ("&", "as it is", "raised", "gilding"), (-74, -160, 27), 0, {"high": 5, "coin": 33}),
     Stand("Its die", ("star", "twirled", "sunk", "steel"), (206, -146, 0), 0, {"coin": 92}),
     Stand("Escutcheon", ("quatrefoil", "as it is", "faceted", "lacquer"), (446, -170, 0), 0.3, {"times": 1.2, "slope": 0.4}),
 ]
@@ -228,10 +231,10 @@ def shown_bench(turn):
 # One word at a time.
 
 TURNS = [
-    ("quatrefoil", "as it is", "celled", "enamel"), ("star", "as it is", "celled", "enamel"), ("star", "as it is", "struck", "enamel"),
-    ("star", "as it is", "struck", "gilding"), ("star", "roughened", "struck", "gilding"), ("star", "twirled", "struck", "gilding"),
-    ("star", "twirled", "struck", "steel"), ("star", "twirled", "raised", "steel"), ("&", "twirled", "raised", "steel"),
-    ("&", "twirled", "raised", "bronze"), ("&", "as it is", "raised", "bronze"), ("&", "as it is", "swept", "bronze"),
+    ("quatrefoil", "as it is", "celled", "enamel"), ("star", "as it is", "celled", "enamel"), ("star", "as it is", "faceted", "enamel"),
+    ("star", "as it is", "faceted", "gilding"), ("star", "twirled", "faceted", "gilding"), ("star", "twirled", "faceted", "steel"),
+    ("star", "twirled", "raised", "steel"), ("&", "twirled", "raised", "steel"), ("&", "roughened", "raised", "steel"),
+    ("&", "roughened", "raised", "bronze"), ("&", "as it is", "raised", "bronze"), ("&", "as it is", "swept", "bronze"),
     ("&", "as it is", "turned", "bronze"), ("&", "as it is", "turned", "enamel"), ("&", "as it is", "celled", "enamel"),
 ]
 
@@ -241,9 +244,15 @@ def changed(at: int) -> int:
     return next(place for place, (word, before) in enumerate(zip(TURNS[at], TURNS[at - 1])) if word != before)
 
 
+def sharp(outline: Path) -> list[paths.Corner]:
+    """Where an outline turns at one point. A curve between two straight lines is counted as a corner too, however little it turns, and
+    is left out here."""
+    return [corner for corner in paths.corners(outline) if corner.length == 0]
+
+
 def figures(outline: str, rule: str, body: str) -> dict[str, str]:
     worked, shaped = RULES[rule](OUTLINES[outline]), piece(outline, rule, body)
-    return {"corners": f"{len(paths.corners(worked))}", "round the outline": f"{worked.length():.0f} mm",
+    return {"corners": f"{len(sharp(worked))}", "round the outline": f"{worked.length():.0f} mm",
             "inside it": f"{abs(worked.area()) / 100:.1f} cm²", "its sheet": f"{shaped.sheet[0]:.0f} × {shaped.sheet[1]:.0f} mm"}
 
 
@@ -264,7 +273,7 @@ def one_at_a_time(time, turn):
             table(group(computed(lambda: things[at()])), wide=893, tall=410, across=350, turn=turn),
             column(*map(line, range(4)),
                    text(computed(lambda: f"made({', '.join(map(repr, TURNS[at()]))})".replace("'", '"')), classes="code"),
-                   kit.numeral(f"{len(OUTLINES) * len(RULES) * len(BODIES) * len(SURFACES)}",
+                   kit.numeral(f"{len(OUTLINES) * len(RULES) * len(BODIES) * len(SURFACES)}", font_size=64, margin_top=20, margin_bottom=20,
                                caption=f"things, of {len(OUTLINES) + len(RULES) + len(BODIES) + len(SURFACES)} words"),
                    kit.output({name: computed(lambda name=name: measured[at()][name]) for name in measured[0]}), gap=5),
             spans=(8, 4)),
@@ -280,12 +289,15 @@ def one_at_a_time(time, turn):
 ASIDE = 152                                                 # how wide the names at the left of a table are
 CRAFT = {
     "struck": "Cut from plate, its edge turned over.", "faceted": "Filed to a ridge between two sides.",
-    "celled": "A gold wall round a sunken floor.", "raised": "Struck up from a round blank.",
-    "swept": "The section of a moulding, round an oval.", "turned": "The same section, on a lathe.", "laid": "Small, as tiles on a dome.",
+    "celled": "A wall round a sunken floor.", "raised": "Struck up from a round blank.",
+    "swept": "The section of a moulding, round an oval.", "turned": "The same section, on a lathe.",
+    "laid": "Small, as tiles on a dark dome.",
 }
 WORK = {
-    "silver": "Black where no cloth reaches.", "engraved": f"{surfaces.APART} mm from cut to cut.", "enamel": "Glass over the same cuts.",
-    "gilding": "Clay where hands rub.", "bronze": "Bright there, green in hollows.", "steel": "Hotter at an edge, so bluer.",
+    "silver": "Black where no cloth reaches.", "engraved": f"{surfaces.APART} mm from cut to cut.",
+    "enamel": "Glass over the same cuts, and gilt where it is bare.",
+    "gilding": "Clay where hands rub.", "bronze": "Bright there, green in hollows.",
+    "steel": "Drawn with a flame at its edges: blue, purple, brown, straw, and grey.",
     "lacquer": "Black over red.",
 }
 
@@ -306,12 +318,12 @@ def flat(outline: Path, under: Path | None = None, high: float = 62):
 def crossing(heads, rows, things, readings=None, *, high: float, reds=()):
     """Things in rows and columns on one ground, under their columns' heads and beside their rows' names, a reading in each cell."""
     wide, count = 1360 - ASIDE, len(heads)
-    pitch, lift = 196, 4                                    # a thing stands a little over the middle of its cell, and its reading under it
+    pitch, lift = (228, 11) if readings else (196, 4)       # a thing with a reading leaves a clear strip under it
     scale = wide / count / pitch
     lifted = [group(thing, position=(0, lift / FLAT, 0)) for thing in things]
     ground = table(*in_cells(lifted, count, len(rows), pitch, high / scale), wide=wide, tall=high * len(rows), across=pitch * count,
                    position="absolute", inset=0)
-    said = [text(reading, position="absolute", left=wide / count * (at % count), top=high * (at // count + 1) - 20, classes="tiny",
+    said = [text(reading, position="absolute", left=wide / count * (at % count), top=high * (at // count + 1) - 19, classes="tiny",
                  width=wide / count, text_align="center",
                  **{"color": kit.PALETTE.warm, "font_weight": 700} if at in reds else {}) for at, reading in enumerate(readings or ())]
     return column(
@@ -335,9 +347,15 @@ def reading(outline: str, body: str) -> str:
         case "celled":
             return f"floor {abs(paths.offset(drawn, -3.2).area()) / 100:.0f} cm²"
         case "swept" | "turned":
-            return f"{shaped.sheet[1]:.0f} round"
+            shut = shut_in(outline, body)
+            return f"{shut} hole{'s' * (shut > 1)} shut in" if shut else f"{shaped.sheet[1]:.0f} round"
         case _:
             return ""
+
+
+def shut_in(outline: str, body: str) -> int:
+    """How many holes of a section nobody sees once it is carried round."""
+    return len(OUTLINES[outline].subpaths()) - 1 if body in ("swept", "turned") else 0
 
 
 def outlines_by_bodies():
@@ -346,10 +364,11 @@ def outlines_by_bodies():
         "Any outline in any body",
         crossing([head(name, flat(outline)) for name, outline in OUTLINES.items()], [(name, CRAFT.get(name, "")) for name in BODIES],
                  [made(outline, "as it is", body, "silver") for outline, body in pairs], [reading(*pair) for pair in pairs], high=152,
-                 reds={pairs.index(("thin &", "struck")), pairs.index(("&", "turned"))}),
+                 reds={at for at, pair in enumerate(pairs) if pair == ("thin &", "struck") or shut_in(*pair)}),
         text("In red, what gives way. A bevel is one width all over a path, so the hairline of the thin & holds the whole letter to it, "
-             "where the ridge under it is as wide as each limb. And carried right round, a hole in a section is shut inside the body.", classes="caption"),
-        note="All in one silver. Millimetres.", code='made(outline, "as it is", body, "silver")')
+             "where the ridge under it is as wide as each limb. And carried right round, every hole of a section is shut inside the body.",
+             classes="caption"),
+        note="All worked in one silver. Millimetres.", code='made(outline, "as it is", body, "silver")')
 
 
 def surfaces_by_bodies():
@@ -357,19 +376,23 @@ def surfaces_by_bodies():
         "Any surface on any body",
         crossing([head(name) for name in BODIES], [(name, WORK.get(name, "")) for name in SURFACES],
                  [made("&", "as it is", body, surface) for surface in SURFACES for body in BODIES], high=152),
-        note="All of the one &. No surface names a body, and each wears where its body has edges.",
+        note="All of the one &. No surface names a body, and each wears where its body has edges. "
+             "The dome under the tiles is no part of them.",
         code='made("&", "as it is", body, surface)')
 
 
 def rules_by_outlines():
     pairs = [(outline, rule) for outline in ("star", "&", "quatrefoil") for rule in RULES]
+    drawn, bloated = (len(sharp(RULES[rule](OUTLINES["quatrefoil"]))) for rule in ("as it is", "bloated"))
     return kit.section(
         "Any rule, before there is a body",
         crossing([head(name, flat(rule(OUTLINES["star"]), OUTLINES["star"])) for name, rule in RULES.items()],
                  [("star", "Its sides bend, and its corners stay corners."), ("&", "Its holes go where it goes."),
                   ("quatrefoil", "United of four discs, cut by a star.")],
                  [made(outline, rule, "struck", "gilding") for outline, rule in pairs],
-                 [f"{len(paths.corners(RULES[rule](OUTLINES[outline])))} corners" for outline, rule in pairs], high=152),
+                 [f"{len(sharp(RULES[rule](OUTLINES[outline])))} corners" for outline, rule in pairs], high=152),
+        text(f"A corner turns by 30° or more at one point. Bloated, {drawn - bloated} of the quatrefoil's open so wide that they turn by "
+             "less, and are not counted.", classes="caption"),
         note="The bevel and the wear follow what nobody drew.", code='made(outline, rule, "struck", "gilding")')
 
 
@@ -427,7 +450,8 @@ def told():
         "What a body tells a surface",
         row(*(column(text(name, classes="label"), unrolled(shaped), text(TOLD[name], classes="caption", padding_right=22), flex="1 1 0", gap=6)
               for name, shaped in kinds.items())),
-        column(pair(10, kinds), under(["Squares of 10 mm, by the sheet's own size"] + ["10 × 10 mm"] * 3), gap=6),
+        column(pair(10, kinds), under(["Squares of 10 mm, by the sheet's own size", "10 × 10 mm at its middle line",
+                                             "10 mm at the middle ring", "10 × 10 mm"]), gap=6),
         column(pair(None, bare), under(f"{'Ten squares each way, whatever the size: ' if name == 'struck' else ''}{across:.0f} × {down:.0f} mm"
                                        for name, (across, down) in own.items()), gap=6),
         note="Two things and no more: how large its sheet is, in millimetres, and where on that it has edges and hollows.",
@@ -523,14 +547,14 @@ def returned(deep: float) -> str:
 
 
 STEPS = {
-    ("Enamel", "celled"): [
+    ("Enamel", "quatrefoil", "celled"): [
         ("From the engine", lambda it: engraved(it), f"Barleycorn, {surfaces.APART} mm from cut to cut."),
-        ("Fired once", lambda it: enamel(it, deep=0.2, pools=0, clearcoat=0.3), returned(0.2)),
-        ("Three times", lambda it: enamel(it, deep=0.7, pools=0, clearcoat=0.3), returned(0.7)),
-        ("Pooled at the wall", lambda it: enamel(it, clearcoat=0.3), "Where it climbs and gathers, 1.8 mm."),
-        ("Stoned and polished", lambda it: enamel(it), "Its skin mirrors the room whole, over cuts that do not."),
+        ("Fired once", lambda it: enamel(it, deep=0.2, pools=0, gilt=0, clearcoat=0.3), returned(0.2)),
+        ("Three times", lambda it: enamel(it, deep=0.7, pools=0, gilt=0, clearcoat=0.3), returned(0.7)),
+        ("Pooled at the wall", lambda it: enamel(it, gilt=0, clearcoat=0.3), "Where it climbs and gathers, {:.1f} mm."),
+        ("Stoned, gilt, polished", lambda it: enamel(it), "Bare metal is gilt. A smooth skin over cuts that are not."),
     ],
-    ("Gilding", "struck"): [
+    ("Gilding", "&", "struck"): [
         (name, call, remark) for name, call, remark in (
             ("Gesso", lambda it: layered(it, *gilders(it)[:1]), "Chalk and glue."),
             ("Clay", lambda it: layered(it, *gilders(it)[:2]), "Red, so that gold over it is warm."),
@@ -538,7 +562,7 @@ STEPS = {
             ("Rubbed", lambda it: layered(it, *gilders(it)[:4]), "Through to the clay, at edges first."),
             ("And dusted", lambda it: layered(it, *gilders(it)), "Dirt keeps to the corners."))
     ],
-    ("Bronze", "raised"): [
+    ("Bronze", "&", "raised"): [
         ("Cast", lambda it: layered(it, *founders(it)[:1]), "Dull from the mould."),
         ("Brown", lambda it: layered(it, *founders(it)[:2]), "All over, by heat and liver of sulphur."),
         ("Green", lambda it: layered(it, *founders(it)[:3]), "Where water stood."),
@@ -549,14 +573,16 @@ STEPS = {
 
 
 def steps():
-    def strip(name, body, each):
-        shaped = piece("&", "as it is", body)
+    def strip(name, outline, body, each):
+        shaped = piece(outline, "as it is", body)
         return row(
-            column(text(name, classes="label"), text(f"on the {body} &", classes="caption"), width=ASIDE, flex_shrink=0, padding_top=8),
+            column(text(name, classes="label"), text(f"on the {body} {outline}", classes="caption"), width=ASIDE, flex_shrink=0,
+                   padding_top=8),
             column(table(*in_cells([group(shaped.wearing(call(shaped))) for _, call, _ in each], len(each), 1, 236, 1), wide=1360 - ASIDE,
                          tall=148, across=236 * len(each)),
                    row(*(column(text(label, classes="label"), text(kit.source(call).removeprefix("lambda it: "), classes="code"),
-                                text(remark, classes="caption"), flex="1 1 0", gap=2, padding_right=14) for label, call, remark in each)),
+                                text(remark.format(glass(shaped).max()), classes="caption"), flex="1 1 0", gap=2, padding_right=14)
+                         for label, call, remark in each)),
                    gap=6, width=1360 - ASIDE))
     return kit.section("A surface is what was done to it", *(strip(*names, each) for names, each in STEPS.items()),
                        note="Each step has the ones before it too.")
@@ -564,8 +590,17 @@ def steps():
 
 # The hard cases.
 
-def close_to(*things, across: float, tall: float = 212, wide: float = 440, look=(0, 0), **said):
-    return table(group(*things, position=(-look[0], -look[1] / FLAT, 0)), wide=wide, tall=tall, across=across, **said)
+def close_to(*things, across: float, tall: float = 196, wide: float = 325, look=(0, 0), readings=(), gives=False, **said):
+    ground = table(group(*things, position=(-look[0], -look[1] / FLAT, 0)), wide=wide, tall=tall, across=across, **said)
+    if not readings:
+        return ground
+    in_red = {"color": kit.PALETTE.warm, "font_weight": 700} if gives else {}
+    return box(ground, row(*(text(each, classes="tiny", flex="1 1 0", text_align="center", **in_red) for each in readings),
+                           position="absolute", left=0, right=0, bottom=6), position="relative")
+
+
+def side_by_side(*worn, apart: float, lift: float = 8):
+    return [group(thing, position=((at - (len(worn) - 1) / 2) * apart, lift, 0)) for at, thing in enumerate(worn)]
 
 
 def opened(outline: Path, across: float = 72):
@@ -604,13 +639,20 @@ def cast_from(die: Piece) -> Piece:
                  io.image(io.to_array(die.edge)[..., [1, 0, 2]].copy()))
 
 
-def drawn_relief():
-    plate = struck(shapes.circle(radius=bodies.COIN), 9, 2)
-    x, y = bodies.lattice(plate.sheet[0] / 2, 0.45)
-    lifted = bodies.struck_up(1, inward(sized(OUTLINES["&"], 0.76), x, y))
-    heights = io.image(np.repeat(np.rint(255 * lifted)[..., None], 3, axis=2).astype(np.uint8))
-    relief = surfaces.on(plate, normal(heights, depth=10), 2)
-    return group(plate.wearing(surfaces.silver(plate, normal_texture=relief)), position=(88, 0, 0))
+def drawn_relief(medal: Piece):
+    """A flat plate that wears a medal's heights, rim and all, as a map, and is told of its edges as the medal is."""
+    blank = shapes.circle(radius=bodies.COIN)
+    plate = struck(blank, 7, 0.5)._replace(edge=medal.edge)
+    inside = inward(blank, *(places := bodies.lattice(plate.sheet[0] / 2, 0.45)))
+    lifted = np.where(inside > 0, bodies.struck_up(10, inward(sized(OUTLINES["&"], 0.76), *places)) + bodies.rim(inside), 0)
+    relief = surfaces.on(plate, normal(io.image(lifted / lifted.max()), depth=lifted.max()), 2)
+    return plate, relief
+
+
+def crossed() -> Path:
+    """Five lines from point to point, drawn in one stroke, that cross one another within."""
+    points = [(74 * sin(turn), -74 * cos(turn)) for turn in np.arange(5) * 2 * tau / 5]
+    return Path.from_svg("M" + " L".join(f"{x} {y}" for x, y in points) + " Z")
 
 
 def cases():
@@ -624,56 +666,87 @@ def cases():
     phrase = struck(words, 16)
     folded, pierced = carried(tight, OUTLINES["star"], 30), struck(letter_in)
     letter_on = bodies.bowed(bodies.carved(OUTLINES["&"], lambda x, y, inside: 0 * x, 5), 78)
-    ball = group(made("rosette", "as it is", "raised", "lacquer"), visible=False)
     dome = model(solids.superellipsoid((78, 78, 78), 2, width_segments=96, height_segments=64),
                  material=material("#14213f", roughness=0.25))
+    folded_through = struck(OUTLINES["star"].transformed(lambda x, y: bend(x, y, 1.1)))
+    shrunk = [paths.offset(OUTLINES["&"], -by) for by in (3, 5, 7)]
+    stroke, alone = crossed(), paths.union(crossed())
+    stars = struck(stroke), faceted(stroke), faceted(alone)
+    plate, relief = drawn_relief(medal)
     return kit.section("The hard cases", kit.comparison(
-        kit.figure(close_to(made("moulding", "as it is", "squared", "gilding", fine=3), across=170, look=(88, 62)), label="A mitred corner",
+        kit.figure(close_to(made("moulding", "as it is", "squared", "gilding", fine=3), across=150, look=(94, 62)), label="A mitred corner",
                    code="curve(corners, tension=1)",
                    caption="Each line of the section meets itself across the joint, and the wear goes round it."),
-        kit.figure(close_to(folded.wearing(surfaces.silver(folded)), across=330), label="A bend tighter than its section",
+        kit.figure(close_to(folded.wearing(surfaces.silver(folded)), across=250), label="A bend tighter than its section",
                    code="carried(tight, star, 30)",
                    caption="Inside the bend the walls pass through one another. Nothing gathers or shortens them."),
-        kit.figure(close_to(dome, group(letter_on.wearing(gilding(letter_on))), across=350), label="One tile, bent over a ball",
+        kit.figure(close_to(dome, group(letter_on.wearing(gilding(letter_on))), across=290, look=(0, 14)),
+                   label="One tile, bent over a ball",
                    code="bowed(carved(outline, …), 78)",
                    caption="It lies on the ball because its face has points all over it. A plate's has none, and sinks through."),
-        kit.figure(close_to(pierced.wearing(surfaces.enamel(pierced, RED)), across=330), label="A letter that is a hole",
+        kit.figure(close_to(pierced.wearing(surfaces.enamel(pierced, RED)), across=255), label="A letter that is a hole",
                    code='paths.subtract(disc, OUTLINES["&"])',
                    caption=f"Its counters are islands. The bevel is {fitted(letter_in):.1f} mm, by the narrowest of them all."),
-        kit.figure(close_to(group(opened(OUTLINES["&"]), rotation=(0, 0, 2.2)), across=290, lean=0.95, look=(0, 24)), label="A turning, opened",
+        kit.figure(close_to(group(opened(OUTLINES["&"]), rotation=(0, 0, 2.2)), across=225, lean=0.95, look=(0, 24)),
+                   label="A turning, opened",
                    code='lathe(line, end="210deg")', caption="The two counters of the & are rings that nobody sees. In red, the section."),
-        kit.figure(close_to(*at_sizes(), across=600), label="Cuts too fine to see", code="roughness=0.2 … 0.5",
+        kit.figure(close_to(*at_sizes(), across=500, look=(-15, 0)), label="Cuts too fine to see", code="roughness=0.2 … 0.5",
                    caption="At ½, ¼ and ⅛ the cuts run together. Above, they are left as shiny as they were. "
                            "Below, they are told to be rougher."),
         kit.figure(close_to(group(medal.wearing(bronze(medal)), position=(-88, 0, 0)),
-                            group(cast.wearing(bronze(cast)), position=(88, 0, 0)), across=380), label="A medal, and a cast of its die",
+                            group(cast.wearing(bronze(cast)), position=(88, 0, 0)), across=385), label="A medal, and a cast of its die",
                    code="raised(outline), sunk(outline)",
                    caption="At the right is the hollow of the die, turned over. Its edges and hollows change places."),
-        kit.figure(close_to(group(medal.wearing(surfaces.silver(medal)), position=(-88, 0, 0)), drawn_relief(), across=380, lean=1.12),
+        kit.figure(close_to(*(group(thing, position=(across, up, over), rotation=(faces, 0, 0), scale=0.7)
+                              for up, over, faces in ((-20, 54, 1.12), (-138, 0, 0))
+                              for across, thing in ((-66, medal.wearing(surfaces.silver(medal, normal_texture=None))),
+                                                    (66, plate.wearing(surfaces.silver(plate, normal_texture=relief))))),
+                            across=345, look=(0, 4), lean=1.12),
                    label="Relief that is only drawn", code="normal_texture=normal(heights)",
-                   caption="At the right the same heights are a map on a flat plate. It shades as they do, and stands over nothing."),
-        kit.figure(close_to(phrase.wearing(gilding(phrase)), across=470), label="A whole line of type",
+                   caption="At the right the same heights, rim and all, are a map on a flat plate. Faced, the two shade alike. From low "
+                           "down the map lies flat, and no limb hides another."),
+        kit.figure(close_to(phrase.wearing(gilding(phrase)), across=460), label="A whole line of type",
                    code='layout("Any word").outline()',
-                   caption=f"One path of {len(words.subpaths())} lines and {len(paths.corners(words))} corners, and one bevel for all, "
+                   caption=f"One path of {len(words.subpaths())} lines and {len(sharp(words))} corners, and one bevel for all, "
                            f"{fitted(words, 16):.1f} mm."),
-        columns=3))
+        kit.figure(close_to(folded_through.wearing(gilding(folded_through)), across=290, look=(0, -9), gives=True,
+                            readings=[f"bevel {fitted(OUTLINES['star'].transformed(lambda x, y: bend(x, y, 1.1))):.1f}"]),
+                   label="Bent past its pole", code="bend(x, y, by=1.1)",
+                   caption=f"It turns about a point {74 / 1.1:.0f} mm down, and the star comes {reach(OUTLINES['star']):.0f} mm. What lies past "
+                           "that folds through itself, and leaves a bevel no room."),
+        kit.figure(close_to(*side_by_side(*(each.wearing(surfaces.silver(each)) for each in map(struck, shrunk)), apart=128), across=390,
+                            readings=[f"{by} mm in, {pieces} piece{'s' * (pieces > 1)}" for by, each in zip((3, 5, 7), shrunk)
+                                      for pieces in [sum(line.area() * each.area() > 0 for line in each.subpaths())]]),
+                   label="Shrunk until it parts", code='paths.offset(OUTLINES["&"], -5)',
+                   caption="A limb no wider than twice the distance is gone. What is left is still one outline, and one body."),
+        kit.figure(close_to(*side_by_side(*(each.wearing(surfaces.silver(each)) for each in stars), apart=150), across=450,
+                            readings=["struck", "faceted", "faceted, united first"]),
+                   label="A line that crosses itself", code="paths.union(star)",
+                   caption="A plate takes what is enclosed, and its inner lines are gone. A ridge is measured from every line, those within "
+                           "too, until the star is united by itself."),
+        columns=4))
 
 
 # The bench again, told another word.
 
 def again(label: str, code: str, change: Callable = lambda stand: stand, **said):
-    return kit.figure(bench([told for stand in BENCH if (told := change(stand))], height=240, fine=0.5, **said)[0], label=label, code=code)
+    return kit.figure(bench([change(stand) for stand in BENCH], height=240, fine=0.5, **said)[0], label=label, code=code)
+
+
+def as_large(stand: Stand) -> dict[str, float]:
+    """The size of an oval that comes as far out as a thing on the bench does."""
+    shaped = piece(*stand.words[:3], **stand.how)
+    wide, high = np.abs(bodies.taken(shaped.mesh)[0][:, :2]).max(axis=0) if stand.words[2] != "laid" else (stand.how["radius"],) * 2
+    thick = 0.46 * min(wide, high)
+    return {"wide": wide - thick / 2, "high": high - thick / 2, "thick": thick}
 
 
 def with_word(place: int, word: str):
-    def change(stand: Stand) -> Stand | None:
+    def change(stand: Stand) -> Stand:
         words = tuple(word if at == place else each for at, each in enumerate(stand.words))
         if place != 2:
             return stand._replace(words=words)
-        if stand.leans and not stand.name:                  # it hung in a frame that is one no more
-            return None
-        times = 1.5 if stand.leans else stand.how.get("times", 1.3)
-        return stand._replace(words=words, how={"times": times}, leans=stand.leans and 190, behind=None)
+        return stand._replace(words=words, how=stand.how if "thick" in stand.how else as_large(stand))
     return change
 
 
@@ -682,9 +755,10 @@ def another_word():
         again("Every outline", 'words[0] = "&"', with_word(0, "&")),
         again("Every surface", 'words[3] = "enamel"', with_word(3, "enamel")),
         again("Every rule", 'words[1] = "twirled"', with_word(1, "twirled")),
-        again("Every body", 'words[2] = "faceted"', with_word(2, "faceted")),
+        again("Every body", 'words[2] = "swept"', with_word(2, "swept")),
         again("Every surface once more", 'words[3] = "bronze"', with_word(3, "bronze")),
-        again("Another light", "panels=DUSK", panels=DUSK), columns=3), note="The same call, and the same things in the same places.")
+        again("Another light", "panels=DUSK", panels=DUSK), columns=3),
+        note="The same call, and the same things in the same places, each as large as it was.")
 
 
 @sketch(size=(1440, 8190), capture_at=1.5, pixel_ratio=2)
