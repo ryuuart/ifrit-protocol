@@ -5,10 +5,10 @@ to any other. A few have a head start and will bear the largest flowers.
 The corners of these plots are seeds in turn. Move each towards the centre
 of its own plot to ease apart close turns, keeping the rim fixed.
 
-A vine follows the gentlest turn available at each fork. Its tips seek out
-room for flowers, its flanks put out leaves. Each petal feels its way to the
-edge of its plot, allowing for the bend of a vine into it. The drawing in
-gold that shows the division of the ground fades as the garden fills in.
+The gold seeds fade as vines grow between them. A vine takes the gentlest
+turn at a fork and rounds the bend on its way to a flower. Each petal
+keeps the curve of its lip as it grows, stopping when any part of it
+comes close to a neighbour. Tendrils curl into the gaps beside the leaves.
 
 EDIT THESE FIRST
   SEED gives another planting. SITES sets the number of seeds.
@@ -23,7 +23,7 @@ from math import pi, sin, sqrt, tau
 from random import Random
 from typing import NamedTuple
 
-from sigil import Gradient, Graphics, Path, Transform, motion, paths, shapes, sketch
+from sigil import Gradient, Graphics, Path, Transform, brush, motion, paths, shapes, sketch
 
 SIZE = 1200
 SEED, SITES, ROSES = 18, 120, 13
@@ -202,45 +202,94 @@ def vines(plots):
 class Segment(NamedTuple):
     curve: Path
     root: complex
+    direction: complex
     distance: float
 
 
+def blooms(plots, routes):
+    """Give the most direct approaches to the biggest flowers first.
+
+    A shared plot can only take one tip. The other vine can finish in
+    a smaller flower without doubling back on itself.
+    """
+    choices = []
+    for branch in routes:
+        tip = branch[-1]
+        heading = tip - branch[-2]
+        for index, plot in enumerate(plots):
+            if tip in plot:
+                onward = centroid(plot) - tip
+                area = Path.polygon(map(xy, plot)).area()
+                alignment = dot(heading, onward) / (abs(heading) * abs(onward))
+                choices.append((area * (1 + alignment) ** 2, index, tip))
+    flowers = {}
+    for _, index, tip in sorted(choices, key=lambda choice: -choice[0]):
+        if index not in flowers and tip not in flowers.values():
+            flowers[index] = tip
+    return flowers
+
+
 def stems(plots):
-    """Keep each side's own piece of the spline, both to plant on it and to measure its bow."""
-    branches, segments, reached, tips = [], {}, {}, {}
-    for branch in vines(plots):
-        curve = shapes.curve(map(xy, branch))
-        start = reached.get(branch[0], 0)
-        branches.append((curve, start, curve.length()))
-        tips.pop(branch[0], None)
-        tips[branch[-1]] = branch[-1] - branch[-2]
-        for a, b, (kind, values) in zip(branch, branch[1:], curve.segments()[1:]):
+    """A uniform cubic B-spline can round a bend without passing through its corner.
+
+    Each side gives two handles at its thirds. Halfway between successive
+    handles is the join, which is also where a new branch may take off.
+    """
+    routes = list(vines(plots))
+    flowers = blooms(plots, routes)
+    hearts = {tip: centroid(plots[index]) for index, tip in flowers.items()}
+    branches, segments, reached = [], {}, {}
+    for branch in routes:
+        fork = reached.get(branch[0])
+        point = fork.root if fork else branch[0]
+        start = fork.distance if fork else 0
+        curve = Path()
+        curve.move_to(*xy(point))
+        distance = start
+        # Continue the last bend into the flower. A side shoot starts
+        # in its parent's direction before turning away.
+        beyond = hearts.get(branch[-1], branch[-1])
+        for a, b, following in zip(branch, branch[1:], branch[2:] + [beyond]):
+            leaving, entering = (2 * a + b) / 3, (a + 2 * b) / 3
+            if fork and a == branch[0]:
+                direction = fork.direction
+                turn = phase((b - point) / direction)
+                leaving = point + direction * rect(.37 * abs(b - point), .45 * turn)
+            end = (a + 4 * b + following) / 6
             part = Path()
-            part.move_to(*xy(a))
-            if kind == "C":
-                part.bezier_curve_to(*values)
-            else:
-                part.line_to(*values)
+            part.move_to(*xy(point))
+            for path in (curve, part):
+                path.bezier_curve_to(*xy(leaving), *xy(entering), *xy(end))
             length = part.length()
-            # Stagger the two stalks when both sides put out a leaf.
             for side, share in (((a, b), .39), ((b, a), .61)):
-                x, y, _ = part.point_at_length(length * share)
-                segments[side] = Segment(part, complex(x, y), start + length * share)
-            start += length
-            reached[b] = start
-    return branches, segments, reached, tips
+                x, y, angle = part.point_at_length(length * share)
+                segments[side] = Segment(part, complex(x, y), rect(1, angle), distance + length * share)
+            distance += length
+            reached[b] = Segment(part, end, rect(1, phase(end - entering)), distance)
+            point = end
+        branches.append((curve, start, distance - start))
+    return branches, segments, reached, flowers
 
 
 def inside(plot, segments):
-    """Set each side in past its vine. The half planes leave a convex bed even along the hollow of the moon."""
+    """Reserve room for the vine only where it bows into the plot.
+
+    Cutting towards the middle at each bend keeps the long sides free
+    for leaves. Every cut keeps the bed convex as the plants open.
+    """
+    centre = centroid(plot)
     bed = [0j, SIZE, SIZE + SIZE * 1j, SIZE * 1j]
     for a, b in edges(plot):
         outward = (b - a) / (1j * abs(b - a))
+        bed = cut(bed, outward, dot(a, outward) - 2)
         segment = segments.get((a, b))
-        limit = dot(a, outward) - 2
-        if segment:
-            limit = min(dot(complex(x, y), outward) for x, y in segment.curve.points()) - 3.4
-        bed = cut(bed, outward, limit)
+        if segment and bed:
+            for x, y in segment.curve.points(.25):
+                point = complex(x, y)
+                normal = point - centre
+                bed = cut(bed, normal, dot(normal, point) - 3.6 * abs(normal))
+                if not bed:
+                    break
         if not bed:
             break
     return bed
@@ -257,26 +306,10 @@ def reach(bed, start, direction):
     return start + direction * far
 
 
-def blooms(plots, beds, tips):
-    """Each tip gets first choice of a large plot straight ahead. A rose can also grow off a flank."""
-    flowers = {}
-    for point, heading in tips.items():
-        def score(index):
-            bed = beds[index]
-            onward = centroid(bed) - point
-            area = Path.polygon(map(xy, bed)).area()
-            return area * (1 + .7 * dot(heading, onward) / (abs(heading) * abs(onward)))
-
-        vacant = [index for index, plot in enumerate(plots) if point in plot and index not in flowers and beds[index]]
-        if vacant:
-            flowers[max(vacant, key=score)] = point
-    return flowers
-
-
 def leaf(pen, bed, root, chance):
     """A blade across the plot's long dimension, folded about a curved rib."""
     centre = centroid(bed)
-    base = centre + .91 * (reach(bed, centre, root - centre) - centre)
+    base = centre + .8 * (reach(bed, centre, root - centre) - centre)
     tip = max(bed, key=lambda corner: abs(corner - base))
     tip = .95 * tip + .05 * centre
     length = abs(tip - base)
@@ -324,16 +357,42 @@ def leaf(pen, bed, root, chance):
     pen.stroke_width(1)
     pen.path(vein)
 
-    # A grain of gold in a corner left bare beside the blade.
-    bare = [point * .77 + .23 * centre for point in bed]
-    spot = max(bare, key=lambda p: outline.nearest(*xy(p))[3] if not outline.contains(*xy(p)) else 0)
-    if not outline.contains(*xy(spot)) and outline.nearest(*xy(spot))[3] > 4 and abs(spot - base) > 10:
-        pen.no_stroke()
-        pen.fill(GOLD)
-        pen.circle(*xy(spot), 1.95)
-        pen.fill(LIGHT)
-        pen.circle(*xy(spot - .5 - .5j), .85)
+    tendril(pen, bed, outline, centre, base, across)
     return base
+
+
+def tendril(pen, bed, outline, centre, base, across):
+    """Find an open pocket beside the leaf for a grain of gold and, where it fits, a coil."""
+    rim = Path.polygon(map(xy, bed))
+    room, spot = 0, None
+    for corner in bed:
+        for share in (.52, .7, .83):
+            point = centre + share * (corner - centre)
+            if not outline.contains(*xy(point)) and abs(point - base) > 10:
+                gap = min(outline.nearest(*xy(point))[3], rim.nearest(*xy(point))[3])
+                if gap > room:
+                    room, spot = gap, point
+    if spot is None or room <= 2:
+        return
+    if room > 5.2:
+        sign = 1 if dot(spot - base, across) > 0 else -1
+        turn = phase(spot - base) + sign * pi / 2
+        radius = min(9, room - .9)
+        spiral = shapes.spiral(.92 * sign, radius=radius, inner_radius=.17, start=turn - sign * tau * .92,
+                               x=spot.real, y=spot.imag).reversed()
+        pen.stroke(GOLD)
+        pen.stroke_width(1)
+        pen.path(spiral)
+        root = spot + rect(radius, turn)
+        shoot = Path()
+        shoot.move_to(*xy(base))
+        shoot.quadratic_curve_to(*xy(root + .58 * (base - spot)), *xy(root))
+        pen.path(shoot)
+    pen.no_stroke()
+    pen.fill(GOLD)
+    pen.circle(*xy(spot), 1.55)
+    pen.fill(LIGHT)
+    pen.circle(*xy(spot - .4 - .4j), .78)
 
 
 def flower(pen, bed, centre, colours, chance, rose):
@@ -341,37 +400,51 @@ def flower(pen, bed, centre, colours, chance, rose):
     shade, colour, edge = colours
     count = chance.choice((9, 10, 11) if rose else (5, 6, 7))
     angle = tau / count
-    radius = Path.polygon(map(xy, bed)).nearest(*xy(centre))[3]
-    first = phase(max(bed, key=lambda point: abs(point - centre)) - centre)
+    rim = Path.polygon(map(xy, bed))
+    radius = rim.nearest(*xy(centre))[3]
+    spread = sqrt(rim.area() / pi)
+    first = phase(centre) + count
+    daisy = colours == PETALS[1]
+    # The lower half opens wider. The two lips meet at a shallow notch.
+    petal = Path()
+    petal.move_to(0, 0)
+    petal.bezier_curve_to(.33, -.15, .55, -1.04, .79, -.91)
+    cleft = 1 if daisy else .945
+    petal.bezier_curve_to(.94, -.84, 1.065, -.36, cleft, 0)
+    petal.bezier_curve_to(1.06, .38, .93, .9, .77, .93)
+    petal.bezier_curve_to(.56, 1.08, .3, .21, 0, 0)
+    petal.close()
+    ribs = Path()
+    for offset in (-.43, 0, .43):
+        ribs.move_to(.2, 0)
+        ribs.quadratic_curve_to(.52, offset * .38, .78 if offset else .89, offset)
+    outline = petal.points(.008)
     for row in range(2 if rose else 1):
         for index in range(count):
-            turn = first + (index + .46 * row + chance.uniform(-.035, .035)) * angle
+            variation = chance.uniform(-1, 1)
+            turn = first + (index + .46 * row + variation * .075) * angle
+            axis = rect(1, turn)
+            width = sin(angle / 2) * ((.88 if daisy else 1.08) + .10 * variation)
+            across = axis * width * 1j
+            along = axis + .18 * variation * across
 
-            def ray(offset, share):
-                direction = rect(1, turn + offset * angle)
-                end = reach(bed, centre, direction)
-                return centre + (end - centre) * share * (.60 if row else 1)
-
-            left, tip, right = ray(-.39, .94), ray(0, .94), ray(.39, .94)
-            petal = Path()
-            petal.move_to(*xy(centre))
-            petal.bezier_curve_to(*xy(ray(-.24, .35)), *xy(ray(-.67, .73)), *xy(left))
-            petal.quadratic_curve_to(*xy(ray(-.18, 1)), *xy(tip))
-            petal.quadratic_curve_to(*xy(ray(.18, 1)), *xy(right))
-            petal.bezier_curve_to(*xy(ray(.67, .73)), *xy(ray(.24, .35)), *xy(centre))
-            petal.close()
-            pen.fill(Gradient.linear(*xy(centre), *xy(tip), [(shade, .14), (colour, .68), (edge, 1)]))
+            # Cast rays through the petal's outline. Stop the whole petal
+            # at the first contact, preserving its shape and the notch.
+            length = spread * (1 + .085 * variation)
+            for x, y in outline:
+                ray = x * along + y * across
+                if ray:
+                    length = min(length, abs(reach(bed, centre, ray) - centre) / abs(ray))
+            length *= .60 if row else .98
+            place = Transform((*xy(along * length), *xy(across * length), *xy(centre)))
+            pen.fill(Gradient.linear(*xy(centre), *place.apply(1, 0), [(shade, .14), (colour, .63), (edge, 1)]))
             pen.stroke("#591d32")
             pen.stroke_width(1.1 if rose else .8)
-            pen.path(petal)
-            ribs = Path()
-            for offset in (-.22, 0, .22):
-                ribs.move_to(*xy(ray(offset / 2, .27)))
-                ribs.quadratic_curve_to(*xy(ray(offset + .08, .56)), *xy(ray(offset, .80 if offset else .9)))
+            pen.path(petal.transformed(place))
             pen.no_fill()
             pen.stroke(edge + "ab")
             pen.stroke_width(.72)
-            pen.path(ribs)
+            pen.path(ribs.transformed(place))
 
     pen.fill("#561f31")
     pen.stroke(LIGHT)
@@ -391,19 +464,14 @@ def garden(wall):
     chance = Random(SEED)
     seeds = planting(wall, chance)
     plots = relax(list(seeds.values()), wall)
-    branches, segments, reached, tips = stems(plots)
+    branches, segments, reached, flowers = stems(plots)
     beds = [inside(plot, segments) for plot in plots]
-    flowers = blooms(plots, beds, tips)
     plan = Graphics(SIZE, SIZE)
-    plan.no_fill()
-    plan.stroke("#cfac77")
-    plan.stroke_width(.85)
-    plan.path(Path.polygons([list(map(xy, plot)) for plot in plots]))
     plan.no_stroke()
-    plan.fill(LIGHT)
+    plan.fill(GOLD)
 
     plants = []
-    far = max(reached.values(), default=1)
+    far = max((junction.distance for junction in reached.values()), default=1)
     for index, (site, plot, bed) in enumerate(zip(seeds, plots, beds)):
         rose = index < ROSES
         plan.circle(*xy(site), 4 if rose else 2)
@@ -412,37 +480,37 @@ def garden(wall):
         centre = centroid(bed)
         sides = [segments[pair] for pair in edges(plot) if pair in segments]
         if index in flowers:
-            root = flowers[index]
-            distance = reached[root]
+            join = reached[flowers[index]]
         elif sides:
-            side = max(sides, key=lambda side: max(abs(point - side.root) for point in bed))
-            root, distance = side.root, side.distance
+            join = max(sides, key=lambda side: max(abs(point - side.root) for point in bed))
         else:
-            root, distance = centre, far
+            join = None
 
         paint = Graphics(SIZE, SIZE)
         paint.stroke_linecap("round")
         paint.stroke_linejoin("round")
-        stalk = None
-        if rose or index in flowers or not sides:
+        if rose or index in flowers or join is None:
             base = centre
-            if root != centre:
-                neck = reach(bed, centre, root - centre)
-                stalk = Path()
-                stalk.move_to(*xy(root))
-                stalk.bezier_curve_to(*xy(neck), *xy((neck + centre) / 2 + .22j * (neck - centre)), *xy(centre))
             colours = PETALS[index % len(PETALS)] if rose else chance.choice(PETALS)
             flower(paint, bed, centre, colours, chance, rose)
         else:
-            base = leaf(paint, bed, root, chance)
-            stalk = Path.line(*xy(root), *xy(base))
+            base = leaf(paint, bed, join.root, chance)
 
-        # The stalk reaches inside the bed before the leaf or flower opens.
-        # Growing about that point keeps even a half-open blossom inside its bed.
-        if stalk is not None:
+        # A flower opens from its heart and a leaf from its foot, both
+        # inside the bed, so a half-grown plant fits there too.
+        if join:
+            root = join.root
+            turn = phase((base - root) / join.direction)
+            tangent = join.direction if index in flowers else join.direction * rect(1, .35 * turn)
+            leaving = root + .41 * abs(base - root) * tangent
+            stalk = Path()
+            stalk.move_to(*xy(root))
+            stalk.quadratic_curve_to(*xy(leaving), *xy(base))
             length = stalk.length()
-            branches.append((stalk, distance, length))
-            distance += length
+            branches.append((stalk, join.distance, length))
+            distance = join.distance + length
+        else:
+            distance = far
         plants.append((paint.picture, base, distance, rose))
     return plan, branches, plants, far
 
@@ -555,7 +623,14 @@ class FlowerMoon:
         self.star = Graphics(SIZE, SIZE)
         star(self.star)
         self.spark = Path.from_svg("M 0 -1 Q .06 -.1 .72 0 Q .06 .1 0 1 Q -.06 .1 -.72 0 Q -.06 -.1 0 -1 Z")
-        self.plan, self.branches, self.plants, self.far = garden(paths.offset(moon, -9))
+        self.plan, branches, self.plants, self.far = garden(paths.offset(moon, -9))
+        # Only a growing tip needs a fresh outline during the loop.
+        self.branches = []
+        for curve, start, length in branches:
+            width = (1.8, 2.9, 1.6, 2.6, 1.2) if length > 72 else (1.4, 2, .65)
+            if start == 0:
+                width = (0, *width)
+            self.branches.append((curve, start, length, width, brush.ribbon(curve, width)))
 
     def draw(self):
         pen = self.context.canvas
@@ -578,15 +653,14 @@ class FlowerMoon:
         if fade:
             with pen.layer(opacity=fade * .78):
                 pen.draw(self.plan)
-        pen.no_fill()
-        pen.stroke_linecap("round")
-        pen.stroke([(LIGHT, .85), ("#ba823f", 2.9)])
+        pen.fill(Gradient.linear(170, 170, 790, 1000, [
+            ("#ad8744", 0), ("#f8d080", .25), ("#b5a95e", .52), ("#f0b965", .76), ("#a99f52", 1)]))
         distance = (growth - .8) * self.far / 4
-        for curve, start, length in self.branches:
-            if distance > start:
-                pen.stroke_dasharray([distance - start, length] if distance < start + length else None)
-                pen.path(curve)
-        pen.stroke_dasharray(None)
+        for curve, start, length, width, outline in self.branches:
+            if distance >= start + length:
+                pen.path(outline)
+            elif distance > start:
+                pen.path(brush.ribbon(curve, width, end=(distance - start) / length))
         for plant, base, start, rose in self.plants:
             begins = 1 + 4 * start / self.far
             amount = motion.smoothstep(begins, begins + (1.5 if rose else .85), growth)
