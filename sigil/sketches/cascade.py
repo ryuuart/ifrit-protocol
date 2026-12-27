@@ -1,312 +1,268 @@
-"""What flows down a tree: one card whose number, outline and square all take their colour from the card.
+"""What flows down a tree: one text, written once by what its parts are, and how it looks said above it.
 
-The card states a colour, a type and two variables, and what is in it states
-only what it changes. A third of a second in, the card's colour turns from
-ink to red and all that inherits it eases over together; the number is how
-far it has come. A chart beside the card has every colour of that way, those
-still to come as a tint. Under it stand the parts of the card, each with what it states itself and what it
-takes from above, asked of the tree in every frame.
+An article about the tide names its parts and nothing else. A sheet for the
+series states type once, and five voices over it, a book, a newspaper, an
+interface, a poster and night, each state only what they have otherwise. The
+sections after it ask how that comes about: how much of what is seen is said
+nowhere near it, which of two rules has a line, when an em or a name is
+worked out, what goes over in time and what at once, what a kept picture
+keeps, and where the same text as HTML and CSS comes out otherwise.
 
-Below, words take the colour of the box they are put in, a swatch takes the
-accent nearest it, and two drawings stand side by side, one drawn afresh in
-every frame and one that keeps its pixels.
+Every figure is asked of the tree or of the page that is shown. Press a part of
+an article for where each of its words is from, press the harbour to turn it
+from day to night, and press a sailing in the last of the timetables. Left
+alone the harbour turns by itself.
 
 EDIT THESE FIRST
-  BEFORE, AFTER — the card's colour before the change and after it.
-  SWITCH_AT, FADE, EASING — when the colour changes, how long that takes in seconds, and how it gets there.
-  card() — what stands in the card; the key of each part names its row in the tree under it.
+  cascade/voices.py: a voice is a function that answers its rules. Change one, or write a sixth and name it in VOICES.
+  cascade/articles.py: a text is a function of its parts. Any text goes in any voice.
+  TITLES: what a single title of the series says for itself.
+  EVERY: how many seconds a day or a night lasts. cascade/fade.py has how long a color takes to go over, and how.
 """
 
-from math import cos, sin
+from collections.abc import Callable
 
-from sigil import Graphics, kit, sketch
-from sigil.color import css, mix, with_alpha
-from sigil.compositor import previous, solid, stack
-from sigil.elements import Tree, box, canvas, grid, image, row, rule, span, text, var
-from sigil.motion import ease
-from sigil.text import layout
+from cascade import claims, disputes, fade, gauge, harbour, measures, silence, web
+from cascade.articles import advice, article, heading, notice, rule_of_twelfths, timetable, verse
+from cascade.clock import tide_clock
+from cascade.tide import clock
+from cascade.trial import tried
+from cascade.voices import BOOK, NIGHT, RULES, VOICES, Voice, book, interface, night, series, set_in, told, written
+from sigil import Frame, Graphics, kit, sketch, use_frame, use_time
+from sigil.elements import Tree, box, canvas, grid, image, row, rule, span, text
+from sigil.signals import computed, each, signal
 
-INK, RED, GREY, SOFT, HAIR = (getattr(kit.PALETTE, name) for name in ("figure", "warm", "ash", "sky", "rule"))
-FIELD, PAPER = kit.PALETTE.cell, kit.PALETTE.background
-BEFORE, AFTER = INK, RED
-GIVEN = {"BEFORE": BEFORE, "AFTER": AFTER}
-SWITCH_AT, FADE, EASING = 0.30, 0.9, "quad-out"
-FIGURE = dict(font_family=kit.SANS, font_size=160, font_weight=700, font_variant_numeric="tabular-nums")
-SHOWN = 1.5  # how many seconds the chart of the change runs over
-WIDTH, HEIGHT = 265, 196  # the fields at the foot
+EVERY = 4
+INK, RED, GREY = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash
+WIDE, HIGH = 256, 884                           # the measure that every voice is given
+TOLD = "the one after   h2 + p", "a balanced title by a rule", "a sum   calc()"    # the refusals that are shown in full
+AN_HOUR = 6                                     # how many seconds an hour of the tide lasts here
 
-STYLESHEET = [
-    kit.STYLESHEET,
-    rule(".panel", background=PAPER, padding=var("gutter")),
-    rule(".small", padding=18, gap=14, align_items="flex-start", height=HEIGHT, font_size=13),
+TITLES = [
+    ("High water", "It comes fifty minutes later every day.", lambda: []),
+    ("Fog", "Nobody goes out and nobody comes in.",
+     lambda: [rule(".article", variables={"paper": "#d3d6d3"}), rule(".title", font_size="3.6em", letter_spacing="-0.06em")]),
+    ("The light at the end of the old pier", "It is lit by hand, by whoever is nearest.", lambda: [rule(".title", font_size="1.7em")]),
+    ("Slack", "Eight minutes in which it does neither.", lambda: [rule(".title", font_size=30)]),
 ]
 
 
-def share_after(seconds):
-    """How far the card's colour has come from the one to the other, so long after it was given the other."""
-    return ease(EASING)(min(1.0, max(0.0, seconds / FADE)))
+# The voices.
+
+def as_written(sheet, columns: int = 1):
+    """The rules of a sheet in their author's words, each selector over what it states."""
+    rules = [box(text(selector, font_weight=700, color=INK), text(", ".join(f"{name}={value}" for name, value in words.items())), classes="written")
+             for selector, words in written(sheet)]
+    share = -(-len(rules) // columns)
+    return grid((box(rules[at:at + share], gap=4) for at in range(0, len(rules), share)), grid_template_columns=f"repeat({columns}, minmax(0px, 1fr))",
+                column_gap=20, classes="sheet")
 
 
-def color_after(seconds):
-    return mix(BEFORE, AFTER, share_after(seconds), "srgb")
+def voiced(voice: Voice, part):
+    """The article in a voice, whose parts are pressed, over the sheet that makes it that voice."""
+    tree = set_in(voice, article, WIDE, HIGH, height="100%")
+
+    def press(event):
+        found = tree.hit_test(*shown.to_local(event.x, event.y))
+        while found is not None and found.key is None:
+            found = found.parent
+        if found is not None:
+            part.set(found.key)
+
+    def marked(pen: Graphics):
+        x, y, width, high = tree.bounds(part())
+        pen.no_fill()
+        pen.stroke([(RED, 1.5), ("#ffffff", 4.5)])
+        pen.rect(x - 4, y - 4, width + 8, high + 8)
+
+    shown = image(tree, on_click=press)
+    sheet = voice.sheets[-1]
+    return kit.figure(
+        box(shown, canvas(marked, position="absolute", inset=0, pointer_events="none"), position="relative"),
+        text(f"{told(sheet)}", span(f"  words of its own, over {told(series) + sum(map(told, voice.sheets[:-1]))} above it", font_size=11.5,
+                                    font_weight=400), classes="count"),
+        as_written(sheet), label=voice.name)
 
 
-def written(color):
-    """A colour as six digits: none here is seen through."""
-    return css(color)[:7]
+# What is left unsaid.
+
+def unsaid():
+    """The book as two sheets say it, beside itself with every word on every part, and which of those words a sheet has to say."""
+    by_sheets = set_in(BOOK, article, WIDE, HIGH, height="100%")
+    counted = silence.Counted(by_sheets)
+
+    def small(tree: Tree):
+        picture = tree.picture()
+
+        def show(pen: Graphics):
+            pen.scale(0.6)
+            pen.draw(picture)
+        return canvas(show, width=0.6 * WIDE, height=0.6 * HIGH)
+
+    def reading(value, said: str):
+        return box(text(f"{value}", classes="figures"), text(said, classes="caption"), gap=2)
+
+    return box(
+        row(kit.figure(small(counted.spelled), label="All on every part"), kit.figure(small(by_sheets), label="By two sheets"),
+            canvas(lambda pen: silence.said_and_taken(pen, counted), flex_grow=1, height=silence.HEAD + silence.ROW * len(counted.parts)), gap=20),
+        grid(reading(counted.all_said, "words, where every one of them is written on every part"),
+             reading(counted.by_rule, "of them stated by a rule. The rest are the dashes, taken from above"),
+             reading(counted.apart, "pixels in which the two pictures differ"),
+             reading(f"{counted.of_ink} : 1", "words to change for another ink, on the parts and in the sheet"),
+             grid_template_columns="repeat(4, 1fr)", column_gap=20),
+        gap=18)
 
 
-def property_row(words, **stated):
-    return row(box(width=24, height=24, background="currentcolor", key=f"Square of {words.lower()}"), text(words), key=words,
-               classes="panel", color=var("accent"), gap=12, align_items="center", variables=stated)
+def titled(title: str, lead: str, said: Callable[[], list]):
+    """One title of the series as the series has it, and with the series a third larger, over what it says for itself."""
+    def at(size: float):
+        tree = Tree(212, 134, stylesheet=RULES[series])
+        tree.render(heading(title, lead, stylesheet=[*BOOK.rules, rule(".article", font_size=size), *said()], height="100%"))
+        tree.lay_out()
+        return image(tree), tree.find("title").inherited["font_size"]
+
+    (now, before), (larger, after) = at(8.5), at(11.33)
+    words = kit.source(said).strip("[]").replace("), rule(", ")\nrule(")
+    return box(row(now, larger, gap=16),
+               row(text(words or "says nothing of its own", font_family=kit.MONO, font_size=9.5, line_height=1.4, color=GREY, flex_grow=1, flex_basis=0),
+                   text(f"title {before:.4g} to {after:.4g}", color=RED if before == after else INK, font_weight=700, font_size=11.5), gap=12),
+               gap=6)
 
 
-def relative(size):
-    return box(text("1 em"), key=f"1 em of {size}", font_size=size, padding="1em", background=PAPER)
+# Any text, any voice.
+
+def crossing(content, voices, label: str, code: str, said: str | None = None):
+    """A text in every voice, each as tall as it comes to there."""
+    def cell(voice: Voice):
+        tree = set_in(voice, content, WIDE, 900)
+        high = round(tree.bounds("article").height)
+        tree.resize(WIDE, high)
+        return kit.figure(image(tree), caption=f"{voice.name}, {high} high")
+
+    return kit.section(label, kit.comparison(map(cell, voices), columns=5), code=code, note=said, minor=True)
 
 
-def white_before(figure):
-    """How far the first stroke of a figure stands from where the figure starts: a 1 fills less of its width than a 6."""
-    return layout(figure[0], **FIGURE).outline().bounds()[0]
+NIGHTS = [Voice(f"Night over {voice.name[0].lower()}{voice.name[1:]}", (*voice.sheets, night)) for voice in VOICES[:4]]
+NIGHTS.append(Voice("An interface over the night", (book, night, interface)))
 
 
-def card(color, share, tags):
-    figure = f"{share:.0%}"
-    return kit.well(
-        box(text(figure, **FIGURE, letter_spacing="-0.03em", line_height=0.75, translate_x=-white_before(figure), key="Number"),
-            text("of the way over, in the same inherited color", font_size=16, key="Words"),
-            text("The base inherits. ", span("This run changes only color. ", color=GREY),
-                 span("A whole style stands alone.", font_family=kit.MONO, font_size=12, color=INK), key="Sentence"),
-            row(property_row("Parent accent"), property_row("Nearer override", accent=INK), gap=16),
-            justify_content="space-between", height="100%"),
-        grid(box(width=116, height=116, stroke="currentcolor", stroke_width=3, stroke_align="inside", key="Outline"),
-             box(width=116, height=116, background="currentcolor", key="Square"),
-             relative(9), relative(17),
-             text("1.5 em of 14", font_size="1.5em", key="1.5 em", grid_column=2, align_self="end", white_space="nowrap"),
-             position="absolute", right=20, top=30, bottom=20, width=248, grid_template_columns="116px 116px",
-             grid_template_rows="auto auto 1fr", align_items="start", justify_items="start", column_gap=16, row_gap=41),
-        canvas(tags, position="absolute", inset=0),
-        key="Card", height=372, padding=(30, 20, 20), place="stretch", position="relative",
-        font_size=14, color=color, transition=f"{FADE}s {EASING}", variables={"accent": GREY, "gutter": 12})
+@sketch(size=(1440, 9860), capture_at=4.4, pixel_ratio=1.65)
+def cascade():
+    time, part = use_time(), signal("eyebrow")
+    is_night, turned_at = signal(False), signal(0.0)
+    hour = computed(lambda: 8.5 + time() / AN_HOUR)
 
+    def turn():
+        is_night.set(not is_night())
+        turned_at.set(time())
 
-def said(pen, words, x, y, color=GREY, align="left", weight=400, size=11):
-    pen.no_stroke()
-    pen.fill(color)
-    pen.text_style(kit.SANS, size, font_weight=weight, font_variant_numeric="tabular-nums")
-    pen.text_align(align)
-    pen.text(words, x, y)
+    @use_frame
+    def by_itself(frame: Frame):
+        if frame.time - turned_at() >= EVERY:
+            turn()
 
+    # A tree of night over the book that is asked and never shown.
+    asked = set_in(NIGHT, article, WIDE, HIGH, height="100%").find("article")
+    parts = claims.parts_of(asked)
 
-def way(time, given_at):
-    """Every colour the card has on its way, under the share of the way it has then come, what is to come as a tint."""
-    def colors(pen, field):
-        pen.no_stroke()
-        for left in range(int(field.left), int(field.right)):
-            second = field.x.invert(left)
-            # They begin under the line, which is drawn before them.
-            color, top = color_after(second - given_at), field.y(share_after(second - given_at)) + 1
-            pen.fill(color if second <= time else mix(color, PAPER, 0.78, "srgb"))
-            pen.rect(left, top, 1, field.bottom - top)
+    # The harbour, turned once as it is made, for the stills of the change.
+    seen = harbour.turned()
 
-    return kit.chart(lambda second: share_after(second - given_at), colors, at=time, x=(0, SHOWN), y=(0, 1),
-                     x_ticks={0: "0", given_at: f"{given_at:.2f} s", given_at + FADE: f"{given_at + FADE:.2f} s"},
-                     y_ticks=(0, 0.5, 1), y_tick_format=".0%", height=262, variables={"chart-marked": INK})
+    def still(picture):
+        def show(pen: Graphics):
+            pen.scale(pen.width / harbour.SIZE[0])
+            pen.draw(picture)
+        return canvas(show, height=110)
 
+    # The pages.
+    tree, page = web.beside()
+    where = web.apart(tree, page)
+    room = tide_clock(computed(lambda: clock(hour())), hour, 551, 736)
+    loaded, tomorrow, moved, hit = (web.laid_out(web.document(**said)) for said in ({}, {"day": 1}, {"scrolled": 130}, {}))
+    chosen = signal(web.pressed(hit, 150, 130))
 
-def source_of(placed, name):
-    """The nearest element, from one outward, that states a declaration or a variable by this name, or has a rule that does."""
-    stated = (placed.element.declared, *(each.declared for each in placed.rules))
-    if any(name in declared or name in (declared.get("variables") or {}) for declared in stated):
-        return placed
-    return source_of(placed.parent, name)
+    def press(event):
+        found = web.pressed(hit, *driven.to_local(event.x, event.y))
+        if found is not None:
+            chosen.set(found)
 
+    driven = image(hit, on_click=press)
+    forms = tried()
+    share, refused = -(-len(forms) // 3), {name: words for name, _, words, _ in forms}
 
-def value_of(placed, name):
-    """What a declaration or a variable comes to at an element: a colour, or a size as words."""
-    value = placed.inherited[name] if name in placed.inherited else placed.inherited["variables"][name]
-    return f"{value:g} px" if isinstance(value, (int, float)) else written(value)
+    def mark(what: str):
+        return text(what, color={"nothing": RED, "drawn": INK}.get(what, GREY), font_weight=700 if what in ("nothing", "drawn") else 400)
 
-
-def parts_of(placed, depth=0):
-    """The parts of the card that have a name, in the order they stand, each with how deep it is among them."""
-    named = placed.key is not None
-    if named:
-        yield placed, depth
-    for child in placed.children:
-        yield from parts_of(child, depth + named)
-
-
-def adoption():
-    """One element made here, before either of the two boxes it is then put in."""
-    built_first = row(box(width=34, height=34, background=var("figure")),
-                      box(text("Built before its parent"), text("Adopted into this tree"), gap=2), gap=14, align_items="center")
-    return kit.well(
-        box(built_first, color=RED, variables={"figure": INK}),
-        box(built_first, color=INK, variables={"figure": SOFT}),
-        classes="small", justify_content="space-evenly")
-
-
-def nesting():
-    def line(words, **stated):
-        return row(box(width=34, height=34, flex_shrink=0, background=var("accent", SOFT)),
-                   text(words, flex_grow=1, flex_basis=0), gap=14, align_items="center", width="100%", variables=stated)
-
-    return kit.well(
-        line("No property set: var() gives its fallback"),
-        line("A property set on the row reaches the swatch", accent=RED),
-        line("The next row sets the same property for itself", accent=INK),
-        classes="small", justify_content="space-evenly")
-
-
-def scopes(pen):
-    """Draws in the colour and the type of the element it stands in, but for one state of its own."""
-    pen.no_stroke()
-    pen.circle(35, 44, 17)
-    pen.text("The node supplies\ncolor and type", 68, 40)
-    with pen.state():
-        pen.fill(INK)
-        pen.circle(35, 98, 17)
-        pen.text("A push / pop gives\none local scope", 68, 94)
-    pen.circle(35, 152, 17)
-    pen.text("The state before it\nis back", 68, 148)
-
-
-# The card as it is written, and what stands at the end of each of its lines: the number of the part that the line is.
-WRITTEN = [
-    ("kit.well(", None), ("    text(…, font_size=160),", 1), ('    text("The base inherits. ", …),', 3),
-    ('    box(stroke="currentcolor"),', 6), ('    box(background="currentcolor"),', 7), ('    text(…, font_size="1.5em"),', 10),
-    ("    …,", None), ("    color=color,", "now"), ("    font_size=14,", None), (f'    transition="{FADE}s {EASING}",', None),
-    ('    variables={"accent": GREY,', None), ('               "gutter": 12},', None), (")", None)]
-
-
-def as_written(given):
-    """The card's own lines, each part's with its number, and the changing one with what it is given."""
-    ends = {None: None, "now": text(given, color=GIVEN[given], font_family=kit.MONO, font_size=14, font_weight=700)}
-    return row(kit.listing(*(line for line, _ in WRITTEN), marked="color=color", line_height="22px", flex_grow=1),
-               box(box(ends[end] if end in ends else kit.tag(end), height=22, justify_content="center", align_items="flex-end")
-                   for _, end in WRITTEN))
-
-
-@sketch(size=(1200, 1328), capture_at=0.70)
-class Cascade:
-    def setup(self):
-        self.tree = Tree(*self.context.size, stylesheet=STYLESHEET)
-        self.dot = Graphics(WIDTH, HEIGHT)
-        self.given_at = None  # when the card was given its other color, which is at the first frame past SWITCH_AT
-
-    def trail(self):
-        angle = self.context.clock.time * 3
-        self.dot.clear()
-        self.dot.no_stroke()
-        self.dot.fill(RED)
-        self.dot.circle(WIDTH / 2 + cos(angle) * 58, HEIGHT / 2 + sin(angle) * 58, 8)
-        return stack(solid(FIELD), previous(), solid(with_alpha(FIELD, 14 / 255)), self.dot)
-
-    def tags(self, pen):
-        """The number of each part of the card, over its top left corner."""
-        left, top = self.tree.find("Card").origin
-        numbered = (placed for placed, depth in parts_of(self.tree.find("Card")) if depth == 1)
-        for number, placed in enumerate(numbered, 1):
-            x, y = placed.origin
-            pen.no_stroke()
-            pen.fill(INK)
-            pen.rect(x - left, y - top - 19, 16, 15)
-            said(pen, f"{number}", x - left + 8, y - top - 7.5, PAPER, "center", 700, 10.5)
-
-    def lanes(self, pen):
-        """The card and its parts, a row for each, and down it a lane for each thing they hand on.
-
-        A dot is where one is stated and a line how far that reaches. What
-        states one again has a line of its own, a step to the right.
-        """
-        rows = [*parts_of(self.tree.find("Card"))]
-        pitch, first, wide = 22, 210, (pen.width - 210) / 4
-
-        def middle(at):
-            return 34 + pitch * at
-
-        said(pen, "part", 0, 11)
-        for at, (placed, depth) in enumerate(rows):
-            pen.stroke(HAIR)
-            pen.line(0, middle(at) - 11.5, pen.width, middle(at) - 11.5)
-            if depth == 1:
-                said(pen, f"{sum(deep == 1 for _, deep in rows[:at + 1])}", 0, middle(at) + 4, INK, weight=700, size=12)
-            said(pen, placed.key, 8 + 14 * depth if depth else 0, middle(at) + 4, INK, weight=400 if depth else 700, size=12)
-        for lane, name in enumerate(("color", "font_size", "accent", "gutter")):
-            x = first + lane * wide
-            said(pen, name if lane < 2 else f'var("{name}")', x + 26, 11)
-            sources = [source_of(placed, name) for placed, _ in rows]
-            for at, (placed, depth) in enumerate(rows):
-                value, reached = value_of(placed, name), [below for below, source in enumerate(sources) if source is placed]
-                said(pen, value, x + 26, middle(at) + 4, *((INK, "left", 700) if reached else (GREY,)), size=12)
-                if not reached:
-                    continue
-                color, own = value if value.startswith("#") else GREY, x + 4 + 10 * depth
-                with pen.state():
-                    pen.stroke(color)
-                    pen.stroke_width(2)
-                    pen.line(own, middle(at), own, middle(reached[-1]))
-                    for below in reached[1:]:
-                        pen.line(own, middle(below), x + 20, middle(below))
-                    pen.no_stroke()
-                    pen.fill(color)
-                    pen.circle(own, middle(at), 4.5)
-            stated = sum(source is placed for source, (placed, _) in zip(sources, rows))
-            said(pen, f"stated {stated}, taken {len(rows) - stated}", x + 26, middle(len(rows)) + 5, INK, size=12)
-        pen.stroke(INK)
-        pen.line(0, middle(len(rows)) - 11.5, pen.width, middle(len(rows)) - 11.5)
-        said(pen, f"{len(rows)} in all", 0, middle(len(rows)) + 5, INK, size=12)
-
-    def draw(self):
-        time = self.context.clock.time
-        if time < SWITCH_AT:
-            self.given_at = None
-        elif self.given_at is None:
-            self.given_at = time
-        given, given_at = ("BEFORE", SWITCH_AT) if self.given_at is None else ("AFTER", self.given_at)
-        now = color_after(time - given_at)
-        self.tree.render(kit.stage(
-            kit.columns(
-                kit.section("One card", card(GIVEN[given], share_after(time - given_at), self.tags),
-                            note="It states a color. What is in it states only what it changes.", code="kit.well(…, color=color)"),
-                kit.section("The color on its way", way(time, given_at), kit.table(
-                    [[box(words, color=color if name == "Now" else INK, font_weight=700 if name == "Now" else 400)
-                      for words in (row(box(width=16, height=16, background=color), name, gap=8), at, color)]
-                     for name, at, color in (
-                         ("Before", f"until {given_at:.2f} s", written(BEFORE)), ("Now", f"{time:.2f} s", written(now)),
-                         ("After", f"from {given_at + FADE:.2f} s", written(AFTER)))],
-                    heads=("The card's color", "at", "comes to")),
-                            code=f'transition="{FADE}s {EASING}"'),
-                spans=(8, 4)),
-            kit.columns(
-                kit.section("Who states, and who takes", canvas(self.lanes, height=34 + 22 * 13 + 11),
-                            note="A dot is where a value is stated, a line how far it reaches."),
-                kit.section("What the card says", as_written(given),
-                            text("In red, the one line that is given another value. No part of the card is told.",
-                                 classes="caption")),
-                spans=(8, 4)),
-            kit.columns(
-                kit.section("Read where it lands", kit.comparison(
-                    kit.figure(adoption(), label="The tree carries the color", code="box(built_first, color=…)",
-                               caption="The words take their new parent's color, and the swatch the figure color its new "
-                                       "parent sets."),
-                    kit.figure(nesting(), label="The nearest property wins", code='var("accent", SOFT)',
-                               caption="A property set above reaches every box under it; one set nearer shadows it.")),
-                            note="Not where the code that built it ran."),
-                kit.section("Drawn in the tree", kit.comparison(
-                    kit.figure(canvas(scopes, height=HEIGHT, background=FIELD, font_size=13, color=RED),
-                               label="Draw again", code="canvas(scopes, color=RED, …)",
-                               caption="Fresh shapes inherit the node's type and color; the last shows the restored scope."),
-                    kit.figure(image(self.trail(), height=HEIGHT, background=FIELD), label="Keep the pixels",
-                               code="stack(solid(FIELD), previous(), …)",
-                               caption="A translucent ground leaves a trail. This same surface survives the card's color "
-                                       "update.")),
-                            note="One is drawn anew in every frame, one is drawn over."),
-                spans=(6, 6)),
-            title="What flows down a tree",
-            subtitle="One card, one parent voice: what is in it changes only the fields it names.",
-            footer="Type, color, classes and properties resolve through the mounted tree, wherever the code that built "
-                   "a node ran.",
-        ))
-        return self.tree
+    return kit.stage(
+        kit.section("One article, five voices", kit.comparison(voiced(voice, part) for voice in VOICES),
+                    kit.section("The series they all stand on", as_written(series, 5), minor=True, note="Type is stated once, on the article. Every size is a share of it."),
+                    note="It is written once, by what its parts are. Each voice says only what it has otherwise. "
+                         "The teal phrase states its own ink, which none of them reaches. Press a part.",
+                    code="article(stylesheet=voice.rules)"),
+        kit.columns(
+            kit.section("What a sheet may leave unsaid", unsaid(), note="Black is said by the series, red by the book."),
+            kit.section("What a single title may change", *(titled(*each) for each in TITLES), note="As it is, and with the series larger."),
+            spans=(8, 4)),
+        kit.columns(
+            kit.section("Who states, and who takes", canvas(lambda pen: claims.lanes(pen, asked, part()), height=34 + claims.ROW * len([*parts]) + 12),
+                        note="Night over the book. A dot is where a word is stated, a line how far it reaches."),
+            kit.section(computed(lambda: f"Where the {part()} has it from"),
+                        box(each(computed(lambda: [part()]), lambda name: claims.inspected(asked, name))), note="Every claim, weakest first."),
+            spans=(8, 4)),
+        kit.section("When two rules claim a line", disputes.in_order(), kit.comparison(map(disputes.settled, disputes.DISPUTES), columns=4, row_gap=24),
+                    note="They are asked one after another, until one of them tells. The number before a case is the one that did."),
+        kit.section("When a word is worked out", measures.cases(), note="Some where they are written, some where they land."),
+        kit.section("Any text, any voice",
+                    crossing(timetable, VOICES, "A timetable", "timetable()"), crossing(verse, VOICES, "A verse", "verse()"),
+                    crossing(rule_of_twelfths, VOICES, "A table", "rule_of_twelfths()"), crossing(notice, VOICES, "A notice", "notice()"),
+                    crossing(advice, NIGHTS, "Night over any of them", "Voice(name, (*voice.sheets, night))",
+                             "What a sheet states in figures no night turns, and what it leaves out it takes from the one under it, as the last does its ink."),
+                    note="No voice was written for any of these."),
+        kit.columns(
+            kit.section("A second sheet, laid over", harbour.harbour(stylesheet=[harbour.DAY, computed(lambda: harbour.NIGHT if is_night() else None)],
+                                                                     on_click=turn, height=330),
+                        note="Press it.", code="stylesheet=[DAY, computed(lambda: NIGHT if is_night() else None)]"),
+            kit.section("And taken away on its way", harbour.turned_back(), note="The disc goes back from where it is."),
+            spans=(8, 4)),
+        kit.section("What goes over, and what does not",
+                    grid(map(still, seen.pictures), grid_template_columns="repeat(6, 1fr)", gap=16),
+                    canvas(lambda pen: harbour.in_time(pen, seen), height=22 * 6 + 74), minor=True,
+                    note="Only what states a time has one. The words state none, and are the night’s before it is night."),
+        kit.columns(
+            kit.section("A color on its way", fade.card(is_night), note="The card is told once.", code=f'transition="color {fade.FADE}s {fade.EASING}"'),
+            kit.section("Every color it has on the way", fade.way_over(computed(lambda: time() - turned_at()))),
+            kit.section("A child with a time of its own", fade.of_its_own(), text("A page begins its child’s anew in every frame.", classes="caption")),
+            spans=(6, 3, 3)),
+        kit.columns(
+            kit.section("Drawn afresh, or kept", *gauge.gauges(is_night, 2 * EVERY), note="A tide gauge, twice. It turns to night at the line."),
+            kit.section("Inside a drawing", kit.well(gauge.scopes, height=404, color=RED), note="Its color is the well’s."),
+            spans=(8, 4)),
+        kit.columns(
+            kit.section("The same article as HTML", image(web.with_makers(room, 900, web.HIGH)), note="A file of HTML, a file of CSS, and two makers in the flow.",
+                        code="page.image(room)"),
+            kit.section("The tree over the page",
+                        row(box(image(page), image(tree, position="absolute", inset=0, mix_blend_mode="multiply"), position="relative", width=web.WIDE),
+                            canvas(web.beside_them(where), flex_grow=1, height=web.HIGH), gap=14),
+                        text("On the tree every text is a whole number of units high, and the parts under it move down.", classes="caption"),
+                        note="The page is red."),
+            spans=(8, 4)),
+        kit.section("One document, driven", kit.comparison(
+            kit.figure(image(loaded), label="Loaded", caption=f"The page counts {loaded.count('.row')} rows."),
+            kit.figure(image(tomorrow), label="Written again", caption=f"All of it is {tomorrow.bounds('#document')[3]:.0f} high."),
+            kit.figure(image(moved), label="Moved up", caption=f"It begins {-moved.bounds('#document')[1]:.0f} above the frame."),
+            kit.figure(driven, label="Pressed", caption=computed(lambda: f"Row {chosen() + 1} of it is .hit. Press another.")))),
+        kit.section("What each can say", kit.comparison(
+            kit.table([(name, mark(on_tree), mark(on_page)) for name, on_tree, _, on_page in forms[at:at + share]], heads=("tried", "tree", "page"))
+            for at in range(0, len(forms), share)),
+            kit.comparison(kit.figure(text(refused[name], classes="sheet"), label=f"Refused: {name}") for name in TOLD),
+            note="Tried as this sheet is made, and judged by the picture. Red is what was taken and did nothing."),
+        title="What flows down a tree",
+        subtitle="One text, written once by what its parts are. How it looks is said above it.",
+        stylesheet=[
+            kit.STYLESHEET, *fade.SHEET, *gauge.SHEET,
+            rule(".title", font_size=72),
+            rule(".content", gap=34),
+            rule(".sheet", font_family=kit.MONO, font_size=9, line_height=1.35, color=GREY),
+            rule(".count, .figures", font_size=22, font_weight=700, letter_spacing=-0.4, font_variant_numeric="tabular-nums"),
+        ],
+    )
