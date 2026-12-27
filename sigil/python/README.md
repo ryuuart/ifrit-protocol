@@ -8943,6 +8943,13 @@ the sketch's own lines, and the command answers 2.
   to end with that frame. A test should assert that `session.frame()` answers or
   says what to write, and that the cleanups ran once. Until then note in the
   function that it is over, and end it after the frame.
+- A session that is over keeps the renderer of its scenes, with all that it has on the
+  graphics device, until Python's collector comes round, since the things of a sketch
+  hold each other in a ring. So a program that makes one session after another for
+  its pictures holds several renderers at once. It was meant to let go of them at
+  `session.finish()`. A test should assert that with `gc` disabled no `World` of a
+  sketch with a scene is left once its session is finished and dropped. Until
+  then call `gc.collect()` after each.
 - A guest receives through Syphon, on a Mac, and nowhere else. Its
   colour is taken to be multiplied by its alpha, which is how Syphon's
   publishers leave it.
