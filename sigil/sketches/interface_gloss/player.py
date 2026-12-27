@@ -3,7 +3,9 @@
 The outline is a region of the screen, which was told a row of whole pixels
 at a time. A pixel was in the window or out of it, so a curve is a flight of
 steps, and nothing of the window could be fainter than whole: there is no
-shadow under it.
+shadow under it. The picture has the same pixels, and its bezel follows the
+same steps. A skin is a picture and no more, so its lamp was painted in it and
+goes where it goes: beside the metal, whose lamp stays, one sees which is which.
 
 A segment of a liquid crystal is a shutter in a sheet of glass. What is
 behind the glass is a grey-green mirror, a little way off, and so every dark
@@ -21,10 +23,11 @@ from sigil import Graphics, Path
 from sigil.elements import rule
 
 from interface_gloss.controls import Dress, slip
-from interface_gloss.lights import laid, lamp_at
+from interface_gloss.lights import PIXEL, laid
 
-WIDTH, HEIGHT = 440, 226
-PIXEL = 2                                       # one of the time's pixels, in units
+COLUMNS, ROWS = 294, 151                        # of the time's pixels
+WIDTH, HEIGHT = COLUMNS * PIXEL, ROWS * PIXEL
+TUBE = 236.0                                    # where the skin's painter had a long tube stand, across the picture
 LACQUER, PLATE, AMBER = "#1d2430", "#c9ced4", "#ff9d2e"
 GLASS, SEGMENT = "#a9b793", "#1b2316"
 TYPE = dict(font_family="Geneva, Verdana", font_size=11.5, line_height=1.2, color="#dfe6ee")
@@ -46,14 +49,15 @@ def outside(x: float, y: float) -> float:
 def region() -> Path:
     """The outline as the system was told of it: a list of rectangles, each a run of whole pixels along some rows that are alike."""
     whole, open_ = Path(), {}
-    for y in range(0, HEIGHT + PIXEL, PIXEL):
-        inside = [x for x in range(0, WIDTH, PIXEL) if y < HEIGHT and outside(x + PIXEL / 2, y + PIXEL / 2) < 0]
-        starts = [x for x in inside if x - PIXEL not in inside]
-        runs = {(start, next(x for x in range(start, WIDTH + PIXEL, PIXEL) if x not in inside)) for start in starts}
+    for line in range(ROWS + 1):
+        inside = [at for at in range(COLUMNS) if line < ROWS and outside((at + 0.5) * PIXEL, (line + 0.5) * PIXEL) < 0]
+        starts = [at for at in inside if at - 1 not in inside]
+        runs = {(start, next(at for at in range(start, COLUMNS + 1) if at not in inside)) for start in starts}
         for run in [run for run in open_ if run not in runs]:
-            whole.extend(Path.rect(run[0], open_[run], run[1] - run[0], y - open_.pop(run)))
+            first = open_.pop(run)
+            whole.extend(Path.rect(run[0] * PIXEL, first * PIXEL, (run[1] - run[0]) * PIXEL, (line - first) * PIXEL))
         for run in runs:
-            open_.setdefault(run, y)
+            open_.setdefault(run, line)
     return whole
 
 
@@ -79,10 +83,12 @@ fn room(climbs: f32) -> vec3<f32> {
     let below = mix(vec3(0.05, 0.06, 0.08), vec3(0.52, 0.47, 0.42), smoothstep(-0.05, -0.85, climbs));
     return mix(below, above, smoothstep(-0.03, 0.03, climbs));
 }
-fn coat(p: vec2<f32>) -> vec4<f32> {
+fn coat(at: vec2<f32>) -> vec4<f32> {
+    // One colour to a pixel of the picture, worked out at its middle, as the region was.
+    let p = (floor(at / params.cell) + 0.5) * params.cell;
     let away = -outside(p);
     let out = normalize(vec2(outside(p + vec2(0.5, 0.0)) - outside(p - vec2(0.5, 0.0)), outside(p + vec2(0.0, 0.5)) - outside(p - vec2(0.0, 0.5))) + 1e-5);
-    let across = (params.place.x + p.x - params.lamp);
+    let across = p.x - params.tube;
     // The bezel is a half round, seven units wide.
     let round_ = clamp((away - 3.5) / 3.5, -1.0, 1.0);
     let leans = -round_ * out;
@@ -216,10 +222,9 @@ def levels(pen: Graphics, heights, x: float, y: float, wide: float, high: float)
                 pen.rect(x + place * step + moved, y + high - (rung + 1) * high / count + 1.2 * moved, step - 1.6, high / count - 1.4)
 
 
-def dress(place, time) -> Dress:
-    lamp = dict(place=place, lamp=lambda placed: lamp_at(time()))
-    return Dress(mark=lambda role: (lambda pen, placed: None), height=22, gap=5, box=16, finishes={
-        "window": [laid(BODY, cut=True, lacquer=LACQUER, plate=PLATE, corners=0.0, **lamp)],
+def dress() -> Dress:
+    return Dress(type=TYPE, mark=lambda role: (lambda pen, placed: None), height=22, gap=4, box=16, finishes={
+        "window": [laid(BODY, cut=True, lacquer=LACQUER, plate=PLATE, corners=0.0, cell=PIXEL, tube=TUBE)],
         "button": [laid(KEY, margin=4, corners=5.0, lacquer=LACQUER, amber=AMBER, breathes=1.0)],
         "key": [laid(KEY, margin=4, lacquer=LACQUER, amber=AMBER, breathes=0.0)],
         "wheel": [laid(WHEEL, margin=2, plate=PLATE, turn=lambda placed: placed.own["turn"])],
@@ -229,7 +234,7 @@ def dress(place, time) -> Dress:
 
 
 STYLESHEET = [
-    rule(".word", font_size=11.5),
+    rule(".word", font_size=11),
     rule(".off", color="#8a929b"),
     rule(".control", transition="over 0.0s, down 0.0s, live 0.0s"),
 ]

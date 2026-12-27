@@ -5,11 +5,13 @@ to draw is how the surface turns: pale along the top edge where it turns to
 the lamp, even over the broad face, dark at the foot. A round that wide has
 no sharp mirror in it, only one thin gloss where it turns fastest.
 
-The frame of the window is a picture. It is worked out once, 64 units wide
-and as many high, and cut in nine: the corners are laid as they are, the
-sides are drawn out along themselves, and so the roll of the title bar is as
-high on a wide window as on a narrow one. That was what a processor could
-do for every window at every move: copy, and draw out a row of pixels.
+The frame of the window is a picture. It is worked out once, 44 of the
+time's pixels wide and as many high, and cut in nine: the corners are laid as
+they are, the sides are drawn out along themselves, and so the roll of the
+title bar is as high on a wide window as on a narrow one. That was what a
+processor could do for every window at every move: copy, and draw out a row
+of pixels. The window itself was still a region of the screen, which each
+pixel is in or out of. So its round corners are stairs, and it has no shadow.
 """
 
 from functools import cache
@@ -20,49 +22,52 @@ import numpy as np
 from sigil import Path, io
 from sigil.color import rgba
 from sigil.elements import Shadow, rule
-from sigil.fills import region
 
 from interface_gloss.controls import Dress, slip
-from interface_gloss.lights import AMBIENT, UPPER_LEFT, laid
+from interface_gloss.lights import AMBIENT, PIXEL, UPPER_LEFT, laid
 
-BLUE, PALE, CREAM, WHITE = "#1f5fe0", "#7f9ddf", "#ece8d8", "#fdfdfb"
-GREEN, RED, OLIVE, WARM = "#3fb83a", "#e2502c", "#5a8f2c", "#f5a52a"
+BLUE, PALE, CREAM = "#1f5fe0", "#7f9ddf", "#ece8d8"
+GREEN, RED, WARM = "#3fb83a", "#e2502c", "#f5a52a"
 COOL, LINE = "#8fb6ee", "#1d3f78"
 TYPE = dict(font_family="Tahoma, Verdana", font_size=16, line_height=1.2, color="#0a0a0a")
 TITLE = dict(font_family="Trebuchet MS", font_weight=700, font_size=18.5, color="white", text_shadow=Shadow(1.5, 1.5, 1, color="#0a2a78"))
 
-SIDE, DENSITY = 64, 2                           # the picture of the frame, and how many of its pixels make a unit
-CUTS = 12, 12, 44, 8                            # how much of it is corner, at the left, the right, the top and the foot
-BAR, ROUND, EDGE = 40, 12, 5                    # how high the title bar is, how round its corners, and how wide the frame
+CELLS = 44                                      # how many pixels of the time the picture of the frame has each way
+SIDE = CELLS * PIXEL
+CUTS = 12, 12, 45, 9                            # how much of it is corner, at the left, the right, the top and the foot, in units
+BAR, ROUND, EDGE = 42, 12, 6                    # how high the title bar is, how round its corners, and how wide the frame
 
 
 @cache
 def frame(pigment: str = BLUE):
-    """The picture of an empty window: the lamp on a moulded bar and three moulded edges, round a hole."""
-    y, x = (np.mgrid[:SIDE * DENSITY, :SIDE * DENSITY] + 0.5) / DENSITY
+    """The picture of an empty window: the lamp on a moulded bar and three moulded edges, round a hole. Each pixel is one colour."""
+    y, x = (np.mgrid[:CELLS, :CELLS] + 0.5) * PIXEL
     # How far in from an outline with two round corners, and which way is out.
     across, up = np.abs(x - SIDE / 2) - SIDE / 2, -y
     corner = (across > -ROUND) & (y < ROUND)
     reach = np.hypot(across + ROUND, up + ROUND)
     away = np.where(corner, ROUND - reach, np.minimum.reduce([-across, y, SIDE - y]))
-    # How the surface leans: out over the outer edge, up at the head of the bar, a little in along it, and down at its foot.
+    # How the surface leans: out over the outer edge, up at the head of the bar, then in along a trough and up again over a broad
+    # roll, and steeply down at its foot.
     side = np.exp(-away / 1.5)
+    along = y / BAR
     out_x = np.where(corner, np.sign(x - SIDE / 2) * (across + ROUND) / np.maximum(reach, 1e-6), np.where(-across < y, np.sign(x - SIDE / 2), 0))
     lean_x = 0.8 * side * out_x
-    lean_y = np.where(y < BAR, -1.5 * np.exp(-y / 3.2) + 0.40 * np.cos(np.pi * y / BAR) + 1.1 * np.exp(-(BAR - y) / 3.2), 0.7 * np.exp(-(SIDE - y) / 1.6))
+    bar = -0.56 * np.exp(-((y - 2.2) / 1.3) ** 2) + 0.95 * np.exp(-((along - 0.19) / 0.11) ** 2) - 0.24 * np.exp(-((along - 0.64) / 0.19) ** 2) \
+        + 2.4 * np.exp(-(BAR - y) / 3.0)
+    lean_y = np.where(y < BAR, bar, 0.7 * np.exp(-(SIDE - y) / 1.6))
     slope = np.stack([lean_x, lean_y, np.ones_like(x)], -1)
     slope /= np.linalg.norm(slope, axis=-1, keepdims=True)
     lamp = np.array([*UPPER_LEFT, 1.1])
     lamp /= np.linalg.norm(lamp)
     light = AMBIENT + (1 - AMBIENT) * np.clip(slope @ lamp, 0, 1) / lamp[2]
     half = lamp + (0, 0, 1)
-    gloss = np.clip(slope @ (half / np.linalg.norm(half)), 0, 1) ** 60
-    color = np.array(rgba(pigment)[:3]) * light[..., None] * 1.06 + 0.42 * gloss[..., None]
-    color *= 1 - 0.55 * np.clip(1.3 - away, 0, 1)[..., None]
-    cover = np.clip(away * DENSITY + 0.5, 0, 1)
+    gloss = np.clip(slope @ (half / np.linalg.norm(half)), 0, 1) ** 26
+    color = np.array(rgba(pigment)[:3]) * light[..., None] * 1.05 + 0.80 * gloss[..., None]
+    color *= 1 - 0.50 * (away < PIXEL)[..., None]
     hole = (x > EDGE) & (x < SIDE - EDGE) & (y > BAR) & (y < SIDE - EDGE)
     color[hole] = rgba(CREAM)[:3]
-    picture = np.dstack([np.clip(color, 0, 1), cover])
+    picture = np.dstack([np.clip(color, 0, 1), away > 0])
     return io.image((picture * 255 + 0.5).astype(np.uint8))
 
 
@@ -72,7 +77,7 @@ def pieces(width: float, height: float):
     across = (0, left, 0, left), (left, SIDE - left - right, left, width - left - right), (SIDE - right, right, width - right, right)
     down = (0, top, 0, top), (top, SIDE - top - foot, top, height - top - foot), (SIDE - foot, foot, height - foot, foot)
     for (u, wide, x, w), (v, high, y, h) in product(across, down):
-        yield (u * DENSITY, v * DENSITY, wide * DENSITY, high * DENSITY), (x, y, w, h)
+        yield tuple(cut / PIXEL for cut in (u, v, wide, high)), (x, y, w, h)
 
 
 def framed(awake):
@@ -80,7 +85,7 @@ def framed(awake):
     def step(pen, placed):
         picture = frame(BLUE if awake(placed) else PALE)
         for cut, laid_ in pieces(*placed.place[2:4]):
-            pen.image(region(picture, *cut), *laid_)
+            pen.image(picture, *laid_, source_rect=cut, image_rendering="pixelated")
 
     return step
 
@@ -174,14 +179,6 @@ def dished(corners=1.0, line=LINE, shade=30.0):
     return laid(DISHED, shade_=float(shade), margin=2, corners=corners, warm=WARM, line=line, toward=UPPER_LEFT, ambient=AMBIENT)
 
 
-def cast(awake):
-    """The shadow the window throws: alone of all that is here it was the desktop's and not the picture's."""
-    return laid("""fn coat(p: vec2<f32>) -> vec4<f32> {
-        let low = boxed(p - vec2(5.0, 7.0), params.box, params.corners).away;
-        return ink(vec3(0.0, 0.02, 0.06), mix(0.32, 0.55, params.awake) * shaded(low - 2.0, 18.0));
-    }""", margin=34, corners=(12.0, 12.0, 0.0, 0.0), awake=awake)
-
-
 def marked(role):
     def step(pen, placed):
         live = float(placed.own.get("live") or 0)
@@ -222,8 +219,8 @@ def footed(pen, placed):
 
 
 def dress(awake=lambda placed: 1.0) -> Dress:
-    return Dress(mark=marked, knob=(16, 30), box=20, track=(24, 22), finishes={
-        "window": [cast(awake), framed(awake)],
+    return Dress(type=TYPE, mark=marked, knob=(16, 30), box=20, track=(24, 22), finishes={
+        "window": [framed(awake)],
         "button": [moulded()],
         "tick": [dished()],
         "choice": [dished(corners=10.0)],

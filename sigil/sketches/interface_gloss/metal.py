@@ -1,15 +1,17 @@
 """Brushed metal: a plate that was drawn under grit in one direction, and the one lamp in it.
 
-Every scratch is a little gutter that runs from left to right. Its walls
-face up and down, by every angle there is, and hardly ever to the side. So a
-lamp is spread by it over the whole height of the plate, and stays as narrow
-as it is from side to side: an upright tube becomes a bright column. The
-column is ragged, since no two scratches run quite the same way and each
-has the lamp a little to the left or the right.
+The lamp is small and round. Every scratch is a little gutter that runs from
+left to right. Its walls face up and down, by every angle there is, and
+hardly ever to the side. So each scratch has a wall somewhere that throws
+the lamp to the eye, but only where the lamp stands across from it: the round
+lamp is drawn out up and down into a narrow band. It is brightest at the
+lamp's own height, since few walls are steep. Its sides are ragged, because
+no two scratches run quite the same way and each has the lamp a little to
+the left or the right.
 
-The scratches belong to the plate and the column to the lamp. When the
-window is dragged the one goes along and the other stays where it is, and
-each scratch flashes as it passes. A grey picture of metal does not do that.
+The scratches belong to the plate and the band to the lamp. When the window
+is dragged the one goes along and the other stays where it is, and each
+scratch flashes as it passes. A grey picture of metal does not do that.
 
 What is turned on a lathe is scratched in circles, so the lamp makes two
 wedges in it. They stay where they are while the knob goes round.
@@ -39,16 +41,21 @@ fn grain(at: vec2<f32>) -> f32 {
          + 0.20 * scratch(at * vec2(1.0, 0.5) + vec2(20.0, 400.0), 320.0);
 }
 
-// The plate at a place of itself, leaning by so much, where the screen has it `across`. The lamp is worked out from the screen.
-fn metal(at: vec2<f32>, across: f32, leans: vec2<f32>) -> vec3<f32> {
+// The plate at a place of itself, leaning by so much, and where that is on the screen. The lamp is worked out from the screen.
+fn metal(at: vec2<f32>, there: vec2<f32>, leans: vec2<f32>) -> vec3<f32> {
     let lean = grain(at);
-    let lamp = select(params.lamp, params.fixed_to, params.fixed_to > -1e5);
+    let across = there.x;
+    var lamp = params.lamp.x;
+    // Where several lamps hang in a row, each place has the nearest.
+    if (params.apart > 0.0) { lamp += params.apart * round((across - lamp) / params.apart); }
+    if (params.nailed > 0.0) { lamp += params.slid; }
     // A scratch that runs a hundredth part off the level has the lamp that much to one side.
-    let off = (across - lamp + 300.0 * lean + 420.0 * leans.x) / 200.0;
-    let wide = (across - lamp - 560.0 + 240.0 * lean) / 190.0;      // the same tube again, by way of the far wall
-    let lit = exp(-off * off) + 0.36 * exp(-wide * wide);
-    let scratched = 1.0 + 0.30 * lean * layer_(2.0);
-    var color = params.steel.rgb * (0.86 * scratched + 0.44 * lit * layer_(3.0));
+    let off = (across - lamp + params.ragged * lean + 420.0 * leans.x) / params.band;
+    let steep = (there.y - params.lamp.y) / params.reach;
+    let wide = (across - lamp) / (5.0 * params.band);                // the wall behind the lamp, which it lights
+    let lit = 1.12 * exp(-off * off) * exp(-steep * steep) + 0.24 * exp(-wide * wide) * exp(-steep * steep);
+    let scratched = 1.0 + 0.34 * lean * layer_(2.0);
+    var color = params.steel.rgb * (0.88 * scratched + 0.46 * lit * layer_(3.0));
     // What leans up has the ceiling, which is pale; what leans down has the floor.
     color *= 1.0 - 0.46 * leans.y * step(0.0, leans.y) - 0.62 * leans.y * step(leans.y, 0.0);
     return color;
@@ -59,7 +66,7 @@ PLATE = METAL + """
 fn coat(p: vec2<f32>) -> vec4<f32> {
     let e = boxed(p, params.box, params.corners);
     let bevel = smoothstep(3.6, 1.6, e.away) * layer_(4.0);
-    var color = metal(p, params.place.x + p.x, e.out * bevel);
+    var color = metal(p, params.place + p, e.out * bevel);
     color *= 1.0 - 0.55 * smoothstep(1.2, 0.2, e.away) * layer_(4.0);
     let low = boxed(p - vec2(0.0, 13.0), params.box, params.corners).away;
     let near_ = boxed(p - vec2(0.0, 2.0), params.box, params.corners).away;
@@ -102,7 +109,7 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
     let down = params.down;
     let bevel = smoothstep(3.0, 1.0, e.away);
     let round_ = 0.10 * (p.y / params.box.y * 2.0 - 1.0);        // a cap is never quite flat
-    var color = metal(p + params.place * 0.37, params.place.x + p.x, vec2(0.0, round_) + e.out * bevel * mix(0.95, 0.35, down)) * 0.98;
+    var color = metal(p + params.cut_at, params.place + p, vec2(0.0, round_) + e.out * bevel * mix(0.95, 0.35, down)) * 0.98;
     color *= 1.0 - down * (0.18 + 0.50 * smoothstep(9.0, 0.0, p.y - gap));
     color *= 1.0 - 0.4 * smoothstep(1.0, 0.0, e.away);
     color = mix(color, vec3(grey(color)) * 0.6 + 0.26, 0.65 * params.off);
@@ -146,7 +153,8 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
     let q = vec2(fract((p.x - 4.0) / step_) * step_ - 0.5 * step_, p.y - 0.5 * params.box.y);
     let bar = within(boxed(q + vec2(0.5 * step_ - 1.4, 0.5 * params.box.y - 4.6), vec2(step_ - 2.8, params.box.y - 9.2), vec4(1.0)).away);
     let run = params.share * count;
-    let on = clamp(run - index, 0.0, 1.0) * mix(0.72, 1.0, step(run - 1.5, index));
+    // All the lamps up to the level, or only the last of them.
+    let on = clamp(run - index, 0.0, 1.0) * mix(0.72, 1.0, step(run - 1.5, index)) * mix(1.0, clamp(index - run + 2.0, 0.0, 1.0), params.dot);
     let hue = mix(params.lit.rgb, params.warn.rgb, smoothstep(0.82, 0.90, index / count));
     let halo = exp(-dot(q / vec2(5.0, 9.0), q / vec2(5.0, 9.0))) * on * 0.35;
     let inside = step(0.0, index) * step(index, count - 1.0);
@@ -166,7 +174,7 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
     let way = q / max(out, 1e-4);
     let angle = atan2(q.y, q.x);
     let set_ = params.turn;
-    let toward = normalize(vec2((params.lamp - params.place.x - radius) / 520.0, -1.0));
+    let toward = normalize(params.lamp - params.place - radius + vec2(0.0, -60.0));
     let rim = radius * 0.80;
     // Fine turning on the face: how each circle leans, all the way round alike.
     let circle_ = floor(out * 2.0);
@@ -195,24 +203,36 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
 """
 
 
-def plate(place, time, *, corners=11.0, awake=1.0, worked=9.0, without=-1.0, fixed_to=-1e6, casts=1.0, margin=50):
-    """A plate that stands at a place of the screen. ``fixed_to`` nails the lamp to the plate, which is a photograph of one."""
-    return laid(PLATE, margin=margin, corners=corners, steel=STEEL, place=place, lamp=lambda placed: lamp_at(time()), awake=awake,
-                worked=worked, without=without, fixed_to=fixed_to, casts=float(casts))
+# How wide the band of the lamp is; how far a scratch that runs off the level moves it, so that its sides are as ragged as that; and how
+# far up and down it goes before the walls are too steep for the scratches to have any.
+BAND, RAGGED, REACH = 58.0, 150.0, 520.0
+
+
+def lamped(place, lamp, **told) -> dict:
+    """What a program needs to know of the lamp. ``apart`` is for a row of lamps, and ``nailed`` for one that goes where the plate goes."""
+    return {**dict(steel=STEEL, place=place, lamp=lamp, band=BAND, ragged=RAGGED, reach=REACH, apart=0.0, nailed=0.0, slid=0.0, worked=9.0, without=-1.0), **told}
+
+
+def hangs(time):
+    return lambda placed: lamp_at(time())
+
+
+def plate(place, lamp, *, corners=11.0, awake=1.0, casts=1.0, margin=50, **told):
+    """A plate that stands at a place of the screen."""
+    return laid(PLATE, margin=margin, corners=corners, awake=awake, casts=float(casts), **lamped(place, lamp, **told))
 
 
 def cut(ground="#0c0d0f", deep=6.0, corners=None):
     return laid(CUT, margin=9, corners=corners, ground=ground, deep=float(deep), lit=LAMP)
 
 
-def capped(place, time, *, corners=6.0, gap=2.6, breathes=1.0, **told):
-    return laid(CAP, margin=12, corners=corners, steel=STEEL, place=place, lamp=lambda placed: lamp_at(time()), gap=float(gap), lit=LAMP, warn=WARN,
-                breathes=float(breathes), worked=9.0, without=-1.0, fixed_to=-1e6, **told)
+def capped(place, lamp, *, corners=6.0, gap=2.6, breathes=1.0, cut_at=(17.0, 311.0), **told):
+    """A cap. ``cut_at`` is where on a larger sheet it was cut from, so that no two have the same scratches."""
+    return laid(CAP, margin=12, corners=corners, gap=float(gap), lit=LAMP, warn=WARN, breathes=float(breathes), cut_at=cut_at, **lamped(place, lamp, **told))
 
 
-def turned(place, time):
-    return laid(TURNED, margin=24, steel=STEEL, warn=WARN, place=place, lamp=lambda placed: lamp_at(time()), worked=9.0, without=-1.0, fixed_to=-1e6,
-                turn=lambda placed: placed.own["turn"])
+def turned(place, lamp):
+    return laid(TURNED, margin=24, warn=WARN, turn=lambda placed: placed.own["turn"], **lamped(place, lamp))
 
 
 RING = METAL + """
@@ -220,7 +240,7 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
     let e = boxed(p, params.box, params.corners);
     // A half round, turned on the lathe, and nothing within it.
     let round_ = clamp((e.away - 3.5) / 3.5, -1.0, 1.0);
-    let toward = normalize(vec2((params.lamp - params.place.x - 0.5 * params.box.x) / 520.0, -1.0));
+    let toward = normalize(params.lamp - params.place - 0.5 * params.box + vec2(0.0, -60.0));
     let faces = -round_ * dot(e.out, toward);
     let color = params.steel.rgb * (0.50 + 0.55 * max(-faces, 0.0) + 0.9 * exp(-pow((faces + 0.62) * 4.0, 2.0)) - 0.30 * max(faces, 0.0));
     return ink(color, within(e.away) * within(7.0 - e.away));
@@ -228,9 +248,9 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
 """
 
 
-def ringed(place, time):
+def ringed(place, lamp):
     """The bezel of a dial."""
-    return laid(RING, steel=STEEL, place=place, lamp=lambda placed: lamp_at(time()), worked=9.0, without=-1.0, fixed_to=-1e6)
+    return laid(RING, **lamped(place, lamp))
 
 
 def ridged(pen, placed):
@@ -247,21 +267,28 @@ def ridged(pen, placed):
                 pen.rect(0.26 * width, height / 2 + place + on - 0.5, 0.48 * width, 1)
 
 
-def dress(place, time, awake=lambda placed: 1.0) -> Dress:
-    """``place`` answers where on the screen a control stands, from what is placed."""
-    return Dress(mark=lambda role: (lambda pen, placed: None), knob=(24, 32), box=20, track=(22, 20), finishes={
-        "window": [plate(place, time, awake=awake)],
-        "button": [capped(place, time)],
+def dress(place, time, home, awake=lambda placed: 1.0) -> Dress:
+    """``place`` answers where on the screen a control stands, from what is placed, and ``home`` where the corner of its window does."""
+    lamp = hangs(time)
+
+    def cut_at(placed):
+        (x, y), (left, top) = place(placed), home()
+        return 0.37 * (x - left) + 40, 0.61 * (y - top) + 900
+
+    cap = lambda **told: capped(place, lamp, cut_at=cut_at, **told)
+    return Dress(type=TYPE, mark=lambda role: (lambda pen, placed: None), knob=(24, 32), box=20, track=(22, 20), finishes={
+        "window": [plate(place, lamp, awake=awake)],
+        "button": [cap()],
         "tick": [laid(JEWEL, margin=9, corners=5.0, lit=GLOW)],
         "choice": [laid(JEWEL, margin=9, lit=WARN)],
-        "thumb": [capped(place, time, corners=4.0, gap=1.5, breathes=0), ridged],
+        "thumb": [cap(corners=4.0, gap=1.5, breathes=0), ridged],
         "groove": [cut(SLOT, 3)],
         "rail": [cut("#3a3d41", 5, 5.0)],
-        "scroll": [capped(place, time, corners=5.0, gap=2.2, breathes=0), ridged],
-        "progress": [laid(LAMPS, margin=3, corners=4.0, lit=LAMP, warn=WARN)],
-        "tab": [capped(place, time, corners=5.0, gap=1.8, breathes=0)],
+        "scroll": [cap(corners=5.0, gap=2.2, breathes=0), ridged],
+        "progress": [laid(LAMPS, margin=3, corners=4.0, lit=LAMP, warn=WARN, dot=lambda placed: placed.own["turn"])],
+        "tab": [cap(corners=5.0, gap=1.8, breathes=0)],
         "field": [cut("#fafbf7", 5, 3.0)],
-        "knob": [turned(place, time)],
+        "knob": [turned(place, lamp)],
         "tip": [slip("#fffccb", "#fffccb", "#fffccb", 0)],
     })
 

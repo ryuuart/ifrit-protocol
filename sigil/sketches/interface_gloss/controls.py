@@ -9,13 +9,18 @@ here knows a colour or a material.
 
 A pointer and the stand-in for one call the same functions, so what the
 stand-in shows is what a hand would do.
+
+The fields and the buttons of a window are its stops. One of them has the
+keyboard: a field that has it takes what is typed, and a button that has it is
+pressed by the space bar. Tab gives it to the next, and Return presses the
+default, whichever has it.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from sigil.elements import PAINT, Element, Kind, box, paint, row, text
-from sigil.signals import computed, signal
+from sigil.signals import computed, signal, untrack
 
 from interface_gloss.lights import laid
 
@@ -46,9 +51,19 @@ class Hand:
 
 
 @dataclass
+class Stop:
+    """A thing the keyboard can be given to: what a key does to it as it goes down and as it comes up, and whether Return is its."""
+    down: Callable
+    up: Callable = lambda name: None
+    default: bool = False
+
+
+@dataclass
 class Dress:
     """A chrome: the paint of each part, and its lettering."""
     finishes: dict                                          # a part's name, and the steps it is painted by
+    type: dict = field(default_factory=dict)                # the face of its words, for what is laid outside the window
+    heavy: int = 700                                        # the weight of the words there that stand out
     height: float = 30
     gap: float = 8
     knob: tuple = (22, 27)                                  # the thumb of a slider
@@ -57,6 +72,27 @@ class Dress:
     mark: Callable = None                                   # draws the tick and the dot
     touched: Callable = lambda: None                        # what else a press does: it brings the window to the front
     hands: dict = field(default_factory=dict)               # the element, and the hand that works it
+    stops: list = field(default_factory=list)               # what the keyboard can be given to, in the order Tab goes
+    at: object = field(default_factory=lambda: signal(None))    # the place in that list of the one that has it
+
+    def stop(self, stop: Stop, has: bool = False) -> int:
+        self.stops.append(stop)
+        if has:
+            self.at.set(len(self.stops) - 1)
+        return len(self.stops) - 1
+
+    def key(self, name: str, pressed: bool):
+        """What a key does in this window, which is the one in front."""
+        at = self.at.peek()
+        if name == "Tab":
+            if pressed:
+                self.at.set(0 if at is None else (at + 1) % len(self.stops))
+        elif name == "Enter":
+            for stop in self.stops:
+                if stop.default:
+                    (stop.down if pressed else stop.up)(" ")
+        elif at is not None:
+            (self.stops[at].down if pressed else self.stops[at].up)(name)
 
 
 def hears(element: Element, hand: Hand, dress: Dress) -> Element:
@@ -126,8 +162,11 @@ def specimens(dress: Dress, width: float, words=tuple(STATES), **declared) -> El
     return row(*(specimen(dress, word, width) for word in words), **{"gap": dress.gap, **declared})
 
 
-def button(dress: Dress, word: str, width: float, pressed=None, default: bool = False, on_click=lambda: None, role: str = "button", **declared) -> Element:
-    """A button that works. ``pressed`` is shared by those beside it: while one of them is held the default is not lit."""
+def button(dress: Dress, word: str, width: float, pressed=None, default=False, on_click=lambda: None, role: str = "button", **declared) -> Element:
+    """A button that works. ``pressed`` is shared by those beside it: while one of them is held the default is not lit.
+
+    ``default`` is whether it is the one that Return presses, or a function that says whether it is lit.
+    """
     pressed = signal(None) if pressed is None else pressed
     over, down, hand = lit()
     near = signal(0.0)
@@ -144,17 +183,30 @@ def button(dress: Dress, word: str, width: float, pressed=None, default: bool = 
         pressed.set(None)
 
     hand.press, hand.release = press, release
-    live = computed(lambda: float(default and pressed() is None))
+    at = None
+    if role == "button":
+        def type_up(name):
+            if name == " " and down.peek():
+                over.set(1)
+                release()
+                over.set(0)
+
+        at = dress.stop(Stop(down=lambda name: name == " " and press(0, 0), up=type_up, default=default is True))
+    live = computed(lambda: float((default() if callable(default) else default) and pressed() is None))
     label = text(word, classes="word") if isinstance(word, str) else word
-    return hears(part(dress, role, label, width=width, **{"height": dress.height, **declared}, over=over, down=down, live=live, near=near), hand, dress)
+    return hears(part(dress, role, label, width=width, **{"height": dress.height, **declared}, over=over, down=down, live=live, near=near,
+                      focus=computed(lambda: float(at is not None and dress.at() == at))), hand, dress)
 
 
-def tick(dress: Dress, word: str, on: bool = False, role: str = "tick", chosen=None) -> Element:
-    """A box that is ticked or, with ``chosen``, one of a round of choices of which one is taken."""
+def tick(dress: Dress, word: str, ticked=None, role: str = "tick", chosen=None, turned=None) -> Element:
+    """A box that shows whether ``ticked`` or, with ``chosen``, one of a round of choices of which one is taken.
+
+    ``turned`` is told what a press asks for, where that is something else than writing the signal.
+    """
     over, down, hand = lit()
-    ticked = signal(on)
     live = computed(lambda: float(ticked() if chosen is None else chosen() == word))
-    hand.release = lambda: (down.set(0), over.peek() and (ticked.set(not ticked.peek()) if chosen is None else chosen.set(word)))
+    turned = turned or (ticked.set if chosen is None else chosen.set)
+    hand.release = lambda: (down.set(0), over.peek() and turned(not untrack(ticked) if chosen is None else word))
     mark = part(dress, role, width=dress.box, height=dress.box, over=over, down=down, live=live, after=[dress.mark(role)])
     return hears(row(mark, text(word), gap=8, align_items="center"), hand, dress)
 
@@ -199,11 +251,21 @@ def tabs(dress: Dress, words, width: float, chosen, height: float = 32, **declar
     return row(*(one(place, word) for place, word in enumerate(words)), **declared)
 
 
-def entry(dress: Dress, words, width: float, focus=0, height: float = 32, **declared) -> Element:
-    """A field, with its caret where the keyboard has it."""
-    return part(dress, "field", text(words), width=width, height=height, focus=focus, justify_content="flex-start", flex_direction="row",
-                padding=(0, 9), **declared)
+def entry(dress: Dress, words, width: float, time, has: bool = False, height: float = 32, **declared) -> Element:
+    """A field that is typed in, with its caret at the end of the words while it has the keyboard."""
+    def typed(name):
+        if name == "Backspace":
+            words.set(words.peek()[:-1])
+        elif len(name) == 1 and len(words.peek()) < width / 9:
+            words.set(words.peek() + name)
+
+    at = dress.stop(Stop(down=typed), has)
+    has_it = computed(lambda: float(dress.at() == at))
+    caret = box(width=1.5, height=19, margin_left=1, background="currentcolor", opacity=computed(lambda: has_it() * float(time() % 1.06 < 0.62)))
+    return hears(part(dress, "field", text(words, white_space="pre"), caret, width=width, height=height, focus=has_it, justify_content="flex-start",
+                      flex_direction="row", padding=(0, 9), **declared), Hand(press=lambda x, y: dress.at.set(at)), dress)
 
 
 def tooltip(dress: Dress, *words, **declared) -> Element:
-    return part(dress, "tip", box(*words, gap=1), pointer_events="none", **{"padding": (5, 9), "position": "absolute", "align_items": "flex-start", **declared})
+    """A tooltip in the paper and the letters of its chrome."""
+    return part(dress, "tip", box(*words, gap=1), pointer_events="none", font_family=dress.type["font_family"], **{"padding": (5, 9), "position": "absolute", "align_items": "flex-start", **declared})

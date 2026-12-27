@@ -86,10 +86,13 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
     // One that is cut from a longer drop goes on past the cut, to its left and its right.
     var drop = drop_(p + vec2(params.goes_on.x, 0.0), params.box + vec2(params.goes_on.x + params.goes_on.y, 0.0), params.corners, clear);
     let cut = step(select(-1e3, 0.0, params.goes_on.x > 0.0), p.x) * step(p.x, params.box.x + select(1e3, 0.0, params.goes_on.y > 0.0));
+    // The light that comes out under it knows nothing of the cut: past it one colour goes over into the next.
+    let blends = select(1.0, smoothstep(-9.0, 9.0, p.x), params.goes_on.x > 0.0) * select(1.0, smoothstep(-9.0, 9.0, params.box.x - p.x), params.goes_on.y > 0.0);
+    let outside_ = 1.0 - drop.cover * step(0.5, params.goes_on.x + params.goes_on.y);
     let seam = 1.0 - 0.45 * smoothstep(1.0, 0.0, select(9.0, p.x, params.goes_on.x > 0.0));
     drop.color *= seam;
     drop.cover *= cut;
-    var under = drop.shadow * (1.0 - 0.8 * params.off) * cut;
+    var under = drop.shadow * (1.0 - 0.8 * params.off) * blends * outside_;
     // The keyboard's ring is light on the page round the drop.
     let ring = -boxed(p, params.box, params.corners).away;
     under = over(ink(vec3(0.33, 0.62, 0.95), 0.80 * params.focus * smoothstep(5.0, 3.2, ring)), under);
@@ -220,8 +223,8 @@ def dress(awake=lambda placed: 1.0) -> Dress:
     # A scroll bar's thumb stands upright, and a panel straight above would lie on its upper end alone. The scroll bars of that
     # system were lit from the left, against the rule of everything else on it, and this one is.
     blue = colored(BLUE, awake)
-    upright = dict(toward=(-1.0, 0.0), margin=4)
-    return Dress(mark=marked, finishes={
+    upright = dict(toward=(-1.0, 0.0), margin=18)
+    return Dress(type=TYPE, mark=marked, finishes={
         "window": [laid(SHEETED, margin=60, corners=(11.0, 11.0, 0.0, 0.0), sheet=SHEET, rib=RIB, bar=33.0, awake=awake)],
         "button": [poured(breathes=3.4, awake=awake)],
         "tick": [poured(cushion=1, corners=5.0, margin=8, awake=awake)],
@@ -232,7 +235,7 @@ def dress(awake=lambda placed: 1.0) -> Dress:
         "scroll": [poured(clear=blue, **upright)],
         "progress": [laid(TURNED, margin=3, tint=BLUE, clear=GRAPHITE, strength=1.0, cushion=0.0, toward=(0.0, -1.0), panel=tuple(PANEL_ABOVE),
                           poured=9.0, without=-1.0, awake=awake, turn=lambda placed: placed.own["turn"] % 1)],
-        "tab": [poured(margin=8, awake=awake, corners=ended, goes_on=goes_on)],
+        "tab": [poured(margin=16, awake=awake, corners=ended, goes_on=goes_on)],
         "field": [hollowed("#ffffff", 5, corners=0.0)],
         "tip": [slip("#fffccb", "#fffccb", "#fffccb", 0)],
     })

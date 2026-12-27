@@ -9,8 +9,8 @@ from sigil.signals import computed, signal
 
 from interface_gloss.controls import Dress, Hand, hears, part
 
-WIDTH, HEIGHT = 1440, 2160
-FLOOR = 1240                                    # the windows stay above the workbench
+WIDTH, HEIGHT = 1440, 2330
+FLOOR = 1256                                    # the windows stay above the workbench
 
 
 class Window:
@@ -37,11 +37,12 @@ class Window:
     def carried(self, x, y, dx, dy):
         """Moves with the pointer, and stays on the desktop, since glass is told its place by the screen's own edges."""
         left, top = self.at.peek()
-        self.at.set((min(max(left + dx, 24), WIDTH - self.width - 24), min(max(top + dy, 24), FLOOR + 80 - self.height)))
+        self.at.set((min(max(left + dx, 24), WIDTH - self.width - 24), min(max(top + dy, 24), FLOOR - self.height)))
 
     def opened(self, dress: Dress, bar: Element | None, *children, **declared) -> Element:
         """The window itself. It is held by its bar, or anywhere where it has none, and hides what lies under it from the pointer."""
         dress.touched = self.raised
+        self.desk.dresses[self.name] = dress
         hold = Hand(move=self.carried)
         shown = part(dress, "window", *([] if bar is None else [bar]), *children, position="absolute", left=self.x, top=self.y, width=self.width,
                      height=self.height, z_index=self.z, flex_direction="column", align_items="stretch", justify_content="flex-start", **declared)
@@ -52,8 +53,16 @@ class Window:
 
 
 class Desk:
+    """What the windows share: which lies over which, the one that is in use, and what the sea has for its bed."""
+
     def __init__(self, order: tuple):
-        self.order, self.chosen = signal(order), signal(None)
+        self.order, self.chosen, self.bed = signal(order), signal(None), signal("Sand")
+        self.dresses = {}
+
+    def key(self, name: str, pressed: bool):
+        """The keys go to the window in use, and to none until one is."""
+        if self.chosen.peek():
+            self.dresses[self.chosen.peek()].key(name, pressed)
 
 
 def arrow(pen: Graphics):

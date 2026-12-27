@@ -27,8 +27,8 @@ from interface_gloss.controls import Dress, slip
 from interface_gloss.lights import laid, stands
 
 DYE = "#ff8a2a"
-WORKS, BOARD, TRACE, CHIP, STEEL = "#fffaf0", "#5aa87c", "#d9c25a", "#24262a", "#b9bdc2"
-FAR, NEAR = 8.0, 1.3                            # how far the board stands off from the shell, and the ribs, as the blur of each
+WORKS, BOARD, TRACE, CHIP, STEEL = "#fffaf0", "#cfd3bd", "#8a6a34", "#17181b", "#b9bdc2"
+FAR, NEAR = 2.0, 1.2                            # how far the board stands off from the shell, and the ribs, as the blur of each
 WIDTH, HEIGHT = 400, 480
 CORNERS = 66.0, 168.0, 66.0, 66.0               # one shoulder is fat
 TYPE = dict(font_family="Arial Rounded MT Bold, Arial Rounded, SF Pro Rounded", font_size=15.5, line_height=1.2, color="#4a1c04")
@@ -39,21 +39,36 @@ def board(pen: Graphics):
     pen.no_stroke()
     pen.fill(BOARD)
     # It has a corner taken out of it for the speaker.
-    pen.path(Path.polygon([(30, 60), (226, 60), (226, 206), (346, 206), (346, 424), (30, 424)]))
+    pen.path(Path.polygon([(30, 60), (226, 60), (226, 200), (350, 200), (350, 446), (30, 446)]))
     pen.no_fill()
     pen.stroke(TRACE)
-    pen.stroke_width(3)
-    for place in range(9):
-        start = 52 + 22 * place
-        pen.path(Path.polygon([(start, 70), (start, 150 + 9 * place), (start + 30 - 5 * place, 190 + 9 * place), (start + 30 - 5 * place, 350)], closed=False))
+    pen.stroke_width(2.6)
+    # From the upper chip a bundle goes down to the lower one, and another turns away to the left under the keys.
+    for place in range(7):
+        x = 271 + 10.5 * place
+        pen.path(Path.polygon([(x, 288), (x, 304 + 2 * place), (x - 4, 312 + 2 * place), (x - 4, 338)], closed=False))
+    for place in range(6):
+        y, turn = 230 + 10.5 * place, 232 - 9 * place
+        pen.path(Path.polygon([(264, y), (turn + 8, y), (turn, y + 8), (turn, 420 - 8 * place), (44, 420 - 8 * place)], closed=False))
+    for place in range(5):
+        pen.path(Path.polygon([(52 + 26 * place, 72), (52 + 26 * place, 150), (62 + 26 * place, 162), (62 + 26 * place, 200)], closed=False))
     pen.no_stroke()
-    for x, y, w, h in (60, 96, 74, 74), (166, 88, 46, 62), (150, 210, 88, 40), (62, 262, 60, 60), (238, 330, 84, 56):
+    for x, y, w, h in (264, 222, 72, 58), (262, 345, 76, 40):
+        pen.fill("#e9e6da")
+        for leg in np.arange(x + 4, x + w - 6, 10.5):
+            pen.rect(leg, y - 7, 5, 7)
+            pen.rect(leg, y + h, 5, 7)
         pen.fill(CHIP)
         pen.rect(x, y, w, h, 3)
-        pen.fill("#e7e7e4")
-        for leg in np.arange(x + 5, x + w - 4, 9):
-            pen.rect(leg, y - 5, 4, 5)
-            pen.rect(leg, y + h, 4, 5)
+        pen.fill("#6b6e72")
+        pen.rect(x + 9, y + h / 2 - 5, w - 30, 3)
+        pen.rect(x + 9, y + h / 2 + 2, w - 44, 3)
+        pen.circle(x + w - 9, y + 9, 3)
+    for x in 274, 302, 330:                          # three cans that hold a charge
+        pen.fill("#3a4a63")
+        pen.circle(x, 420, 12)
+        pen.fill("#c9ced4")
+        pen.circle(x, 420, 8)
     for radius, color in (62, "#6d7075"), (52, "#1c1d20"), (40, "#33353a"), (17, "#7b7f85"):
         pen.fill(color)
         pen.circle(312, 128, radius)
@@ -67,8 +82,6 @@ def ribs(pen: Graphics):
         pen.stroke_width(2.4)
         pen.line(14, y, 26 + 5 * (place % 2), y)
         pen.line(374 - 5 * (place % 2), y, 386, y)
-    pen.stroke_width(4)
-    pen.line(284, 206, 284, 470)
     pen.no_stroke()
     for x, y in (44, 42), (44, 438), (356, 438), (262, 40):
         pen.fill("#8a5a34")
@@ -101,8 +114,11 @@ SEEN = """
 fn works(at: vec2<f32>, touching: f32) -> vec3<f32> {
     let there = clamp(at / params.whole, vec2(0.0), vec2(1.0));
     let seen = mix(sample(input0, there).rgb, sample(input1, there).rgb, touching);
-    // The frost scatters light of its own over what stands off, which is why the works are only shades until they touch.
-    return mix(seen, vec3(1.0, 0.98, 0.94), mix(0.60, 0.34, touching));
+    // A lamp stands low behind the works, and what of its light meets no part of them comes through. The frost scatters some of
+    // that light over what stands off, so the works are paler than they are until they touch.
+    let q = (at - params.whole * vec2(0.76, 0.66)) / 210.0;
+    let lamp = mix(0.70, 1.0, params.backlit) + 0.42 * params.backlit * exp(-dot(q, q));
+    return mix(seen, vec3(1.0, 0.98, 0.94), mix(0.17, 0.12, touching)) * lamp;
 }
 fn dyed(behind: vec3<f32>, path: f32) -> vec3<f32> { return behind * pow(params.dye.rgb, vec3(path)); }
 """
@@ -125,7 +141,9 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
     // The window, over the left shoulder: a hard-edged patch, where the shell leans toward it by about half.
     let toward = vec2(-0.44, -0.90);
     let faces = dot(e.out, toward);
-    let patch_ = smoothstep(0.80, 0.86, faces) * smoothstep(0.30, 0.34, leans) * smoothstep(0.66, 0.62, leans);
+    // Where the shoulder turns from the window its image is drawn thin, and it ends in a point and not in a cut.
+    let thin = 0.17 * sqrt(clamp((faces - 0.72) / 0.20, 0.0, 1.0)) * sqrt(clamp((0.80 * params.box.x - p.x) / (0.42 * params.box.x), 0.0, 1.0));
+    let patch_ = smoothstep(0.02, -0.02, abs(leans - 0.48) - thin) * smoothstep(0.0, 0.02, thin);
     let bar = smoothstep(0.5, 1.2, abs(e.away - 13.4));
     color = mix(color, vec3(1.0), 0.86 * patch_ * bar);
     // The other light of the room is weak and comes from the floor, along the foot.
@@ -183,16 +201,16 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
 """
 
 
-def housing(awake):
-    return laid(HOUSING, works(True), works(False), margin=64, corners=CORNERS, dye=DYE, whole=(WIDTH, HEIGHT), awake=awake)
+def housing(awake, backlit):
+    return laid(HOUSING, works(True), works(False), margin=64, corners=CORNERS, dye=DYE, whole=(WIDTH, HEIGHT), awake=awake, backlit=backlit)
 
 
-def lensed(home, *, corners=None, breathes=1.0, dye=DYE):
+def lensed(home, backlit, *, corners=None, breathes=1.0, dye=DYE):
     """A key. ``home`` answers where the corner of the shell is, from which the works behind the key are found."""
     def at(placed):
         (x, y), (left, top) = stands(placed), home()
         return x - left, y - top
-    return laid(LENS, works(True), works(False), margin=8, corners=corners, dye=dye, whole=(WIDTH, HEIGHT), at=at, breathes=float(breathes))
+    return laid(LENS, works(True), works(False), margin=8, corners=corners, dye=dye, whole=(WIDTH, HEIGHT), at=at, breathes=float(breathes), backlit=backlit)
 
 
 def slot(ground="#3a1604", corners=None, fills=0.0):
@@ -233,18 +251,20 @@ def grille(pen: Graphics, x: float, y: float, radius: float):
             pen.circle(px, py, 2.6)
 
 
-def dress(home, awake=lambda placed: 1.0) -> Dress:
-    return Dress(mark=marked, height=32, knob=(26, 26), box=22, track=(18, 14), finishes={
-        "window": [housing(awake)],
-        "button": [lensed(home)],
-        "tick": [lensed(home, corners=6.0, breathes=0)],
-        "choice": [lensed(home, breathes=0)],
-        "thumb": [lensed(home, breathes=0)],
+def dress(home, awake=lambda placed: 1.0, backlit=lambda placed: 1.0) -> Dress:
+    """``backlit`` answers how bright the lamp behind the works is."""
+    lens = lambda **told: lensed(home, backlit, **told)
+    return Dress(type=TYPE, heavy=400, mark=marked, height=32, knob=(26, 26), box=22, track=(18, 14), finishes={
+        "window": [housing(awake, backlit)],
+        "button": [lens()],
+        "tick": [lens(corners=6.0, breathes=0)],
+        "choice": [lens(breathes=0)],
+        "thumb": [lens(breathes=0)],
         "groove": [slot()],
         "rail": [slot()],
-        "scroll": [lensed(home, breathes=0)],
+        "scroll": [lens(breathes=0)],
         "progress": [slot(fills=1)],
-        "tab": [lensed(home, breathes=0)],
+        "tab": [lens(breathes=0)],
         "field": [slot("#fff7ea", 9.0)],
         "tip": [slip("#fff3df", "#ffd9a8", "#ffb469", 9)],
     })

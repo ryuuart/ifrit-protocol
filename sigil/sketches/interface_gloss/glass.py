@@ -21,13 +21,15 @@ from sigil.compositor import shader
 from sigil.elements import Shadow, rule
 
 from interface_gloss.controls import Dress, slip
-from interface_gloss.lights import SHARED, STREAKS, STREAKS_LEAN, laid
+from interface_gloss.lights import PIXEL, SHARED, STREAKS, STREAKS_LEAN, laid
 
 TINT = "#8cc8f8"
 # How much of the pane is its own tint, how much the tint where it is lit from behind, and how much what lies behind it.
 BALANCE = 0.08, 0.43, 0.49
-BLUR = 4.5                                      # three pixels of the time
+BLUR = 3 * PIXEL
 TYPE = dict(font_family="Segoe UI, Frutiger, Avenir Next, Helvetica Neue", font_size=16.5, line_height=1.2, font_weight=500, color="#0a1016")
+# The bar at the foot of the screen was of a smoked glass: its own dark tint, and little of what lies behind.
+SMOKE, SMOKED = "#0b2236", (0.62, 0.30, 0.22)
 HAZE = [Shadow(blur=5, color="#ffffffe6"), Shadow(blur=11, color="#ffffffcc"), Shadow(blur=20, color="#ffffff99")]
 LIT, WARM, LEAF = "#58c8f6", "#e8482c", "#2fc94e"
 
@@ -146,11 +148,11 @@ fn coat(p: vec2<f32>) -> vec4<f32> {
 """
 
 
-def through(place, size, *, awake=1.0, laid=9.0, without=-1.0, blur=BLUR):
+def through(place, size, *, awake=1.0, laid=9.0, without=-1.0, blur=BLUR, tint=TINT, balance=BALANCE):
     """The filter of a pane that stands at a place of the screen."""
     def filtered(below):
         return shader(THROUGH, below, filters.blur(below, blur), place=tuple(map(float, place)), size=tuple(map(float, size)), margin=0.0,
-                      box=tuple(map(float, size)), corners=(0.0,) * 4, tint=TINT, balance=BALANCE, awake=float(awake), streaks=STREAKS,
+                      box=tuple(map(float, size)), corners=(0.0,) * 4, tint=tint, balance=balance, awake=float(awake), streaks=STREAKS,
                       slant=STREAKS_LEAN, laid=float(laid), without=float(without))
     return filtered
 
@@ -185,7 +187,7 @@ def gripped(pen, placed):
 
 
 def dress(awake=lambda placed: 1.0) -> Dress:
-    return Dress(mark=marked, knob=(16, 28), box=20, track=(24, 20), finishes={
+    return Dress(type=TYPE, mark=marked, knob=(16, 28), box=20, track=(24, 20), finishes={
         "window": [edged(awake=awake)],
         "button": [slabbed(breathes=1)],
         "tick": [slabbed("#ffffff", dense=0.8, corners=2.0)],

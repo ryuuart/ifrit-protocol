@@ -35,17 +35,23 @@ PANEL_ABOVE = Panel(aside=0.66, near=0.05, far=0.90, round=0.36)
 UPPER_LEFT = -sin(radians(45)), -cos(radians(45))
 AMBIENT = 0.62
 
-# Metal: one long tube that stands upright beside the desk, at a place across the screen. It sways a little.
-LAMP_AT, LAMP_SWAY, LAMP_ROUND = 1010.0, 150.0, 19.0
+# Metal: one small round lamp, that hangs before the screen at a place across and down it. It sways a little from side to side.
+LAMP_AT, LAMP_HIGH, LAMP_SWAY, LAMP_ROUND = 990.0, 190.0, 150.0, 19.0
 
-# Glass: the windows of the room behind the viewer, thrown on the screen itself. They stay when a pane is moved.
-STREAKS = [(80, 150), (290, 44), (560, 210), (840, 60), (1010, 130), (1290, 90), (1560, 200), (1880, 70)]   # where across, how wide
+# Glass: the windows of the room behind the viewer, thrown on the screen itself. They stay when a pane is moved. The first are
+# single windows, and then comes a long one with its bars an even way apart. Each is told by where along the screen, and how wide.
+BARS_FROM, BARS_APART = 1410.0, 166.0
+STREAKS = [(80, 150), (290, 44), (560, 210), (840, 60), (1010, 130), (1290, 90),
+           *((BARS_FROM + BARS_APART * bar, (118, 102, 132, 108)[bar % 4]) for bar in range(9))]
 STREAKS_LEAN = 0.62
 
+# One pixel of the time, in units: a screen of then was as wide as this one and had two thirds of its units.
+PIXEL = 1.5
 
-def lamp_at(time: float) -> float:
-    """Where the tube stands across the screen."""
-    return LAMP_AT + LAMP_SWAY * sin(6.2831853 * time / LAMP_ROUND)
+
+def lamp_at(time: float) -> tuple[float, float]:
+    """Where on the screen the round lamp is mirrored."""
+    return LAMP_AT + LAMP_SWAY * sin(6.2831853 * time / LAMP_ROUND), LAMP_HIGH
 
 
 # What each program is given besides its own: the box it lies on, with a margin round it for what falls outside.
