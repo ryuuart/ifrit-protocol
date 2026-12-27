@@ -540,7 +540,7 @@ SHEET = [
 ]
 
 
-@sketch(size=(1600, 7710), pixel_ratio=2, capture_at=2.4)
+@sketch(size=(1600, 7744), pixel_ratio=2, capture_at=2.4)
 def stroke_atlas():
     time = use_time()
     turn = computed(lambda: radians(SWAY * sin(tau * (time() - 2.7) / LOOP)))
