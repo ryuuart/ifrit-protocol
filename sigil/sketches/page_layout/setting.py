@@ -85,5 +85,5 @@ def baselines() -> Element:
             grid_column=f"span {span}", min_width=0)
 
     return box(canvas(rules, position="absolute", left=0, right=0, top=0, height=high + 1),
-               grid((column(*each, span) for each, span in zip(LEADED, widths)), grid_template_columns="repeat(12, minmax(0px, 1fr))", column_gap=20),
+               grid((column(*each, span) for each, span in zip(LEADED, widths)), grid_template_columns="repeat(12, minmax(0, 1fr))", column_gap=20),
                position="relative")

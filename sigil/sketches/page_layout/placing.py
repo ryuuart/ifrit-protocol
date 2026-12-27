@@ -37,14 +37,14 @@ WAYS: dict[str, tuple[Callable[[list[Element]], Element], str]] = {
                              "Each line shares out its own room, so the last is of other widths than those over it."),
     "Three tracks": (lambda cards: grid(cards, gap=GAP, grid_template_columns="repeat(3, 1fr)"),
                      "1fr is minmax(auto, 1fr): a track is never narrower than its longest word, and takes that from the others."),
-    "Three tracks from nothing": (lambda cards: grid(cards, gap=GAP, grid_template_columns="repeat(3, minmax(0px, 1fr))"),
-                                  "Even, whatever stands in them. A word that is too long runs out of its card."),
-    "As many tracks as go in": (lambda cards: grid(cards, gap=GAP, grid_template_columns="repeat(auto-fill, minmax(50px, 1fr))"),
+    "Tracks by share, from nothing": (lambda cards: grid(cards, gap=GAP, grid_template_columns="minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr)"),
+                                      "One, two and one, whatever stands in them. A word that is too long runs out of its card."),
+    "As many tracks as go in": (lambda cards: grid(cards, gap=GAP, grid_template_columns="repeat(auto-fill, minmax(50, 1fr))"),
                                 "Tracks of 50 and more. Those with nothing in them are kept."),
-    "And the empty ones closed": (lambda cards: grid(cards, gap=GAP, grid_template_columns="repeat(auto-fit, minmax(50px, 1fr))"),
+    "And the empty ones closed": (lambda cards: grid(cards, gap=GAP, grid_template_columns="repeat(auto-fit, minmax(50, 1fr))"),
                                   "The same, but few things share the whole width."),
     "Some two tracks wide": (lambda cards: grid((box(card, grid_column=span) for card, span in zip(cards, SPANS * 4)),
-                                                gap=GAP, grid_template_columns="repeat(6, minmax(0px, 1fr))", grid_auto_flow="row dense"),
+                                                gap=GAP, grid_template_columns="repeat(6, minmax(0, 1fr))", grid_auto_flow="row dense"),
                              "One in three spans two. dense goes back to fill a hole, so June stands before May."),
 }
 
@@ -133,7 +133,7 @@ def aligned(alignment: str) -> Element:
 
 def ways() -> Element:
     """The crossing: a row for each way, a column for each sort of contents."""
-    tracks = {"grid_template_columns": "repeat(12, minmax(0px, 1fr))", "column_gap": 20}
+    tracks = {"grid_template_columns": "repeat(12, minmax(0, 1fr))", "column_gap": 20}
     heads = grid(box(grid_column="span 3"), (text(f"{name}: {len(words)}", classes="label", grid_column="span 3") for name, words in CONTENTS.items()), **tracks)
 
     def line(name: str, way: Callable, said: str) -> Element:

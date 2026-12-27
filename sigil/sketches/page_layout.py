@@ -92,7 +92,7 @@ def programme(week, columns, hold):
         box(kit.section(
                 "The sum", kit.numeral(computed(lambda: summed(columns())), minor=True, caption="columns and units, and the units between them. 58 and 2 more is 60, which 1 to 6 divide."),
                 kit.comparison(*(small(many) for many in PLANS), columns=3, row_gap=10, column_gap=22), gap=14, note="Press a page to hold it"),
-            kit.section("What it is made of", kit.table(calls, heads=("", "the call", "columns"), left=[1], grid_template_columns="26px minmax(0px, 1fr) auto"), gap=8),
+            kit.section("What it is made of", kit.table(calls, heads=("", "the call", "columns"), left=[1], grid_template_columns="26px minmax(0, 1fr) auto"), gap=8),
             kit.section("The line chooses the column", setting.crossing(columns, UNIT), text(setting.set_at(columns), classes="caption"),
                         note="Characters to a line, 45 to 75 in ink", gap=8),
             gap=20),

@@ -280,11 +280,11 @@ def report(week: Readable[int], columns: Any, *, unit: float, height: float, say
                    grid_column=lines(0), grid_row=lines(2), min_width=0, position="relative")
 
     def heights() -> str:
-        return " ".join("minmax(0px, 1fr)" if row.endswith("*") else "auto" for row in plan().split())
+        return " ".join("minmax(0, 1fr)" if row.endswith("*") else "auto" for row in plan().split())
 
     page = grid(
         (placed(index, letter, made) for index, (letter, made) in enumerate(pieces.items(), 1)),
-        grid_template_columns=computed(lambda: f"repeat({many()}, minmax(0px, 1fr))"), grid_template_rows=computed(heights),
+        grid_template_columns=computed(lambda: f"repeat({many()}, minmax(0, 1fr))"), grid_template_rows=computed(heights),
         column_gap=BETWEEN * unit, row_gap=18, width=MEASURE * unit, height=height, flex_shrink=0, **declared)
     return page, pieces
 

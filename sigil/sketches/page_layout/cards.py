@@ -63,7 +63,7 @@ def twelve(columns: Any) -> list[Element]:
     programme = box(
         canvas(lambda pen: gutters(pen, left, (wide(columns()) + BETWEEN) * UNIT, BETWEEN * UNIT, columns()), position="absolute", inset=0),
         grid(ran, classes="placed", left=left, top=TOP, width=ACROSS, height=HIGH, column_gap=BETWEEN * UNIT, row_gap=GUTTER, overflow="hidden",
-             grid_template_columns=computed(lambda: f"repeat({columns()}, minmax(0px, 1fr))"), grid_auto_rows="1fr"),
+             grid_template_columns=computed(lambda: f"repeat({columns()}, minmax(0, 1fr))"), grid_auto_rows="1fr"),
         text(computed(lambda: f"{columns()} × {wide(columns())} units, {BETWEEN} between"), classes="placed", left=left, top=12), classes="twelve")
 
     filled = [card(place) for place in range(12)]
@@ -74,7 +74,7 @@ def twelve(columns: Any) -> list[Element]:
         gutters(pen, left, down + GUTTER, GUTTER, ROWS, down=True)
     module = box(canvas(cut, position="absolute", inset=0),
                  grid(filled, classes="placed", left=left, top=TOP, width=ACROSS, height=HIGH, gap=GUTTER,
-                      grid_template_columns=f"repeat({COLUMNS}, minmax(0px, 1fr))", grid_template_rows=f"repeat({ROWS}, minmax(0px, 1fr))"),
+                      grid_template_columns=f"repeat({COLUMNS}, minmax(0, 1fr))", grid_template_rows=f"repeat({ROWS}, minmax(0, 1fr))"),
                  text(f"{across:.0f} × {down:.0f} px, {GUTTER} between", classes="placed", left=left, top=12), classes="twelve")
 
     # A stack leaned by its foot, with every card leaned back upright. A line from the upright to each is how far the lean has moved it.
@@ -131,8 +131,8 @@ def twelve(columns: Any) -> list[Element]:
     pitch = f"translate_y={PITCH} - baseline"
     outcome = [
         ("By itself", "text(…)", "", came_to(alone)),
-        (kit.tag("a", "Run a programme"), computed(lambda: f'grid(cards, grid_template_columns="repeat({columns()}, minmax(0px, 1fr))")'), "place and size", came_to([ran[place] for place in FOLLOWED])),
-        (kit.tag("b", "Fill the module"), f'grid(cards, grid_template_columns="repeat({COLUMNS}, minmax(0px, 1fr))")', "place and size", came_to([filled[place] for place in FOLLOWED])),
+        (kit.tag("a", "Run a programme"), computed(lambda: f'grid(cards, grid_template_columns="repeat({columns()}, minmax(0, 1fr))")'), "place and size", came_to([ran[place] for place in FOLLOWED])),
+        (kit.tag("b", "Fill the module"), f'grid(cards, grid_template_columns="repeat({COLUMNS}, minmax(0, 1fr))")', "place and size", came_to([filled[place] for place in FOLLOWED])),
         (kit.tag("c", "Follow a shear"), f'box(text(…, skew_x="{SHEAR}deg"), skew_x="-{SHEAR}deg")', "place only", came_to([leaned[place] for place in FOLLOWED])),
         (kit.tag("d", "Share a baseline"), f"box(text(…, {pitch}), height={PITCH})", "place only", came_to([let_down[place] for place in FOLLOWED])),
     ]
@@ -145,5 +145,5 @@ def twelve(columns: Any) -> list[Element]:
         kit.table(
             [(name, text(call, classes="code", line_height="16px"), changed, *stands) for name, call, changed, stands in outcome],
             heads=("What becomes of a card", "made by", "what changes", *(row(each, justify_content="end") for each in alone)), left=[1, 2], marked=1, align_items="end",
-            grid_template_columns="216px 470px minmax(0px, 1fr) repeat(3, 148px)"),
+            grid_template_columns="216px 470px minmax(0, 1fr) repeat(3, 148px)"),
     ]
