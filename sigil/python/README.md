@@ -759,9 +759,9 @@ def watches():
   items that are gone rest and leave as ever. It is told as a row that failed is, and
   the list is read again once it has changed.
 
-`sketches/rows_function.py` is a list that gains, loses and moves rows, each of
-which turns by itself. `sketches/fold_function.py` is two that fold open and shut, with
-an empty state, equal tracks, numbers that follow the order and a row that fails.
+`sketches/lists.py` is a race whose rows come, go and pass one another, each with a
+clock of its own, and under it what a row is known by, two equal items, a row that fails,
+lists that fold open and shut and one that is empty.
 
 **A signal read in a body is read once,** in that of a row too. `text(f"{count()} pressed")`
 there shows what `count` was when the body ran, and never another, so it is
@@ -1195,8 +1195,8 @@ def cubes() -> Element:
     return scene(cube(-1.2), cube(1.2), directional_light(direction=(-1, -2, -2)), camera((0, 0, 5)))
 ```
 
-It is React Three Fiber's first example, and `sketches/press_function.py` sets it on a
-page that lists what heard the last move and the last click.
+It is React Three Fiber's first example, and `sketches/point_and_press.py` puts eight
+things under five touches and writes down what heard each of them, and in what order.
 
 - **The event says where the body was met**, as `scene.raycast(x, y)` does, to the
   body and to all that holds it: `event.point` and `event.normal` in the scene, and
@@ -8358,7 +8358,7 @@ belongs to the call of it: another put before that, or one taken out, changes no
 for the others. Those that one call in a loop makes are known by their order, and one
 whose call was moved into another function begins anew.
 
-`python -m sigil watch sketches/tracks_function.py` is a list to try both on.
+`python -m sigil watch sketches/lists/inner_tower.py` is a list to try both on.
 
 **A variable begins anew where the statement that begins it was edited.** With
 `count = signal(0)` saved as `count = signal(10)` it is 10, and everything else is
