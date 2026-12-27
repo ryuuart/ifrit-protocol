@@ -14,7 +14,7 @@ from sigil import Path
 from sigil.io import image
 from sigil.world import Mesh
 
-__all__ = ["Field", "disc", "field", "noise", "sampled", "sheet", "sides", "sky", "slopes", "turned_map"]
+__all__ = ["Field", "disc", "field", "levelled", "noise", "sampled", "sheet", "sides", "sky", "turned_map", "ways"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -68,7 +68,7 @@ def field(mark: Path, wide: float, high: float, density: float, reach: float = 0
     nearest, turns = np.full((rows, columns), reach * reach), np.zeros((rows, columns + 1))
     across, down = (np.arange(columns) + 0.5) * wide / columns - wide / 2, (np.arange(rows) + 0.5) * high / rows - high / 2
     for ring in mark.subpaths():
-        points = np.asarray(ring.points(0.12 / density), float)
+        points = np.asarray(ring.points(0.004 / density), float)     # so fine that a bowl has no corners to mirror
         for (x, y), (to_x, to_y) in zip(points, np.roll(points, -1, 0)):
             step_x, step_y = to_x - x, to_y - y
             length = step_x * step_x + step_y * step_y
@@ -125,10 +125,27 @@ def sheet(at: Field, heights: np.ndarray, every: int = 3) -> Mesh:
     rows, columns = (max(2, round(count / every) + 1) for count in heights.shape)
     x, y = np.meshgrid(np.linspace(-at.wide / 2, at.wide / 2, columns), np.linspace(at.high / 2, -at.high / 2, rows))
     edge, (across, up) = sampled(at.edge, at, x, y), (sampled(part, at, x, y) for part in at.inward)
-    near = np.abs(edge) < 0.6 * every / at.density
+    near = (np.abs(edge) < 0.6 * every / at.density) & (np.hypot(across, up) > 0.8)
     near[[0, -1]] = near[:, [0, -1]] = False
-    x, y = np.where(near, x - edge * across, x), np.where(near, y - edge * up, y)
-    return grid(x, y, sampled(heights, at, x, y), at)
+    while True:
+        to_x, to_y = np.where(near, x - edge * across, x), np.where(near, y - edge * up, y)
+        thin = crushed(to_x, to_y) & near
+        if not thin.any():
+            return grid(to_x, to_y, sampled(heights, at, to_x, to_y), at)
+        near &= ~thin
+
+
+def crushed(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """The points of a net that have a triangle at them turned over or with next to nothing in it. One such shows as a black or white speck."""
+    least = 0.12 * abs((x[0, -1] - x[0, 0]) * (y[-1, 0] - y[0, 0])) / (x.shape[0] - 1) / (x.shape[1] - 1)
+    found = np.zeros(x.shape, bool)
+    corners = {"left": np.s_[:-1, :-1], "right": np.s_[:-1, 1:], "under": np.s_[1:, :-1], "far": np.s_[1:, 1:]}
+    for names in (("left", "under", "right"), ("right", "under", "far")):
+        (ax, ay), (bx, by), (cx, cy) = ((x[corners[name]], y[corners[name]]) for name in names)
+        small = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay) < least
+        for name in names:
+            found[corners[name]] |= small
+    return found
 
 
 def disc(at: Field, heights: np.ndarray, radius: float, every: int = 3) -> Mesh:
@@ -178,16 +195,43 @@ def sides(at: Field, heights: np.ndarray, thick: float, every: int = 6, radius: 
     return Mesh.triangles(*(np.concatenate(each).tolist() for each in (points, triangles, facing, places)))
 
 
-def slopes(heights: np.ndarray, density: float) -> np.ndarray:
-    """Which way each place faces, a step one unit long."""
-    down, across = np.gradient(heights * density)
-    ways = np.dstack([-across, down, np.ones_like(across)])
-    return ways / np.linalg.norm(ways, axis=2, keepdims=True)
+def ways(heights: np.ndarray, density: float) -> tuple[np.ndarray, np.ndarray]:
+    """Which way each place faces, a step one unit long, and how much of its light that leaves it.
+
+    On a crease a place is part of one wall and part of the other. The mean of the ways they face is between the two, and shorter than
+    a step. It has to be made as long as one to be drawn, and level at the foot of a V it would be a bright thread there, so what it was
+    short of is told apart, for the colour.
+    """
+    high = np.pad(heights * density, 1, mode="edge")
+    middle = high[1:-1, 1:-1]
+    total = np.zeros((*heights.shape, 3))
+    for across in (high[1:-1, 2:] - middle, middle - high[1:-1, :-2]):
+        for down in (high[2:, 1:-1] - middle, middle - high[:-2, 1:-1]):
+            total += np.dstack([-across, down, np.ones_like(across)]) / (4 * np.sqrt(1 + across ** 2 + down ** 2))[..., None]
+    length = np.linalg.norm(total, axis=2)
+    return total / length[..., None], length
 
 
-def turned_map(heights: np.ndarray, density: float):
-    """The same as a normal map, green toward the top."""
-    return image(np.rint((slopes(heights, density) * 0.5 + 0.5) * 255).astype(np.uint8))
+def levelled(heights: np.ndarray, radius: float) -> np.ndarray:
+    """Heights as a liquid leaves them: each place the mean of what is ``radius`` places round it, asked three times."""
+    size = max(1, round(radius))
+    for _ in range(3):
+        for axis in (0, 1):
+            added = np.cumsum(np.pad(heights, [(size + 1, size) if each == axis else (0, 0) for each in (0, 1)], mode="edge"), axis)
+            wide = 2 * size + 1
+            heights = (added[wide:] - added[:-wide] if axis == 0 else added[:, wide:] - added[:, :-wide]) / wide
+    return heights
+
+
+def turned_map(facing: np.ndarray):
+    """Ways as a normal map, green toward the top.
+
+    workaround: a map has 256 levels, a third of a degree or more apart, and polished metal shows each as a band. What a place falls short
+    of or goes past its level by is left to chance, so that the bands are a grain too fine to be seen. What is flat has no bands, and is
+    left the same all over, since a clear glaze would show even that grain.
+    """
+    chance = np.where(facing[..., 2:] > 0.99999, 0.5, np.random.default_rng(1).random(facing.shape))
+    return image(np.floor((facing * 0.5 + 0.5) * 255 + chance).astype(np.uint8))
 
 
 def sky(heights: np.ndarray, density: float, far: float = 0.3, ways: int = 16) -> np.ndarray:

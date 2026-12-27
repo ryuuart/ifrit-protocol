@@ -1,7 +1,7 @@
 """Pictures of what is worked: from straight before it under a low sun, and cut through and seen from the end."""
 
 import gc
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import cache
 from math import cos, radians, sin, tan
 
@@ -14,22 +14,25 @@ from sigil.signals import computed, each
 from sigil.world import camera, directional_light
 
 from .bodies import Worked
+from .matters import linear_light
 
-__all__ = ["FILLS", "INK", "MATTER", "RED", "ROOM", "album", "facing", "light_on", "profile", "seen", "sun"]
+__all__ = ["FILLS", "INK", "MATTER", "RED", "ROOM", "album", "facing", "light_on", "photo", "profile", "seen", "shown", "spread", "sun"]
 
 #: How much of what is to be seen a picture has in it. It is a little under all, so that no rim shows.
 FILLS = 0.985
 
 INK, RED, MATTER = kit.PALETTE.foreground, kit.PALETTE.warm, "#a9a294"
 
-#: What there is for metal to mirror when it is looked at from straight before it: a card behind the eye that is bright to one side.
+#: What there is for metal to mirror when it is looked at from straight before it. A wall that leans 60 degrees from the face mirrors what
+#: is 30 degrees behind it, so the panel that goes with the lamp stands there, and is much the brightest.
 ROOM = {
     "Eye": LightPanel("-3deg", "2deg", 6, 2.6, 2.2, "#fffdf8", 150),
     "Card": LightPanel("-40deg", "34deg", 6, 3.0, 3.0, "#fff7ea", 460),
-    "Side": LightPanel("78deg", "8deg", 6, 2.4, 7, "#eef3ff", 700),
-    "Low": LightPanel("-84deg", "-6deg", 6, 1.6, 6, "#ffe9cf", 1500),
+    "Lamp": LightPanel("-112deg", "26deg", 6, 7, 6, "#ffedd2", 5200),
+    "Side": LightPanel("104deg", "-4deg", 6, 3, 7, "#e6edff", 420),
     "Above": LightPanel("20deg", "80deg", 6, 5, 2, "#ffffff", 1200),
 }
+WHITE = 8000                                    # candela per square metre, a little over the face of the brightest
 
 
 def sun(round_: float, high: float, lux: float = 9000, size: float = 0.8):
@@ -76,18 +79,34 @@ def album() -> Album:
     return Album()
 
 
-def seen(things: Worked | Callable[[], object], *, wide: float, tall: float, high: float, round_: float = -66, up: float = 25, lux: float = 9000,
-         fill: float = 0.4, eye: dict | None = None, said: dict | None = None, **shown) -> Element:
+def photo(things: Worked | Callable[[], object], *, wide: float, tall: float, high: float, round_: float = -66, up: float = 25, lux: float = 9000,
+          fill: float = 0.4, eye: dict | None = None, panels: Mapping[str, LightPanel] = {}, white: float = WHITE, said: dict | None = None) -> Image:
     """A picture ``wide`` by ``tall`` of what faces the viewer, ``high`` units of it from the top to the foot, by one lamp.
 
-    ``things`` is what was worked, or a call that makes what is to be seen. ``said`` goes to the scene, and the rest to the picture.
+    ``things`` is what was worked, or a call that makes what is to be seen. ``panels`` are more to mirror, as bright as ``white`` at most, and ``said``
+    goes to the scene.
     """
     def made():
-        around = kit.studio_surroundings(ROOM, ground="#6b665d", wall="#77736b", ceiling="#4a4a4a", diffuse=fill)
+        around = kit.studio_surroundings(ROOM | dict(panels), ground="#403d38", wall="#46433e", ceiling="#2b2b2b", white=white, diffuse=fill)
         given = {"environment": around, "background": "#2a2825", "lamps": [sun(round_, up, lux)]} | (said or {})
         view = camera(**eye) if eye else camera((0, 0, 10), orthographic=FILLS * high)
         return kit.studio(things.body() if isinstance(things, Worked) else things(), view, panels=ROOM, width=wide, height=tall, **given)
-    return image(album().take(made, wide, tall), width=wide, height=tall, flex_shrink=0, **shown)
+    return album().take(made, wide, tall)
+
+
+def shown(picture: Image, **said) -> Element:
+    """A photo on the page, at the size it was taken for."""
+    return image(picture, width=picture.width / 2, height=picture.height / 2, flex_shrink=0, **said)
+
+
+def seen(things: Worked | Callable[[], object], *, rotate: str = "0deg", margin_top: float = 0, **taken) -> Element:
+    return shown(photo(things, **taken), rotate=rotate, margin_top=margin_top)
+
+
+def spread(picture: Image) -> float:
+    """How far the light in a photo goes from its mean, as a share of the mean: 0 for a blank sheet."""
+    light = linear_light(np.frombuffer(picture.rgba8(), np.uint8).reshape(-1, 4)[:, :3] / 255) @ (0.2126, 0.7152, 0.0722)
+    return float(light.std() / light.mean())
 
 
 def facing(picture: Element, wide: float, high: float, at: float | None = None, **said) -> Element:
@@ -102,9 +121,12 @@ def facing(picture: Element, wide: float, high: float, at: float | None = None, 
     return box(picture, canvas(line, position="absolute", inset=0), position="relative", flex_shrink=0, **said)
 
 
-def profile(thing: Worked, wide: float, at: float, *, deep: float = 0.16, over: float = 0.05, laid: str = RED,
+def profile(thing: Worked, wide: float, at: float, *, deep: float = 0.16, thick: float | None = None, over: float = 0.05, laid: str = RED,
             also: Callable[[Graphics, Callable], None] | None = None, middle: float = 0, **said) -> Element:
-    """The same line seen from the end, as wide as the picture and no deeper than it is: the matter, and whatever was laid over it."""
+    """The same line seen from the end, as wide as the picture and drawn to the same scale: the matter, and whatever was laid over it.
+
+    With ``thick`` its back is seen too, and where the tool came to it there is nothing. Without, it goes on down past the picture.
+    """
     def draw(pen: Graphics):
         scale = pen.width / wide
 
@@ -125,7 +147,12 @@ def profile(thing: Worked, wide: float, at: float, *, deep: float = 0.16, over: 
             pen.fill(laid)
             pen.polygon([*zip(*on(across, np.maximum(level, heights))), *zip(*(part[::-1] for part in on(across, heights - 0.002)))])
         pen.fill(MATTER)
-        pen.polygon([*zip(*on(across, np.maximum(heights, -deep * 2))), *zip(*(part[::-1] for part in on(across, np.full_like(across, -deep * 2))))])
+        back = thick or 2 * deep
+        there = heights > -back + 1e-6
+        begins = np.flatnonzero(np.diff(np.concatenate([[False], there, [False]]).astype(int)))
+        for first, end in zip(begins[::2], begins[1::2]):
+            part = across[first:end]
+            pen.polygon([*zip(*on(part, heights[first:end])), *zip(*(line[::-1] for line in on(part, np.full_like(part, -back))))])
         if also:
             also(pen, on)
     return canvas(draw, flex_shrink=0, **said)

@@ -6,7 +6,7 @@ from math import radians, tan
 
 import numpy as np
 
-from .field import Field
+from .field import Field, levelled
 
 __all__ = ["Work", "chopped", "claw", "cut", "die", "flats", "matted", "pierced", "point", "pressed", "punched", "raised", "rubbed", "smooth", "struck", "sunk",
            "worn"]
@@ -45,8 +45,8 @@ def raised(high: float, frame: float = 0.07, wall: float = 0.018) -> Work:
 
 @cache
 def struck(high: float, soft: float = 0.035) -> Work:
-    """Metal that rose into a die: soft at the edge, and domed, since what lies farthest from the field fills last."""
-    return lambda at: high * (1 - np.exp(-np.maximum(at.edge / soft + 0.3, 0) ** 1.5))
+    """Metal that rose into a die: soft at the foot and round over the top, flat along the middle of a stroke that is wide enough."""
+    return lambda at: high * levelled(smooth(-0.15 * soft, soft, at.edge), 0.16 * soft * at.density)
 
 
 @cache
@@ -73,14 +73,19 @@ def pierced(thick: float) -> Work:
 
 @cache
 def worn(work: Work, by: float) -> Work:
-    """A work with ``by`` rubbed off its face, and the edge gone first, where the rubbing comes from two sides."""
+    """A work with ``by`` rubbed off its face, from which it is measured anew, and every edge made round on both sides of the line it was.
+
+    What stands over the mean of what is round it goes down to that, again and again, and what lies under it is out of reach. So an edge
+    that is rubbed from two sides goes first, and no hollow is made deeper. Last, the foot of the hollow is a little less keen.
+    """
     if not by:
         return work
 
     def rubbed(at: Field):
-        heights, round_ = work(at), 0.7 * by
-        apart = (heights + by) / round_
-        return heights - round_ * np.logaddexp(0, apart) + by
+        heights = np.minimum(work(at) + by, 0)
+        for _ in range(8):
+            heights = np.minimum(heights, levelled(heights, 0.45 * by * at.density))
+        return levelled(heights, 0.38 * by * at.density) if by * at.density > 4 else heights
     return rubbed
 
 
@@ -89,7 +94,7 @@ def chopped(work: Work, long: float = 0.045, by: float = 0.006) -> Work:
     """A work as the chisel leaves it: a flat to each blow, square to the edge."""
     def facets(at: Field):
         heights, blow = work(at), at.along / long + 0.6 * at.noise(0.2, 1, 5)
-        return heights + by * (np.abs(blow % 1 - 0.5) * 2 - 0.5) * smooth(0, 0.015, at.edge)
+        return heights - by * (blow % 1) * smooth(0, 0.008, at.edge)
     return facets
 
 

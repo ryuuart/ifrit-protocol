@@ -6,7 +6,8 @@ the section that the tool leaves: the body and its shadow, the way it faces, how
 what a cloth has rubbed bright, where dirt has stayed, how deep an enamel is and so how dark.
 
 The field is numbers and not a picture, so that it can be as fine as a wall asks. It is made here in NumPy, and so are the bodies, whose
-surface really goes down: the relief that a material has of its own only turns the light, which is shown at the end beside this.
+surface really goes down: the relief that a material has of its own only turns the light, which is shown at the end beside this. The
+sheet begins as the lamp of the bench is at its lowest over the stone, when both walls of every letter show.
 
 EDIT THESE FIRST, a word or a number each
   LINES, STATES   in carved_marks.bench, the inscription and how far each letter of its last line has come.
@@ -16,7 +17,7 @@ EDIT THESE FIRST, a word or a number each
   MATTERS         a name and a matter, of carved_marks.matters. A line more is a column more.
   MARKS           a name and a path. A line more is another in the row of marks.
   UP              how high the lamp of the figures stands over the face, in degrees. ANGLES: the V's that are compared.
-  SWING, LOOP     how far the key of the bench goes to each side of where it stands, in degrees, and the seconds of a round.
+  SWING, LOOP     how far the lamps of the bench go to each side of where they stand, in degrees, and the seconds of a round.
   PANELS          in carved_marks.bench, the light on the bench. ROOM, in carved_marks.pictures, what metal mirrors in the figures.
 """
 
@@ -25,24 +26,26 @@ from typing import NamedTuple
 
 import numpy as np
 
-from carved_marks.bench import bench, lit, sunburst
+from carved_marks.bench import LAST, STRIP, bench, last_line, lit, sunburst
 from carved_marks.bodies import Worked, worked
+from carved_marks.field import turned_map, ways
 from carved_marks.marks import letter, mason, seal, wedges
 from carved_marks.matters import (
-    Laid, Matter, bare, brass, bronze, celadon, clay, dipped, enamel, encoded, gilt, limestone, linear, oak, silver, slate,
+    Laid, Matter, bare, brass, bronze, celadon, clay, dipped, enamel, encoded, gilt, hopton, limestone, linear, oak, pickled, silver, slate,
 )
-from carved_marks.pictures import INK, RED, FILLS, album, facing, light_on, profile, seen
+from carved_marks.pictures import INK, RED, FILLS, album, facing, light_on, photo, profile, seen, shown, spread
 from carved_marks.works import Work, claw, cut, flats, matted, pierced, point, pressed, punched, raised, rubbed, struck, sunk, worn
 from sigil import Graphics, Path, kit, paths, sketch, solids, use_time
 from sigil.elements import box, canvas, column, row, rule, text
 from sigil.fills import distance
 from sigil.io import image
 from sigil.signals import computed
+from sigil.kit import LightPanel
 from sigil.world import camera, cuboid, material, model, plane, texture
 
-SWING, LOOP = 24, 16
-WIDE, HIGH = 1360, 780                          # the large picture
-EYE = {"position": (0, 2.35, 8.2), "target": (0, 0.72, 0), "fov": "21deg"}
+SWING, LOOP = 17, 16
+WIDE, HIGH = 1360, 740                          # the large picture
+EYE = {"position": (0, 2.35, 8.2), "target": (0, 0.66, 0), "fov": "20.4deg"}
 UP = 25
 R = letter("R", 0.68)
 TILE = 1.24, 0.90
@@ -62,6 +65,24 @@ def stem_and_hair(made: Worked) -> tuple[float, float]:
 def stem_wide(made: Worked) -> float:
     at = made.cut.at
     return 2 * float(at.edge[(at.x < -0.08) & (np.abs(at.y) < 0.02)].max())
+
+
+# The line that is under way.
+
+STAGES = {"R": ("Finished", "Cut, its edge rubbed, and red lead laid in."), "O": ("Finished", "The red is gone from the edge first."),
+          "M": ("Cut", "cut(60). Both walls clean."), "A": ("Chopped", "To its full depth, a blow at a time. A flat to each."),
+          "N": ("Roughed out", "Most of the waste is out, inside the lines."), "V": ("Stabbed", "A line of blows down the middle, for the chips to break to."),
+          "S": ("Drawn", "With a flat brush, which is where its thick and thin come from.")}
+
+
+def under_way():
+    """The last line of the slab as a strip, and under each letter how far it has come."""
+    wide, high = STRIP
+    names = [box(text(STAGES[name][0], classes="label"), text(STAGES[name][1], classes="caption"), position="absolute", top=0,
+                 left=WIDE * ((first + end) / 2 / wide / FILLS + 0.5) - 68, width=138)
+             for name, first, end in LAST]
+    return (seen(last_line(), wide=WIDE, tall=WIDE * high / wide, high=high, round_=-62, up=20, lux=7600),
+            box(*names, position="relative", height=76))
 
 
 # What happens to the matter.
@@ -85,8 +106,8 @@ def tile(work: Work, matter: Matter, laid: Laid = bare, mark: Path = R, **said) 
 
 
 def deeds() -> list[Deed]:
-    v, floor, coin = tile(cut(60), limestone), tile(sunk(0.05), limestone), tile(struck(0.045), silver)
-    push, old = tile(pressed(0.055), clay), tile(worn(cut(60), 0.3 * stem_and_hair(v)[0]), limestone)
+    v, floor, coin = tile(cut(60), hopton), tile(sunk(0.05), hopton), tile(struck(0.045), silver)
+    push, old = tile(pressed(0.055), clay), tile(worn(cut(60), 0.25 * stem_and_hair(v)[0]), hopton)
     left = tile(matted(raised(0.055), 0.045), bronze)
     deep, thin = stem_and_hair(v)
     moved = push.cut.heights
@@ -99,15 +120,15 @@ def deeds() -> list[Deed]:
         Deed("Left standing", left, f"{np.mean(left.cut.heights < -0.02):.0%}", "of the plate beaten down round it",
              "The top is where hands come, so it is bright. The ground is matted with a ring punch, and brown and green stay in the foot of the wall."),
         Deed("Struck", coin, f"{stem_and_hair(coin)[1] / stem_and_hair(coin)[0]:.0%}", "of the stem's height in the hairline",
-             "The die, over the piece, is the same field with the other sign. Metal flows up into it, and the stroke is soft at its edge and domed."),
-        Deed("Pushed aside", push, f"{moved[moved > 0].sum() / -moved[moved < 0].sum():.2f}", "of the hollow stands in the lip",
-             "Clay is not taken away. What was in the hollow stands up round it, and by that lip a stamp is told from a cut."),
+             "The die, over the piece, is the same field with the other sign. Metal flows up into it, so the stroke is round at its foot and over its top. What is narrow fills less of the die."),
+        Deed("Pushed aside", push, f"{moved.max() / -moved.min():.0%}", "of the hollow's depth, the height of its lip",
+             "Clay is not taken away. The lip is made as high as it takes to hold all that was in the hollow, and by it a stamp is told from a cut."),
         Deed("Gone through", tile(pierced(0.05), brass), "1", "bridge, or the counter falls out",
-             "Light goes on and lies on whatever is behind. The bar beside the stem is all that holds the middle of the R."),
-        Deed("Put in", tile(sunk(0.05), silver, enamel()), "0", "is left of the hollow", "Glass is melted into a sunk letter and stoned level. The light goes "
-             "down to the silver and up again through it, so its colour is its depth.", laid="#1d8a55"),
+             "The plate is in three pieces along the line. Light goes on between them and lies on whatever is behind. The bar beside the stem holds the middle of the R."),
+        Deed("Put in", tile(sunk(0.05), silver, enamel()), "0", "is left of the hollow", "Glass is melted into a sunk letter and stoned level, so no wall is left to throw "
+             "a shadow. The light goes down to the silver and up again, and the colour is of how deep that is.", laid="#1d8a55"),
         Deed("Worn", old, f"{stem_and_hair(old)[1] / thin:.0%}", f"of the hairline is left where the stem has {stem_and_hair(old)[0] / deep:.0%}",
-             "The edge goes first, since it is rubbed from two sides. It is round now and has lost its line, and a thin stroke is gone long before a thick one."),
+             "The edge goes first, since it is rubbed from two sides. It is round now and ends at no line, and a thin stroke is gone long before a thick one."),
     ]
 
 
@@ -139,7 +160,7 @@ def done(deed: Deed):
 
     if deed.name == "Gone through":
         cut_ = tile(pierced(0.05), brass, mark=BRIDGED)
-        below = profile(cut_, wide, THROUGH, height=62, over=0.06, deep=0.05)
+        below = profile(cut_, wide, THROUGH, height=62, over=0.06, thick=0.05)
     else:
         below = profile(deed.made, wide, THROUGH, height=62, laid=deed.laid, over=0.075 if deed.name == "Struck" else 0.06,
                         also=with_die if deed.name == "Struck" else None)
@@ -154,7 +175,7 @@ def done(deed: Deed):
 def compass():
     """The same slab lit from eight sides, each picture standing on the side its light comes from."""
     side = across(3, across(12) * 5 + 80, 8)
-    small, best = worked(R, cut(60), limestone, size=(0.86, 0.86), density=420, every=2), 45
+    small, best = worked(R, cut(60), hopton, size=(0.86, 0.86), density=420, every=2), 45
     cells = {}
     for turn in range(-135, 181, 45):
         name = "best" if turn == best else ""
@@ -199,7 +220,7 @@ RAISED = (785 - 20) / 2
 
 
 def cut_or_raised():
-    made = worked(letter("&", 0.68), cut(75), limestone, size=(1.0, 0.92), density=520, every=2)
+    made = worked(letter("&", 0.68), cut(75), hopton, size=(1.0, 0.92), density=520, every=2)
 
     def picture(**said):
         return seen(made, wide=RAISED, tall=0.92 * RAISED, high=0.92, up=22, **said)
@@ -223,7 +244,7 @@ def lit_share(angle: float, up: float) -> float:
 
 
 def how_high(up):
-    made = worked(R, cut(60), limestone, size=(0.86, 0.86), density=420, every=2)
+    made = worked(R, cut(60), hopton, size=(0.86, 0.86), density=420, every=2)
     row_of = kit.comparison(*(kit.figure(seen(made, wide=across(6), tall=across(6), high=0.86, up=each, lux=6400), label=f"{each}°",
                                          caption=f"{lit_share(60, each):.0%} of the far wall") for each in HEIGHTS))
     lean = 60                                   # each wall of a V of 60 degrees leans as far from the face
@@ -241,7 +262,7 @@ LOW = -0.17                                     # where only the stem is near, a
 def angles():
     side = across(4, 1015)
     for angle in ANGLES:
-        made = tile(cut(angle), limestone)
+        made = tile(cut(angle), hopton)
         half, wide = stem_wide(made) / 2, 0.36
         at = made.cut.at
         stem = float(at.x[0, at.edge[at.edge.shape[0] // 2, :at.edge.shape[1] // 2].argmax()])
@@ -249,8 +270,8 @@ def angles():
             facing(seen(made, wide=side, tall=side * TILE[1] / TILE[0], high=TILE[1], up=UP), *TILE, LOW),
             profile(made, wide, LOW, height=146, over=0.05, deep=0.17, middle=stem, also=light_on(angle, UP, half, stem), margin_top=6),
             label=f"{angle}°", code=f"cut({angle})",
-            caption={45: "For slate and fine marble, whose edge will stand.", 60: "What most letters are cut at.",
-                     90: "For limestone and sandstone, whose edge would crumble if it were keener.", 120: "Hardly a shadow. Wood, and soft stone out of doors."}[angle])
+            caption={45: "For slate, whose edge will stand.", 60: "For marble and close limestone. What the letters here are cut at.",
+                     90: "For limestone and sandstone, whose edge would crumble if it were keener.", 120: f"The far wall is nearly all lit and the near one still dark. With the lamp {90 - 120 // 2 - UP}° higher it would be lit too."}[angle])
 
 
 def angle_table():
@@ -295,7 +316,7 @@ OF_MARKS = {"R": "Stem, hairline, bowl.", "&": "A wall for every way there is.",
 
 def marks():
     for name, mark in MARKS.items():
-        made = worked(mark, cut(60), slate if name in ("8", "&") else limestone, gilt if name == "8" else bare, size=(0.96, 0.96), density=440, every=2)
+        made = worked(mark, cut(60), slate if name in ("8", "&") else hopton, gilt if name == "8" else bare, size=(0.96, 0.96), density=440, every=2)
         yield kit.figure(seen(made, wide=across(6), tall=across(6), high=0.96, up=UP), label=name, caption=OF_MARKS[name])
 
 
@@ -316,8 +337,8 @@ def one_depth():
     made = tile(cut(60), slate, gilt)
     told, words = made.material, {}
     steps = [("Which way it faces", "normal_texture", "The body goes down and is white."), ("Colour", "color_texture", "Paint of a gold colour."),
-             ("Metal", "metallic_texture", "What is hollow mirrors, and one wall has the light and the other the dark."),
-             ("Roughness", "roughness_texture", "Leaf is smoother than slate, so it takes the lamp in a line.")]
+             ("Metal", "metallic_texture", "What is hollow mirrors: one wall the lamp, and the other the dark side of the room."),
+             ("Roughness", "roughness_texture", "Leaf is smoother than slate. What it mirrors draws together, and the lit walls of the bowl run from bright to dark.")]
     maps = [("The field", pictured(made.cut.at.edge, -0.08, 0.08), "how far from the edge"), ("Height", pictured(made.cut.heights, -0.09, 0), "cut(60)"),
             ("Facing", drawn_as(told.normal_texture.source), "normal_texture"), ("Open to the sky", pictured(made.cut.open), "into the colour"),
             ("Colour", drawn_as(told.color_texture.source), "color_texture"), ("Metal", drawn_as(told.metallic_texture.source), "metallic_texture"),
@@ -336,19 +357,25 @@ def one_depth():
 KEPT = 26.0, 5.0, 13.0                          # how fast each of red, green and blue is lost on its way through the enamel
 
 
+WINDOW = {"Window": LightPanel("-3.4deg", "3.4deg", 6, 0.62, 0.74, "#f4f8ff", 220)}
+
+
 def glass_over():
-    """Two things that have a top and a bottom: each is told its colour by the one and its shine by the other."""
-    side = across(4, 1015)
-    follows, seal_ = (worked(seal(0.72), pressed(0.045), matter, size=(0.96, 0.9), density=480, every=2) for matter in (dipped, celadon))
-    ray = worked(Path.circle(0, 0, 0.40), sunburst, silver, enamel(KEPT), size=(0.96, 0.9), density=480, every=2)
-    dry = worked(Path.circle(0, 0, 0.40), sunburst, silver, size=(0.96, 0.9), density=480, every=2)
+    """Things that have a top and a bottom: each is told its shine by the one and its colour by the other. They are seen from near by, so
+    that a top which is flat has the edge of a window in it."""
+    of = {"density": 480, "every": 2}
+    thin, ran = (worked(seal(0.72), pressed(0.045), matter, size=(0.90, 0.90), **of) for matter in (dipped, celadon))
+    dry, deep, both = (worked(Path.circle(0, 0, 0.40), sunburst, pickled, laid, size=(0.90, 0.90), **of)
+                       for laid in (bare, enamel(KEPT), enamel(KEPT, 0.2)))
     pictures = [
-        (follows, "A thin glaze", "dipped", "As thick on an edge as in a hollow. It shines as the clay lies, and is one colour."),
-        (seal_, "A glaze that ran", "celadon", "It drew itself level. The shine is of its top, and the colour of how thick it is: deep where it pooled, pale on an edge."),
-        (dry, "Silver, cut in rays", "sunk, 0.02 to 0.06", "Forty V's from the middle, deeper as they go out."),
-        (ray, "Enamel over them, level", "enamel()", "The top is flat and shines as one. The rays are seen because the glass over them is deeper."),
+        (thin, "A thin glaze", "dipped", "As thick on an edge as in a hollow. It shines as the clay lies, and is one colour."),
+        (ran, "A glaze that ran", "celadon", "It drew itself nearly level. The shine is of its top, and the colour of how thick it is: grey green where it pooled, pale on an edge."),
+        (dry, "Silver, cut in rays", "sunburst, pickled", "Pickled white for the glass. Forty V's from the middle, deeper as they go out."),
+        (deep, "Enamel, by its depth", "enamel(KEPT)", "The top is flat and has one window in it. All there is of the rays is that the glass is deeper over them."),
+        (both, "And by its floor", "enamel(KEPT, floor=0.2)", "With a fifth of which way the silver faces. That is what makes rays flash, and depth what makes them green."),
     ]
-    return [kit.figure(seen(made, wide=side, tall=0.9 / 0.96 * side, high=0.9, up=UP + 8), label=name, code=code, caption=said)
+    near = {"position": (0, 0, 3.0), "fov": "16.4deg"}
+    return [kit.figure(seen(made, wide=across(6), tall=across(6), high=0.9, up=UP + 8, eye=near, panels=WINDOW, white=20000, lux=5600), label=name, code=code, caption=said)
             for made, name, code, said in pictures]
 
 
@@ -362,22 +389,33 @@ def by_depth(pen: Graphics):
 
 # The edge, and the tool.
 
+WEAR = {0: "Sharp. Every wall starts at a line.", 0.05: "Handled. The line is a soft one.", 0.12: "Rounded. The lit wall fades into the face, and the serif is blunt.",
+        0.25: "The serif has gone, and most of the hairline after it.", 0.40: "The hairline has gone. The stem is a dent that has kept its place and lost what drew it."}
+
+
 def wearing():
-    size, wide, high = letter("R", 1.0), 0.27, 0.21
-    stem = size.transformed((1, 0, 0, 1, 0.262, -0.2))
-    stem_width = 0.12
-    for share in (0, 0.02, 0.05, 0.10, 0.20):
-        made = worked(stem, worn(cut(60), share * stem_width), limestone, size=(wide, high), density=1700, every=3)
-        yield kit.figure(seen(made, wide=across(5), tall=across(5) * high / wide, high=high, round_=-74, up=16, lux=4300),
-                         profile(made, wide, 0, height=118, over=0.012, deep=0.12),
-                         label=f"{share:.0%} of its width", code=f"worn(cut(60), {share * stem_width:.3g})", caption=WEAR[share])
+    size, wide, high, line = letter("R", 1.0), 0.60, 0.46, -0.11
+    corner = size.transformed((1, 0, 0, 1, 0.16, 0.38))
+    whole = worked(corner, cut(60), hopton, size=(wide, high), density=900, every=2)
+    stem, hair = depths(whole)
+    for share, said in WEAR.items():
+        made = worked(corner, worn(cut(60), round(share * stem, 4)), hopton, size=(wide, high), density=900, every=2)
+        left, thin = depths(made)
+        yield kit.figure(
+            facing(seen(made, wide=across(5), tall=across(5) * high / wide, high=high, round_=-60, up=18, lux=6400), wide, high, line),
+            profile(made, wide, line, height=92, over=0.02, deep=0.14),
+            label=f"{share:.0%} of the stem's depth", code=f"worn(cut(60), {share * stem:.2g})",
+            caption=f"{said} Left: {left / stem:.0%} of the stem, {thin / hair:.0%} of the hairline.")
 
 
-WEAR = {0: "Sharp. Each wall starts at a line.", 0.02: "Handled. A hair of the edge is gone.",
-        0.05: "The edge is round, and light goes round it.", 0.10: "The bright wall fades into the face, and ends at no line.",
-        0.20: "A dent. It has kept most of its depth, and lost what drew it."}
+def depths(made: Worked) -> tuple[float, float]:
+    """How deep the stem is and how deep the top of the bowl, in the corner of the R that is worn."""
+    at, heights = made.cut.at, -made.cut.heights
+    return float(heights[(at.y < -0.1) & (np.abs(at.x + 0.10) < 0.12)].max()), float(np.percentile(heights[(np.abs(at.x - 0.15) < 0.03) & (at.y > 0.02)], 99.5))
+
+
 TOOLS = {"The claw": (claw, limestone, "Teeth, dragged. How a face is brought down."), "The point": (point, limestone, "Pits and runs. How a block is roughed out."),
-         "The flat": (flats, limestone, "A blow beside a blow."), "The matting punch": (punched, bronze, "Rings over rings, to make a ground dull."),
+         "The flat": (flats, limestone, "A blow beside a blow."), "The matting punch": (punched, bronze, "Rings over rings. Metal keeps its marks under any lamp, since it mirrors."),
          "Rubbed": (rubbed, limestone, "With sand, and then a finer stone. What is left is the stone's own.")}
 
 
@@ -385,8 +423,8 @@ def tools():
     size = {"wide": across(5), "tall": across(5) * 0.5 / 0.9}
     for name, (work, matter, said) in TOOLS.items():
         made = worked(Path.circle(9, 9, 0.1), work, matter, size=(0.9, 0.5), density=560, every=2)
-        yield kit.figure(seen(made, high=0.5, round_=-60, up=12, lux=14000, **size),
-                         seen(made, high=0.5, round_=-60, up=78, lux=5200, margin_top=2, **size), label=name, caption=said)
+        low, high = photo(made, high=0.5, round_=-60, up=12, lux=14000, **size), photo(made, high=0.5, round_=-60, up=78, lux=5200, **size)
+        yield kit.figure(shown(low), shown(high, margin_top=2), label=name, code=f"{spread(low):.2f} low, {spread(high):.2f} high", caption=said)
 
 
 # Lit, and not displaced.
@@ -399,8 +437,8 @@ def two_ways():
     deep = widest / tan(radians(30))
     relief = material("#d5c8ac", roughness=0.94, specular=0.3, relief_depth=-deep,
                       relief=texture(distance(placed, ("white", -widest), ("black", 0)), wide * large, high * large, density=0.7))
-    made = worked(big.transformed((0.001, 0, 0, 0.001, 0, 0)), cut(60), limestone, size=(wide, high), density=500, every=2)
-    plain = made._replace(material=material("#d5c8ac", roughness=0.94, specular=0.3, normal_texture=made.material.normal_texture),
+    made = worked(big.transformed((0.001, 0, 0, 0.001, 0, 0)), cut(60), hopton, size=(wide, high), density=500, every=2)
+    plain = made._replace(material=material("#d5c8ac", roughness=0.94, specular=0.3, normal_texture=turned_map(ways(made.cut.heights, 500)[0])),
                           around=material("#d5c8ac", roughness=0.94))
     low = {"position": (0.0, -3.4, 0.62), "target": (0.02, -0.12, 0), "up": (0, 0, 1), "fov": "14.5deg"}
 
@@ -426,35 +464,34 @@ def two_ways():
 UNSEEN = ("Light does not go from wall to wall. Pale walls light one another, and what that comes to is worked into their colour. The shade in a hollow is in "
           "the colour too, so it dims the lamp as well as the sky, and the bright wall of a cut is a little duller than it would be. How deep a glaze "
           "or an enamel is, is a colour worked out for an eye straight before it, and does not change as one leans. The lamp of the bench is a spot, though what metal "
-          "mirrors is a panel, since a panel's shadow is too coarse for a letter. No stone was ever stamped, nor oak filled with enamel: "
-          "the crossing does what it is told.")
+          "mirrors is a panel, since a panel's shadow is too coarse for a letter. No stone was ever stamped, nor oak filled with enamel, and a V of 60° would not "
+          "stand in porous limestone: the crossing does what it is told.")
 
 
 STUFF = {
-    "slab": ("Inscription", "cut(60), limestone, minium",
-             ("SENATVS POPVLVSQVE ROMANVS, the last line under way: R and O red, M cut, A still in its chops, N roughed out, V stabbed down its middle, "
-              "S only drawn.")),
-    "slate": ("House number", "cut(72), slate, gilt", "An 8 has a wall for every direction, so as the lamp goes round the gold passes it on."),
+    "slab": ("Inscription", "cut(60), marble, minium", "The Senate and People of Rome, red lead in what is finished. The last line is under way, and is below."),
+    "slate": ("House number", "cut(80), slate, gilt", "One wall of the gold has the lamp in it. As the lamps go round it fades there, and the wall across from it lights."),
     "plaque": ("Plaque", "matted(raised(…)), bronze", "Hands have kept the letters bright. The ground, beaten with a ring, keeps its green."),
     "die": ("Die, piece, blank", "die(struck(…)), steel; struck(…), silver", "One field with two signs, turned over between them."),
     "tile": ("Tile", "pressed(0.034), celadon", "Good fortune, stamped before it was glazed. The glaze is deep where it pooled."),
-    "medal": ("Medal", "sunburst, gold, enamel", "Rays cut in the floor, and green glass stoned level over them."),
-    "stencil": ("Stencil", "extrude(subtract(…))", "The lamp goes through, and lays the R along the bench."),
+    "medal": ("Medal", "sunburst, gold, enamel(…)", "Rays cut in the floor, and green glass stoned level over them."),
+    "stencil": ("Stencil", "extrude(subtract(…))", "The lamp goes through, and lays the R on a card, where it moves as the lamp does."),
 }
 
 
-@sketch(size=(1440, 7360), capture_at=0.01, pixel_ratio=2)
+@sketch(size=(1440, 7700), capture_at=0.01, pixel_ratio=2)
 def carved_marks():
     time = use_time()
-    turn = computed(lambda: radians(SWING * sin(tau * time() / LOOP)))
+    turn = computed(lambda: radians(-SWING * cos(tau * time() / LOOP)))
     row_of, chart = how_high(UP)
     maps, built = one_depth()
     sheet = kit.stage(
         box(lit(*bench().values(), camera(**EYE), turn=turn, width=WIDE, height=HIGH), flex_shrink=0),
         kit.comparison(*(column(text(name, classes="label"), text(code, classes="code"), text(said, classes="caption"), gap=3)
                          for name, code, said in STUFF.values()), gap=16),
+        kit.section("One line, seven stages", *under_way(), note="ROMANVS as it stands on the slab, close to. Each letter is as far as the one before it was a while ago."),
         kit.section("What happens to the matter", kit.comparison(*map(done, deeds()), columns=4),
-                    note="One letter, one lamp, eight works. Under each it is cut through along the red line, and drawn no deeper than it is."),
+                    note="One letter, one lamp, eight works. Under each it is cut through along the red line, and drawn to the same scale."),
         kit.columns(
             kit.section("Which side the light comes from", compass(), note="A stroke that lies along the light has two walls alike, and no valley."),
             kit.section("Cut, or raised?", cut_or_raised(), by_stroke(), text(
@@ -471,15 +508,15 @@ def carved_marks():
                     code="worked(R, cut(60), slate, gilt)"),
         kit.section("Any mark", kit.comparison(*marks()), note="One work, and six drawings."),
         kit.section("One depth tells every word", maps, built, note="Seven drawings of one field, and gilt slate made of them a word at a time."),
-        kit.section("A top and a bottom", kit.columns(kit.comparison(*glass_over()), column(
-            canvas(by_depth, height=40), kit.chart({name: glassy(rate) for name, rate in zip(("red", "green", "blue"), KEPT)}, x=(0, 0.09), y=(0, 1), height=170,
+        kit.section("A top and a bottom", kit.comparison(*glass_over(), column(
+            canvas(by_depth, height=34), kit.chart({name: glassy(rate) for name, rate in zip(("red", "green", "blue"), KEPT)}, x=(0, 0.09), y=(0, 1), height=150,
                                                    x_ticks=(0, 0.03, 0.06, 0.09), y_ticks=(0, 0.5, 1), names_at={"red": 0.052, "green": 0.06, "blue": 0.045}),
             text("What is left of each colour after going down so deep and up again. Nothing is mixed: green is only what is lost last.", classes="caption"),
-            gap=8), spans=(9, 3)),
+            gap=8)),
             note="What is over a matter mirrors with its top and is coloured by how far down the matter lies."),
-        kit.section("The edge goes first", kit.comparison(*wearing()), note="One stem, close to, under a lamp 16° up, and cut through."),
+        kit.section("The edge goes first", kit.comparison(*wearing()), note="The top of the stem and the arch of the bowl, close to, under a lamp 18° up. A hairline goes before a stem."),
         kit.section("What the tool leaves", kit.comparison(*tools()),
-                    note="Above under a lamp 12° up, below under one nearly overhead, where the same face shows next to nothing."),
+                    note="Above under a lamp 12° up, below under one nearly overhead. The figures are how far the light in each picture strays from its mean."),
         kit.section("Lit, and not displaced", kit.comparison(*two_ways()), text(UNSEEN, classes="caption", max_width=1000),
                     note="The library's own relief beside a body that goes down. One outline, one lamp."),
         title="Carved marks",

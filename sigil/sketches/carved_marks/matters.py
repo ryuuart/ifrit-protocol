@@ -13,11 +13,11 @@ from sigil.color import rgba
 from sigil.io import image
 from sigil.world import Material, material
 
-from .field import Field, noise, turned_map
+from .field import Field, levelled, noise, turned_map, ways
 from .works import smooth
 
-__all__ = ["Cut", "Laid", "Matter", "Surface", "bare", "brass", "bronze", "celadon", "clay", "dipped", "dust", "enamel", "encoded", "gilt", "limestone", "linear",
-           "minium", "oak", "silver", "slate", "steel"]
+__all__ = ["Cut", "Laid", "Matter", "Surface", "bare", "brass", "bronze", "celadon", "clay", "dipped", "dust", "enamel", "encoded", "gilt", "gold", "hopton", "limestone", "linear", "linear_light",
+           "marble", "minium", "oak", "pickled", "silver", "slate", "steel"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -39,10 +39,11 @@ class Surface:
     grain: np.ndarray | float = 0.0             # heights too fine for a body, which only turn the light
     coat: np.ndarray | float = 0.0
     level: np.ndarray | None = None             # the top of what is over it, where that is not the top of the matter
+    floor: float = 0.0                          # how much of which way the matter faces is seen through what is over it
     specular: float = 0.5
 
     def material(self, cut: Cut) -> Material:
-        shape, density = cut.at.edge.shape, cut.at.density
+        density = cut.at.density
 
         def map_of(amount, word):
             if isinstance(amount, (int, float)):
@@ -50,12 +51,13 @@ class Surface:
             return {f"{word}_texture": image(np.rint(np.clip(amount, 0, 1) * 255).astype(np.uint8))}
 
         coat = map_of(self.coat, "clearcoat") if not isinstance(self.coat, (int, float)) or self.coat else {}
+        top = cut.heights if self.level is None else self.level
         if coat:
-            top = cut.heights if self.level is None else self.level
-            coat |= {"clearcoat_roughness": 0.04, "clearcoat_normal_texture": turned_map(top, density)}
-        return material(color_texture=image(np.rint(encoded(np.broadcast_to(self.color, (*shape, 3))) * 255).astype(np.uint8)),
-                        normal_texture=turned_map(cut.heights + self.grain, density), specular=self.specular,
-                        **map_of(self.rough, "roughness"), **map_of(self.metal, "metallic"), **coat)
+            coat |= {"clearcoat_roughness": 0.04, "clearcoat_normal_texture": turned_map(ways(top, density)[0])}
+        facing, kept = ways(top + self.floor * (cut.heights - top) + self.grain, density)
+        color, rough = self.color * kept[..., None], np.sqrt(self.rough ** 2 + 0.5 * (1 - kept))       # two ways at once is a rough place
+        return material(color_texture=image(np.rint(encoded(color) * 255).astype(np.uint8)), normal_texture=turned_map(facing), specular=self.specular,
+                        **map_of(rough, "roughness"), **map_of(self.metal, "metallic"), **coat)
 
 
 Matter = Callable[[Cut], Surface]
@@ -64,7 +66,10 @@ Laid = Callable[[Cut, Surface], Surface]
 
 def linear(color) -> np.ndarray:
     """A colour as light, from 0 to 1."""
-    shown = np.array(rgba(color)[:3])
+    return linear_light(np.array(rgba(color)[:3]))
+
+
+def linear_light(shown: np.ndarray) -> np.ndarray:
     return np.where(shown <= 0.04045, shown / 12.92, ((shown + 0.055) / 1.055) ** 2.4)
 
 
@@ -98,7 +103,25 @@ def limestone(cut: Cut) -> Surface:
     pores = smooth(0.50, 0.68, at.noise(0.024, 2, 7)) * smooth(0.0, 0.6, at.noise(0.35, 2, 8))
     color = linear("#dfd5bd") * (1 + 0.10 * beds + 0.10 * cloud + 0.07 * fine)[..., None]
     color = mixed(color, linear("#8d7a5a"), 0.55 * pores)
-    return Surface(shaded(color, cut.open), 0.94, grain=0.0009 * fine + 0.0016 * at.noise(0.05, 3, 3) - 0.006 * pores, specular=0.3)
+    return Surface(shaded(color, cut.open), 0.94, grain=0.0003 * fine + 0.0005 * at.noise(0.05, 3, 3) - 0.004 * pores, specular=0.3)
+
+
+def hopton(cut: Cut) -> Surface:
+    """A limestone so close that it will keep a keen edge and take a polish: hardly a grain, and bits of shell in it."""
+    at = cut.at
+    shell = smooth(0.62, 0.70, at.noise(0.028, 1, 6)) * smooth(-0.2, 0.5, at.noise(0.3, 2, 8))
+    color = linear("#d9d0ba") * (1 + 0.06 * at.noise(0.5, 4, 1) + 0.035 * at.noise(0.010, 2, 2))[..., None]
+    return Surface(shaded(mixed(color, linear("#ece6d8"), 0.5 * shell), cut.open), 0.86, grain=0.00012 * at.noise(0.012, 2, 2) + 0.00020 * at.noise(0.06, 3, 3),
+                   specular=0.35)
+
+
+def marble(cut: Cut) -> Surface:
+    """White, with grey drawn through it where the bed was folded."""
+    at = cut.at
+    fold = at.noise(0.9, 5, 1) + 1.6 * at.y + 0.5 * at.x
+    vein = np.exp(-((fold * 1.7 % 1 - 0.5) / 0.07) ** 2) * smooth(-0.1, 0.7, at.noise(0.6, 3, 4)) + 0.35 * np.clip(at.noise(0.45, 5, 5), 0, 1)
+    color = mixed(linear("#e4ddcf"), linear("#8f8f90"), np.clip(0.6 * vein, 0, 1)) * (1 + 0.03 * at.noise(0.008, 2, 2))[..., None]
+    return Surface(shaded(color, cut.open), 0.7, grain=0.00015 * at.noise(0.012, 2, 2) + 0.0005 * at.noise(0.09, 3, 3), specular=0.4)
 
 
 def slate(cut: Cut) -> Surface:
@@ -134,7 +157,9 @@ def metal(color: str, rough: float, dirt: str = "#1c1a18", much: float = 0.8) ->
     return matter
 
 
-silver, steel, brass = metal("#e6e3dc", 0.2), metal("#8b9096", 0.26), metal("#e3b566", 0.24, "#2b1c0c")
+silver, steel, brass = metal("#e6e3dc", 0.2), metal("#9aa0a6", 0.24), metal("#e3b566", 0.24, "#2b1c0c")
+pickled = metal("#e6e3dc", 0.46)                 # silver as it is made ready for glass, white and dull
+gold = metal("#ffc861", 0.2, "#5a3410", 0.4)
 
 
 def oak(cut: Cut) -> Surface:
@@ -156,12 +181,12 @@ def clay(cut: Cut) -> Surface:
     return Surface(shaded(color, cut.open), 0.86, grain=0.0014 * at.noise(0.03, 3, 3) + 0.0012 * at.noise(0.3, 2, 5), specular=0.35)
 
 
-KEEPS = np.array([17.0, 5.2, 11.0])             # how fast red, green and blue are lost in a green glaze
+KEEPS = np.array([6.6, 3.9, 4.8])               # how fast red, green and blue are lost in a grey green glaze
 
 
 def dipped(cut: Cut) -> Surface:
     """Clay under a thin glaze that stayed where it was put, as thick on an edge as in a hollow."""
-    color = np.broadcast_to(linear("#e6e4d6") * np.exp(-2 * 0.022 * KEEPS), (*cut.heights.shape, 3))
+    color = np.broadcast_to(linear("#e6e4d6") * np.exp(-2 * 0.065 * KEEPS), (*cut.heights.shape, 3))
     return Surface(shaded(color, cut.open), 0.6, coat=1.0)
 
 
@@ -169,21 +194,10 @@ def celadon(cut: Cut) -> Surface:
     """Clay under a glaze that levels itself as it melts. Its shine is of its top and its colour of how thick it is, which is what lies
     between that top and the clay."""
     at = cut.at
-    top = np.maximum(levelled(cut.heights, 0.055 * at.density), cut.heights + 0.003) + 0.0006 * at.noise(0.3, 2, 2)
-    thick = 0.012 + (top - cut.heights) + 0.0015 * at.noise(0.5, 3, 4)
+    top = levelled(np.maximum(levelled(cut.heights, 0.045 * at.density), cut.heights + 0.004), 0.006 * at.density) + 0.0006 * at.noise(0.3, 2, 2)
+    thick = 0.050 + 1.6 * (top - cut.heights) + 0.0015 * at.noise(0.5, 3, 4)
     color = linear("#e6e4d6") * np.exp(-2 * np.clip(thick, 0, None)[..., None] * KEEPS)
     return Surface(color, 0.6, coat=1.0, level=top)
-
-
-def levelled(heights: np.ndarray, radius: float) -> np.ndarray:
-    """Heights as a liquid leaves them: each place the mean of what is round it, asked three times."""
-    size = max(1, round(radius))
-    for _ in range(3):
-        for axis in (0, 1):
-            added = np.cumsum(np.pad(heights, [(size + 1, size) if each == axis else (0, 0) for each in (0, 1)], mode="edge"), axis)
-            wide = 2 * size + 1
-            heights = (added[wide:] - added[:-wide] if axis == 0 else added[:, wide:] - added[:, :-wide]) / wide
-    return heights
 
 
 # What is laid in.
@@ -206,9 +220,9 @@ def over(surface: Surface, share: np.ndarray, color, rough: float, metal: float 
 
 
 def gilt(cut: Cut, surface: Surface) -> Surface:
-    """Leaf over what is hollow, a little past the edge in places, burnished."""
-    share = smooth(-0.004, 0.0, cut.at.edge + 0.003 * cut.at.noise(0.03, 3, 11))
-    leaf = over(surface, share, shaded(np.broadcast_to(linear("#ffc65a"), (*share.shape, 3)), cut.open, 0.5), 0.2, 1.0, grain=0.12)
+    """Leaf over what is hollow, trimmed at the edge, burnished."""
+    share = smooth(-0.0015, 0.0015, cut.at.edge)
+    leaf = over(surface, share, shaded(np.broadcast_to(linear("#ffc65a"), (*share.shape, 3)), cut.open, 0.5), 0.2, 1.0, grain=0.0)
     return leaf if surface.level is None else replace(leaf, level=mixed(surface.level, cut.heights, share))
 
 
@@ -220,13 +234,16 @@ def minium(cut: Cut, surface: Surface) -> Surface:
     return over(surface, left, shaded(red, cut.open), 0.8, grain=0.7)
 
 
-def enamel(kept=(26.0, 5.0, 13.0), floor: str = "#dcdcd8") -> Laid:
-    """Glass melted into a hollow and stoned level. Light goes down through it to the metal and up again, so its colour is its depth."""
+def enamel(kept=(26.0, 5.0, 13.0), floor: float = 0.0, metal: str = "#dcdcd8") -> Laid:
+    """Glass melted into a hollow and stoned level. Light goes down through it to the metal and up again, so its colour is its depth.
+
+    ``floor`` is how much is seen of which way the metal faces under it. Light bends down as it enters the glass, so that is never all.
+    """
     def laid(cut: Cut, surface: Surface) -> Surface:
         share, deep = hollow(cut), np.maximum(-cut.heights, 0)
-        color = linear(floor) * np.exp(-2 * deep[..., None] * np.array(kept))
-        inlaid = over(surface, share, color, 0.45, 0.75, 1.0)
-        return replace(inlaid, level=np.where(cut.at.edge > -0.003, 0.0, cut.heights))
+        color = linear(metal) * np.exp(-2 * deep[..., None] * np.array(kept))
+        inlaid = over(surface, share, color, 0.5, 0.3, 1.0, 0.0)
+        return replace(inlaid, level=np.where(cut.at.edge > -0.003, 0.0, cut.heights), floor=floor)
     return laid
 
 
