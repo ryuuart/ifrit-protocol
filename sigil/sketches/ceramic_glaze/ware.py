@@ -3,8 +3,10 @@
 from collections.abc import Callable
 from typing import NamedTuple
 
+from .ash import ashed
 from .carved import lotus, petals
-from .flow import Coat, fired
+from .coat import Coat
+from .flow import fired
 from .forms import MALLET, STEPS, TILE, Form
 from .nets import cracks, crystals, drawn, grown, spots
 from .recipe import GLAZES, OXIDATION, PORCELAIN, REDUCTION, STONEWARE, Glaze
@@ -22,17 +24,23 @@ class Fired(NamedTuple):
     minutes: float = 8
     clay: str = PORCELAIN
     air: str = REDUCTION
-    ash: bool = False
-    comes: Callable[[Coat], dict] = lambda coat: {}
+    ash: bool = False                           # it was not laid on by hand, but came with the fire
+    comes: Callable[[Coat, Glaze], dict] = lambda coat, glaze: {}
+    fine: tuple[int, int] = SMALL
 
 
-def discs(coat: Coat, hold: float = 1.0) -> dict:
-    return {"event": grown(picture(crystals(coat, count=22, size=0.17)), hold), "bloom": "#a9bfcf"}
+CRYSTAL = {"bloom": "#a9c2d6", "turned": "#6f97bd", "spent": 0.8}
+SILVER = {"bloom": "rgb(170 176 178 / 0.92)", "turned": "rgb(146 78 34 / 0.92)", "metal": 0.55}
+DUST = {"bloom": "rgb(168 152 122 / 0.92)", "turned": "rgb(112 98 58 / 0.92)", "flashed": 0.75, "grained": 4}
 
 
-def oil_spots(coat: Coat, long: float = 1) -> dict:
-    return {"event": picture(spots(coat, 0.022 if long == 1 else 0.012, long, amount=0.7)),
-            "bloom": "rgb(176 160 132 / 0.85)" if long == 1 else "rgb(150 104 52 / 0.7)"}
+def discs(coat: Coat, glaze: Glaze, hold: float = 3) -> dict:
+    """Crystals after so many hours. The more zinc there is, the more seeds they start from."""
+    return {"event": grown(picture(crystals(coat, count=round(0.9 * glaze.zinc), size=0.17)), hold), **CRYSTAL} if glaze.zinc else {}
+
+
+def oil_spots(coat: Coat, glaze: Glaze) -> dict:
+    return {"event": picture(spots(coat, 0.02, amount=0.55)), **SILVER}
 
 
 def crackle(coat: Coat, apart: float = 0.12) -> dict:
@@ -40,25 +48,28 @@ def crackle(coat: Coat, apart: float = 0.12) -> dict:
 
 
 FIRED = {
-    "Clear": Fired(0.6, 8, "#cdb99b"),
-    "Celadon": Fired(0.9, 8),
-    "Honey": Fired(0.8, 10, STONEWARE, OXIDATION),
-    "Oxblood": Fired(0.85, 10),
-    "Iron black": Fired(0.8, 8, "#6b5546", comes=oil_spots),
-    "Jun": Fired(1.3, 5, "#c5b195"),
-    "Crystal": Fired(0.8, 8, PORCELAIN, OXIDATION, comes=discs),
-    "Ash": Fired(1.6, 9, "#ad8b72", ash=True),
-    "Shino": Fired(1.0, 1.5, "#b98a68"),
+    "Clear": Fired(0.6, 6, "#cdb99b"),
+    "Celadon": Fired(0.85, 3.5),
+    "Honey": Fired(0.8, 5, STONEWARE, OXIDATION),
+    "Oxblood": Fired(0.85, 5),
+    "Iron black": Fired(0.8, 0.5, "#6b5546", OXIDATION, comes=oil_spots, fine=(512, 1024)),
+    "Jun": Fired(1.05, 2, "#c5b195"),
+    "Crystal": Fired(0.8, 6, PORCELAIN, OXIDATION, comes=discs),
+    "Ash": Fired(1.2, 3, "#ad8b72", ash=True, fine=(384, 768)),
+    "Shino": Fired(1.0, 1.5, "#b98a68", OXIDATION),
 }
 
 
 def ware(form: Form, name: str, *, clay: str = "", air: str = "", glaze: Glaze | None = None, coat: float = 0, minutes: float | None = None,
-         comes: Callable[[Coat], dict] | None = None, seed: int = 3, fine: tuple[int, int] = SMALL, **said) -> tuple[Form, Callable[..., object]]:
+         comes: Callable[[Coat, Glaze], dict] | None = None, seed: int = 3, fine: tuple[int, int] | None = None,
+         **said) -> tuple[Form, Callable[..., object]]:
     """A form in a glaze by its name, as a piece for a shelf. What is given takes the place of what goes with the name."""
     how = FIRED[name]
-    made = fired(form, coat or how.coat, how.minutes * STEEP.get(form, 1) if minutes is None else minutes, carved=CARVED.get(form),
-                 ash=how.ash, seed=seed, uneven=0.5 if how.ash else 0.3, fine=fine)
+    recipe, long = glaze or GLAZES[name], how.minutes * STEEP.get(form, 1) if minutes is None else minutes
     if how.ash:
-        said = {"flashed": 0.6, "grained": 3, **said}
-    said = {**(comes or how.comes)(made), **said}
-    return form, lambda **placed: glazed(made, glaze or GLAZES[name], clay or how.clay, air or how.air, **said, **placed)
+        made, crust = ashed(form, coat or how.coat, long, seed=seed, fine=fine or how.fine)
+        said = {"event": picture(crust), **DUST, **said}
+    else:
+        made = fired(form, coat or how.coat, long, carved=CARVED.get(form), seed=seed, uneven=0.3, fine=fine or how.fine)
+    said = {**(comes or how.comes)(made, recipe), **said}
+    return form, lambda **placed: glazed(made, recipe, clay or how.clay, air or how.air, **said, **placed)

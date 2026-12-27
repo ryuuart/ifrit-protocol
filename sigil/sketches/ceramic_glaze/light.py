@@ -79,11 +79,12 @@ def ring(form: Form) -> float:
 
 
 def shelf(pieces: Sequence[tuple[Form, Callable[..., object]] | None], wide: float, high: float, *, each: float = 1.12, up: float = 0.0,
-          size: Callable[[Form], float] = lambda form: 1.0, lean: float = 13, samples: int = 4, **said):
+          size: Callable[[Form], float] = lambda form: 1.0, lean: float = 13, samples: int = 4,
+          wall: str = "#39393b", **said):
     """Pieces side by side on the paper, seen with no perspective, so that all are of one size: each a form and what makes one there.
 
     ``each`` is the room each has, in units, and ``up`` how far over the level of the feet the middle of the picture is, unless it is 0,
-    which stands them a tenth of the height over the foot of it.
+    which stands them a tenth of the height over the foot of it. ``wall`` is the paper where it goes up behind them.
     """
     count, tall = len(pieces), each * len(pieces) * high / wide
     things, feet = [], []
@@ -97,5 +98,5 @@ def shelf(pieces: Sequence[tuple[Form, Callable[..., object]] | None], wide: flo
                 (x, 0, ring(form) * times, 0.13)]
     middle, turn = up or 0.36 * tall, radians(lean)
     eye = camera((0, middle + 9 * sin(turn), 9 * cos(turn)), (0, middle, 0), orthographic=tall)
-    paper = sweep(feet, near="#b6b2aa", wall="#39393b", fades=(3.9, 9.0), wide=max(12, 1.4 * each * count), fine=(1024, 512))
+    paper = sweep(feet, near="#b6b2aa", wall=wall, fades=(3.9, 9.0), wide=max(12, 1.4 * each * count), fine=(1024, 512))
     return lit(*things, paper, eye, width=wide, height=high, flex_shrink=0, samples=samples, **said)

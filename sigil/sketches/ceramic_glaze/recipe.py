@@ -28,6 +28,11 @@ OXIDES = {
 PORCELAIN, STONEWARE, RED, BLACK = "#ece7dd", "#b3a591", "#9c5238", "#3a2f29"
 
 
+def eased(share: float) -> float:
+    share = min(max(share, 0), 1)
+    return share * share * (3 - 2 * share)
+
+
 class Glaze(NamedTuple):
     """A recipe, in per cent of each metal, and what the glass is like."""
 
@@ -37,10 +42,26 @@ class Glaze(NamedTuple):
     milk: float = 0                             # fine droplets and bubbles, which send back blue more than red
     grains: float = 0                           # what did not melt, which sends back all of it
     lost: float = 0                             # millimetres at the surface that the copper has left
-    rust: float = 0                             # how much iron comes out at the surface where the glaze is thin
+    rust: float = 0                             # how much of the clay's own iron comes out where the glaze is thin
     streaks: float = 0.5                        # how unevenly it was stirred by its own running
     gloss: float = 0.04                         # how rough its surface cooled
     titanium: float = 0                         # which there is some of in the ash of wood, and turns a green to olive
+    zinc: float = 0                             # which takes up no light, and is what discs of crystal are made of
+
+    @property
+    def rusts(self) -> float:
+        """How rusty it is where it is thin: iron that a glass can hardly dissolve comes out of it there first."""
+        return min(self.rust + 0.85 * eased((self.iron - 4) / 4.5), 1)
+
+    @property
+    def crust(self) -> float:
+        """How much of its face is iron that came out of the melt as it cooled, for there was more than any glass can hold."""
+        return eased((self.iron - 9) / 3)
+
+    @property
+    def rough(self) -> float:
+        """How rough its face is, with what came out on it."""
+        return min(self.gloss + 0.38 * self.crust, 1)
 
     def takes(self, air: str) -> np.ndarray:
         """What a millimetre of it takes up of each colour."""
@@ -61,11 +82,11 @@ GLAZES = {
     "Celadon": Glaze(iron=1.5, milk=0.22, grains=0.10),
     "Honey": Glaze(iron=3.4, grains=0.01),
     "Oxblood": Glaze(iron=0.3, copper=0.55, grains=0.24, lost=0.13, streaks=1.3),
-    "Iron black": Glaze(iron=9, rust=0.85, streaks=1.1),
+    "Iron black": Glaze(iron=9, streaks=1.1),
     "Jun": Glaze(iron=0.8, milk=2.6, grains=0.05, streaks=0.9),
-    "Crystal": Glaze(iron=0.9, cobalt=0.04, grains=0.12, gloss=0.07),
-    "Ash": Glaze(iron=1.7, titanium=0.7, grains=0.34, streaks=1.0, gloss=0.12),
-    "Shino": Glaze(iron=0.05, grains=2.4, rust=0.6, gloss=0.24),
+    "Crystal": Glaze(iron=0.9, cobalt=0.04, grains=0.12, gloss=0.07, zinc=25),
+    "Ash": Glaze(iron=1.8, titanium=2.6, grains=0.22, streaks=1.9, gloss=0.07),
+    "Shino": Glaze(iron=0.14, grains=3.2, rust=0.6, gloss=0.22),
 }
 
 def comes_back(glaze: Glaze, depth: float, clay: str = PORCELAIN, air: str = REDUCTION) -> np.ndarray:
@@ -101,7 +122,14 @@ fn through(depth: f32, takes: vec3<f32>, sends: vec3<f32>, ground: vec3<f32>) ->
 }
 """
 
-COLOR = LINEAR + LAW + """
+# Iron that came out over the whole of a face: the red of a persimmon, and brighter where the melt was stirred more.
+CRUSTED = """
+fn crusted(stirred: f32) -> vec3<f32> {
+    return vec3<f32>(0.30, 0.066, 0.017) * (0.45 + 1.1 * stirred);
+}
+"""
+
+COLOR = LINEAR + LAW + CRUSTED + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let field = sample(input0, uv);
     let place = sample(input1, uv);
@@ -115,12 +143,16 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     var light = through(colored, params.takes * stirred + params.brushed * event.b, params.sends, clay);
     let rust = params.rust * exp(-depth / 0.24) * smoothstep(0.02, 0.10, depth) * (0.6 + 0.8 * field.b);
     light = mix(light, vec3<f32>(0.15, 0.048, 0.016), clamp(rust, 0.0, 1.0));
-    // What has come to the surface, and then what has soaked into the first cracks and into the later ones.
-    light = mix(light, linear(params.bloom.rgb / max(params.bloom.a, 0.001)) * (0.2 + 1.55 * event.g), event.r * params.bloom.a);
+    light = mix(light, crusted(field.b), params.crust * smoothstep(0.12, 0.45, depth));
+    light = mix(clay, light, smoothstep(0.01, 0.06, depth));
+    // What has come to the surface, on glass or on bare clay, and then what has soaked into the first cracks and into the later ones.
+    let there = select(event.r, clamp(2.0 * event.r - 1.0, 0.0, 1.0), params.spent > 0.0);
+    light = mix(light, light * 1.7 + 0.09, params.spent * clamp(2.0 * event.r, 0.0, 1.0) * (1.0 - there));
+    let tint = mix(linear(params.bloom.rgb / max(params.bloom.a, 0.001)), linear(params.turned.rgb / max(params.turned.a, 0.001)), event.b);
+    light = mix(light, tint * (0.2 + 1.55 * event.g), there * params.bloom.a);
     light = mix(light, light * linear(params.late.rgb), net.g);
     light = mix(light, light * linear(params.early.rgb), net.r);
-    let wet = smoothstep(0.01, 0.06, depth);
-    light = mix(clay, light, wet) * (0.12 + 0.88 * place.b);
+    light = light * (0.12 + 0.88 * place.b);
     return vec4<f32>(shown(light), 1.0);
 }
 """
@@ -134,12 +166,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 }
 """
 
-STRIP = LINEAR + LAW + """
+STRIP = LINEAR + LAW + CRUSTED + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let depth = uv.x * params.longest;
     var light = through(max(depth - params.lost, 0.0), params.takes, params.sends, linear(params.clay.rgb));
     let rust = params.rust * exp(-depth / 0.24) * smoothstep(0.02, 0.10, depth);
     light = mix(light, vec3<f32>(0.15, 0.048, 0.016), rust);
+    light = mix(light, crusted(0.5), params.crust * smoothstep(0.12, 0.45, depth));
     return vec4<f32>(shown(mix(linear(params.clay.rgb), light, smoothstep(0.01, 0.06, depth))), 1.0);
 }
 """
@@ -147,4 +180,5 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 def strip_of(glaze: Glaze, clay: str = PORCELAIN, air: str = REDUCTION, longest: float = 3):
     """Every colour a glaze has, from none of it at the left to so many millimetres at the right."""
-    return shader(STRIP, takes=tuple(glaze.takes(air)), sends=tuple(glaze.sends(air)), lost=glaze.lost, rust=glaze.rust, clay=clay, longest=longest)
+    return shader(STRIP, takes=tuple(glaze.takes(air)), sends=tuple(glaze.sends(air)), lost=glaze.lost, rust=glaze.rusts,
+                  crust=glaze.crust, clay=clay, longest=longest)

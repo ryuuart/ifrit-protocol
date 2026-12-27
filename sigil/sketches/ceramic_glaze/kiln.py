@@ -12,9 +12,9 @@ from .flaws import pitted
 from .flow import fired
 from .forms import CUP
 from .nets import cracks, crystals, drawn, grown, opened
-from .recipe import GLAZES, OXIDATION, PORCELAIN, Glaze
+from .recipe import DEEPEST, GLAZES, OXIDATION, PORCELAIN, Glaze
 from .table import LOOP
-from .ware import SMALL, crackle, discs
+from .ware import CRYSTAL, SMALL, crackle, discs
 from .worn import EITHER, body, coated, colored, field, glazed, ground, picture
 
 # Hours, and degrees. Up slowly to where the clay lets go of its water and turns, on to the top, down fast, a hold, and down.
@@ -33,8 +33,8 @@ MELTED = GLAZES["Crystal"]
 
 LAID, CLAY = 0.8, PORCELAIN
 SAID = [(1.0, "Powder", "Ground rock and clay, dry, and half as thick again as it will be."),
-        (8.4, "Sintered", "The grains hold together where they touch. It can still be brushed off."),
-        (9.9, "Boiling", "What is left of the gases comes up through it and bursts."),
+        (5.9, "Sintered", "The grains begin to hold where they touch. A brush still takes it off."),
+        (9.9, "Boiling", "It has melted, and what is left of the gases comes up through it and bursts."),
         (11.0, "Run", "It is glass, it has healed, and it moves."),
         (15.0, "Grown", "Held at 1,080 °C, crystals grow from a few seeds."),
         (23.0, "Crazed", "Under some 600 °C it is stiff. From there on it can only be pulled.")]
@@ -45,7 +45,7 @@ def raw():
 
 
 def boiled(fine=SMALL):
-    return pitted(pitted(fired(CUP, 1.1 * LAID, 1.2, fine=fine), 0.034, 0.10, seed=9, whole=True), 0.022, 0.16)
+    return pitted(pitted(pitted(fired(CUP, 1.1 * LAID, 1.2, fine=fine), 0.022, 0.42, seed=9, whole=True), 0.017, 0.42), 0.028, 0.10, seed=13)
 
 
 def run(fine=SMALL):
@@ -56,7 +56,7 @@ def cups() -> list:
     """The cup at each of the six hours of SAID."""
     made = run()
     states = [(raw(), POWDER, {"shine": 0}), (fired(CUP, 1.25 * LAID, 0.2, fine=SMALL), SINTERED, {"shine": 0.25}), (boiled(), BUBBLING, {}),
-              (made, MELTED, {}), (made, MELTED, discs(made, 1.0)), (made, MELTED, {**discs(made, 1.0), **crackle(made, 0.13)})]
+              (made, MELTED, {}), (made, MELTED, discs(made, MELTED)), (made, MELTED, {**discs(made, MELTED), **crackle(made, 0.13)})]
     return [(CUP, lambda coat=coat, glaze=glaze, said=said, **placed: glazed(coat, glaze, CLAY, OXIDATION, **said, **placed))
             for coat, glaze, said in states]
 
@@ -67,6 +67,28 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(mixed.rgb, 1.0);
 }
 """
+
+
+# What a hot body sends out by itself, at so many degrees: its red, green and blue, and how much of it against the light of the window.
+GLOW = {520: (1, 0.02, 0, 0), 640: (1, 0.04, 0, 0.06), 800: (1, 0.10, 0.005, 0.2), 950: (1, 0.21, 0.02, 0.5), 1080: (1, 0.32, 0.05, 0.9),
+        1280: (1, 0.50, 0.14, 2.0)}
+# What takes up light gives it out. So deep glass glows more than thin, and a pale crystal less than the melt round it.
+GLOWING = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let field = sample(input0, uv);
+    let crystal = clamp(2.0 * sample(input1, uv).r - 1.0, 0.0, 1.0);
+    let depth = (field.r + field.g / 255.0) * params.deepest;
+    let gives = mix(0.45 + 0.55 * smoothstep(0.0, 1.4, depth), 0.30, 0.75 * crystal);
+    // From inside a pot comes also what its walls send to one another.
+    return vec4<f32>(vec3<f32>(gives * (1.45 - 0.45 * sample(input2, uv).b)), 1.0);
+}
+"""
+
+
+def glow(degrees: float) -> tuple[tuple[float, float, float], float]:
+    """The colour that a body glows in at so many degrees, and how strongly: nothing under the heat that is first seen in the dark."""
+    red, green, blue, strength = (float(np.interp(degrees, list(GLOW), part)) for part in zip(*GLOW.values()))
+    return tuple(part ** (1 / 2.2) for part in (red, green, blue)), strength
 
 
 def hour_of(time):
@@ -88,28 +110,34 @@ def live(hour):
 
     def recipe() -> Glaze:
         dry, boils, runs = shares()
-        sinters = step(6.5, 8.6, hour())
+        sinters = step(4.8, 6.2, hour())
         return Glaze(*(dry * ((1 - sinters) * one + sinters * two) + boils * three + runs * four
                        for one, two, three, four in zip(POWDER, SINTERED, BUBBLING, MELTED)))
 
     def depth():
         return shader(BLENDED, *depths, shares=shares())
 
+    def held() -> float:
+        """How many hours of the hold are over: it is from the twelfth to the fifteenth."""
+        return min(max(hour() - 12, 0), 3)
+
     def cracked():
         return opened(net, 1.02 * step(18.5, 23.5, hour()) - 0.01)
 
     made = material(
         roughness=0.9, specular=0.35, clearcoat_roughness=computed(lambda: recipe().gloss),
-        color_texture=computed(lambda: texture(colored(depth(), place, recipe(), CLAY, OXIDATION, net=cracked(), bloom="#a9bfcf",
-                                                       event=grown(fronts, step(11.8, 15.2, hour()))), 2048, 1024)),
-        clearcoat_texture=computed(lambda: texture(coated(depth(), place, 1 - shares()[0] * (1 - 0.25 * step(6.5, 8.6, hour()))), wide, high)),
-        clearcoat_normal_texture=computed(lambda: texture(normal(shader(EITHER, cracked()), depth=-0.4), 2048, 1024)))
+        color_texture=computed(lambda: texture(colored(depth(), place, recipe(), CLAY, OXIDATION, net=cracked(), **CRYSTAL,
+                                                       event=grown(fronts, held())), 2048, 1024)),
+        emissive=computed(lambda: glow(heat(hour()))[0]), emissive_strength=computed(lambda: glow(heat(hour()))[1]),
+        emissive_texture=computed(lambda: texture(shader(GLOWING, depth(), grown(fronts, held()), place, deepest=DEEPEST), wide, high)),
+        clearcoat_texture=computed(lambda: texture(coated(depth(), place, 1 - shares()[0] * (1 - 0.25 * step(4.8, 6.2, hour()))), wide, high)),
+        clearcoat_normal_texture=computed(lambda: texture(normal(shader(EITHER, cracked()), depth=-0.12), 2048, 1024)))
     return CUP, lambda **placed: model(body(end), material=made, **placed)
 
 
 def said_at(hour: float) -> tuple[str, str]:
     """The name of what a cup is at an hour, and what happens in it."""
-    ends = (6.5, 8.9, 10.2, 11.8, 18.5, 25)
+    ends = (4.8, 8.9, 10.2, 11.8, 18.5, 25)
     for end, (_, name, words) in zip(ends, SAID):
         if hour < end:
             return name, words

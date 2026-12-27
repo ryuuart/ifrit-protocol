@@ -6,7 +6,7 @@ import numpy as np
 
 from sigil import Graphics, Path, kit
 
-from .flow import Coat
+from .coat import Coat
 from .forms import MILLIMETRE
 from .nets import Crack, Joint
 
@@ -21,21 +21,24 @@ def half(coat: Coat, units: float, times: float = 4, puddle: float = 0) -> Calla
         size, grid = pen.height / units, coat.grid
         foot, left = pen.height - 14, 8
         line = np.stack([grid.line[:, 0] * size + left, foot - grid.line[:, 1] * size], 1)
-        # A pool lies level over a hollow, so its face goes by how the wall goes on the whole and not by every turn of it.
-        wide = round(0.17 / grid.step)
+        wide = round(0.13 / grid.step)
         smooth = np.stack([np.convolve(np.pad(line[:, part], wide, "reflect", reflect_type="odd"), np.ones(2 * wide + 1) / (2 * wide + 1), "valid")
                            for part in (0, 1)], 1)
         out = np.gradient(smooth, axis=0)
         out /= np.maximum(np.hypot(*out.T), 1e-9)[:, None]
         deep = coat.depth.mean(1) * MILLIMETRE * times * size
         face = line + np.stack([out[:, 1], -out[:, 0]], 1) * deep[:, None]
+        # What lies on the floor inside is level, from the middle out to where it comes to the wall.
+        level = line[0, 1] - deep[0]
+        wall = int(np.argmax(line[:grid.lip, 1] < level))
+        face[:wall] = np.stack([line[:wall, 0], np.full(wall, level)], 1)
         pen.no_stroke()
         pen.fill(RED)
+        edge = float(line[grid.line[:, 1] < 0.02, 0].max())
         with pen.layer(clip=Path.rect(left, 0, pen.width - left, foot)):
             pen.polygon(np.concatenate([line, face[::-1]]))
-            if puddle:
-                edge = float(line[grid.line[:, 1] < 0.02, 0].max())
-                pen.ellipse(edge, foot, 2 * puddle * size, 0.036 * times * size)
+        with pen.layer(clip=Path.rect(edge - 3, 0, pen.width - edge + 3, foot)):
+            pen.ellipse(edge, foot, 2 * puddle * size, 4 * MILLIMETRE * times * size)
         pen.fill(CLAY)
         pen.polygon(line)
         pen.fill(INK)
@@ -56,8 +59,10 @@ def close(coat: Coat, *, down: float = 0.5, across: float = 0.2, times: float = 
     if along:
         far = np.arange(rows) * grid.step
         inside = np.abs(far - far[round(down * (rows - 1))]) <= across / 2
-        at = int(seen[inside].max(0).argmax())
-        depth, over = coat.depth[inside, at], seen[inside, at]
+        # Down the finger that came farthest, of those in the picture, and with it as it wanders.
+        near = np.abs(np.linspace(-0.5, 0.5, columns)) * grid.round.max() < 0.4 * across
+        at = int(((coat.depth[inside] > 0.4).sum(0) * near).argmax())
+        depth, over = coat.depth[inside][:, max(at - 9, 0):at + 10].max(1), seen[inside, at]
     else:
         far = np.linspace(-0.5, 0.5, columns) * coat.form.width
         inside = np.abs(far) <= across / 2

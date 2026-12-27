@@ -5,25 +5,25 @@ from functools import lru_cache
 
 import numpy as np
 
-from .flow import Coat
+from .coat import Coat
 from .forms import clouds, noise
-from .nets import cells
+from .nets import cells, edges
 
 
 @lru_cache(maxsize=32)
-def crawled(coat: Coat, island: float = 0.12, gap: float = 0.22, *, seed: int = 5, everywhere: bool = False) -> Coat:
-    """A coat that cracked as it dried and drew back when it melted, into islands with fat round edges and bare clay between.
+def crawled(coat: Coat, island: float = 0.12, gap: float = 0.03, *, seed: int = 5, everywhere: bool = False) -> Coat:
+    """A coat that cracked as it dried and drew back from the cracks when it melted, with a fat round edge along each.
 
-    None of it is lost: what has left the gaps stands on the islands.
+    Where it was held less well the gap is up to ``gap`` wide on either side. Where it was held better the crack healed, and is a furrow or
+    nothing. None of it is lost: what has left the gaps stands beside them.
     """
-    places = coat.grid.places / island
-    bent = places + 0.35 * np.stack([noise(places * 2.3 + 11 * part, seed + part) - 0.5 for part in range(3)], -1)
-    near, second, _ = cells(bent.astype(np.float32), seed)
-    open_ = np.clip((clouds(coat.grid.places * 3.0 + 1, seed + 5) - 0.40) / 0.16, 0, 1) * gap if not everywhere else np.full(coat.depth.shape, gap)
-    inward = (second - near) / 2 - open_ / 2
-    edge = np.clip(inward / 0.13, 0, 1)
-    shape = np.sqrt(np.clip(1 - (1 - edge) ** 2, 0, 1)) * (1 + 0.75 * np.exp(-((inward - 0.12) / 0.09) ** 2) * (open_ > 0.01))
-    shape = np.where(open_ > 0.01, shape, 1)
+    places, round_ = coat.grid.places, 0.036
+    bent = places / island + 0.55 * np.stack([noise(places * 2.1 / island + 11 * part, seed + part) - 0.5 for part in range(3)], -1)
+    held = np.full(coat.depth.shape, 0.75, np.float32) if everywhere else 5.5 * (clouds(places * 2.6 + 1, seed + 5) - 0.57)
+    # The skin of the melt pulled every edge into short bows.
+    open_ = gap * np.clip(held, -2, 1) + 0.16 * island * (noise(places * 4.2 / island, seed + 6) - 0.5)
+    inward = np.clip((edges(bent.astype(np.float32), seed) * island - open_) / round_, 0, 1)
+    shape = (1 - (1 - inward) ** 2) ** 0.62 * (1 + 0.25 * np.clip(held, 0, 1) * np.exp(-((inward - 0.9) / 0.5) ** 2))
     return replace(coat, depth=(coat.depth * shape * coat.depth.sum() / max((coat.depth * shape).sum(), 1e-6)).astype(np.float32))
 
 

@@ -19,6 +19,7 @@ EDIT THESE FIRST: each is one word or one number, and everything else follows.
   OXIDES      what one per cent of a metal takes of red, green and blue in a millimetre, by the air it was fired in.
   FIRED       in ceramic_glaze.ware, how each is used: how thick, for how many minutes, on what, in what air, and what comes out of it.
   FORMS       what each glaze is laid on. A form is an outline, in ceramic_glaze.forms.
+  HOLDS       in ceramic_glaze.runs, how much a roll holds before it goes over the foot in fingers. FATTEST is how deep it can be.
   HEAT        in ceramic_glaze.kiln, the firing, degrees by the hour. SAID is what the cup is at six of them.
   PANELS      in ceramic_glaze.light, the window, the strip and the bank behind. Leave one out.
   DIALS       the numbers that are changed one at a time, and their values.
@@ -28,25 +29,27 @@ EDIT THESE FIRST: each is one word or one number, and everything else follows.
 from collections.abc import Callable
 from dataclasses import replace
 from functools import cache
+from math import cos, pi, sin, sqrt
 
 import numpy as np
 
 from ceramic_glaze import cuts, kiln
+from ceramic_glaze.coat import Coat
 from ceramic_glaze.flaws import crawled, pitted, shivered
-from ceramic_glaze.flow import Coat, fired, moved
+from ceramic_glaze.flow import fired, moved
 from ceramic_glaze.forms import BOTTLE, BOWL, CUP, LITTLE_JAR, MILLIMETRE, PIECE, STEPS, TILE, Form
 from ceramic_glaze.light import PANELS, shelf
-from ceramic_glaze.nets import LONGEST, cracks, crystals, drawn, grown, joints, opened, pane, spots
+from ceramic_glaze.nets import LONGEST, cracks, crystals, drawn, grown, joints, opened, pane, sides, spots
 from ceramic_glaze.recipe import BLACK, GLAZES, OXIDATION, PORCELAIN, RED, REDUCTION, STONEWARE, Glaze, comes_back, strip_of
 from ceramic_glaze.table import STANDING, table
-from ceramic_glaze.ware import FIRED, SMALL, crackle, discs, oil_spots, ware
+from ceramic_glaze.ware import CRYSTAL, FIRED, SILVER, SMALL, crackle, discs, ware
 from ceramic_glaze.worn import body, field, glazed, picture
 from sigil import kit, sketch, use_time
 from sigil.compositor import shader
 from sigil.elements import box, canvas, column, row, rule, span, text
 from sigil.kit import LightPanel
 from sigil.signals import computed
-from sigil.world import cylinder, lumens, material, model, point_light, texture
+from sigil.world import environment, lumens, material, model, point_light, sphere, texture
 
 WIDE = 1360
 SIZES = {BOTTLE: 0.6, LITTLE_JAR: 0.9, TILE: 0.82, STEPS: 0.82}          # how large each is made beside the others, so that all have room
@@ -81,7 +84,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 @cache
 def jar() -> Coat:
-    return fired(LITTLE_JAR, 0.85, 11, uneven=0.35)
+    return fired(LITTLE_JAR, 0.8, 6, uneven=0.35)
 
 
 def layers():
@@ -147,34 +150,34 @@ def solid_of(glaze: Glaze, depth: float, clay: str = PORCELAIN, air: str = REDUC
 
 # How it runs.
 
-MINUTES = (0, 4, 14, 45)
+MINUTES = (0, 3, 8, 45)
 
 
 def running():
     each, times = 213, tuple(map(float, MINUTES))
-    coats = [fired(LITTLE_JAR, 0.95, minutes, times=times, uneven=0.4, seed=5) for minutes in times]
+    coats = [fired(LITTLE_JAR, 0.7, minutes, times=times, uneven=0.4, seed=5) for minutes in times]
     glaze = GLAZES["Honey"]
     figures = []
     for minutes, coat in zip(MINUTES, coats):
-        spilt = puddle(coat)
-
-        def make(coat=coat, spilt=spilt, **placed):
-            pot = glazed(coat, glaze, STONEWARE, OXIDATION)
-            return [model(pot.mesh, material=pot.material, **placed), *poured(spilt)]
+        def make(coat=coat, **placed):
+            return [glazed(coat, glaze, STONEWARE, OXIDATION, **placed), *poured(coat, glaze, STONEWARE, OXIDATION)]
         figures.append(kit.figure(
-            column(shelf([(LITTLE_JAR, make)], each, 244, each=1.0), canvas(cuts.half(coat, 1.0, puddle=spilt), height=190), gap=10),
+            column(shelf([(LITTLE_JAR, make)], each, 244, each=1.0), canvas(cuts.half(coat, 1.0, puddle=max((reach for *_, reach in landed(coat)), default=0)), height=190), gap=10),
             label=f"{minutes} minutes" if minutes else "Laid on",
             caption=("Dipped: as thick everywhere as the bucket and the hand made it.", "The lip is bare first. What left it is on its way down.",
-                     "A roll stands over the foot, as deep as it will hold.",
-                     "It has gone over the foot and stuck the jar to the shelf.")[MINUTES.index(minutes)]))
-    heights = (("Lip", 0.872), ("Shoulder", 0.70), ("Belly", 0.45), ("Over the foot", 0.13))
+                     "A roll stands over the bare foot, as much of it as will hang there.",
+                     "It could hold no more. Fingers went down over the foot and stuck the jar to the shelf.")[MINUTES.index(minutes)]))
+    heights = (("Lip", 0.872), ("Shoulder", 0.70), ("Belly", 0.45))
     rows = [(name, *(f"{coat.at(height):.2f}" for coat in coats)) for name, height in heights]
-    rows.append(("On the inside, at the bottom", *(f"{coat.at(0.12, True):.2f}" for coat in coats)))
+    rows += [("The roll over the foot, at its deepest", *(f"{coat.depth[coat.grid.outside].mean(1).max():.2f}" for coat in coats)),
+             ("The pool on the floor inside, in its middle", *(f"{coat.depth[0].mean():.2f}" for coat in coats)),
+             ("How far over the shelf it stops", *(f"{lowest(coat):.0f}" for coat in coats))]
     return kit.columns(
         column(kit.comparison(*figures, gap=16),
                text("The cuts have their glaze four times too deep, and their clay as it is. What has run is worked out for every place by "
-                    "itself, and what leaves one comes to the next, so none is made and none is lost. The edge of a roll is not drawn: "
-                    "where a coat was a little thicker it ran faster, caught up with what was before it and was thicker still.", classes="caption"), gap=10),
+                    "itself, and what leaves one comes to the next, so none is made and none is lost. A pool inside lies level. A roll is "
+                    "no deeper than 2.7 mm and holds so much and no more; what is over goes down in fingers at even distances, "
+                    "each as far as there is glaze for.", classes="caption"), gap=10),
         column(kit.numeral("8×", caption="Twice as thick runs eight times as much. So a thin glaze stands still for an hour, and one laid on "
                                           "with a heavy hand is on the shelf."),
                kit.table(rows, heads=("Millimetres deep, after", *(f"{minutes} min" for minutes in MINUTES))),
@@ -182,20 +185,23 @@ def running():
         spans=(8, 4))
 
 
-def puddle(coat: Coat) -> float:
-    """How far past the foot what ran off it reaches, two millimetres and a half deep, by how much of it there is."""
+def lowest(coat: Coat) -> float:
+    """How many millimetres over the shelf the lowest of a glaze is, on the outside of a pot."""
     grid = coat.grid
-    under = (grid.line[:, 1] < 0.012) & (grid.along[:, 1] < 0.7)
-    much = float((np.maximum(coat.depth.mean(1) - 1.2, 0) * MILLIMETRE * grid.round * grid.step)[under].sum())
-    foot = float(grid.line[grid.line[:, 1] < 0.02, 0].max())
-    return float(np.sqrt(foot ** 2 + much / 0.02 / np.pi) - foot) if much > 1e-5 else 0.0
+    return float(grid.line[grid.outside & (coat.depth.max(1) > 0.15), 1].min()) / MILLIMETRE
 
 
-def poured(spilt: float) -> list:
-    if not spilt:
-        return []
-    return [cylinder(0.24 + spilt, 0.016, position=(0.012, 0.008, 0.008), material=material(
-        color_texture=texture(solid_of(GLAZES["Honey"], 2.4, STONEWARE, OXIDATION), 8, 8), roughness=0.9, clearcoat=1, clearcoat_roughness=0.04))]
+def landed(coat: Coat) -> list[tuple[float, float, float]]:
+    """Where a finger came down on the shelf, and how far round it what it brought has spread: a lens of glaze, two millimetres high."""
+    foot = float(coat.grid.line[coat.grid.line[:, 1] < 0.02, 0].max())
+    return [(*((around, foot) if coat.form.width else (foot * sin(around), foot * cos(around))), sqrt(volume / (2 / 3 * pi * 2 * MILLIMETRE)))
+            for around, volume in coat.spilt]
+
+
+def poured(coat: Coat, glaze: Glaze, clay: str, air: str) -> list:
+    thick = material(color_texture=texture(solid_of(glaze, 2.2, clay, air), 8, 8), roughness=0.9, clearcoat=1,
+                     clearcoat_roughness=glaze.gloss)
+    return [sphere(1, scale=(reach, 2 * MILLIMETRE, reach), position=(x, 0, z), material=thick) for x, z, reach in landed(coat)]
 
 
 # Any glaze on any form.
@@ -211,17 +217,21 @@ def scale_of(glaze: Glaze, clay: str, air: str, wide: float):
                   row(*(text(words, classes="caption") for words in ("0", "1", "2", "3 mm")), justify_content="space-between", width=wide), gap=2)
 
 
+UNITS = {"iron": " %", "copper": " %", "cobalt": " %", "titanium": " %", "zinc": " %", "milk": "/mm", "grains": "/mm", "lost": " mm", "rust": "",
+         "streaks": "", "gloss": ""}
+
+
 def in_words(glaze: Glaze) -> str:
-    metals = ("iron", "copper", "cobalt", "titanium")
-    parts = [f"{word} {getattr(glaze, word):g} %" for word in metals if getattr(glaze, word)]
-    return "  ".join([*parts, *(f"{word} {getattr(glaze, word):g}" for word in ("milk", "grains") if getattr(glaze, word) >= 0.2)])
+    """Every part of a recipe that there is any of. A space in a part is one that no line is broken at."""
+    return "  ".join(f"{word}\u00a0{getattr(glaze, word):g}{unit}".replace(" ", "\u00a0") for word, unit in UNITS.items() if getattr(glaze, word))
 
 
 def told_once(form: Form):
     """The library's own glass for it: a shell of glass on bare clay, with one thickness for the whole of the body."""
     bare = fired(form, 0.02, 0, fine=SMALL)
     shell = replace(bare, depth=bare.depth + 0.6)
-    glass = material(transmission=1, roughness=0, ior=1.5, thickness=0.006, attenuation_color="#6fae95", attenuation_distance=0.006)
+    glass = material(transmission=1, roughness=0, ior=1.5, thickness=0.006 / sized(form), attenuation_color="#6fae95",
+                     attenuation_distance=0.006)
     return form, lambda **placed: [model(body(bare), material=material(PORCELAIN, roughness=0.9), **placed),
                                    model(body(shell), material=glass, cast_shadow=False, **placed)]
 
@@ -244,13 +254,17 @@ def crossing():
                    text("A shell of glass on the clay. It has one thickness for a whole body, so there is one colour from the lip to the foot.",
                         classes="caption"), width=ASIDE, flex_shrink=0, padding_right=22, justify_content="center", gap=5),
             line([told_once(form) for form in FORMS.values()]), margin_top=12),
+        text("So that all have room, the tiles are drawn at " f"{SIZES[TILE]:g} of the size of the bowl and the cup, the bottle at "
+             f"{SIZES[BOTTLE]:g} and the jar at {SIZES[LITTLE_JAR]:g}. Their glaze and the window in it are finer by as much. In a recipe, milk and "
+             "grains are what a millimetre sends back, lost is how deep the copper has left it, streaks how unevenly it was stirred and gloss how "
+             "rough it cooled.", classes="caption", margin_left=ASIDE, margin_top=6),
         gap=3)
 
 
 # The kiln's air, and the clay.
 
 def air_and_clay():
-    recipes = {"Iron 1.4 %": (Glaze(iron=1.4, milk=0.2, grains=0.1), 1.0), "Iron 8 %": (GLAZES["Iron black"]._replace(iron=8), 0.8),
+    recipes = {"Iron 1.4 %": (Glaze(iron=1.4, milk=0.2, grains=0.1), 0.85), "Iron 8 %": (GLAZES["Iron black"]._replace(iron=8), 0.8),
                "Copper 0.55 %": (GLAZES["Oxblood"], 0.85)}
     airs = {"Reduction": REDUCTION, "Oxidation": OXIDATION}
     clays = {"Porcelain": PORCELAIN, "Stoneware": STONEWARE, "Red clay": RED, "Black clay": BLACK}
@@ -315,15 +329,15 @@ def cracking():
         kit.figure(tile(coat, opened(whole, 0.09)), label="The first cracks", caption=f"The whole tile is stretched, so each runs on until it comes "
                    f"to an edge or to another. {sum(line.early for line in lines)} of {len(lines)}."),
         kit.figure(tile(coat, whole), label="And the later ones", caption="Each opens in the middle of the largest pane that is left, and "
-                   "crosses it by the shorter way. So the panes have four sides."),
+                   "crosses it by the shorter way. A pane has " f"{sides(lines):.1f} sides, one with another."),
         kit.figure(canvas(cuts.net_of(lines, met, (0.5, 0.72), 0.42, (FLAT.width, FLAT.length)), height=high), label="Where they meet",
-                   caption=f"A later crack ends on an older one, and square, as there is no pull left along that one. Of {len(met)} ends {square} "
-                   "are within 20° of square. None of them is a joint of three alike, which cells have."),
+                   caption=f"Along a crack there is no pull left, so a later one turns to it and ends square. Of {len(met)} joints {square} are "
+                   "within 20° of square, and have a box here. Three cells meet at 120°."),
         kit.figure(tile(wedge, drawn(wedge, net)), label="On a wedge of glaze", caption=f"From nothing at the left to 2.6 mm at the right. The "
                    f"deeper it is the wider the pane: {pane(0.3, 0.14) / MILLIMETRE:.0f} mm at the one side, and "
                    f"{pane(2.2, 0.14) / MILLIMETRE:.0f} mm at the other."),
     ]
-    cup = fired(CUP, 0.9, 8, uneven=0.3)
+    cup = fired(CUP, 0.85, 4.5, uneven=0.3)
     fits = [("Squeezed too hard", "It shrinks less than its clay, and flakes off at an edge.", shivered(cup), None),
             ("Squeezed a little", "Sound. This is what a potter wants of a cup.", cup, None),
             ("Stretched a little", "A wide net, that may open a year later.", cup, 0.26),
@@ -337,45 +351,44 @@ def cracking():
 
 # What goes wrong.
 
-ACROSS = 0.2                                    # 25 mm
+ACROSS, NEAR = 0.2, 0.0005                      # 25 mm, and how much of it one point of the picture shows
+HIGH_FOOT = Form(TILE.outline, bare=0.25, width=0.8)     # a slab that was wiped far up, as a pot is whose glaze is known to run
 RAKING = {"Window": LightPanel("-62deg", "26deg", 5, 1.4, 1.8, "#fff8ee", 7400), "Strip": PANELS["Strip"]}
-
-LEVEL_LIGHT = {"Window": LightPanel("-44deg", "4deg", 5, 1.4, 1.8, "#fff8ee", 5200, shadows=True)}
 
 
 def flaws():
-    each, high, fine = (WIDE - 5 * 20) // 6, 206, (768, 768)
+    each, high, fine = (WIDE - 5 * 20) // 6, 206, (900, 900)
 
-    def near(make, form=PIECE, up=0.14, panels=RAKING, ink=cuts.PAPER):
-        seen = shelf([(form, make)], each, high, each=ACROSS, up=up, lean=20, panels=panels)
-        return box(seen, canvas(cuts.scale(5, ACROSS, ink), position="absolute", left=0, top=0, width=each, height=high), position="relative",
+    def near(make, form=PIECE, up=0.14, across=ACROSS, ink=cuts.PAPER):
+        seen = shelf([(form, make)], each, high, each=across, up=up, lean=20, panels=RAKING)
+        return box(seen, canvas(cuts.scale(5, across, ink), position="absolute", left=0, top=0, width=each, height=high), position="relative",
                    width=each, height=high)
     plain = fired(PIECE, 0.9, 1.5, uneven=0.25, fine=fine)
     pin = pitted(plain, 0.012, 0.55, seed=11)
-    islands = crawled(fired(PIECE, 1.0, 0.5, uneven=0.1, fine=fine), 0.066, 0.13, seed=6, everywhere=True)
+    islands = crawled(fired(PIECE, 1.1, 0.5, uneven=0.1, fine=fine), 0.105, -0.001, seed=6, everywhere=True)
     blisters = pitted(pitted(plain, 0.024, 0.75, seed=4, whole=True), 0.013, 0.12, seed=12)
-    over = fired(CUP, 1.2, 7, uneven=0.8, seed=4)
-    dots, discs_ = spots(plain, 0.02, 1, amount=0.8), crystals(plain, count=11, size=0.075, seed=3)
+    over = fired(HIGH_FOOT, 1.0, 3.5, uneven=0.6, seed=5, fine=(1200, 1200))
+    dots, discs_ = spots(fired(PIECE, 0.9, 0.3, uneven=0.25, fine=fine), 0.02, amount=0.85), crystals(plain, count=11, size=0.075, seed=3)
     middle = 0.64                               # how far down the outline the middle of the picture is
 
     def cut(coat, **said):
         return cuts.close(coat, **{"down": middle, "across": ACROSS} | said)
     figures = [
         ("Pinhole", "A bubble that broke too late to heal: a bare floor, and a lip round it.",
-         near(lambda **placed: glazed(pin, GLAZES["Celadon"], "#d9c3a4", **placed)), cut(pin)),
-        ("Crawl", "A raw coat that cracked as it dried, and when it melted drew back from each crack.",
-         near(lambda **placed: glazed(islands, GLAZES["Shino"], "#b98a68", grained=4, **placed), ink=cuts.INK), cut(islands)),
+         near(lambda **placed: glazed(pin, GLAZES["Celadon"], "#d9c3a4", pixel=NEAR, **placed)), cut(pin)),
+        ("Crawl", "A raw coat that cracked as it dried, and when it melted drew back from each crack to a fat edge.",
+         near(lambda **placed: glazed(islands, GLAZES["Shino"], "#b98a68", OXIDATION, grained=4, pixel=NEAR, **placed), ink=cuts.INK), cut(islands)),
         ("Blister", "It was too stiff, or fired too fast. The bubbles rose, and most did not break.",
-         near(lambda **placed: glazed(blisters, GLAZES["Honey"], STONEWARE, OXIDATION, **placed)), cut(blisters, bubbles=1)),
-        ("Run", "Laid on by half too thick. The cut goes down the wall, and the shelf is at its right.",
-         near(lambda **placed: [glazed(over, GLAZES["Oxblood"], PORCELAIN), *spill(over)], CUP, -0.03, LEVEL_LIGHT),
-         cut(over, down=foot_of(over), along=True)),
-        ("Oil spot", "Sought. Each bubble brought up glass that is rich in iron, and left it where it broke.",
-         near(lambda **placed: glazed(plain, GLAZES["Iron black"], "#6b5546", event=picture(dots), bloom="rgb(176 160 132 / 0.9)", **placed)),
+         near(lambda **placed: glazed(blisters, GLAZES["Honey"], STONEWARE, OXIDATION, pixel=NEAR, **placed)), cut(blisters, bubbles=1)),
+        ("Run", "Laid on too thick. What the roll could not hold went down in fingers, each led by a bead. The cut goes down one of them.",
+         near(lambda **placed: [glazed(over, GLAZES["Oxblood"], PORCELAIN, pixel=2 * NEAR, **placed), *poured(over, GLAZES["Oxblood"], PORCELAIN, REDUCTION)],
+              HIGH_FOOT, 0.15, 0.36), cut(over, down=foot_of(over), across=0.36, along=True)),
+        ("Oil spot", "Sought, and only with air to spare: the bubbles are oxygen that the iron itself lets go near the top, and each brings iron up.",
+         near(lambda **placed: glazed(plain, GLAZES["Iron black"], "#6b5546", OXIDATION, event=picture(dots), **SILVER, **placed)),
          cut(plain, bubbles=0.4, grains=dots[..., 0])),
         ("Crystals that met", "Sought. Two discs grew alike, so they stopped on a straight line between their seeds.",
-         near(lambda **placed: glazed(plain, GLAZES["Crystal"], PORCELAIN, OXIDATION, event=grown(picture(discs_), 1.3), bloom="#a9bfcf", **placed)),
-         cut(plain, grains=(discs_[..., 0] * LONGEST < 1.3).astype(np.float32))),
+         near(lambda **placed: glazed(plain, GLAZES["Crystal"], PORCELAIN, OXIDATION, event=grown(picture(discs_), 3.9), **CRYSTAL, **placed)),
+         cut(plain, grains=(discs_[..., 0] * LONGEST < 3.9).astype(np.float32))),
     ]
     return kit.comparison(*(column(label(name), seen, canvas(under, height=84), text(why, classes="caption"), gap=8)
                             for name, why, seen, under in figures))
@@ -384,13 +397,8 @@ def flaws():
 def foot_of(coat: Coat) -> float:
     """How far down its outline a pot is a finger's breadth over the shelf."""
     grid = coat.grid
-    rows = np.flatnonzero(grid.outside & (grid.line[:, 1] < 0.09))
+    rows = np.flatnonzero(grid.outside & (grid.line[:, 1] < 0.17))
     return float(rows[0] / (len(grid.line) - 1))
-
-
-def spill(coat: Coat) -> list:
-    return [cylinder(0.226 + max(puddle(coat), 0.012), 0.014, position=(0, 0.007, 0), material=material(
-        color_texture=texture(solid_of(GLAZES["Oxblood"], 2.2), 8, 8), roughness=0.9, clearcoat=1, clearcoat_roughness=0.04))]
 
 
 # One number at a time.
@@ -398,16 +406,16 @@ def spill(coat: Coat) -> list:
 DIALS: list[tuple[str, str, tuple, tuple, Callable]] = [
     ("coat", "Millimetres of it. One recipe from white to dark.", (0.1, 0.3, 0.6, 1, 1.6, 2.6), ("wash", "", "", "dipped", "twice", ""),
      lambda value: ware(CUP, "Celadon", coat=value, minutes=1.5)),
-    ("iron", "Per cent of it, in a kiln short of air. Potters mix two buckets in steps, and fire them all.", (0.5, 1, 2, 4, 8, 12),
-     ("blue-white", "celadon", "", "bottle green", "black-brown", ""),
-     lambda value: ware(CUP, "Celadon", glaze=Glaze(iron=value, grains=0.12, rust=0.85 * (value > 5)))),
-    ("minutes", "At the top. Spots come up first, and as the glaze runs it draws them out.", (0.5, 3, 7, 12, 20, 32),
+    ("iron", "Per cent of it, in a kiln short of air. Past some nine no glass holds it all, and the rest comes out on the face as it cools.", (0.5, 1, 2, 4, 8, 12),
+     ("blue-white", "celadon", "", "bottle green", "black", "rust"),
+     lambda value: ware(CUP, "Celadon", glaze=Glaze(iron=value, grains=0.12, milk=0.05))),
+    ("minutes", "At the top. Bubbles come up where they did, and the face slides past: a spot is as long as it slid.", (0.3, 1.5, 4, 8, 16, 32),
      ("oil spot", "", "", "hare's fur", "", ""),
-     lambda value: ware(CUP, "Iron black", coat=0.85, minutes=value, comes=lambda coat: oil_spots(coat, 1 if value < 1 else 1 + 1.1 * value))),
+     lambda value: ware(CUP, "Iron black", coat=0.85, minutes=value)),
     ("milk", "Droplets that part from the melt. There is no blue in it.", (0, 0.3, 0.8, 1.6, 3, 6), ("clear", "", "", "", "Jun", ""),
      lambda value: ware(CUP, "Jun", glaze=GLAZES["Jun"]._replace(milk=value))),
-    ("hold", "Hours near 1,080 °C on the way down.", (0.1, 0.35, 0.6, 0.85, 1.2, 1.7), ("none yet", "", "", "", "they meet", ""),
-     lambda value: ware(CUP, "Crystal", comes=lambda coat: discs(coat, value))),
+    ("hold", "Hours near 1,080 °C on the way down.", (0.3, 1, 1.8, 2.6, 3.6, 5), ("none yet", "", "", "", "they meet", ""),
+     lambda value: ware(CUP, "Crystal", comes=lambda coat, glaze: discs(coat, glaze, value))),
     ("gloss", "How rough its face cooled. Left slowly, it fills with crystals too fine to see.", (0.02, 0.08, 0.18, 0.32, 0.5, 0.75),
      ("fast: glass", "", "", "satin", "", "slow: matt"),
      lambda value: ware(LITTLE_JAR, "Celadon", glaze=GLAZES["Celadon"]._replace(gloss=value))),
@@ -427,19 +435,23 @@ def dials():
 
 # The light.
 
+CLOTH = "fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(vec3<f32>(0.955), 1.0); }"
+
+
 def lighting():
     each = 210
     pots = [ware(BOTTLE, "Oxblood"), ware(LITTLE_JAR, "Celadon")]
 
     def finished(**said):
         return [ware(BOTTLE, "Oxblood", **said), ware(LITTLE_JAR, "Celadon", **said)]
-    tent = kit.studio_surroundings({}, ceiling="#ffffff", wall="#f6f6f6", ground="#e8e6e2", diffuse=1)
+    # White over, round and under: a studio's room has a floor, which is darker than its walls, and glass shows where the two meet.
+    tent = environment(texture(shader(CLOTH), 64, 32), intensity=1700)
     bulb = point_light((-2.6, 3.6, 3.2), intensity=lumens(3400, 5.5), radius=0.02, range=14, shadows=True)
     views = [
         ("A window, a strip, dark between", "How a museum does it. The edge of the window says glass, and how it bends says form.", pots, {}),
         ("The window alone", "The far side of each is lost in the dark.", pots, {"panels": {"Window": PANELS["Window"]}}),
         ("A bare bulb", "A point. It says glossy, and nothing about the form.", pots, {"lamps": bulb}),
-        ("A white tent", "There is nothing to mirror that has an edge, and the glass is gone.", pots, {"lamps": None, "environment": tent}),
+        ("A white tent", "There is nothing to mirror that has an edge, and the glass is gone.", pots, {"lamps": None, "environment": tent, "wall": "#c4c2bd"}),
         ("The colour alone", "As through crossed polarisers. This is what was worked out from the depth.",
          finished(shine=0, finish={"specular": 0}), {}),
         ("The shine alone", "As on black glass. This is what the coat has of it.", finished(finish={"color": "black"}), {}),
@@ -455,28 +467,29 @@ def left_out():
              "mirrored in one another or in the paper. The melt is of one stiffness from the lip to a centimetre over the foot, and no hotter on one "
              "side. What each metal takes of light was fitted by eye to photographs of pots, and not measured. The jar on the table is as large as "
              "the bowls beside it, and should be four times that. The needles of a crystal are a drawing of light and dark, and do not flash as it "
-             "turns. The cup in the kiln has one outline all through its firing.", classes="caption"), gap=8)
+             "turns. The cup in the kiln has one outline all through its firing, and what glows round it in the kiln is left out.", classes="caption"), gap=8)
 
 
 LOOK = [kit.STYLESHEET, rule(".code", font_size=10.5, overflow_wrap="anywhere")]
 
 
-@sketch(size=(1440, 7078), capture_at=3, pixel_ratio=2)
+@sketch(size=(1440, 7160), capture_at=3, pixel_ratio=2)
 def ceramic_glaze():
     return kit.stage(
         bench(),
         kit.section("One jar, a layer at a time", *layers(),
                     note="One depth is worked out for every place, and every word of the material is read from it."),
         kit.section("How it runs", running(), note="The same jar out of the same bucket, taken from the kiln after so many minutes at the top."),
-        kit.section("Any glaze on any form", crossing(), note="A row is one glaze and a column one form. Beside its name is all that a glaze is: "
-                    "a scale of colours by its depth."),
+        kit.section("Any glaze on any form", crossing(), note="A row is one glaze and a column one form. Beside its name is its recipe, and "
+                    "its colour by how deep it is. Spots, discs and ash come out of the melt, and are not on that scale."),
         kit.section("The kiln's air, and the clay", air_and_clay(),
                     note="One recipe across each row. Neither the air nor the clay is any part of it."),
-        kit.section("One firing", firing(), note="Twenty-four hours in sixteen seconds."),
+        kit.section("One firing", firing(), note="Twenty-four hours in sixteen seconds. The six cups have been drawn out and are cold; the one at the "
+                    "right is as hot as it says, and gives out light of its own."),
         kit.section("What cracks it", cracking(), note="A glaze that shrinks more than its clay is stretched as it cools. Cells would be the wrong "
                     "drawing for cracks, and are the right one for crystals."),
         kit.section("What goes wrong, and what of it is sought", flaws(),
-                    note="An inch of each, in light from the side. Under it is a cut, with the glaze half as deep again as it is."),
+                    note="An inch or so of each, in light from the side. Under it is a cut, with the glaze half as deep again as it is."),
         kit.columns(
             kit.section("One number at a time", *dials(), note="Everything else in a row stays as it was."),
             column(kit.section("How it is lit", lighting(), note="One bottle and one jar."), left_out(), gap=20),
