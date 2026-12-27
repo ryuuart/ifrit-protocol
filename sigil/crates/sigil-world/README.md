@@ -631,6 +631,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   where the body stands, and that has none. It was meant to be lit as a sheet that thin
   is. A test should assert that a lit rectangle scaled by `[1.0, 1.0, 0.0]` has the
   pixels of one scaled by `[1.0, 1.0, 1.0]`. Until then a scale of `1.0e-6` is lit.
+- A body with a scale under 0 is inside out: its triangles keep the way they are wound, so
+  its near side is left out and the far one is seen from within, unlit, and a ray meets the
+  far one first. It was meant to be the body mirrored. A test should assert that a ball of
+  radius 0.6 with a scale of `[-1.0, 1.0, 1.0]` is met by a ray from 5 before it after 4.4, and
+  has the pixels of the ball without. Until then make it `double_sided`, or mirror its mesh
+  and turn its triangles round.
 - A relief is lit, not displaced: its outline stays flat.
 - A picture that a box wears stands as it does on a rectangle on its back and its
   top alone, with sharp edges and with rounded ones. On its front, the face toward
@@ -729,6 +735,19 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   shine's brightness as in a round one. Each was meant to be drawn out as a
   sun's shine is. A test should assert that a rectangle or a disc too
   small to be told from a point is mirrored in brushed metal as a lamp there is.
+- Under `anisotropy` the surroundings are mirrored as by a surface that is turned toward the
+  eye, by Bevy's bent normal, and are not drawn out. So a metal brushed crosswise shows what
+  stands somewhere else in the panorama, and is black where an even one mirrors a bright
+  patch, while one brushed the other way looks as if it were not brushed at all. The
+  surroundings were meant to be drawn out as a sun's shine is. A test should assert that a
+  brushed plate mirrors a small patch of a panorama where, and as wide each way as, it does a
+  sun that stands there. Until then light a brushed surface by lamps and suns.
+- How dull a surface with a `normal_texture` looks goes by how large it is in the picture.
+  Seen small, many texels of the map come to one pixel and their mean is a surface that faces
+  one way, so fine ripples in metal turn to a flat mirror. How far the ways that were averaged
+  lay apart was meant to be added to the roughness. A test should assert that a sheet of
+  ripples eight texels long sends back as much of a sun in all at a sixteenth of its size.
+  Until then widen the `roughness` by hand for a body that is seen from far off.
 - What a surface mirrors when it is seen along itself falls off with its
   `specular` only near 0: at a half it is still nearly whole, since Bevy
   takes all but the faintest surface to mirror everything there. glTF has it
@@ -878,6 +897,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   sends out so many lumens. A test should assert that the middle of a lamp
   mirrored in a smooth metal is within a tenth of its `intensity` over the
   square of `2 pi radius`.
+- The `angular_size` of a sun is in its shadows alone. In a smooth surface a sun of 20 degrees is
+  mirrored as the same point as one of 1, and as bright, where a lamp's `radius` widens what
+  is seen of it. It was meant to be mirrored as wide as it is. A test should assert that the
+  sun and a lamp whose ball covers as much of the sky are mirrored in a smooth metal ball as
+  spots of one width. Until then have a lamp with a `radius` stand far off, or paint the sun into the
+  panorama.
 - A panorama has eight bits a channel, so nothing in it is brighter than
   white, a sun no more than a wall, and it casts no shadows. A picture of a
   place was meant to light as the place does. A test should assert that a
