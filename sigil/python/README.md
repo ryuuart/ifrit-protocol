@@ -1740,7 +1740,7 @@ itself, not from the module that uses them.
 `sigil.text.layout(text, width=..., text_align=..., spans=..., **style)`
 sets text and returns a `TextLayout`: its `width`, `height`, `lines`, and
 `glyphs`, each with a position, so text can be set once and drawn glyph
-by glyph (`sketches/letters.py`). Style keywords are `font_family`,
+by glyph (`sketches/text_on_path.py`). Style keywords are `font_family`,
 `font_size`, `font_weight`, `font_style`, `font_stretch`, `line_height`,
 `letter_spacing`, `word_spacing`, `font_variation_settings`,
 `font_feature_settings`, `color`, `font_smooth`, and those of the lines
@@ -1830,7 +1830,7 @@ A layout keeps what setting found, for an author to use:
   digits lie on their side, and brackets and punctuation take the forms
   their face drew for a column. `layout.lines` are the columns, and
   everything else about a layout holds: glyphs, words, outlines, placed
-  glyphs (`sketches/text_vertical.py`). `text_orientation="upright"` stands
+  glyphs (`sketches/tategaki.py`). `text_orientation="upright"` stands
   every character up, one below another, and `"sideways"` lays every one on
   its side, where `"mixed"` is each as its script has it.
   `text_combine_upright="all"` sets a few characters across the column in
@@ -3323,7 +3323,7 @@ frame before comes to the one a new tree comes to. Text set round something,
 in columns or through a flow takes for each line all that fits, whatever its
 `text_wrap`. A vertical text is not divided by `column_count` or `column_width`,
 which it passes over, and one that states `flow_into` is refused
-(`sketches/flowing_text.py`).
+(`sketches/threaded_story.py`).
 
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch has one, `self.context.tree`, which the description its
@@ -5590,8 +5590,8 @@ sees a panorama as one flat colour.
 disc: a surface mirrors it round, and `lumens(5000, 4, radius=1)` is its
 intensity.
 
-`sketches/area_lights.py` shows a rectangle, a point light with a radius, a sky
-over a ground and an environment, each over the words that light it.
+`sketches/soft_boxes.py` shows each kind of light over the same things, and
+`sketches/environment_maps.py` whole places put round a set.
 
 An object keeps its identity from frame to frame by `key`, or by its
 place among the objects.
@@ -6054,7 +6054,7 @@ stone_side = model(solids.extrude(path, 0.3, parts=("sides", "back")), material=
 
 The same path and settings answer the same mesh, so either call may stand
 in `draw`; a file is read again each time, so it is read in `setup`. It
-needs NumPy (`sketches/solids.py`).
+needs NumPy (`sketches/mesh_generators.py`, `sketches/mesh_codecs.py`).
 
 ## Curves in space: `sigil.curves`
 
@@ -6137,7 +6137,7 @@ tighter than a tube's radius folds the tube into itself.
 
 A curve and what is made of it are values, and the same arguments answer the
 same mesh, so any of it may stand in `draw`. It needs NumPy
-(`sketches/curves_in_space.py`).
+(`sketches/mesh_generators.py`).
 
 ## Composition: `sigil.compositor`
 
@@ -7311,7 +7311,7 @@ for each dab, over the stretch `over=(0, 1)`. A setting may have several.
 `position`, `rotate`, `scale` and `opacity`, for a sketch that puts
 something of its own there; they are the sketch's to write into. A stroke is
 one operation of the picture however many dabs it has. It needs NumPy
-(`sketches/brushes.py`).
+(`sketches/brush_engine_atlas.py`).
 
 **Bands, hatching and washes.** Two makers of paths and one more verb:
 
@@ -7486,7 +7486,7 @@ is `under.area`.
 
 Nothing is kept from one call to the next, so what does not move is worked
 out once, in `setup` (`sketches/crossing_rule.py`,
-`sketches/path_operations.py`).
+`sketches/path_booleans.py`).
 
 Limits: a strand is drawn again where it passes over, so a paint that is
 see-through is denser there; draw the strands solid and fade the call by a
@@ -7549,7 +7549,7 @@ joined by the circle about it, so a run that keeps to a ring follows it.
 it joins is a step in the `paint` list of the element that holds them,
 which paints from that element's corner. So it reads each box by its `origin`
 and the size of its `place`, and first translates back by the holder's own
-`placed.origin`; `sketches/wires.py` is written so.
+`placed.origin`.
 
 `sigil.arrange.nearest(path, x, y)` is the place on any path nearest a
 point, such as the pointer's.
