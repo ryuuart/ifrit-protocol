@@ -8672,6 +8672,11 @@ the sketch's own lines, and the command answers 2.
   `"A"` in `frame.keys.held` until the sketch is started again, and `A` is not heard any more. It was meant to
   come up by the name it went down by, as in the window. A test should assert that after those
   four on one key of the board nothing is held. Until then ask for both names, or use the window.
+- A save begins anew what a component was given where the component is reached through a module that was taken out of its
+  package. With `from parts import tower` and `tower.tower(board)`, another colour in `parts/tower.py` begins the `board` of the
+  body again, and where it is `from parts.tower import tower` and `tower(board)` it goes on. It was meant to go on both ways, since
+  nothing that begins it was edited. A test should assert that a list that a frame function appends to, given to a component by
+  the first way, is no shorter after such a save. Until then import a component by its own name.
 - The colours CSS spells with `grey`, `grey` itself, `lightgrey`, `slategrey` and the four like them, are
   refused, where those with `gray` are taken. They were meant to be the same colours. A test should
   assert that `color.rgba("grey")` is `color.rgba("gray")`, and so each of the seven.
