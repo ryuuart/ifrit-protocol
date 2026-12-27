@@ -1,6 +1,8 @@
-"""How one paragraph is told from the next: a little white at its head, its foot, its side or its end, drawn in red."""
+"""How one paragraph is told from the next: a little white put at its head, its foot, its side or its end, drawn in rose, and a last line that is too short."""
 
-from paragraph_setting.words import FACE, INK, MINCHO, RED, broken
+from paragraph_setting.measured import read, whites
+from paragraph_setting.opening import LIMITS
+from paragraph_setting.words import FACE, INK, MINCHO, PRINCE, RED, RIVERS, ROSE, broken, ended_whole
 from sigil import Graphics, kit
 from sigil.elements import Element, Tree, box, canvas, text
 from sigil.text import layout
@@ -17,7 +19,7 @@ UPRIGHT = "行の間隔は段落ごとに決まり、縦に組めばそれが列
 
 
 def told(label: str, code: str, caption: str, *texts: tuple[str, dict]) -> Element:
-    """One paragraph after another, with the white that tells them apart in red: what stands before a line, over it, or at its two ends.
+    """One paragraph after another, with the white that tells them apart in rose: what stands before a line, over it, or at its two ends.
 
     A text's own ``inset`` is how far both its edges are brought in.
     """
@@ -32,7 +34,7 @@ def told(label: str, code: str, caption: str, *texts: tuple[str, dict]) -> Eleme
     def draw(pen: Graphics):
         for one, inset, down, both in made:
             pen.no_stroke()
-            pen.fill(RED)
+            pen.fill(ROSE)
             for at, line in enumerate(one.lines):
                 top, high = down + line.top, line.bottom - line.top
                 if inset + line.left > 0.5:
@@ -70,6 +72,41 @@ def ten() -> Element:
     ], columns=5, column_gap=12)
 
 
+def last_lines() -> Element:
+    """A paragraph that ends on a line shorter than the step the next begins with, and three ways to mend it."""
+    measure, step = 222, 2 * SIZE
+    justified = dict(text_align="justify", text_indent="2em each-line", line_height=f"{PITCH}px")
+    after = RIVERS[:RIVERS.index(" Next")]
+    held = PRINCE.replace("most ", "most\u00a0")
+
+    def shown(label: str, code: str, words: str, caption: str, **stated) -> Element:
+        made = layout(f"{words}\n{after}", width=measure, font_size=SIZE, font_family=FACE, max_lines=8, **justified | stated)
+        last = next(line for line in made.lines if made.text[line.end - 1] == "\n")
+
+        def draw(pen: Graphics):
+            pen.no_stroke()
+            pen.fill(ROSE)
+            for line in made.lines:
+                if line.left > 1:
+                    pen.rect(0, line.top, line.left - 3, line.bottom - line.top)
+            whites(pen, read(made, SIZE))
+            if last.width < step:
+                pen.fill(RED)
+                pen.rect(last.width + 3, last.top, measure - last.width - 3, last.bottom - last.top)
+            pen.fill(INK)
+            pen.text(made, 0, made.baseline)
+        lines = made.lines.index(last) + 1
+        return kit.figure(kit.well(canvas(draw, width=measure, height=8 * PITCH), padding=12), label=label, code=code,
+                          caption=f"{caption} {lines} lines, the last {last.width:.0f} long.")
+    return kit.section("A last line too short", kit.comparison([
+        shown("A stub", 'text_wrap="wrap"', broken(PRINCE), "Shorter than the step after it, it leaves a white line across the page."),
+        shown("Its last word kept whole", "no soft hyphen in it", ended_whole(broken(PRINCE)), "One word, and longer than the step."),
+        shown("Its last two kept together", r'"most\u00a0satisfactorily."', ended_whole(broken(held)), "Paid for in the line above."),
+        shown("Taken back a line", "justification_limits=LIMITS", broken(PRINCE), "The lines are drawn together a little, and the end goes up.",
+              justification_limits=LIMITS, text_wrap="pretty"),
+    ], column_gap=12), minor=True, note=f"The step is {step}. Pretty leaves such a line at other measures, for no word asks how long a last one has to be.")
+
+
 def between() -> Element:
     """What stands between two paragraphs that each keep room, by how they are laid one after the other."""
     pairs = [("One after the other", 'display="block"', dict(display="block"), 24, 10, "Margins of {1} and {2} leave {0:.0f}, the larger."),
@@ -86,7 +123,7 @@ def between() -> Element:
         tree.render(stack())
         upper, lower = tree.bounds("upper"), tree.bounds("lower")
         top = upper.y + upper.height
-        band = box(position="absolute", left=0, top=top + 1, width=176, height=lower.y - top - 2, background=RED)
+        band = box(position="absolute", left=0, top=top + 1, width=176, height=lower.y - top - 2, background=ROSE)
         return kit.figure(kit.well(box(stack(), band, position="relative", width=176, height=104), padding=(12, 8), place="start"),
                           label=label, code=code, caption=caption.format(lower.y - top, below, above))
     return kit.section("Between two that each keep room", kit.comparison((shown(*pair) for pair in pairs), column_gap=12), minor=True)
@@ -99,7 +136,7 @@ def upright() -> Element:
             made = layout(words, height=140, font_size=size, font_family=MINCHO, writing_mode="vertical-rl", **style)
             x -= made.width
             pen.no_stroke()
-            pen.fill(RED)
+            pen.fill(ROSE)
             for glyph in made.glyphs:
                 line = made.lines[glyph.line]
                 # What a line downward is set in by is over it, and its letters stand across its width.
@@ -114,5 +151,5 @@ def upright() -> Element:
 
 
 def section() -> Element:
-    return kit.section("One paragraph told from the next", ten(), kit.columns(between(), upright(), spans=(9, 3)), index=8,
-                       note="Red is the white that tells them apart. One sign is enough.")
+    return kit.section("One paragraph told from the next", ten(), last_lines(), kit.columns(between(), upright(), spans=(9, 3)), index=8,
+                       note="Rose is white that was put there to tell them apart, and red white that nobody asked for. One sign is enough.")

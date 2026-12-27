@@ -2,7 +2,8 @@
 
 from math import atan2, degrees
 
-from paragraph_setting.words import FACE, GREY, HAIR, INK, LEADING, MARGINS, MATTERS, RED, RIVERS, broken
+from paragraph_setting.words import FACE, GREY, HAIR, INK, LEADING, MARGINS, MATTERS, RIVERS, ROSE, broken
+from paragraph_setting.measured import SMALL
 from sigil import Graphics, kit
 from sigil.elements import Element, canvas, text
 from sigil.text import TextLayout, layout
@@ -11,7 +12,7 @@ from sigil.text import TextLayout, layout
 MEASURES = {"35 letters": 15.5, "60 letters": 26.5, "95 letters": 42.0}
 GRID = 21
 NOTES = ("Of the Troy type. It was first used in 1892, and is larger than the Golden. The Chaucer type is the Troy again, cut smaller, "
-         "and the great book was set in it.")
+         "and the great book was set in it. All three were cut by Prince.")
 
 
 def returned() -> Element:
@@ -26,14 +27,15 @@ def returned() -> Element:
 
         def draw(pen: Graphics):
             lift = 0.24 * size
-            pen.stroke(RED)
-            pen.stroke_width(1)
-            pen.line(end.left + end.width + 2, end.baseline - lift, start.left - 3, start.baseline - lift)
+            ends = (end.left + end.width + 4, end.baseline - lift), (start.left - 5, start.baseline - lift)
+            pen.stroke(ROSE)
+            pen.stroke_width(3)
+            pen.line(*ends[0], *ends[1])
             pen.no_stroke()
             pen.fill(INK)
             pen.text(made, 0, made.baseline)
-            pen.fill(RED)
-            pen.circle(start.left - 4, start.baseline - lift, 2.2)
+            for x, y in ends:
+                pen.circle(x, y, 2)
             pen.text_style(kit.SANS, 11, font_weight=700)
             pen.text(f"{angle:.1f}°", ems * size + 10, start.baseline)
         return kit.well(canvas(draw, width=ems * size + 40, height=made.height), padding=(8, 12), place="start")
@@ -42,15 +44,44 @@ def returned() -> Element:
         rows.append((text(f"{height}", font_weight=700), *(shown(ems, height) for ems in MEASURES.values())))
     return kit.section("The way back", kit.table(rows, heads=("line_height", *MEASURES), left=range(1, 4),
                                                   grid_template_columns="72px 268px 395px minmax(0px, 1fr)", column_gap=14),
-                       minor=True, note="Red is the way of the eye to the start of the next line, and how steep it is. "
+                       minor=True, note="Rose is the way of the eye to the start of the next line, and beside it how steep that is. "
                                         "The flatter it lies, the easier it is to land on the wrong one.")
+
+
+def sized() -> Element:
+    """One measure in units, at three leadings and in three sizes, with the white that is left between the small letters of two lines."""
+    measure = 346
+
+    def shown(size: float, pitch: int) -> Element:
+        made = layout(RIVERS, width=measure, font_size=size, font_family=FACE, line_height=f"{pitch}px", max_lines=3)
+        above, below = made.lines[0], made.lines[1]
+        white = pitch - SMALL * size
+
+        def draw(pen: Graphics):
+            pen.no_stroke()
+            pen.fill(ROSE)
+            pen.rect(0, above.baseline, measure, below.baseline - SMALL * size - above.baseline)
+            pen.fill(INK)
+            pen.text(made, 0, made.baseline)
+            pen.text_style(kit.SANS, 11, font_weight=700)
+            pen.text(f"×{pitch / size:.2f}", measure + 8, made.lines[2].baseline)
+            pen.text_style(kit.SANS, 11, font_weight=400)
+            pen.fill(GREY)
+            pen.text(f"{white / (SMALL * size):.1f}", measure + 8, below.baseline - white / 2 - SMALL * size + 4)
+        return kit.well(canvas(draw, width=measure + 40, height=made.height), padding=(8, 5), place="start")
+    sizes = 10, 13, 17
+    rows = [(text(f'"{pitch}px"', font_weight=700), *(shown(size, pitch) for size in sizes)) for pitch in (15, 19, 24)]
+    return kit.section("One leading in another size", kit.table(rows, heads=("line_height", *(f"{size}px" for size in sizes)), left=range(1, 4),
+                                                              grid_template_columns="72px repeat(3, minmax(0px, 1fr))", column_gap=8), minor=True,
+                       note="All in one measure of 346, so the way back is as steep all along a row. Rose is the white between the small letters of two lines, "
+                            "grey how many of them would stand in it, and black how many times the size the leading is.")
 
 
 def meant() -> Element:
     """The boxes of three lines, for each way of saying how far apart they are."""
     said = {
         "line_height unstated": ({}, "The face says: here {0:.1f}px for 15px type."),
-        "line_height=1.35": (dict(line_height=1.35), "So many times the size. Half of what is added is above."),
+        "line_height=1.7": (dict(line_height=1.7), "So many times the size. Half of what is added is above."),
         'line_height="24px"': (dict(line_height="24px"), "The same whatever the size is."),
         "line_height_step=24": (dict(line_height_step=24), "The least number of steps that holds the line."),
         "line_margin=(8, 0)": (dict(line_margin=(8, 0)), "Eight before every line, the first too."),
@@ -78,8 +109,8 @@ def together() -> Element:
     words = f"On leading\n{broken(LEADING)}"
     spans = [(0, 10, dict(font_size=20, font_weight=700)), (words.index("‘"), words.index("’") + 1, dict(font_size=19))]
 
-    def shown(label: str, code: str, caption: str, columns: dict, notes: dict, level: bool = True) -> Element:
-        left = layout(words, width=192, font_size=15, font_family=FACE, max_lines=9, spans=spans, **columns)
+    def shown(label: str, code: str, caption: str, columns: dict, notes: dict, level: bool = True, larger: bool = True) -> Element:
+        left = layout(words, width=192, font_size=15, font_family=FACE, max_lines=9, spans=spans if larger else spans[:1], **columns)
         right = layout(broken(NOTES), width=88, font_size=10.5, font_family=FACE, **notes)
         # The first note stands by the first line under the heading: its type level with it, as in a row whose
         # align_items is "baseline", or the head of its box level with the head of the other.
@@ -94,7 +125,6 @@ def together() -> Element:
             pen.fill(INK)
             for made, x, y in places:
                 pen.text(made, x, y + made.baseline)
-            pen.fill(RED)
             for step in range(9):
                 line_of_grid = first + step * GRID
                 if all(any(abs(y + line.baseline - line_of_grid) < 0.6 for line in made.lines) for made, _, y in places):
@@ -103,13 +133,13 @@ def together() -> Element:
                           label=label, code=code, caption=caption)
     step = dict(line_height_step=GRID)
     return kit.section("Two columns on the same lines", kit.comparison(
-        shown("Each at its own", "line_height=1.4 and 1.35", "A larger word moves every line after it off the grid.", dict(line_height=1.4), dict(line_height=1.35)),
+        shown("Each at its own", "line_height=1.45 and 1.5", "Level where they begin, and never again.", dict(line_height=1.45), dict(line_height=1.5), larger=False),
         shown("Both on one step", "line_height_step=21", "Boxes level, type not: small letters stand higher in a box as tall. "
               "A larger word takes two steps, and stands off the line.", step, step, False),
         shown("The first two set level", '… align_items="baseline"', "Every line of the notes stands on one of the text, but beside the larger word.", step, step),
-        shown("Three of one to two of the other", '… line_height="14px"', "The notes keep their own leading, and meet the text at every third line.",
-              step, dict(line_height="14px")), column_gap=12), minor=True,
-        note=f"A hairline is every {GRID} from the first line of the text. A red dot is where a line of both stands on it.")
+        shown("Three of one to two of the other", '… line_height="14px"', "The notes keep their own leading, and every third of them meets every second of the text.",
+              step, dict(line_height="14px"), larger=False), column_gap=12), minor=True,
+        note=f"A hairline is every {GRID} from the first line of the text. A dot is where a line of both stands on it.")
 
 
 def seated() -> Element:
@@ -139,13 +169,13 @@ def seated() -> Element:
         return kit.figure(kit.well(canvas(draw, width=measure + 30, height=deep), padding=(14, 6)), label=label, code=code)
     return kit.section("Where a few lines stand in a deep frame", kit.comparison(
         shown("At the head", "unstated", plain, 0),
-        shown("By its capitals", 'text_box_trim="trim-both"', cut, 0),
-        shown("In the middle", 'align_items="center"', cut, (deep - cut.height) / 2),
-        shown("On the foot", 'align_items="end"', cut, deep - cut.height),
+        shown("By its capitals", 'text_box_trim="trim-both"\ntext_box_edge="cap alphabetic"', cut, 0),
+        shown("In the middle", 'the same, trimmed\nalign_items="center"', cut, (deep - cut.height) / 2),
+        shown("On the foot", 'the same, trimmed\nalign_items="end"', cut, deep - cut.height),
         shown("Opened to fill it", f"line_margin=(0, {spare / (len(plain.lines) - 1):.3g})", feathered, 0), column_gap=12), minor=True,
         note="Beside each is what is left over the capitals and under the last line. No word asks that lines be opened to fill a frame: it is worked out here.")
 
 
 def section() -> Element:
-    return kit.section("How far apart the lines stand", returned(), meant(), together(), seated(), index=7,
+    return kit.section("How far apart the lines stand", returned(), sized(), meant(), together(), seated(), index=7,
                        note="Leading is a price too. The longer the line, the more it needs.")

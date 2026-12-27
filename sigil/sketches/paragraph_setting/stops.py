@@ -1,13 +1,13 @@
 """Words and figures stood in columns inside a line, by tabs: each kind of stop, and four things that are set with them."""
 
 from paragraph_setting.measured import setting
-from paragraph_setting.words import FACE, GREY, HAIR, INK, RED, RIVERS
+from paragraph_setting.words import FACE, GREY, HAIR, INK, RIVERS
 from sigil import Graphics, kit
 from sigil.elements import Element, canvas
 from sigil.text import TabStop, layout
 
 # William Morris, Signs of Change, 1888.
-CONTENTS = [("How we live and how we might live", 1), ("Whigs, democrats, and socialists", 37), ("Feudal England", 55), ("The hopes of civilization", 84),
+CONTENTS = [("How we live and how\u00a0we\u00a0might\u00a0live", 1), ("Whigs, democrats, and socialists", 37), ("Feudal England", 55), ("The hopes of civilization", 84),
             ("The aims of art", 117), ("Useful work versus useless toil", 141), ("Dawn of a new epoch", 174)]
 # What a copy on paper was sold at, by S. C. Cockerell's list of the books: pounds, shillings and pence.
 PRICES = [("The Glittering Plain", 2, 2, 0), ("The Nature of Gothic", 1, 10, 0), ("King Florus", 0, 7, 6), ("Gothic Architecture", 0, 2, 6), ("Chaucer", 20, 0, 0)]
@@ -27,7 +27,7 @@ def ruled(words: str, measure: float, size: float, stops: list[TabStop], pitch: 
         pen.stroke(HAIR)
         for stop in stops:
             pen.line(stop.position, 14, stop.position, top + made.height)
-        pen.stroke(RED)
+        pen.stroke(INK)
         pen.stroke_width(1.6)
         for stop in stops:
             x = stop.position
@@ -35,7 +35,7 @@ def ruled(words: str, measure: float, size: float, stops: list[TabStop], pitch: 
             reach = {"left": (0, 6), "right": (-6, 0), "center": (-4, 4), "decimal": (-4, 4)}[stop.align.split()[0]]
             pen.line(x + reach[0], 11, x + reach[1], 11)
         pen.no_stroke()
-        pen.fill(RED)
+        pen.fill(INK)
         for stop in stops:
             if stop.align.startswith("decimal"):
                 pen.circle(stop.position + 4, 6, 1.5)
@@ -46,7 +46,7 @@ def ruled(words: str, measure: float, size: float, stops: list[TabStop], pitch: 
 
 def kinds() -> Element:
     _, squared = setting(RIVERS, 173, 11.5, text_align="justify")
-    counted = [("Letters", f"{len(RIVERS):,}"), ("Lines", f"{len(squared.lines)}"), ("Widest gap", f"{squared.widest:.2f}"), ("A space", f"{squared.natural:.3f}")]
+    counted = [("Characters", f"{len(RIVERS):,}"), ("Lines", f"{len(squared.lines)}"), ("Widest gap", f"{squared.widest:.2f}"), ("A space", f"{squared.natural:.3f}")]
     words, shown = "\n".join("\t".join(each) for each in counted), []
     for align, code, caption in (("left", '(110, "left")', "Starts at the stop."), ("center", '(110, "center")', "Has its middle there."),
                                  ("right", '(110, "right")', "Ends there."),
@@ -63,7 +63,7 @@ def contents() -> Element:
     return kit.figure(kit.well(ruled(words, measure, 13.5, [TabStop(measure, "right", " .")], 18, font_variant_numeric="oldstyle-nums",
                                      text_indent="18px hanging each-line", letter_spacing="0.04em"), padding=12),
                       label="The contents of a book", code='[(262, "right", " .")]\ntext_indent="18px hanging each-line"',
-                      caption="A title too long is turned over under itself, and the points fill what is left.")
+                      caption="A title too long is turned over under itself. Nothing keeps a line clear of the figures, so the first is held to a shorter one by no-break spaces.")
 
 
 def reckoning() -> Element:

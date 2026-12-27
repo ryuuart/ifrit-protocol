@@ -7,27 +7,27 @@ from typing import NamedTuple
 
 import numpy as np
 
-from paragraph_setting.measured import LOOSE, RIVER, SMALL, Reading, read, whites
-from paragraph_setting.words import FACE, FIELD, GREY, INK, PAGE, PAPER, RED, ROSE, broken
+from paragraph_setting.measured import LOOSE, RIVER, SMALL, Reading, half_shut, read, whites
+from paragraph_setting.words import FACE, FIELD, GREY, INK, PAGE, PAPER, RED, ROSE, broken, ended_whole
 from sigil import Graphics, Image, color, kit
 from sigil.elements import Element, box, canvas, row
 from sigil.events import PointerEvent
-from sigil.signals import Signal, computed, signal
+from sigil.signals import Signal, signal
 from sigil.text import Paragraph, TextLayout
 
 SIZE, PITCH, LINES = 17, 22, 30
 LEAST, MOST = 280, 420
 HELD = 312, 344, 402, 376, 288                  # the measures the page rests at, one after another
 REST, PACE = 4.0, 26.0                          # seconds at each, and how many units a second the measure moves between them
-LEAF, TALL = 580, 958
-RULE = 1.2                                      # Morris's: each margin is a fifth more than the last, from the inner one to the foot
-HEAD = 124
+INNER, RULE = 88, 1.2                           # the inner margin, and Morris's rule: each is a fifth more than the last, on to the head, the outside and the foot
+HEAD, OUTER, FOOT = (INNER * RULE ** step for step in (1, 2, 3))
+LEAF, TALL = INNER + MOST + OUTER, HEAD + LINES * PITCH + FOOT
 
 PLAIN = dict(font_family=FACE, font_size=SIZE, line_height=f"{PITCH}px", text_align="justify", text_indent="1.5em each-line", max_lines=LINES)
 LIMITS = dict(word_spacing=(0.8, 1.35), letter_spacing=(-0.01, 0.025), horizontal_scale=(0.98, 1.02))
 CARE = dict(text_wrap="pretty", justification_limits=LIMITS, hyphenate_limit_lines=2, hyphenate_limit_chars="6 3 3",
             hanging_marks={"-": (0, 0.6), ",.": (0, 0.5), "‘’": 0.5})
-PROOF, REVISE = Paragraph(PAGE, **PLAIN), Paragraph(broken(PAGE), **PLAIN, **CARE)
+PROOF, REVISE = Paragraph(PAGE, **PLAIN), Paragraph(ended_whole(broken(PAGE)), **PLAIN, **CARE)
 
 
 class Page(NamedTuple):
@@ -81,8 +81,13 @@ def winding(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
     return [(x + 2.6 * sin(y * 0.7), y - SMALL * SIZE / 2) for x, y in along]
 
 
-def corrected(pen: Graphics, page: Reading, edge: float, outward: int):
-    """What a corrector writes in the fore margin: a mark at each loose line, heavy at the widest, and how long the longest river is."""
+def corrected(pen: Graphics, sheet: Page, edge: float, outward: int):
+    """What a corrector writes in the fore margin.
+
+    There is a mark at each loose line, heavy at the widest, one at a paragraph that ends in a word alone and at a page
+    that ends within a word, and how long the longest river is.
+    """
+    page, made = sheet.read, sheet.made
     widest = max(page.lines, key=page.widest_of)
 
     def written(words: str, off: float, y: float, **style):
@@ -94,6 +99,11 @@ def corrected(pen: Graphics, page: Reading, edge: float, outward: int):
     for line in page.lines:
         if page.widest_of(line) >= LOOSE:
             written("less #", 14, line.baseline, font_weight=700 if line is widest else 400)
+    for line, of_text in zip(page.lines, made.lines):
+        if line.is_last and " " not in made.text[of_text.start:of_text.end].strip():
+            written("one word", 14, line.baseline)
+    if page.lines[-1].is_broken:
+        written("word cut", 14, page.lines[-1].baseline)
     if len(points := page.river) >= RIVER:
         pen.no_fill()
         pen.stroke([(RED, 1.4), (PAPER, 4)])
@@ -103,29 +113,33 @@ def corrected(pen: Graphics, page: Reading, edge: float, outward: int):
         pen.end_shape()
         pen.stroke(RED)
         pen.stroke_width(1.2)
-        top, foot, x = points[0][1] - SMALL * SIZE - 3, points[-1][1] + 3, edge + outward * 60
+        top, foot, x = points[0][1] - SMALL * SIZE - 3, points[-1][1] + 3, edge + outward * 72
         pen.lines(np.array([(x, top, x, foot), (x, top, x - outward * 4, top), (x, foot, x - outward * 4, foot)]))
-        written("river", 66, (top + foot) / 2 + 1)
-        written(f"of {len(points)}", 66, (top + foot) / 2 + 17)
+        written("river", 78, (top + foot) / 2 + 1)
+        written(f"of {len(points)}", 78, (top + foot) / 2 + 17)
 
 
 def leaf(paragraph: Paragraph, measure: Callable[[], int], outward: int, folio: int, name: str) -> Element:
-    """A page of the opening, its margins at the sides by the rule at whatever measure there is. Held down, it is seen with the eyes half shut."""
+    """A page of the opening, whose leaf is as wide as its measure and its margins ask. Held down, it is seen with the eyes half shut."""
     shut = signal(False)
 
     def draw(pen: Graphics):
         wide = measure()
         page = paged(paragraph, wide)
-        inner = (LEAF - wide) / (1 + RULE * RULE)
+        leaf_wide = INNER + wide + OUTER
         edge, away = (0, "left") if outward < 0 else (wide, "right")
         pen.no_stroke()
         pen.fill(PAPER)
-        pen.rect(0, 0, pen.width, pen.height)
-        pen.translate(LEAF - wide - inner if outward < 0 else inner, HEAD)
-        pen.fill(INK)
-        pen.text(page.made, 0, page.made.baseline)
+        pen.rect(LEAF - leaf_wide if outward < 0 else 0, 0, leaf_wide, TALL)
+
+        def words(on: Graphics):
+            on.translate(LEAF - wide - INNER if outward < 0 else INNER, HEAD)
+            on.text(page.made, 0, page.made.baseline)
         if shut():
+            half_shut(pen, words, LEAF, TALL, SIZE)
             return
+        pen.fill(INK)
+        words(pen)
         pen.text_align(away, "alphabetic")
         pen.fill(GREY)
         pen.text_style(FACE, 13, font_style="italic")
@@ -133,9 +147,8 @@ def leaf(paragraph: Paragraph, measure: Callable[[], int], outward: int, folio: 
         pen.text_style(FACE, 14.5, font_variant_numeric="oldstyle-nums")
         pen.text(f"{folio}", edge, LINES * PITCH + 36)
         whites(pen, page.read)
-        corrected(pen, page.read, edge, outward)
-    return box(canvas(draw, width=LEAF, height=TALL), overflow="hidden",
-               filter=computed(lambda: "blur(3.6px) brightness(0.66) contrast(3)" if shut() else "none"),
+        corrected(pen, page, edge, outward)
+    return box(canvas(draw, width=LEAF, height=TALL),
                on_pointer_down=lambda: shut.set(True), on_pointer_up=lambda: shut.set(False), on_pointer_leave=lambda: shut.set(False))
 
 
@@ -202,11 +215,12 @@ def section(measure: Callable[[], int], taken: Signal) -> Element:
         kit.figure(label="Proof", code='text_wrap="wrap", text_align="justify"',
                    caption="Each line takes all the words it can hold, and its spaces alone make up what is left."),
         kit.figure(label="Revise", code='text_wrap="pretty", justification_limits=LIMITS, hyphenate_limit_lines=2, hanging_marks=…',
-                   caption="The page is weighed as a whole. A line may be drawn together, a word may be broken, and the letters give a little."),
+                   caption="Each paragraph is weighed whole. A line may be drawn together, a word may be broken but a paragraph’s last, and the letters give a little."),
         spans=(6, 6))
     return kit.section(
         "Proof and revise", pages, said,
         kit.section("The same two pages at every measure", chart(measure, taken), minor=True,
                     note="A column is a page, in units of measure from 280 to 420, and a cell is a line of it: red where its widest gap is four spaces or more. "
                          "Over a page a red tick is a river, and under one a black tick is a last line that ends within a word."),
-        index=1, note="William Morris on spacing, 1895. Red is the white that a line had to spare, in the gaps where it was put.")
+        index=1, note="William Morris on spacing, 1895, his margins kept: each a fifth more than the last. Red is the white that a line had to spare, "
+                      "in the gaps where it was put, and what a corrector would say of it.")

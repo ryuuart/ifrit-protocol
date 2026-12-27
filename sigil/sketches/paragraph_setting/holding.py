@@ -15,7 +15,7 @@ HELD = [
     ("Long words alone", dict(hyphenate_limit_chars="8 3 3"), "hyphenate_limit_chars=\n  \"8 3 3\""),
     ("Where much is left", dict(hyphenate_limit_zone="3em"), 'hyphenate_limit_zone="3em"'),
     ("None at all", dict(hyphenate_limit_lines=0), "hyphenate_limit_lines=0"),
-    ("As Jenson cut it", dict(hyphenate_character="⸗"), 'hyphenate_character="⸗"'),
+    ("The old double hyphen", dict(hyphenate_character="⸗"), 'hyphenate_character="⸗"'),
 ]
 # Of Gothic Architecture, in S. C. Cockerell's list of the books.
 LECTURE = broken("This lecture was set up at Hammersmith and printed at the New Gallery during the Arts and Crafts Exhibition.")
@@ -35,7 +35,7 @@ WAYS = [
     ("text_overflow=", '"ellipsis"', dict(text_wrap_mode="nowrap", text_overflow="ellipsis")),
 ]
 
-SOURCE = f"The Golden Legend,\t3 vols.\n\n  Reeves &{' ' * 16}Turner"
+SOURCE = f"The Golden Legend,\t3 vols.\n\n  Bernard{' ' * 16}Quaritch"
 KEPT = {
     "normal": "One space for each run, whatever was typed.",
     "nowrap": "The same, and on one line.",
@@ -69,11 +69,11 @@ def hyphens() -> Element:
 
 def names() -> Element:
     def shown(label: str, code: str, words: str, measure: float, marked: tuple[int, int] | None = None, **stated) -> Element:
-        spans = [(*marked, dict(color=RED) | stated)] if marked else []
+        spans = [(*marked, dict(color=INK) | stated)] if marked else []
         made = layout(words, width=measure, font_size=13, font_family=FACE, line_height="18px", spans=spans)
 
         def draw(pen: Graphics):
-            pen.fill(INK)
+            pen.fill(GREY)
             pen.text(made, 0, made.baseline)
         return kit.figure(kit.well(canvas(draw, width=measure, height=made.height), padding=12, place="start center"), label=label, code=code)
     whole = f"… {PRINCE[PRINCE.index('cut'):]}"
@@ -155,7 +155,7 @@ def white_space() -> Element:
         return kit.figure(kit.well(canvas(draw, width=measure, height=6 * 20), padding=(12, 0, 8, 12), place="start", overflow="hidden"),
                           label=value, caption=KEPT[value])
     return kit.section("What is left of the white space", kit.comparison(map(shown, KEPT), column_gap=12), code="white_space=…", minor=True,
-                       note="One source: a tab before the price, an empty line, two spaces to step in and sixteen to push a word along. A dot is a space.")
+                       note="One source: a tab before the number of volumes, an empty line, two spaces to step in and sixteen to push a word along. A dot is a space.")
 
 
 def section() -> Element:

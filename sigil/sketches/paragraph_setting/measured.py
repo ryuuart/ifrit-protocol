@@ -6,21 +6,25 @@ from itertools import groupby
 from statistics import pstdev
 from typing import NamedTuple
 
-from paragraph_setting.words import FACE, INK, RED
-from sigil import Graphics
-from sigil.elements import Element, box, canvas
+from paragraph_setting.words import FACE, INK, PAPER, RED
+from sigil import Graphics, color
+from sigil.elements import Element, canvas
+from sigil.filters import blur, color_matrix
 from sigil.text import TextLayout, layout
 
 SPACES = " \u00a0"
 LOOSE, WIDE, OVERLAP = 2.0, 1.5, 0.4        # of a space: a loose line, a gap of a river, and how far two of those lie under one another
 RIVER = 3                                   # lines
-SMALL = 0.48                                   # how tall the small letters of the face are, of its size
+SMALL = 0.48                                # how tall the small letters of the face are, of its size
+SMEAR = 2.0, 0.2                            # ems: how far what is seen half shut runs along a line, and down it
+PALE, STEEP = 1.15, 9.0                     # how much ink still reads as none, and how fast more of it darkens
+SEEN = 8.0                                  # units: type larger than this is drawn as small as this before it is spread out
 
 
 @cache
-def space(size: float, family: str = FACE) -> float:
+def space(size: float, family: str = FACE, weight: int = 400) -> float:
     """How wide the space of a face is by itself."""
-    return layout("n n", font_family=family, font_size=size).glyphs[1].advance
+    return layout("n n", font_family=family, font_size=size, font_weight=weight).glyphs[1].advance
 
 
 class Line(NamedTuple):
@@ -90,7 +94,7 @@ class Reading(NamedTuple):
         return best
 
 
-def read(made: TextLayout, size: float, family: str = FACE) -> Reading:
+def read(made: TextLayout, size: float, family: str = FACE, weight: int = 400) -> Reading:
     """Reads a setting."""
     gaps = [[] for _ in made.lines]
     for glyph in made.glyphs:
@@ -101,7 +105,7 @@ def read(made: TextLayout, size: float, family: str = FACE) -> Reading:
                 gaps[glyph.line].append((glyph.x, glyph.x + glyph.advance))
     ends = len(made.text)
     return Reading([Line(line.baseline, line.left, line.left + line.width, gaps[at], made.text[line.end - 1:line.end] == "\u00ad",
-                         line.end >= ends or made.text[line.end - 1] == "\n") for at, line in enumerate(made.lines)], space(size, family), size)
+                         line.end >= ends or made.text[line.end - 1] == "\n") for at, line in enumerate(made.lines)], space(size, family, weight), size)
 
 
 def whites(pen: Graphics, reading: Reading, measure: float | None = None, color: str = RED):
@@ -124,7 +128,7 @@ def setting(words: str, measure: float, size: float, over: Callable[[Graphics, T
             ends: bool = True, room: float = 0, **style) -> tuple[Element, Reading]:
     """Words set in a measure over the white their lines had to spare, and what was read of it. ``over`` draws on the lines what else there is to mark."""
     made = layout(words, width=measure, font_size=size, **{"font_family": FACE} | style)
-    reading = read(made, size, style.get("font_family", FACE))
+    reading = read(made, size, style.get("font_family", FACE), style.get("font_weight", 400))
 
     def draw(pen: Graphics):
         whites(pen, reading, measure if ends else None)
@@ -135,21 +139,38 @@ def setting(words: str, measure: float, size: float, over: Callable[[Graphics, T
     return canvas(draw, width=measure + room, height=made.height), reading
 
 
-def half_shut(words: str, measure: float, size: float, share: float, **style) -> Element:
-    """The same setting as eyes half shut have it, at a share of its size: a loose line is a pale bar, and a tight one a dark one."""
-    made = layout(words, width=measure, font_size=size, **{"font_family": FACE} | style)
+def half_shut(pen: Graphics, words: Callable[[Graphics], None], wide: float, high: float, size: float, smear: tuple[float, float] = SMEAR):
+    """What ``words`` draws, of type of a size, as eyes half shut have it: a line is one bar, as dark near each place as it is full of letters."""
+    # workaround: a blur reads at most 64 places a side, so one that reaches far steps over thin strokes and comes out combed.
+    share = min(1.0, SEEN / size)
+    sheet = Graphics(wide * share, high * share)
+    sheet.scale(share)
+    sheet.fill(INK)
+    words(sheet)
+    red, green, blue, _ = color.rgba(INK)
+    across, down = (size * share * ems for ems in smear)
+    # The colour stays that of ink, and how much of it there is is spread out between none and all.
+    pen.scale(1 / share)
+    pen.image(color_matrix(blur(sheet, (across, down)), (0, 0, 0, 0, red, 0, 0, 0, 0, green, 0, 0, 0, 0, blue, 0, 0, 0, STEEP, -PALE)),
+              0, 0, wide * share, high * share)
+
+
+def small_and_shut(words: str, measure: float, size: float, share: float, **style) -> Element:
+    """Words in a measure on a piece of paper, at a share of their size and seen with the eyes half shut."""
+    made, room = layout(words, width=measure, font_size=size, **{"font_family": FACE} | style), 5
+    wide, high = measure * share + 2 * room, made.height * share + 2 * room
+
+    def small(pen: Graphics):
+        pen.translate(room, room)
+        pen.scale(share)
+        pen.text(made, 0, made.baseline)
 
     def draw(pen: Graphics):
-        pen.scale(share)
-        pen.fill("#000000")
-        pen.text(made, 0, made.baseline)
-    return squinted(canvas(draw, width=measure * share, height=made.height * share), size * share)
-
-
-def squinted(drawing: Element, size: float) -> Element:
-    """A drawing of type of a size, seen with the eyes half shut: its letters run together, and what is left is how dark each line is."""
-    # What is blurred reaches past its box, and is cut off at the edge of it.
-    return box(box(drawing, background="#ffffff", padding=size, filter=f"blur({size * 0.21:.2f}px) brightness(0.62) contrast(3)"), overflow="hidden")
+        pen.no_stroke()
+        pen.fill(PAPER)
+        pen.rect(0, 0, wide, high)
+        half_shut(pen, small, wide, high, size * share)
+    return canvas(draw, width=wide, height=high)
 
 
 def ledger(reading: Reading) -> dict[str, float]:

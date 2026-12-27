@@ -9,7 +9,7 @@ from sigil import Graphics, kit
 from sigil.elements import Element, box, canvas, column, row, text
 from sigil.text import TextLayout, layout
 
-SIZE, MEASURE, PITCH = 12.5, 150, 17
+SIZE, MEASURE, PITCH = 14, 168, 19
 NARROW = broken(RIVERS[:RIVERS.index(" Modern printers")])
 SPACES, LETTERS, WIDTHS = dict(word_spacing=(0.8, 1.35)), dict(letter_spacing=(-0.01, 0.025)), dict(horizontal_scale=(0.98, 1.02))
 OPENED = [
@@ -17,8 +17,11 @@ OPENED = [
     ("Spaces, within limits", SPACES, "A line may be drawn together, so the breaks are others."),
     ("Then the letters", SPACES | LETTERS, "Room between them, up to a fortieth of an em."),
     ("Then their width", SPACES | LETTERS | WIDTHS, "Two parts in a hundred. No eye finds it."),
-    ("The letters alone", dict(word_spacing=(1, 1), letter_spacing=(-0.02, 0.05), horizontal_scale=(0.9, 1.15)),
-     "Every gap is even, and no two lines are in one type."),
+]
+EVEN = dict(word_spacing=(1, 1))
+ASKED = [
+    ("Too much room between letters", EVEN | dict(letter_spacing=(-0.02, 0.12)), "Every line but one has even gaps, and its letters stand as they can."),
+    ("Too much of their width", EVEN | dict(horizontal_scale=(0.88, 1.15)), "Every gap is even, and hardly two lines are in one type."),
 ]
 
 
@@ -30,6 +33,7 @@ class Spent(NamedTuple):
     widths: float
     over: float                             # what the spaces took past the most that was asked of them
     wider: float                            # how many times as wide as it was drawn each letter is
+    room: float                             # what was put between two letters, in ems
 
 
 def natural(words: str, size: float, **style) -> dict[int, float]:
@@ -53,8 +57,11 @@ def spent(made: TextLayout, own: dict[int, float], measure: float, most: float |
         wider = sum(glyph.advance for glyph in last) / sum(own[glyph.character] for glyph in last) if last else 1
         took = sum(gap - single for gap in gaps)
         limit = max(0, (most - 1) * single * len(gaps)) if most else took
-        found.append(Spent(min(took, limit) if took > 0 else took, sum(glyph.advance - wider * own[glyph.character] for glyph in letters),
-                           (wider - 1) * sum(own[glyph.character] for glyph in letters), max(0, took - limit), wider))
+        between = sum(glyph.advance - wider * own[glyph.character] for glyph in letters)
+        joined = sum(made.text[here.character] != " " != made.text[there.character] for here, there in pairwise(glyphs))
+        room = between / max(1, joined) / SIZE
+        found.append(Spent(min(took, limit) if took > 0 else took, between,
+                           (wider - 1) * sum(own[glyph.character] for glyph in letters), max(0, took - limit), wider, room))
     return found
 
 
@@ -87,15 +94,17 @@ def paid(limits: dict | None) -> Element:
                 pen.stroke_width(1)
                 pen.rect(ends[1] + 0.5, top + 0.5, sum_.over - 1, 6)
                 pen.no_stroke()
-    return canvas(draw, width=MEASURE + 82, height=14 * PITCH)
+    return canvas(draw, width=MEASURE + 92, height=14 * PITCH)
+
+
+def called(limits: dict | None) -> str:
+    return "\n".join(f"{name}={least:g}, {most:g}" for name, (least, most) in limits.items()) if limits else "unstated"
 
 
 def limits_opened() -> Element:
-    def called(limits: dict | None) -> str:
-        return "\n".join(f"{name}={least:g}, {most:g}" for name, (least, most) in limits.items()) if limits else "unstated"
     return kit.section(
         "Opened one at a time", kit.comparison(
-            kit.figure(kit.well(paid(limits), padding=(14, 10), place="start"), label=label, code=called(limits), caption=caption)
+            kit.figure(kit.well(paid(limits), padding=(14, 10)), label=label, code=called(limits), caption=caption)
             for label, limits, caption in OPENED),
         row(kit.legend([(RED, "the spaces"), (INK, "the room between letters"), (GREY, "the width of the letters")], flex_direction="row", gap=28),
             row(box(width=18, height=7, border=f"1px solid {RED}"), text("given back to the spaces, past the most that was asked of them",
@@ -105,25 +114,43 @@ def limits_opened() -> Element:
         code="justification_limits=dict(…)", minor=True)
 
 
-def enlarged() -> Element:
-    """The two lines that part furthest in how wide their letters are, by the limits no eye finds and by those it does."""
-    def shown(label: str, limits: dict) -> Element:
-        made = layout(NARROW, width=MEASURE, font_size=SIZE, font_family=FACE, line_height=f"{PITCH}px", text_align="justify", text_wrap="pretty",
-                      justification_limits=limits)
-        sums = spent(made, natural(NARROW, SIZE), MEASURE, None)[:-1]
-        wider = [each.wider for each in sums]
-        first = max(range(len(sums) - 1), key=lambda at: abs(wider[at] - wider[at + 1]))
-        share, two = 2.4, (first, first + 1)
+def worst_two(limits: dict, share: float) -> tuple[Element, str]:
+    """The two lines on end whose letters part furthest, near to, and how far: in how wide they are where that may differ, or in how far apart."""
+    made = layout(NARROW, width=MEASURE, font_size=SIZE, font_family=FACE, line_height=f"{PITCH}px", text_align="justify", text_wrap="pretty",
+                  justification_limits=limits)
+    # The last line comes to no edge, and has its letters as the face has them.
+    sums = spent(made, natural(NARROW, SIZE), MEASURE, None)[:-1]
+    by_width = "horizontal_scale" in limits
+    each = [sum_.wider if by_width else sum_.room for sum_ in sums]
+    first = max(range(len(each) - 1), key=lambda at: abs(each[at] - each[at + 1]))
+    two = first, first + 1
 
-        def draw(pen: Graphics):
-            pen.scale(share)
-            pen.translate(0, -made.lines[first].top)
-            pen.fill(INK)
-            pen.glyphs(made, [made.rest(glyph) for glyph in made.glyphs if glyph.line in two])
-        said = " and ".join(f"{100 * wider[at]:.0f}" for at in two)
-        return kit.figure(kit.well(canvas(draw, width=MEASURE * share, height=2 * PITCH * share), padding=6), label=label,
-                          caption=f"Letters {said} hundredths as wide as the face has them.")
-    return kit.section("Two lines of these, near to", column(shown(OPENED[3][0], OPENED[3][1]), shown(OPENED[4][0], OPENED[4][1]), gap=12), minor=True)
+    def draw(pen: Graphics):
+        pen.scale(share)
+        pen.translate(0, -made.lines[first].top)
+        pen.fill(INK)
+        pen.glyphs(made, [made.rest(glyph) for glyph in made.glyphs if glyph.line in two])
+    # A room that rounds to none is said without a sign.
+    said = " and ".join(f"{100 * each[at]:.0f}" if by_width else f"{each[at] + 0.0:.2f}".replace("-0.00", "0.00").replace("-", "−") for at in two)
+    return (canvas(draw, width=MEASURE * share, height=2 * PITCH * share),
+            f"Letters {said} hundredths as wide as the face has them." if by_width else f"{said} of an em between one letter and the next.")
+
+
+def asked_too_much() -> Element:
+    def shown(label: str, limits: dict, caption: str) -> Element:
+        near, said = worst_two(limits, 2.15)
+        return kit.figure(kit.well(row(paid(limits), near, gap=22, align_items="center"), padding=(14, 10)), label=label, code=called(limits),
+                          caption=f"{caption} Near to, two lines on end: {said[0].lower()}{said[1:]}")
+    return kit.section("Asked for too much", kit.comparison((shown(*each) for each in ASKED), column_gap=12), minor=True,
+                       note="The gaps are held at one space, so that one other thing has to pay for all of it.")
+
+
+def enlarged() -> Element:
+    """The two lines that part furthest by the limits no eye finds."""
+    def shown(label: str, limits: dict) -> Element:
+        near, said = worst_two(limits, 2.4)
+        return kit.figure(kit.well(near, padding=6), label=label, caption=said)
+    return kit.section("Two lines of those above, near to", column(*(shown(label, limits) for label, limits, _ in OPENED[2:]), gap=12), minor=True)
 
 
 def spread() -> Element:
@@ -157,5 +184,5 @@ def spread() -> Element:
 
 
 def section() -> Element:
-    return kit.section("Who pays for it, and in what order", limits_opened(), kit.columns(enlarged(), spread(), spans=(4, 8)), index=4,
+    return kit.section("Who pays for it, and in what order", limits_opened(), asked_too_much(), kit.columns(enlarged(), spread(), spans=(4, 8)), index=4,
                        note="A narrow measure is the hard case: few gaps for as much white.")

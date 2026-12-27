@@ -2,14 +2,14 @@
 
 from itertools import groupby, pairwise
 
-from paragraph_setting.measured import squinted
-from paragraph_setting.words import FACE, HAIR, HEBREW, INK, MARGINS, RED, broken
+from paragraph_setting.opening import LIMITS
+from paragraph_setting.words import FACE, GREY, HAIR, HEBREW, INK, LEADING, MARGINS, broken
 from sigil import Graphics, kit
-from sigil.elements import Element, canvas, row
+from sigil.elements import Element, box, canvas
 from sigil.text import layout
 
-SIZE, PITCH, MEASURE = 14, 19, 226
-NEAR = 3                                       # lines shown near to
+SIZE, PITCH, MEASURE = 13, 18, 296
+NEAR = 4                                       # lines shown near to
 # Marks that are little more than white, and how much of each stands out past the line.
 WHOLE = {"-": (0, 1), ",.;": (0, 1), "‘’": 1}
 HALF = {marks: tuple(share / 2 for share in shares) if isinstance(shares, tuple) else shares / 2 for marks, shares in WHOLE.items()}
@@ -27,14 +27,17 @@ GOLDEN = "Golden Type היא האות הראשונה של מוריס, והיא �
 
 
 def hung() -> Element:
-    words = broken(MARGINS)
+    # A column taken up in the middle of a paragraph, four lines of which end in four kinds of mark.
+    words = broken(f"{LEADING[LEADING.index('in the Chaucer'):]} {MARGINS}")
+    stated_of_all = dict(width=MEASURE, font_size=SIZE, font_family=FACE, line_height=f"{PITCH}px", text_align="justify", justification_limits=LIMITS,
+                         hyphenate_limit_lines=1, hyphenate_limit_chars="6 3 3", max_lines=9)
+    plain = layout(words, **stated_of_all)
+    last = [plain.text[line.start:line.end].rstrip()[-1] for line in plain.lines]
+    first = max(range(len(last) - NEAR + 1), key=lambda at: len({*last[at:at + NEAR]} & {*"\u00ad,.;"}))
+    apart, close, inside, out = 8, 3.0, 88, 10
 
     def shown(label: str, code: str, stated: dict, caption: str) -> Element:
-        made = layout(words, width=MEASURE, font_size=SIZE, font_family=FACE, line_height=f"{PITCH}px", text_align="justify", text_wrap="pretty",
-                      max_lines=9, **stated)
-        apart, close, far = 10, 3.2, 0.52
-        last = [made.text[line.start:line.end].rstrip()[-1] for line in made.lines]
-        first = max(range(len(last) - NEAR + 1), key=lambda at: len({*last[at:at + NEAR]} & {*"\u00ad,.;"}))
+        made = layout(words, **stated_of_all, **stated)
 
         def draw(pen: Graphics):
             pen.no_stroke()
@@ -43,27 +46,23 @@ def hung() -> Element:
             pen.rect(apart + MEASURE, 0, 1, made.height)
             pen.fill(INK)
             pen.text(made, apart, made.baseline)
+        wide, high = (inside + out) * close, NEAR * PITCH * close
 
         def enlarged(pen: Graphics):
-            """The right edge where lines one after another end in the most kinds of mark, near to."""
+            """The right edge of the lines that end in the most kinds of mark, near to."""
             pen.scale(close)
-            pen.translate(-(MEASURE - 26), -made.lines[first].top - 3)
+            pen.translate(inside - MEASURE, -made.lines[first].top)
             pen.no_stroke()
             pen.fill(HAIR)
             pen.rect(MEASURE, 0, 1 / close, made.height)
             pen.fill(INK)
-            pen.text(made, 0, made.baseline)
-
-        def small(pen: Graphics):
-            pen.scale(far)
-            pen.fill("#000000")
-            pen.text(made, apart, made.baseline)
-        shut = squinted(canvas(small, width=(MEASURE + 2 * apart) * far, height=made.height * far), SIZE * far)
-        near = canvas(enlarged, width=(26 + 8) * close, height=(NEAR * PITCH - 5) * close, overflow="hidden")
-        return kit.figure(kit.well(canvas(draw, width=MEASURE + 2 * apart, height=made.height), padding=(12, 0)),
-                          kit.well(row(near, shut, gap=20, align_items="center"), padding=(10, 0)), label=label, code=code, caption=caption)
+            pen.glyphs(made, [made.rest(glyph) for glyph in made.glyphs if first <= glyph.line < first + NEAR])
+        near = box(canvas(enlarged, width=wide, height=high), overflow="hidden")
+        return kit.figure(kit.well(canvas(draw, width=MEASURE + 2 * apart, height=made.height), padding=(12, 0)), kit.well(near, padding=(6, 0)),
+                          label=label, code=code, caption=caption)
     return kit.section("Marks past the edge", kit.comparison((shown(*each) for each in HUNG), column_gap=12), minor=True,
-                       note="Three line ends near to, and the same column with the eyes half shut.")
+                       note="One setting, by the limits of the revise, broken alike in all four. Under it are the ends of four lines, near to: "
+                            "a comma, a hyphen, a stop and a semicolon.")
 
 
 def read_through() -> Element:
@@ -91,14 +90,14 @@ def read_through() -> Element:
             for line, of_line in groupby(placed, lambda word: word[1]):
                 points, y = [middle for _, _, middle in of_line], made.lines[line].baseline + 6
                 pen.no_fill()
-                pen.stroke(RED)
+                pen.stroke(GREY)
                 pen.stroke_width(1.2)
                 for here, there in pairwise(points):
                     passed = any(min(here, there) < point < max(here, there) for point in points)
                     dip = 9 if passed else 0
                     pen.bezier(here, y, here, y + dip, there, y + dip, there, y)
                 pen.no_stroke()
-                pen.fill(RED)
+                pen.fill(GREY)
                 for point in points:
                     pen.circle(point, y, 1.8)
         return kit.figure(kit.well(canvas(draw, width=measure, height=made.height), padding=12, place="start center"), label=label, code=code, caption=caption)
@@ -107,7 +106,7 @@ def read_through() -> Element:
         shown("Told the other way", 'direction="ltr"', MORRIS, "Each run is in order, and the runs are not.", direction="ltr"),
         shown("English first", "unstated", GOLDEN, "The first letter says it, and is wrong."),
         shown("Told so", 'direction="rtl"', GOLDEN, "Hebrew that starts with a name.", direction="rtl"), column_gap=12), minor=True,
-        note="Numbers are the order the words are read in. Red goes from each to the next, and dips where it passes over others.")
+        note="Numbers are the order the words are read in. The thread goes from each to the next, and dips where it passes over others.")
 
 
 def section() -> Element:

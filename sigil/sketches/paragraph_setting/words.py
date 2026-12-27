@@ -41,7 +41,14 @@ def broken(words: str) -> str:
     """Words with a soft hyphen wherever English lets one be broken."""
     return hyphenate(words, "en-gb")
 
-# Two of the books, as S. C. Cockerell's list of the press has them.
+
+def ended_whole(words: str) -> str:
+    """Words whose last one in each paragraph is not broken, so that no paragraph ends on the end of a word alone."""
+    return "\n".join(f"{before}{space}{last.replace(chr(0xAD), '')}" for before, space, last in (each.rpartition(" ") for each in words.split("\n")))
+
+
+# Books of the press, as S. C. Cockerell's list has them.
+SIGURD = "The Story of Sigurd the Volsung and the Fall of the Niblungs"
 NEWS = "News from Nowhere: or, an epoch of rest, by William Morris"
 # "The book of the ideal", and who made it: a title for lines that start at the right.
 HEBREW_TITLE = "חדשות משום מקום: או עידן של מנוחה, מאת William Morris"
