@@ -99,6 +99,6 @@ cat <<'EOF'
 
 Ready. Try a sketch:
 
-    .venv/bin/python -m sigil render sketches/hello.py -o hello.png
-    .venv/bin/python -m sigil watch sketches/hello.py
+    .venv/bin/python -m sigil render sketches/hello_function.py -o hello.png
+    .venv/bin/python -m sigil watch sketches/hello_function.py
 EOF
