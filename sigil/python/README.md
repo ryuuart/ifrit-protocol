@@ -759,9 +759,9 @@ def watches():
   items that are gone rest and leave as ever. It is told as a row that failed is, and
   the list is read again once it has changed.
 
-`sketches/rows_function.py` is a list that gains, loses and moves rows, each of
-which turns by itself. `sketches/fold_function.py` is two that fold open and shut, with
-an empty state, equal tracks, numbers that follow the order and a row that fails.
+`sketches/lists.py` is a race whose rows come, go and pass one another, each with a
+clock of its own, and under it what a row is known by, two equal items, a row that fails,
+lists that fold open and shut and one that is empty.
 
 **A signal read in a body is read once,** in that of a row too. `text(f"{count()} pressed")`
 there shows what `count` was when the body ran, and never another, so it is
@@ -1195,8 +1195,8 @@ def cubes() -> Element:
     return scene(cube(-1.2), cube(1.2), directional_light(direction=(-1, -2, -2)), camera((0, 0, 5)))
 ```
 
-It is React Three Fiber's first example, and `sketches/press_function.py` sets it on a
-page that lists what heard the last move and the last click.
+It is React Three Fiber's first example, and `sketches/point_and_press.py` puts eight
+things under five touches and writes down what heard each of them, and in what order.
 
 - **The event says where the body was met**, as `scene.raycast(x, y)` does, to the
   body and to all that holds it: `event.point` and `event.normal` in the scene, and
@@ -8358,7 +8358,7 @@ belongs to the call of it: another put before that, or one taken out, changes no
 for the others. Those that one call in a loop makes are known by their order, and one
 whose call was moved into another function begins anew.
 
-`python -m sigil watch sketches/tracks_function.py` is a list to try both on.
+`python -m sigil watch sketches/lists/inner_tower.py` is a list to try both on.
 
 **A variable begins anew where the statement that begins it was edited.** With
 `count = signal(0)` saved as `count = signal(10)` it is 10, and everything else is
@@ -8672,6 +8672,16 @@ the sketch's own lines, and the command answers 2.
   `"A"` in `frame.keys.held` until the sketch is started again, and `A` is not heard any more. It was meant to
   come up by the name it went down by, as in the window. A test should assert that after those
   four on one key of the board nothing is held. Until then ask for both names, or use the window.
+- A save begins anew what a component was given where the component is reached through a module that was taken out of its
+  package. With `from parts import tower` and `tower.tower(board)`, another colour in `parts/tower.py` begins the `board` of the
+  body again, and where it is `from parts.tower import tower` and `tower(board)` it goes on. It was meant to go on both ways, since
+  nothing that begins it was edited. A test should assert that a list that a frame function appends to, given to a component by
+  the first way, is no shorter after such a save. Until then import a component by its own name.
+- An object of the body begins anew after a save of something else where one of its methods answers a computed that is shown: of
+  `record = Record()` and `text(record.shown(), color=INK)` another `INK` begins the `record` again, and where the text is
+  `text(computed(lambda: record.seen()), color=INK)` it goes on. It was meant to go on, since the line only reads it. A test
+  should assert that a signal which `record` holds has the value it had after such a save. Until then make the computed in
+  the body.
 - The colours CSS spells with `grey`, `grey` itself, `lightgrey`, `slategrey` and the four like them, are
   refused, where those with `gray` are taken. They were meant to be the same colours. A test should
   assert that `color.rgba("grey")` is `color.rgba("gray")`, and so each of the seven.
@@ -8734,6 +8744,9 @@ the sketch's own lines, and the command answers 2.
   renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
   by the line that made the body. It was meant to be refused where it is written. A
   test should assert that the assignment itself raises.
+- `scene.raycast(*scene.ray(x, y))` meets what stands nearer to the camera than its `near`, which is not seen and which `scene.raycast(x, y)`
+  passes over. The two were meant to be one question. A test should assert that with a `near` of 0.1 and a sheet 0.05 before the
+  camera both answer nothing. Until then ask by `x` and `y`, or leave out what is met at less than `near`.
 - A change that jumps as it begins, one with a delay below 0 or an easing such as
   `steps(4, start)`, is asked in the function that stated it as it was before the
   jump, which the picture of that frame shows already. It was meant to be where
@@ -8820,6 +8833,14 @@ the sketch's own lines, and the command answers 2.
   much as the corner is long. They were meant to be one outline. A test should assert that the point a quarter of the way along
   `placed.outline` is where a stroke with `stroke_end=0.25` ends. Until then give the box its outline as
   a `border_shape`, which both begin where the path does.
+- Each background of a list is cut by the corners of the box for itself, so those beneath show along a round edge: a disc of
+  `background=["white", "black"]` on a white page has a grey rim. They were meant to be laid over one another and then cut once, so that what is
+  covered is not seen. A test should assert that such a disc is the picture of one with `background="white"`. Until then give
+  one fill that has all of them in it.
+- A `mask_image` does not cut the `backdrop_filter` of the same element. What the element paints is gone where the mask is clear, and what is
+  beneath it is blurred there all the same, up to the edge of the box. It was meant to be cut as well, as CSS has it and as `opacity` takes
+  both away. A test should assert that under a box with a `backdrop_filter` of `"invert(1)"` and a mask that is clear in its right half
+  the right half is as it is without the box.
 - A shader that is given to `paint.border`, or as a `border_color`, is stretched over the page, where one given to `paint.fill`,
   `paint.stroke`, a `background` or a `stroke` is stretched over the element. It was meant to be of the element for all of them. A test should assert that a
   shader of `uv.x` as a border 10 wide is as red at the right end of a box 100 wide on a page of 200 as on one of 100. Until then

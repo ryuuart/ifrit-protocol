@@ -1,12 +1,10 @@
 """Which things hear of a press, a move, the wheel and a key, in what order, and what one that raises or leaves does to the rest."""
 
-import re
-
 import pytest
 from conftest import SKETCHES
 
 import sigil
-from sigil import effect, on_cleanup, sketch, use_bounds, use_frame, use_time
+from sigil import effect, kit, on_cleanup, sketch, use_bounds, use_frame, use_time
 from sigil.elements import box, canvas, measuring, rule, selector, text
 from sigil.events import KeyboardEvent, PointerEvent, WheelEvent
 from sigil.signals import computed, each, signal, when
@@ -1205,49 +1203,38 @@ def test_an_event_made_by_hand_can_be_given_to_a_handler():
 # -- the sketches that hear ------------------------------------------------------------------------
 
 
-def test_the_cube_under_the_pointer_is_pink_and_a_click_grows_it_and_another_shrinks_it_back(needs_device):
-    with mount(sigil.load(SKETCHES / "press_function.py"), pixel_ratio=0.25) as page:
-        left, right = page.find_all(selector="cuboid")
-
-        def colors():
-            return left.material.color(), right.material.color()
-
-        def listed():
-            """What the page lists as having heard the last move, and the last click, in order."""
-            names = [re.search(r"cube\(-?1\.3\)|group|scene|page|$", page.words(entry)).group()
-                     for entry in page.find_all(selector=".entry")]
-            return names[:4], names[4:]
-
-        whole = ["cube(-1.3)", "group", "scene", "page"]
-
-        page.advance(seconds=2)
-        assert colors() == ("orange", "hotpink") and listed()[0] == ["cube(1.3)", *whole[1:]]
-        place = page.find(selector="scene").project(left.to_global())
-        page.pointer(place.x, place.y)
+def test_a_click_is_heard_by_the_thing_by_what_holds_it_and_by_what_is_behind_it_until_one_of_them_ends_it(needs_device):
+    with mount(sigil.load(SKETCHES / "point_and_press.py"), pixel_ratio=0.25) as page:
         page.advance(2)
-        assert colors() == ("hotpink", "orange")
-        for size in (1.5, 1):
+        bench, bob = page.find(key="bench"), page.find_all(key="bob")[0]
+
+        def pointed_at(name):
+            place = bench.project(page.find(key=name).to_global((0.15, 0, 0)))
+            page.pointer(place.x, place.y)
+            page.advance()
+            return place
+
+        # The thing, its group, the scene and the page; the lid and the bob behind it; a lid that ends it; three pegs, each of four.
+        for name, calls in (("a plumb bob", 4), ("behind a lid", 7), ("behind a lid that ends it", 1), ("behind glass, let through", 4),
+                            ("three pegs", 12)):
+            place = pointed_at(name)
             page.click(place.x, place.y)
             page.advance()
-            assert (left.scale.x, right.scale.x) == (size, 1)
-            assert listed() == (whole, whole)
-        # The floor lets the pointer through, so beside the cubes the scene is the nearest.
-        page.pointer(60, 600)
-        page.advance()
-        assert colors() == ("orange", "orange") and listed()[0] == ["scene", "page", "", ""]
-        page.pointer(0, 0, inside=False)
-        page.advance(seconds=6)
-        assert "hotpink" in colors()
+            assert f"The last touch {name}: on_click {calls} handlers were called" in " ".join(page.words().split())
+        page.advance(seconds=0.5)
+        assert bob.material.color() == "#e2ba62"
+        pointed_at("a plumb bob")
+        assert bob.material.color() == kit.PALETTE.warm
 
 
-def test_the_track_under_the_pointer_is_lit_and_no_other():
-    with mount(sigil.load(SKETCHES / "tracks_function.py")) as page:
-        page.advance(seconds=1.5)
-        rows = page.find_all(selector=".track")
+def test_the_row_under_the_pointer_is_lit_and_no_other():
+    with mount(sigil.load(SKETCHES / "lists.py"), target="cpu") as page:
+        page.advance(seconds=2.7)
+        rows = page.find_all(selector=".car")
         for lit in rows[:2]:
             page.pointer(*lit.to_global(100, 20))
             page.advance(2)
-            assert page.find_all(selector=".track:hover") == [lit]
+            assert page.find_all(selector=".car:hover") == [lit]
 
 
 def test_a_piece_that_is_pressed_goes_with_the_pointer_until_the_button_is_let_go():

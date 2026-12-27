@@ -3,13 +3,14 @@
 import math
 import random
 import warnings
+from operator import eq
 from pathlib import Path
 
 import pytest
 
 import sigil
 from sigil import Graphics, Session, shapes, sketch, use_frame, use_time
-from sigil.elements import box, text
+from sigil.elements import box, canvas, text
 from sigil.signals import computed, each, signal, when
 from sigil.testing import mount
 from sigil.world import camera, cuboid, group, instances, material, plane, point_light, quaternion, scene, sphere, torus
@@ -381,21 +382,36 @@ def test_how_it_is_seen_is_true_of_what_was_written_of_the_camera_and_the_elemen
     assert seen == [(20, 20, True), (20, 20, True), (25, 15, True), (20, 15, True), (20, 18, True), (20, 18, False)]
 
 
-def test_what_the_ray_sketch_finds_under_a_pointer_that_rests_is_drawn_once(needs_device):
-    drawn, shipped = [], sigil.load(SKETCHES / "ray_function.py")
-    mark = shipped.namespace["mark"]
-    shipped.namespace["mark"] = lambda pen, *given: (drawn.append(given), mark(pen, *given))
-    with mount(shipped, pixel_ratio=0.25) as page:
-        for x, y in ((700, 400), (500, 420)):
-            page.pointer(x, y)
-            page.advance()
+def test_what_is_found_under_a_pointer_that_rests_is_drawn_once(needs_device):
+    drawn = []
+
+    def page():
+        met, marks = signal([], equals=eq), signal([], equals=eq)
+        space = scene(sphere(1), plane(9, 9, position=(0, 0, -2)), camera((0, 0, 6)), width=SIZE, height=SIZE)
+
+        @use_frame
+        def ask(frame):
+            met.set(space.raycast(frame.pointer.x, frame.pointer.y))
+            marks.set([tuple(space.project(found.point)) for found in met.peek()])
+
+        def mark(pen):
+            drawn.append(met())
+            for x, y, _ in marks():
+                pen.circle(x, y, 2)
+
+        return box(space, canvas(mark, position="absolute", inset=0))
+
+    with mount(page, size=(SIZE, SIZE)) as shown:
+        for x, met in ((SIZE / 2, 2), (2, 1)):
+            shown.pointer(x, SIZE / 2)
+            shown.advance()
             drawn.clear()
-            page.advance(5)
+            shown.advance(5)
             assert not drawn
-        page.pointer(x + 20, y)
-        page.advance(5)
-        (_, ring, _), = drawn
-        assert ring
+            shown.pointer(x + 1, SIZE / 2)
+            shown.advance(5)
+            found, = drawn
+            assert len(found) == met
 
 
 def test_what_a_scene_alone_is_asked_is_refused_off_the_page_with_no_word_of_the_box_it_would_have_there():
@@ -853,23 +869,24 @@ def test_the_bulb_of_arms_function_is_where_the_turns_of_its_nine_holders_put_it
         assert math.dist(*seen) > 0.05
 
 
-def test_ray_function_marks_and_lists_what_is_under_the_pointer_and_nothing_else(needs_device):
-    with mount(sigil.load(SKETCHES / "ray_function.py"), pixel_ratio=0.25) as page:
-        ball, block, picture = page.find(key="ball"), page.find(key="block"), page.find(selector="scene")
-        for body, other in ((ball, block), (block, ball)):
-            place = picture.project(body.to_global())
-            page.pointer(place.x, place.y)
-            page.advance(1)
-            assert (body.material.color, other.material.color) == ("#e4002b", "#24231f")
-            lines = [page.words(entry) for entry in page.find_all(selector=".entry")]
-            assert body.key in lines[0] and "floor" in [line for line in lines if line.strip()][-1]
-        # What the table says is there is red in the picture where the pointer is.
-        red, green, _, _ = page.image().pixel(int(place.x / 4), int(place.y / 4) - 4)
-        assert red > 2 * green
-        # A pointer beside the picture leaves the point to go its own way.
+def test_point_and_press_lists_what_is_on_the_line_of_the_pointer_the_nearest_first(needs_device):
+    with mount(sigil.load(SKETCHES / "point_and_press.py"), pixel_ratio=0.25) as page:
+        yard = page.find(key="yard", selector="scene")
+        for place in ((690, 569), (665, 719), (690, 519)):
+            page.pointer(*place)
+            page.advance(2)
+            met = [found for found in yard.raycast(*place) if found.body.key == "pegs"]
+            assert met and [found.distance for found in met] == sorted(found.distance for found in met)
+            said = " ".join(page.words().split())
+            assert f"from the eye to peg {met[0].instance + 1}" in said
+            listed = [said.index(f"{number} peg {found.instance + 1} {found.distance:.2f}") for number, found in enumerate(met, 1)]
+            assert listed == sorted(listed)
+        # A pointer beside the picture points at nothing, and after three seconds the stand-in does again.
         page.pointer(1200, 40)
-        page.advance(1)
-        assert block.material.color == "#24231f"
+        page.advance(2)
+        assert "from the eye to nothing" in " ".join(page.words().split())
+        page.advance(seconds=3.2)
+        assert "from the eye to nothing" not in " ".join(page.words().split())
 
 
 def test_a_question_asked_in_a_computed_or_a_drawing_is_warned_of_once_for_each_line():
