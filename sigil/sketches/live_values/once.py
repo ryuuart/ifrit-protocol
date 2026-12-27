@@ -11,21 +11,20 @@ from sigil.signals import Readable, computed, signal
 INK, RED, ASH, HAIR, SKY, CELL, ROSE = (getattr(kit.PALETTE, name) for name in ("foreground", "warm", "ash", "rule", "sky", "cell", "rose"))
 
 BOXES = ["Moss Road", "Fell Junction", "Tarn Quarry"]           # who is on the one telephone, in turn
-SPELL = 1.3                                                     # the seconds that each is
+SPELL, SPELLS, OPENED = 1.3, 5, 34                              # the seconds that each is, how many are shown, and how wide an instant is drawn
 
 
 def telephone() -> tuple[Element, Element, Readable]:
     """One wire and three boxes on it. The effect answers what lets go, and that is called before the next is taken."""
-    address, calls = signal(BOXES[0]), signal([])
-    now = [0.0]
+    address, calls, clock = signal(BOXES[0]), signal([]), signal(0.0)
 
     @use_frame
     def switch(frame: Frame):
-        now[0] = frame.time
+        clock.set(frame.time)
         address.set(BOXES[step_index(frame.time, period=SPELL) % len(BOXES)])
 
     def note(what: str, name: str) -> None:
-        calls.set([*calls.peek(), (now[0], what, name)][-9:])
+        calls.set([*calls.peek(), (clock.peek(), what, name)][-2 * SPELLS:])
 
     def listen(name: str) -> Callable[[], None]:
         note("taken", name)
@@ -34,40 +33,51 @@ def telephone() -> tuple[Element, Element, Readable]:
     effect(address, listen)
 
     def bars(pen: Graphics):
-        """Each call of the effect is a place across, so that of two in one frame it is seen which came first."""
-        told = calls()
-        step = (pen.width - 4) / 9
-        lanes = {name: 20 + 25 * lane for lane, name in enumerate(BOXES)}
-        for top, shifted, color in ((0, 0, RED), (108, 1, SKY)):
+        """Across is time, but for each exchange, which takes none: that is opened out into a strip, so that it is seen which call came first."""
+        spells = [(time, name) for time, what, name in calls() if what == "taken"][-SPELLS:]
+        second = (pen.width - (SPELLS - 1) * OPENED) / (SPELLS * SPELL)
+        ends = [*(later for later, _ in spells[1:]), max(clock(), spells[-1][0])] if spells else []
+        x, strips, spans = 0.0, [], []
+        for (start, name), end in zip(spells, ends):
+            spans.append((name, x, x + (end - start) * second))
+            x += (end - start) * second + OPENED
+            strips.append((x - OPENED, end))
+        strips = strips[:-1]                    # after the last there has been none yet
+
+        pen.no_stroke()
+        pen.text_align("center")
+        for x, time in strips:
+            pen.fill(CELL)
+            pen.rect(x, 16, OPENED, 188)
+            pen.text_style(kit.MONO, 9.5)
+            pen.fill(ASH)
+            pen.text(f"{time:.1f}", x + OPENED / 2, 10)
+            for call, share in (("1", 0.28), ("2", 0.72)):
+                pen.text(call, x + share * OPENED, 27)
+        pen.text_align("left")
+        for top, words, leaves, comes in ((32, "as it is called", 0.28, 0.72), (124, "were the next taken first", 0.72, 0.28)):
             pen.text_style(kit.SANS, 10.5, font_weight=700)
-            pen.no_stroke()
-            pen.fill(INK if not shifted else ASH)
-            pen.text("as it is called" if not shifted else "were the next taken first", 0, top + 8)
-            for place, (_, what, name) in enumerate(told):
-                if what != "taken":
-                    continue
-                gone = next((later for later in range(place + 1, len(told)) if told[later][1:] == ("let go", name)), None)
-                start = place - shifted * (place > 0)
-                end = (gone + shifted if gone is not None else 9)
-                y = top + lanes[name]
-                pen.fill(color if gone is None or shifted else INK)
-                pen.rect(start * step + 1.5, y, max((min(end, 9) - start) * step - 3, 2), 13, 2)
-                pen.fill("white")
-                pen.text_style(kit.SANS, 9, font_weight=600)
-                pen.text(name, start * step + 7, y + 10)
-        # Where two lie over each other the wrong way round.
-        pen.stroke(ASH)
-        pen.stroke_width(1)
-        pen.stroke_dasharray((2, 3))
-        for place, (_, what, _) in enumerate(told):
-            if what == "taken" and place:
-                pen.line(place * step, 18, place * step, 84)
-                pen.line((place - 1) * step, 126, (place - 1) * step, 192)
-                pen.line((place + 0) * step, 126, (place + 0) * step, 192)
+            pen.fill(INK if leaves < comes else ASH)
+            pen.text(words, 0, top + 8)
+            for place, (name, left, right) in enumerate(spans):
+                y = top + 16 + 21 * BOXES.index(name)
+                left = left - (1 - comes) * OPENED if place else left
+                last = place == len(spans) - 1
+                right = right if last else right + leaves * OPENED
+                pen.fill(RED if last and leaves < comes else INK if leaves < comes else SKY)
+                pen.rect(left, y, max(right - left, 1), 14)
+                if right - left > 78:
+                    pen.fill("white")
+                    pen.text_style(kit.SANS, 9.5, font_weight=600)
+                    pen.text(name, left + 7, y + 10.5)
+        # Where two are on the line together.
+        pen.fill(RED)
+        for x, _ in strips:
+            pen.rect(x + 0.28 * OPENED, 124 + 9, 0.44 * OPENED, 3)
 
     log = kit.table(computed(lambda: [(f"{time:.1f}", what, name) for time, what, name in calls()[-6:]]), heads=("at", "", "whom"), left=[1, 2], min_rows=6,
                     grid_template_columns="44px 56px 1fr")
-    return canvas(bars, height=200), log, address
+    return canvas(bars, height=206), log, address
 
 
 # The bell.

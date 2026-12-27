@@ -186,12 +186,12 @@ def slot(works: Works, number: int) -> Element:
             box(position="absolute", left=8, top=computed(lambda: FLOOR - 4 - 120 * node()), width=4, height=computed(lambda: 120 * node()),
                 background=computed(lambda: RED if spoken() else HAIR)),
             canvas(lever(number), position="absolute", left=(WIDE - 24) / 2, top=PIVOT - TALL, width=24, height=TALL, transform_origin="50% 100%",
-                   rotate=computed(lambda: radians(lerp(-LEAN, LEAN, node())))),
+                   rotate=computed(lambda: radians(lerp(-LEAN, LEAN, works.lean[number]())))),
             position="relative", height=196, overflow="hidden"),
         canvas(worked(works, number), height=62),
         text(computed(lambda: state(works, number)), classes=["state", {"live": spoken}]),
         text(computed(says), classes=["told", {"held": computed(lambda: works.refused() == number)}]),
-        classes=["slot", {"chosen": computed(lambda: works.chosen() == number)}], on_pointer_down=down, on_pointer_move=move, on_pointer_up=up,
+        classes=["slot", {"chosen": computed(lambda: works.meant()[0] == number)}], on_pointer_down=down, on_pointer_move=move, on_pointer_up=up,
         on_pointer_enter=lambda: works.chosen.set(number), on_pointer_leave=lambda: works.chosen.set(None),
     )
 

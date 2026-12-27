@@ -9,7 +9,7 @@ from sigil.signals import Readable, computed
 from sigil.world import cuboid, cylinder, group, instances, lathe, material, model, sphere, torus
 
 from live_values.junction import LEVERS
-from live_values.works import FACING, STOP, Works
+from live_values.works import FACING, STOP, UP_POINTS, Works
 
 DOWN, UP, GAUGE = -3.0, -1.85, 0.5              # how far off each line is, and between its rails
 TURN, HEADING = 6.0, radians(34)                # the radius of the branch, and the way it goes on
@@ -20,7 +20,6 @@ INK, RED, STEEL, IRON = "#1c1b19", "#d0102c", "#c4c2bc", "#4b4843"
 PLASTER, WOOD, STONE = "#d6d0c2", "#6e6659", "#aaa394"
 
 dull = dict(roughness=0.75, specular=0.4)
-STEEL_BRIGHT = dict(metallic=1, roughness=0.24)
 
 
 def branched(line: float, start: float, along: float) -> tuple[float, float, float]:
@@ -35,7 +34,7 @@ def branched(line: float, start: float, along: float) -> tuple[float, float, flo
     return start + TURN * sin(HEADING) + on * cos(HEADING), line + TURN * (1 - cos(HEADING)) + on * sin(HEADING), HEADING
 
 
-UP_POINTS = FACING - 0.35                       # where the up branch comes in
+BRACKET = STOP + 0.8                            # where the post of 2 and 3 is, a little beyond where a train stands before them
 
 
 def way_of(line: float, start: float, end: float = 13.0, step: float = 0.4) -> list[tuple[float, float]]:
@@ -143,7 +142,7 @@ def post(works: Works, number: int, x: float, z: float, high: float, facing: flo
 
 def bracket(works: Works, facing: float):
     """One post that carries two dolls: the way straight on at the left and higher, the branch at the right."""
-    x, z = STOP + 0.55, DOWN - 1.05
+    x, z = BRACKET, DOWN - 1.05
     iron, white = material(IRON, **dull), material("#efece4", roughness=0.55)
     across = (cos(-facing), sin(-facing))
     at = {2: (x - 0.75 * across[0], z - 0.75 * across[1]), 3: (x + 0.75 * across[0], z + 0.75 * across[1])}

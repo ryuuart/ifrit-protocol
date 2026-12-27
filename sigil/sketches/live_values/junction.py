@@ -39,8 +39,16 @@ NEEDS: dict[int, dict[int, bool]] = {
 }
 #: A lever that may stand either way and may be moved only while another is normal. It is about moving, and no need of standing.
 BOLTED: dict[int, int] = {7: 5}
+#: A signal into the section of the next box, and the line it is on. That box has to have given Line Clear for it.
+LINE_CLEAR: dict[int, str] = {4: "down", 9: "up"}
 #: Who needs a lever.
 NEEDED_BY = {number: [other for other, needs in NEEDS.items() if number in needs] for number in LEVERS}
+
+#: What each piece on the bench is of: the lever that moves it, the value it follows, and which of the numbers over the model stands by it.
+PIECES: dict[str, tuple[int, str, int | None]] = {
+    "lever 3": (3, "stroke 3", 0), "tail": (3, "stroke 3", 1), "bell crank": (3, "stroke 3", 2), "compensator": (3, "stroke 3", 3), "pulley": (3, "stroke 3", 4),
+    "chain wheel": (3, "stroke 3", 4), "stop arm": (3, "arm 3", 5), "spectacle": (3, "arm 3", 5), "distant arm": (1, "arm 1", None),
+}
 
 Setting = tuple[bool, ...]          # how the working levers stand, in their order
 
@@ -53,23 +61,7 @@ def _settings() -> list[Setting]:
     return [setting for setting in product((NORMAL, OVER), repeat=len(WORKING)) if is_allowed(dict(zip(WORKING, setting)))]
 
 
-def _reached() -> set[Setting]:
-    """What can be come to from all normal, a lever at a time."""
-    allowed, found, waiting = set(ALLOWED), set(), [(NORMAL,) * len(WORKING)]
-    while waiting:
-        setting = waiting.pop()
-        if setting in found:
-            continue
-        found.add(setting)
-        for place, number in enumerate(WORKING):
-            other = (*setting[:place], not setting[place], *setting[place + 1:])
-            if other in allowed and not (number in BOLTED and setting[WORKING.index(BOLTED[number])]):
-                waiting.append(other)
-    return found
-
-
 ALLOWED = _settings()
-REACHED = _reached()
 WAYS_TO_STAND = 2 ** len(WORKING)
 
 

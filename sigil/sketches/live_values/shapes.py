@@ -15,18 +15,15 @@ from live_values.works import QUIET, told
 INK, RED, ASH, HAIR, SKY, CELL = (getattr(kit.PALETTE, name) for name in ("foreground", "warm", "ash", "rule", "sky", "cell"))
 HIGH = 88
 
-arrive = cubic_bezier(0.6, 0, 0.7, 1.35)
-notched = steps(12)
-
 #: What is made of a stroke from 0 to 1. Each is one call, and any of them goes to any follower.
 SHAPES: dict[str, tuple[Callable[[float], float], str]] = {
     "Slack, then all of it": (lambda s: remap(s, 0.25, 1, 0, 1), "a range: under it goes below nothing"),
     "No farther than the stop": (lambda s: clamp(remap(s, 0.25, 0.8, 0, 1)), "a clamp: held at both ends"),
     "Three contacts": (lambda s: 0 if s < 0.3 else 0.5 if s < 0.7 else 1, "two thresholds: nothing between"),
-    "Twelve notches": (lambda s: notched(s), "steps, as a quadrant has them"),
+    "Twelve notches": (lambda s: steps(12)(s), "steps, as a quadrant has them"),
     "Out, and home again": (lambda s: ping_pong(s, 1), "a fold: half the stroke is the way back"),
     "The glass past the lamp": (lambda s: sine(s, 0, 1, phase=-0.25), "a swell: whole in the middle alone"),
-    "Past its stop, and back": (lambda s: arrive(s), "an overshoot: more than 1 on the way"),
+    "Past its stop, and back": (lambda s: cubic_bezier(0.6, 0, 0.7, 1.35)(s), "an overshoot: more than 1 on the way"),
     "A wire in the wind": (lambda s: s + noise(s, -0.09, 0.09, frequency=11), "a tremble, laid over it"),
 }
 

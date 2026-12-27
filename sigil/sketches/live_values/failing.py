@@ -18,7 +18,8 @@ FAILS, MENDED, ASKED, ROUND = 2.0, 5.0, 9.0, 14.0       # seconds into a round o
 PLACES = {"a drawing": "canvas(lamp)", "a computed": "background=computed(look)", "an effect": "effect(volts, show)",
           "a handler": "on_click=show", "a function of the frame": "use_frame(show)"}
 #: What of the panel is in the boundary.
-ROUND_WHAT = ("the lamp", "the signal", "the box", None)
+ROUND_WHAT = {"the lamp": "Too little: the lamp is red, and the arm still says clear.", "the signal": "Lamp and arm go to danger. The others work on.",
+              "the box": "All three go to danger for one.", None: "The signal is left clear."}
 
 STYLESHEET = [
     rule(".circuit", width=WIDE, height=HIGH, background="#faf8f2", position="relative", overflow="hidden", font_family=kit.SANS, color=INK),
@@ -145,10 +146,6 @@ class Trial:
                 self.raised += 1
 
 
-def picture_of(page: Mounted) -> Image:
-    return page.image()
-
-
 def tried(where: str, around: str | None) -> tuple[Image, str]:
     """A still of a circuit some time after its volts went, and what became of it in words that the run itself bears out."""
     trial = Trial(where, around)
@@ -160,7 +157,7 @@ def tried(where: str, around: str | None) -> tuple[Image, str]:
         trial.step(page, 14)
         last = page.image()
         stops = bytes(first) == bytes(last.rgba8())
-    return last, "everything stops" if stops else "goes on, and the lamp is green" if around is None else ""
+    return last, "left clear, and everything stops" if stops else "left clear, and the rest goes on" if around is None else ""
 
 
 def moments() -> list[tuple[str, Image]]:
@@ -194,8 +191,8 @@ def cells() -> Element:
         asked.set(int((frame.time + ROUND - ASKED) // ROUND))
 
     made = [box()]
-    for around in ROUND_WHAT:
-        made.append(box(text(f"round {around}" if around else "none", font_weight=700, font_size=12), padding_bottom=4))
+    for around, comes_of_it in ROUND_WHAT.items():
+        made.append(box(text(f"round {around}" if around else "none", font_weight=700, font_size=12), text(comes_of_it, font_size=10.5, line_height="13px", color=ASH), gap=2, padding_bottom=4))
     for where, written in PLACES.items():
         made.append(box(text(where, font_size=13, font_weight=700), text(written, font_family=kit.MONO, font_size=9.5, color=ASH), justify_content="center", gap=2))
         for around in ROUND_WHAT:
@@ -214,11 +211,13 @@ def in_time() -> Element:
 
 def one_for_three() -> tuple[Element, Element]:
     """Three signals that read one value which fails, each with a boundary of its own. The middle one is asked again and the others are not."""
-    volts, runs, asked, never = signal(LIVE), [0], signal(0), signal(0)
-    ran = signal(0)
+    volts, asked, never = signal(LIVE), signal(0), signal(0)
+    count = {"runs": 0, "asks": 0}                      # since the volts last went
+    at_danger: set[str] = set()
+    ran, asks, fallen = signal(0), signal(0), signal(0)
 
     def worked() -> str:
-        runs[0] += 1
+        count["runs"] += 1
         return look(volts())
 
     shown = computed(worked)
@@ -226,19 +225,31 @@ def one_for_three() -> tuple[Element, Element]:
     @use_frame
     def go(frame):
         into = frame.time % ROUND
-        if into < 0.5:
-            runs[0] = 0 if volts.peek() else runs[0]
-        volts.set(0.0 if FAILS <= into < MENDED else LIVE)
+        now = 0.0 if FAILS <= into < MENDED else LIVE
+        if now < volts.peek() or into < 0.5:
+            count.update(runs=0, asks=0)
+        volts.set(now)
         asked.set(int((frame.time + ROUND - MENDED - 0.5) // ROUND))
         never.set(int((frame.time + ROUND - ASKED) // ROUND))
-        ran.set(runs[0])
+        ran.set(count["runs"])
+        asks.set(count["asks"])
+        fallen.set(len(at_danger))
 
-    def one(ask: Asked) -> object:
+    def one(name: str, ask: Asked) -> object:
         def danger(error: Exception, try_again: Callable[[], None]) -> Element:
-            return post(box(classes="burner", left=38, top=34, background=RED), box(text(str(error), classes="says"), again(try_again, ask), position="absolute", left=8, top=58,
+            at_danger.add(name)
+
+            def once_more() -> None:
+                count["asks"] += 1
+                at_danger.discard(name)
+                try_again()
+
+            return post(box(classes="burner", left=38, top=34, background=RED), box(text(str(error), classes="says"), again(once_more, ask), position="absolute", left=8, top=58,
                         gap=2, align_items="flex-start", background="#faf8f2"), angle=0, color=RED)
 
         return error_boundary(lambda: post(box(classes="burner", left=38, top=34, background=shown)), danger)
 
-    counted = kit.table([("boundaries that read it", "3"), ("times it was worked out, since it was last clear", computed(lambda: f"{ran()}")), ("asked again", "1")])
-    return box(row(one(never), one(asked), one(never), position="absolute", left=18, top=0, gap=0), classes="circuit"), counted
+    names = ("left", "middle", "right")
+    counted = kit.table([("at danger now", computed(lambda: f"{fallen()} of {len(names)}")), ("times it was worked out since the volts went", computed(lambda: f"{ran()}")),
+                         ("times that anyone asked again", computed(lambda: f"{asks()}"))])
+    return box(row(*(one(name, asked if name == "middle" else never) for name in names), position="absolute", left=18, top=0, gap=0), classes="circuit"), counted

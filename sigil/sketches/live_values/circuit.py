@@ -50,14 +50,15 @@ class Spread:
 
 
 class Circuit:
-    """All the nodes by name, and for each kind of thing that is done the spread of the last time it was."""
+    """All the nodes by name, and for each kind of thing that is done the spread of the last time it was. "done" is that of the last
+    pull that came as far as an effect."""
 
     def __init__(self) -> None:
         self.nodes: dict[str, Node] = {}
         self.running: list[Node] = []
         self.wires: set[tuple[str, str]] = set()
         self.happened: list[tuple[str, bool]] = []      # since the frame began: a name, and whether it is another now
-        self.spreads = {name: signal(Spread(), equals=False) for name in ("pull", "report", "tile")}
+        self.spreads = {name: signal(Spread(), equals=False) for name in ("pull", "done", "report", "tile")}
         self.roots: dict[str, set[str]] = {}            # whose spread is being written, and the signals it set out from
         self.lately: set[str] = set()                   # the signals written in the picture before
         self.new: dict[str, str] = {}                   # the title of a spread that nothing has run for yet
@@ -125,9 +126,12 @@ class Circuit:
                 continue
             before = Spread(self.new.pop(what)) if what in self.new else self.spreads[what].peek()
             names = {name for name, _ in mine}
-            self.spreads[what].set(Spread(
+            spread = Spread(
                 before.title, before.ran + Counter(name for name, _ in mine), before.other + Counter(name for name, other in mine if other),
-                before.read | {(read, name) for name in names for read in self.nodes[name].reads}))
+                before.read | {(read, name) for name in names for read in self.nodes[name].reads})
+            self.spreads[what].set(spread)
+            if what == "pull" and any(self.nodes[name].kind == EFFECT for name in spread.ran):
+                self.spreads["done"].set(spread)
 
     def count(self, kind: str) -> int:
         return sum(node.kind == kind for node in self.nodes.values())

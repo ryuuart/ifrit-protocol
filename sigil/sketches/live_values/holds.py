@@ -28,7 +28,9 @@ def locking(works: Works) -> Element:
         rows = []
         for index, (number, other, way) in enumerate(LOCKS):
             y, side = TOP + ROW * index, 1 if other > number else -1
-            pushed = clamp(works.stroke[number]() / 0.12) if is_met(number, other, way) else 0
+            # A lever that needs another keeps its lock in while it is over. The bolted one has a notch at each end, and keeps it in between them.
+            stroke = works.stroke[number]()
+            pushed = clamp((min(stroke, 1 - stroke) if number in BOLTED else stroke) / 0.12) if is_met(number, other, way) else 0
             holds = refused == number and not is_met(number, other, way)
             color = RED if holds else INK if pushed else SKY
             rows.append((number, other, way, y, side, NOSE * pushed * side, color))
@@ -54,7 +56,8 @@ def locking(works: Works) -> Element:
                 edge = side if number == driver else -side
                 notch = y + down - (0 if number == driver or way is NORMAL else TRAVEL)
                 pen.fill(CELL)
-                pen.polygon([(x + edge * (HALF + 1), notch - NOSE), (x + edge * (HALF - NOSE), notch), (x + edge * (HALF + 1), notch + NOSE)])
+                for at_ in (notch, notch - TRAVEL) if number == driver and number in BOLTED else (notch,):
+                    pen.polygon([(x + edge * (HALF + 1), at_ - NOSE), (x + edge * (HALF - NOSE), at_), (x + edge * (HALF + 1), at_ + NOSE)])
         pen.no_stroke()
         for number, other, _, y, side, shift, color in rows:
             pen.fill(color)

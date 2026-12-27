@@ -5,11 +5,11 @@ from math import sin, sqrt
 
 from sigil import Frame, use_frame
 from sigil.motion import clamp, cubic_bezier, remap, sine, smoothstep
-from sigil.signals import signal
+from sigil.signals import computed, signal
 
 from live_values.circuit import Circuit, Node
 from live_values.junction import (
-    ARMS, BOLTED, CLEAR, KEY_OF, LEVERS, MET, NEEDED_BY, NEEDS, NORMAL, OVER, SLACK, WAYS,
+    ARMS, BOLTED, CLEAR, KEY_OF, LEVERS, LINE_CLEAR, MET, NEEDED_BY, NEEDS, NORMAL, OVER, PIECES, SLACK, WAYS,
 )
 
 PULL = 0.9                          # the seconds of a whole stroke
@@ -21,11 +21,16 @@ RISE = cubic_bezier(0.6, 0, 0.7, 1.35)
 ON, WRONG, OFF = "ON", "WRONG", "OFF"
 CONTACTS = 5.0, 35.0                # the degrees at which the repeater's two contacts change
 
-# Where things are along the line, in the units of the model.
-STOP, FACING, FOULING, RUN_IN, RUN_OUT = 0.5, 2.6, 7.4, -13.0, 21.0
-LENGTH = 6.6                        # of the train on the down line
-UP_STOP, UP_CLEAR = 8.4, -20.0
+# Where things are along the line, in the units of the model. STOP is where a down train stands before 2 and 3, FACING where its way
+# parts, FOULING where a train on either way is clear of the other line, STARTER where it stands before 4.
+STOP, FACING, FOULING, STARTER, RUN_OUT = 1.2, 2.6, 7.4, 16.0, 21.0
+FIRST_IN, RUN_IN = -13.0, -36.0     # where the first down train is as the sheet opens, and where every later one comes from
+LENGTH, UP_LENGTH = 6.6, 2.1        # of the down train, and of the engine on the up line
+UP_STOP, UP_POINTS, UP_STARTER, UP_CLEAR, UP_RUN_IN = 8.4, 2.25, -9.0, -20.0, 17.4
+
+TRACKS = {"A": "Down, before 2 and 3", "B": "Down junction", "C": "Up Branch, beyond 11"}      # the sections that have a track circuit
 DROPS = 0.9                         # the volts under which a relay lets its contacts fall
+SHUNTED = 0.04                      # what is left at the relay while a train's wheels join the rails before it
 
 
 def risen(stroke: float) -> float:
@@ -42,6 +47,7 @@ class Lever:
 
     def __init__(self, number: int, over: bool, stroke: Node):
         self.number, self.stroke = number, stroke
+        self.give = signal(0.0)                 # how far it is from there while a lock holds it: its play, by which nothing is worked
         self.goal, self.progress = over, float(over)
         self.tried: float | None = None         # seconds since a hand met the lock, while it gives and comes back
         self.dragged: float | None = None       # where a hand has it, while one drags it
@@ -57,8 +63,7 @@ class Lever:
         elif self.tried is not None:
             self.tried += delta
             share = self.tried / 0.36
-            give = CATCH * sine(min(share, 1), 0, 1, phase=-0.25)
-            self.stroke.set(abs(self.goal - give))
+            self.give.set((-1 if self.goal else 1) * CATCH * sine(min(share, 1), 0, 1, phase=-0.25))
             if share >= 1:
                 self.tried = None
         elif self.progress != self.goal:
@@ -70,13 +75,15 @@ class Lever:
 class Works:
     """The whole box. A component calls it once, in its body."""
 
-    def __init__(self, script: list[tuple[float, int]], loop: float, begins: tuple[int, ...]):
+    def __init__(self, script: list[tuple[float, int | str]], loop: float, begins: tuple[int, ...]):
         self.circuit = circuit = Circuit()
         self.log = signal([])
         self.pulled = signal(3)                 # the lever last taken hold of
         self.refused = signal(0)                # the lever that a lock held in the last three seconds, or 0
         self.refused_at = 0.0
-        self.chosen = signal(None)              # the lever or the piece pointed at, from whatever part of the sheet
+        self.chosen = signal(None)              # the lever or the piece a hand points at, from whatever part of the sheet
+        self.probed = signal(None)              # the piece the probe of the bench is on by itself
+        self.meant = computed(self.pointed_at)
         self.keys_down = signal(())
         self.now = signal(0.0)
         self.script, self.loop, self.begins = script, loop, begins
@@ -85,33 +92,36 @@ class Works:
         strokes = {number: circuit.signal(f"stroke {number}", float(number in begins)) for number in LEVERS}
         self.levers = {number: Lever(number, number in begins, strokes[number]) for number in LEVERS}
         self.stroke = strokes
-        self.train = circuit.signal("train", RUN_IN)
-        self.up_train = circuit.signal("up train", UP_STOP + 9)
-        self.line_clear = circuit.signal("line clear", False)
+        self.lean = {number: computed(lambda lever=lever: lever.stroke() + lever.give()) for number, lever in self.levers.items()}
+        self.train = circuit.signal("train", FIRST_IN)
+        self.up_train = circuit.signal("up train", UP_RUN_IN)
+        self.line_clear = {way: circuit.signal(f"line clear {way}", False) for way in ("down", "up")}
         self.turned_out = circuit.signal("turned out", False)       # which way the points sent the train
-        self.volts = {name: circuit.signal(f"volts {name}", value) for name, value in zip("ABC", readings(0))}
+        self.volts = {name: circuit.signal(f"volts {name}", value) for name, value in self.readings(0).items()}
         self.edits = circuit.signal("tile", (None,) * 4)            # the last change to each plate of the panel
         self.speeds = {"train": 0.0, "up train": 0.0}
 
         self.stands = {number: circuit.computed(f"stands {number}", lambda stroke=stroke: standing(stroke())) for number, stroke in strokes.items()}
-        self.on_points = circuit.computed("on points", lambda: self.train() > FACING and self.train() - LENGTH < FOULING)
-        self.at_home = circuit.computed("at home", lambda: STOP - 5 < self.train() and self.train() - LENGTH < STOP)
-        self.up_near = circuit.computed("up near", lambda: UP_STOP - 1 < self.up_train() < UP_STOP + 6)
+        self.relay = {name: circuit.computed(f"relay {name}", lambda name=name: self.volts[name]() > DROPS) for name in TRACKS}
+        self.beyond = circuit.computed("beyond", lambda: self.train() > FOULING)
+        self.up_near = circuit.computed("up near", lambda: self.up_train() < UP_RUN_IN - 1 and self.up_train() + UP_LENGTH > UP_STOP)
+        self.up_points = circuit.computed("up points", lambda: self.up_train() < UP_STOP and self.up_train() + UP_LENGTH > UP_POINTS)
+        self.up_beyond = circuit.computed("up beyond", lambda: self.up_train() < UP_POINTS)
         self.held = {number: circuit.computed(f"held {number}", lambda number=number: self.holds(number)) for number in LEVERS if LEVERS[number].works != "spare"}
-        self.arm = {number: circuit.computed(f"arm {number}", lambda number=number: round(risen(strokes[number]()), 3)) for number in ARMS}
+        self.arm = {number: circuit.computed(f"arm {number}", lambda number=number: self.raised(number)) for number in ARMS}
         self.blades = {number: circuit.computed(f"blades {number}", lambda number=number: round(clamp(remap(strokes[number](), 0.15, 0.85, 0, 1)), 4))
                        for number in (7, 8)}
         self.told = {number: circuit.computed(f"told {number}", lambda number=number: told(self.arm[number]())) for number in ARMS}
         self.route = circuit.computed("route", self.set_for)
 
-        self.relay = {name: circuit.computed(f"relay {name}", lambda name=name: self.volts[name]() > DROPS) for name in "ABC"}
-        self.read = {name: circuit.computed(f"read {name}", lambda name=name: f"{self.volts[name]():.2f}") for name in "ABC"}
+        self.read = {name: circuit.computed(f"read {name}", lambda name=name: f"{self.volts[name]():.2f}") for name in TRACKS}
         self.plate = [circuit.computed(f"plate {index + 1}", lambda index=index: self.edits()[index]) for index in range(4)]
         self.track = {name: circuit.computed(f"track {name}", function) for name, function in self.tracks().items()}
 
         circuit.effect("route held", self.route, self.hold_route, defer=False)
-        circuit.effect("bell", self.at_home, lambda here: self.say("bell: the down train is on the track circuit" if here else "bell: it is clear of it"))
-        circuit.effect("bolt kept", self.on_points, lambda on: self.say("a train is on the points, and 5 is kept" if on else "the points are clear, and 5 is free"))
+        circuit.effect("told A", self.relay["A"], lambda holds: self.say("A picks up: the down train is by" if holds else "bell: A drops, a down train is before 2 and 3"))
+        circuit.effect("told B", self.relay["B"], lambda holds: self.say("B picks up: the points are clear" if holds else "B drops: a train is on the points, and 5 is kept"))
+        circuit.effect("told C", self.relay["C"], lambda holds: self.say("C picks up: 11 is free of it" if holds else "C drops with no train there: 11 is kept"))
 
         use_frame(self.follow_script)
         use_frame(self.move, time_step=1 / 240)
@@ -119,21 +129,30 @@ class Works:
 
     # What is worked out.
 
+    def pointed_at(self) -> tuple[int, str, int | None]:
+        """What is pointed at, whether a lever or a piece of the bench: its lever or 0, the value it follows, and its number over the model."""
+        what = self.chosen() or self.probed()
+        return PIECES[what] if what in PIECES else (what, f"stroke {what}", None) if what else (0, "", None)
+
     def holds(self, number: int) -> str:
         """What keeps a lever where it is, in words, or nothing where it may be moved."""
         here = self.stands[number]()
+        if number == 11 and here is not OVER and not self.relay["C"]():
+            return "held by the track"
+        if number in (7, 8) and self.up_points():
+            return "held by the up train"
         if here is not OVER:
             for other, way in NEEDS.get(number, {}).items():
                 if self.stands[other]() is not way:
                     return f"needs {other} {WAYS[way]}"
-            if number == 4 and not self.line_clear():
+            if number in LINE_CLEAR and not self.line_clear[LINE_CLEAR[number]]():
                 return "needs Line Clear"
         for other in NEEDED_BY[number]:
             if self.stands[other]() is not NORMAL:
                 return f"held by {other}"
         if number in BOLTED and self.stands[BOLTED[number]]() is not NORMAL:
             return f"bolted by {BOLTED[number]}"
-        if number == 5 and here is OVER and self.on_points():
+        if number == 5 and here is OVER and not self.relay["B"]():
             return "held by the train"
         return ""
 
@@ -142,21 +161,27 @@ class Works:
             return ""
         return "branch" if self.stands[7]() else "main"
 
+    def raised(self, number: int) -> float:
+        """The degrees of an arm. 11 has a slot in its wire that a dropped relay lets go of, so that whatever the lever does it falls to danger."""
+        if number == 11 and not self.relay["C"]():
+            return 0.0
+        return round(risen(self.stroke[number]()), 3)
+
     def tracks(self) -> dict[str, Callable[[], str]]:
-        """Each piece of the line on the diagram: "train" where one is on it, "set" where a route lies over it, or nothing."""
-        def piece(train: Callable[[], bool], routes: tuple[str, ...] = ()) -> Callable[[], str]:
-            return lambda: "train" if train() else "set" if self.route() in routes else ""
+        """Each piece of the line on the diagram: "train" where one is taken to be, "set" where a route lies over it, or nothing."""
+        def piece(taken: Callable[[], bool], is_set: Callable[[], bool] = lambda: False) -> Callable[[], str]:
+            return lambda: "train" if taken() else "set" if is_set() else ""
 
-        def beyond(turned: bool) -> Callable[[], bool]:
-            return lambda: self.train() > FOULING and self.turned_out() is turned
+        def dropped(name: str) -> Callable[[], bool]:
+            return lambda: not self.relay[name]()
 
-        up_over = lambda: self.stands[10]() is OVER
+        main_up, branch_up = (lambda: self.stands[10]() is OVER), (lambda: self.stands[11]() is OVER)
         return {
-            "down": piece(self.at_home), "junction": piece(self.on_points, ("main", "branch")),
-            "main": piece(beyond(False), ("main",)), "branch": piece(beyond(True), ("branch",)),
-            "up": lambda: "train" if self.up_near() else "set" if up_over() else "",
-            "up on": lambda: "train" if self.up_train() < UP_STOP - 1 else "set" if up_over() else "",
-            "up branch": lambda: "set" if self.stands[11]() is OVER else "",
+            "down": piece(dropped("A")), "junction": piece(dropped("B"), lambda: self.route() != ""),
+            "main": piece(lambda: self.beyond() and not self.turned_out(), lambda: self.route() == "main"),
+            "branch": piece(lambda: self.beyond() and self.turned_out(), lambda: self.route() == "branch"),
+            "up": piece(self.up_near), "up junction": piece(self.up_points, main_up),
+            "up on": piece(self.up_beyond, lambda: main_up() or branch_up()), "up branch": piece(dropped("C"), branch_up),
         }
 
     # What is done.
@@ -166,7 +191,7 @@ class Works:
 
     def hold_route(self, name: str) -> Callable[[], None] | None:
         if name:
-            self.say(f"the {name} route is bolted", "warn" if name == "branch" else "")
+            self.say(f"the {name} route is bolted")
             return lambda: self.say(f"the {name} route is let go")
 
     def ask(self, number: int) -> bool:
@@ -207,11 +232,8 @@ class Works:
         self.taken()
         lever = self.levers[number]
         lever.dragged = None
-        if lever.progress not in (0.0, 1.0):
-            if lever.tried is None:
-                lever.goal = not lever.goal
-        else:
-            lever.goal = bool(lever.progress)
+        if lever.progress != lever.goal:
+            lever.goal = not lever.goal
 
     def drag(self, number: int, place: float) -> None:
         self.taken()
@@ -226,6 +248,9 @@ class Works:
             lever.goal = not lever.goal
             self.begin(number)
         lever.dragged = clamp(place)
+        if lever.dragged == lever.goal:         # its catch has dropped, and to go on with it is another pull
+            lever.progress, lever.dragged = lever.dragged, None
+            lever.stroke.set(lever.progress)
 
     # By itself.
 
@@ -252,13 +277,14 @@ class Works:
             return
         into = frame.time - self.started
         if self.next < len(self.script) and into >= self.script[self.next][0]:
-            _, number = self.script[self.next]
+            _, what = self.script[self.next]
             self.next += 1
-            if number == 0:
-                self.line_clear.set(not self.line_clear.peek())
-                self.say("Line Clear, from the box ahead" if self.line_clear.peek() else "Line Clear is taken off again")
+            if what in self.line_clear:
+                given = self.line_clear[what]
+                given.set(not given.peek())
+                self.say(f"Line Clear for the {what} line {'is given' if given.peek() else 'is taken off again'}")
             else:
-                self.ask(number)
+                self.ask(what)
         elif into >= self.loop:
             self.started, self.next = frame.time, 0
 
@@ -270,28 +296,41 @@ class Works:
 
     def run(self, delta: float) -> None:
         """The trains. Each comes up to its signal, stands while that is not clear, and goes on once it is."""
-        place, top, pick_up = self.train.peek(), 3.4, 1.7
-        waits = place <= STOP and self.told[2].peek() != OFF and self.told[3].peek() != OFF
-        self.speeds["train"] = speed = paced(self.speeds["train"], top, pick_up, STOP - place if waits else None, delta)
-        if place <= FACING < place + speed * delta:
-            self.turned_out.set(self.blades[7].peek() > 0.5)
-        self.train.set(place + speed * delta if place < RUN_OUT else RUN_IN)
+        def off(*numbers: int) -> bool:
+            return any(self.told[number].peek() == OFF for number in numbers)
 
-        place = self.up_train.peek()
-        waits = place >= UP_STOP and self.told[10].peek() != OFF and self.told[11].peek() != OFF
-        self.speeds["up train"] = speed = paced(self.speeds["up train"], 2.6, 0.9, place - UP_STOP if waits else None, delta)
-        self.up_train.set(place - speed * delta if place > UP_CLEAR else UP_STOP + 9)
+        place = self.train.peek()
+        turned = place > FACING and self.turned_out.peek()
+        on = self.driven("train", place, [(STOP, off(2, 3)), (STARTER, turned or off(4))], 3.4, 1.7, delta)
+        if place <= FACING < on:
+            self.turned_out.set(self.blades[7].peek() > 0.5)
+        self.train.set(on if on < RUN_OUT else RUN_IN)
+
+        # The up line is run the other way, so its places are counted from below nought.
+        on = -self.driven("up train", -self.up_train.peek(), [(-UP_STOP, off(10)), (-UP_STARTER, off(9))], 2.6, 0.9, delta)
+        self.up_train.set(on if on > UP_CLEAR else UP_RUN_IN)
+
+    def driven(self, name: str, place: float, signals: list[tuple[float, bool]], top: float, pick_up: float, delta: float) -> float:
+        """Where a train is a step later. The first signal before it that is not clear is a mark that no step takes it over."""
+        mark = next((mark for mark, clear in signals if place <= mark and not clear), None)
+        self.speeds[name] = speed = paced(self.speeds[name], top, pick_up, None if mark is None else mark - place, delta)
+        return place + speed * delta if mark is None else min(place + speed * delta, mark)
 
     def report(self, frame: Frame) -> None:
         """Twice a second all three are told again, and what is told as it was is no change."""
-        self.circuit.begin("report", "A report", "volts A", "volts B", "volts C")
-        for name, value in zip("ABC", readings(round(frame.time * 2))):
+        self.circuit.begin("report", "A report", *(f"volts {name}" for name in TRACKS))
+        for name, value in self.readings(round(frame.time * 2)).items():
             self.volts[name].set(value)
 
-
-def readings(count: int) -> tuple[float, float, float]:
-    """The volts at three relays at the count-th report. B has never been any other."""
-    return round(1.34 + 0.09 * sin(0.5 * count), 2), 1.4, round(1.02 + 0.16 * sin(0.3 * count + 0.8), 2)
+    def readings(self, count: int) -> dict[str, float]:
+        """The volts at the three relays at the count-th report. A train on a section joins its rails, and next to nothing is left at the
+        relay. C has no train on it, but wet ballast there leaks more at one time than at another, and the relay cannot tell that from one."""
+        front = self.train.peek()
+        return {
+            "A": SHUNTED if STOP - 5 < front and front - LENGTH < STOP else 1.36,
+            "B": SHUNTED if STOP < front and front - LENGTH < FOULING else 1.4,
+            "C": round(1.02 + 0.16 * sin(0.3 * count + 0.5), 2),
+        }
 
 
 def standing(stroke: float) -> bool | None:

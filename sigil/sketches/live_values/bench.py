@@ -19,6 +19,7 @@ STAY, GO = 1.6, 0.7             # how long the probe stands at a place, and is o
 
 STYLESHEET = [
     rule(".piece", position="absolute", background=INK, transition="background 160ms"),
+    rule(".piece.joined", background="#dc7f7a"),
     rule(".piece.on", background=RED),
     rule(".named", position="absolute", font_size=10.5, font_weight=600, transform_origin="50% 50%"),
 ]
@@ -95,15 +96,19 @@ PIECES: dict[str, tuple] = {
     "lever 3": (lever_outline, 44, 30, 62, 246, 9, (31, 228), (31, 228), (98, 176)),
     "tail": (tail_outline, 156, 250, 150, 44, -6, (22, 22), (138, 22), (188, 304)),
     "bell crank": (crank_outline, 326, 150, 112, 112, 0, (12, 94), (94, 12), (352, 272)),
-    "pulley": (wheel_outline(5), 478, 44, 78, 78, 0, (39, 39), (39, 39), (497, 24)),
-    "compensator": (compensator_outline, 556, 164, 136, 124, 0, (36, 36), (100, 36), (586, 298)),
-    "chain wheel": (wheel_outline(6, 22), 712, 40, 112, 112, 0, (56, 56), (56, 56), (736, 20)),
-    "stop arm": (arm_outline(0), 822, 206, 164, 30, 45, (150, 15), (150, 15), (838, 268)),
+    "pulley": (wheel_outline(5), 478, 44, 78, 78, 0, (0, 39), (78, 39), (497, 24)),
+    "compensator": (compensator_outline, 556, 164, 136, 124, 0, (36, 0), (136, 36), (586, 298)),
+    "chain wheel": (wheel_outline(6, 22), 712, 40, 112, 112, 0, (2, 56), (110, 56), (736, 20)),
+    "stop arm": (arm_outline(0), 822, 206, 164, 30, 45, (14, 15), (150, 15), (838, 268)),
     "distant arm": (arm_outline(20), 926, 44, 164, 30, 0, (150, 15), (150, 15), (962, 24)),
-    "spectacle": (spectacle_outline, 1052, 156, 62, 134, 14, (68, 67), (68, 67), (1044, 304)),
+    "spectacle": (spectacle_outline, 1052, 156, 62, 134, 14, (31, 3), (31, 3), (1044, 304)),
 }
 NAMES = list(PIECES)
 WIRES = [*zip(NAMES, NAMES[1:])]
+
+
+#: Where a wire ends on a pin and not on a rim.
+PINNED = ("lever 3", "tail", "bell crank", "stop arm", "distant arm")
 
 
 def on_bench(name: str, x: float, y: float) -> tuple[float, float]:
@@ -136,7 +141,7 @@ def contains(rectangle: Rectangle, x: float, y: float) -> bool:
 
 
 class Bench:
-    """The bench, and what is under its probe. The probe walks the six places, or goes with a pointer that is over the bench."""
+    """The bench, and what is under its probe. The probe walks from one of PLACES to the next, or goes with a pointer that is over the bench."""
 
     def __init__(self, works: Works):
         self.works = works
@@ -160,9 +165,11 @@ class Bench:
 
     def _piece(self, name: str) -> Element:
         outline, x, y, width, height, turn, *_ = PIECES[name]
-        lit = computed(lambda: self.on() == name or self.works.chosen() == name or name == "lever 3" and self.works.chosen() == 3)
+        beside = {other for ends in WIRES if name in ends for other in ends} - {name}
+        lit = computed(lambda: self.on() == name or name == "lever 3" and self.works.chosen() == 3)
+        joined = computed(lambda: self.on() in beside)
         # Every question asked of a piece works its outline out again, so it is kept for the size it was worked out for.
-        return box(classes=["piece", {"on": lit}], left=x, top=y, width=width, height=height, border_shape=cache(outline), rotate=radians(turn), key=name)
+        return box(classes=["piece", {"on": lit, "joined": joined}], left=x, top=y, width=width, height=height, border_shape=cache(outline), rotate=radians(turn), key=name)
 
     def _name(self, name: str) -> Element:
         left, top = PIECES[name][8]
@@ -206,8 +213,9 @@ class Bench:
         boxes, on, near = self.ask(*place)
         self.boxes.set(boxes)
         if self.pointed is not None:
-            self.works.chosen.set(3 if on == "lever 3" else on)
+            self.works.chosen.set(on)
         self.on.set(on)
+        self.works.probed.set(on)
         self.near.set((near[0], round(near[1])))
 
     def _point(self, event: PointerEvent) -> None:
@@ -232,6 +240,12 @@ class Bench:
     def _probe(self, pen: Graphics) -> None:
         origin = self.ground()
         x, y = self.at()
+        pen.no_stroke()
+        for ends in WIRES:
+            for name, (at_x, at_y) in zip(ends, (PIECES[ends[0]][7], PIECES[ends[1]][6])):
+                if name in PINNED:
+                    pen.fill(RED if self.on() in ends else ASH)
+                    pen.circle(*on_bench(name, at_x, at_y), 4)
         pen.no_fill()
         pen.stroke_width(1.2)
         pen.stroke_dasharray((4, 3))

@@ -11,16 +11,16 @@ from sigil.world import camera, cuboid, cylinder, directional_light, group, lath
 
 from live_values import line
 from live_values.junction import LEVERS, PAINT, WORKING
-from live_values.line import DOWN, INK, IRON, RED, STEEL, UP, UP_POINTS, Run, dull, pulley
-from live_values.works import FACING, STOP, UP_STOP, Works
+from live_values.line import BRACKET, DOWN, INK, IRON, RED, STEEL, UP, Run, dull, pulley
+from live_values.works import FACING, UP_POINTS, UP_STOP, Works
 
-LEFT, RIGHT, BACK, FRONT = -8.7, -3.0, -0.95, 2.1       # the walls of the box
+LEFT, RIGHT, BACK, FRONT = -10.2, -4.5, -0.95, 2.1       # the walls of the box
 FLOOR, ROOF, THICK = 2.6, 6.35, 0.16
 LEAN = 15
 PIVOT = FLOOR - 0.42
 ROW = 0.62                                              # how far off the frame stands
 GROUND = "#c9c4b8"
-CUT = "#e4002b"
+CUT = "#2a2825"                                         # the face of what is cut, as a section is inked
 
 PANELS = {
     "Key": LightPanel("-58deg", "40deg", 5, 2.2, 2.6, "#fff6ea", 3300, shadows=True),
@@ -62,12 +62,17 @@ def paint(color: str):
     return material(color, roughness=0.4, clearcoat=0.5, clearcoat_roughness=0.08)
 
 
+def tone(works: Works, number: int, still: str):
+    """The colour of what a lever draws: red for the last one pulled, and paler for one that is pointed at anywhere on the sheet."""
+    return computed(lambda: RED if works.pulled() == number else "#df857f" if works.meant()[0] == number else still)
+
+
 def lever(works: Works, number: int):
     """A lever on its pivot under the floor, its tail behind, and the rod that hangs from the tail."""
     stroke = works.stroke[number]
-    steel, brass, iron = material("#d9d8d4", metallic=1, roughness=0.2), material("#d3a543", metallic=1, roughness=0.25), material(IRON, **dull)
-    lean = computed(lambda: radians(lerp(-LEAN, LEAN, stroke())))
-    spoken = computed(lambda: RED if works.pulled() == number else "#8b867c")
+    steel, brass = material("#d9d8d4", metallic=1, roughness=0.2), material("#d3a543", metallic=1, roughness=0.25)
+    drawn = material(tone(works, number, "#6d6860"), roughness=0.45)
+    lean = computed(lambda: radians(lerp(-LEAN, LEAN, works.lean[number]())))
     handle = lathe([(0, 0.62), (0.036, 0.6), (0.047, 0.52), (0.034, 0.36), (0.045, 0.16), (0.036, 0.02), (0, 0)], position=(0, 1.72, 0), material=steel)
     return group(
         group(
@@ -76,19 +81,19 @@ def lever(works: Works, number: int):
             cuboid(0.03, 0.52, 0.03, radius=0.012, position=(0, 1.96, 0.115), rotation=(0.09, 0, 0), material=steel),
             cylinder(0.011, 1.1, position=(0, 1.22, 0.115), material=steel),
             cuboid(0.13, 0.17, 0.02, radius=0.008, position=(0, 1.42, 0.093), material=brass),
-            cuboid(0.07, 0.13, 0.62, radius=0.02, position=(0, 0.0, -0.36), material=iron),
-            cylinder(0.1, 0.1, rotation=(0, 0, pi / 2), material=iron),
+            cuboid(0.07, 0.13, 0.62, radius=0.02, position=(0, 0.0, -0.36), material=drawn),
+            cylinder(0.1, 0.1, rotation=(0, 0, pi / 2), material=drawn),
             rotation=computed(lambda: (lean(), 0, 0)), on_click=lambda: works.press(number),
         ),
-        cylinder(0.02, 1.62, position=computed(lambda: (0, -0.81 - 0.6 * sin(-lean()), -0.62)), material=material(spoken, roughness=0.45)),
+        cylinder(0.034, 1.62, position=computed(lambda: (0, -0.81 - 0.6 * sin(-lean()), -0.62)), material=drawn),
         position=(place_of(number), PIVOT, ROW),
     )
 
 
 def crank(works: Works, number: int):
     """A bell crank at the foot of a rod: down becomes along."""
-    stroke, iron = works.stroke[number], material("#77736b", metallic=0.7, roughness=0.42)
-    return group(cuboid(0.36, 0.07, 0.05, radius=0.015, position=(-0.16, 0, 0), material=iron), cuboid(0.07, 0.36, 0.05, radius=0.015, position=(0, -0.16, 0), material=iron),
+    stroke, iron = works.stroke[number], material(tone(works, number, "#6d6860"), roughness=0.42)
+    return group(cuboid(0.4, 0.09, 0.07, radius=0.015, position=(-0.16, 0, 0), material=iron), cuboid(0.09, 0.4, 0.07, radius=0.015, position=(0, -0.16, 0), material=iron),
                  cylinder(0.05, 0.1, rotation=(pi / 2, 0, 0), material=iron),
                  rotation=computed(lambda: (0, 0, radians(lerp(-20, 20, stroke())))), position=(place_of(number) + 0.16, 0.5, ROW - 0.62))
 
@@ -107,11 +112,14 @@ def tappets(works: Works):
 
 # The building.
 
-def bricks(wide: float, high: float):
+FIRED, LIMED = ("#a4513c", "#9b4a37", "#ad5a43", "#94432f", "#a65440"), ("#ddd6c6", "#d6cebd", "#e2dccd", "#d1c9b7", "#dbd3c2")
+
+
+def bricks(wide: float, high: float, colors: tuple[str, ...] = FIRED):
     """A wall's bricks as a drawing of their colour and one of how far they stand out."""
     color, relief = Graphics(1024, 512), Graphics(1024, 512)
     across, down = round(wide / 0.22), round(high / 0.1)
-    color.clear("#cdbfae")
+    color.clear("#bfb29f")
     relief.clear("black")
     for pen in (color, relief):
         pen.no_stroke()
@@ -119,7 +127,7 @@ def bricks(wide: float, high: float):
         for at in range(across + 1):
             x, y = (at - 0.5 * (row % 2)) * 1024 / across, row * 512 / down
             shade = (at * 7 + row * 13) % 5
-            color.fill(("#a4513c", "#9b4a37", "#ad5a43", "#94432f", "#a65440")[shade])
+            color.fill(colors[shade])
             relief.fill("white")
             for pen in (color, relief):
                 pen.rect(x + 1.2, y + 1.2, 1024 / across - 2.4, 512 / down - 2.4)
@@ -128,14 +136,15 @@ def bricks(wide: float, high: float):
 
 def building():
     wide, deep = RIGHT - LEFT, FRONT - BACK
-    cream, red = material("#e9e2cf", roughness=0.6), material(CUT, roughness=0.7, specular=0.2)
-    brick, thin = material(**bricks(wide, FLOOR)), material(**bricks(1.23, FLOOR))
+    cream, inked = material("#e9e2cf", roughness=0.6), material(CUT, roughness=0.7, specular=0.2)
+    # The wall behind the rods is limed, so that whoever works there sees them.
+    brick, thin = material(**bricks(wide, FLOOR, LIMED)), material(**bricks(1.23, FLOOR))
     middle, half = (LEFT + RIGHT) / 2, 0.28             # where the walls at the sides are cut
     side = half - BACK
 
     def cut(width, height, depth, x, y, z):
-        """The face the saw left: a skin of the accent on what it went through."""
-        return cuboid(width, height, depth, position=(x, y, z), material=red)
+        """The face the saw left: a skin of ink on what it went through."""
+        return cuboid(width, height, depth, position=(x, y, z), material=inked)
 
     def window(x: float, y: float, wide: float, high: float, panes: int):
         bar = material("#f3efe3", roughness=0.5)
@@ -175,16 +184,16 @@ def building():
 
 
 def shelf(works: Works, board: Tree):
-    """Over the levers: the track diagram, and on the shelf two block instruments, the repeaters and a bell."""
+    """Over the levers: the track diagram, and on the shelf a block instrument for each line, the repeater of 3 and a bell."""
     wood, brass = material("#8a4f2b", roughness=0.35, clearcoat=0.6, clearcoat_roughness=0.1), material("#d8aa48", metallic=1, roughness=0.18)
     middle, y, z = (LEFT + RIGHT) / 2, FLOOR + 2.32, -0.42
 
-    def instrument(x: float, face, needle):
+    def instrument(x: float, face, needle, size: float = 1.0):
         return group(
             cuboid(0.5, 0.62, 0.3, radius=0.03, position=(0, 0.31, 0), material=wood),
             cylinder(0.19, 0.03, position=(0, 0.34, 0.16), rotation=(pi / 2, 0, 0), material=brass),
             plane(0.33, 0.33, position=(0, 0.34, 0.178), material=material(color_texture=texture(face, density=2), alpha_mode="mask", roughness=0.5)),
-            cuboid(0.018, 0.26, 0.01, position=(0, 0.34, 0.19), rotation=computed(lambda: (0, 0, needle())), material=material(INK)), position=(x, y, z))
+            cuboid(0.018, 0.26, 0.01, position=(0, 0.34, 0.19), rotation=computed(lambda: (0, 0, needle())), material=material(INK)), position=(x, y, z), scale=size)
 
     def face(*sectors):
         pen = Graphics(120, 120)
@@ -202,8 +211,8 @@ def shelf(works: Works, board: Tree):
     repeats = face((-2.75, -2.2, "#c8102e"), (-0.95, -0.4, "#1f8a63"))
     return group(
         cuboid(RIGHT - LEFT - 0.35, 0.07, 0.42, radius=0.015, position=(middle, y - 0.035, z), material=wood),
-        *(cylinder(0.018, ROOF - y, position=(x, (ROOF + y) / 2, z - 0.1), material=brass) for x in (LEFT + 0.4, RIGHT - 0.4)),
-        instrument(LEFT + 0.75, ahead, lambda: -0.5 if works.line_clear() else 0.5),
+        *(cylinder(0.018, ROOF - y, position=(x, (ROOF + y) / 2, z - 0.1), material=brass) for x in (LEFT + 0.12, RIGHT - 0.4)),
+        *(instrument(LEFT + x, ahead, lambda way=way: -0.5 if works.line_clear[way]() else 0.5, 0.7) for way, x in (("down", 0.47), ("up", 0.84))),
         instrument(RIGHT - 0.75, repeats, lambda: radians(45 - 2 * works.arm[3]())),
         group(lathe([(0, 0.2), (0.1, 0.18), (0.165, 0.09), (0.18, 0), (0.165, 0)], material=brass), sphere(0.03, position=(0, 0.21, 0), material=brass),
               cylinder(0.04, 0.12, position=(0, -0.06, 0), material=wood), position=(RIGHT - 1.3, y + 0.12, z)),
@@ -215,8 +224,8 @@ def shelf(works: Works, board: Tree):
 
 
 #: Where along the line each of them turns off, and how far across it goes, and where the arm is that it moves.
-ENDS = {2: (STOP + 0.35, DOWN - 1.05), 3: (STOP + 0.75, DOWN - 1.05), 5: (FACING + 0.55, DOWN), 7: (FACING + 0.1, DOWN), 8: (UP_POINTS + 0.1, UP), 10: (UP_STOP + 0.2, UP + 0.95)}
-HEADS = {2: (STOP + 0.16, 4.4, DOWN - 1.7), 3: (STOP + 0.94, 3.8, DOWN - 0.4), 10: (UP_STOP, 3.4, UP + 0.95)}
+ENDS = {2: (BRACKET - 0.2, DOWN - 1.05), 3: (BRACKET + 0.2, DOWN - 1.05), 5: (FACING + 0.55, DOWN), 7: (FACING + 0.1, DOWN), 8: (UP_POINTS + 0.1, UP), 10: (UP_STOP + 0.2, UP + 0.95)}
+HEADS = {2: (BRACKET - 0.39, 4.4, DOWN - 1.7), 3: (BRACKET + 0.39, 3.8, DOWN - 0.4), 10: (UP_STOP, 3.4, UP + 0.95)}
 
 
 def wires(works: Works):
@@ -224,7 +233,7 @@ def wires(works: Works):
     foot, made = ROW - 0.62, []
     for number, (x, z) in ENDS.items():
         lane = foot + 0.55 - 0.09 * number
-        color = computed(lambda number=number: RED if works.pulled() == number else "#5b5750")
+        color = tone(works, number, "#5b5750")
         stroke, start = works.stroke[number], place_of(number) + 0.16
         thick = 0.028 if LEVERS[number].works in ("points", "bolt") else 0.016
         made += [Run(stroke, [(start, 0.32, lane), (x, 0.32, lane)], color, thick).element, Run(stroke, [(x, 0.31, lane), (x, 0.31, z)], color, thick).element,
@@ -243,7 +252,7 @@ def stage(works: Works, board: Tree, height: float) -> Element:
         line.bracket(works, facing), line.post(works, 10, UP_STOP, UP + 0.95, 3.7, 2.1),
         *line.down_train(works), line.up_train(works),
         building(), shelf(works, board), tappets(works), *(lever(works, number) for number in LEVERS), *(crank(works, number) for number in (2, 3, 5, 7, 8, 10)), wires(works),
-        camera((-14.2, 9.4, 19.6), (-1.1, 2.35, -0.9), fov="23deg"),
+        camera((-14.6, 9.4, 20.2), (-1.75, 2.35, -0.9), fov="24deg"),
         panels=PANELS, reach=7.5, lamps=lamps(), target=(-2, 2, 0), ground=GROUND, background=GROUND,
         width="100%", height=height,
     )
@@ -266,7 +275,7 @@ def follow(works: Works, space: Element) -> Element:
         if number in ENDS:
             to_x, to_z = ENDS[number]
             lane = ROW - 0.62 + 0.55 - 0.09 * number
-            points += [(-1.6, 0.32, lane), (to_x, 0.34, lane)]
+            points += [((RIGHT + to_x) / 2, 0.32, lane), (to_x, 0.34, lane)]
             points.append(HEADS.get(number, (to_x, 0.3, to_z)))
         return points
 
@@ -279,6 +288,7 @@ def follow(works: Works, space: Element) -> Element:
     def draw(pen: Graphics):
         pen.text_style(kit.SANS, 12, font_weight=700)
         pen.text_align("center")
+        lever, _, step = works.meant()
         for index, (x, y) in enumerate(marks()):
             across, up = AWAY[index]
             to_x, to_y = x + across, y + up
@@ -289,6 +299,12 @@ def follow(works: Works, space: Element) -> Element:
             pen.fill(RED_INK)
             pen.circle(x, y, 2.6)
             pen.circle(to_x, to_y, 10)
+            if step == index and lever == works.pulled():       # the piece of the bench that is pointed at is this one
+                pen.no_fill()
+                pen.stroke(RED_INK)
+                pen.stroke_width(2)
+                pen.circle(to_x, to_y, 15)
+                pen.no_stroke()
             pen.fill("white")
             pen.text(str(index + 1), to_x, to_y + 4.2)
 

@@ -8,19 +8,21 @@ from sigil.signals import Readable, computed, signal
 
 from live_values.circuit import COMPUTED, EFFECT, SIGNAL, Circuit, Spread
 from live_values.junction import LEVERS
+from live_values.works import Works
 
 INK, RED, ASH, HAIR, SKY = kit.PALETTE.foreground, kit.PALETTE.warm, kit.PALETTE.ash, kit.PALETTE.rule, kit.PALETTE.sky
 
-COLUMNS = ("what is written", "how it stands", "may it move", "what it works", "what is told", "what is done")
-LEFT, STEP, TOP, ROW = 150, 118, 46, 21.5
+COLUMNS = ("what is written", "how it stands", "may it move", "what it works", "what is told", "what is shown", "what is done")
+LEFT, STEP, TOP, ROW = 150, 99, 46, 20.5
 #: Each name after its family, and the column that family stands in.
-FAMILIES = {"stroke": 0, "volts": 0, "stands": 1, "relay": 1, "held": 2, "arm": 3, "blades": 3, "told": 4, "read": 4, "plate": 4, "track": 5}
+FAMILIES = {"stroke": 0, "volts": 0, "stands": 1, "relay": 1, "held": 2, "arm": 3, "blades": 3, "told": 4, "read": 4, "plate": 5, "track": 5}
 PLACES = {
-    "train": (0, 12), "up train": (0, 13), "line clear": (0, 14), "turned out": (0, 15), "tile": (0, 19.5), "at home": (1, 12), "on points": (1, 13), "up near": (1, 14),
-    "route": (4, 4), "route held": (5, 4), "bell": (5, 12), "bolt kept": (5, 13),
+    "train": (0, 12), "up train": (0, 13), "line clear down": (0, 14), "line clear up": (0, 15), "turned out": (0, 16), "tile": (0, 20.5),
+    "beyond": (1, 12), "up near": (1, 13), "up points": (1, 14), "up beyond": (1, 15), "route": (4, 4), "route held": (6, 4),
 }
-ROWS = {"A": 16, "B": 17, "C": 18, "down": 0, "junction": 1, "main": 2, "branch": 3, "up": 6, "up on": 7, "up branch": 8}
-NAMES = {12: "the down train", 13: "the up train", 14: "Line Clear", 15: "which way it went", 16: "volts at A", 17: "volts at B", 18: "volts at C", 19.5: "a tile of the panel"}
+ROWS = {"A": 17, "B": 18, "C": 19, "down": 0, "junction": 1, "main": 2, "branch": 3, "up": 7, "up junction": 8, "up on": 9, "up branch": 10}
+NAMES = {12: "the down train", 13: "the up train", 14: "Line Clear, down", 15: "Line Clear, up", 16: "which way it went", 17: "volts at A", 18: "volts at B", 19: "volts at C",
+         20.5: "a tile of the panel"}
 
 
 def place(name: str) -> tuple[float, float]:
@@ -29,12 +31,13 @@ def place(name: str) -> tuple[float, float]:
     else:
         family, _, rest = name.partition(" ")
         column = FAMILIES[family]
-        row = 18.5 + 0.75 * int(rest) - 0.1 if family == "plate" else int(rest) - 1 if rest.isdigit() else ROWS[rest]
+        column += 2 * (name in ("told A", "told B", "told C"))      # what is told of a relay is said aloud, and that is done
+        row = 19.4 + 0.75 * int(rest) - 0.1 if family == "plate" else int(rest) - 1 if rest.isdigit() else ROWS[rest]
     return LEFT + STEP * column, TOP + ROW * row
 
 
-HIGH = TOP + ROW * 22.4
-WIDE = LEFT + STEP * 5 + 30
+HIGH = TOP + ROW * 23.2
+WIDE = LEFT + STEP * 6 + 30
 
 
 def mark(pen: Graphics, kind: str, x: float, y: float, size: float) -> None:
@@ -47,7 +50,8 @@ def mark(pen: Graphics, kind: str, x: float, y: float, size: float) -> None:
         pen.triangle(x - size, y - 1.15 * size, x + 1.25 * size, y, x - size, y + 1.15 * size)
 
 
-def graph(circuit: Circuit, what: str, *, named: bool = True) -> Callable[[Graphics], None]:
+def graph(works: Works, what: str, *, named: bool = True) -> Callable[[Graphics], None]:
+    circuit = works.circuit
     spread_of = circuit.spreads[what]
 
     def draw(pen: Graphics):
@@ -63,6 +67,16 @@ def graph(circuit: Circuit, what: str, *, named: bool = True) -> Callable[[Graph
             x, y = place(name)
             return (x - left) * spread_out, y
 
+        # What is pointed at anywhere on the sheet: the row of its lever, and a ring round the value it follows.
+        number, follows, _ = works.meant() if named else (0, "", None)
+        if number:
+            pen.no_stroke()
+            pen.fill(kit.PALETTE.rose)
+            pen.rect(0, TOP + ROW * (number - 1) - ROW / 2, WIDE - 12, ROW, 3)
+            pen.no_fill()
+            pen.stroke(INK)
+            pen.stroke_width(1.2)
+            pen.circle(*at(follows), 8.5)
 
         # The wires, those that were read last and over the rest. One that was there to be read and was not is broken.
         pen.no_fill()
@@ -118,8 +132,8 @@ def graph(circuit: Circuit, what: str, *, named: bool = True) -> Callable[[Graph
     return draw
 
 
-def picture(circuit: Circuit, what: str, height: float, *, named: bool = True) -> Element:
-    return kit.well(canvas(graph(circuit, what, named=named), width="100%", height="100%"), height=height, padding=10, place="stretch")
+def picture(works: Works, what: str, height: float, *, named: bool = True) -> Element:
+    return kit.well(canvas(graph(works, what, named=named), width="100%", height="100%"), height=height, padding=10, place="stretch")
 
 
 def tally(circuit: Circuit, what: str) -> dict[str, tuple[int, int]]:
@@ -129,7 +143,7 @@ def tally(circuit: Circuit, what: str) -> dict[str, tuple[int, int]]:
 
 
 def counts(circuit: Circuit, what: str) -> Element:
-    """The same five lines under each of the three pictures."""
+    """How many of each kind ran, and how many did not."""
     def rows() -> list[tuple[str, str]]:
         spread, kinds = circuit.spreads[what](), tally(circuit, what)
         ran, there = kinds[COMPUTED]
@@ -138,6 +152,19 @@ def counts(circuit: Circuit, what: str) -> Element:
                 ("of those, came out another", f"{other}"), ("effects done", f"{kinds[EFFECT][0]} of {kinds[EFFECT][1]}"), ("left alone", f"{len(circuit.nodes) - len(spread.ran)} of {len(circuit.nodes)}")]
 
     return kit.table(computed(rows))
+
+
+def small(works: Works, what: str, label: str) -> Element:
+    """The same graph without its names, for another thing that was done, with its count in words."""
+    circuit = works.circuit
+
+    def says() -> str:
+        spread, kinds = circuit.spreads[what](), tally(circuit, what)
+        other = sum(1 for name in spread.other if circuit.nodes[name].kind == COMPUTED)
+        done = kinds[EFFECT][0]
+        return f"{kinds[SIGNAL][0]} written, {kinds[COMPUTED][0]} worked out, {other} another, {done} {'effect' if done == 1 else 'effects'} done, {len(circuit.nodes) - len(spread.ran)} left alone."
+
+    return kit.figure(picture(works, what, 194, named=False), label=computed(lambda: f"{circuit.spreads[what]().title or 'Nothing yet'}{label}"), caption=computed(says))
 
 
 def chain(circuit: Circuit, number: Readable[int]) -> Element:
