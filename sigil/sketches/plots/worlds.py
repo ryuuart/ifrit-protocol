@@ -48,6 +48,6 @@ def ink(row: dict, otherwise=INK):
 
 
 def tens(value: float, places: int = 3) -> str:
-    """A number as so much times a power of ten, the power in raised figures."""
+    """A number as so much times a power of ten, the power in raised figures. A nought at its end is not written, as the table may not give one."""
     share, power = f"{value:.{places}e}".split("e")
-    return f"{share} × 10{str(int(power)).translate(str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'))}"
+    return f"{share.rstrip('0').rstrip('.')} × 10{str(int(power)).translate(str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'))}"

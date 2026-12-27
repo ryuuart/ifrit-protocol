@@ -7,8 +7,8 @@ from bisect import bisect
 from datetime import date
 from typing import Any, Callable, NamedTuple
 
-from sigil import kit, scales
-from sigil.color import mix
+from sigil import Graphics, kit, scales
+from sigil.color import mix, rgba
 from sigil.elements import Element, box, text
 from sigil.plot import axis, bars, dots, label, line, plot, rules
 
@@ -20,13 +20,14 @@ SMALL = dict(font_size=9.5, height=HIGH)
 MEASURED = [NAMED[name] for name in PLANETS]
 MOONS = [NAMED[name] for name in LARGE_MOONS]
 HEAVY = [row for row in WORLDS if row["mass_kg"]]
-DENSE = sorted(HEAVY, key=lambda row: row["density"])
+GIANTS = "Jupiter", "Saturn", "Uranus", "Neptune"
+SOLID = sorted((row for row in HEAVY if row["body"] not in GIANTS), key=lambda row: row["density"])     # a giant is light with gas, not with ice
 FOUND = sorted((row for row in WORLDS if row["found"]), key=lambda row: row["found"])
 WHEN = list(dict.fromkeys(int(row["found"]) for row in FOUND))
 SATURN = family("Saturn")
 DAYS_LONG = sorted((NAMED[name] for name in ("Venus", "Pluto", "Uranus", "Jupiter", "Earth", FOLLOWED, "Mercury")), key=lambda row: -row["turn_d"])
 POWERS = {1e18: "¹⁸", 1e22: "²²", 1e26: "²⁶", 1e27: "²⁷"}
-CUTS = 1, 2, 3.5                                # g/cm³: what floats, what is mostly ice, rock, and rock with iron in it
+CUTS = 1, 2, 3.5                                # g/cm³: what would float, ice with rock in it, mostly rock, and rock with iron in it
 
 
 # A scale's range is two ends and all that lies between. These two answer one of a list, so they are functions here, with no ticks and no way back.
@@ -57,7 +58,7 @@ def names_of(names):
 
 
 def warmth(scale, wrong):
-    return plot(axis("x", ticks=(1, 100) if wrong else (-200, 0, 200, 400), line=False), names_of(PLANETS),
+    return plot(axis("x", ticks=(1, 100) if wrong else (-200, 0, 200, 400), tick_format=lambda degrees: f"{degrees:g}".replace("-", "−") + (" °C" if degrees in (400, 100) else ""), line=False), names_of(PLANETS),
                 rules(y=PLANETS, stroke=RULE), None if wrong else rules(x=0, stroke=INK),
                 dots(MEASURED, x="temperature_c", y="body", radius=3, fill=tone(wrong)), x=scale, y=PLANETS[::-1], **SMALL)
 
@@ -71,7 +72,7 @@ def weight(scale, wrong):
 def period(scale, wrong):
     lines = [[(0, 0), *((row["distance_km"], row["period_d"]) for row in family(about) if row["distance_km"] < 2e6)] for about in ("Saturn", "Jupiter")]
     held = [row for about in ("Saturn", "Jupiter") for row in family(about) if row["distance_km"] < 2e6]
-    return plot(axis("x", ticks=(0, 1e6, 2e6), tick_format=lambda km: f"{km / 1e6:g} M km" if km else "0", flush=True), axis("y", ticks=(0, 10, 20)),
+    return plot(axis("x", ticks=(0, 1e6, 2e6), tick_format=lambda km: f"{km / 1e6:g} M km" if km else "0", flush=True), axis("y", ticks=(0, 10, 20), tick_format=lambda days: f"{days:g} days" if days == 20 else f"{days:g}"),
                 [line(data, stroke=FAINT if wrong else INK, stroke_width=1, curve="monotone-x" if wrong else "linear") for data in lines],
                 dots(held, x="distance_km", y="period_d", radius=2.6, fill=tone(wrong)),
                 None if wrong else [label("round Saturn", 1.2219e6, 16, text_align="right", offset=(-9, -3)), label("round Jupiter", 1.45e6, 10, text_align="left", offset=(4, 4))],
@@ -87,7 +88,7 @@ def discs(radius, wrong):
 
 
 def turning(scale, wrong):
-    return plot(axis("x", ticks=(-200, 0) if wrong else (-100, -1, 0, 1, 100), line=False), names_of([row["body"] for row in DAYS_LONG]),
+    return plot(axis("x", ticks=(-200, 0) if wrong else (-100, -1, 0, 1, 100), tick_format=lambda days: f"{days:g}".replace("-", "−") + (" days" if days in (100, -200) else ""), line=False), names_of([row["body"] for row in DAYS_LONG]),
                 rules(y=[row["body"] for row in DAYS_LONG], stroke=RULE), rules(x=0, stroke=FAINT if wrong else INK),
                 dots(DAYS_LONG, x="turn_d", y="body", radius=3, fill=tone(wrong)), x=scale, y=[row["body"] for row in DAYS_LONG], **SMALL)
 
@@ -95,28 +96,49 @@ def turning(scale, wrong):
 def finding(scale, wrong):
     known = (lambda row: int(row["found"])) if wrong else (lambda row: date(int(row["found"]), 1, 1))
     return plot(axis("x", ticks=[WHEN[2], WHEN[-6]] if wrong else [date(year, 1, 1) for year in (1600, 1700, 1800, 1900, 2000)], tick_format=str if wrong else "%Y", flush=True),
-                axis("y", ticks=(10, 100, 1000), tick_format=","), dots(FOUND, x=known, y="radius_km", radius=2.6, fill=tone(wrong)),
+                axis("y", ticks=(10, 100, 1000), tick_format=lambda km: f"{km:,} km" if km == 1000 else f"{km}"), dots(FOUND, x=known, y="radius_km", radius=2.6, fill=tone(wrong)),
                 x=scale, y=scales.log((4, 40_000)), **SMALL)
 
 
 def tiles(paint, key: str, tones: list[tuple[float, str]], smooth: bool = False):
-    """Every body there is a figure for, ten to a row, each a tile in its tone, with a key of some values beside them."""
-    placed = [(place % 10, 3 - place // 10, row) for place, row in enumerate(HEAVY)]
-    low, high = tones[0][0], tones[-1][0]
-    step = 3.9 / (len(tones) - 1 if smooth else len(tones))
-    known = [(11, low + (high - low) * place / 60, 3.9 * place / 60, 3.9 / 60 + 0.02) for place in range(60)] if smooth else [(11, value, step * place, step * 0.86) for place, (value, _) in enumerate(tones)]
-    return plot(bars(placed, x=0, y=lambda one: one[1] + 0.9, base=lambda one: one[1], width=15, fill=lambda one: paint(one[2][key])),
-                dots([one for one in placed if one[2]["body"] == FOLLOWED], x=0, y=lambda one: one[1] + 0.45, radius=2.6, fill=WARM, stroke=PAPER, stroke_width=1),
-                bars(known, x=0, y=lambda one: one[2] + one[3], base=lambda one: one[2], width=12, fill=lambda one: paint(one[1])),
-                [label(said, 11, step * place + (0 if smooth else step * 0.43), text_align="left", text_baseline="middle", offset=(10, 0), color=ASH) for place, (_, said) in enumerate(tones)],
-                x=scales.linear((-0.6, 14)), y=(-0.05, 4.05), padding=(4, 0), **SMALL)
+    """Every body there is a figure for, beside what it goes round, each a tile in its tone, with a key of some values at the right.
+
+    Where there is room a tile has the first two letters of its body, which no two in a row share.
+    """
+    rows = [(place, about, row) for about in ROUND for place, row in enumerate(row for row in family(about) if row["mass_kg"])]
+    along, wide = 19.3 if smooth else 12.4, 0.92
+
+    def marked(pen: Graphics, field):
+        """Titan in a red frame, and the key of a tone that has no steps, which has none either."""
+        place, about, row = next(one for one in rows if one[2]["body"] == FOLLOWED)
+        (left, middle), right, high = field.at(place, about), field.x(place + wide), field.y.bandwidth
+        pen.no_fill()
+        pen.stroke(WARM)
+        pen.stroke_width(2)
+        pen.rect(left, middle - high / 2, right - left, high)
+        if smooth:
+            pen.no_stroke()
+            low, most = tones[0][0], tones[-1][0]
+            slice = (field.bottom - field.top - field.y.step) / 60
+            for step in range(60):
+                pen.fill(paint(low + (most - low) * step / 59))
+                pen.rect(field.x(along), field.bottom - slice * (step + 1), field.right - field.x(along), slice + 0.5)
+
+    def letters(value: float):
+        return PAPER if rgba(paint(value))[0] < 0.55 else INK
+
+    ends = [label(tones[-1][1], 21, ROUND[0], text_align="right", color=ASH), label(tones[0][1], along, ROUND[-1], text_align="right", offset=(-5, 0), color=ASH)] if smooth else []
+    return plot(names_of(ROUND), bars([(place + wide, about, place, row) for place, about, row in rows], x=0, y=1, base=lambda one: one[2], fill=lambda one: paint(one[3][key])),
+                None if smooth else [label(row["body"][:2], place + wide / 2, about, color=letters(row[key]), font_size=8) for place, about, row in rows],
+                None if smooth else [(bars([(along + wide, about)], base=along, fill=paint(value)), label(said, along + wide, about, text_align="left", offset=(7, 0), color=ASH)) for (value, said), about in zip(tones[::-1], ROUND[1:])],
+                marked, ends, x=(0, 21 if smooth else 16.5), y=scales.band(ROUND[::-1], padding=0.1), **SMALL)
 
 
 def sides(paint, wrong):
     cuts = (0, 1.4, 2.8, 4.2, 5.6) if wrong else CUTS
-    return plot(axis("x", ticks=cuts[:-1] if wrong else cuts, tick_format="{:g}", line=False), None if wrong else names_of(ROUND),
+    return plot(axis("x", ticks=cuts[:-1] if wrong else cuts, tick_format=lambda dense: f"{dense:g}" + (" g/cm³" if dense == (4.2 if wrong else 3.5) else ""), line=False), None if wrong else names_of(ROUND),
                 rules(y=ROUND, stroke=RULE), rules(x=cuts[1:-1] if wrong else cuts, stroke=FAINT if wrong else INK),
-                dots(sorted(DENSE, key=lambda row: row["body"] == FOLLOWED), x="density", y="about", radius=3.4, fill=lambda row: ink(row, paint(row["density"])), stroke=FAINT if wrong else INK, stroke_width=0.8),
+                dots(sorted(SOLID, key=lambda row: row["body"] == FOLLOWED), x="density", y="about", radius=3.4, fill=lambda row: ink(row, paint(row["density"])), stroke=FAINT if wrong else INK, stroke_width=0.8),
                 x=(0, 5.9), y=ROUND[::-1], **SMALL)
 
 
@@ -141,11 +163,13 @@ def sizes(scale, wrong):
                 names_of([row["body"] for row in SATURN]), x=(0, 2700), y=scale, **SMALL)
 
 
-def places(mark, wrong):
-    """Nine temperatures on nine names, as places or, wrongly, as lengths from a nought that is only where water freezes."""
-    return plot(axis("y", ticks=(-200, 0, 200, 400), tick_format=lambda degrees: f"{degrees:g}°".replace("-", "−")), axis("x", line=False, tick_size=0, tick_format=SHORT.get),
-                rules(y=0, stroke=FAINT if wrong else RULE), rules(x=PLANETS, stroke=RULE) if not wrong else None,
-                mark(MEASURED, x="body", y="temperature_c", fill=FAINT if wrong else INK), x=scales.band(PLANETS, padding=0.25), y=(-250, 490), **SMALL)
+def places(scale, wrong):
+    """Nine temperatures, each at a place of its own or at its planet's distance from the Sun."""
+    along = "distance_km" if wrong else "body"
+    written = (lambda km: f"{km / 1e9:g} billion km" if km else "0") if wrong else SHORT.get
+    return plot(axis("y", ticks=(-200, 0, 200, 400), tick_format=lambda degrees: f"{degrees:g}".replace("-", "−") + (" °C" if degrees == 400 else "")), axis("x", ticks=(0, 5e9) if wrong else PLANETS, line=False, tick_size=0, tick_format=written),
+                rules(y=0, stroke=FAINT if wrong else RULE), rules(x=[row[along] for row in MEASURED], stroke=RULE),
+                dots(MEASURED, x=along, y="temperature_c", radius=3, fill=FAINT if wrong else INK), x=scale, y=(-250, 490), **SMALL)
 
 
 # The shape of each scale: what goes in runs along the foot, evenly, and where it is carried to runs up from 0 to 1.
@@ -179,7 +203,7 @@ def asked() -> list[Row]:
     fifths = quantized((0, 100), [0, 0.25, 0.5, 0.75, 1])
     cut = threshold((15, 40, 80), [0, 1 / 3, 2 / 3, 1])
     lots = [(1.1 * lot + 0.5, f"{1.12 * lot:.1f} to {1.12 * (lot + 1):.1f}") for lot in range(5)]
-    decades = [(1e16, "10¹⁶ kg"), (1e19, "10¹⁹"), (1e22, "10²²"), (1e25, "10²⁵"), (1.9e27, "10²⁷")]
+    decades = [(1e16, "10¹⁶ kg"), (1e19, "10¹⁹"), (1e22, "10²²"), (1e25, "10²⁵"), (1e27, "10²⁷")]
     first, second = WHEN[2], WHEN[3]
     names = [row["body"] for row in SATURN][::-1]
     ratio = NAMED["Ganymede"]["mass_kg"] / NAMED["Moon"]["mass_kg"]
@@ -197,21 +221,21 @@ def asked() -> list[Row]:
             "Days to turn round once. Left of nought it turns backward.", "Venus, Mercury, and a pile at nought."),
         Row("How long between?", "Time", shape(line(scales.time((0, 120)), stroke=INK, stroke_width=1.6), axis("x", ticks=2, tick_size=0, line=False, flush=True), x=scales.time((0, 120))),
             finding, lambda: scales.time((date(1600, 1, 1), date(2010, 1, 1))), lambda: scales.point(WHEN),
-            "Radius in km by the year it was found. Each age finds smaller ones.", f"From {WHEN[4]} to {WHEN[5]} is as far as from {first} to {second}."),
+            "Radius by the year it was found. Nothing for 97 years after 1684, then in bursts.", f"From {WHEN[4]} to {WHEN[5]} is as far as from {first} to {second}."),
         Row("About how much?", "Quantized", stairs(fifths, [0, 20, 40, 60, 80, 100]), lambda paint, wrong: tiles(paint, "density", [(0, "0"), (5.6, "5.6")] if wrong else lots, wrong),
             lambda: quantized((0, 5.6), GREYS), lambda: scales.linear((0, 5.6), (GREYS[0], INK)),
-            "Density, in five equal lots. A tone is found again in the key.", "Is the last tile 1 or 2? The key does not say."),
+            "Density in g/cm³, in five equal lots. A tone is found again in the key.", "Is Titan 1 or 2? The key does not say."),
         Row("Which side?", "Threshold", stairs(cut, [0, 15, 40, 80, 100]), sides, lambda: threshold((1, 2, 3.5), [PAPER, GREYS[1], GREYS[3], INK]), lambda: quantized((0, 5.6), [PAPER, GREYS[0], GREYS[1], FAINT]),
-            "What floats, ice with rock in it, rock, and rock with iron in it.", "Equal lots. The cuts fall where nothing happens."),
+            "What would float, ice with rock in it, mostly rock, and rock with iron. The four giants are left out: they are light with gas.", "Equal lots. The cuts fall where nothing happens."),
         Row("In what order?", "Ordinal", shape(dots([(place, evenly[0](place)) for place in range(5)], radius=2.6, fill=INK), x=scales.point(range(5), padding=0)), order,
             lambda names, most: scales.point(names, padding=0), lambda names, most: scales.linear((0, most)),
             "Saturn's ten. Fourth farthest, and first in size and in mass.", "By how much, and one leaves no room for nine."),
         Row("Which one, and how much?", "Band", shape(bars([0.75] * 5, fill=INK), x=scales.band(range(5), padding=0.18)), sizes, lambda: scales.band(names, padding=0.25), lambda: scales.linear((0, 1.4e7)),
             "Saturn's ten by radius. A name has a width of its own.", "The bars stand where the moons do, on one another."),
-        Row("Which one?", "Point", shape(dots([(place, evenly[1](place)) for place in range(5)], radius=2.6, fill=INK), x=scales.point(range(5))), places, lambda: dots, lambda: bars,
-            "Degrees Celsius. A place claims nothing about nought.", "A length does. In kelvin there would be a true one."),
+        Row("Which one?", "Point", shape(dots([(place, evenly[1](place)) for place in range(5)], radius=2.6, fill=INK), x=scales.point(range(5))), places, lambda: scales.point(PLANETS), lambda: scales.linear((0, 6.2e9)),
+            "Degrees Celsius, one place for each, however far off it is.", "Each at its distance from the Sun. Four stand on one another."),
         Row("How strong, as a tone?", "Any of them, to colours", shape(bars([(place / 12, 1) for place in range(13)], width=6, fill=lambda one: mix(PAPER, INK, one[0]))),
-            lambda paint, wrong: tiles(paint, "mass_kg", [(0, "0"), (1.9e27, "10²⁷ kg")] if wrong else decades, wrong),
+            lambda paint, wrong: tiles(paint, "mass_kg", [(0, "0"), (1.9e27, "1.9 × 10²⁷ kg")] if wrong else decades, wrong),
             lambda: scales.log((1e15, 2e27), (PAPER, INK)), lambda: scales.linear((0, 2e27), (PAPER, INK)),
             "Mass once more, from light to heavy.", "One is black, one is grey, and the rest are as good as paper."),
     ]

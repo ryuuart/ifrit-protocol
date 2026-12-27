@@ -9,7 +9,7 @@ EDIT THESE FIRST, a word or a number each
   FOLLOWED: the world that is red, in plots.worlds. The table is `plots/worlds.csv`.
   EVEN, LOGARITHMIC, WAY: how far the head goes from one to the other, and when, in plots.law.
   asked: the questions, each with its right scale and its wrong one, in plots.scaling. CUTS: the densities where a world is another sort of thing.
-  MARKS, VARIABLES, FALSE: what is crossed with what, and what is wrong with it, in plots.marks.
+  MARKS, VARIABLES, FALSE, SHORT: what is crossed with what, where it says what is not so, and where too little, in plots.marks.
   CHANNELS, PAIRS: the ways of telling, and the five questions, in plots.told.
   RINGS, ICE, PULLED_ROUND, CLIMB: the limits that are marked, and how the foot of the bars climbs, in plots.axes.
   QUESTIONS: what the table is asked, in SQL and in Python, in plots.asked.
@@ -37,7 +37,7 @@ STYLESHEET = [
 ]
 
 
-@sketch(size=(1440, 7840), capture_at=10.8, pixel_ratio=2)
+@sketch(size=(1440, 7970), capture_at=10.8, pixel_ratio=2)
 def plots():
     time = use_time()
     return kit.stage(

@@ -1,7 +1,7 @@
 """The head: how long each body takes to go round against how far off it is, from even scales to logarithmic ones and back.
 
-The scale is `symlog` all the way. Its constant is how far from nought it stays even: far more than the farthest body and the whole plot is
-even, far less than the nearest and it is logarithmic. So one number goes from one to the other, and every step between is a scale too.
+The scale is `symlog` all the way. Its constant is how far from nought it stays even: forty times the longest of the days and the whole plot
+is even, far less than the nearest and it is logarithmic. So one number goes from one to the other, and every step between is a scale too.
 """
 
 from math import exp, pi
@@ -11,7 +11,7 @@ import numpy as np
 
 from sigil import Frame, Graphics, kit, scales, use_frame
 from sigil.color import with_alpha
-from sigil.elements import Element, text
+from sigil.elements import Element, span, text
 from sigil.motion import keyframes, smoothstep
 from sigil.plot import Field, axis, dimension, dots, label, plot, rules
 from sigil.signals import computed, signal
@@ -20,14 +20,16 @@ from plots.worlds import ASH, FAINT, FOLLOWED, INK, NAMED, PAPER, ROUND, RULE, S
 
 LOOP = 16.0                                     # seconds from one beginning to the next
 WAY = keyframes([(2.5, 0.0), (5.5, 1.0, "cubic-in-out"), (15.0, 1.0), (LOOP, 0.0, "cubic-in-out")])     # from even, 0, to logarithmic, 1
-EVEN, LOGARITHMIC = 5.0, -5.0                   # the powers of ten the constant goes between
+EVEN, LOGARITHMIC = 7.2, -5.0                   # the powers of ten the constant goes between
 ACROSS, UP = (0.007, 16_000), (0.2, 420_000)    # millions of kilometres, and days
 GRAVITY = 6.6743e-11
 
 DISTANCES = {0.01: "10 thousand km", 0.1: "100 thousand", 1: "1 million", 10: "10 million", 100: "100 million", 1000: "1 billion", 10_000: "10 billion"}
-BILLIONS = {thousand * 1000: f"{thousand} billion km" for thousand in range(3, 16, 3)}
-DAYS = 1, 10, 100, 1000, 10_000, 100_000
+BILLIONS = {5000: "5 billion km", 10_000: "10 billion", 15_000: "15 billion"}
+DAYS = {days: f"{days:,}" + (" day" if days == 1 else " days" if days == 10 else "") for days in (1, 10, 100, 1000, 10_000, 100_000)}
+THOUSANDS = {days: f"{days:,}" + (" days" if days == 400_000 else "") for days in range(100_000, 400_001, 100_000)}
 YEARS = {365.25: "1 year", 3652.5: "10", 36_525: "100"}
+HIGH, WIDE = 650, 780                           # units: how high the field is, and about how wide
 
 # Where a name stands about its dot, where that is not at the right of it, and by how much it is moved from there.
 SIDES = {name: ("left", 0, 0) for name in ("Titan", "Tethys", "Rhea", "Umbriel", "Oberon", "Proteus", "Puck", "Pan")} | {"Miranda": ("left", 0, -3)}
@@ -60,6 +62,8 @@ def fitted(about: str) -> Fit:
 
 
 FITS = {about: fitted(about) for about in ROUND}
+
+
 def by_itself(row: dict) -> float:
     """What a body says that the one it goes round weighs, by how far off it is and how long it takes."""
     return 4 * pi ** 2 * (row["distance_km"] * 1e3) ** 3 / (GRAVITY * (row["period_d"] * 86_400) ** 2)
@@ -126,10 +130,10 @@ def head(time) -> tuple[Element, Element]:
             cleared(pen, f"round {'the ' if about == 'Sun' else ''}{about}", right + across, high + down, INK, shown)
 
     def names(pen: Graphics, field: Field):
-        """Every name beside its dot. On even scales only those far out have room for one."""
-        arrived, first = smoothstep(0.86, 1.0, share()), 1 - smoothstep(0.0, 0.3, share())
+        """Every name beside its dot. Those far out have room for one all the way, and are followed by it."""
+        arrived = smoothstep(0.86, 1.0, share())
         for row in WORLDS:
-            alpha = max(arrived, first if far(row) > 700 else 0)
+            alpha = 1.0 if far(row) > 700 else arrived
             if not alpha:
                 continue
             x, y = field.at(far(row), row["period_d"])
@@ -152,24 +156,36 @@ def head(time) -> tuple[Element, Element]:
         off, saturn, neptune = 2.9, FITS["Saturn"], FITS["Neptune"]
         low, high = (fit.days * off ** 1.5 for fit in (saturn, neptune))
         return [dimension(None, (off, low), (off, high), color=INK),
-                label(f"{high / low:.2f} times as long,\n{saturn.weighed / neptune.weighed:.1f} times as light a planet", off, high, text_align="right", text_baseline="bottom",
+                label(f"{high / low:.2f} times as long,\nso Saturn is {saturn.weighed / neptune.weighed:.1f} times as heavy", off, high, text_align="right", text_baseline="bottom",
                       offset=(-10, 2), font_size=10.5)]
 
-    def shown(ticks: dict, low: float, high: float, **said):
-        """An axis whose numbers come and go: there is one set for even scales and one for logarithmic ones."""
-        alpha = smoothstep(low, high, share()) if high > low else 1 - smoothstep(high, low, share())
-        color = with_alpha(ASH, alpha)
-        return axis(ticks=tuple(ticks), tick_format=ticks.get, color=color, stroke=color, line=False, **said) if alpha else None
+    def numbers(of: str, ticks: dict, low: float, high: float, clear: tuple[float, float], **said) -> list:
+        """The numbers of one side, which come or go between two shares of the way, each only where it stands clear of its neighbour.
 
+        There is a set for even scales and one for logarithmic ones, and half way both are there.
+        """
+        shown = smoothstep(low, high, share()) if high > low else 1 - smoothstep(high, low, share())
+        if not shown:
+            return []
+        along = [bent(ACROSS if of == "x" else UP, share())(value) * (WIDE if of == "x" else HIGH) for value in ticks]
+        gaps = [abs(along[1] - along[0]), *np.diff(along)]
+        made = []
+        for (value, words), gap in zip(ticks.items(), gaps):
+            color = with_alpha(ASH, shown * smoothstep(*clear, gap))
+            made.append(axis(of, ticks=(value,), tick_format=lambda _, words=words: words, color=color, stroke=color, line=False, **said))
+        return made
+
+    # The room at each side, held by an axis that has nothing on it, so that the field stands still whatever numbers come and go.
+    room = [axis(of, anchor=side, ticks=(), line=False, margin=units) for of, side, units in (("x", "bottom", 34), ("x", "top", 16), ("y", "left", 72), ("y", "right", 44))]
+    wide, high = (50, 80), (12, 22)
     chart = plot(
-        rules(x=tuple(DISTANCES), y=DAYS, stroke=RULE),
-        computed(lambda: shown(dict(DISTANCES), 0.75, 0.95, of="x", margin=34)), computed(lambda: shown(BILLIONS, 0.3, 0.0, of="x", margin=34)),
-        computed(lambda: shown({days: f"{days:,}" + (" day" if days == 1 else " days" if days == 10 else "") for days in DAYS}, 0.75, 0.95, of="y", margin=58)),
-        computed(lambda: shown({days: f"{days:,}" for days in range(100_000, 400_001, 100_000)}, 0.3, 0.0, of="y", margin=58)),
-        computed(lambda: shown(YEARS, 0.75, 0.95, of="y", anchor="right", margin=44)),
+        room, rules(x=tuple(DISTANCES), y=tuple(DAYS), stroke=RULE),
+        computed(lambda: numbers("x", DISTANCES, 0.3, 0.6, wide)), computed(lambda: numbers("x", BILLIONS, 0.7, 0.45, wide)),
+        computed(lambda: numbers("y", DAYS, 0.3, 0.6, high)), computed(lambda: numbers("y", THOUSANDS, 0.7, 0.45, high)),
+        computed(lambda: numbers("y", YEARS, 0.3, 0.6, high, anchor="right")),
         trails, lines,
         dots(WORLDS, x=far, y="period_d", radius=3.2, fill=ink), names, computed(weighing),
-        x=computed(lambda: bent(ACROSS, share())), y=computed(lambda: bent(UP, share())), height=700, font_size=10.5)
+        x=computed(lambda: bent(ACROSS, share())), y=computed(lambda: bent(UP, share())), height=HIGH + 50, font_size=10.5)
 
     @use_frame
     def point(frame: Frame):
@@ -198,25 +214,52 @@ def weighed() -> Element:
                       for fit in FITS.values()], heads=("round", "bodies", "slope", "weighed, 10²⁴ kg", "measured", "ratio"))
 
 
+# What the largest of a centre's company adds to its weight. The Sun's is Jupiter, which is not a thousandth, so the Sun is left out.
+COMPANY = {about: 1 + NAMED[body]["mass_kg"] / NAMED[about]["mass_kg"] for about, body in (("Earth", "Moon"), ("Pluto", "Charon"))}
+MISFITS = [("Moon", "left"), ("Saturn", "right"), ("Neptune", "left"), ("Europa", "left"), ("Charon", "right"), ("Hydra", "left"), ("Nix", "left")]
+
+
 def misfits() -> Element:
     """What each body alone says its centre weighs, in times what that weighs. One upright is all of them agreeing."""
     placed = [(by_itself(row) / FITS[row["about"]].measured, row["about"], row) for row in sorted(WORLDS, key=lambda row: row["body"] == FOLLOWED)]
+
+    def company(pen: Graphics, field: Field):
+        """A bar across the line of a centre where it and its companion together would stand."""
+        pen.stroke(INK)
+        pen.stroke_width(1)
+        for about, times in COMPANY.items():
+            x, y = field.at(times, about)
+            pen.line(field.x(1), y, x, y)
+            pen.line(x, y - 8, x, y + 8)
+
     return plot(
-        axis("x", ticks=(1, 1.05, 1.1, 1.15), tick_format="{:.2f}", line=False), axis("y", line=False, tick_size=0, tick_padding=10), rules(x=1, stroke=INK), rules(y=ROUND, stroke=RULE),
+        axis("x", ticks=(1, 1.05, 1.1, 1.15), tick_format="{:.2f}", line=False), axis("y", line=False, tick_size=0, tick_padding=10), rules(x=1, stroke=INK), rules(y=ROUND, stroke=RULE), company,
         dots(placed, radius=3.2, fill=lambda one: ink(one[2])),
-        [label(name, by_itself(NAMED[name]) / FITS[NAMED[name]["about"]].measured, NAMED[name]["about"], text_align=align, offset=(7 if align == "left" else -7, -7))
-         for name, align in (("Moon", "left"), ("Neptune", "left"), ("Europa", "left"), ("Charon", "right"), ("Hydra", "right"), ("Nix", "right"))],
-        x=(0.985, 1.19), y=scales.band(ROUND[::-1], padding=0.1), height=226, font_size=10.5)
+        [label(name, by_itself(NAMED[name]) / FITS[NAMED[name]["about"]].measured, NAMED[name]["about"], text_align=align, offset=({"Saturn": 10, "Moon": 9, "Charon": -6}.get(name, 5), -8))
+         for name, align in MISFITS],
+        x=(0.985, 1.2), y=scales.band(ROUND[::-1], padding=0.1), height=236, font_size=10.5)
+
+
+# The same bodies by the stars and at their mean distances, which other sheets of NASA's give.
+OTHERWISE = {"Saturn": dict(distance_km=1.4267e9, period_d=10_755.7), "Neptune": dict(distance_km=4.4983e9, period_d=60_189), "Europa": dict(period_d=3.551181), "Nix": dict(distance_km=48_690), "Hydra": dict(distance_km=64_721)}
+
+
+def misread() -> Element:
+    """What of a misfit is the companion's weight, and what is how the table was made."""
+    now = {name: by_itself({**NAMED[name], **stated}) / FITS[NAMED[name]["about"]].measured for name, stated in OTHERWISE.items()}
+    return text(span("The bars are true. ", font_weight=700, color=INK), "A body goes round as if its centre had the companion's weight too: a hundredth for the Moon, an eighth for Charon. ",
+                span("The rest is the table. ", font_weight=700, color=INK), "Its planets' years run from equinox to equinox, and Europa's month from nearest point to nearest. "
+                f"By the stars, and at their mean distances, Saturn, Neptune and Europa come to {now['Saturn']:.3f}, {now['Neptune']:.3f} and {now['Europa']:.3f}. For Nix and Hydra NASA has other distances, and they come to {now['Nix']:.2f} and {now['Hydra']:.2f}.", classes="caption")
 
 
 def steps() -> list[Element]:
     """The same plot at five constants. The rules are the powers of ten."""
     made = []
-    for constant in (100_000, 300, 10, 0.1, 0.0001):
+    for constant in (16_000_000, 10_000, 100, 1, 0.00001):
         made.append(kit.figure(plot(
-            rules(x=tuple(DISTANCES), y=DAYS, stroke=RULE), dots(WORLDS, x=far, y="period_d", radius=1.8, fill=ink),
+            rules(x=tuple(DISTANCES), y=tuple(DAYS), stroke=RULE), dots(WORLDS, x=far, y="period_d", radius=1.8, fill=ink),
             x=scales.symlog(ACROSS, constant=constant), y=scales.symlog(UP, constant=constant), height=180),
-            code=f"scales.symlog(…, constant={constant:,g})"))
+            code=f"scales.symlog(…, constant={f'{constant:,.5f}'.rstrip('0').rstrip('.')})"))
     return made
 
 
@@ -226,7 +269,7 @@ def stage(time) -> list[Element]:
         kit.columns(
             kit.section("How long it takes, by how far it is", chart, said, note="In days and in kilometres. A line behind a dot is the way it came, out of the corner that even scales keep it in."),
             kit.section("How steep each line is", kit.numeral("3/2", caption="Days go as distance to this power, round whatever it is. How high a line lies is what that weighs."), weighed(),
-                        kit.section("What does not fit", misfits(), text("Each body's own word for what its centre weighs, in times what is measured. Charon is an eighth of Pluto, and the law weighs both.", classes="caption"), minor=True)),
+                        kit.section("What does not fit", misfits(), misread(), minor=True)),
             spans=(8, 4)),
         kit.section("One number from even to logarithmic", kit.comparison(*steps()), minor=True, note="How far from nought the scale stays even. The rules are the powers of ten.", code="x=scales.symlog(DISTANCE, constant=…), y=scales.symlog(DAYS, constant=…)"),
     ]

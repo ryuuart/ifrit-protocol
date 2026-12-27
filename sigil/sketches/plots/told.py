@@ -1,9 +1,11 @@
 """One row told five ways, how well each is read, and a chance to be asked oneself.
 
 How far people miss is from Jeffrey Heer and Michael Bostock, "Crowdsourcing Graphical Perception" (2010), read off their fourth figure: they
-were shown two marks and said what share the one is of the other. Tone and hue were not asked about.
+were shown two marks and said what share the one is of the other. A bar that shares its foot with the other is read by where it ends, so they
+count it as a place; a length is a piece of a stack, with nothing to range it by. Tone and hue were not asked about.
 """
 
+from itertools import accumulate
 from math import sqrt
 from typing import NamedTuple
 
@@ -22,7 +24,7 @@ MEASURES = [("Distance", "distance_km", "1,221,900 km", 2.0e6), ("Period", "peri
 ASIDE = 28                                      # units left free after each cell of the crossing
 
 # Log₂ of the points missed and an eighth: the mean, and the two ends of where it lies nineteen times in twenty.
-MISSED = {"place": [("on one line", 1.25, 1.00, 1.50)], "length": [("in a stack", 1.98, 1.76, 2.21), ("in one bar", 2.25, 2.01, 2.49)], "area": [("two discs", 2.64, 2.41, 2.87)]}
+MISSED = {"place": [("on one line", 1.25, 1.00, 1.50)], "length": [("across two stacks", 1.98, 1.76, 2.21), ("within one stack", 2.25, 2.01, 2.49)], "area": [("two discs", 2.64, 2.41, 2.87)]}
 
 
 def points(logarithm: float) -> float:
@@ -43,7 +45,7 @@ def misses() -> Element:
             pen.no_stroke()
             pen.fill(INK)
             pen.circle(x + aside, middle, 3.4)
-            right = words != "in a stack"
+            right = aside > -ASIDE / 2 - 1
             pen.text_align("left" if right else "right", "middle")
             pen.text_style(font_size=17, font_weight=700, font_variant_numeric="tabular-nums")
             pen.text(f"{mean:.1f}", x + aside + (8 if right else -8), middle - 1)
@@ -67,9 +69,15 @@ def told(channel: str, key: str, most: float) -> Element:
     if channel == "place":
         return plot(rules(y=0.5, stroke=RULE), dots(MOONS, x=share, y=lambda row: 0.5, radius=3.4, fill=ink), dots([(NAMED[FOLLOWED][key] / most, 0.5)], radius=3.4, fill=WARM),
                     rules(x=(0, 1), stroke=INK), x=(0, 1), y=(0, 1), height=52, margin=(0, ASIDE, 0, 0))
-    layers = {"length": lambda: bars(MOONS, x="body", y=share, width=12, fill=ink), "area": lambda: dots(MOONS, **of, radius=lambda row: 16 * sqrt(share(row)), fill=ink),
+    if channel == "length":
+        stacks = MOONS[:4], MOONS[4:]
+        pieces = [(before + row[key], place, before, row) for place, stack in enumerate(stacks) for row, before in zip(stack, accumulate((row[key] for row in stack), initial=0))]
+        longest = max(sum(row[key] for row in stack) for stack in stacks)
+        return plot(bars([(end - longest / 200, *rest) for end, *rest in pieces], x=0, y=1, base=lambda piece: piece[2], width=17, fill=lambda piece: ink(piece[3])),
+                    x=(0, longest), y=scales.band((1, 0), padding=0.1), height=52, margin=(0, ASIDE, 0, 0))
+    layers = {"area": lambda: dots(MOONS, **of, radius=lambda row: 16 * sqrt(share(row)), fill=ink),
               "tone": lambda: squares(lambda row: mix(PAPER, INK, share(row))), "hue": lambda: squares(hue)}[channel]()
-    return plot(rules(y=0, stroke=INK) if channel == "length" else None, layers, x=across, y=(0, 1), height=52, margin=(0, ASIDE, 0, 0))
+    return plot(layers, x=across, y=(0, 1), height=52, margin=(0, ASIDE, 0, 0))
 
 
 def ways() -> Element:
@@ -78,7 +86,7 @@ def ways() -> Element:
         text("Points of a hundred that are missed", classes="caption"), box(misses(), grid_column="2 / span 5"),
         [[box(text(name, classes="label"), text(reading, classes="caption", color=WARM), gap=2, align_self="center"), [told(channel, key, most) for channel in CHANNELS]] for name, key, reading, most in MEASURES],
         text(""), [text(words, classes="caption") for words in (
-            "Near and far, and by how much.", "By how much, from one foot.", "More and less. How much is a guess.", "More and less, if they touch.", "Another, and never more.")],
+            "Near and far, and by how much. A bar from a common foot is read as a place.", "By how much, with no foot to share.", "More and less. How much is a guess.", "More and less, if they touch.", "Another, and never more.")],
         classes="ways")
 
 
@@ -125,9 +133,15 @@ def asked(time) -> Element:
                     pen.fill(color)
                     pen.circle(4 + at * (wide - 12), middle, 4.5)
             elif pair.channel == "length":
-                for at, color, top in ((1, INK, middle - 18), (share, WARM, middle + 4)):
+                # A piece of each of two stacks. Neither the feet nor the ends are in line.
+                long = 0.62 * wide
+                for at, color, left, top in ((1, INK, 0.3 * wide, middle - 22), (share, WARM, 0.12 * wide, middle + 4)):
                     pen.fill(color)
-                    pen.rect(0, top, at * (wide - 4), 14)
+                    pen.rect(left, top, at * long, 18)
+                    pen.no_fill()
+                    pen.stroke(ASH)
+                    pen.rect(0.5, top + 0.5, wide - 1, 17)
+                    pen.no_stroke()
             elif pair.channel == "area":
                 for at, color, x in ((1, INK, 42), (share, WARM, 132)):
                     pen.fill(color)

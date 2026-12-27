@@ -1,6 +1,6 @@
 """What a plot is read against, where that is hard: no room, no value, a limit with a name, and a foot that is not nought."""
 
-from math import log10
+from math import log10, pi, sqrt
 
 from sigil import Graphics, Path, kit, scales
 from sigil.color import mix
@@ -25,9 +25,9 @@ def short(value: float) -> str:
     return f"{value:g}"
 
 
-def squeezed(width, height: float = 150, **said) -> Element:
+def squeezed(width, height: float = 176, **said) -> Element:
     """The plot of the head at a width. How many numbers there are is the axis's own affair, how they are written is told to it."""
-    return plot(axis("x", tick_format=short), axis("y", tick_format=short), dots(LAST_RED, x="distance_km", y="period_d", radius=2, fill=ink), x=ACROSS, y=UP, width=width, height=height, font_size=9.5, **said)
+    return plot(axis("x", tick_format=short, label="km"), axis("y", tick_format=short, label="days"), dots(LAST_RED, x="distance_km", y="period_d", radius=2, fill=ink), x=ACROSS, y=UP, width=width, height=height, font_size=9.5, **said)
 
 
 def narrowing() -> Element:
@@ -39,7 +39,7 @@ BREATH = keyframes([(0, 1.0), (4, 0.0, "cubic-in-out"), (5, 0.0), (9, 1.0, "cubi
 
 def breathing(time) -> Element:
     wide = computed(lambda: 70 + 575 * BREATH((time() + 0.95) % 10))
-    return kit.figure(squeezed(wide, 170), caption=computed(lambda: f"{wide():.0f} wide. Numbers may go, since the ones that stay say where they were."))
+    return kit.figure(squeezed(wide, 190), caption=computed(lambda: f"{wide():.0f} wide. Numbers may go, since the ones that stay say where they were."))
 
 
 def broken(name: str) -> str:
@@ -87,10 +87,15 @@ TICK = Path.rect(-0.12, -1, 0.24, 2)            # what stands for a row whose pl
 # A limit with a name.
 
 SATURN_RADIUS = 60_268                          # at its equator, in km
+KEPT_OPEN = 133_589, 325                        # the gap that Pan keeps open in ring A: its middle and its width, in km
 RINGS = {"D": (66_900, 74_510, 0.08), "C": (74_658, 91_975, 0.3), "B": (91_975, 117_507, 0.85), "A": (122_340, 136_780, 0.6), "F": (139_700, 139_950, 0.6), "G": (166_000, 173_000, 0.08)}
 FAR = 52_000, 262_000                           # what is seen of it, in km from its middle
 ICE = 0.9                                       # g/cm³
-ROCHE = 2.44 * SATURN_RADIUS * (NAMED["Saturn"]["density"] / ICE) ** (1 / 3)
+# How near a body as yielding as a fluid may come, in km. Only what Saturn weighs counts, and not how large it is.
+ROCHE = 2.44 * (3 * NAMED["Saturn"]["mass_kg"] / (4 * pi * ICE * 1e3)) ** (1 / 3) / 1e3
+
+
+ROOM = 143_000                                  # where the words for what is in ring A stand, in km
 
 
 def rings() -> Element:
@@ -108,23 +113,34 @@ def rings() -> Element:
             pen.stroke(mix(PAPER, INK, dark))
             pen.stroke_width((outer - inner) * unit)
             pen.circle(x, y, (inner + outer) / 2 * unit)
+        pen.stroke(PAPER)
+        pen.stroke_width(KEPT_OPEN[1] * unit)
+        pen.circle(x, y, KEPT_OPEN[0] * unit)
         pen.stroke(INK)
         pen.stroke_width(1)
-        for row in near:
+        for row in near[1:]:
             pen.stroke_dasharray((2, 3))
             pen.circle(x, y, row["distance_km"] * unit)
         pen.stroke_dasharray(None)
-        pen.stroke(PAPER)
-        pen.stroke_width(5)
-        pen.circle(x, y, ROCHE * unit)
-        pen.stroke(INK)
-        pen.stroke_width(1.6)
-        pen.circle(x, y, ROCHE * unit)
+        for color, width in ((PAPER, 5), (INK, 1.6)):
+            pen.stroke(color)
+            pen.stroke_width(width)
+            pen.circle(x, y, ROCHE * unit)
+        # What leads from the limit, and from Pan, to where there is room for words is in paper over the ring and in ink beyond.
+        edge, clear = RINGS["A"][1], field.x(ROOM)
+        for height, radius in ((0.9, ROCHE), (0.5, near[0]["distance_km"])):
+            up = field.y(height)
+            left, turn = (x + sqrt((far * unit) ** 2 - (up - y) ** 2) for far in (radius, edge))
+            pen.stroke_width(1)
+            pen.stroke(PAPER)
+            pen.line(left, up, turn, up)
+            pen.stroke(INK)
+            pen.line(turn, up, clear - 5, up)
 
     return plot(round_it, dots(near, x="distance_km", y=lambda row: 0.5, radius=4, fill=INK, stroke=PAPER, stroke_width=1.5),
-                [label(row["body"], row["distance_km"], 0.5, text_align="left", offset=(8, 0), background=PAPER, padding=(1, 3)) for row in near],
-                [label(name, (inner + outer) / 2, 0.12, color=PAPER if dark > 0.5 and name != "F" else INK, background=PAPER if name == "F" else None, font_weight=700) for name, (inner, outer, dark) in RINGS.items()],
-                label(f"Roche's limit for ice, {ROCHE:,.0f} km", ROCHE, 0.9, text_align="left", offset=(10, 0), background=PAPER, padding=(2, 5), font_weight=700),
+                [label(row["body"], ROOM if row is near[0] else row["distance_km"], 0.5, text_align="left", offset=(0 if row is near[0] else 9, 0)) for row in near],
+                [label(name, (inner + (ROCHE if name == "A" else outer)) / 2, 0.12, color=PAPER if dark > 0.5 and name != "F" else INK, offset=(10 if name == "F" else 0, 0), font_weight=700) for name, (inner, outer, dark) in RINGS.items()],
+                label(f"Roche's limit,\nabout {round(ROCHE, -4):,.0f} km,\nfor ice of {ICE} g/cm³", ROOM, 0.9, text_align="left", text_baseline="top", offset=(0, -6), font_weight=700),
                 label(f"{FOLLOWED} is {(NAMED[FOLLOWED]['distance_km'] - FAR[1]) / (FAR[1] - FAR[0]):.1f} times this width farther on \N{RIGHTWARDS ARROW}", FAR[1], 0.9, text_align="right", offset=(-2, 0), color=WARM, background=PAPER, padding=(2, 5), font_weight=700),
                 axis("x", ticks=(60_000, 100_000, 150_000, 200_000, 250_000), tick_format=lambda km: f"{km:,.0f}" + (" km from the middle" if km == 250_000 else ""), flush=True),
                 x=FAR, y=(0, 1), clip=True, height=190, font_size=10.5)
@@ -186,14 +202,14 @@ def feet() -> list[Element]:
 def stage(time) -> list[Element]:
     kept = f"{len(TURNS) - len(BACKWARD)} dots for {len(WORLDS)} bodies"
     return [
-        kit.section("The room there is", narrowing(), kit.columns(breathing(time), kit.section("Nine names", kit.comparison(*named()), minor=True, note="A name that is gone cannot be guessed."), spans=(6, 6)),
-                    note="The plot of the head as it narrows.", code='axis("x", tick_format=short)'),
+        kit.section("The room there is", narrowing(), kit.columns(breathing(time), kit.section("Nine names", kit.comparison(*named()), minor=True, note="And their radii. A name that is gone cannot be guessed."), spans=(6, 6)),
+                    note="The plot of the head as it narrows: days to go round, by kilometres from what is gone round.", code='axis("x", tick_format=short)'),
         kit.columns(
             kit.section("What is not there", kit.comparison(
                 kit.figure(dropped(False), label=kept, caption=f"How many days it takes to turn once. {len(BACKWARD) + len(UNKNOWN)} rows are gone, and nothing says so."),
                 kit.figure(dropped(True), label="Accounted for", caption=f"{len(BACKWARD)} turn backward, so their days are below nought. For {len(UNKNOWN)} the table has none, and Hyperion has none to give: it tumbles.")), note="A gap is of two kinds."),
             kit.section("A line that is a rule of thumb", limit(), text("A body large enough pulls itself round. Where that begins hangs on what it is made of, and how warm it has been. Puck and Nereid are left out, as nobody has seen them well.", classes="caption")), spans=(8, 4)),
-        kit.section("A limit with a cause", rings(), text("Nearer than this, Saturn pulls on the two sides of a loose body more unlike than the body can hold. Within are the great rings, and without, moons. Pan is just inside, in a gap that it keeps open. Rings F and G are outside, and thin.", classes="caption"),
+        kit.section("A limit with a cause", rings(), text("Nearer than this, Saturn pulls the two sides of a body apart harder than its own weight holds it together, if it is as yielding as a fluid and as dense as this ice. The line falls inside ring A. Rings D, C and B lie within it. A little beyond are the edge of A, and Pan, in a gap that it keeps open; then the thin rings F and G, and the moons. A stiffer or a denser body may come nearer.", classes="caption"),
                     note="Saturn seen from over its pole. The moons stand at their distances, and the rings where they are."),
         kit.columns(
             kit.section("A bar's nought is owed", kit.comparison(*cut(time)), note="The foot climbs from 0 to 6,000 km."),
