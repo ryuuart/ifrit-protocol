@@ -1033,8 +1033,8 @@ handler: theirs is not, as a click that fails leaves a page as it was. Here
 a handler writes what the pictures are made from, and may have stopped between two
 writes that belong together. Where a click may fail and the part is to go on, write `try` in the handler.
 
-`sketches/effects_function.py` has an effect that opens and closes, one that tells of a crossing
-and a thing measured as it is mounted; `sketches/meters_function.py` a part that fails and is tried again.
+`sketches/live_values.py` has an effect that opens and closes, one that tells of a crossing
+and a thing measured as it is mounted, and a part that fails, in each of the places it can, and is tried again.
 
 **Which to write.** What is shown and follows from a value is a signal or a computed,
 where it is shown, and is no function of a frame at all. What moves by the clock is
@@ -1052,7 +1052,7 @@ It differs from React's `useEffect` in that no list of what it reads is kept, an
 called before the picture and not after.
 
 The decorator takes the same settings as over a class but `time_step`, since a
-function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is the sketch above to
+function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is a small one to
 start from.
 
 ### What a thing hears
@@ -2185,7 +2185,7 @@ states one is refused: `no_line_start`, `no_line_end`, `hanging_punctuation`,
 `tab_stops`, `direction`, `justification_limits`, `hyphenate_limit_lines`,
 `hyphenate_limit_zone`, `text_align_last`, `text_justify`, `text_box_trim`
 and `text_box_edge`.
-`sketches/cjk_rules.py` and `sketches/optical_kerning.py` show the rules of
+`sketches/japanese_page.py` and `sketches/optical_kerning.py` show the rules of
 the language and the kerning, `sketches/cjk_spacing.py` the room between Chinese
 and Japanese characters and columns round a shape, `sketches/breaks_and_paragraphs.py` where lines
 break, what is left of the white space, and the indents, the tabs and the limits,
@@ -4319,7 +4319,7 @@ assert page and page.color == "#dfe6f5"
 When it changes, the element it is given to and everything in it are stated again
 once, before the tree next lays out or paints, and nothing of a rule that went
 remains. Each plays the `transition` it states, with the rules now in force. Rules
-equal to those in force are no change. `sketches/day_and_night.py` turns a page so.
+equal to those in force are no change. `sketches/cascade.py` turns a harbour from day to night so.
 
 What it costs is what it reaches, so given to a card it is cheap, and given to
 the outermost element it states every element, once. How long its changes take
@@ -8741,7 +8741,7 @@ the sketch's own lines, and the command answers 2.
 - The sketch `paragraph_sheet` lays its own colours over the kit's stylesheet and was
   drawn for a dark ground, so on paper words of its, or lines, are too pale to read or
   are dark on a dark panel.
-  In `pattern_sequence` and `kinetic_card` the last captions run over the
+  In `kinetic_card` the last captions run over the
   footer, under a header that is taller than the one they were laid out for. Each
   was meant to be read whole. A look at its still, and no test, says when it is.
   Until one is laid out anew, `kit.stylesheet(kit.DARK)` in place of
