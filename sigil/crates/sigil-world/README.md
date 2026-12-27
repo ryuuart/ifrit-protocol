@@ -750,16 +750,34 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   glass, so one behind glass is laid over it or missing from it, and never
   seen through it. A test should assert that a half covered red sheet behind
   a clear pane is the colour it is without the pane.
-- Glass casts the shadow of a solid body. It was meant to let light through
-  to what stands behind it. A test should assert that a clear pane between a
-  light that casts shadows and a floor leaves the floor lit, and a coloured
-  one lights it in that colour.
+- Glass casts the shadow of a solid body, and so do a surface that lets light
+  through by the `diffuse` of its `transmission`, as paper does, and one with
+  `Alpha::Blend` that covers more than a twentieth, however little that is; one
+  that covers less casts none. Each was meant to let light through to what
+  stands behind it. A test should assert that a clear pane between a light that
+  casts shadows and a floor leaves the floor lit, that a coloured one or a sheet
+  of red paper lights it in that colour, and that a sheet which covers half
+  leaves half the light. Until then a body told to cast no shadow leaves all of it.
+- What is seen through glass is as if it stood the `thickness` of the glass
+  behind its front, wherever it does stand. A ball shows a page that it touches
+  and one many times its width behind it alike, where a far one was meant to be
+  upside down, and rough glass blurs a page that lies on it as much as one far
+  off. The bent view was meant to go on to what it meets, and a blur to widen on
+  the way there. A test should assert that a ball before an arrow far behind it
+  shows the arrow turned over, and that a rough pane shows it sharper the nearer
+  it stands to the pane.
 - Only what is in the frame is seen through glass: what is outside it, or
   hidden behind something else, cannot be bent into view. Where a bent view
   comes to what stands before the glass, what is straight behind the glass is
   shown, unbent, so that a thick ball is a clear bubble on one side of a post
   before it and a lens on the other. A test should assert that a ball just outside the frame is seen in a
   thick body of glass that bends the view toward it.
+- Where nothing stands behind glass, the background of the scene is seen through
+  it. In a scene lit by surroundings that it does not show, over a black
+  background, a clear ball is so black within and mirrors a bright room, where
+  it was meant to show that room bent. A test should assert that a clear ball
+  under a white panorama is as bright whether the background is that panorama or
+  black. Until then stand a sheet behind the glass or show the surroundings.
 - Rough glass shows a trace of the edge of what stands before it: Bevy looks at
   how deep the frame is in one sample of one point where it reads a mean of four,
   and finds nothing nearer past the edge of the frame, whose last points it reads.
@@ -811,14 +829,34 @@ roughness and metal made from drawings are Python's (`sigil.world`).
 
 ### Lights and surroundings
 
+- A surface that is not `double_sided` stops the light that comes to its front
+  and none that comes to its back. So a closed ball round a lamp lets all of it
+  out, and a sheet casts its shadow or none by which way it is turned. It was
+  meant to stop light from either side. A test should assert that the floor
+  under a lamp in a closed opaque ball is dark. Until then make a shade
+  `double_sided`.
+- The `intensity` of a spot is what would leave it if it shone every way with
+  the strength it has along its middle, so a narrower cone is no brighter and
+  gives less light in all. It is stated in lumens, which were meant to be those
+  that leave it. A test should assert that the light on a wall which takes in
+  the whole cone, summed over the wall, is the `intensity` at any angle of the cone.
+- Lights that cast shadows are refused where they are more than the device has
+  shadow maps for, and well within that number they can fail otherwise: on a Mac
+  that has maps for over three hundred lamps, sixty end in a panic of the
+  renderer, for which a buffer it asks the device for is not valid. In Python it is a
+  `PanicException`, which `except Exception` does not take. They were meant to be
+  drawn or refused in words. A test should assert that a scene of sixty lamps
+  that cast shadows is a picture or an error.
 - A soft shadow is worked out from what the middle of the light sees. A body
   that only the rim of the light is hidden by, behind another that hides it from
   the middle, shades nothing, and where bodies at two heights shade one point
   the edge is as wide as the mean of the two would have it. So the ground under
   the near side of a ball that stands on it, and close behind the foot of a box, is
-  lighter under a large light than it should be. A test of a better one should
-  assert that two boards one over the other shade the floor as the sum over a
-  hundred points of light does.
+  lighter under a large light than it should be. And the light that a large lamp
+  sends through a small hole is too bright in the middle of where it falls, which the
+  middle of the light sees, where it was meant to be spread over it. A test of a better one should assert that two boards one over the other,
+  and a board with one round hole, shade the floor as the sum over a hundred
+  points of light does.
 - Bodies are looked for up to three quarters of the way from a surface to a light
   that has a size, so the shadow of one held closer to a large light than that
   ends in a faint rim where it was meant to fall off to nothing. A test should
