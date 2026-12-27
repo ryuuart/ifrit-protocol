@@ -460,14 +460,14 @@ listed here.
 run by its path:
 
 ```sh
-.venv/bin/python -m sigil render sketches/plaque.py -o plaque.png
+.venv/bin/python -m sigil render sketches/hello_function.py -o hello.png
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.mp4   # its duration, as a video
 .venv/bin/python -m sigil render sketches/shadow_play.py -o shadows.webp --width 480 --max-size 2MB   # as a clip to share
 .venv/bin/python -m sigil render sketches/foil_paragraphs.py -o sheet.png --region 40,160,1360,900   # a part of it
-.venv/bin/python -m sigil watch sketches/hello_page.py     # live, reloads on save: in a window once hosts/window is built
-.venv/bin/python -m sigil watch sketches/hello_page.py --no-window   # the same at an address for a browser
-uv run --no-sync sigil watch sketches/hello_page.py        # with uv, which finds .venv by itself; --no-sync leaves it as it was built
-.venv/bin/python -m sigil repl sketches/bounce.py             # live, with a prompt inside it
+.venv/bin/python -m sigil watch sketches/hello_function.py # live, reloads on save: in a window once hosts/window is built
+.venv/bin/python -m sigil watch sketches/hello_function.py --no-window   # the same at an address for a browser
+uv run --no-sync sigil watch sketches/hello_function.py    # with uv, which finds .venv by itself; --no-sync leaves it as it was built
+.venv/bin/python -m sigil repl sketches/p5_hello.py           # live, with a prompt inside it
 ```
 
 A sketch is a class under `@sketch`, whose `draw` is asked for every frame, or
@@ -477,8 +477,7 @@ world holds it and returns it.
 
 | Sketch | What it shows |
 | --- | --- |
-| `hello.py` | the lent canvas: a circle and a greeting, the smallest sketch |
-| `hello_function.py` | the same circle and greeting as a function: elements made once, and a canvas drawn in every frame because it reads the time |
+| `hello_function.py` | a circle that moves and a greeting, the smallest sketch: elements made once, and a canvas drawn in every frame because it reads the time |
 | `turning_function.py` | a scene as an element: one component called twice for two rounded cubes that turn under a soft light, one of them as large as a value that follows the time, on a page that lays a scale and the zero of each dial where the scene shows the ground, and reads each cube's turns and size back in dials, a chart and a table |
 | `finishes_function.py` | one board that is a plane with one material and wears eight drawings: metal brushed round, a rippled lacquer, a film that grows thicker across, and a word varnished in the black of its ground, seen where a lamp that goes to and fro is mirrored; and seven figures, each word of a surface or a light beside the picture without it: a body that casts or takes no shadow, surroundings weighed for what is scattered and what is mirrored, a coat, brushing, a film, glass that splits colours, a disc of light |
 | `foil_function.py` | gold foil on paper, and nine other finishes of a printer and a gilder, each a few numbers of one material on one sheet: a card held over a table and turned before a lamp that goes to and fro, its sun stamped, gilded over red clay and ringed with embossed petals, its moon a foil under a clear film in rings of varnish, so that metal flashes and paper does not; the lines that lay foil on a word, whole; and one die filled ten ways, with a table of the amount each finish has in each drawing the sheet wears, and figures of the grain that foil breaks on, leaf from the clay up, a die and its counter in section, and a clear film |
@@ -486,14 +485,11 @@ world holds it and returns it.
 | `arms_function.py` | a balanced drafting lamp of two double arms, each part held by the one before it, nine deep from the clamp to the bulb: it lights a live drawing of itself, is lifted out of its clamp and is led across to a bracket on the wall while its light stays where it was; and under it who holds whom, as frames in frames with what the scene answers of each, the arms without their second rod, what each joint adds, three turns held in three groups beside the same three told to one, all that it reaches as a body cut open and by what stops it, the springs that hold it up, five ways to give it to another holder, a camera, a pencil and a reading glass at its end, and every word of a holder by what it holds |
 | `ray_function.py` | what is under a point of the page: in every frame the scene answers the bodies on that line of sight, hidden ones too, and the page rings the nearest on its own surface, colours it, lists them all with how far off each is and which way it faces, and charts the distance; the pointer moves the point |
 | `press_function.py` | the first example of React Three Fiber: a component printed on the page as it is written, called twice for two cubes that turn, the one under the pointer pink, each grown by a click and shrunk by another, beside the list of what heard the last move and the last click, from the cube out to the page |
-| `hello_cards.py` | three cards, a wave the pen draws every frame and a number that counts, on one page |
-| `bounce.py` | data made in `setup`, moved a fixed step at a time in `update`, a click read as `just_pressed` |
 | `alpha_ground.py` | a turning ring over a transparent frame, for another program to composite |
 | `guest.py` | whatever another program publishes through Syphon, fitted in the frame, and a line of text while nothing is published |
 | `import_native.py` | ten makers of pictures, each handed as itself to the one slot a surface has for its colour: a tree, a page of HTML, a pen, a scene, a program, a stack, an array, another sketch, a film it writes for itself and another program on this machine, a card in its place until that publishes; two side by side in one room, all of them by turns on one screen and each on five other bodies, with the road each comes to the graphics device by, and one road, for a texture that another engine holds, which is closed; then one picture in six other slots, at three densities and under three readings of its alpha |
 | `text_flow.py` | a paragraph set every frame round a drifting disc, a line along the disc's rim, a title stroked on from its outlines |
 | `text_columns.py` | one hyphenated, indented text through three columns and round a ring that crosses two of them, a balanced heading, an ellipsis where the page ends |
-| `hello_page.py` | a page handed its tree in `draw`: cards laid out by CSS, entering on a tween |
 | `hello_elements.py` | Sigil's own elements: cards laid out as boxes, each moved between layout and paint |
 | `collisions_function.py` | pieces of several shapes that drift and turn as a function has them, each asked where it is seen and what it touches: red while two outlines overlap, what they share drawn in black and what only their boxes share hatched, a count of the pairs touching, a table of all the pairs, the meetings of the last seconds as bars, and a ring round the front one under a point that travels; a piece that is pressed goes with the pointer until it is let go |
 | `rows_function.py` | a list whose rows come, go and change places by the clock, each a component that runs once, turns its own mark and rests on its way out |
@@ -506,7 +502,6 @@ world holds it and returns it.
 | `day_and_night.py` | one signal lays a second stylesheet over a page and takes it away: the background fades, the sun becomes a moon and moves over, the words change at once |
 | `elements_specimen.py` | every paint declaration of an element on one sheet: the box, shadows, transforms, blends, gradients laid against the box, an image's fit, text shadows, spans |
 | `shapes.py` | an element's shape and the steps that paint it: a star taken apart into its shadow, its fill, a hatch of the sketch's own and its border; three ways to say an outline; a path and a function of the box's size measured in three boxes; one step handed another shape; and a word cut to its circle |
-| `page_of_time.py` | the whole tree as a function of time, handed to the page every frame |
 | `document.py` | one document tree in two voices it inherits from a stylesheet |
 | `kit_specimen.py` | six arrangements worked out in Python on one specimen sheet |
 | `data_garden.py` | a table read with `csv`, ranked and plotted on canvases inside a page |
@@ -519,7 +514,6 @@ world holds it and returns it.
 | `liquid_glass.py` | three shaders over two graphics: a field of lines, glass that bends it, filaments |
 | `bloom_specimen.py` | a bloom built from shader passes over a graphics a cell, laid out by a page |
 | `world_study.py` | three forms made in Python, lit by a rig, a page laid over |
-| `plaque.py` | three pages worn by a world as colour, height and metal: raised copper lettering on a lit slab |
 | `card_flip.py` | an element in depth, as a plane of a scene that wears it and is as large as it is: a card, a letter, a paragraph, a stencil and a running dial, each turned over, folded into a cube, hung on a hinge and stood in a rank, seen from one distance in units of the page; each turn and push alone, with the edges it makes measured; the distance drawn from above and seen from three eyes; a point of the page followed onto the element behind it; and six faces told by how far off they are |
 | `scene_surfaces.py` | any page on any body: the desk of a bulletin about the sky, a live map, a board, a clock and a tape worn by its furniture, all from the sun of one day and one hour that is pressed, as the eye goes round it; the stand to scale and from eight sides; five pages crossed with eight bodies, each with how far it is stretched; what lies flat and what cannot; how many times a page goes round before its type is right; displays and prints in four halls, with the contrast that is left; what a polished desk shows and what a screen lights; pages with two sides; the lights of a screen from near and far; a room painted over two panels that holds from one place; and a press on a bowed face found again on its page |
 | `pipeline.py` | a graphics worn by a world, the world shown as a figure in a page, the page stacked over the canvas |
