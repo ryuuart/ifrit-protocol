@@ -8700,7 +8700,8 @@ the sketch's own lines, and the command answers 2.
   fields, with no word of what to write. It was meant to say so, as the other
   refusals do. A test should assert that `scene(BALL)`, with `BALL = sphere(1)`
   above the function, is refused with the advice to call `sphere` in the body.
-  `material(...)` made there is taken, and `instances(BALL, ...)` too.
+  `material(...)` made there is taken, and `instances(BALL, ...)` too. A light given to a
+  `group` there is refused as no object, and in a function it is taken.
 - A place, a scale or a turn of a body that is a finite number too large for the
   renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
   by the line that made the body. It was meant to be refused where it is written. A
@@ -8821,13 +8822,20 @@ the sketch's own lines, and the command answers 2.
   `Path` an "unhashable type", with no word of `curves.curve`; and a
   `corner_radius` of `"max(26px, 4px)"`
   or `"calc(26px + 4px)"` is called no length with no word that `"min()"`,
-  in small letters, is the one function taken. Each was meant to name its
+  in small letters, is the one function taken. `material(color=drawing)` says what a colour is
+  written as, with no word of `color_texture`. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
 - `sigil.io.image` of an array of whole numbers wider than a byte keeps the low byte of each and
   says nothing, so a `uint16` of 40000 is 64. It was meant to be scaled to the 256 levels, or
   refused. A test should assert that a white of 65535 is white, or that a `TypeError` names what
   to write. Until then divide by 65535.0.
+- `sigil.fills.distance` measures to every line that a path is written with, those that lie inside
+  what is filled among them. So where two of its outlines overlap, as the bars of a cross do and
+  the strokes of a letter in many variable and Chinese fonts, a border, a glow or a slope runs
+  along the lines within. It was meant to go by the edge of what is filled, as `solids.extrude`
+  and the pen do. A test should assert that a cross of two rectangles is as deep just inside
+  their crossing as `paths.union` of it. Until then give it `paths.union(outline)`.
 - `sigil.shapes.rounded` goes by the sides a path is written with and not by those that are
   seen. `Path.transformed` with a function answers short straight lines, and of each no
   more than half is cut, so a square of 100 rounded by 8 loses its
@@ -8835,6 +8843,12 @@ the sketch's own lines, and the command answers 2.
   meant to cut as much from both, since short lines on one straight way have no corner between
   them. A test should assert that the two have one area. Until then round before the outline is
   moved, or join its straight sides again by `paths.union(outline)`.
+- `sigil.solids.lathe` of a profile that is level all along, a washer or the end of a drum, faces
+  by the end it begins at: `[(0.3, 0), (0.9, 0)]` looks down and the same two the other way
+  round look up. The side away from the axis is meant to be the outside whichever end comes
+  first, and of a level profile neither is, which nothing says. A test should assert that the
+  two orders make one mesh, or that a word says which way it looks. Until then write a level
+  profile from its rim in for a face that looks up.
 - `sigil.solids.lathe` turns the first outline of a path and leaves out the others without a
   word, so a ring drawn as two circles, one the hole of the other, is a solid ring. It was meant
   to turn every one, or to refuse such a path. A test should assert that two circles side by
@@ -8953,6 +8967,11 @@ the sketch's own lines, and the command answers 2.
   before it under a `directional_light` from in front and above, is brighter halfway up
   from its middle than halfway to the side. Until then turn it by
   `anisotropy_rotation="90deg"` beside the texture.
+- A `relief_depth` that is no finite number and a `relief_shoulder` below 0 are taken by
+  `material`: the first leaves the whole surface dark and the second is as if it were 0, where
+  `surface.relief` refuses each by its name. They were meant to be refused as there. A test should assert that
+  `material(relief=drawing, relief_depth=math.nan)` and one with a `relief_shoulder` of -4 are
+  a `ValueError` that names the word. Until then see to a depth that is worked out.
 - In a world a relief is lit, not displaced: it turns the light that falls on
   a surface, moves no edge of the body and casts no shadow. This and finer
   limits of surfaces, glass and lights are told in `crates/sigil-world`.
@@ -9046,6 +9065,12 @@ the sketch's own lines, and the command answers 2.
   `session.finish()`. A test should assert that with `gc` disabled no `World` of a
   sketch with a scene is left once its session is finished and dropped. Until
   then call `gc.collect()` after each.
+- A scene that has left the page of a session that goes on keeps its renderer in the same way,
+  until Python's collector comes round. So a page that makes its stills one after another, each in
+  a scene that takes the place of the last, holds one renderer for each. It was meant to let go of
+  it in the frame that takes the scene away. A test should assert that with `gc` disabled a
+  session that has shown five scenes in turn holds one `World`. Until then call `gc.collect()`
+  after a scene is taken away.
 - A guest receives through Syphon, on a Mac, and nowhere else. Its
   colour is taken to be multiplied by its alpha, which is how Syphon's
   publishers leave it.
