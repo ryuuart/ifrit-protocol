@@ -388,6 +388,21 @@ def three_times() -> Element:
                       caption="What holds several things hears of each that is under the pointer. A clamp of an even number of parts is turned over and back, and stands as it stood.")
 
 
+def beside() -> tuple[str, str]:
+    """What a ray meets, and what hears a click, where there is only ground that lets the pointer through."""
+    heard: list[str] = []
+
+    def page() -> Element:
+        space = scene(plane(9, 9, key="ground", pointer_events="none"), camera((0, 0, 6)), width=64, height=48, on_click=lambda: heard.append("scene"))
+        return box(space, on_click=lambda: heard.append("page"))
+
+    with mount(page, size=(64, 48), pixel_ratio=1) as shown:
+        shown.click(32, 24)
+        shown.advance()
+        met = [str(each.body.key) for each in shown.find(selector="scene").raycast(32, 24)]
+    return ", ".join(met), ", ".join(heard)
+
+
 def two_answers(trials: dict[str, Trial]) -> Element:
     rows = []
     for name in list(THINGS)[3:]:
@@ -396,6 +411,7 @@ def two_answers(trials: dict[str, Trial]) -> Element:
         bodies = [note for note in flat if note.level == 0]
         heard = "both" if len(bodies) == 2 else "neither" if not bodies else "the lid" if bodies[0].ended else "the bob"
         rows.append((name, ", ".join(trial.met).replace("lid", "glass" if "glass" in name else "lid"), heard))
+    rows.append(("not there at all", *beside()))
     return kit.figure(kit.table(rows, heads=("the bob is", "raycast meets", "a click is heard by"), left=[1, 2], grid_template_columns="1.35fr 1fr 1fr"), label="Met, and heard, are two questions",
                       caption="A ray goes by what is there. The pointer goes by what lets it through and by what ends it. No word of the scene says what the pointer would meet, so a "
                               "sketch that rings one thing and clicks another keeps a list of what to leave out.")

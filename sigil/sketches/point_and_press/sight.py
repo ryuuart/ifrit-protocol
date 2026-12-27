@@ -1,6 +1,6 @@
 """A line of sight taken apart: the cut it lies in, what the instrument sees of the ground, and what is read through its telescope."""
 
-from math import acos, atan, atan2, cos, degrees, dist, hypot, pi, sin, tau
+from math import acos, atan, atan2, ceil, cos, degrees, dist, floor, hypot, pi, sin, tau
 
 import numpy as np
 
@@ -66,6 +66,54 @@ def numbered(pen: Graphics, index: int | str, x: float, y: float, color: str = I
     pen.text_align("center")
     pen.text(f"{index}", x, y + 4)
     pen.text_align("left")
+
+
+def last_seconds(stage: Stage, shown: float = 8.0) -> Element:
+    """How far off the first thing was in the last seconds. The line breaks where one thing gives way to another."""
+    past = signal([])
+
+    def note(frame: Frame) -> None:
+        seen = stage.survey.seen()
+        there = (frame.time, seen.distance, name_of(seen)) if seen else (frame.time, None, None)
+        past.set([*(each for each in past.peek() if each[0] > frame.time - shown), there])
+
+    def draw(pen: Graphics) -> None:
+        known = [far for _, far, _ in past() if far is not None]
+        if not known:
+            return
+        now, low, high, wide, foot = past()[-1][0], floor(min(known)), ceil(max(known) + 0.01), pen.width - 40, pen.height - 16
+        at = lambda time, far: (wide * (1 - (now - time) / shown), 5 + (foot - 5) * (far - low) / (high - low))
+        pen.text_style(**SMALL)
+        for far in (low, high):
+            y = at(now, far)[1]
+            pen.stroke(HAIR)
+            pen.stroke_width(1)
+            pen.line(0, y, wide, y)
+            pen.no_stroke()
+            pen.fill(ASH)
+            pen.text(f"{far} m", wide + 8, y + 4)
+        pen.text(f"−{shown:.0f} s", 0, pen.height - 2)
+        pen.text_align("right")
+        pen.text("now", wide, pen.height - 2)
+        pen.text_align("left")
+        run, before = [], None
+        for time, far, name in [*past(), (now, None, None)]:
+            if run and (name != before or far is None):
+                pen.no_fill()
+                pen.stroke(INK)
+                pen.stroke_width(1.6)
+                pen.polygon(run if len(run) > 1 else [run[0], (run[0][0] + 1.5, run[0][1])], closed=False)
+                run = []
+            if far is not None:
+                run.append(at(time, far))
+            before = name
+        if past()[-1][1] is not None:
+            pen.no_stroke()
+            pen.fill(RED)
+            pen.circle(*at(now, past()[-1][1]), 4)
+
+    use_frame(note)
+    return canvas(draw, width="100%", height=78)
 
 
 class Cut:

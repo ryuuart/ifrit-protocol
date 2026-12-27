@@ -39,7 +39,7 @@ SCRIPT = [
 AGAIN = 24.0
 
 
-@sketch(size=(1440, 6392), capture_at=7.0, fps=30)
+@sketch(size=(1440, 6440), capture_at=7.0, fps=30)
 def point_and_press() -> Element:
     survey = Survey()
     yard = Stage(survey, SCRIPT, AGAIN)
@@ -79,7 +79,7 @@ def point_and_press() -> Element:
     return kit.stage(
         yard.element,
         kit.columns(
-            kit.numeral(computed(far), "m", caption=computed(lambda: f"from the eye to {what_is_there()}")),
+            box(kit.numeral(computed(far), "m", caption=computed(lambda: f"from the eye to {what_is_there()}, and what it was in the last eight seconds")), sight.last_seconds(yard), gap=10),
             kit.figure(kit.table(computed(on_the_line), heads=("", "all that is on the line, the nearest first", "m", "x", "y", "z"), left=[1], marked=computed(first_seen), min_rows=6,
                                  grid_template_columns="auto 1fr 44px 44px 44px 44px"), caption=computed(lambda: "x, y and z are the way each faces where it is met. " + between_poles())),
             kit.figure(kit.console(survey.log, visible=7, levels={"act": kit.PALETTE.foreground}), caption="What was done, the last at the foot. A handler and the stand-in call the same few functions."),
