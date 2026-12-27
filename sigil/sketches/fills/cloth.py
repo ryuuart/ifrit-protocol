@@ -52,5 +52,6 @@ def cloth(sett: str, weave: str, thread: float, room: tuple[float, float], lit: 
     if lit:
         down, across = stack(down, round_thread("90deg", thread)), stack(across, round_thread("180deg", thread))
     high, wide = WEAVES[weave].shape
-    on_top = tile(draft(weave), size=(wide * thread, high * thread), image_rendering="pixelated")
+    # workaround: a tile enlarged by its nearest pixel reads one place in each pixel of the page, so threads finer than those are read smoothly.
+    on_top = tile(draft(weave), size=(wide * thread, high * thread), image_rendering="pixelated" if thread >= 1 else "auto")
     return stack(across, mask(down, on_top, mode="luminance", size=room))

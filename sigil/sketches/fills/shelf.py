@@ -33,7 +33,7 @@ def drawn(wide: float, high: float, draw) -> Graphics:
 def book(**placed):
     """A half-bound book: marbled paper on its boards, and leather where hands and shelves wear it, on the spine and the corners."""
     def binding(pen):
-        pen.image(marble.combed(), -60, -60, 420, 520)
+        pen.image(marble.paper(), -60, -60, 420, 520)
         pen.no_stroke()
         pen.fill(grain(LEATHER, amount=0.10, size=2.4))
         pen.rect(0, 0, 58, 400)
@@ -78,11 +78,11 @@ def marbled(fill, wide: float, high: float, bleed: float = 40):
 
 
 def bolster(**placed):
-    profile = [(0.0, -0.70), (0.13, -0.69), (0.24, -0.63), (0.285, -0.50), (0.295, -0.2), (0.297, 0.0), (0.295, 0.2), (0.285, 0.50), (0.24, 0.63),
-               (0.13, 0.69), (0.0, 0.70)]
-    line = Path.polygon(profile, closed=False)
+    turns = np.linspace(-pi / 2, pi / 2, 121)
+    out, along = np.abs(np.cos(turns)) ** 0.42, np.sign(turns) * np.abs(np.sin(turns)) ** 0.5
+    line = [(0.297 * float(x), 0.70 * float(y)) for x, y in zip(out, along)]
     ticking = cloth("Ticking", "Herringbone", 2.0, (420, 300))
-    return model(lathe(line, segments=96, crease_angle="70deg"), rotation=(0, 0, pi / 2),
+    return model(lathe(line, segments=128, crease_angle="70deg"), rotation=(0, 0, pi / 2),
                  material=worn(ticking, 420, 300, roughness=1, specular=0.2, sheen_color="#6b665c", sheen_roughness=0.6), **placed)
 
 

@@ -10,10 +10,10 @@ import numpy as np
 
 from sigil import Graphics, Path, Transform, kit
 from sigil.color import with_alpha
-from sigil.fills import stripes, tile
+from sigil.fills import stripes
 from sigil.paths import union
 
-from .blocks import CREAM, INDIGO, block, sprig
+from .blocks import CREAM, INDIGO, SIDE, impressed, sprig
 
 RED, INK, ASH = kit.PALETTE.warm, kit.PALETTE.figure, kit.PALETTE.ash
 ROLL, BROAD, REPEAT, WALL = 10.05, 0.53, 0.53, 2.35             # in metres: a roll, how broad it is, the block's repeat, and how high the wall is
@@ -40,14 +40,19 @@ def drops(half: bool, wall: float = WALL) -> list[Drop]:
 
 @cache
 def strip(metre: float) -> Graphics:
-    """The roll drawn once, from its beginning at the top to its end."""
+    """The roll drawn once, from its beginning at the top to its end: one impression after another, each with those beside it that lean over it."""
     side = REPEAT * metre
     pen = Graphics(BROAD * metre, ROLL * metre)
     pen.no_stroke()
     pen.fill(CREAM)
     pen.rect(0, 0, pen.width, pen.height)
-    pen.fill(tile(block(sprig, side=side)))
-    pen.rect(0, 0, pen.width, pen.height)
+    with pen.layer(clip=Path.rect(0, 0, pen.width, pen.height)):
+        for down in range(-1, ceil(ROLL / REPEAT) + 1):
+            for across in (-1, 0, 1):
+                with pen.state():
+                    pen.translate(across * side, down * side)
+                    pen.scale(side / SIDE)
+                    impressed(pen, sprig)
     return pen
 
 
@@ -75,9 +80,18 @@ def unrolled(half: bool, metre: float):
     return draw
 
 
-def hung(cut: Drop, metre: float):
-    """A window on the strip: the fill that shows of it what begins there."""
-    return tile(strip(metre), position=(0, -cut.start * metre), repeat="no-repeat")
+def hung(cut: Drop, metre: float, turned: bool = False):
+    """A window on the strip, which shows of it what begins there: the pen is moved up by as much, under a clip. ``turned`` is seen from behind."""
+    roll = strip(metre)
+
+    def draw(pen: Graphics):
+        with pen.layer(clip=Path.rect(0, 0, pen.width, pen.height)):
+            if turned:
+                pen.translate(pen.width, 0)
+                pen.scale(-1, 1)
+            pen.translate(0, -cut.start * metre)
+            pen.draw(roll)
+    return draw
 
 
 def yields(half: bool, wall: float = WALL) -> tuple[int, float]:

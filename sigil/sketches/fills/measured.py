@@ -1,14 +1,15 @@
-"""What a fill answers, read from its own pixels: after how far it comes round, how much of it is inked, and how far apart two neighbours are."""
+"""What a fill answers, read from its own pixels: when it comes round, how much of it is of each colour, and how far apart two neighbours are."""
 
 from __future__ import annotations
 
 import gc
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from functools import cache
 
 import numpy as np
 
 from sigil import Image, Session, sketch
+from sigil.color import rgba
 from sigil.elements import box
 
 LIGHT = 0.2126, 0.7152, 0.0722
@@ -52,16 +53,19 @@ def comes_round(levels: np.ndarray, ratio: float = 2) -> float | None:
     return low[-1] / round(low[-1] / low[0]) / ratio if low else None
 
 
-def again(found: np.ndarray, ratio: float = 2) -> tuple[str, float]:
-    """How a pattern repeats, in words, and the share of it that is not its commonest colour, over whole repeats alone."""
+def again(found: np.ndarray, ratio: float = 2) -> tuple[str, np.ndarray]:
+    """How a pattern repeats, in words, and as many whole repeats of it as were read."""
     levels = lightness(found)
     across, down = comes_round(levels.T, ratio), comes_round(levels, ratio)
     rows, columns = (int(side / ratio // length * length * ratio) if length else side for side, length in zip(levels.shape, (down, across)))
-    kept = found[:rows, :columns]
-    _, first, counts = np.unique((kept * 255).round() @ (65536, 256, 1), return_index=True, return_counts=True)
-    away = np.linalg.norm(kept - kept.reshape(-1, 3)[first[counts.argmax()]], axis=-1)
     ways = ", ".join(f"{round(length, 1):g} {way}" for length, way in ((across, "across"), (down, "down")) if length)
-    return (f"Again every {ways}" if ways else "Never comes round"), float(np.mean(away > 0.5 * away.max()))
+    return f"Again every {ways}" if ways else "Never comes round", found[:rows, :columns]
+
+
+def shares(found: np.ndarray, colors: Mapping[str, str]) -> dict[str, float]:
+    """How much of a pattern is of each colour: every pixel goes to the one that it is nearest to."""
+    apart = np.stack([np.linalg.norm(found - np.array(rgba(color)[:3]), axis=-1) for color in colors.values()])
+    return dict(zip(colors, (np.bincount(apart.argmin(0).ravel(), minlength=len(colors)) / apart[0].size).tolist()))
 
 
 def step_over(found: np.ndarray, column: int) -> tuple[float, float]:

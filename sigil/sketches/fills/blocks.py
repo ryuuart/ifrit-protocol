@@ -14,7 +14,8 @@ import numpy as np
 
 from sigil import Graphics, Path
 
-SIDE = 120                                                      # of the square that a block is cut on, in units
+SIDE = 120                                                      # of the square that comes round again, in units
+PIN = 1.9                                                       # how large a mark the pins of a block leave, at the corners of that square
 GREEN, INDIGO, CORAL = "#5d8a63", "#2c4468", "#e2977c"          # leaf, line and flower
 CREAM, STRAW = "#f3ead6", "#e2cf9f"
 Motif = Callable[[], dict[str, list[Path]]]
@@ -88,24 +89,30 @@ def pomegranate() -> dict[str, list[Path]]:
     }
 
 
-def impressed(pen: Graphics, motif: Motif, inks: Sequence[str] = (), only: str | None = None) -> None:
-    """One impression of all three blocks. ``inks`` are others for the three."""
+def impressed(pen: Graphics, motif: Motif, inks: Sequence[str] = (), pins: bool = False) -> None:
+    """One impression of all three blocks. ``inks`` are others for the three, and ``pins`` the marks that the pins at the corners leave."""
     cut = motif()
     pen.no_stroke()
     for ink, printed in zip(inks or cut, cut.values()):
-        if only is None or only == ink:
-            with pen.layer(blend_mode="multiply"):
-                pen.fill(ink)
-                for part in printed:
-                    pen.path(part)
+        with pen.layer(blend_mode="multiply"):
+            pen.fill(ink)
+            for part in printed:
+                pen.path(part)
+    if pins:
+        pen.fill(INDIGO)
+        for x in (0, SIDE):
+            for y in (0, SIDE):
+                pen.circle(x, y, PIN)
 
 
-def block(motif: Motif = sprig, drop: str = "", turned: str = "", side: float = SIDE, inks: Sequence[str] = (), ground: str = "") -> Graphics:
+def block(motif: Motif = sprig, drop: str = "", turned: str = "", side: float = SIDE, inks: Sequence[str] = (), ground: str = "",
+          pins: bool = False) -> Graphics:
     """The least rectangle that comes round again: one impression, two or four.
 
     ``drop`` is where the next goes, straight on, or by half a block down every other column (``"half"``) or along every other row
     (``"brick"``). ``turned`` is whether it is turned over, ``"across"`` or ``"across and down"``. What reaches over an edge of the rectangle is
-    printed again over the one across from it, so nothing is cut.
+    printed again over the one across from it, so nothing is cut. With ``pins`` each impression has its four marks: the printer sets the next
+    block by laying its pins on those that are there.
     """
     columns = 2 if drop == "half" or turned else 1
     rows = 2 if drop == "brick" or "down" in turned else 1
@@ -122,5 +129,5 @@ def block(motif: Motif = sprig, drop: str = "", turned: str = "", side: float = 
                 pen.translate(SIDE / 2, SIDE / 2)
                 pen.scale(-1 if turned and column % 2 else 1, -1 if "down" in turned and row % 2 else 1)
                 pen.translate(-SIDE / 2, -SIDE / 2)
-                impressed(pen, motif, inks)
+                impressed(pen, motif, inks, pins)
     return pen

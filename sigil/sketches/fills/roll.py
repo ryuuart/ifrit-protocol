@@ -44,7 +44,7 @@ MOTIFS = {"sprig": sprig, "pomegranate": pomegranate}
 REPEATS = {"straight": "", "half drop": "half", "brick": "brick"}
 GROUNDS = {"plain": lambda: solid(CREAM), "stripe": lambda: stripes((STRAW, PRINT / 4), (CREAM, PRINT / 4), angle="90deg", x=PRINT / 8)}
 GRAINS = {"smooth": None,
-          "laid": lambda: stack(stripes(("#ffffff", 2.4), ("#d8cdb4", 1.6)), stripes(("#c9bc9f99", 2), ("transparent", 38), angle="90deg"))}
+          "laid": lambda: stack(stripes(("#ffffff", 1.1), ("#ddd3bd", 0.9)), stripes(("#c9bc9f80", 1.2), ("transparent", 38.8), angle="90deg"))}
 OTHER = Printed("pomegranate", "half drop", "stripe", "laid")
 WORDS = "motif", "repeat", "ground", "grain"
 
@@ -61,7 +61,7 @@ def turns() -> list[tuple[Printed, str]]:
 
 def paper(printed: Printed, side: float = PRINT):
     """The whole paper as one fill: the ground, the block over it again and again, and the grain of the stuff over both."""
-    drawn = tile(block(MOTIFS[printed.motif], REPEATS[printed.repeat], side=side))
+    drawn = tile(block(MOTIFS[printed.motif], REPEATS[printed.repeat], side=side, pins=True))
     grained = GRAINS[printed.grain]
     return stack(GROUNDS[printed.ground](), layer(drawn, blend_mode="multiply"), *([layer(grained(), blend_mode="multiply")] if grained else []))
 
@@ -140,10 +140,15 @@ def running(shift):
 
 # What printed it.
 
+WOOD = PRINT * UNIT * 1.22                                       # the side of the wood that a block is cut on
+
 def cut_block(ink: str, parts: list[Path], **placed):
-    """One block of pearwood: what it prints stands out of it the other way round, wet, with a pin at each corner."""
-    side = PRINT * UNIT * 1.25
-    size = side / SIDE
+    """One block of pearwood: what it prints stands out of it the other way round, wet, and as large as it is on the paper.
+
+    The wood goes on past the square that comes round again, so that a leaf that reaches over it is backed. The pins stand at the corners of
+    that square, where the next impression has its own.
+    """
+    side, size = WOOD, PRINT * UNIT / SIDE
     wood = material("#b98c5e",
                     color_texture=texture(grain("#ffffff", amount=0.16, size=(60, 1.6), angle="3deg", seed=len(parts)), 200, 200, density=2),
                     roughness=0.55)
@@ -152,7 +157,7 @@ def cut_block(ink: str, parts: list[Path], **placed):
     faces = [model(extrude(part.transformed(Transform.scale(-size, size) @ Transform.translate(-SIDE / 2, -SIDE / 2)), 0.05), position=(0, 0, 0.105),
                    material=wet) for part in parts]
     pins = [model(lathe([(0.0, 0.10), (0.012, 0.09), (0.014, 0.0)], segments=16), rotation=(pi / 2, 0, 0),
-                  position=(x * side * 0.46, y * side * 0.46, 0.08),
+                  position=(x * size * SIDE / 2, y * size * SIDE / 2, 0.08),
                   material=material("#d9b46a", metallic=1, roughness=0.25)) for x in (-1, 1) for y in (-1, 1)]
     return group(cuboid(side, side, 0.16, material=wood), cuboid(side * 0.98, side * 0.98, 0.04, position=(0, 0, -0.1), material=dark), *faces, *pins,
                  **placed)
@@ -161,7 +166,7 @@ def cut_block(ink: str, parts: list[Path], **placed):
 def printer():
     """The three blocks of one motif, one for each ink, turned up to be seen."""
     cut = list(sprig().items())
-    lean, side = -1.02, PRINT * UNIT * 1.25
+    lean, side = -1.02, WOOD
     middle = 0.5 * side * cos(lean) + 0.10
     return [cuboid(3.3, 0.34, 0.14, position=(1.62, 0.17, 1.66), material=material("#c9a77c", roughness=0.7)),
             *(cut_block(ink, parts, position=(x, middle, 2.08), rotation=(lean, 0, turn))

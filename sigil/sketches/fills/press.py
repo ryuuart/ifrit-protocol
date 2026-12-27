@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import cache
-from math import pi, radians, sin
+from math import acos, pi, radians, sin
 
 import numpy as np
 
@@ -150,5 +150,9 @@ def proof(picture, *plates: str, pitch: float = 3.6, x: float = 0, y: float = 0)
 
 
 def inked(radius: float, spacing: float) -> float:
-    """The share of its square that a dot covers, while it keeps to it."""
-    return min(1.0, pi * radius ** 2 / spacing ** 2)
+    """The share of its square that a dot covers. Past the touch four caps of it lie over the sides, and are not of this square."""
+    half = spacing / 2
+    if radius >= half * 2 ** 0.5:
+        return 1.0
+    cap = radius ** 2 * acos(half / radius) - half * (radius ** 2 - half ** 2) ** 0.5 if radius > half else 0.0
+    return (pi * radius ** 2 - 4 * cap) / spacing ** 2

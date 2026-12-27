@@ -2,8 +2,9 @@
 
 A maker of printed paper keeps four questions apart: what is cut on the block, where the block goes next, what lies under it, and what the stuff
 does by itself. On the bench a length of paper comes off its roll with those four for its words, and at each red line one of them is another. The
-rest of the sheet takes the rules one at a time. Each is seen as the thing that it stands for, on the shelf and then close; what it says is
-stated by the call under it, and what a caption counts is read from the pixels or worked out, and not written by hand.
+rest of the sheet takes the rules one at a time. Each is seen as the thing that it stands for, on the shelf and then close. What it says is
+stated by the call under it, with an ellipsis for what is left out, and what a caption counts is read from the pixels or worked out, and not
+written by hand.
 
 The folder beside this file has a trade to a file: ``blocks`` and ``roll`` the paper, ``wall`` how it is hung, ``cloth``, ``press``, ``fields`` and
 ``marble`` for noise, ``timber`` and ``boards``, ``floor``, ``sign``, ``dial`` and ``ramps`` for gradients, ``sampler``, ``stock``, and ``shelf`` for
@@ -20,7 +21,7 @@ EDIT THESE FIRST: each is one word or one number, and everything else follows.
 
 from __future__ import annotations
 
-from math import pi, tau
+from math import tau
 
 import numpy as np
 
@@ -39,6 +40,7 @@ from sigil.signals import computed
 WIDTH, GAP = 1360, 20
 INK, RED, ASH, PAPER = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash, kit.PALETTE.background
 PAPER_SPEED = 26
+BLOCK_OF_FLOOR = 156                                            # and of the block of floor that is laid flat
 BLOCK = 58                                                      # the side of one impression in the crossing of repeats
 
 
@@ -84,14 +86,16 @@ def four_words():
     for word in roll.WORDS:
         other = getattr(roll.OTHER, word)
         printed = roll.Printed(**{word: other})
-        said = {"motif": "What is cut on the block.", "repeat": "Where the block goes next.", "ground": "What lies under it.",
+        said = {"motif": "What is cut on the block.", "repeat": "Where the block goes next. Its pins leave the dots.",
+                "ground": "What lies under it.",
                 "grain": "What the stuff does by itself."}[word]
-        cells.append(under(swatch(roll.paper(printed, 75), wide, high), span(word.capitalize(), color=RED), f'{word}="{other}"', said, width=wide))
+        cells.append(under(swatch(roll.paper(printed, 75), wide, high), span(word.capitalize(), color=RED), f'Printed({word}="{other}")', said,
+                           width=wide))
     return row(*cells, gap=GAP - 1.2)
 
 
 def bench(time):
-    return column(box(roll.bench(computed(lambda: PAPER_SPEED * time())), height=560, overflow="hidden", flex_shrink=0), four_words(), gap=14)
+    return column(box(roll.bench(computed(lambda: PAPER_SPEED * time())), height=530, overflow="hidden", flex_shrink=0), four_words(), gap=14)
 
 
 # On the shelf.
@@ -132,7 +136,7 @@ def crossing():
         words = ", ".join(["sprig"] + ([f'drop="{drop}"'] if drop else []) + ([f'turned="{turned}"'] if turned else []))
         start = -BLOCK, -BLOCK / 2                                   # so that the first of the repeat stands where the red is
         return under(swatch([tile(block(sprig, drop, turned, BLOCK), position=start), CREAM], wide, high, outlined(drop, turned)),
-                     code=f"tile(block({words}))", caption=said[drop, turned], width=wide)
+                     code=f"tile(block({words}, …))", caption=said[drop, turned], width=wide)
     causes = {"Straight": "The eye finds the row of flowers.", "Half drop": "Every other column is half a block down, and the row is gone.",
               "Brick": "Every other row is half a block along."}
     return column(row(side("Turned over"), *(text(name, classes="label", width=wide) for name in TURNS), gap=14),
@@ -168,23 +172,13 @@ def joins():
 def fitted():
     """A block on a wall that five and a half of it would cover."""
     wide, high = 153, 104
-    leaf = block(pomegranate, side=wide / 5.4, ground="#eadfc4")
+    leaf = block(pomegranate, side=28.5, ground="#eadfc4")
     names = {"As it comes": lambda: tile(leaf), "Air between": lambda: tile(leaf, repeat="space"), "Drawn to fit": lambda: tile(leaf, repeat="round"),
              "One row": lambda: tile(leaf, repeat="repeat-x"), "One column": lambda: tile(leaf, repeat="repeat-y"),
              "Once": lambda: tile(leaf, repeat="no-repeat", position="center"), "Turned": lambda: tile(leaf, repeat="reflect"),
              "Larger, moved": lambda: tile(leaf, size=44, position=(22, 0))}
     return row(*(shown(call, wide, high, name, border=(1, "solid", INK), box_sizing="border-box") for name, call in names.items()),
                gap=(WIDTH - 8 * wide) / 7)
-
-
-def turned_over(cut, metre):
-    """The same window, seen from behind: a pen that is turned over under a clip."""
-    def draw(pen: Graphics):
-        with pen.layer(clip=Path.rect(0, 0, pen.width, pen.height)):
-            pen.translate(pen.width, 0)
-            pen.scale(-1, 1)
-            pen.image(wall.strip(metre), 0, -cut.start * metre)
-    return draw
 
 
 def repeat():
@@ -195,13 +189,14 @@ def repeat():
         kinds.append(column(
             label("Half drop" if half else "Straight match", f"{count} drops from a roll, {lost:.0%} of it thrown away"),
             canvas(wall.unrolled(half, metre), width=wall.ROLL * metre, height=wall.BROAD * metre, margin_top=3),
-            row(*(box(background=wall.hung(cut, high), width=wall.BROAD * high, height=wall.WALL * high) for cut in wall.drops(half)),
-                *([canvas(turned_over(wall.drops(False)[1], high), width=wall.BROAD * high, height=wall.WALL * high,
+            row(*(canvas(wall.hung(cut, high), width=wall.BROAD * high, height=wall.WALL * high) for cut in wall.drops(half)),
+                *([canvas(wall.hung(wall.drops(False)[1], high, turned=True), width=wall.BROAD * high, height=wall.WALL * high,
                           margin_left=22)] if not half else []),
                 text("Every other drop begins half a repeat on, and on this wall there is less to wait for. Five centimetres higher and a "
                      "roll gives three either way." if half else
                      "Each drop must begin where the block does, so what is left before it is waste. At the right the second drop turned over, "
-                     "which is how it stands on the block. A roll is 10.05 m long and 0.53 broad, the block comes again every 0.53 m, and the wall is 2.35 high.", classes="caption", flex="1 1 0", margin_left=14), gap=2.5),
+                     "which is how it stands on the block. A roll is 10.05 m long and 0.53 broad, the block comes again every 0.53 m, and the "
+                     "wall is 2.35 high.", classes="caption", flex="1 1 0", margin_left=14), gap=2.5),
             gap=8, width=wall.ROLL * metre))
     copies = column(
         label("One inking", "set down by equal steps"),
@@ -226,14 +221,14 @@ def runs():
         "Awning": lambda: stripes((DYE, 18), (WHITE, 18), angle="90deg"),
         "A sett of four": lambda: stripes(*SETT, angle="90deg"),
         "Begun farther on": lambda: stripes(*SETT, angle="90deg", x=-17),
-        "Turned, enlarged": lambda: stripes(*SETT, scale=1.4),
+        "Turned, enlarged": lambda: stripes(*SETT, scale=1.2),
         "With a gap": lambda: stripes((NAVY, 6), ("transparent", 12), angle="90deg"),
         "Crossed at an opacity": lambda: [stripes(*((dye + "8c", count) for dye, count in SETT)),
                                           stripes(*SETT, angle="90deg")],
     }
     said = {"A sett of four": "26 of navy, 7 of straw, 14 of red and 5 undyed.", "Ticking": "One dye, in three widths.",
             "Awning": "Two, and as wide.", "Begun farther on": "The same, moved along.",
-            "Turned, enlarged": "No angle, so down the page.", "With a gap": "Clear between, and the ground shows.",
+            "Turned, enlarged": "No angle, so down the page, and all four of its runs.", "With a gap": "Clear between, and the ground shows.",
             "Crossed at an opacity": "An imitation: the upper always wins, and there is no thread in it."}
     first = row(*(shown(call, wide, high, name, said.get(name, ""), background=kit.PALETTE.cell) for name, call in settings.items()), gap=16)
     return first, row(weaving(), third_tone(), gap=30)
@@ -254,10 +249,11 @@ def weaving():
                  *(swatch(cloth(sett, weave, near, (wide, high), True, starts[sett]), wide, high) for weave in WEAVES), box(width=6),
                  *(swatch(cloth(sett, weave, far, (wide, high)), wide, high) for weave in WEAVES), gap=8) for sett in SETTS]
     return column(row(side("The weave", "White where the warp is on top.", 96), *head, box(width=6),
-                      text("The same nine at arm’s length. A thread is a pixel or so now, and the dyes run together.", classes="caption",
+                      text("The same nine at arm’s length. A thread is one unit now, and a check is a check still: the dyes do not run together "
+                           "until it is finer than a pixel.", classes="caption",
                            width=3 * wide, align_self="flex-end"), gap=8),
                   *lines,
-                  text('stack(stripes(*weft), mask(stripes(*warp, angle="90deg"), tile(draft, image_rendering="pixelated"), mode="luminance"))',
+                  text('stack(stripes(*weft, …), mask(stripes(*warp, angle="90deg", …), tile(draft, image_rendering="pixelated", …), mode="luminance", …))',
                        classes="code", margin_left=104), gap=8)
 
 
@@ -271,13 +267,17 @@ def third_tone():
         return row(box(width=40, height=26, background="rgb({} {} {})".format(*(round(255 * part) for part in color[:3])), flex_shrink=0),
                    column(label(name, written(color)), text(why, classes="caption"), gap=1), gap=10, align_items="center")
     return column(
-        kit.numeral(3, caption="tones in a gingham, of two dyes. The third is the mean of threads.", font_size=150,
+        kit.numeral(3,
+                    caption="tones in a gingham, of two dyes. A thread is 12 units wide, then 1, then a quarter, and only there is the third to "
+                            "be seen.", font_size=150,
                     aside=row(swatch(cloth("Gingham", "Plain", 12, (fine, fine), True, 9), fine, fine),
-                              swatch(cloth("Gingham", "Plain", 1, (60, fine)), 60, fine), gap=8)),
+                              swatch(cloth("Gingham", "Plain", 1, (60, fine), start=6), 60, fine),
+                              swatch(cloth("Gingham", "Plain", 0.25, (60, fine)), 60, fine), gap=6)),
         chip(light, "As two lamps", "What the eye makes of threads too fine to see."),
         chip(page, "As the page has it", "Fills finer than a pixel are mixed as numbers, and come out darker."),
         chip(numbers, "At an opacity of a half", "The same darkness, by the same mixing."),
-        text("The small square at the top of each weave is an image of a few pixels, enlarged by its nearest one. Enlarged smoothly it says of no crossing which thread is on top:",
+        text("The small square at the top of each weave is an image of a few pixels, enlarged by its nearest one. Enlarged smoothly it says of no "
+             "crossing which thread is on top:",
              classes="caption", margin_top=2),
         row(*(under(swatch(tile(draft("Twill, 2 over 2"), size=60, image_rendering=way), 60, 60), code=way) for way in ("pixelated", "auto")),
             gap=12),
@@ -310,14 +310,11 @@ def dots_that_print(time):
             "Dots at 0": "The same dots in rows and columns, and they show.",
             "Lines": "An engraver’s line, that swells in the dark.", "Rings": "The same, all from one centre.",
             "Noise": "No order at all: a mezzotint’s tooth."}
-    codes = {"Dots at 45": 'dots("white", softness=p*.7, angle="45deg")', "Dots at 0": 'dots("white", softness=p*.7)',
-             "Lines": 'stripes("black", "white", softness=p*.45)',
-             "Rings": 'rings("black", "white", softness=p*.45)', "Noise": 'turbulence("black", "white")'}
     # The picture is asked for in its own units, so a print of it is drawn that large and shown smaller.
     for name, make in press.SCREENS.items():
         fine = make(press.PITCH * size)
         cells.append(under(column(swatch(stack(solid(press.PAPER), press.printed(pictured, fine)), wide, high), swatch(close(name), wide, 70), gap=6),
-                           name, codes[name], said[name], width=wide))
+                           name, kit.source(make).replace(", **at", ""), said[name], width=wide))
     return row(*cells, gap=14), row(tones(), beats(time), one_dot(time), gap=26), four_inks(pictured)
 
 
@@ -330,7 +327,8 @@ def tones():
                   row(kit.chart({name: press.curve(name) for name in ("Dots at 45", "Lines")}, x=(0, 100), y=(0, 100), marked="Dots at 45",
                                 names_at={"Dots at 45": 44, "Lines": 84}, x_ticks={0: "0", 50: "50", 100: "100"}, y_ticks=[0, 50, 100],
                                 height=high + 14, width=250), *prints, gap=16),
-                  text("A dot is a hill of light, and the shape of the hill is the curve. A cone prints the pale paler and the dark darker, and a ridge nearly "
+                  text("A dot is a hill of light, and the shape of the hill is the curve. A cone prints the pale paler and the dark darker, and a "
+                       "ridge nearly "
                        "what it was asked. The second print is of the picture made wrong the other way first.", classes="caption"), gap=7, width=662)
 
 
@@ -358,31 +356,35 @@ def beats(time):
 
 
 def one_dot(time):
-    """A row of dots that swell, as large as their share of their square is asked to be."""
+    """Dots that swell until they touch and past it, and of one of them the part that its own square has."""
     spacing = 34.75
 
-    def share(place):
-        return 0.5 - 0.44 * np.cos(tau * (time() / 12 + place / 8))
+    def radius(place):
+        return spacing * (0.385 - 0.325 * np.cos(tau * (time() / 12 + place / 8 + 0.383)))
 
     def draw(pen: Graphics):
         pen.no_stroke()
+        pen.fill(INK)
         for down in range(4):
             for across in range(8):
-                spoken = (across, down) == (3, 1)
-                middle = (across + 0.5) * spacing, (down + 0.5) * spacing - 1
-                pen.fill(RED if spoken else INK)
-                pen.circle(*middle, spacing * (share(across + 0.6 * down) / pi) ** 0.5)
-                if spoken:
-                    pen.no_fill()
-                    pen.stroke(RED)
-                    pen.stroke_width(1.5)
-                    pen.rect(across * spacing, down * spacing - 1, spacing, spacing)
-                    pen.no_stroke()
+                pen.circle((across + 0.5) * spacing, (down + 0.5) * spacing - 1, radius(across + 0.6 * down))
+        x, y = 3 * spacing, spacing - 1
+        with pen.layer(clip=Path.rect(x, y, spacing, spacing)):
+            pen.fill(press.PAPER)
+            pen.rect(x, y, spacing, spacing)
+            pen.fill(RED)
+            pen.circle(x + spacing / 2, y + spacing / 2, radius(3.6))
+        pen.no_fill()
+        pen.stroke(RED)
+        pen.stroke_width(1.5)
+        pen.rect(x - 0.75, y - 0.75, spacing + 1.5, spacing + 1.5)
     return column(label("One dot", "in its square"), box(canvas(draw, height=4 * spacing), height=4 * spacing - 1, overflow="hidden",
                                                          background=press.PAPER),
-                  text(computed(lambda: f"pi * {spacing * (share(3.6) / pi) ** 0.5:.1f} ** 2 / {spacing} ** 2 = {share(3.6):.0%}"), classes="code",
+                  text(computed(lambda: f"inked({radius(3.6):.1f}, {spacing}) = {press.inked(radius(3.6), spacing):.0%}"), classes="code",
                        font_variant_numeric="tabular-nums"),
-                  text("There is one ink. A tone is how much of its square the dot has.", classes="caption"), gap=7, flex="1 1 0", min_width=0)
+                  text("There is one ink. A tone is how much of its square the dot has. At 79% it touches its neighbours, and from there on what "
+                       "is left is a "
+                       "white dot, at the corners.", classes="caption"), gap=7, flex="1 1 0", min_width=0)
 
 
 def four_inks(pictured):
@@ -392,7 +394,7 @@ def four_inks(pictured):
     for count in range(1, 5):
         ink, _, _, angle = press.PLATES[names[count - 1]]
         cells.append(under(swatch(press.proof(pictured, *names[:count], pitch=3.2), wide, high), f"{'+ ' if count > 1 else ''}{names[count - 1]}",
-                           f'angle="{angle}deg"', width=wide))
+                           f'dots(…, angle="{angle}deg")', width=wide))
     zoom, corner = 9, (172, 118)
     lens = wide / zoom, high / zoom
     pitch = 3.2 * press.SHEET[0] / wide
@@ -401,7 +403,8 @@ def four_inks(pictured):
                        "The four, close", "nine times as large", width=wide))
     lines = kit.source(press.printed).split("\n") + press.CUT.strip().split("\n")
     program = column(label("A screen, whole"), kit.listing(*lines, marked=("smoothstep", "hill", "light"), font_size=7.7, accent=INK),
-                     text("Ink where the light is below the hill, and an edge a pixel wide. The library has a screen to read from and no word for this.", classes="caption"), gap=6, flex="1 1 0", min_width=0)
+                     text("Ink where the light is below the hill, and an edge a pixel wide. The library has a screen to read from and no word for "
+                          "this.", classes="caption"), gap=6, flex="1 1 0", min_width=0)
     return row(*cells, program, gap=14)
 
 
@@ -409,59 +412,62 @@ def four_inks(pictured):
 
 def noises(time):
     found = fields.measured()
-    wide, high = fields.SMALL[0], 128
+    wide, high = fields.SMALL[0], 116
 
     def specimen(name):
-        call, code, why = fields.KINDS[name]
-        return column(under(swatch(call(), wide, 92), name, code, why, width=wide), fields.channels(found[name]), fields.agreement(found[name]),
+        call, why = fields.KINDS[name]
+        return column(under(swatch(call(), wide, 92), name, kit.source(call), why, width=wide), fields.channels(found[name]),
+                      fields.agreement(found[name]),
                       gap=10)
 
-    def put(name, field, title, code, why):
-        return under(box(field, fields.looks(found[name]), position="relative", width=wide, height=high,
-                         overflow="hidden") if "push" in name else swatch(field, wide, high), title, code, why, width=wide)
+    def put(name, title, why):
+        call = fields.USES[name]
+        return under(box(window(call(), wide, high), fields.looks(found[name]), position="relative",
+                         overflow="hidden") if "push" in name else swatch(call(), wide, high),
+                     title, kit.source(call), why, width=wide)
     kinds = row(*(specimen(name) for name in fields.KINDS), gap=GAP)
     reach = {name: fields.reach_of(found[name]) for name in ("push apart", "push alike")}
     uses = row(
-        put("push apart", fields.pushed(lambda **at: fields.apart(octaves=1, **at)), "Pushed by the first",
-            "displacement_map(drops, field, scale=46)",
+        put("push apart", "Pushed by the first",
             "Each drop goes its own way: {:.1f} units along one diagonal and {:.1f} along the other.".format(*reach["push apart"])),
-        put("push alike", fields.pushed(lambda **at: fields.alike(octaves=1, **at)), "Pushed by the third",
-            "displacement_map(drops, field, scale=46)",
+        put("push alike", "Pushed by the third",
             "As far across as down, so all on one slant: {:.1f} units, and {:.1f} beside it.".format(*reach["push alike"])),
-        column(put("lit apart", fields.lit(fields.apart()), "Shaded by the first", 'layer(field, blend_mode="multiply")',
+        column(put("lit apart", "Shaded by the first",
                    f"The paper changes its hue, over {fields.hues(found['lit apart']):.0f}° of the circle."), fields.colors_of(found["lit apart"]),
                    gap=7),
-        column(put("lit alike", fields.lit(fields.alike()), "Shaded by the third", 'layer(field, blend_mode="multiply")',
+        column(put("lit alike", "Shaded by the third",
                    f"One hue, within {fields.hues(found['lit alike']):.0f}°, lighter and darker."), fields.colors_of(found["lit alike"]), gap=7),
                    gap=GAP)
     turned = computed(lambda: turbulence(*fields.SUMMED, type="fractalNoise", base_frequency=0.03, num_octaves=4, evolution=(time() / 10) % 1))
+    noise = turbulence(*fields.SUMMED, type="fractalNoise", base_frequency=0.03, num_octaves=4)
+    closed = lambda: tile(noise, size=(108, 104))
     summed = row(column(*fields.octaves(2 * wide + GAP, 104), gap=5),
-                 under(swatch(turned, wide, 104), "As it goes on", computed(lambda: f"evolution={time() / 10 % 1:.2f}"),
+                 under(swatch(turned, wide, 104), "As it goes on", computed(lambda: f"turbulence(…, evolution={time() / 10 % 1:.2f})"),
                        "It changes where it stands, and at every whole number is what it was at nothing.", width=wide),
-                 under(swatch(tile(turbulence(*fields.SUMMED, type="fractalNoise", base_frequency=0.03, num_octaves=4), size=(wide / 3, 104)), wide,
-                              104),
-                       "As it does not", "tile(turbulence(…), size=(108, 104))",
+                 under(swatch(closed(), wide, 104), "As it does not", kit.source(closed),
                        "It comes round in time and not in space, so a tile of it shows its joins.", width=wide), gap=GAP)
     return summed, kinds, uses
 
 
 def marbling(time):
-    wide, high = 226, 112
+    wide, high = 232, 100
     said = {"Thrown": "Bands of paint on a bath of size. A stripe and no more.",
             "Stirred": "Each place now shows the colour that a noise sends it for.",
-            "Raked": "A wave across the bands, wide and then half as wide.", "Combed": "A fine one over all: nonpareil."}
-    codes = {"Thrown": "stripes(buff, prussian, ochre, …)", "Stirred": "displacement_map(paint, noise, scale=64)",
-             "Raked": "displacement_map(paint, rake(88), scale=60)",
-             "Combed": "displacement_map(paint, rake(11), scale=26)"}
-    steps = grid([under(window(make(), wide, high), f"{at + 1}  {name}", codes[name], said[name], width=wide) for at,
-                  (name, make) in enumerate(marble.STEPS.items())],
+            "Raked": "A few teeth, drawn down the bath. Each runs the bands to a point.", "Combed": "Many, and close: nonpareil."}
+    paint, made = None, []
+    for at, (name, step) in enumerate(marble.STEPS.items()):
+        paint = step(paint) if at else step()
+        made.append(under(window(paint, wide, high), f"{at + 1}  {name}", kit.source(step).split("return ", 1)[1], said[name], width=wide))
+    steps = grid(made,
                  grid_template_columns="1fr 1fr", gap=(12, 14), width=2 * wide + 14)
-    phase = computed(lambda: tau * time() / 8)
+    phase = computed(lambda: time() / 9 + 0.6)
     look = under(box(canvas(fields.one_look(phase), width=330, height=186), background=marble.BUFF, overflow="hidden", width=330, height=186),
-                 "Where a place looks", "rake: green is how far up or down",
-                 "Nothing is moved. A place shows the paint at the other end of its line, so a straight stroke, dashed, is seen as a wave. A comb is this at once "
-                 "for every place of the bath.", width=330)
-    large = under(window(marble.combed(), 516, 306), "The paper", "combed(raked(stirred(bands())))", "", width=516)
+                 "Where a place looks", "green = 1 - drag(turn)",
+                 "Nothing is moved. A place shows the paint at the other end of its line, so a straight stroke, dashed, is seen as tongues that "
+                 "hang from the teeth. "
+                 "A tooth drags the paint most where it goes, and less the farther off.", width=330)
+    large = under(window(marble.paper(), 516, 296), "The paper", kit.source(marble.paper).split("return ", 1)[1],
+                  "The rows are the bands that were thrown, and every point of them faces the way the comb went.", width=516)
     return row(steps, look, large, gap=(WIDTH - 2 * wide - 14 - 330 - 516) / 2)
 
 
@@ -469,7 +475,7 @@ def marbling(time):
 
 def saws():
     """The end of a log and where three saws went through it, and the face that each of them left."""
-    size, high = 262, 206
+    size, high = 262, 196
 
     def log(pen: Graphics):
         x, y, radius = pen.width / 2 - 14, pen.height / 2, 94
@@ -495,24 +501,27 @@ def saws():
             pen.text(words, *at)
     wide = (WIDTH - size - 3 * GAP) / 3
     faces = [
-        ("A  Across", timber.across(wide * 0.38, -20 + 60), "rings(*year), rays(count=96)",
-         "The rings as they are, the rays out from the pith, and the pores end on."),
-        ("B  Flat", timber.flat(wide / 2 + 60, 640), "Transform.scale(1, 7) of the rings",
-         "Met at so little a slant that a ring is drawn out into a tongue."),
-        ("C  On the quarter", timber.quarter(), "stripes(*year), and the rays along it",
-         "Met square, so they are straight; and the rays lie in the board, and flash."),
+        ("A  Across", timber.across(wide * 0.38, -20 + 60), "stack(…, rings(*year(), …), rays(…, count=96, …))",
+         "The rings as they are, the rays on edge out from the pith, and the mouths of the pores in each spring."),
+        ("B  Flat", timber.flat(wide / 2 + 60, 640), "layer(rings(*year(), …), transform=Transform.scale(1, 7))",
+         "Met at so little a slant that a ring is drawn out into a tongue. The rays are cut through, and are short dark ticks."),
+        ("C  On the quarter", timber.quarter(), "stack(…, stripes(*year(), …), flecks())",
+         "Met square, so they are straight; and the rays lie along the board as ribbons, large, middling and as fine as hairs."),
     ]
     return row(under(canvas(log, width=size, height=high), "One log, three saws", "",
-                     "Rings, rays and pores are said once. Only the way they are laid is another.", width=size),
+                     "All three have one year, eleven units wide, and its pores in its spring. Pores and rays are drawn again for each face.",
+                     width=size),
                *(under(window(fill, wide, high), name, code, why, width=wide) for name, fill, code, why in faces), gap=GAP)
 
 
 def growth(time):
     wide = (WIDTH - 5 * 14) / 6
-    said = {"Year rings": ("stripes(*year, softness=1.6)", "Pale in spring, dark by autumn, and pale again at one stroke."),
-            "+ pores": ("base_frequency=(.8, .045)", "Pipes along the trunk: noise cut at one level, and drawn out."),
-            "+ rays": ('base_frequency=(.012, .095), angle="-13deg"', "The same, drawn out across the grain."),
-            "+ wear": ("grain(board, size=(1.4, 46))", "Lighter and darker by chance, in lines.")}
+    said = {"Year rings": ('stripes(*year(), softness=1.6, angle="90deg")', "Pale in spring, dark by autumn, and pale again at one stroke."),
+            "+ pores": ("turbulence(…, base_frequency=(0.75, 0.035), …)",
+                        "Pipes along the trunk, under the dark wood: they show in the springs alone."),
+            "+ rays": (f'turbulence(…, base_frequency={timber.FLECKS[0][0]}, angle="-11deg", …)',
+                       "Drawn out across the grain; and two more, finer, over it."),
+            "+ wear": ("grain(…, amount=0.07, size=(1.4, 46))", "Lighter and darker by chance, in lines.")}
     built = [under(window(make(), wide, 124), name, *said[name], width=wide) for name, make in timber.GROWTH.items()]
     leaf = timber.quarter()
 
@@ -520,12 +529,12 @@ def growth(time):
         cut = Graphics(72, 124)
         cut.image(leaf, -40, -40, 152, 204)
         return tile(cut, repeat=(repeat, "repeat"))
-    joined = [under(swatch(veneer("repeat"), wide, 124), "Slipped", 'tile(leaf, repeat="repeat")',
+    joined = [under(swatch(veneer("repeat"), wide, 124), "Slipped", 'tile(leaf, repeat=("repeat", "repeat"))',
                     "Leaves cut one after another and laid side by side.", width=wide),
-              under(swatch(veneer("reflect"), wide, 124), "Opened as a book", 'tile(leaf, repeat="reflect")',
+              under(swatch(veneer("reflect"), wide, 124), "Opened as a book", 'tile(leaf, repeat=("reflect", "repeat"))',
                     "Every other one turned over. Here the faces are what is wanted.", width=wide)]
     each = (WIDTH - 3 * GAP) / 4
-    worn = [under(box(boards.piece(material, time), width=each, height=182, overflow="hidden"), name, code, why, width=each) for name,
+    worn = [under(box(boards.piece(material, time), width=each, height=164, overflow="hidden"), name, code, why, width=each) for name,
             (material, code, why) in boards.pieces().items()]
     return row(*built, *joined, gap=14), row(*worn, gap=GAP)
 
@@ -537,26 +546,28 @@ def terrazzo(time):
     scattered = shown(lambda: dots("#efe9dc", "#c7a27c", "#8f3d2e", "#2f3a3c", spacing=11, radius=(1, 8), jitter=1, background="#bdb5a6"), wide, 176,
                       "Scattered",
                       "Discs, some over others. It is a spatter of paint, and no floor.")
-    found = signal_block()
-    packed = under(swatch(tile(floor.block()), wide, 176, found), "Broken, packed and ground", "tile(block(stones, cement))",
-                   f"Angular, in three grades, none over another and none cut. {floor.share():.0%} is stone. The red square is all of it; find it again.", width=wide)
+    found, laid = one_block(20, 9), lambda: tile(floor.block(), size=BLOCK_OF_FLOOR, position=(20, 9))
+    packed = under(swatch(laid(), wide, 176, found), "Broken, packed and ground", kit.source(laid),
+                   f"Angular, in three grades, none over another and none cut. {floor.share():.0%} is stone. The red square is all of it; find it "
+                   f"again.", width=wide)
     slab = under(box(boards.slab(time), width=2 * wide + 14, height=286, overflow="hidden"), "The same block three times",
-                 'block(("#2a2a2a",), "#c0c0c0")',
-                 "In its colours; in white on black for how high it stands; in two greys for how rough. All were ground to one plane, so they shine as one, and "
-                 "the cement between is duller and a hair lower.", width=2 * wide + 14)
+                 'roughness_texture=texture(tile(block(("#141414",), "#dcdcdc")), …)',
+                 "In its colours; in white on black for how high it stands; in two greys for how rough. All were ground to one plane, so three "
+                 "windows lie "
+                 "across them unbroken, and stop at the cement, which is dull and a hair lower.", width=2 * wide + 14)
     return column(row(scattered, packed, gap=14), slab, gap=12)
 
 
-def signal_block():
+def one_block(x: float, y: float):
     def draw(pen: Graphics):
         pen.no_fill()
         pen.stroke([(RED, 2), (PAPER, 4.5)])
-        pen.rect(1, 1, floor.SIDE, floor.SIDE)
+        pen.rect(x, y, BLOCK_OF_FLOOR, BLOCK_OF_FLOOR)
     return marks(draw)
 
 
 def enamel(time):
-    """The number, the nearest edge to a place that wanders over it, and the plate cut through along a line."""
+    """The number, and the edge that is nearest to a place that wanders over it."""
     wide, high = sign.WIDE, sign.HIGH
     def at():
         turn = tau * time() / 22 + 0.4
@@ -582,16 +593,17 @@ def enamel(time):
     card, fading = shapes.xywh(27, 24, 104, 64, corner_radius=10), sign.fading("#1b140c", 22, 0.5)
     small = 158
     cells = [
-        ("Contours", lambda: distance(star, (INK, 0), (INK, 1), ("#eadfc4", 1), ("#eadfc4", 8), repeat=True), "Two stops, over and over."),
+        ("Contours", lambda: distance(star, (INK, 0), (INK, 1), ("#eadfc4", 1), ("#eadfc4", 8), repeat=True), "Two colours, over and over."),
         ("A glow", lambda: distance(star, ("#fff2cf", 0), ("#e8a33c", 5), ("#7c3b1c", 22), ("#191512", 48)), "Bright at the edge, and dying away."),
         ("A border", lambda: distance(star, ("#e8c35a", -8), ("#22395c", -8), ("#22395c", 0), ("#eadfc4", 0)), "Two stops at one place are an edge."),
         ("A card, raised", lambda: stack(distance(card, *fading, y=6),
                                           distance(card, ("#fbfaf5", 0), ("transparent", 0))), "One outline twice: soft and lower, then hard."),
     ]
     return column(
-        under(box(swatch(sign.sign(), wide, high, marks(draw), margin=(-22, 0)), width=WIDTH / 2 - 10, height=high - 44, overflow="hidden",
+        under(box(swatch(sign.sign(), wide, high, marks(draw), margin=(-30, 0)), width=WIDTH / 2 - 10, height=high - 60, overflow="hidden",
                   background=sign.WALL), "A house number", said,
-              "Three outlines, and to each a list of colours by how far away it is: the plate has its field, the dark where the stencil lay, the white margin, the thin glass "
+              "Three outlines, and to each a list of colours by how far away it is: the plate has its field, the dark where the stencil lay, the "
+              "white margin, the thin glass "
               "that rolls over the rim, and its shadow on the wall. Rust starts from the two holes and is broken by a noise.", width=wide),
         row(*(shown(call, small, 116, name, why, background="#eadfc4") for name, call, why in cells), gap=(wide - 4 * small) / 3), gap=12)
 
@@ -604,8 +616,10 @@ def past_the_ends():
         row(box(width=92), *(text(spread, classes="code", width=wide) for spread in ramps.SPREADS), gap=12),
         *(row(side(name, why), *(swatch(make(spread), wide, high, ramps.handles(name, wide, high)) for spread in ramps.SPREADS), gap=12)
           for (name, make), why in zip(ramps.MADE.items(), ("linear_gradient", "radial_gradient", "conic_gradient"))),
-        text("Three colours stand between the two rings. Past those a gradient stops, begins again, or runs back.", classes="caption",
-             margin_left=104), gap=9)
+        text("Three colours stand between the two rings. Past those a gradient stops, begins again, or runs back. Where one begins again its edge "
+             "is a stair of "
+             "pixels, slanted or bent: a fill softens its edges and a gradient has nothing to soften this one with.", classes="caption",
+             margin_left=104, width=3 * wide + 24), gap=9)
 
 
 def light_on_a_ball(time):
@@ -617,9 +631,10 @@ def light_on_a_ball(time):
     sizes = [("closest-side", "To the side"), ("farthest-corner", "To the corner"), ("28px", "To a length")]
     small = 120
     low = [under(swatch(radial_gradient(ramps.YELLOW, "#d8643a", ramps.BLUE, size=size, **({"shape": "circle"} if size == "closest-side" else {})),
-                        small, 84), code=f'size="{size}"', width=small) for size, _ in sizes]
+                        small, 84), code=f'radial_gradient(…, size="{size}")', width=small) for size, _ in sizes]
     return column(label("The light on a ball", "Gradient.radial(x, y, r, stops, focus=…)"), row(*cells, gap=10),
-                  text("The outline, in red, is one circle in all four. The lamp moves and the colours lean toward it, crowded on its side and drawn out on the other. "
+                  text("The outline, in red, is one circle in all four. The lamp moves and the colours lean toward it, crowded on its side and "
+                       "drawn out on the other. "
                        "A centre that moved would carry the whole ball away.", classes="caption"),
                   row(*low,
                       under(canvas(ramps.cone, width=646 - 3 * small - 3 * 12, height=84), code="focus outside the circle: a cone",
@@ -680,7 +695,8 @@ def three_spaces():
     return column(label("Two colours, mixed", "color.mix(one, other, share, space)"), heads, *lines,
                   row(text("half threads", classes="caption", width=78), *threads, gap=12, align_items="center"),
                   text("How light each looks on its way from blue to yellow, by L*:", classes="caption", margin_top=2), chart,
-                  text("As numbers it sinks into a grey, as light it is pale almost at once, and as the eye measures it goes evenly. A gradient here has no word for it: "
+                  text("As numbers it sinks into a grey, as light it is pale almost at once, and as the eye measures it goes evenly. A gradient "
+                       "here has no word for it: "
                        "it mixes as numbers, and the others are seventeen colours mixed first. Threads seen from afar mix as light.",
                        classes="caption"), gap=7, width=620)
 
@@ -705,7 +721,8 @@ def pixels_of(chart=sampler.CHART):
                       "One mark cut after another.", width=wide))
     third = (high - 6) / 3
     edges = column(*(box(canvas(patterned(spread), width=wide, height=third), overflow="hidden") for spread in ramps.SPREADS), gap=3)
-    made.append(under(edges, "Past its edge", 'chart.pattern("pad" | "repeat" | "reflect")', "As a gradient goes on, so does an image.", width=wide))
+    made.append(under(edges, "Past its edge", 'chart.pattern("pad" | "repeat" | "reflect", …)', "As a gradient goes on, so does an image.",
+                      width=wide))
     return row(*made, gap=16)
 
 
@@ -737,7 +754,8 @@ def fills():
         kit.section("Runs",
                     *runs(),
                     index=3,
-                    note="A sett is how many threads of each dye. Crossed with another it is cloth, and which thread lies on top is all that a weave says."),
+                    note="A sett is how many threads of each dye. Crossed with another it is cloth, and which thread lies on top is all that a "
+                         "weave says."),
         kit.section("Dots that print a picture", *dots_that_print(time), index=4,
                     note="Ink is there or it is not. It is laid wherever the picture is darker than the screen, and any soft fill is a screen."),
         kit.section("Noise",
@@ -748,16 +766,21 @@ def fills():
                     saws(),
                     *growth(time),
                     index=6,
-                    note="A board is one tree, and which way it was sawn. In the last row one drawing says what colour a place is, how high it stands and how rough it is."),
+                    note="A board is one tree, and which way it was sawn. In the last row one drawing says what colour a place is, how high it "
+                         "stands and how rough it is."),
         kit.columns(kit.section("Speckle", terrazzo(time), index=7),
                     kit.section("Distance", enamel(time), index=8, note="How far is the nearest edge?")),
         kit.section("Gradients", row(past_the_ends(), light_on_a_ball(time), justify_content="space-between"),
                     row(swept(time), three_spaces(), justify_content="space-between"), index=9,
-                    note="How far along, how far out, or how far round. What is past the end is a question of its own, and so is what lies half way."),
+                    note="How far along, how far out, or how far round. What is past the end is a question of its own, and so is what lies half "
+                         "way."),
         kit.section("Pixels", pixels_of(), index=10, note="A small image enlarged is smeared or it is squares, and a chart wants squares."),
         kit.section("In stock", grid(stock.shelf(time), grid_template_columns="repeat(7, 1fr)", gap=(16, 16)), index=11,
-                    note="Every fill over its call. The red line asks all of them what colour is here; under each are its answers, and a line that is high where they are light."),
+                    note="Every fill over its call. The red line asks all of them what colour is here; under each are its answers, and a line "
+                         "that is high where they are light."),
         title="Fills",
-        subtitle="A rule that covers a surface and is never drawn. It is asked what colour is at each place, and paper, cloth, wood and floors are what it answers.",
-        footer="Not shown: a noise that closes on itself, a dot whose size a drawing gives, and a gradient told in which space to mix. The library has no word for them.",
+        subtitle="A rule that covers a surface and is never drawn. It is asked what colour is at each place, and paper, cloth, wood and floors "
+                 "are what it answers.",
+        footer="Made here by hand, for want of a word: a half drop and a brick, a picture cut by a screen, and a gradient told in which space to "
+               "mix. Not to be had: a noise that closes on itself.",
         stylesheet=LOOK)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from math import cos, tau
 from typing import NamedTuple
 
@@ -14,8 +14,8 @@ from sigil.elements import box, canvas, text
 from sigil.fills import checker, distance, dots, grain, rays, rings, stripes, tile, turbulence
 from sigil.filters import contrast
 
-from .blocks import CREAM, block, sprig
-from .measured import again, lightness, pixels
+from .blocks import CORAL, CREAM, GREEN, INDIGO, block, sprig
+from .measured import again, lightness, pixels, shares
 
 WIDE, HIGH, STRIP, RISE = 180, 72, 7, 24                        # a swatch, the strip of its colours, and the room for how light they are
 NAVY, BONE, GOLD, RUST, CLEAR = "#22395c", "#efe6d2", "#d9a53a", "#a3402c", "transparent"
@@ -30,18 +30,20 @@ TONE = lambda: distance(shapes.xywh(0, -1, WIDE, 1), ("#3b3b3b", 0), ("#d3d3d3",
 class Stock(NamedTuple):
     name: str
     call: Callable
-    repeats: bool = False
+    colors: Mapping[str, str] = {}                              # what one that repeats is made of, by name
     said: str = "It never comes round."
 
 
 STOCK = [
-    Stock("Stripes", lambda: stripes((NAVY, 14), (BONE, 4), (RUST, 7), angle="90deg"), True),
+    Stock("Stripes", lambda: stripes((NAVY, 14), (BONE, 4), (RUST, 7), angle="90deg"), {"navy": NAVY, "bone": BONE, "rust": RUST}),
     Stock("Rings", lambda: rings((RUST, 7), (BONE, 3), (NAVY, 4), **MIDDLE), said="Every 14 outward, and never across."),
     Stock("Rays", lambda: rays(GOLD, NAVY, count=18, **MIDDLE), said="Round and round, and never across."),
-    Stock("Checker", lambda: checker(NAVY, BONE, size=14), True),
-    Stock("Dots", lambda: dots(NAVY, spacing=12, radius=4, background=BONE), True),
-    Stock("Grid, two stripes in a stack", lambda: stack(solid(NAVY), stripes(*LINE), stripes(*LINE, angle="90deg")), True),
-    Stock("Tile", lambda: tile(block(sprig, side=46, ground=CREAM)), True),
+    Stock("Checker", lambda: checker(NAVY, BONE, size=14), {"navy": NAVY, "bone": BONE}),
+    Stock("Dots", lambda: dots(NAVY, spacing=12, radius=4, background=BONE), {"navy": NAVY, "bone": BONE}),
+    Stock("Grid, two stripes in a stack", lambda: stack(solid(NAVY), stripes(*LINE), stripes(*LINE, angle="90deg")),
+          {"navy": NAVY, "bone": BONE}),
+    Stock("Tile", lambda: tile(block(sprig, side=46, ground=CREAM)),
+          {"cream": CREAM, "coral": CORAL, "green": GREEN, "indigo": INDIGO}),
     Stock("Noise, in four channels", lambda: turbulence(type="fractalNoise", base_frequency=0.03, num_octaves=4)),
     Stock("Noise, folded", lambda: turbulence(NAVY, BONE, base_frequency=0.03, num_octaves=4)),
     Stock("Noise, between two colours", lambda: turbulence((NAVY, 0.35), (BONE, 0.65), type="fractalNoise", base_frequency=0.03)),
@@ -54,7 +56,7 @@ STOCK = [
 ]
 
 
-def at_line(found: np.ndarray, line: Callable[[], float], repeat: bool):
+def at_line(found: np.ndarray, line: Callable[[], float]):
     """The red line over a swatch, and beneath it what the fill answers there."""
     picture, levels = io.image((found * 255).round().astype(np.uint8)), lightness(found)
     fine = len(found) / HIGH
@@ -80,15 +82,18 @@ def at_line(found: np.ndarray, line: Callable[[], float], repeat: bool):
 def shelf(time):
     line = lambda: 0.5 - 0.46 * cos(time() * tau / PASS)
     read = pixels([each.call() for each in STOCK], WIDE, HIGH, ground="black")
-    wide = pixels([each.call() for each in STOCK if each.repeats], 300, 300, ground="black")
-    measured = dict(zip((each.name for each in STOCK if each.repeats), map(again, wide)))
+    wide = pixels([each.call() for each in STOCK if each.colors], 300, 300, 3, ground="black")
+    said = {each.name: each.said for each in STOCK}
+    for each, sheet in zip((each for each in STOCK if each.colors), wide):
+        ways, whole = again(sheet, 3)
+        parts = ", ".join(f"{name} {share:.0%}" for name, share in shares(whole, each.colors).items())
+        said[each.name] = f"{ways.removeprefix('Again every ')}. {parts.capitalize()}."
     cells = []
     for each, found in zip(STOCK, read):
-        said, share = measured.get(each.name, ("", 0))
         cells.append(box(
             text(each.name, classes="label"),
-            box(box(background=each.call(), width=WIDE, height=HIGH), at_line(found, line, each.repeats), position="relative",
+            box(box(background=each.call(), width=WIDE, height=HIGH), at_line(found, line), position="relative",
                 height=HIGH + STRIP + RISE + 12),
             text(kit.source(each.call), classes="code"),
-            text(f"{said.removeprefix('Again every ')}. {share:.0%} ink." if said else each.said, classes="caption"), gap=5, width=WIDE))
+            text(said[each.name], classes="caption"), gap=5, width=WIDE))
     return cells

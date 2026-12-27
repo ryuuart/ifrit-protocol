@@ -104,8 +104,12 @@ def cone(pen: Graphics) -> None:
 # The dial.
 
 WINDOWS = {
-    f"conic(x, y, {FROM}°, {TO}°)": (FROM, TO, "The gap lies over the seam at the right of the turn, so all of it is the last colour."),
-    "conic(x, y, 45°, 315°)": (45, 315, "The gap is open to the right, and is one colour as far as the seam and the other from there on."),
+    f"Gradient.conic(x, y, radians({FROM}), radians({TO}), …)": (FROM, TO,
+                                                                 "The gap lies over the seam at the right of the turn, so all of it is the last "
+                                                                 "colour."),
+    "Gradient.conic(x, y, radians(45), radians(315), …)": (45, 315,
+                                                           "The gap is open to the right, and is one colour as far as the seam and the other from "
+                                                           "there on."),
 }
 
 
