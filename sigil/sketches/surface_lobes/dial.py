@@ -1,157 +1,268 @@
 """The dial a lobe is drawn on: rings of light, the lamp's ray, and the surface cut through under them."""
 
-from dataclasses import dataclass, replace
-from math import cos, degrees, pi, radians, sin, tau
+from collections.abc import Callable
+from math import atan2, cos, degrees, pi, radians, sin, tau
 
 import numpy as np
 
 from sigil import Gradient, Graphics, kit
-from sigil.world import Material
 
-from surface_lobes.optics import AWAY, LUMINANCE, lobe, shown, slope_in_plane
+from surface_lobes.optics import ANGLES, LUMINANCE, in_plane, lobe, shown, unit
+from surface_lobes.things import LAMP, Thing
 
 ROOM = kit.DARK
 DECADES = (-3, 3)       # the middle and the outermost ring, as powers of ten: each ring is ten times the light
-EVEN = 0.04             # on the other kind of dial, how much light the outermost ring stands for, and the middle none
-RINGS = 5               # how many rings that kind has
+RINGS = 5               # how many rings a dial of even steps has
+DEEP = 22               # how much of the surface is shown under a dial
 
 
-@dataclass(frozen=True, eq=False)
-class Finish:
-    """A material with a name, and the one beside it from which it differs by a layer."""
+class Reading:
+    """A thing's ringed spot as an instrument has it: the lamp swings in one plane there, and the light is read all round that plane."""
 
-    name: str
-    given: dict                                 # what is said of it, and of the one beside it only where they differ
-    made: Material
-    beside: "Finish | None" = None
-    even: bool = False                          # whether its dial's rings are even steps of light: for what hardly shines
+    def __init__(self, thing: Thing):
+        self.thing = thing
+        out, along = thing.spot.out, thing.spot.along
+        # The lamp goes from left to right, so its plane holds that way and the way the surface faces.
+        level = unit(np.array([1.0, 0, 0]) - out[0] * out)
+        self.axes = np.stack([along, np.cross(out, along), out])
+        self.away = in_plane(ANGLES, atan2(*(self.axes @ level)[1::-1]))
+        self.level = level
 
-    def with_layer(self, name: str, **layer) -> "Finish":
-        return Finish(name, layer, replace(self.made, **layer), self, self.even)
+    def lamp(self, swing: float) -> np.ndarray:
+        """Where the lamp stands, as the surface has it."""
+        return self.axes @ unit((-swing, *LAMP))
+
+    def leaning(self, swing: float) -> float:
+        """How far from the normal the lamp stands, to the right of it."""
+        toward = unit((-swing, *LAMP))
+        return atan2(float(toward @ self.level), float(toward @ self.thing.spot.out))
+
+    def lobes(self, swing: float) -> tuple[np.ndarray, np.ndarray]:
+        """What the spot sends each way with the layer, and what it would without."""
+        return tuple(lobe(made, self.lamp(swing), self.away) for made in (self.thing.made, self.thing.bare))
 
 
-def far_out(sent: np.ndarray, reach: float, even: bool = False) -> np.ndarray:
+def far_out(sent: np.ndarray, reach: float, even: float | None = None) -> np.ndarray:
     """How far from the middle so much light is drawn."""
     strength = sent @ LUMINANCE
     if even:
-        return reach * np.clip(strength / EVEN, 0, 1)
+        return reach * np.clip(strength / even, 0, 1)
     return reach * np.clip((np.log10(np.maximum(strength, 1e-9)) - DECADES[0]) / (DECADES[1] - DECADES[0]), 0, 1)
 
 
-def rings(reach: float, even: bool = False) -> np.ndarray:
+def rings(reach: float, even: float | None = None) -> np.ndarray:
     return np.linspace(0, reach, (RINGS if even else DECADES[1] - DECADES[0]) + 1)[1:]
 
 
-def dial(pen: Graphics, finish: Finish, lamp: float, reach: float, reader: float | None = None):
-    """A lobe over the surface that sends it back. With a ``reader``, an eye that goes round it, what it has passed is bright."""
-    pen.translate(reach, reach + 8)
+def css(color) -> str:
+    return "rgb({:.0f} {:.0f} {:.0f})".format(*color)
+
+
+def outline(sent: np.ndarray, reach: float, even: float | None = None) -> np.ndarray:
+    far = far_out(sent, reach, even)
+    return np.stack([far * np.sin(ANGLES), -far * np.cos(ANGLES)], axis=1)
+
+
+def field(pen: Graphics, reach: float, even: float | None = None):
+    """The empty dial: its rings, and the normal."""
     pen.no_fill()
     pen.stroke(ROOM.rule)
     pen.stroke_width(0.75)
-    for ring in rings(reach, finish.even):
+    for ring in rings(reach, even):
         pen.arc(0, 0, ring, ring, pi, tau)
     pen.line(0, 0, 0, -reach)
 
-    def outline(sent: np.ndarray) -> np.ndarray:
-        far = far_out(sent, reach, finish.even)
-        return np.stack([far * np.sin(AWAY), -far * np.cos(AWAY)], axis=1)
 
-    sent = lobe(finish.made, lamp)
-    edge, colors = outline(sent), shown(sent)
+def filled(pen: Graphics, sent: np.ndarray, away: np.ndarray, reach: float, even: float | None = None, upto: float | None = None):
+    """A lobe in the colours it has from each side. With ``upto``, only what an eye that goes round has passed is bright."""
+    edge, colors = outline(sent, reach, even), shown(sent, away)
     pen.no_stroke()
-    pen.fill(Gradient.conic(0, 0, -pi, 0, [(color, at / 60) for at, color in enumerate(colors[::len(AWAY) // 60])]))
-    if reader is None:
+    pen.fill(Gradient.conic(0, 0, -pi, 0, [(css(color), at / 90) for at, color in enumerate(colors[::len(ANGLES) // 90])]))
+    if upto is None:
         pen.polygon([(0, 0), *edge.tolist()])
     else:
         with pen.layer(opacity=0.35):
             pen.polygon([(0, 0), *edge.tolist()])
-        pen.polygon([(0, 0), *edge[AWAY <= reader].tolist(), (0, 0)])
+        pen.polygon([(0, 0), *edge[ANGLES <= upto].tolist(), (0, 0)])
     pen.no_fill()
     pen.stroke(ROOM.ash)                                # a dark lobe would be lost on a dark ground without it
     pen.stroke_width(0.75)
     pen.polygon(edge, closed=False)
-    if finish.beside:
-        pen.stroke([(ROOM.foreground, 1), (ROOM.background, 2.4)])
-        pen.stroke_dasharray((3, 2.5))
-        pen.polygon(outline(lobe(finish.beside.made, lamp)), closed=False)
-        pen.stroke_dasharray(None)
+
+
+def dashed(pen: Graphics, sent: np.ndarray, reach: float, even: float | None = None):
+    pen.no_fill()
+    pen.stroke([(ROOM.foreground, 1), (ROOM.background, 2.4)])
+    pen.stroke_dasharray((3, 2.5))
+    pen.polygon(outline(sent, reach, even), closed=False)
+    pen.stroke_dasharray(None)
+
+
+def ray(pen: Graphics, lamp: float, reach: float):
     pen.stroke(ROOM.warm)
     pen.stroke_width(1.25)
     pen.line(reach * sin(lamp), -reach * cos(lamp), 0, 0)
     pen.no_stroke()
     pen.fill(ROOM.warm)
     pen.circle(reach * sin(lamp), -reach * cos(lamp), 3.5)
-    cut_through(pen, finish.made, reach)
 
 
-def cut_through(pen: Graphics, made: Material, reach: float, deep: float = 18):
-    """The surface cut along the way the lamp goes. Its slopes are as steep as the facets the lobe is worked out from."""
-    chance = np.random.default_rng(2)
-    film = made.iridescence and made.iridescence_thickness / 50           # fifty nanometres to a unit
-    fibres = 0 if made.sheen_color == "black" else 8
-    coat = 6 if made.clearcoat else 0
-    along = np.arange(-reach, reach + 1, 2.0)
-    height = np.cumsum(chance.normal(0, 2 * slope_in_plane(made), len(along)))
-    height -= np.convolve(np.pad(height, 6, mode="edge"), np.ones(13) / 13, mode="valid")    # rough, but level on the whole
-    top = np.maximum(film + fibres + coat + height - height.min(), 0)
+def dial(pen: Graphics, reading: Reading, swing: float, reach: float, reader: float | None = None):
+    """A spot's lobe over the surface that sends it back, and dashed the one it would have without its layer."""
+    thing = reading.thing
+    pen.translate(reach + 4, reach + 6)
+    field(pen, reach, thing.even)
+    sent, bare = reading.lobes(swing)
+    filled(pen, sent, reading.away, reach, thing.even, reader)
+    dashed(pen, bare, reach, thing.even)
+    ray(pen, reading.leaning(swing), reach)
+    CUTS[thing.cut](pen, reach, np.random.default_rng(2))
 
+
+# The surfaces, cut along the plane the lamp swings in. Zero is their top, and DEEP how much of them is seen.
+
+def _ground(pen: Graphics, reach: float, color: str, top: float = 0):
     pen.no_stroke()
-    pen.fill(made.color)
-    pen.polygon([*zip(along.tolist(), np.minimum(top, deep).tolist()), (reach, deep), (-reach, deep)])
-    if fibres:
-        pen.stroke(made.sheen_color)
-        pen.stroke_width(0.8)
-        roots = np.stack([along, top], axis=1)
-        lean = chance.normal(0, made.sheen_roughness, len(along))
-        pen.lines(np.hstack([roots, roots + fibres * np.stack([np.sin(lean), -np.cos(lean)], axis=1)]))
-    if film or coat:
-        pen.fill("rgb(255 255 255 / 0.22)")
-        pen.polygon([(-reach, 0), (reach, 0), *zip(along[::-1].tolist(), top[::-1].tolist())])
-        pen.stroke(ROOM.foreground)
-        pen.stroke_width(0.8)
-        pen.line(-reach, 0, reach, 0)
+    pen.fill(color)
+    pen.rect(-reach, top, 2 * reach, DEEP - top)
 
 
-def explained(pen: Graphics, coated: Finish, lamp: float, reader: float):
-    """A coated finish's lobe, large, with a name to each part and an eye that goes round it and reads."""
-    reach = 164
-    pen.translate(18, 14)
-    dial(pen, coated, lamp, reach, reader)
-    sent = lobe(coated.made, lamp)
-    far = far_out(sent, reach)
+def _flakes(pen, reach, chance):
+    """A level coat, and under it flakes that lie nearly flat in coloured resin."""
+    _ground(pen, reach, "#0e3f9e", 7)
+    pen.fill("rgb(255 255 255 / 0.2)")
+    pen.rect(-reach, 0, 2 * reach, 7)
+    pen.stroke("#c9dcff")
+    pen.stroke_width(1.1)
+    for x in np.arange(-reach + 4, reach - 3, 4.5):
+        lean, y, long = chance.normal(0, 0.16), chance.uniform(9.5, DEEP - 2), chance.uniform(2.5, 4.5)
+        pen.line(float(x) - long * cos(lean), float(y) - long * sin(lean), float(x) + long * cos(lean), float(y) + long * sin(lean))
+    pen.stroke(ROOM.foreground)
+    pen.stroke_width(0.8)
+    pen.line(-reach, 0, reach, 0)
 
-    def tip(away: float) -> tuple[float, float]:
-        long = float(np.interp(away, AWAY, far))
-        return long * sin(away), -long * cos(away)
+
+def _grooves(pen, reach, chance):
+    """Two walls to a groove, as steep as one another, and level vinyl between."""
+    pen.no_stroke()
+    pen.fill("#4a4843")
+    edge = [(-reach, 0.0)]
+    x = -reach + 3
+    while x < reach - 14:
+        wide = 11 + chance.uniform(-1.5, 1.5)
+        edge += [(x, 0), (x + wide / 2, wide / 2), (x + wide, 0)]
+        x += wide + 2.5
+    pen.polygon([*edge, (reach, 0), (reach, DEEP), (-reach, DEEP)])
+
+
+def _scratches(pen, reach, chance):
+    along = np.arange(-reach, reach + 1, 2.0)
+    height = np.abs(np.convolve(chance.normal(0, 4.2, len(along) + 2), (0.25, 0.5, 0.25), mode="valid"))
+    pen.no_stroke()
+    pen.fill("#b9bbc0")
+    pen.polygon([*zip(along.tolist(), height.tolist()), (reach, DEEP), (-reach, DEEP)])
+
+
+def _floats(pen, reach, chance):
+    """Long threads side by side, seen on their ends, over the one that ties them."""
+    _ground(pen, reach, "#3a0812", 9)
+    pen.no_fill()
+    pen.stroke("#7c1d2f")
+    pen.stroke_width(3)
+    along = np.arange(-reach, reach + 1, 2.0)
+    pen.polygon([(float(x), 14 + 2.5 * sin(x / 9)) for x in along], closed=False)
+    pen.stroke("#ffb3bd")
+    pen.stroke_width(0.7)
+    pen.fill("#b3223b")
+    for x in np.arange(-reach + 3, reach, 6.0):
+        pen.ellipse(float(x), 4.6 + float(chance.uniform(-0.4, 0.4)), 3.2, 4.4)
+
+
+def _pile(pen, reach, chance):
+    _ground(pen, reach, "#54246a", 16)
+    x = np.arange(-reach + 1, reach, 1.7)
+    lean = chance.normal(0, 0.10, len(x)) * 15
+    _hairs(pen, "#8a5cae", x, 17.0, x + lean, chance.uniform(0, 1.4, len(x)))
+    _hairs(pen, "#f0e0ff", x + 0.75 * lean, 4.0, x + lean, chance.uniform(0, 1.4, len(x)))
+
+
+def _fuzz(pen, reach, chance):
+    _ground(pen, reach, "#d9793a", 10)
+    pen.fill("#f0b070")
+    pen.rect(-reach, 10, 2 * reach, 1.6)
+    x = np.arange(-reach + 2, reach, 3.4)
+    _hairs(pen, "#ffe6cc", x, 10.0, x + chance.normal(0, 3.4, len(x)), chance.uniform(0, 4, len(x)))
+
+
+def _hairs(pen, color, x, foot, tips, tops):
+    pen.stroke(color)
+    pen.stroke_width(0.8)
+    pen.lines(np.stack([x, np.broadcast_to(foot, x.shape), tips, tops], axis=1))
+
+
+def _film(pen, reach, chance):
+    """Water between two faces, and air on either side."""
+    pen.no_stroke()
+    pen.fill("rgb(160 215 255 / 0.28)")
+    pen.rect(-reach, 0, 2 * reach, 5)
+    pen.stroke(ROOM.foreground)
+    pen.stroke_width(0.8)
+    pen.line(-reach, 0, reach, 0)
+    pen.line(-reach, 5, reach, 5)
+
+
+def _oxide(pen, reach, chance):
+    """Oxide that thickens toward the weld, over steel."""
+    _ground(pen, reach, "#8f8b86", 1.5)
+    pen.fill(Gradient.linear(-reach, 0, reach, 0, [("#c9a45a", 0), ("#8a4a2a", 0.45), ("#4a2a6a", 0.75), ("#2a4a9a", 1)]))
+    pen.polygon([(-reach, 0), (reach, 0), (reach, 9), (-reach, 2)])
+
+
+CUTS: dict[str, Callable] = {"flakes": _flakes, "grooves": _grooves, "scratches": _scratches, "floats": _floats, "pile": _pile,
+                             "fuzz": _fuzz, "film": _film, "oxide": _oxide}
+
+
+def explained(pen: Graphics, reading: Reading, swing: float, reader: float):
+    """The car door's lobes, large, with a name to each part and an eye that goes round them and reads."""
+    reach = 186
+    pen.translate(12, 8)
+    dial(pen, reading, swing, reach, reader)
+    sent, bare = reading.lobes(swing)
+    lamp = reading.leaning(swing)
+
+    def tip(lobe: np.ndarray, angle: float) -> tuple[float, float]:
+        far = float(np.interp(angle, ANGLES, far_out(lobe, reach)))
+        return far * sin(angle), -far * cos(angle)
 
     # The eye on the outermost ring, and what it reads from there.
     pen.stroke(ROOM.foreground)
     pen.stroke_width(1)
-    pen.line(*tip(reader), reach * sin(reader), -reach * cos(reader))
+    pen.line(*tip(sent, reader), reach * sin(reader), -reach * cos(reader))
     pen.fill(ROOM.background)
     pen.circle(reach * sin(reader), -reach * cos(reader), 5)
     pen.no_stroke()
     pen.fill(ROOM.foreground)
     pen.circle(reach * sin(reader), -reach * cos(reader), 2)
 
-    read = float(np.interp(reader, AWAY, sent @ LUMINANCE))
+    read = float(np.interp(reader, ANGLES, sent @ LUMINANCE))
     ring = rings(reach)[-2]
     pen.text_style(font_family=kit.SANS, font_size=12)
     for down, part, says in (
-        (-158, tip(-lamp), ("The coat mirrors the lamp:", "narrow, and white")),
-        (-108, (ring * sin(1.05), -ring * cos(1.05)), ("Each ring is ten times", "the light of the one within")),
-        (-58, tip(radians(60)), ("The paint scatters red;", "dashed, it has no coat")),
-        (4, (reach, 4), ("Cut through: a level coat", "over rough paint")),
+        (-170, tip(sent, -lamp), ("The coat mirrors the lamp: narrow, and", "white, since varnish mirrors every wave alike")),
+        (-122, (ring * sin(1.0), -ring * cos(1.0)), ("Each ring is ten times", "the light of the one within")),
+        (-74, tip(bare, radians(48)), ("The flakes: broad, and blue, since they mirror", "through the resin. At a slant hardly any do")),
+        (-26, tip(bare, radians(80)), ("Dashed: the same paint past the tape,", "which has no coat")),
+        (22, (reach, 14), ("Cut through: flakes a few degrees from flat",)),
     ):
         pen.no_fill()
         pen.stroke(ROOM.ash)
         pen.stroke_width(0.75)
-        pen.polygon([part, (188, down - 4), (196, down - 4)], closed=False)
+        pen.polygon([part, (206, down - 4), (214, down - 4)], closed=False)
         pen.no_stroke()
         pen.fill(ROOM.foreground)
         for line, words in enumerate(says):
-            pen.text(words, 201, down + 15 * line)
+            pen.text(words, 219, down + 15 * line)
     pen.text_style(font_family=kit.MONO, font_size=11)
     pen.fill(ROOM.ash)
-    pen.text(f"at {round(degrees(reader))}°", -reach, -reach + 2)
-    pen.text(f"{read:.3f}", -reach, -reach + 17)
+    pen.text(f"at {round(degrees(reader))}°", -reach, -reach + 4)
+    pen.text(f"{read:.3f}", -reach, -reach + 19)
