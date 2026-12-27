@@ -14,13 +14,17 @@ from sigil.world import Material, Mesh, material, texture
 from painted_fields.laying import Sheet, blurred, encoded
 
 MAPS = {
+    "height": "How high it stands, black to white over",
     "color_texture": "What it sends back",
     "normal_texture": "Which way it faces",
-    "roughness_texture": "How dull it is",
+    "roughness_texture": "How dull it is, or looks where its ridges are too fine to see",
     "metallic_texture": "What of it is leaf",
     "clearcoat_texture": "Where a clear layer lies",
     "clearcoat_normal_texture": "Which way that faces",
-    "clearcoat_roughness_texture": "How dull that is, and where it has bloomed",
+    "clearcoat_roughness_texture": "How dull that is, where it sank in and where it has bloomed",
+    "lead": "How much lead stops X-rays",
+    "carbon": "Where carbon stops infrared",
+    "glow": "What it gives back under ultraviolet",
 }
 
 
@@ -32,24 +36,35 @@ def picture(field: np.ndarray) -> Image:
     return Image.from_rgba8(columns, rows, pixels)
 
 
-def facing(height: np.ndarray, fine: float) -> np.ndarray:
+def slopes(height: np.ndarray, fine: float, soft: float) -> tuple[np.ndarray, np.ndarray]:
+    down, across = np.gradient(blurred(height, soft * fine), 1 / fine)
+    return down, across
+
+
+def widened(rough: np.ndarray, height: np.ndarray, fine: float, soft: float, seen: float = 0.7) -> np.ndarray:
+    """How dull a face looks whose ups and downs are finer than what is ``seen``: a shine is spread as wide as they turn it."""
+    turns = sum(np.maximum(blurred(way * way, seen * fine) - blurred(way, seen * fine) ** 2, 0) for way in slopes(height, fine, soft))
+    return (rough ** 4 + np.minimum(2 * turns, 0.3)) ** 0.25
+
+
+def facing(height: np.ndarray, fine: float, soft: float = 0.35) -> np.ndarray:
     """A normal map worked out in full numbers and only then rounded, so that a gentle slope is no stair."""
-    down, across = np.gradient(blurred(height, 0.35 * fine), 1 / fine)
+    down, across = slopes(height, fine, soft)
     faces = np.dstack([-across, down, np.ones_like(across)])
     return faces / np.linalg.norm(faces, axis=2, keepdims=True) * 0.5 + 0.5
 
 
 def maps(sheet: Sheet) -> dict[str, Image]:
     """All that the material is told, each by the word it is told by."""
-    level = np.where(sheet.coat > 0.05, np.maximum(sheet.level, sheet.height), sheet.height)
+    level = np.where(sheet.film > 0, sheet.level, sheet.height)
     return {
         "color_texture": picture(encoded(sheet.color)),
         "normal_texture": picture(facing(sheet.height, sheet.fine)),
-        "roughness_texture": picture(sheet.rough),
+        "roughness_texture": picture(widened(sheet.rough, sheet.height, sheet.fine, 0.35)),
         "metallic_texture": picture(sheet.metal),
         "clearcoat_texture": picture(sheet.coat),
-        "clearcoat_normal_texture": picture(facing(level, sheet.fine)),
-        "clearcoat_roughness_texture": picture(0.05 + 0.6 * sheet.haze),
+        "clearcoat_normal_texture": picture(facing(level, sheet.fine, 0.5)),
+        "clearcoat_roughness_texture": picture(widened(0.08 + 0.6 * sheet.haze, level, sheet.fine, 0.5)),
     }
 
 

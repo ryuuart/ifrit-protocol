@@ -192,32 +192,39 @@ def wheat() -> list[Mark]:
 
 
 def land(first: int, across: bool) -> Callable[[], list[Mark]]:
-    """The ploughed field: dark ridges that run to the vanishing point, or a dry brush drawn over them from side to side."""
+    """The ploughed field: dark ridges that run to the vanishing point, or a dry brush drawn across them."""
     chance = np.random.default_rng(first)
 
     def ridges():
         # They end along the foot of the picture and then up its right side, ever closer.
-        ends_at, up = [(to_x, HIGH - BARE) for to_x in np.arange(1405, WIDE - BARE, 50)], HIGH - BARE
-        while up > AWAY[1] + 30:
+        ends_at, up = [(to_x, HIGH - BARE) for to_x in np.arange(1420, WIDE - BARE, 60)], HIGH - BARE
+        while up > AWAY[1] + 22:
             ends_at.append((WIDE - BARE, up))
-            up -= 8 + 0.075 * (up - AWAY[1])
-        for to_x, to_y in ends_at:
-            whole = path((AWAY[0] + 9, AWAY[1] + 9 * (to_y - AWAY[1]) / (to_x - AWAY[0])), (to_x, to_y))
+            up -= 8 + 0.1 * (up - AWAY[1])
+        for at, (to_x, to_y) in enumerate(ends_at):
+            # Every other one starts further out, for there is no room for all where they meet.
+            near = (0.03, 0.2, 0.09, 0.2)[at % 4]
+            whole = path((AWAY[0] + near * (to_x - AWAY[0]), AWAY[1] + near * (to_y - AWAY[1])), (to_x, to_y))
             whole = whole[[x > sum(ditch(y)) + 3 for x, y in whole]]
             # Laid in lengths, for no brush holds enough to run the whole way.
             for start in range(0, len(whole) - 20, 120):
                 part = whole[start:start + 135]
-                far = (part[:, 1].mean() - AWAY[1]) / 600
-                yield Mark(part, 0, size=0.3 + 0.85 * far, parts=(0.42 + chance.uniform(-0.15, 0.15), 0.35, 0.25))
+                far = hypot(part[:, 0].mean() - AWAY[0], part[:, 1].mean() - AWAY[1]) / 700
+                yield Mark(part, 0, size=0.16 + 1.15 * far * (0.35 + 0.65 * abs(sin(atan2(to_y - AWAY[1], to_x - AWAY[0])))),
+                           parts=(0.75 + chance.uniform(-0.15, 0.15), 0.12, 0.13))
 
     def dragged():
-        y = 402.0
-        while y < HIGH - 20:
-            left, down = sum(ditch(y)) + 6, (y - AWAY[1]) / 600
-            for x in np.arange(left + 60, WIDE - 10, 150):
-                yield Mark(bowed(x, y + chance.uniform(-4, 4), chance.normal(0.03, 0.05), 175 * min(1, 0.6 + down), 0.02), 0,
-                           size=0.4 + 0.9 * down, load=chance.uniform(0.8, 1.25), parts=(0.6, 0.35 + chance.uniform(-0.1, 0.2), 0.14))
-            y += 10 + 27 * down
+        # Across the furrows and round the point they run to, so that it breaks on each.
+        far = 60.0
+        while far < 850:
+            down = far / 700
+            for turn in np.arange(0.1 + chance.uniform(0, 0.12), 1.05, 0.11 + 5 / far):
+                x, y = AWAY[0] + far * cos(turn), AWAY[1] + 8 + far * sin(turn)
+                long = (30 + 150 * down) * chance.uniform(0.7, 1.2)
+                if x < WIDE - BARE - 6 and y < HIGH - BARE - 6 and x > sum(ditch(y)) + 12 and y - 0.5 * long * cos(turn) > AWAY[1] + 6:
+                    yield Mark(bowed(x, y, turn + pi / 2 + chance.normal(0, 0.05), long, 0.06), 0,
+                               size=0.25 + 0.95 * down, load=chance.uniform(1.2, 1.9), parts=(0.98, chance.uniform(0, 0.03)))
+            far += 7 + 23 * down
     return lambda: numbered(first, dragged() if across else ridges())
 
 
@@ -274,7 +281,7 @@ def signature() -> list[Mark]:
                "L": ["M1 0 L1 20 L11 20"], "D": ["M1 0 L1 20", "M1 20 C15 20 15 0 1 0"], "S": ["M12 2 C4 -3 -2 6 6 9.5 C16 14 8 23 0 18"]}
 
     def made():
-        x = 1420.0
+        x = 1050.0
         for letter in "FIELDS":
             for line in letters[letter]:
                 drawn = Path.from_svg(line)

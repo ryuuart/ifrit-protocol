@@ -9,8 +9,8 @@ tool, its paints and where it goes, and finds the rest under it.
 
 The panel is worked as a painter's reconstruction is. Down its left side each of
 the first coats stops a step further in than the one before, from bare oak to
-finished paint. Its old varnish has been cleaned from one window of the sky, and
-low on the right a piece of it is lost.
+finished paint. Its old varnish has been cleaned from one window of the sky,
+where old holes are filled and matched, and low in the wheat a piece is lost.
 
 The lists are worked through in ``painted_fields/``: how paint is laid in
 ``laying``, what leaf, varnish and years do in ``ageing``, where each stroke
@@ -23,8 +23,8 @@ EDIT THESE FIRST, a word or a number each
   TOOLS: ``load`` how full it is and ``runs`` how far it goes on that, ``furrow`` how deep its hairs cut, ``lip`` what it shoves
     aside and ``pick`` how much wet paint it takes up.
   PASSES: from the wood up, a tool, its paints and where they go. Leave one out, or change one word of it.
-  AGES: what has been done to a panel since. WINDOW, LOSS: where the varnish is off, and where the paint is.
-  CROSSED, STROKES: what the crossing sets against each other. PLACE, PASSAGE: what is seen close.
+  AGES: what has been done to a panel since. WINDOW, LOSS, FILLED: where the varnish is off, where the paint is gone too, and which holes are mended.
+  CROSSED, STROKES: what the crossing sets against each other. CLOSE, PLACE, PASSAGE: what is seen close.
   LAMP, SWING: how far off and how low over the panel the lamp is, and the seconds from side to side and back.
   CUT: where the panel is cut through.
 """
@@ -39,7 +39,7 @@ import numpy as np
 
 from sigil import Gradient, Graphics, Image, Path, kit, shapes, sketch, use_time
 from sigil.color import mix
-from sigil.elements import box, image, rule, text
+from sigil.elements import box, image, row, rule, text
 from sigil.plot import dots, line, path, plot
 from sigil.signals import computed
 from sigil.world import camera, cuboid, environment, group, lumens, material, model, plane, rect_light, scene, spot_light
@@ -53,29 +53,31 @@ from painted_fields.wearing import MAPS, body, maps, picture as drawn, worn
 # A unit is half a millimetre, and the panel is 80 centimetres by 50.
 
 PAINTS = {
-    "Gesso": Paint("#e6dfcf", 2.0, stiff=0.3, hides=2.4, oil=0.05, glow="#4a5b80"),
-    "Bone black": Paint("#1b1917", 0.25, stiff=0.5, hides=3, oil=0.1, carbon=1),
-    "Thin umber": Paint("#c48a4e", 0.4, stiff=0, hides=0, oil=0.3),
-    "Lead white": Paint("#f4f0e2", 4.8, stiff=0.97, hides=3, oil=0.35, lead=1, glow="#a7a7b8"),
-    "Lead-tin yellow": Paint("#f3cf48", 4.8, stiff=0.92, hides=2.2, oil=0.35, lead=0.85, glow="#6e6140"),
-    "Yellow ochre": Paint("#c1842c", 3.9, stiff=0.8, hides=1.5, oil=0.45, glow="#1c1206"),
-    "Burnt sienna": Paint("#7d3216", 3.4, stiff=0.7, hides=0.9, oil=0.5, glow="#0e0503"),
-    "Ultramarine": Paint("#1c3a9e", 3.4, stiff=0.6, hides=0.6, oil=0.6, glow="#05070f"),
-    "Green earth": Paint("#3f6240", 2.8, stiff=0.6, hides=0.7, oil=0.5, glow="#070b08"),
-    "Egg tempera": Paint("#b9483a", 0.9, stiff=0.95, hides=1.1, oil=0.1, glow="#1a0c0a"),
-    "Madder": Paint("#c23a4e", 0.9, stiff=0, hides=0, oil=1, glow="#ff7a35"),
-    "Brown glaze": Paint("#e9d9b4", 2.4, stiff=0, hides=0, oil=1, glow="#4b3a1c"),
-    "Bole": Paint("#8a2f1b", 0.5, hides=2, glow="#140504"),
-    "Leaf": Paint("#ffd27a", 0.1, hides=9, metal=True),
-    "Old resin": Paint("#d9a136", 0.38, stiff=0, hides=0, glow="#86b596"),
-    "Fresh resin": Paint("#fbf6e6", 0.25, stiff=0, hides=0, glow="#2b3658"),
-    "Retouching": Paint("#6b8dc0", 1.4, stiff=0.6, hides=2, oil=0.3),
+    "Gesso": Paint("#e6dfcf", 1.4, stiff=0.3, hides=3, oil=0.05, glow="#4a5b80"),
+    "Bone black": Paint("#1b1917", 0.07, stiff=0.5, hides=12, oil=0.1, carbon=1),
+    "Thin umber": Paint("#d8b07c", 0.05, stiff=0, hides=0, oil=0.3),
+    "Lead white": Paint("#f4f0e2", 3.3, stiff=0.97, hides=3.6, oil=0.35, lead=1.3, glow="#a7a7b8"),
+    "Lead-tin yellow": Paint("#f3cf48", 3.3, stiff=0.92, hides=2.8, oil=0.35, lead=1.1, glow="#6e6140"),
+    "Yellow ochre": Paint("#c1842c", 3.0, stiff=0.8, hides=2, oil=0.45, glow="#1c1206"),
+    "Burnt sienna": Paint("#7d3216", 2.6, stiff=0.7, hides=1.2, oil=0.5, glow="#0e0503"),
+    "Raw umber": Paint("#453326", 2.6, stiff=0.6, hides=1.6, oil=0.05, glow="#0c0805"),
+    "Ultramarine": Paint("#1c3a9e", 2.6, stiff=0.6, hides=0.8, oil=0.6, glow="#05070f"),
+    "Green earth": Paint("#3f6240", 2.2, stiff=0.6, hides=0.9, oil=0.5, glow="#070b08"),
+    "Chalk white": Paint("#eadfca", 2.4, stiff=0.97, hides=3, oil=0, glow="#4a5b80"),
+    "Egg tempera": Paint("#b9483a", 0.08, stiff=0.95, hides=14, oil=0.1, glow="#1a0c0a"),
+    "Madder": Paint("#c4425a", 0.08, stiff=0, hides=0, oil=1, glow="#ff7a35"),
+    "Brown glaze": Paint("#cfb27a", 0.1, stiff=0, hides=0, oil=1, glow="#4b3a1c"),
+    "Bole": Paint("#8a2f1b", 0.1, hides=10, glow="#140504"),
+    "Leaf": Paint("#ffd27a", 0.0002, hides=9, metal=True),
+    "Old resin": Paint("#efd08a", 0.08, stiff=0, hides=0, glow="#86b596"),
+    "Fresh resin": Paint("#fdfaf0", 0.05, stiff=0, hides=0, glow="#2b3658"),
 }
 TOOLS = {
     "Wide hog": Tool(74, hair=1.6, runs=2600, lip=0.25, furrow=0.5, ragged=0.012),
     "Rag": Tool(80, hair=2, runs=3000, lip=0, furrow=0.2, ragged=0.01),
     "Hog flat": Tool(27),
-    "Starved hog": Tool(30, load=0.24, runs=230, lip=0.05, streak=0.7, ragged=0.16),
+    "Starved hog": Tool(27, load=0.24),
+    "Soft flat": Tool(27, lip=0.05, furrow=0.12),
     "Sable": Tool(3.4, hair=0.6, runs=3000, lip=0.1, furrow=0.3, ragged=0.01),
     "Palette knife": Tool(38, hair=2, runs=500, lip=1.0, furrow=0.1, streak=0.35, pick=0.004, ragged=0.13),
 }
@@ -110,21 +112,24 @@ PASSES = [
     Pass("Sky", "Hog flat", ("Ultramarine", "Lead white", "Lead-tin yellow"), picture.sky, dries=False),
     Pass("Cloud", "Palette knife", ("Lead white", "Ultramarine", "Lead-tin yellow"), picture.cloud),
     Pass("Hills", "Hog flat", ("Ultramarine", "Lead white", "Green earth", "Yellow ochre"), picture.hills),
-    Pass("Ridges", "Hog flat", ("Burnt sienna", "Ultramarine", "Green earth"), picture.land(900, across=False)),
-    Pass("Scumble", "Starved hog", ("Burnt sienna", "Lead white", "Lead-tin yellow"), picture.land(950, across=True)),
+    Pass("Ridges", "Hog flat", ("Raw umber", "Burnt sienna", "Ultramarine"), picture.land(900, across=False)),
+    Pass("Scumble", "Starved hog", ("Chalk white", "Burnt sienna"), picture.land(950, across=True)),
     Pass("Wheat", "Hog flat", ("Lead-tin yellow", "Yellow ochre", "Burnt sienna", "Lead white", "Green earth"), picture.wheat, dries=False),
     Pass("Stalks", "Brush handle", does=lambda sheet: [scratch(sheet, mark, 2.2) for mark in picture.stalks()]),
-    Pass("Ditch", "Hog flat", ("Ultramarine", "Lead white", "Green earth"), picture.water),
+    Pass("Ditch", "Soft flat", ("Ultramarine", "Lead white", "Green earth"), picture.water),
     Pass("Its water", "Soft brush", ("Brown glaze",), does=lambda sheet: glaze(sheet, in_ditch(sheet), PAINTS["Brown glaze"], PAINTS["Brown glaze"].body)),
     Pass("Poplars", "Hog flat", ("Green earth", "Ultramarine", "Burnt sienna", "Lead-tin yellow"), picture.poplars),
     Pass("Sun", "Gilder's tip", ("Bole", "Leaf"),
          does=lambda sheet: gild(sheet, disc(sheet, *SUN, ROUND), SUN, ROUND - 15, PAINTS["Bole"], PAINTS["Leaf"], raised=9)),
     Pass("Shadow", "Soft brush", ("Madder",), does=lambda sheet: glaze(sheet, shaded(sheet), PAINTS["Madder"], PAINTS["Madder"].body)),
-    Pass("Name", "Sable", ("Lead-tin yellow",), picture.signature),
+    Pass("Name", "Sable", ("Ultramarine",), picture.signature),
 ]
 
 WINDOW = 852, 40, 236, 328                      # left, top, width and height of what has been cleaned
-LOSS = 1478, 790, 35
+LOSS = 905, 868, 46
+FILLED = [(958, 266, 9), (908, 66, 7), (980, 288, 4),           # old holes that have been mended, some of them along a crack
+          *((1008 + 5 * sin(at * 1.7), 74 + 9 * at, 1.8 + 0.5 * sin(at * 2.6)) for at in range(8))]
+STRATA = "Oak", "Ground", "Wash", "Dead colour"                                  # the coats that show, step by step, where a piece is lost
 
 
 class Age(NamedTuple):
@@ -155,7 +160,11 @@ class Painting:
 
 def face(sheet: Sheet) -> np.ndarray:
     """How high each cell stands with the clear layer that lies on it."""
-    return np.where(sheet.coat > 0.05, np.maximum(sheet.level, sheet.height), sheet.height)
+    return sheet.height + sheet.film
+
+
+def deep(units: float) -> str:
+    return f"{units / 2:.2f} mm" if units >= 0.2 else f"{units * 500:.0f} µm" if units >= 0.002 else f"{units * 500:.1f} µm"
 
 
 def put(sheet: Sheet, marks: list[Mark], tool: Tool, paints: list[Paint]) -> None:
@@ -187,8 +196,10 @@ def painted(region=(0, 0, WIDE, HIGH), fine: float = 1.0, passes=PASSES, paints=
         cut_through()
         if each.dries:
             sheet.dry()
+        if each.name in STRATA:
+            sheet.strata.append((sheet.height.astype(np.float16), sheet.color.astype(np.float16)))
         rise = face(sheet) - before
-        left = rise > 0.04
+        left = rise > 0.004
         made.told.append((len(marks), left.mean(), rise[left].mean() if left.any() else 0))
     return made
 
@@ -204,14 +215,12 @@ def aged(new: Sheet, age: Age, paints=PAINTS) -> Sheet:
     cleaned = smoothstep(-1.5, 1.5, inside + 2 * noise(sheet.x, sheet.y, 9, 9, 81)) * where * age.window
     if age.resin:
         damp = smoothstep(1.1, 0.2, np.hypot((sheet.x - WHOLE) / 210, (sheet.y - HIGH) / 170)) if age.damp else None
-        ageing.varnish(sheet, paints[age.resin], where - cleaned, paints[age.resin].body, 0.42 if age.resin == "Old resin" else 0.1, damp)
+        ageing.varnish(sheet, paints[age.resin], where - cleaned, paints[age.resin].body, age.resin == "Old resin", damp)
     if age.window:
-        ageing.varnish(sheet, paints["Fresh resin"], cleaned, paints["Fresh resin"].body, 0.1)
-        # A little new paint over old damage, matched to what is round it by the light of day.
-        put(sheet, [Mark(bowed(x, y, angle, 40), 90 + at, size=0.6, load=1.4) for at, (x, y, angle) in
-                    enumerate(((952, 262, 0.05), (966, 274, 0), (940, 279, 0.1), (962, 290, 0.02), (886, 88, -0.3), (897, 99, -0.25)))], TOOLS["Hog flat"], [paints["Retouching"]])
+        ageing.varnish(sheet, paints["Fresh resin"], cleaned, paints["Fresh resin"].body)
+        ageing.retouched(sheet, np.max([size - np.hypot((sheet.x - x) * 0.8, sheet.y - y) for x, y, size in FILLED], 0))
     if age.lost:
-        ageing.lost(sheet, LOSS[2] - np.hypot((sheet.x - LOSS[0]) * 0.8, sheet.y - LOSS[1]), paints["Gesso"].color, ageing.OAK)
+        ageing.lost(sheet, LOSS[2] - np.hypot((sheet.x - LOSS[0]) * 0.8, sheet.y - LOSS[1]))
     return sheet
 
 
@@ -239,14 +248,16 @@ def on_panorama(direction) -> tuple[float, float]:
 
 
 def room(screen) -> Graphics:
-    """What is round the table: a dim warm room, the window that DAY lights it by, the wall behind where the lamp falls on it, and a
-    white screen with a light on it, the way that leaf looks."""
+    """What is round the table: a dim warm room, the window that DAY lights it by, the wall behind where the lamp falls on it, with
+    a dark ledge and a slot of light over it for the knife and the glass to mirror, and a white screen with a light on it, the way that leaf looks."""
     pen = Graphics(512, 256)
     pen.scale(0.5)
     pen.no_stroke()
     pen.fill(Gradient.linear(0, 0, 0, 512, [("#5f5041", 0), ("#524538", 0.48), ("#77675a", 0.52), ("#5f4f3e", 1)]))
     pen.rect(0, 0, 1024, 512)
     for direction, wide, high, stops in (((-0.15, 0.3, -0.95), 330, 110, [("#6f6150", 0), ("#dcc9ac", 0.4), ("#524538", 1)]),
+                                         ((0.25, 0.14, -0.96), 330, 44, [("#241910", 0), ("#1c130c", 1)]),
+                                         ((0.03, 0.42, -0.96), 118, 32, [("#8f8068", 0), ("#ffffff", 0.2), ("#ffffff", 0.97), ("#8f8068", 1)]),
                                          (DAY["position"], 26, 66, [("#ffffff", 0), ("#eef4ff", 1)])):
         x, y = on_panorama(direction)
         for turn in (-1024, 0, 1024):
@@ -350,7 +361,8 @@ def list_drawn():
         path(Path.line(CUT, 0, CUT, HIGH), stroke=KEY, stroke_width=1.5), view_box=(-4, -4, WIDE + 8, HIGH + 8))
 
 
-ENLARGED, TALL = 8, 18                          # how many times as high as they are long the coats are drawn, and the units there is room for
+ENLARGED, TALL = 8, 14                          # how many times as high as they are long the coats are drawn, and the units there is room for
+THICKER = 5                                     # and how much thicker again the varnish, which would be a hair otherwise
 
 
 def cross_section() -> Image:
@@ -371,17 +383,29 @@ def cross_section() -> Image:
         edge = (over[laid] - level < 0.12) & (over[laid] - under[laid] > 0.4)           # a line where each stroke ends
         shown[:, laid] = np.where(inside[..., None], colors[places[laid]][None] * np.where(edge, 0.5, 1)[..., None], shown[:, laid])
     column = round(CUT * old.fine)
-    resin = (level >= tops[-1]) & (level < tops[-1] + np.maximum(old.level - old.height, 0)[places, column] * (old.coat[places, column] > 0.3))
-    shown = np.where(resin[..., None], linear("#c98a1e"), shown)
+    film, aged_there = old.film[places, column], old.old[places, column] > 0.5
+    resin = (level >= tops[-1]) & (level < tops[-1] + THICKER * np.maximum(film, 0.05) * (film > 0.01))
+    shown = np.where(resin[..., None], np.where(aged_there[:, None], linear("#6e3d08"), linear("#fffef8")), shown)
     return drawn(encoded(shown))
+
+
+def along_cut():
+    """What the cut goes through, from top to foot, drawn over it to the same scale."""
+    _, top, _, high = WINDOW
+
+    def part(start: float, end: float, words: str):
+        return box(text(words, classes="caption"), width=f"{(end - start) / HIGH:.2%}", border_top=f"1.5px solid {kit.PALETTE.figure if words else 'transparent'}", padding=(4, 0, 0, 0))
+
+    return row(part(0, top, ""), part(top, top + high, "Cleaned window: fresh varnish, a pale line"), part(top + high, top + high + 6, ""),
+               part(top + high + 6, HIGH - BARE, "Old varnish, brown"))
 
 
 def listed():
     made, _ = whole()
     return kit.table([(kit.tag(at + 1, each.name), each.tool, each.paints[0] + (f" +{len(each.paints) - 1}" if len(each.paints) > 1 else "") if each.paints else "",
-                       f"{count:,}" if count else "", "" if not each.paints else f"{share:.0%}" if share >= 0.01 else "<1%", f"{deep / 2:.2f}" if each.paints else "")
-                      for at, (each, (count, share, deep)) in enumerate(zip(PASSES, made.told))],
-                     heads=("", "tool", "paints", "strokes", "covers", "mm"), left=[1, 2])
+                       f"{count:,}" if count else "", "" if not each.paints else f"{share:.0%}" if share >= 0.01 else "<1%", deep(thick) if each.paints else "")
+                      for at, (each, (count, share, thick)) in enumerate(zip(PASSES, made.told))],
+                     heads=("", "tool", "paints", "strokes", "covers", "deep"), left=[1, 2])
 
 
 def swing(angle):
@@ -406,10 +430,10 @@ CARD = 200, 122
 CROSSED = ["Lead white", "Ultramarine", "Burnt sienna", "Egg tempera", "Madder", "Old resin", "Leaf"]
 STROKES = {
     "Hog flat, full": ("Hog flat", lambda: [Mark(bowed(102, 62, -0.06, 150, 0.05), 7, size=1.7)]),
-    "The same, starved": ("Starved hog", lambda: [Mark(bowed(102, 62, -0.06, 150, 0.05), 7, size=1.5)]),
-    "Sable": ("Sable", lambda: [Mark(bowed(102, 34 + 7 * at, -0.03, 150, 0.03 * (at % 3 - 1)), 70 + at) for at in range(9)]),
+    "The same, starved": ("Starved hog", lambda: [Mark(bowed(102, 62, -0.06, 150, 0.05), 7, size=1.7)]),
+    "Sable, nine strokes": ("Sable", lambda: [Mark(bowed(102, 34 + 7 * at, -0.03, 150, 0.03 * (at % 3 - 1)), 70 + at) for at in range(9)]),
     "Palette knife": ("Palette knife", lambda: [Mark(bowed(102, 62, 0.05, 146, 0.02), 7, size=1.2)]),
-    "Through a stencil": ("Hog flat", lambda: [Mark(bowed(102, 26 + 19 * at, 0.04, 130), 80 + at) for at in range(5)]),
+    "Through a stencil, five": ("Hog flat", lambda: [Mark(bowed(102, 26 + 19 * at, 0.04, 130), 80 + at) for at in range(5)]),
 }
 
 
@@ -437,7 +461,7 @@ def card(fine: float = 2.4) -> Sheet:
     sheet.rough[:] = 0.85
     sheet.glow[:] = linear(PAINTS["Gesso"].glow)
     sheet.height[:] = weave(sheet)
-    black = PAINTS["Bone black"]._replace(body=2.6, stiff=0.95, hides=4)
+    black = PAINTS["Bone black"]._replace(body=1.8, stiff=0.95, hides=4)
     lay(sheet, [Mark(bowed(x, CARD[1] / 2, pi / 2, CARD[1] + 60), at, size=1.0) for at, x in enumerate((62, 86))], Tool(27, runs=900), [black])
     sheet.dry()
     return sheet
@@ -451,11 +475,11 @@ def tried(paint: str, stroke_name: str) -> tuple[Sheet, str]:
     before, ground = face(sheet), sheet.color.copy()
     put(sheet, marks(), TOOLS[tool], [PAINTS[paint]])
     rise = face(sheet) - before
-    there = rise > 0.05
+    there = rise > 0.004
     light = sheet.color @ np.array([0.2126, 0.7152, 0.0722])
     dark = ground.mean(-1) < 0.1
     hides = min(1, light[there & dark].mean() / light[there & ~dark].mean()) if (there & dark).any() else 0
-    return sheet, f"covers {there.mean():.0%}, {rise.max() / 2:.2f} mm, hides {hides:.0%}"
+    return sheet, f"covers {there.mean():.0%}, {deep(rise.max())}, hides {hides:.0%}"
 
 
 def written(entry, word: str) -> str:
@@ -476,7 +500,7 @@ def crossing():
     return box(
         text(""), *(box(text(name, classes="label"), text(written(TOOLS[tool], "Tool"), classes="code")) for name, (tool, _) in STROKES.items()),
         *(part for paint in CROSSED for part in (
-            box(text("Leaf on bole" if paint == "Leaf" else paint, classes="label"), text(written(PAINTS[paint], "Paint"), classes="code")),
+            box(text("Leaf, over raised gesso" if paint == "Leaf" else paint, classes="label"), text(written(PAINTS[paint], "Paint"), classes="code")),
             *(cell(paint, name) for name in STROKES))),
         classes="crossing", grid_template_columns=f"170px repeat({len(STROKES)}, 1fr)")
 
@@ -490,35 +514,35 @@ def primed(wide: float, high: float, fine: float) -> Sheet:
     return sheet
 
 
-def met(under: str | None, upper: str, dry: bool = False, loaded=(1.0,)) -> Sheet:
+def met(under: str | None, upper: str, dry: bool = False, loaded=(1.0,), load: float = 1) -> Sheet:
     """Four strokes down over a patch laid across."""
     sheet = primed(200, 150, 2.6)
-    paints = {"blue": [PAINTS["Ultramarine"]], "yellow": [PAINTS["Lead-tin yellow"]], "glaze": [Paint("#7f9be6", 1.1, stiff=0, hides=0, oil=1)],
+    paints = {"blue": [PAINTS["Ultramarine"]], "yellow": [PAINTS["Lead-tin yellow"]], "glaze": [PAINTS["Ultramarine"]._replace(hides=0, body=0.08)],
               "both": [PAINTS["Lead-tin yellow"], PAINTS["Ultramarine"]],
               "lights": [PAINTS["Lead-tin yellow"]._replace(color=mix(PAINTS["Lead-tin yellow"].color, PAINTS["Ultramarine"].color, 0.5))]}
     if under:
         lay(sheet, [Mark(bowed(100, 24 + 20.5 * at, 0.02, 176), 20 + at) for at in range(6)], TOOLS["Hog flat"], paints[under])
     if dry:
         sheet.dry()
-    lay(sheet, [Mark(bowed(50 + 33 * at, 76, pi / 2 + 0.03, 124, 0.02), 40 + at, size=1.1, parts=loaded) for at in range(4)], TOOLS["Hog flat"], paints[upper])
+    lay(sheet, [Mark(bowed(50 + 33 * at, 76, pi / 2 + 0.03, 124, 0.02), 40 + at, size=1.1, parts=loaded) for at in range(4)], TOOLS["Hog flat"]._replace(load=load), paints[upper])
     return sheet
 
 
 MEETINGS = (
-    ("Mixed on the slab", 'parts=(0.7, 0.3)', "Hair by hair, not quite stirred. A green.", dict(under=None, upper="both", loaded=(0.7, 0.3))),
+    ("Mixed on the slab", "parts=(0.5, 0.5)", "Half and half, hair by hair, not quite stirred. A green.", dict(under=None, upper="both", loaded=(0.5, 0.5))),
     ("Yellow into wet blue", "dries=False", "Yellow where it starts, and greener the farther it has gone.", dict(under="blue", upper="yellow")),
     ("Blue into wet yellow", "dries=False", "Blue has the stronger voice: it stays itself for longer.", dict(under="yellow", upper="blue")),
     ("Yellow over dry blue", "dries=True", "Nothing is taken up. It is yellow to the end.", dict(under="blue", upper="yellow", dry=True)),
-    ("A blue glaze over dry yellow", "hides=0", "Light goes through the blue, off the yellow and out again.", dict(under="yellow", upper="glaze", dry=True)),
-    ("The two mixed as lights", "color.mix(yellow, blue, 0.5)", "What a screen does. No paint does this.", dict(under=None, upper="lights")),
+    ("The blue as a glaze, on dry yellow", "hides=0, body=0.08, load=0.35", "The same blue let down with oil. Light goes through it, off the yellow and out again.", dict(under="yellow", upper="glaze", dry=True, load=0.35)),
+    ("The two mixed as lights", "color.mix(yellow, blue, 0.5)", "Half and half again, as a screen does it: a grey. These two paints cannot reach it.", dict(under=None, upper="lights")),
 )
 
 
-def pulled(paint: Paint, tool: Tool, load: float = 1) -> Sheet:
+def pulled(paint: Paint, tool: Tool) -> Sheet:
     sheet = primed(230, 84, 3)
     lay(sheet, [Mark(bowed(22 + 17 * at, 42, pi / 2 - 0.12, 80), 60 + at, load=0.9) for at in range(12)], TOOLS["Hog flat"], [PAINTS["Burnt sienna"]])
     sheet.dry()
-    lay(sheet, [Mark(bowed(114, 42, 0.03, 190, -0.05), 9, load=load)], tool, [paint])
+    lay(sheet, [Mark(bowed(114, 42, 0.03, 190, -0.05), 9)], tool, [paint])
     return sheet
 
 
@@ -540,6 +564,16 @@ def place() -> Sheet:
     return aged(painted(PLACE, 2.6).sheet, AGES["Half cleaned"])
 
 
+EVEN = Graphics(8, 4)
+EVEN.clear("white")
+
+
+def even(sheet: Sheet, height: float):
+    """The same light from every side, seen through crossed polarisers, which stop what a surface mirrors and pass what comes from within."""
+    return lit(model(body(sheet, 2), material=worn({word: maps(sheet)[word] for word in ("color_texture", "roughness_texture", "metallic_texture")}, specular=0)),
+               camera((0, 0, 1000), orthographic=sheet.high * 0.97), environment=environment(EVEN, intensity=1.05, specular=0), height=height)
+
+
 def under_ultraviolet(sheet: Sheet, **said):
     """What each surface gives back. An emissive colour glows whatever falls on it, so here it is lit all over."""
     told = {"emissive_texture": drawn(encoded(sheet.glow * 0.9 + linear("#150d3a"))), "normal_texture": maps(sheet)["normal_texture"]}
@@ -555,8 +589,7 @@ def under_infrared(sheet: Sheet) -> Image:
 
 def under_x_rays(sheet: Sheet) -> Image:
     """White where lead stops them, by how much of it there is. Leaf is too thin to tell."""
-    grain = 0.03 * noise(sheet.x, sheet.y, 300, 5, 95)
-    return drawn(0.1 + grain + 0.85 * (1 - np.exp(-0.11 * sheet.lead)) - 0.1 * (sheet.lead < 0.4))
+    return drawn(0.13 + 0.16 * (sheet.grain - 0.5) + 0.8 * (1 - np.exp(-0.11 * sheet.lead)))
 
 
 def six_lamps():
@@ -568,23 +601,23 @@ def six_lamps():
 
     yield kit.figure(close(sheet, raking(sheet, 7), height=high), label="Raking", code="raking(sheet, low=0.27)",
                      caption="Relief: which stroke lies on which, the curled edges of the cracks, and the dents of the punch.")
-    yield kit.figure(close(sheet, raking(sheet, 3.6, 90, 3), height=high, tilt=0.02), label="Square on", code="raking(sheet, low=3)",
-                     caption="Colour alone. Now the window that was cleaned is plain, its right edge between the cloud and the sun.")
+    yield kit.figure(even(sheet, high), label="Even light, crossed polarisers", code="environment(EVEN, specular=0)",
+                     caption="Colour alone, with every shadow and gleam gone. The window that was cleaned is plain, its right edge between the cloud and the sun. Leaf is nearly all gleam, so it goes dark.")
     yield kit.figure(close(sheet, rect_light((0, 1.5 * wide, 2.3 * wide), (0, 0, 0), width=1.7 * wide, height=0.9 * wide,
                                              intensity=lumens(1.9, 2.75 * wide, width=1.7 * wide, height=0.9 * wide)), height=high, tilt=0.45),
                      label="A panel, mirrored", code="rect_light(...)", caption="Gloss: fresh varnish and leaf show the panel, each where it faces it. Old resin has gone dull.")
     yield kit.figure(under_ultraviolet(sheet, height=high), label="Ultraviolet", code="emissive_texture=glow",
-                     caption="Old resin glows green and is gone from the window. New paint in there, a little too blue by day, is dark, and so is leaf, which is never varnished.")
+                     caption="Old resin glows green, and is gone from the window. Dark in there are old holes, filled, and matched so well that by day they hardly show. Leaf is dark too, for it was never varnished.")
     yield kit.figure(flat(under_infrared(sheet)), label="Infrared", code="under_infrared(sheet)",
                      caption="A picture of the carbon. Under the paint the sun was first drawn lower and to the left.")
     yield kit.figure(flat(under_x_rays(sheet)), label="X-ray", code="under_x_rays(sheet)",
-                     caption="A picture of the lead, by its thickness: the knife's white is the densest. Leaf stops none, and the grain of the oak shows.")
+                     caption="A picture of the lead, by its thickness: the knife's white is the densest. The filled holes have none, and through the sun, where there is none either, comes the grain of the oak.")
 
 
 def four_ages():
     new = painted(PASSAGE, 3.4).sheet
     said = {"New": "Every colour as it was mixed, and each as dull or bright as its oil.",
-            "Varnished": "One level face over all of them, and it gleams.",
+            "Varnished": "One shine over all of them, but where the paint is lean and drinks it.",
             "Old": "The lead white has cracked in a net, dirt is in it, and the resin is brown.",
             "Cleaned": "The colour comes back. The cracks do not go."}
     for name, words in said.items():
@@ -593,12 +626,32 @@ def four_ages():
                          intensity=lumens(0.7, 2.7 * sheet.wide, width=0.8 * sheet.wide, height=0.5 * sheet.wide)), height=224), label=name, code=f'aged(new, AGES["{name}"])', caption=words)
 
 
+CLOSE = (
+    ("A scumble", (1300, 600), 'Pass("Scumble", "Starved hog", ...)', "A nearly dry brush of pale earth, dragged across dark furrows. It breaks on their crests. "
+     "There is little oil in it, so the varnish sank in and it is matt."),
+    ("A glaze", (520, 790), 'glaze(sheet, shaded(sheet), madder, ...)',
+     "Clear red madder ends in the wheat. The strokes beneath go on through it, and it is darkest between them."),
+    ("A scratch", (660, 730), "scratch(sheet, mark, 2.2)", "The wrong end of the brush through wet yellow, down to what had dried."),
+    ("A loss", (LOSS[0] - 100, LOSS[1] - 68), "ageing.lost(sheet, ...)", "A step for each of the first coats: dead colour, wash, ground and the oak."),
+)
+
+
+def near_by():
+    for name, (left, top), code, caption in CLOSE:
+        sheet = aged(painted((left, top, 200, 136), 3.6).sheet, AGES["Half cleaned"])
+        yield kit.figure(close(sheet, raking(sheet, 6.4, low=0.33), height=224), label=name, code=code, caption=caption)
+
+
 def told():
     """All that the material of the panel is told, and all of it worn."""
     _, sheet = whole()
-    for word, told_so in maps(sheet).items():
+    low, top = float(np.quantile(sheet.height, 0.001)), float(np.quantile(sheet.height, 0.9995))
+    kept = {"height": drawn((sheet.height - low) / (top - low)), **maps(sheet),
+            "lead": drawn(sheet.lead / np.quantile(sheet.lead, 0.999)), "carbon": drawn(sheet.carbon), "glow": drawn(encoded(sheet.glow))}
+    used = {"height": "body(sheet)", "lead": "under_x_rays(sheet)", "carbon": "under_infrared(sheet)", "glow": "under_ultraviolet(sheet)"}
+    for word, told_so in kept.items():
         yield kit.figure(kit.thumbnail(image(told_so, width=WIDE, height=HIGH), size=(WIDE, HIGH), width=325), label=word.removesuffix("_texture").replace("_", " "),
-                         code=word, caption=MAPS[word])
+                         code=used.get(word, word), caption=f"{MAPS[word]} {(top - low) / 2:.1f} mm" if word == "height" else MAPS[word])
     yield kit.figure(close(sheet, raking(sheet, 6, 140, 0.5), height=203, apart=4, tilt=0), label="All of them worn", code="worn(maps(sheet))", caption="On a mesh of the same heights, which casts.")
 
 
@@ -610,28 +663,29 @@ def changed():
                               camera((-560, 760, 3000), (0, 500, -150), fov="19.6deg", near=100), height=420), label=name, code=code, caption=caption)
 
     fine = 0.8
-    knives = [each._replace(tool="Palette knife") if each.tool in ("Hog flat", "Starved hog") else each for each in PASSES]
+    hogs = "Hog flat", "Starved hog", "Soft flat", "Wide hog"
+    knives = [each._replace(tool="Palette knife") if each.tool in hogs and each.name != "Ground" else each for each in PASSES]
     red = [each._replace(paints=("Burnt sienna",) * 4) if each.name == "Dead colour" else each for each in PASSES]
     long = {name: paint._replace(stiff=0) for name, paint in PAINTS.items()}
     old = AGES["Half cleaned"]
-    yield seen("Every brush a knife", 'each._replace(tool="Palette knife")', "The same strokes, broad and flat. The scumble is gone, for a full blade covers all.",
+    yield seen("Every hog a knife", 'each._replace(tool="Palette knife")', "From the dead colour up, the same strokes, broad and flat. The scumble is gone, for a full blade covers all.",
                aged(painted(fine=fine, passes=knives).sheet, old))
     yield seen("A red dead colour", 'each._replace(paints=("Burnt sienna",) * 4)', "It looks through wherever a stroke stops short of the next, and sets the blues off.",
                aged(painted(fine=fine, passes=red).sheet, old))
-    yield seen("Every paint long", "paint._replace(stiff=0)", "The same strokes in paint let down with oil until it flows. The strokes stay, and the mark of every hair is gone.",
+    yield seen("Every paint long", "paint._replace(stiff=0)", "The same strokes in paint let down with oil until it flows. The colour of each stays, and of its relief the broad swell.",
                aged(painted(fine=fine, paints=long).sheet, old, long))
     yield seen("Another hour", "lamp(lambda: 90)", "The lamp over the top edge. Strokes that lay hidden stand up and the others lie down.", whole()[1], 90.0)
 
 
-@sketch(size=(1440, 6900), capture_at=0, pixel_ratio=2)
+@sketch(size=(1440, 7600), capture_at=0, pixel_ratio=2)
 def painted_fields():
     time = use_time()
     angle = computed(lambda: lamp_at(time()))
     made, _ = whole()
     thickest = max(high.max() for high, _ in made.cut[-1:])
-    stiffness = [PAINTS["Lead white"]._replace(stiff=stiff, body=6) for stiff in (0, 0.25, 0.5, 0.75, 1)]
-    loads = [(load, pulled(PAINTS["Lead white"], TOOLS["Hog flat"], load)) for load in (1.2, 0.8, 0.5, 0.32, 0.2)]
-    stiff_ones = [(paint.stiff, pulled(paint, TOOLS["Hog flat"]._replace(width=36))) for paint in stiffness]
+    broad = TOOLS["Hog flat"]._replace(width=36)
+    loads = [(load, pulled(PAINTS["Lead white"], broad._replace(load=load))) for load in (1.2, 0.7, 0.45, 0.3, 0.2)]
+    stiff_ones = [(stiff, pulled(PAINTS["Lead white"]._replace(stiff=stiff), broad)) for stiff in (0, 0.25, 0.5, 0.75, 1)]
 
     def patch(sheet: Sheet, height: float, *more, **said):
         return kit.figure(close(sheet, raking(sheet, low=0.36), height=height), *more, **said)
@@ -640,31 +694,32 @@ def painted_fields():
         studio(angle),
         kit.columns(
             kit.section("The list, drawn", kit.well(list_drawn(), padding=10, height=446, place="stretch"),
-                        text(f"Each of its {sum(count for count, *_ in made.told):,} strokes by the line it goes along, over the tape at the edge where it goes so far. Broken lines: the window that was cleaned, "
+                        text(f"Each of its {sum(count for count, *_ in made.told):,} strokes by the line it goes along, over the tape at the edge where it goes so far, and the {len(picture.stalks())} scratches of the handle. Broken lines: the window that was cleaned, "
                              "and the loss. The red line is where it is cut.", classes="caption")),
             kit.section("The list", listed()),
-            kit.section("The lamp", kit.numeral(computed(lambda: f"{angle():.0f}"), "°", caption=f"round the panel from its left edge. It swings to the right and back in {SWING:g} seconds. Drawn nearer than it is."),
+            kit.section("The lamp", kit.numeral(computed(lambda: f"{angle():.0f}"), "°", caption=f"round the panel, from its left edge over the top. It swings to the right and back in {SWING:g} seconds. Drawn nearer than it is."),
                         kit.well(swing(angle), padding=6, height=170, place="stretch"),
-                        kit.table([("Over the panel", f"{degrees(atan2(LAMP[1], LAMP[0])):.1f}°"), ("Away", f"{hypot(*LAMP) / 2000:.2f} m")])),
+                        kit.table([("Height above its face", f"{degrees(atan2(LAMP[1], LAMP[0])):.1f}°"), ("Away", f"{hypot(*LAMP) / 2000:.2f} m")])),
             spans=(6, 4, 2)),
-        kit.section("The panel cut through", image(cross_section(), width=1360, height=round(1360 * TALL * ENLARGED / HIGH)),
+        kit.section("The panel cut through", image(cross_section(), width=1360, height=round(1360 * TALL * ENLARGED / HIGH)), along_cut(),
                     text(f"Along the red line, from top to foot, heights {ENLARGED} times as large as lengths. Up from the oak: ground, wash and dead colour, "
-                         f"then stroke on stroke, each as deep as it was left, and over all but the window, in brown, the old varnish. {thickest / 2:.1f} mm over the oak at the most.",
+                         f"then stroke on stroke, each as deep as it was left, {thickest / 2:.1f} mm over the oak at the most. The varnish, {deep(PAINTS['Old resin'].body)}, is drawn {THICKER} times too thick, to be seen.",
                          classes="caption")),
-        kit.section("Any tool with any paint", crossing(), note="One stroke each on a contrast card, white with a dry black band across it. "
+        kit.section("On the panel, close", kit.comparison(near_by()), note="Four things done to paint besides a full stroke of it. Each picture is 10 centimetres across."),
+        kit.section("Any tool with any paint", crossing(), note="One tool and one paint each on a contrast card, white with dry black bands across it. "
                     "Under each, measured: how much it covers, how deep it is at the most, and how near over black it comes to over white."),
         kit.section("What it meets", kit.comparison(patch(met(**words), 168, label=name, code=code, caption=caption) for name, code, caption, words in MEETINGS),
-                    note="One blue and one yellow, laid by one brush, six ways."),
+                    note="One blue and one yellow, laid by one brush, six ways. Any two of PAINTS meet by the same call."),
         kit.section("One stroke, two values", kit.comparison(
             patch(sheet, 98, cut_across(sheet), label=f"stiff={stiff:g}", caption=words)
-            for (stiff, sheet), words in zip(stiff_ones, ("Long: it flows until it is level.", "The hairs go first.", "The broad ridges stay.", "Most of the hairs are kept.", "Short: it keeps the mark of every hair."))),
+            for (stiff, sheet), words in zip(stiff_ones, ("Long: the hairs are gone, and the broad swell stays.", "The hairs go first.", "The broad ridges stay.", "Most of the hairs are kept.", "Short: it keeps the mark of every hair."))),
             kit.comparison(patch(sheet, 98, cut_across(sheet), label=f"load={load:g}", caption=words)
-                           for (load, sheet), words in zip(loads, ("Full: it covers all.", "Its furrows open.", "It runs out before its end.", "Half of it is gaps.", "Starved: it touches the ridges alone, which is a scumble."))),
-            note="White lead over dry sienna. Under each, the stroke cut across, at one scale up and along."),
+                           for (load, sheet), words in zip(loads, ("Full: it fills the hollows and covers all.", "Its furrows open.", "It runs out before its end.", "Half of it is gaps.", "Starved: it touches the ridges alone, which is a scumble."))),
+            note="One stroke of white lead over dry ridges of sienna. Under each, the stroke cut across, at one scale up and along."),
         kit.section("One place, six lamps", kit.comparison(six_lamps(), columns=3), note="The sun, the end of the cloud and the edges of the window that was cleaned."),
         kit.section("One passage, four ages", kit.comparison(four_ages())),
-        kit.section("One sheet, every amount", kit.comparison(told(), columns=4), note="What the list leaves behind, each part under the word that the material is told it by."),
-        kit.section("One word changed", kit.comparison(changed(), columns=2), note="The whole panel laid again."),
+        kit.section("One sheet, every amount", kit.comparison(told(), columns=4), note="All that the list leaves behind, each part over what is made of it: the mesh, a word of the material, or a lamp."),
+        kit.section("One thing changed", kit.comparison(changed(), columns=2), note="In the list, in the paints or in the lamp, and the whole panel laid again."),
         title="Painted fields",
         subtitle="Paint is a body laid on another body. One list of passes makes a panel, and each stroke finds what it lies on.",
         footer="Not shown: a varnish that darkens as it is seen more aslant. The renderer has a clear coat and no coloured one, so the colour of a glaze or a varnish "

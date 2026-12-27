@@ -25,7 +25,7 @@ from sigil.color import rgba
 
 
 class Paint(NamedTuple):
-    color: str                                  # as it is seen where it hides all, or a clear one a unit deep over white
+    color: str                                  # as it is seen where it hides all, or a clear one over white, as deep as its body
     body: float                                 # how high a full brush leaves it
     stiff: float = 0.8                          # 1 keeps the mark of every hair, 0 flows until it is level
     hides: float = 1.0                          # how much light a unit of it scatters: 0 is clear
@@ -71,7 +71,7 @@ def optics(paint: Paint) -> tuple[np.ndarray, float]:
     """What a unit of a paint absorbs of red, green and blue, and what it scatters."""
     seen = np.clip(linear(paint.color), 0.004, 0.996)
     if paint.hides < 0.05:
-        return -np.log(seen) / 2, 0.002
+        return -np.log(seen) / 2 / paint.body, 0.002
     return paint.hides * (1 - seen) ** 2 / (2 * seen), paint.hides
 
 
@@ -89,14 +89,14 @@ def smoothstep(low, high, value):
     return share * share * (3 - 2 * share)
 
 
-def blurred(field: np.ndarray, sigma: float) -> np.ndarray:
-    """A field gone soft, its edge carried on past itself."""
-    if sigma < 0.25:
-        return field
-    reach = max(1, int(2.6 * sigma + 0.5))
-    weights = np.exp(-0.5 * (np.arange(-reach, reach + 1) / sigma) ** 2).astype(np.float32)
-    weights /= weights.sum()
-    for axis in (0, 1):
+def blurred(field: np.ndarray, sigma: float, across: float | None = None) -> np.ndarray:
+    """A field gone soft, its edge carried on past itself. ``across`` is told where its columns are to go soft otherwise than its rows."""
+    for axis, sigma in enumerate((sigma, sigma if across is None else across)):
+        if sigma < 0.25:
+            continue
+        reach = max(1, int(2.6 * sigma + 0.5))
+        weights = np.exp(-0.5 * (np.arange(-reach, reach + 1) / sigma) ** 2).astype(np.float32)
+        weights /= weights.sum()
         # A sum of the field slid by each step is quick where the kernel is short. A long one is taken on every few cells.
         step = max(1, reach // 9)
         taken = weights[reach % step::step] / weights[reach % step::step].sum()
@@ -141,8 +141,12 @@ class Sheet:
 
         self.height, self.color, self.scatter = of(0), of(0.5, 3), of(1)
         self.wet, self.rough, self.metal = of(0), of(0.8), of(0)
-        self.coat, self.haze, self.level = of(0), of(0), of(0)          # a clear layer, how dull it is and where its own top is
+        self.coat, self.haze = of(0), of(0)     # where a clear layer shines, and how dull it is
+        self.film, self.level = of(0), of(0)    # how deep it is, and where its own top is
+        self.old = of(0)                        # how old that is
         self.lead, self.carbon, self.glow = of(0), of(0), of(0, 3)
+        self.grain = of(0)                      # how dense the wood is
+        self.strata: list[tuple[np.ndarray, np.ndarray]] = []           # how high the first coats stood, and their colours
         self.bare = of(1)                       # 0 where tape keeps the paint off
         self.dried = self.height.copy(), self.color.copy()
 
@@ -222,10 +226,13 @@ def nearest(sheet: Sheet, line: np.ndarray, half: float):
             continue
         inside = np.s_[first - up:last - up, one - left:other - left]
         x, y = sheet.x[first:last, one:other], sheet.y[first:last, one:other]
-        # A few points are asked: a cell is then placed by the way the line goes there.
+        # A few points are asked which is near, and then the one that it leads to: a cell is placed by the way the line goes there.
         places = np.unique(np.append(np.arange(start, min(start + stride + 1, len(line)), stride // 8), min(start + stride, len(line) - 1)))
         away = (x[..., None] - line[places, 0].astype(np.float32)) ** 2 + (y[..., None] - line[places, 1].astype(np.float32)) ** 2
         found = places[np.argmin(away, -1)]
+        for _ in range(2):
+            on = run[found] + (x - line[found, 0]) * ways[found, 0] + (y - line[found, 1]) * ways[found, 1]
+            found = np.interp(on, run, np.arange(len(line))).round().astype(int)
         off_x, off_y = x - line[found, 0], y - line[found, 1]
         on = run[found] + off_x * ways[found, 0] + off_y * ways[found, 1]
         off = off_y * ways[found, 0] - off_x * ways[found, 1]
@@ -278,23 +285,33 @@ def stroke(sheet: Sheet, mark: Mark, tool: Tool, paints: Sequence[Paint]) -> Non
     full = tool.load * mark.load * (1 - np.clip(s / tool.runs, 0, 1) ** 1.4) * np.clip(1 + 0.36 * tool.furrow * hair, 0.05, 1.8)
 
     # What it touches: it rides on the peaks round it, and reaches down from them by what it carries.
-    rides = blurred(highest(highest(under, 6, 0), 9, 1), 4)
-    reaches = 2.2 * body * full ** 1.5
+    # Its hairs give a little of themselves, so one with a thin paint finds the hollows too.
+    span = int(np.clip(0.6 * width, 6, 24))
+    rides = blurred(highest(highest(under, span, 0), 9, 1), 4)
+    reaches = 2.2 * max(body, 2.4) * full ** 1.5
     touched = smoothstep(-0.25, 0.35, under - rides + reaches) * (full > 0.02)
     edge = 1 + 0.07 * soft_line(chance, long, 6)[:, None] * np.minimum(1, 12 / width) - 0.5 * np.exp(-s / (0.22 * width))
     touched *= smoothstep(0, 1.1, (edge - np.abs(t)) * width / 2) * smoothstep(-0.6, 0.6, s - start) * smoothstep(-0.6, 0.6, lift - s)
+
+    if stiff < 0.8:
+        # What is loose runs together over a gap that it leaves.
+        closed = smoothstep(0.3, 0.6, blurred(touched, 2.2, 5.3 / tool.hair))
+        touched = np.maximum(touched, closed * (1 - stiff / 0.8) * (touched.max(1, keepdims=True) > 0.5))
 
     # What it leaves: a face levelled over what was there, furrows, a lip down each side and a crest where it lifts.
     lumps = np.clip(0.8 + 0.5 * soft_line(chance, long, 5), 0.1, 2)[:, None] * np.clip(1 + chance.normal() * 0.6 * np.sign(t), 0.15, 2)
     from_edge = (edge - np.abs(t)) * width / 2
     lip = np.exp(-((from_edge - 1.5) / 1.1) ** 2) * lumps
     crest = np.exp(-((lift - s - 1.6) / 1.7) ** 2) * np.clip(0.8 + 0.5 * soft_line(chance, broad, 4), 0, 2)[None]
-    face = body * np.minimum(full, 1.2) * np.clip(0.55 + 0.14 * tool.furrow * (0.4 + 0.6 * stiff) * hair, 0.08, 1.3)
+    face = body * np.minimum(full, 1.2) * np.clip(0.55 + 0.14 * tool.furrow * (0.4 + 0.6 * stiff) * hair, 0.16, 1.3)
     # No paint stands higher than it can hold itself up.
     shoved = 0.7 * body * np.tanh(tool.lip * np.sqrt(np.clip(tool.load * mark.load, 0, 1)) * (0.9 * lip + 1.1 * crest) * (0.35 + 0.65 * stiff))
-    levels = np.clip(1.2 * full, 0, 1 - 0.1 * min(tool.furrow, 1))
-    ground = under + (blurred(under, 5) - 0.3 * body * wet - under) * levels
-    rise = np.where(wet > 0.3, ground + face + shoved - under, np.maximum(ground + face + shoved - under, 0.25 * face))
+    levels = np.clip(1.2 * full, 0, 1 - 0.05 * min(tool.furrow, 1))
+    # It fills hollows and bridges them as far as there is enough of it, and is pressed thin on crests.
+    enough = 0.55 * body * np.minimum(blurred(full, 2, 12 / tool.hair), 1.2)
+    fills = np.clip(blurred(under, 10, 12 / tool.hair) - under, -0.85 * enough, 1.8 * enough) * levels
+    rise = face + shoved + fills - 0.3 * body * wet * levels
+    rise = np.where(wet > 0.3, rise, np.maximum(rise, 0.15 * face))
     deep = np.maximum(rise, 0.45 * face)
 
     # What it carries: its own paints, unevenly among its hairs, and more and more of what it crosses while that is wet.
@@ -316,8 +333,11 @@ def stroke(sheet: Sheet, mark: Mark, tool: Tool, paints: Sequence[Paint]) -> Non
 
     column, row = np.clip((aside / width + 0.5) * (broad - 1), 0, broad - 1.001), np.clip(along / length * (long - 1), 0, long - 1.001)
     inside = (np.abs(aside) <= width / 2) & (along >= 0) & (along <= length)
-    covered, rise, deep, everywhere = between(row, column, touched.astype(np.float32), rise.astype(np.float32),
-                                              deep.astype(np.float32), everywhere)
+    covered, rise, deep, everywhere, stood, fills = between(row, column, touched.astype(np.float32), rise.astype(np.float32), deep.astype(np.float32), everywhere,
+                                                            under.astype(np.float32), (enough * levels).astype(np.float32))
+    # A ridge finer than a step of the unrolled stroke is filled here, cell by cell.
+    finer = np.clip(stood - sheet.height[place], -0.85 * fills, 0.8 * fills)
+    rise, deep = np.maximum(rise + finer, np.minimum(rise, 0.3 * deep)), np.maximum(deep + finer, 0.6 * deep)
     covered = covered * inside * sheet.bare[place]
     deep = deep * covered
     sheet.height[place] += rise * covered
@@ -328,6 +348,7 @@ def stroke(sheet: Sheet, mark: Mark, tool: Tool, paints: Sequence[Paint]) -> Non
     sheet.rough[place] += (0.86 - 0.55 * float(shares @ [paint.oil for paint in paints]) - sheet.rough[place]) * covered
     sheet.metal[place] *= 1 - covered
     sheet.coat[place] *= 1 - covered
+    sheet.film[place] *= 1 - covered
     sheet.lead[place] += float(shares @ [paint.lead for paint in paints]) * deep
     sheet.carbon[place] = sheet.carbon[place] * np.exp(-0.03 * deep) + float(shares @ [paint.carbon for paint in paints]) * covered
     glow = shares @ np.array([linear(paint.glow) for paint in paints])
@@ -349,7 +370,7 @@ def lay(sheet: Sheet, marks: Sequence[Mark], tool: Tool, paints: Sequence[Paint]
     ``after`` is called when each mark has been laid.
     """
     if max(paint.hides for paint in paints) < 0.05:
-        runny = [paint._replace(body=max(paint.body, 5)) for paint in paints]         # it finds its way into hollows
+        runny = [paint._replace(body=max(paint.body, 9)) for paint in paints]         # it finds its way into hollows
         glaze(sheet, reached(sheet, marks, tool, runny), paints[0], paints[0].body * tool.load)
         return
     before = sheet.height.copy()
@@ -359,20 +380,20 @@ def lay(sheet: Sheet, marks: Sequence[Mark], tool: Tool, paints: Sequence[Paint]
             after()
     stiff = np.mean([paint.stiff for paint in paints])
     if stiff < 0.95:
-        sheet.levelled(smoothstep(0, 0.4, np.abs(sheet.height - before)), 1.3 * (1 - stiff))
+        # What is a little loose loses its hairs. What is quite loose runs for some way.
+        sheet.levelled(smoothstep(0, 0.4, np.abs(sheet.height - before)), 1.3 * (1 - stiff) + 5 * (1 - stiff) ** 4)
 
 
-def glaze(sheet: Sheet, where: np.ndarray, paint: Paint, deep: float, across: float = 10) -> None:
-    """A clear paint that finds its level: as thick as from its own top down to what is under it."""
-    level = blurred(sheet.height, across * sheet.fine) + deep
+def glaze(sheet: Sheet, where: np.ndarray, paint: Paint, deep: float, across: float = 10, hollow: float = 1.0) -> None:
+    """A clear paint, thinner than what it lies on is rough: it runs off crests and stands in what is a ``hollow`` below its neighbourhood."""
     where = where * sheet.bare
-    lies = np.clip(level - sheet.height, 0.4 * deep, 3 * deep) * where
+    lies = deep * np.clip(1 + (blurred(sheet.height, across * sheet.fine) - sheet.height) / hollow, 0.4, 3) * where
     absorbs, scatters = optics(paint)
     sheet.color = over(sheet.color, absorbs.astype(np.float32), np.full(sheet.shape, scatters, np.float32), lies).astype(np.float32)
-    top = sheet.height + lies
-    sheet.level = np.where(sheet.coat > 0.05, np.maximum(sheet.level, top), top)
+    sheet.film += lies
+    sheet.level = blurred(sheet.height + sheet.film, 0.7 * sheet.fine)          # its own skin draws it smooth
     sheet.coat = np.minimum(sheet.coat + np.clip(where, 0, 1), 1)
-    sheet.glow += (linear(paint.glow).astype(np.float32) - sheet.glow) * (np.clip(1.4 * lies / max(deep, 1e-3), 0, min(0.9, 2 * paint.body)) * (where > 0))[..., None]
+    sheet.glow += (linear(paint.glow).astype(np.float32) - sheet.glow) * np.clip(1.4 * lies / deep, 0, 0.8)[..., None]
 
 
 def scratch(sheet: Sheet, mark: Mark, width: float, burr: float = 0.9) -> None:

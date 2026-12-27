@@ -4,7 +4,9 @@ Leaf is laid in squares over red clay, and where squares lap or the ground
 stands high it is rubbed through. A brittle film cracks as the wood under it
 moves: most where white lead lies thick, hardly where the paint is lean, and
 the edges of each piece curl up. Old varnish is a clear layer that has gone
-yellow, and milky where it was damp.
+yellow, and milky where it was damp, and which sinks into lean paint. A piece
+that falls away shows every coat it was built of, and a hole that is mended shows
+only under the right lamp.
 """
 
 import numpy as np
@@ -25,6 +27,7 @@ def planed(sheet: Sheet, color: str = OAK) -> None:
     sheet.color[:] = np.clip(linear(color) * (tone * (1 - 0.5 * pores))[..., None], 0.003, 1)
     sheet.height[:] = 0.12 * rings - 0.5 * pores
     sheet.rough[:] = 0.72
+    sheet.grain[:] = rings - 0.8 * pores
     sheet.carbon[:] = 0.12
 
 
@@ -63,6 +66,7 @@ def gild(sheet: Sheet, inside: np.ndarray, middle: tuple[float, float], punched:
     sheet.rough += (0.24 + 0.45 * gone + 0.03 * noise(x, y, 5, 5, 36) - sheet.rough) * lies
     sheet.wet *= 1 - lies
     sheet.coat *= 1 - lies
+    sheet.film *= 1 - lies
     sheet.lead *= 1 - lies
     sheet.glow *= (1 - lies)[..., None]
 
@@ -102,11 +106,15 @@ def crack(sheet: Sheet, how: float = 1.0) -> None:
     sheet.rough += (0.9 - sheet.rough) * open_
 
 
-def varnish(sheet: Sheet, resin: Paint, where: np.ndarray, deep: float = 0.55, dull: float = 0, damp: np.ndarray | None = None) -> None:
-    """A clear layer over all that is dry, which fills what is fine and leaves what is broad. Its face is more or less ``dull``, and it is
-    milky where it is ``damp``."""
-    glaze(sheet, where, resin, deep, across=1.6)
-    sheet.haze += (dull - sheet.haze) * where
+def varnish(sheet: Sheet, resin: Paint, where: np.ndarray, deep: float = 0.05, old: float = 0, damp: np.ndarray | None = None) -> None:
+    """A clear layer over all that is dry, which fills what is fine and leaves what is broad. An ``old`` one is dull, it sinks into
+    what was laid with little oil and leaves that matt, and it is milky where it is ``damp``."""
+    before = sheet.coat.copy()
+    sheet.old += (old - sheet.old) * where
+    glaze(sheet, where, resin, deep, across=1.6, hollow=0.4)
+    sinks = smoothstep(0.68, 0.8, sheet.rough)
+    sheet.coat = np.maximum(before * (1 - where), sheet.coat * (1 - 0.92 * sinks))
+    sheet.haze += (np.maximum(0.1 + 0.32 * old, 0.8 * sinks) - sheet.haze) * where
     if damp is not None:
         milk = damp * where * np.clip(0.75 + 0.35 * noise(sheet.x, sheet.y, 26, 26, 51) + 0.2 * noise(sheet.x, sheet.y, 6, 6, 52), 0, 1)
         absorbs, scatters = optics(Paint("#dfe3e4", 1, hides=0.55))
@@ -114,20 +122,29 @@ def varnish(sheet: Sheet, resin: Paint, where: np.ndarray, deep: float = 0.55, d
         sheet.haze = np.maximum(sheet.haze, milk)
 
 
-def lost(sheet: Sheet, inside: np.ndarray, gesso: str, oak: str) -> None:
-    """Paint fallen away where a cell is ``inside``: a crisp edge down to the gesso, and deeper in to the wood."""
-    ragged = inside + 3.2 * noise(sheet.x, sheet.y, 11, 8, 61) + 1.4 * noise(sheet.x, sheet.y, 3.2, 3.2, 62)
-    gone, bare = smoothstep(-0.25, 0.25, ragged), smoothstep(-0.3, 0.3, ragged - 19 + 12 * noise(sheet.x, sheet.y, 34, 20, 63))
-    lip = np.exp(-np.maximum(-ragged, 0) / 2.2) * (1 - gone)
-    sheet.height += 0.6 * lip
-    bed = 1.6 + 0.12 * noise(sheet.x, sheet.y, 2, 2, 64)
-    grain = 0.25 * noise(sheet.x, sheet.y, 46, 1.3, 65)
-    sheet.height += (bed - sheet.height) * gone
-    sheet.height += (grain - sheet.height) * bare
-    chalk = linear(gesso) * (0.9 + 0.05 * noise(sheet.x, sheet.y, 7, 7, 66))[..., None]
-    wood = linear(oak) * np.clip(0.75 + 0.5 * grain, 0.2, 1.2)[..., None]
-    sheet.color += (chalk - sheet.color) * gone[..., None]
-    sheet.color += (wood - sheet.color) * bare[..., None]
-    for field, value in ((sheet.rough, 0.9), (sheet.coat, 0), (sheet.metal, 0), (sheet.lead, 0), (sheet.haze, 0), (sheet.carbon, 0)):
+def lost(sheet: Sheet, inside: np.ndarray) -> None:
+    """Paint fallen away where a cell is ``inside``: a broken edge, then each of the first coats a step lower and further in, down to the wood."""
+    ragged = inside + 3.6 * noise(sheet.x, sheet.y, 13, 9, 61) + 1.6 * noise(sheet.x, sheet.y, 3.2, 3.2, 62)
+    gone = smoothstep(-0.25, 0.25, ragged)
+    sheet.height += 0.6 * np.exp(-np.maximum(-ragged, 0) / 2.2) * (1 - gone)
+    steps = (0, 5, 9.5, 23)
+    for (height, color), step, seed in zip(reversed(sheet.strata), steps, (63, 64, 65, 66)):
+        bare = smoothstep(-0.25, 0.25, ragged - step - (0.1 + 0.32 * step) * noise(sheet.x, sheet.y, 21, 14, seed)) * gone
+        sheet.height += (height - sheet.height) * bare
+        sheet.color += (color - sheet.color) * bare[..., None]
+    for field, value in ((sheet.rough, 0.9), (sheet.coat, 0), (sheet.film, 0), (sheet.metal, 0), (sheet.lead, 0), (sheet.haze, 0), (sheet.carbon, 0)):
         field += (value - field) * gone
     sheet.glow += (linear("#3b4a66") - sheet.glow) * gone[..., None]
+
+
+def retouched(sheet: Sheet, inside: np.ndarray, glow: str = "#0a0a12") -> None:
+    """A hole filled level with chalk where a cell is ``inside``, and matched to what is round it by the light of day. It has none of
+    the old paint's lead, and gives nothing back under ultraviolet."""
+    lies = smoothstep(-0.3, 0.5, inside + 0.9 * noise(sheet.x, sheet.y, 3, 3, 71))
+    near = blurred(1 - lies, 7 * sheet.fine) + 1e-3
+    match = np.stack([blurred(sheet.color[..., each] * (1 - lies), 7 * sheet.fine) / near for each in range(3)], -1)
+    dabs = 1 + 0.09 * noise(sheet.x, sheet.y, 5, 2.2, 72)
+    sheet.color += (match * (0.97, 1, 1.05) * dabs[..., None] - sheet.color) * lies[..., None]
+    sheet.height += (blurred(sheet.height, 3 * sheet.fine) + 0.15 * noise(sheet.x, sheet.y, 5, 2.2, 73) - sheet.height) * lies * 0.8
+    sheet.glow += (linear(glow) - sheet.glow) * lies[..., None]
+    sheet.lead *= 1 - lies
