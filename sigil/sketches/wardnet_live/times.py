@@ -2,7 +2,7 @@
 
 `three_times` is a diagram as of trains: a rail for each of the three and a line for each message, so that what comes
 in order is parallel, what was overtaken crosses, what was held back closes to a point and what never came ends in
-the air. `delays` is how long all of them were on their way.
+the air. `delays` is how long all of them were on their way. `overtaking` is a few of them by themselves.
 
 EDIT THESE FIRST
   BEGINS, LASTS: which seconds are shown.
@@ -16,7 +16,7 @@ from statistics import median, quantiles
 from sigil import Graphics, kit
 from sigil.color import with_alpha
 from sigil.motion import remap
-from wardnet_live.wall import Said
+from wardnet_live.wall import Said, clear
 
 BEGINS, LASTS = 6.75, 5.0
 EDGES = [0.005 * 2 ** step for step in range(11)]
@@ -48,8 +48,8 @@ def three_times(pen: Graphics, tape: list[Said], until: float) -> None:
     runs(many, with_alpha(ink, 0.13), 0.8)
     runs(camera, with_alpha(ink, 0.05), 0.8)
     runs(followed, with_alpha(ink, 0.2), 0.8)
-    runs([said for said in shown if said not in camera and written(said)[1] not in ("gauge", "alarm") and said not in slow],
-         ink, 0.9)
+    drawn = {said.number for said in (*camera, *slow)}
+    runs([said for said in shown if said.number not in drawn and written(said)[1] not in ("gauge", "alarm")], ink, 0.9)
     runs(slow, ink, 1.3)
     again = {}
     for said in shown:
@@ -138,5 +138,37 @@ def delays(pen: Graphics, tape: list[Said]) -> None:
     pen.text_style(kit.SANS, 11)
     cut = quantiles(ways, n=20)[-1]
     pen.text(f"half within {1000 * median(ways):.0f} ms · nineteen in twenty within {1000 * cut:.0f} ms · the longest {max(ways):.2f} s "
-             "· each bar as high as the cube root of its count",
+             "· the delays are the network's own, and each bar is as high as the cube root of its count",
              0, pen.height - 2)
+
+
+def overtaking(pen: Graphics, turns: list[Said]) -> None:
+    """The raises and the clears of one alarm, from when each was made to when it arrived. A raise is a heavy line."""
+    if not turns:
+        return
+    top, foot, left = 26, pen.height - 20, 46
+    begins, ends = min(said.made for said in turns), max(said.arrived for said in turns)
+    across = lambda at: remap(at, begins, ends, left + 12, pen.width - 44)
+    pen.stroke(kit.PALETTE.rule)
+    pen.lines([(left, y, pen.width, y) for y in (top, foot)])
+    pen.stroke(kit.PALETTE.figure)
+    for said in turns:
+        is_clear = said.data["kind"] == clear.__name__
+        pen.stroke_width(1 if is_clear else 2.4)
+        pen.line(across(said.made), top, across(said.arrived), foot)
+    pen.stroke_width(1.2)
+    for said in turns:
+        is_clear = said.data["kind"] == clear.__name__
+        pen.fill(kit.PALETTE.background if is_clear else kit.PALETTE.figure)
+        for at, y in ((said.made, top), (said.arrived, foot)):
+            pen.circle(across(at), y, 3.2)
+    pen.no_stroke()
+    pen.text_style(kit.SANS, 10.5)
+    pen.fill(kit.PALETTE.ash)
+    pen.text("made", 0, top + 4)
+    pen.text("arrived", 0, foot + 4)
+    pen.fill(kit.PALETTE.figure)
+    pen.text_align("center")
+    for said in turns:
+        for at, y in ((said.made, top - 9), (said.arrived, foot + 16)):
+            pen.text(f"{at:.2f}", across(at), y)

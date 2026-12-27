@@ -8,10 +8,11 @@ EDIT THESE FIRST
 """
 
 from sigil import Graphics
+from sigil.color import with_alpha
 from wardnet_live.wall import RETURNED, SHELVED, UNACKNOWLEDGED, Alarm
 
 GROUND, PANEL, LINE, EDGE = "#04060b", "#080c14", "#162231", "#2b3d54"
-BONE, STEEL, DIM = "#e8eff6", "#8fa1b8", "#566880"
+BONE, STEEL, DIM = "#e8eff6", "#a9b8ca", "#8094ad"         # three strengths of what is said, the least of them six to one on the ground
 RED, AMBER, CYAN = "#ff4d5a", "#f2a33c", "#59cbe3"
 MONO = "Menlo, 'SF Mono', monospace"
 GRADES = {1: ("triangle", RED), 2: ("diamond", AMBER), 3: ("square", BONE)}
@@ -33,8 +34,8 @@ def flash(now: float) -> bool:
 
 
 def mark(pen: Graphics, one: Alarm, x: float, y: float, size: float, now: float) -> None:
-    """An alarm as a shape: solid where it wants a hand, and flashing until it has one; in outline once seen; half where its
-    cause has gone; two bars where it was put off."""
+    """An alarm as a shape: solid where it wants a hand, and flashing until it has one, dim but never empty; in outline once
+    seen; half where its cause has gone; two bars where it was put off."""
     shape, color = GRADES.get(one.priority, GRADES[3])
     half = size / 2
     points = {"triangle": [(0, -half), (half, half * 0.8), (-half, half * 0.8)], "diamond": [(0, -half), (half, 0), (0, half), (-half, 0)],
@@ -51,8 +52,8 @@ def mark(pen: Graphics, one: Alarm, x: float, y: float, size: float, now: float)
         pen.stroke(color)
         pen.stroke_width(max(1.2, size / 14))
         wants = one.state in (UNACKNOWLEDGED, RETURNED)
-        if wants and flash(now):
-            pen.fill(color)
+        if wants:
+            pen.fill(color if flash(now) else with_alpha(color, 0.35))
         if one.state == RETURNED:
             across = {"triangle": half / 1.8, "diamond": half, "square": half * 0.8}[shape]
             points = [(-across, 0), (across, 0), *((x, y) for x, y in points if y > 0)]

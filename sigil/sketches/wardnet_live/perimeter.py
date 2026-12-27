@@ -1,22 +1,28 @@
 """The perimeter from above: a bastioned wall of twelve lengths, its relays, and what runs along the links.
 
+A message is a mark that sets out as it is heard of, since nobody knows of it before, and then takes SLOWED times as
+long as it did. So one that took the far way of relay/05 goes round by it, and takes that much longer. What was held
+back stood at its relay, and sets out from there.
+
 EDIT THESE FIRST
   RADII, UNEVEN: the ground plan.
   LEFT, PLAN_HIGH: the size it is drawn in.
-  RUNS: seconds that a mark takes along its link.
+  SLOWED: how many times slower a mark goes than its message did.
+  FAR, HELD: from how many seconds on the way a message took the far way, and was held back.
 """
 
 from math import cos, dist, radians, sin
 
 from sigil import Graphics
-from wardnet_live.network import RELAYS, WARDS
+from wardnet_live.network import RELAY, RELAYS, WARDS
 from wardnet_live.signs import AMBER, BONE, DIM, EDGE, GRADES, GROUND, LINE, MONO, PANEL, RED, STEEL, age, mark
-from wardnet_live.wall import ACKNOWLEDGED, Wall
+from wardnet_live.wall import ACKNOWLEDGED, SILENT, Wall
 
-LEFT, PLAN_HIGH = 580, 396
-RUNS = 0.9
+LEFT, PLAN_HIGH = 580, 420
+SLOWED, FAR, HELD = 20, 0.09, 0.4
+AT_LEAST = 0.35                     # seconds that the shortest run takes, so that it is seen
 CENTRE = LEFT / 2, PLAN_HIGH / 2 + 4
-RADII = 192, 130
+RADII = 192, 140
 UNEVEN = [1, 1.05, 0.96, 1.03, 1.08, 0.97, 1.02, 1.06, 0.95, 1.04, 1.07, 0.98]
 
 
@@ -32,7 +38,6 @@ TOWERS = [around(30 * place - 15, UNEVEN[place]) for place in range(12)]
 MIDDLES = {ward: between(TOWERS[place], TOWERS[(place + 1) % 12], 0.5) for place, ward in enumerate(WARDS)}
 STANDS = {relay: between(CENTRE, tuple(sum(MIDDLES[ward][axis] for ward in wards) / len(wards) for axis in (0, 1)), 0.56)
           for relay, wards in RELAYS.items()}
-RELAY = {ward: relay for relay, wards in RELAYS.items() for ward in wards}
 
 
 def outward(point: tuple[float, float], far: float) -> tuple[float, float]:
@@ -64,7 +69,7 @@ def plan(pen: Graphics, wall: Wall) -> None:
     """The perimeter from above. One ward that stops changes its wall, its link and what is written beside it."""
     now, standing, beats = wall.now, wall.alarms.standing, wall.beats
     of = {sender: [one for (who, _), one in standing.items() if who == sender] for sender in (*WARDS, *RELAYS)}
-    pen.text_style(MONO, 10.5)
+    pen.text_style(MONO, 12)
 
     pen.no_fill()
     pen.stroke(LINE)
@@ -72,15 +77,17 @@ def plan(pen: Graphics, wall: Wall) -> None:
     pen.lines([(*outward(point, 38), *outward(point, 32)) for place in range(12) for step in range(8)
                for point in [between(TOWERS[place], TOWERS[(place + 1) % 12], step / 8)]])
 
-    is_split = ("relay/05", "LINK SPLIT") in standing
-    for relay, stands in STANDS.items():
+    ways = {relay: [[stands, CENTRE]] for relay, stands in STANDS.items()}
+    if ("relay/05", "LINK SPLIT") in standing:
+        ways["relay/05"] = [bow(STANDS["relay/05"], CENTRE, out) for out in (-7, 38)]
+    for relay in STANDS:
+        is_dead = any(one.name == SILENT and one.is_active for one in of[relay])
         pen.no_fill()
-        pen.stroke(EDGE)
-        if relay == "relay/05" and is_split:
-            for out in (-7, 26):
-                pen.polygon(bow(stands, CENTRE, out), closed=False)
-        else:
-            pen.line(*stands, *CENTRE)
+        pen.stroke(DIM if is_dead else EDGE)
+        pen.stroke_dasharray((2, 4) if is_dead else None)
+        for way in ways[relay]:
+            pen.polygon(way, closed=False)
+    pen.stroke_dasharray(None)
 
     for place, ward in enumerate(WARDS):
         one, other, middle, beat = TOWERS[place], TOWERS[(place + 1) % 12], MIDDLES[ward], beats.get(ward)
@@ -118,19 +125,21 @@ def plan(pen: Graphics, wall: Wall) -> None:
                 pen.fill(GROUND)
                 pen.triangle(*outward(between(*wide, 0.17), 27), *outward(between(*wide, 0.83), 27), *outward(middle, -16))
 
-        way = [middle, relay, CENTRE]
-        runs = [(arrived, 1.3, STEEL) for _, arrived, _ in (gauge.trace[-24:] if gauge else ())]
-        runs += [(arrived, 2.6, BONE) for _, arrived in (beat.marks if beat else ()) if arrived is not None]
-        runs += [(row.arrived, 3.2, BONE) for row in wall.rows[-20:] if row.sender == ward]
-        runs += [(each.noticed, 4, GRADES.get(each.priority, GRADES[3])[1]) for each in of[ward] if each.name != "SILENT"]
+        runs = [(made, arrived, 1.3, STEEL) for made, arrived, _ in (gauge.trace[-50:] if gauge else ())]
+        runs += [(made, arrived, 2.6, BONE) for made, arrived in (beat.marks if beat else ()) if arrived is not None]
+        runs += [(row.made, row.arrived, 3.2, BONE) for row in wall.rows[-20:] if row.sender == ward]
+        runs += [(each.raised, each.noticed, 4, GRADES.get(each.priority, GRADES[3])[1]) for each in of[ward] if each.name != SILENT]
         pen.no_stroke()
-        for arrived, size, color in runs:
-            if 0 <= now - arrived < RUNS:
+        for made, arrived, size, color in runs:
+            took, nears = arrived - made, ways[RELAY[ward]]
+            onward = nears[-1 if FAR < took < HELD else 0]
+            lasts = AT_LEAST if took >= HELD else max(AT_LEAST, SLOWED * took)
+            if 0 <= now - arrived < lasts:
                 pen.fill(color)
-                pen.circle(*along(way, (now - arrived) / RUNS), size)
+                pen.circle(*along(onward if took >= HELD else [middle, *onward], (now - arrived) / lasts), size)
         for made, arrived in beat.marks if beat else ():
             if arrived is None and 0 <= now - made - beat.every < 1.6:
-                x, y = along(way, 0.5)
+                x, y = along([middle, relay, CENTRE], 0.5)
                 pen.stroke(BONE)
                 pen.stroke_width(1.4)
                 pen.lines([(x - 4, y - 4, x + 4, y + 4), (x - 4, y + 4, x + 4, y - 4)])
@@ -150,16 +159,16 @@ def plan(pen: Graphics, wall: Wall) -> None:
     for relay, (x, y) in STANDS.items():
         pen.fill(GROUND)
         pen.stroke(STEEL)
-        pen.circle(x, y, 10)
+        pen.circle(x, y, 11)
         pen.no_stroke()
         pen.fill(STEEL)
         pen.text(relay[-2:], x, y)
         for each in of[relay]:
-            mark(pen, each, x - 19, y - 2, 10, now)
+            mark(pen, each, x - 20, y - 2, 12, now)
     x, y = CENTRE
     pen.fill(GROUND)
     pen.stroke(BONE)
-    pen.rect(x - 15, y - 15, 30, 30)
+    pen.rect(x - 18, y - 15, 36, 30)
     pen.no_stroke()
     pen.fill(BONE)
     pen.text("wall", x, y)
@@ -172,9 +181,9 @@ def plan(pen: Graphics, wall: Wall) -> None:
         pen.fill(BONE if of[ward] else STEEL)
         pen.text(ward[-2:], x, y)
         for step, each in enumerate(of[ward]):
-            mark(pen, each, x - 18 - 14 * step, y - 1, 11, now)
+            mark(pen, each, x - 19 - 15 * step, y - 1, 12, now)
         if silent:
             pen.fill(AMBER)
             pen.text_align("left", "middle")
-            pen.text(f"{age(now - beat.made)}", x + 12, y)
+            pen.text(f"{age(now - wall.heard[ward].made)}", x + 12, y)
             pen.text_align("center", "middle")

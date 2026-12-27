@@ -14,13 +14,17 @@ some thousandths of a second later, or two seconds later, or twice, or not at
 all: all that goes wrong here is done on purpose, by `on_its_way`. Each says when
 it was made and when it left, and is numbered among those of its kind and its
 sender, so that the wall can tell what it was never sent. What is played depends
-on its time alone.
+on its time alone. How long a door itself takes is another thing, and no part of
+the play: as a message is handed to one it is given the `clock` of this machine,
+which the wall reads too.
 
 EDIT THESE FIRST
   ROUND, SEED: how long a night is, and which one.
   SILENCES: which ward stops, and when. Nothing is sent that says so.
   CUT, SPLIT: when relay/05 is cut off and hands over what it kept, and when it has two ways of unlike length.
   INTRUSION, FOLLOWED, CAMERA: when somebody is on the wall, what follows from it, and what a camera says meanwhile.
+  TRIAL: the first seconds, in which one of each kind goes through each door, as at the start of any shift.
+  OVERTAKEN: two alarms behind relay/05 whose end takes another way than they do, and arrives in the wrong place.
   RAISED, CLEARED, HANDS, ROWS, CARDS: the rest of the night.
   BROKEN: what cannot be read, each in its own way.
 """
@@ -44,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))   # as a program of its ow
 from wardnet_live.websocket import Caller  # noqa: E402
 
 ROUND, SEED = 40, 7
+DOORS = {"Datagrams": "trial/udp", "Lines": "trial/tcp", "Browser": "trial/web", "File": "trial/file"}       # and who tries each
 TAKEN = 0.002                       # how long the threads that listen have to take what was sent, before the answer
 
 WARDS = [f"ward/{number:02d}" for number in range(1, 13)]
@@ -57,14 +62,24 @@ INTRUSION = 7.0
 FOLLOWED = {"FENCE STRAIN": 52, "VIDEO LOST": 41, "DOOR CONTACT": 28, "LINK SLOW": 18}
 CAMERA = 8.0, 9.2, 3000, 289                            # from, to, how many, and how many of them are lost
 
+TRIAL = 0.1, 0.34                                       # when the first door is tried, and how long after it the next
+TRIED = [(0.00, "beat", {"every": 1000}), (0.03, "row", {"tag": "INFO", "body": "trial of this door"}), (0.06, "gauge", {"name": "trial", "value": 1}),
+         (0.09, "card", {"title": "TRIAL", "value": "heard"}), (0.12, "alarm", {"name": "TRIAL", "priority": 3}),
+         (0.15, "shelve", {"seconds": 0.05, "by": "console 3"}), (0.24, "ack", {"by": "console 3"}),
+         (0.27, "clear", {"name": "TRIAL"}), (0.29, "weather", {"cloud": 0.4})]
+OVERTAKEN = [(12.60, "ward/10", "HATCH OPEN", True, "far"), (12.66, "ward/10", "HATCH OPEN", False, "near"),
+             (14.30, "ward/12", "WICKET OPEN", True, "near"), (14.42, "ward/12", "WICKET OPEN", False, "far"),
+             (14.50, "ward/12", "WICKET OPEN", True, "near")]
+
 RAISED = [(3.4, "relay/05", "LINK SPLIT", 2), (INTRUSION, "ward/07", "INTRUSION", 1), (13.9, "ward/02", "OVERHEATING", 2),
           *((12.9 + 0.33 * turn, "ward/11", "DOOR CONTACT", 2) for turn in range(9)), (16.35, "ward/06", "BATTERY LOW", 3)]
 CLEARED = [(15.5, "ward/02", "OVERHEATING"), *((13.05 + 0.33 * turn, "ward/11", "DOOR CONTACT") for turn in range(9)),
-           (24.0, "relay/05", "LINK SPLIT"), (28.0, "ward/07", "INTRUSION"), (30.0, "ward/06", "BATTERY LOW")]
+           (24.0, "relay/05", "LINK SPLIT"), (28.0, "ward/07", "INTRUSION"), (29.0, "ward/12", "WICKET OPEN"), (30.0, "ward/06", "BATTERY LOW")]
 HANDS = [(5.9, "ack", {"of": "relay/05 LINK SPLIT", "by": "console 3"}), (11.0, "ack", {"of": "ward/07 INTRUSION", "by": "console 3"}),
          (16.2, "shelve", {"of": "ward/11 DOOR CONTACT", "seconds": 30, "by": "console 3"}),
          (22.0, "ack", {"of": "ward/04 SILENT", "by": "site lead"}), (23.0, "ack", {"of": "ward/09 SILENT", "by": "site lead"}),
-         (23.5, "ack", {"of": "ward/02 OVERHEATING", "by": "console 3"}), (24.5, "ack", {"of": "ward/06 BATTERY LOW", "by": "console 3"})]
+         (23.5, "ack", {"of": "ward/02 OVERHEATING", "by": "console 3"}), (24.5, "ack", {"of": "ward/06 BATTERY LOW", "by": "console 3"}),
+         (25.0, "ack", {"of": "ward/10 HATCH OPEN", "by": "console 3"}), (25.3, "ack", {"of": "ward/12 WICKET OPEN", "by": "console 3"})]
 AGAIN = 0.4                                             # a hand that was not answered in time presses once more: here, the second
 
 ROWS = [
@@ -121,6 +136,7 @@ class Made(NamedTuple):
     sender: str
     kind: str
     fields: dict
+    by: str | None = None           # which of the two ways of relay/05 it takes, where that is no matter of chance
 
 
 class Sent(NamedTuple):
@@ -177,6 +193,12 @@ def made(chance: Random) -> Iterator[Made]:
         yield Made(at, "Lines" if sender == "relay/05" else "Datagrams", sender, "alarm", {"name": name, "priority": priority})
     for at, sender, name in CLEARED:
         yield Made(at, "Datagrams", sender, "clear", {"name": name})
+    for at, sender, name, holds, way in OVERTAKEN:
+        yield Made(at, "Datagrams", sender, "alarm" if holds else "clear", {"name": name, **({"priority": 2} if holds else {})}, way)
+    for place, (door, sender) in enumerate(DOORS.items()):
+        for after, kind, fields in TRIED:
+            of = {"of": f"{sender} TRIAL"} if kind in ("ack", "shelve") else {}
+            yield Made(TRIAL[0] + TRIAL[1] * place + after, door, sender, kind, {**of, **fields})
     for at, kind, fields in HANDS:
         yield Made(at, "Browser", "console/3", kind, fields)
     for at, door, sender, tag, body in ROWS:
@@ -191,7 +213,7 @@ def on_its_way(chance: Random, said: Made, lost: bool) -> list[float]:
     if said.door != "Datagrams":
         way = 0.009
     elif relay == "relay/05" and SPLIT[0] <= at < SPLIT[1]:
-        way = chance.choice(WAYS)
+        way = WAYS[("near", "far").index(said.by)] if said.by else chance.choice(WAYS)
     else:
         way = WAYS[0]
     left = at + way + chance.uniform(0, 0.006)
@@ -222,7 +244,8 @@ def night(turn: int, numbers: Counter) -> list[Sent]:
             sent.append(Sent(begins + left, said.door, said.kind, json.dumps(whole, ensure_ascii=False).encode()))
         if not ways:
             sent.append(Sent(begins + said.time, said.door, said.kind, None))
-    sent += [Sent(begins + at, door, "broken", raw) for at, door, raw in BROKEN]
+    broken = [*BROKEN, *((TRIAL[0] + TRIAL[1] * place + 0.31, door, b'{"kind": "row", "from": "trial", "bo') for place, door in enumerate(DOORS))]
+    sent += [Sent(begins + at, door, "broken", raw) for at, door, raw in broken]
     return sorted(sent, key=lambda each: each.left)
 
 
@@ -240,7 +263,9 @@ class Lines:
         self.file = open(folder / "wardnet.log", "wb", buffering=0)
         self.where = {"lines": f"tcp://127.0.0.1:{self.server.getsockname()[1]}", "file": f"file:{self.file.name}"}
 
-    def send(self, door: str, raw: bytes) -> None:
+    def send(self, door: str, raw: bytes, is_broken: bool) -> None:
+        if not is_broken:
+            raw = b'%s, "clock": %.6f}' % (raw[:-1], time.time())
         match door:
             case "Datagrams":
                 self.datagrams.sendto(raw, self.wall)
@@ -296,7 +321,7 @@ def main() -> None:
                             now = one.left
                     sent[one.door] += 1
                     if one.raw is not None:
-                        lines.send(one.door if told or one.door == "Browser" else "Datagrams", one.raw)
+                        lines.send(one.door if told or one.door == "Browser" else "Datagrams", one.raw, one.kind == "broken")
                         lines.hear()
         except (KeyboardInterrupt, StopIteration, ConnectionError):
             pass                        # interrupted, or the wall is gone

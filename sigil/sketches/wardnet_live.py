@@ -20,7 +20,7 @@ tells it the time in every frame and waits until it has sent what is due, and
 what it sends comes through true doors of this machine. What is lost, held back
 or sent twice is so on purpose, and by that program.
 
-    pressing a row of the alarms           acknowledges it, by a message like any other
+    pressing a row of the alarms           acknowledges it, by a message like any other, unless what is shown is over
     the wheel over the log                 holds it while more come in
     pressing the tape under the wall       stands in that moment; LIVE goes back
 
@@ -46,6 +46,7 @@ from functools import partial
 from inspect import getdoc
 from math import isfinite, log10, sqrt
 from pathlib import Path
+from statistics import median
 from subprocess import PIPE, Popen
 from typing import NamedTuple
 
@@ -53,13 +54,14 @@ from sigil import Frame, Graphics, kit, on_cleanup, sketch, use_frame
 from sigil.elements import Element, box, canvas, row, rule, text
 from sigil.signals import Readable, computed, each, signal, untrack, when
 from wardnet_live import keeping
-from wardnet_live.console import HIGH, WIDE, console
+from wardnet_live.console import HIGH, WIDE, alarm_list, alone, console, log
 from wardnet_live.doors import Arrived, browser, datagrams, lines
-from wardnet_live.keeping import ARRIVALS, KEEPINGS
+from wardnet_live.keeping import ARRIVALS, KEEPINGS, WRONG
+from wardnet_live.network import OVERTAKEN
 from wardnet_live.signs import STEEL, clock, mark
-from wardnet_live.times import BEGINS, LASTS, delays, three_times
-from wardnet_live.wall import (HAPPENINGS, KINDS, STATES, Alarm, Said, Unread, Wall, ack, clear, counted, gauge, numbered, played, shelve,
-                               spoken_of, step, wall, wants_a_hand, words)
+from wardnet_live.times import BEGINS, LASTS, delays, overtaking, three_times
+from wardnet_live.wall import (HAPPENINGS, KINDS, STATES, Alarm, Said, Unread, Wall, as_sent, clear, counted, cut, gauge, numbered, played,
+                               spoken_of, step, turned, wall, wants_a_hand)
 
 NETWORK = Path(__file__).with_suffix("") / "network.py"
 PLAYED = True
@@ -122,12 +124,9 @@ def answered(said: Said, before: Wall, after: Wall) -> dict:
     return answer
 
 
-def written(data) -> str:
+def written(data: dict | Unread) -> str:
     """What went over the wire, without the times of it, which the table has beside it."""
-    if isinstance(data, Unread):
-        return data.shown
-    told = {name: value for name, value in data.items() if name not in ("made", "left")}
-    return words(json.dumps(told, ensure_ascii=False, default=str, separators=(",", ":")))
+    return data.shown if isinstance(data, Unread) else as_sent(data)
 
 
 def start_network(**doors: str) -> tuple[dict, Callable[[float], dict | None]]:
@@ -222,23 +221,52 @@ TILES = {
     "unacknowledged": "Its cause stands and nobody has seen it. Solid, and flashes.",
     "acknowledged": "Seen by somebody. In outline, for as long as its cause stands.",
     "returned": "Its cause left before anybody saw. Half of it, and it still flashes.",
-    "shelved": "Put off by a hand, for a time. It comes back by itself.",
+    "shelved": "Put off by a hand, for a time. Then it is raised again if its cause still holds, and normal if not.",
 }
 
-VERSIONS = {
-    lambda tape: played(tape, at=2.0): "A quiet wall is grey. There is nothing on it to look at.",
-    lambda tape: played(tape, at=9.2): "141 alarms and 2,600 rows later: one line says what, where and for how long.",
-    lambda tape: played(tape, at=10.6, order="arrived"): "By when it came: six old rows stand in the log at 00:10.0, as if they were news.",
-    lambda tape: played(tape, at=9.2, first_out=False): "Newest first: the intrusion is the 140th of the list, and the wall speaks of a door.",
+# The night told otherwise: the call, the moment it is of, and what to see.
+WHOLE = (
+    (lambda tape: played(tape, at=2.2), 2.2, "A quiet wall is grey. There is nothing on it to look at."),
+    (lambda tape: played(tape, at=9.2), 9.2, "Two seconds into the flood: one line says what, where and for how long, and the rest is under it."),
+    (lambda tape: played(cut(tape, since=5.0), at=9.2), 9.2, "The network dead since 5 s: twelve silent wards are one cause, and one alarm."),
+)
+PAIRS = (
+    (lambda stood: log(stood, rows=12), 10.6,
+     (lambda tape: played(tape, at=10.6), lambda stood: "Where they were made. What was held back is where it belongs, with how late it was."),
+     (lambda tape: played(tape, at=10.6, order="arrived"), lambda stood: f"Where they came. {counted_at_once(stood)} old rows stand at 00:10.0, as if they were news.")),
+    (lambda stood: alarm_list(stood, rows=5), 9.2,
+     (lambda tape: played(tape, at=9.2), lambda stood: "The first of many stands over those that followed close on it."),
+     (lambda tape: played(tape, at=9.2, first_out=False), lambda stood: f"The newest first. The intrusion is number {place_of(stood, 'INTRUSION')} of {len(stood.alarms.standing)}.")),
+    (lambda stood: alarm_list(stood, rows=3), 6.2,
+     (lambda tape: played(cut(tape, since=3.0, relay="relay/05"), at=6.2), lambda stood: "A relay dead since 3 s: all that is behind it is silent, and it is the relay that is named."),
+     (lambda tape: played(cut(tape, since=3.0, relay="relay/05"), at=6.2, first_out=False), lambda stood: "Its wards one by one, and nobody told what they have in common.")),
+)
+MOMENTS = {moment for _, moment, *_ in (*WHOLE, *PAIRS)}
+
+
+def counted_at_once(stood: Wall) -> int:
+    """How many rows of the log stand at one and the same moment, at the most."""
+    return max(Counter(round(each.made, 2) for each in stood.rows).values(), default=0)
+
+
+def place_of(stood: Wall, name: str) -> int:
+    return next((place for place, (_, named) in enumerate(spoken_of(stood.alarms), 1) if named == name), 0)
+
+
+# What each door does with what goes through it: what may happen to it on the way, and what is known when the other end dies.
+WAYS = {
+    "Datagrams": ("lost, doubled or overtaken, and nobody says so", "nobody says so"),
+    "Lines": ("nothing: all of it, in order, or the line is down", "the door says so, and calls again"),
+    "Browser": ("nothing: all of it, in order, or the line is down", "the page is told, and the wall is not"),
+    "File": ("nothing, and it waits until the file is looked at", "nobody says so"),
 }
-MOMENTS = 2.0, 9.2, 10.6, 9.2
 
 
-@sketch(size=(1440, 4780), pixel_ratio=2, capture_at=17.0)
+@sketch(size=(1440, 6130), pixel_ratio=2, capture_at=17.0)
 def wardnet_live():
     tape, waiting, skews = Tape(), [], {}
     live, view = signal(Wall()), signal(None)                   # the moment that is seen, or None for now
-    came, came_when, delayed, bins = Counter(), {}, {}, []      # what the sheet counts, brought up twice a second
+    came, came_when, taken, bins = Counter(), {}, {}, []        # what the sheet counts, brought up twice a second
     replies, answers, sent = Counter(), signal({}), signal({})
     wire, kept = signal(()), {}
 
@@ -274,10 +302,10 @@ def wardnet_live():
     @use_frame
     def hear(frame: Frame):
         now, state = frame.time, wall(live(), None, frame.time)
-        batch = sorted(((timed(door, arrived, is_told, now), arrived) for door, arrived, is_told in waiting), key=lambda pair: pair[0].arrived)
+        batch = sorted(((timed(door, arrived, is_told, now), arrived, is_told) for door, arrived, is_told in waiting), key=lambda one: one[0].arrived)
         waiting.clear()
         wired = []
-        for said, arrived in batch:
+        for said, arrived, is_told in batch:
             before, state = state, wall(state, said, now)
             tape.heard.append(said)
             answer = written(answered(said, before, state))
@@ -294,19 +322,20 @@ def wardnet_live():
             named = kind if is_read else OTHER if isinstance(kind, str) and kind not in KINDS else UNREAD
             came[named, said.door] += 1
             came_when.setdefault((named, said.door), Counter())[int(said.heard * 2)] += 1
-            delayed.setdefault(said.door, []).append(said.arrived - said.made)
+            if is_told and isinstance(said.data, dict) and isinstance(said.data.get("clock"), float):
+                taken.setdefault(said.door, []).append(arrived.stamp - said.data["clock"])
             bins.extend([0] * (int(now * 4) + 1 - len(bins)))
             bins[int(now * 4)] += 1
             is_grave = kind == "alarm" and said.data.get("priority") == 1
             if not is_read or '"again"' in answer or is_grave or kind in ("ack", "shelve") or kind == "row" and "seq" not in said.data \
-                    or kind == "beat" and said.arrived - said.made > 1:
+                    or kind == "beat" and said.arrived - said.made > 1 or kind == "alarm" and '"state":"returned"' in answer:
                 wired.append(Passed(said.number, said.made, said.arrived, now, said.door, written(said.data), answer, was_told))
         if wired:
             wire.set((*reversed(wired), *wire())[:WIRED])
         state = wall(state, None, now)
         live.set(state)
         tape.keep(state)
-        for moment in {*MOMENTS}:
+        for moment in MOMENTS:
             if now >= moment and moment not in kept:
                 kept[moment] = state
         if PLAYED and (said := tell(now)):
@@ -332,12 +361,14 @@ def wardnet_live():
 
     is_fast = computed(lambda: view() is not None and view()[1] == 4)
 
+    until = computed(lambda: min(halves() / 2, BEGINS + LASTS + 1))         # nothing of the drawing of times changes after that
+
     # Any kind, through any door.
     def crossing(kind: str):
         blank = {"any other": "{\"kind\": \"weather\", …}", "not read": "half a message, NaN, bytes, a word for a number"}
 
         def count(door: str):
-            is_last = computed(lambda: bool(tape.heard) and halves() - 4 < max(came_when.get((kind, door), {-9: 0})))
+            is_last = computed(lambda: halves() - 2 < max(came_when.get((kind, door), {-9: 0})))
             many = computed(lambda: halves() and came[kind, door])
 
             def marks():
@@ -354,16 +385,16 @@ def wardnet_live():
         return (text(kind, font_weight=700), (getdoc(KINDS[kind][0]) if kind in KINDS else "Nothing: its sender is told why"),
                 code(fields), *map(count, DOORS))
 
-    def of_door(name: str, call: Callable, down: str):
+    def of_door(name: str, call: Callable):
         door = doors.get(name)
         many = computed(lambda: halves() and sum(count for (_, at), count in came.items() if at == name))
-        ways = computed(lambda: halves() and sorted(delayed.get(name, [0])))
+        took = computed(lambda: halves() and taken.get(name) and f"{1000 * median(taken[name]):.1f} ms, {1000 * max(taken[name]):.1f} at most" or "")
+        on_the_way, at_the_end = WAYS[name]
         return (text(name, font_weight=700), code(kit.source(call)),
                 code(computed(lambda: door.feed.error() or "open") if door else "shut"),
-                computed(lambda: f"{sent().get(name, 0):,}"), computed(lambda: f"{many():,}"),
-                computed(lambda: f"{1000 * ways()[len(ways()) // 2]:.0f} ms" if halves() else ""),
+                computed(lambda: f"{sent().get(name, 0):,}"), computed(lambda: f"{many():,}"), took,
                 computed(lambda: f"{halves() and replies[name]:,}" if door and door.can_answer else "it cannot"),
-                computed(lambda: f"{answers().get(name, 0):,}" if door and door.can_answer else ""), down)
+                computed(lambda: f"{answers().get(name, 0):,}" if door and door.can_answer else ""), on_the_way, at_the_end)
 
     # An alarm, state by state.
     def stepped(state: str):
@@ -379,11 +410,33 @@ def wardnet_live():
                        gap=6)
         return (text(state, font_weight=700), *map(cell, HAPPENINGS))
 
-    def version(call: Callable, moment: float, caption: str):
+    def stood_at(call: Callable, moment: float) -> Readable[Wall]:
+        """The wall that a call makes of the tape, once the tape has come so far."""
         is_past = computed(lambda: live().now >= moment)
-        stands = computed(lambda: call(tape.heard) if is_past() else Wall())
-        return kit.figure(kit.thumbnail(console(stands, mode=f"AT {clock(moment)}"), size=(WIDE, HIGH), width=325),
-                          code=kit.source(call).replace("tape, ", ""), caption=caption)
+        return computed(lambda: call(tape.heard) if is_past() else Wall())
+
+    def whole(call: Callable, moment: float, caption: str):
+        return kit.figure(kit.thumbnail(console(stood_at(call, moment), mode=f"AT {clock(moment)}"), size=(WIDE, HIGH), width=440, pointer_events="none"),
+                          code=kit.source(call), caption=caption)
+
+    def pair(pane: Callable, moment: float, *sides: tuple):
+        for call, tells in sides:
+            stood = stood_at(call, moment)
+            yield kit.figure(alone(pane(stood), pointer_events="none"), code=kit.source(call), caption=computed(lambda stood=stood, tells=tells: tells(stood())))
+
+    # The alarms whose end took another way than they did.
+    def overtaken(sender: str, name: str, note: str):
+        ends = max(at for at, of, *_ in OVERTAKEN if of == sender) + 0.5
+        is_over = computed(lambda: live().now >= ends)
+        turns = computed(lambda: [said for said in tape.heard if isinstance(said.data, dict)
+                                  and said.data.get("from") == sender and said.data.get("name") == name] if is_over() else [])
+
+        def becomes(order: str) -> str:
+            one = played(turns(), ends, order=order).alarms.standing.get((sender, name))
+            return one.state if one else ""
+        made, arrived = computed(lambda: becomes("made")), computed(lambda: becomes("arrived"))
+        return kit.figure(canvas(lambda pen: overtaking(pen, turns()), height=112), kit.table([
+            ("by when it was made", made), ("by when it came", text(arrived, color=RED, font_weight=700))]), label=f"{sender} {name}", caption=note)
 
     is_by = computed(lambda: live().now >= 9.3)
 
@@ -412,6 +465,7 @@ def wardnet_live():
         "heard half a second late, or more": lambda: halves() and sums()["late"],
         "heard twice": lambda: halves() and sums()["twice"],
         "heard, and not to be read": lambda: halves() and live().unread_count,
+        "heard, and with no number": lambda: halves() and live().unnumbered,
     }
 
     return kit.stage(
@@ -420,16 +474,19 @@ def wardnet_live():
             button("×4", lambda: view.set((view()[0] if view() else max(0, live().now - 12), 4)), is_fast),
             canvas(lambda pen: tape_drawn(pen, bins, halves() / 2 if view() is None else live().now, view() and view()[0]),
                    height=46, flex_grow=1, on_click=go),
-            text("Press the tape to stand in that moment.", classes="caption", width=120), gap=14, align_items="center", margin_top=-10),
+            text("Press the tape to stand in that moment, and a row of the alarms, while it is live, to acknowledge it. "
+                 "The wheel holds the log. Each bar is as high as the square root of its count.", classes="caption", width=330),
+            gap=14, align_items="center", margin_top=-10),
         kit.columns(
-            kit.section("When", canvas(lambda pen: three_times(pen, tape.heard, min(halves() / 2, BEGINS + LASTS + 1)), height=262),
-                        canvas(lambda pen: delays(pen, tape.heard[:halves() and None]), height=150),
+            kit.section("When", canvas(lambda pen: three_times(pen, tape.heard, until()), height=262),
+                        canvas(lambda pen: delays(pen, tape.heard[:halves() and None]), height=214),
                         note="A line for each message, from when it was made to when it arrived, as the last relay wrote down, "
                              "and the frame it was heard in. Under it, how long they were on their way."),
             kit.section("What it comes to", kit.numeral(
                 computed(lambda: wants_a_hand(live().alarms)), caption="alarms want a hand"),
                 kit.table([(name, computed(lambda tell=tell: f"{tell():,}")) for name, tell in figures.items()], heads=("messages", "")),
-                text("What is lost is known by the number after it, so the last of a sender is not missed until another comes.", classes="caption")),
+                text("What is lost is known by the number after it, so the last of a sender is not missed until another comes, and "
+                     "of what has no number nobody knows how much was lost.", classes="caption")),
             spans=(9, 3)),
         kit.section(
             "Any arrival, any keeping",
@@ -437,41 +494,42 @@ def wardnet_live():
                 *(part for keep, use in KEEPINGS.items() for part in (
                     text(keep.__name__, classes="code", color=INK), *(keeping.cell(keep, name) for name in ARRIVALS), text(use, classes="caption"))),
                 classes="crossing", grid_template_columns=f"112px repeat({len(ARRIVALS)}, minmax(0px, 1fr)) 84px"),
-            note="Four seconds of one signal. Grey is what was so, ink what the wall shows, and red where it is wrong. "
-                 "The spike lasts a few thousandths of a second, and is one message.",
+            text(f"Red is drawn from {WRONG:.0%} of the height, or from one message. It is pale where the wall says that what it shows is as of then. "
+                 "The spike lasts a few thousandths of a second and is one message; with a burst round it, it falls between two frames.", classes="caption"),
+            note="Grey is the signal, ink what the wall shows, and red where that parts from what the same keeping shows when nothing goes wrong on the way.",
             code="keep(heard, now)"),
         kit.section(
             "Any kind, through any door",
             kit.table(map(crossing, [*KINDS, OTHER, UNREAD]), heads=("Kind", "What it does", "What it reads", *DOORS), left=(1, 2),
                       grid_template_columns=f"74px 262px minmax(0px, 1fr) repeat({len(DOORS)}, 178px)"),
             kit.table([of_door(*one) for one in (
-                ("Datagrams", lambda heard: datagrams(heard, "udp://127.0.0.1:0"), "nobody says so"),
-                ("Lines", lambda heard: lines(heard, "tcp://127.0.0.1:…"), "the door says so, and calls again"),
-                ("Browser", lambda heard: browser(heard), "the page is told, and the wall is not"),
-                ("File", lambda heard: lines(heard, "file:…/wardnet.log"), "nobody says so"))],
-                heads=("Door", "How it is opened", "stands", "sent", "heard", "on the way", "answered", "answers came", "if the other end dies"),
-                left=(1, 2, 8), margin_top=8, grid_template_columns="74px minmax(0px, 1fr) 70px 60px 60px 80px 80px 90px 262px"),
-            note="The last twenty seconds of each kind at each door, and how many came. Neither is told of the other. "
-                 "All that was lost, the network dropped on purpose.",
+                ("Datagrams", lambda heard: datagrams(heard, "udp://127.0.0.1:0")),
+                ("Lines", lambda heard: lines(heard, "tcp://127.0.0.1:…")),
+                ("Browser", lambda heard: browser(heard)),
+                ("File", lambda heard: lines(heard, "file:…/wardnet.log")))],
+                heads=("Door", "How it is opened", "stands", "sent", "heard", "from send to here", "answered", "back",
+                       "what may become of it on the way", "if the other end dies"),
+                left=(1, 2, 8, 9), margin_top=8, grid_template_columns="74px minmax(0px, 1fr) 40px 48px 48px 142px 62px 48px 280px 214px"),
+            note="The last twenty seconds of each kind at each door, how many came, and in red what came within the last. "
+                 "Neither is told of the other: in the first two seconds each kind is tried at each door.",
             code="KINDS × DOORS"),
         kit.section(
             "An alarm, until it is let go of",
-            kit.columns(
-                box(kit.comparison((state_tile(state, note, computed(lambda: live().now)) for state, note in TILES.items()), columns=2),
-                    kit.figure(kit.well(priorities, dark=True, height=74),
-                               caption="Priority 1, 2 and 3. The shape says it, and the colour says it again."), gap=16),
-                box(kit.table(map(stepped, STATES), heads=("It is", *HAPPENINGS),
-                              left=(1, 2, 3, 4, 5), grid_template_columns="104px repeat(4, minmax(0px, 1fr)) 176px"),
-                    text("What each state becomes, and how often tonight. Empty where nothing changes. The names of the states are those of the standards "
-                         "for alarms; this table is the sketch's own, and shorter than theirs. That the first of many is what led to the others is a guess, "
-                         "by when they were made.", classes="caption"),
-                    kit.listing(kit.source(step), marked="is_active", font_size=10), gap=14),
-                spans=(4, 8)),
-            note="It has a life apart from its cause. Three things move it: the cause, a hand, and time.",
+            kit.comparison(*(state_tile(state, note, computed(lambda: live().now)) for state, note in TILES.items()),
+                           kit.figure(kit.well(priorities, dark=True, height=104), label="Priority 1, 2 and 3",
+                                      caption="The shape says it, and the colour says it again."), columns=5),
+            kit.table(map(stepped, STATES), heads=("It is", *HAPPENINGS), left=(1, 2, 3, 4, 5), grid_template_columns="120px repeat(5, minmax(0px, 1fr))"),
+            text("What each state becomes, and how often tonight. Empty where nothing changes. The names of the states are those of the standards "
+                 "for alarms; this table is the sketch's own, and shorter. That the first of many led to the others is a guess, by when they were made.", classes="caption"),
+            kit.columns(kit.listing(kit.source(step), marked="is_active", font_size=10),
+                        overtaken("ward/10", "HATCH OPEN", "Its end came before it did. It was, nobody saw it, and it is over: that is returned."),
+                        overtaken("ward/12", "WICKET OPEN", "An older end came after the new raise. It is open, whatever came last."), spans=(6, 3, 3)),
+            note="It has a life apart from its cause. Three things move it: the cause, a hand, and time, each by when it was and not by when it was heard of.",
             code="step(state, happening, is_active)"),
         kit.section(
             "The same night, one word changed",
-            kit.comparison(version(call, moment, caption) for (call, caption), moment in zip(VERSIONS.items(), MOMENTS)),
+            kit.comparison(whole(*one) for one in WHOLE),
+            kit.comparison((side for one in PAIRS for side in pair(*one)), columns=2),
             row(text("Lived through to 9.2 s, and made anew from the tape to 9.2 s:", classes="caption"),
                 text(compared, classes="caption", color=INK, font_weight=700), gap=6),
             note="The console again, given what the same messages come to by another word.",
@@ -484,7 +542,7 @@ def wardnet_live():
             note="The messages that asked for more than to be read, the newest first. An answer in grey could go nowhere.",
             code="answered(said, before, after)"),
         kit.columns(
-            kit.section("Four kinds, as they are written", kit.listing("\n\n".join(map(kit.source, (gauge, clear, ack, shelve))), marked="at"),
+            kit.section("Two kinds, and when a cause turned", kit.listing("\n\n".join(map(kit.source, (gauge, clear, turned))), marked="at"),
                         note="In red, who said it, and when it was made."),
             kit.section("A door, and what the numbers tell", kit.listing(kit.source(datagrams), marked="heard"),
                         kit.listing(kit.source(numbered), marked="missing"),

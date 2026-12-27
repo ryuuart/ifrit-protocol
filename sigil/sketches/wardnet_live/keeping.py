@@ -1,4 +1,5 @@
-"""Six ways to keep what arrived, crossed with six ways it arrives, and how wrong each of them is.
+"""Six ways to keep what arrived, crossed with six ways it arrives, and where each parts from what it would show had
+nothing gone wrong on the way.
 
 A keeping is a function: it is given what has arrived by now, in the order it came, and answers what the wall shows.
 
@@ -26,9 +27,9 @@ from sigil.elements import Element, canvas
 LASTS, SPIKE = 4.0, 1.905
 FRAME, WAY = 1 / 60, 2 / 60             # what is heard is shown a frame at a time, and all of it is this long on its way
 OFTEN, BURST = 0.1, (1.6, 2.2, 0.005)   # seconds from one message to the next, and in a burst: from, to and how close
-STALE = 2.5 * OFTEN
+STALE = 2.5 * OFTEN                     # with nothing heard for so long, what is shown says that it is as of then
 BEHIND = 0.35                           # how far behind the one plays that joins the dots
-WRONG = 0.08                            # how far off what is shown may be before it is drawn as wrong
+WRONG = 0.08                            # how far apart the two may be, as a share of the height, before it is drawn as wrong
 
 
 class One(NamedTuple):
@@ -122,21 +123,53 @@ def as_it_was(keep: Callable, made: list[One], at: float):
 def passed_over(keep: Callable, came: list[One], shown: list[tuple]) -> list[tuple]:
     """What arrived between two frames, stood out, and was never on the wall."""
     lag = BEHIND if keep is a_little_behind else WAY
-    return [(at, now, one.value) for at, now, *_ in shown for one in came
+    return [(at, now, one.value, False) for at, now, *_ in shown for one in came
             if at - lag - FRAME < one.made <= at - lag + 1e-9 and one.comes <= at and one.value > now + 0.2]
 
 
-def cell(keep: Callable, arrival: str) -> Element:
-    """The signal in grey, what the wall shows in ink, and in red where the two part: how far off it was at its worst."""
+class Reckoned(NamedTuple):
+    """What a keeping comes to under one arrival, over all four seconds."""
+
+    made: list                      # all that was made
+    shown: list                     # (at, what is shown, what it would be had nothing gone wrong, whether it says "as of then")
+    missed: list                    # what stood out between two frames and was never shown
+    wrong: float                    # seconds in which the two part while the wall says nothing
+    stale: float                    # seconds in which it says "as of then"
+    words: str
+    is_wrong: bool
+
+
+def reckon(keep: Callable, arrival: str) -> Reckoned:
     made, came = arrive(arrival)
-    shown, ends = [], round(LASTS / FRAME)
-    for frame in range(3, ends):
+    shown = []
+    for frame in range(3, round(LASTS / FRAME)):
         at = frame * FRAME
-        heard = [one for one in came if one.comes <= at + 1e-9]
-        if heard:
+        if heard := [one for one in came if one.comes <= at + 1e-9]:
             shown.append((at, keep(heard, at), as_it_was(keep, made, at), at - max(one.comes for one in heard) > STALE))
+    stale = FRAME * sum(is_stale for *_, is_stale in shown)
+    if keep is every_one:
+        gone = len(made) - len(keep(came, LASTS))
+        return Reckoned(made, shown, [], 0, stale, f"{gone} of {len(made)} never came" if gone else f"all {len(made)}", gone > 0)
+    if keep is how_many:
+        short = max(was - now for _, now, was, _ in shown)
+        wrong = FRAME * sum(now != was and not is_stale for _, now, was, is_stale in shown)
+        ends = shown[-1][2] - shown[-1][1]
+        words = f"{ends} short" if ends else f"{short} short, for a time" if short else f"{shown[-1][1]} counted"
+        return Reckoned(made, shown, [], wrong, stale, words, short > 0)
+    missed = passed_over(keep, came, shown)
+    wrong = FRAME * sum(abs(now - was) > WRONG and not is_stale for _, now, was, is_stale in shown)
+    words = f"wrong for {wrong:.1f} s" if wrong else "hides the spike" if missed else "" if stale else "right"
+    if keep is a_little_behind and words == "right":
+        words += f", {BEHIND} s behind"
+    return Reckoned(made, shown, missed, wrong, stale, words, bool(wrong or missed))
+
+
+def cell(keep: Callable, arrival: str) -> Element:
+    """The signal in grey and what the wall shows in ink, in dashes while that says "as of then". Red is where it parts from
+    what the same keeping shows when nothing goes wrong on the way, and pale where it does so and says it may."""
+    made, shown, missed, _, stale, words, is_wrong = reckon(keep, arrival)
     counts, points = keep is how_many, keep is every_one
-    missed = [] if counts or points else passed_over(keep, came, shown)
+    came = {one.made for one in arrive(arrival)[1]}
     top = 1.3 * len(made) if counts else 1
 
     def draw(pen: Graphics):
@@ -145,6 +178,9 @@ def cell(keep: Callable, arrival: str) -> Element:
         pen.no_stroke()
         pen.fill(kit.PALETTE.rule)
         pen.rect(0, high, wide, 0.5)
+        for at, now, was, is_stale in [] if points else [each for each in shown if abs(each[1] - each[2]) > (0 if counts else WRONG)] + missed:
+            pen.fill(kit.PALETTE.rose if is_stale else kit.PALETTE.warm)
+            pen.rect(across(at) - 0.6, up(max(now, was)), across(FRAME) + 0.4, max(1, up(min(now, was)) - up(max(now, was))))
         if not counts:
             pen.no_fill()
             pen.stroke(kit.PALETTE.sky)
@@ -152,46 +188,32 @@ def cell(keep: Callable, arrival: str) -> Element:
             pen.polygon([(across(step / 400), up(truth(step / 400))) for step in range(round(400 * LASTS))], closed=False)
         pen.no_stroke()
         if points:
-            got = keep(came, LASTS)
-            unknown = 0
             for one in made:
-                pen.fill(kit.PALETTE.figure if one.made in got else kit.PALETTE.warm)
-                if one.made in got:
+                pen.fill(kit.PALETTE.figure if one.made in came else kit.PALETTE.warm)
+                if one.made in came:
                     pen.circle(across(one.made), up(one.value), 1.2)
                 else:
-                    unknown += 1
                     pen.rect(across(one.made) - 0.75, high - 6, 1.5, 6)
-            worst = f"{unknown} of {len(made)} never came" if unknown else f"all {len(made)}"
-            wrong = bool(unknown)
         else:
-            off = [(at, now, was) for at, now, was, is_stale in shown if not is_stale and abs(now - was) > WRONG * (1 if not counts else 5)]
-            pen.fill(kit.PALETTE.warm)
-            for at, now, was in off + missed:
-                pen.rect(across(at) - 0.6, up(max(now, was)), across(FRAME) + 0.4, max(1, up(min(now, was)) - up(max(now, was))))
+            pen.no_fill()
+            pen.stroke(kit.PALETTE.figure)
+            pen.stroke_width(1.3)
             for is_stale, part in groupby(shown, key=lambda each: each[3]):
                 stretch = [(across(at), up(now)) for at, now, *_ in part]
-                pen.no_fill()
-                pen.stroke(kit.PALETTE.figure)
-                pen.stroke_width(1.3)
                 pen.stroke_dasharray((3, 3) if is_stale else None)
                 if len(stretch) > 1:
                     pen.polygon(stretch, closed=False)
             pen.no_stroke()
-            furthest = max((abs(now - was) for _, now, was, is_stale in shown if not is_stale), default=0)
-            wrong = bool(off or missed)
-            if counts:
-                worst = f"{furthest:.0f} short" if wrong else f"{shown[-1][1]} counted"
-            elif wrong:
-                worst = f"wrong for {len(off) * FRAME:.1f} s" if off else "hides the spike"
-            else:
-                worst = f"right, {BEHIND} s late" if keep is a_little_behind else "right"
-        pen.text_style(kit.SANS, 10.5, font_weight=700 if wrong else 400)
-        pen.fill(kit.PALETTE.warm if wrong else kit.PALETTE.ash)
-        pen.text(worst, 0, pen.height - 1)
-        if shown and shown[-1][3] and not points:
-            pen.text_align("right")
+        said = words
+        if stale and not points:
+            told = f"as of then for {stale:.1f} s"
             pen.text_style(kit.SANS, 10.5, font_weight=400)
-            pen.fill(kit.PALETTE.ash)
-            pen.text("as of then", wide, pen.height - 1)
+            pen.fill(kit.PALETTE.foreground)
+            pen.text_align("right" if said else "left")
+            pen.text(told, wide if said else 0, pen.height - 1)
+            pen.text_align("left")
+        pen.text_style(kit.SANS, 10.5, font_weight=700 if is_wrong else 400)
+        pen.fill(kit.PALETTE.warm if is_wrong else kit.PALETTE.ash)
+        pen.text(said, 0, pen.height - 1)
 
     return canvas(draw, height=74)
