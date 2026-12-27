@@ -966,6 +966,15 @@ crate's `src/installed.rs`.
   assert that in a column of upright text cut with `A` the last glyph is as far
   across the column, and advances as far, as an `A` typed after what is left. Until
   then give a character that stands in a column by itself, such as `︙` (U+FE19).
+- Under `TextOrientation::Upright` a character is drawn as in a line across and not in the form its face has for
+  a column, so `…` lies across the column, its dots side by side, where under `Mixed` they stand
+  one below another. It was meant to have the forms for a column, as CSS asks. A test should assert that the ink of the `…` in
+  `字…` is taller than it is wide under both. Until then state the feature `"vert"` beside it.
+- A line down the side of a column and a reading there know nothing of each other: the reading
+  asks for the room it would have with no line, and the line is drawn along the foot of its characters, through what of
+  them reaches that far. The reading was meant to stand outside the line. A test should assert that no ink of a
+  ruby lies on the underline of its base in a column. Until then place the line by
+  `text_underline_position: left`, or move it out by an offset.
 - Breaks are chosen over a whole paragraph only for text set to a
   width. Text set into a flow takes all that fits in each stretch.
 - A line of a text with stops of its own holds no more for the
@@ -1076,7 +1085,9 @@ crate's `src/installed.rs`.
   `small-caps`.
 - A span placed against the face or the line (`VerticalAlign::TextTop`,
   `Middle`, `Top` and their like) stands as if it were not in a column whose
-  characters stand in its middle.
+  characters stand in its middle. So does an `InlineBox` at `Middle`: in type of 40, a square of
+  40 has its middle some 4 units to the left of the middle of the characters. It was meant to stand on that. A test should
+  assert that the two are one. Until then leave the box at the baseline, which has it there.
 - Where a span at the `Top` or the `Bottom` of its line holds one in type of
   another size, each stands at that edge by itself, where in CSS the inner one is
   on the baseline of the one round it: a layout of Parley's knows of no span

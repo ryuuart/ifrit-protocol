@@ -304,6 +304,11 @@ image libraries hand pixels in.
   stops at 0 do the like before 10. A test should assert the outer colour a
   little beyond either end, on both executors. Until then stand the inner
   stop a little within the end, as at 0.9999.
+- Two stops of a gradient at one place, and the seam where one repeats, are an edge of whole pixels,
+  a staircase wherever it is not upright or level, on either executor. The edge was meant to be as
+  smooth as that of a shape, each pixel the mean of what lies in it. A test should assert that a gradient at 60 degrees from
+  black to white with both stops in the middle shows greys along that line. Until then stand the two stops
+  the width of a pixel apart.
 - `cpu::render` panics, inside the renderer it stands on, on what is painted
   with an image that repeats under a transform that all but flattens it: a
   rectangle 50 by 60 under `[1, 1, 1, 1 + 1e-9, 30, 0]` asks for a pixel the

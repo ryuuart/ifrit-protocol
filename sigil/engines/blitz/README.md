@@ -108,6 +108,10 @@ And without a report:
 - The fill rule of a clip or a layer's clip is not carried.
 - There is no scripting and no network: a page is its nodes and its style
   sheets, and nothing named by URL is fetched.
+- What Stylo reads and the layout or the painter has nothing for is taken and does nothing: `column-count: 2` is
+  answered as `2` for a paragraph that stands in one column. It was meant to be reported, as a filter that
+  is not drawn is. A test should assert that the page reports it. Until then look at the page
+  and not at the style it answers.
 - A transform in three dimensions leaves a box where it stood, flat and
   whole: `rotateY(60deg)`, with `perspective(300px)` before it or without,
   and `translateZ(100px)`, where `rotate(20deg)` turns it. Each was meant to
