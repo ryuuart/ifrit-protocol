@@ -336,6 +336,14 @@ renders, so of several worlds on a device the one at fault is refused.
 - Bevy is stepped on the caller's thread and a frame is finished when the
   call returns. The plugin that moves rendering to its own thread is off,
   since a frame rendered there lands after the call that asked for it.
+- Every system of a frame runs on the caller's thread, one after another
+  (`world/steps.rs`). Bevy would hand each to a pool of threads, which takes
+  longer than most of them do in a scene of a few bodies, and a page may have
+  many worlds. The systems that go through every body still share that out
+  among threads.
+- Bevy's steps of a fixed length are not taken, since nothing here goes by
+  them. Bevy drops messages that were read only after such a step, so it is
+  told to drop them in each frame.
 - Pipelines are compiled where they are first needed, and a frame is
   rendered again while the renderer is still loading the shaders they
   are made from.

@@ -35,6 +35,7 @@ mod meshes;
 mod shadows;
 mod sky;
 mod stand;
+mod steps;
 mod surroundings;
 mod textures;
 mod through;
@@ -259,6 +260,7 @@ impl World {
             }));
             app.finish();
             app.cleanup();
+            steps::on_one_thread(&mut app);
             // workaround: the renderer can find on the device which lights
             // reach which part of the frame, and then goes by what it read
             // back from the frames before: lights are left out of the first
