@@ -601,21 +601,15 @@ def test_after_any_history_a_page_that_follows_is_the_one_made_anew(seed):
 # -- a sketch of it ------------------------------------------------------------------------------
 
 
-def test_the_wires_of_the_sketch_begin_and_end_at_their_boxes_in_every_picture():
-    def lit(picture, x, y):
-        """Whether the colour of a wire is within two units of a point."""
-        return any(picture.pixel(int(x) + a, int(y) + b)[0] > 200 for a in range(-2, 3) for b in range(-2, 3))
-
-    with mount(sigil.load(SKETCHES / "wires_function.py"), pixel_ratio=1, target="cpu") as page:
-        assert page.find(selector=".title") and not page._session().instance.owner.work.calls
-        for _ in range(4):
-            picture, boxes = page.image(), page.find_all(selector=".end")
-            sizes = [page.words(each).split() for each in page.find_all(selector=".numbers")]
-            assert len(boxes) == 16 and len(sizes) == 8
-            for at, to, said in zip(boxes[::2], boxes[1::2], sizes, strict=True):
-                shown = [f"{each.bounds.width:.0f} × {each.bounds.height:.0f}" for each in (at, to)]
-                assert (" ".join(said[:3]), " ".join(said[-3:])) == tuple(shown)
-            # The straight wire leaves the third pair on the line between their middles, and the first by a side.
-            path = route.wire(boxes[4].bounds, boxes[5].bounds, kind="straight", gap=4)
-            assert lit(picture, *path.point_at_length(3)[:2]) and lit(picture, *path.point_at_length(path.length() - 3)[:2])
+def test_the_cords_of_the_sketch_stay_in_their_jacks_while_a_panel_is_held_out_and_turned(needs_device):
+    with mount(sigil.load(SKETCHES / "wires_function.py"), pixel_ratio=0.25) as page:
+        held = []
+        for _ in range(9):
+            said = " ".join(page.words().split())
+            assert "Its filter is out of the case" in said
+            held.append("every cord is still in its hole" in said)
+            assert held[-1] or "one plug is out" in said
             page.advance(seconds=1.3)
+        # The panel is out of its rails and turned from the first picture, and every cord is in its jack then. A plug
+        # leaves a jack only when the sketch carries it to another, which it does within these seconds.
+        assert held[0] and not all(held)
