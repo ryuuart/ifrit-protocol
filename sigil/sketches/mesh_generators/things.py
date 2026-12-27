@@ -10,8 +10,10 @@ from math import atan, cos, cosh, pi, sin, tau
 import numpy as np
 
 from sigil import Path, curves, paths, shapes, solids
-from sigil.world import Mesh, material
-from .carving import across, cut, moved
+from sigil import text as typesetting
+from sigil.compositor import shader
+from sigil.world import Mesh, material, parametric, polyhedron, texture
+from .carving import across, cut, face, moved
 
 RED = "#e4002b"
 
@@ -20,6 +22,8 @@ CHROME = material("#d6d8dc", metallic=1, roughness=0.07)
 BRASS = material("#d3a24e", metallic=1, roughness=0.17)
 GLAZE = material("#e4dfd3", roughness=0.16)
 SOAP = material("#b9b184", roughness=0.34)
+RESIN = material("#2b2d33", roughness=0.22)
+IVORY = material("#efe6d2", roughness=0.5)
 DRAWN = material(RED, roughness=0.7, specular=0.4, double_sided=True)
 
 
@@ -64,6 +68,13 @@ EGG = [(3 * abs(cos(turn)) ** 0.8, 4 + 4 * np.sign(sin(turn)) * abs(sin(turn)) *
 
 
 # Outlines, y down, as a path has it.
+
+def letter(words: str, size: float, **style) -> Path:
+    """Letters as an outline, their middle at the origin."""
+    outline = typesetting.layout(words, font_size=size, **{"font_family": "Helvetica Neue", "font_weight": 700} | style).outline()
+    x, y, wide, high = outline.bounds()
+    return outline.transformed((1, 0, 0, 1, -x - wide / 2, -y - high / 2))
+
 
 def round_cross() -> Path:
     """A cross pattee, each arm wider toward its end."""
@@ -116,6 +127,65 @@ def hanging(start, end, longer: float) -> curves.Curve:
     base = start[1] - low * cosh(lowest / low)
     return curves.curve([(*(start + (end - start) * at)[:1], base + low * cosh((at * level - lowest) / low), (start + (end - start) * at)[2])
                          for at in np.linspace(0, 1, 25)])
+
+
+# A shell, by two numbers from 0 to 1.
+
+WHORLS, GROWS = 3, 3                            # how many turns it has, and how many times larger each is than the one before
+MOUTH, STOUT, SHELL_WALL = 2.6, 0.48, 0.13      # how far out the middle of its mouth is, and as shares: of that its half width, of this its wall
+
+
+def whorl(turns, within: bool = False):
+    """How far from the axis the middle of the tube is after some turns, and how far from there its outside is, or its inside.
+
+    At the tip the wall has no thickness yet, so the inside begins where the outside does.
+    """
+    out = MOUTH * GROWS ** (turns - WHORLS)
+    return out, out * STOUT * (1 - within * SHELL_WALL * np.minimum(turns / 0.3, 1))
+
+
+def whorled(u: float, v: float) -> tuple[float, float, float]:
+    """A place on the shell. u goes once round the tube; v goes out along it on the outside, over the lip and back to the tip within."""
+    lip = float(np.clip((v - 0.49) / 0.02, 0, 1))
+    turns = WHORLS * min((0.5 - abs(v - 0.5)) / 0.49, 1)
+    out, outside = whorl(turns)
+    reach = outside + (whorl(turns, within=True)[1] - outside) * lip
+    around, round_it = tau * turns - 0.35, tau * u
+    level = out + reach * cos(round_it)
+    return level * cos(around), level * sin(around), reach * sin(round_it)
+
+
+# What it wears is drawn over the same two numbers: rust laid down across the coil as it grew, and pearl from the lip on.
+GROWTH = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let along = uv.y / 0.49 * params.whorls;
+    let side = abs(fract(uv.x + 0.5) - 0.5) * 2.0;
+    let wander = noise(vec2(side * 2.4, along * 6.0)) + 0.3 * noise(vec2(uv.x * 23.0, along * 26.0));
+    let band = smoothstep(0.42, 0.62, 0.5 + 0.5 * sin(6.2832 * (along * 8.0 + 0.9 * wander + 0.5 * side)));
+    let grown = band * smoothstep(0.5, 1.1, along) * (1.0 - smoothstep(params.whorls - 0.7, params.whorls - 0.25, along)) * smoothstep(1.0, 0.45, side + 0.3 * wander);
+    let line = 0.06 * noise(vec2(uv.x * 2.0, along * 90.0));
+    let outside = mix(vec3(0.80, 0.70, 0.55), vec3(0.42, 0.13, 0.045), grown) * (1.0 - line);
+    let pearl = vec3(0.80, 0.77, 0.74);
+    return vec4(select(outside, pearl, uv.y > 0.495), 1.0);
+}
+"""
+SHELL = material(color_texture=texture(shader(GROWTH, whorls=WHORLS), 1024, 2048), roughness=0.24, double_sided=True)
+
+
+# A die of twelve, corner by corner: its top, two rings about its waist, its foot. A face is five of the corners, anticlockwise from outside.
+
+GOLDEN = (1 + 5 ** 0.5) / 2
+FACE = 1.6                                      # from the middle of a face to a corner of it, and all else is that by the golden ratio
+CORNERS = [(FACE * out * sin(tau * (at + half) / 5), FACE * up, FACE * out * cos(tau * (at + half) / 5))
+           for out, up, half in ((1, GOLDEN ** 2 / 2, 0), (GOLDEN, 1 / GOLDEN / 2, 0), (GOLDEN, -1 / GOLDEN / 2, 0.5), (1, -GOLDEN ** 2 / 2, 0.5))
+           for at in range(5)]
+FACES = [
+    (19, 18, 17, 16, 15),
+    (6, 10, 15, 16, 11), (7, 11, 16, 17, 12), (8, 12, 17, 18, 13), (9, 13, 18, 19, 14), (5, 14, 19, 15, 10),
+    (0, 5, 10, 6, 1), (1, 6, 11, 7, 2), (2, 7, 12, 8, 3), (3, 8, 13, 9, 4), (4, 9, 14, 5, 0),
+    (0, 1, 2, 3, 4),
+]
+NUMBERS = ["1", "2", "9.", "10", "5", "6.", "3", "8", "7", "11", "4", "12"]     # on each face, so that two that are opposite add to 13
 
 
 # Things.
@@ -195,6 +265,28 @@ def slot(turn: float, wide: float = SLOT_WIDE, low: float = SLOT_LOW, long: floa
 def castle() -> list[Mesh]:
     """The rook: what three bars leave of its turning, and the faces that each of them left."""
     return reduce(lambda body, turn: cut(body, *slot(turn)), SLOTS, [solids.lathe(ROOK)])
+
+
+def shell() -> Mesh:
+    return parametric(whorled, width_segments=72, height_segments=400).mesh
+
+
+def lowest(mesh: Mesh) -> np.ndarray:
+    """The place that a mesh would come down on."""
+    return np.array(min(mesh.measures[0], key=lambda point: point[1]))
+
+
+def die() -> Mesh:
+    return polyhedron(CORNERS, FACES).mesh
+
+
+def numerals(size: float = 1.15) -> list[Mesh]:
+    """The die's numbers, each laid on its face."""
+    laid = []
+    for number, named in zip(NUMBERS, FACES):
+        middle = np.mean([CORNERS[at] for at in named], axis=0)
+        laid.append(face(letter(number, size), across(middle, -middle), 0.006))
+    return laid
 
 
 def horse_head(bevel: float = 0.42) -> Mesh:

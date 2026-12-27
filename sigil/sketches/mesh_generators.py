@@ -2,9 +2,10 @@
 
 A made form is a drawing and a motion. An outline is pushed straight through,
 turned round an axis or carried along a curve; it may change as it is
-carried, or run over into another; a form may come of numbers alone; one body
-may be cut out of another. Then it is set out, many times, along a curve. Each
-of the seven answers the same thing, a mesh, and so a thing that has a name is
+carried, or run over into another; a form may come of numbers alone, of a
+function of two of them, or of a list of its corners; one body may be cut out
+of another. Then it is set out, many times, along a curve. Each of the nine
+answers the same thing, a mesh, and so a thing that has a name is
 made in several of them: the stair is one helix used six times.
 
 Red is what was drawn, and each face that a cut has opened. Under the table
@@ -24,6 +25,8 @@ EDIT THESE FIRST
   SECTIONS: the bottle, a height, how far across and an exponent each, 2 for round and more for square. Add one, or move one.
   HELIX, STEPS, SWEPT: the stair, and how far up it the handrail goes; the red line is the rest.
   OUTLINES, WAYS: the crossing. Any outline that lies within one unit of its middle goes in, and any function of one.
+  WHORLS, GROWS, MOUTH, STOUT: the shell, in mesh_generators/things.py. Past (GROWS - 1) / (GROWS + 1) a STOUT one grows into itself.
+  NUMBERS: what each face of the die says, there too, in the order of FACES.
   DIALS: a word, the values it is given and the call they go in.
   LIGHTS: where each panel stands, how large it is and how many lux it brings. All that is seen stands under this one list.
   CARDS: what is only mirrored. Take the dark ones out and the tap has no edges.
@@ -38,18 +41,20 @@ from typing import NamedTuple
 import numpy as np
 
 from sigil import Path, curves, kit, on_mount, paths, shapes, sketch, solids
-from sigil import text as typesetting
 from sigil.elements import box, row, rule, text
 from sigil.kit import LightPanel
-from sigil.world import Mesh, camera, directional_light, group, instances, material, model, sphere
+from sigil.world import Mesh, camera, directional_light, dodecahedron, group, instances, material, model, parametric, polyhedron, sphere
 
 from mesh_generators import counting
-from mesh_generators.carving import across, between, cut, face, joined, moved, open_edges, section, surface, volume
-from mesh_generators.table import LEAD, PITH, board, bottle, cap, chain, climb, king, king_cross, knight, leg, plug, rook, stair, tap
+from mesh_generators.carving import across, between, cut, face, flats, joined, moved, open_edges, section, surface, volume
+from mesh_generators.table import (
+    LEAD, PITH, board, bottle, cap, chain, climb, king, king_cross, knight, leg, plug, rook, shell_on_a_ring, stair, tap, twelve_sided,
+)
 from mesh_generators.table import turned as turned_wood
 from mesh_generators.things import (
-    BALUSTER, BRASS, CROSS, DRAWN, EGG, GLAZE, KING, LEG, NUT, PIPE, POST, RAIL, ROOK, SLOTS, SOAP, SPOUT, STRING,
-    blown, castle, eased, hanging, helix, horse_head, profile, superellipse, tread, twisted_leg,
+    BALUSTER, BRASS, CORNERS, CROSS, DRAWN, EGG, FACE, FACES, GLAZE, GOLDEN, KING, LEG, NUT, PIPE, POST, RAIL, RESIN, ROOK, SHELL, SLOTS, SOAP,
+    SPOUT, STRING, WHORLS,
+    blown, castle, die, eased, hanging, helix, horse_head, letter, lowest, profile, shell, superellipse, tread, twisted_leg, whorled,
 )
 from mesh_generators.wood import BOXWOOD, WALNUT, bent, grown
 
@@ -109,6 +114,8 @@ THINGS = [  # what it is called, how it was made, what makes it, where it stands
         *board(), stands(rook(), 0, 0, 0.9, 0.25), stands(knight(), 5.6, 5.5, 0.9, 0.95), stands(king(), 10.8, 0, 0.9, 0.5)), (-39, 34), -0.24),
     ("Superegg, {:.1f} cm", "turned", lambda: group(model(solids.lathe(EGG, segments=96), material=BRASS)), (-6.5, 39), 0),
     ("Soap, {:.1f} cm", "by numbers", lambda: group(model(soap_bar(), position=(0, 1.2, 0), material=SOAP)), (15, 39), -0.3),
+    ("Shell, {:.1f} cm on its ring", "by a function", shell_on_a_ring, (28, 39), -0.3),
+    ("Die of twelve, {:.1f} cm", "by its corners", twelve_sided, (40, 39), 0.2),
 ]
 
 
@@ -273,6 +280,43 @@ def bar_by_numbers():
             model(bar, material=SOAP, **up), group(group(sawn(bar, (0, 0, 0), (-1, 0, 0), SOAP), **up), position=(1.8, 0, 0), rotation=(0, -0.45, 0))]
 
 
+def wound_shell():
+    along = 0.49 / WHORLS                       # how far v goes for a turn of the shell, on its outside
+
+    def round_the_tube(turns):
+        return wire(*(whorled(u, along * turns) for u in np.linspace(0, 1, 49)[:-1]), closed=True, radius=0.02)
+
+    def out_along(start, end=WHORLS):
+        return wire(*(whorled(0, along * turns) for turns in np.linspace(start, end, round(48 * (end - start)) + 1)), radius=0.055, worn=DRAWN)
+    rings, made, half = np.arange(0.5, WHORLS + 0.01, 1 / 12), shell(), 2.2
+    part = parametric(lambda u, v: whorled(u, along * half * v), width_segments=64, height_segments=160, material=BOTH_SIDES)
+    up = {"position": (-0.6, -lowest(made)[1], 0)}
+    return [group(*map(round_the_tube, rings), out_along(0.2), **up),
+            group(part, *(round_the_tube(turns) for turns in rings if turns > half), out_along(0.2), **up),
+            model(made, material=SHELL, **up), group(sawn(made, (0, 0, 0), (0, 0, -1), SHELL), **up)]
+
+
+def listed_die():
+    # The balls are clear of the ground, and the solid is on it.
+    up, clear = ({"position": (0, FACE * GOLDEN ** 2 / 2 + more, 0)} for more in (0, 0.13))
+
+    def corners():
+        return instances(sphere(0.13, material=DRAWN), CORNERS)
+
+    def round_the_face(named):
+        return wire(*(CORNERS[at] for at in named), closed=True)
+    return [group(corners(), *map(round_the_face, FACES), **clear),
+            group(polyhedron(CORNERS, FACES[:6], material=BOTH_SIDES), corners(), *map(round_the_face, FACES[6:]), **clear),
+            twelve_sided(), group(sawn(die(), (0, 0, 0), (0, -1, 0), RESIN), **up)]
+
+
+def the_die_holds() -> dict[str, str]:
+    reach, (corners, edges, faces) = float(np.linalg.norm(CORNERS[0])), flats(die())
+    return {"Corners − edges + faces": f"{corners} − {edges} + {faces} = {corners - edges + faces}",
+            **compared("By its edge", counting.twelve_faced(), die()),
+            f"dodecahedron({reach:.2f})": f"{volume(dodecahedron(reach).mesh):.2f} cm³"}
+
+
 def cut_rook():
     blank = turned_wood(ROOK)
     walls, *faces = cut(castle(), across((0, 0, 0), (0, 0, -1)))
@@ -332,6 +376,11 @@ ROWS = [
     Way("By numbers", "solids.superellipsoid((4.4, 1.2, 2.8), 6)", "A rule and no drawing: how far it reaches each way, and an exponent. "
         "In red 6, inside it 2, which is an ellipsoid, and round both the box that no number comes to.", 8.9, bar_by_numbers,
         lambda: compared("By the gamma function", counting.superellipsoid((4.4, 1.2, 2.8), 6), soap_bar())),
+    Way("By a function", "parametric(whorled)", "A place for every two numbers. One goes round the tube. The other, in red, goes out along the coil, over the "
+        "lip and back within, so one sheet is both sides of the wall. Each turn is three times the last.", 7.4, wound_shell,
+        lambda: compared("Pappus, as it grows", counting.wound(False) - counting.wound(True), shell()) | {"Room inside": f"{counting.wound(True):.2f} cm³"}),
+    Way("By its corners", "polyhedron(corners, faces)", "Two lists: twenty places, and twelve faces that each name five of them, anticlockwise from outside. "
+        "This solid the library knows by name too.", 5.6, listed_die, the_die_holds),
     Way("Cut", "cut(rook, *bar)", "A solid less a solid. Each new face is a section by one side of the tool. The library has no word for it: this is "
         "the sketch's own, with flat sides only, so no round hole is bored here.", 7.9, cut_rook,
         lambda: {"Before": f"{volume(solids.lathe(ROOK)):.2f} cm³", "Three bars later": f"{volume(*castle()):.2f} cm³"}),
@@ -461,13 +510,6 @@ class Dial(NamedTuple):
     tall: float
     names: tuple = ()
     worn: object = CLAY
-
-
-def letter(words: str, size: float, **style) -> Path:
-    """Letters as an outline, their middle at the origin."""
-    outline = typesetting.layout(words, font_size=size, **{"font_family": "Helvetica Neue", "font_weight": 700} | style).outline()
-    x, y, wide, high = outline.bounds()
-    return outline.transformed((1, 0, 0, 1, -x - wide / 2, -y - high / 2))
 
 
 LETTER = letter("D", 4.1, font_weight=700)
@@ -696,7 +738,7 @@ class Counted(NamedTuple):
 
 def counted() -> list[Counted]:
     """Bodies of the table, each beside what its drawing says it holds."""
-    walnut, box_wood, brass, china, soap = 0.65, 0.95, 8.5, 2.4, 1.05
+    walnut, box_wood, brass, china, soap, lime, resin = 0.65, 0.95, 8.5, 2.4, 1.05, 2.8, 1.2
     string, rail = (climb(**HELIX, steps=STEPS, before=before) for before in (0, LEAD))
     winder = tread(HELIX["radius"] - 0.1, tau * HELIX["turns"] / STEPS)
     swept = float(SWEPT.rstrip("%")) / 100
@@ -715,6 +757,8 @@ def counted() -> list[Counted]:
         Counted("Knight's head", "pushed, thinned", (horse_head(),), "no rule", None, walnut),
         Counted("Superegg", "turned", (solids.lathe(EGG, segments=96),), "discs", counting.superegg(3, 4, 2.5), brass),
         Counted("Soap", "by numbers", (soap_bar(),), "gamma function", counting.superellipsoid((4.4, 1.2, 2.8), 6), soap),
+        Counted("Shell", "by a function", (shell(),), "Pappus, as it grows", counting.wound(False) - counting.wound(True), lime),
+        Counted("Die", "by its corners", (die(),), "its edge", counting.twelve_faced(), resin),
     ]
 
 
@@ -759,7 +803,7 @@ STYLESHEET = [
 ]
 
 
-@sketch(size=(1440, 6328), pixel_ratio=2, capture_at=0, tags=("Geometry/Meshes",))
+@sketch(size=(1440, 6810), pixel_ratio=2, capture_at=0, tags=("Geometry/Meshes",))
 def mesh_generators():
     return kit.stage(
         table(),
@@ -776,6 +820,6 @@ def mesh_generators():
                          "holds a little less than its curves would, and a bevel takes more. The string holds more: each piece of its tall wall is two flat "
                          "triangles on a climb, and stands out along the slant between them. An open edge has a triangle on one side alone. The rook's are at its "
                          "cuts: a new face has points of its own along its rim, and the wall beside it has others."),
-        title="Seven ways to make a mesh",
+        title="Nine ways to make a mesh",
         subtitle="A form is a drawing and what is done to it. Red is what was drawn, and every face that a cut has opened.",
         stylesheet=STYLESHEET)
