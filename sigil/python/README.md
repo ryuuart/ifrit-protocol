@@ -8765,6 +8765,17 @@ the sketch's own lines, and the command answers 2.
   meant to be left out as those along x are. A test should assert that no two of the numbers of
   `kit.chart([0.1, 0.9, 0.4], y=(0, 1), y_ticks=4, height=60)` overlap. Until then state fewer
   `y_ticks`, and names for the ends of the line alone.
+- `sigil.kit.chart` with a `y=` that its numbers go past draws them past its box, over what stands above and beneath it. It was
+  meant to end at the ends that it was given. A test should assert that `kit.chart([0, 1, 0], y=(0.8, 1), height=100)` paints
+  nothing under its box. Until then hold the numbers to those ends, or put it in a box with `overflow="hidden"`.
+- The `margin` of an `axis` of `sigil.plot` holds the side the axis stands on and not the two at its ends, which
+  widen when a number comes near one: an axis of x from 0 to 100 leaves the field 13 units narrower with a tick at 100 than with
+  its last at 97. The field was meant to stand still with it. A test should assert that `field.right` is one place for both.
+  Until then say `flush=True`, which keeps those numbers within the field.
+- The `constant` of `scales.symlog` is refused above 16,777,216, though the domain may go to numbers far past that, so a
+  scale of distances in kilometres cannot be even as far as it is meant to be. That is the bound of a length on the
+  page, and the constant is a number of the data. A test should assert that `scales.symlog((0, 1e10), constant=2e7)` is a scale. Until then
+  divide the data.
 - `kit.chart(values, at=signal)` has room at its right for the dot of `at` only while that holds a value, so
   the chart grows by some units when it is `None` and shrinks again after. It was meant to keep one
   size. A test should assert that the axis ends in one place with `at=None` and with `at=1`. Until then
@@ -8784,6 +8795,45 @@ the sketch's own lines, and the command answers 2.
   was meant to be read whole. A look at its still, and no test, says when it is.
   Until one is laid out anew, `kit.stylesheet(kit.DARK)` in place of
   `kit.STYLESHEET` gives it a dark ground, and `spacious=False` a lower header.
+- A box that takes the width of the narrowest its words can be, `width="min-content"`, is as tall in a column as if they
+  stood on one line, so what is under it stands over its words; in a row it is as tall as they are. It was meant to be that in both. A
+  test should assert that `box(text("one two three"), width="min-content")` is as tall in a
+  `column` as in a `row`. Until then state the width.
+- `overflow="hidden"` on a `canvas` does not cut what the canvas itself draws, which runs on past its box over what stands beside it.
+  It was meant to be cut, as an image is and as what a box holds. A test should assert that a canvas 50 square with
+  `overflow="hidden"`, whose function paints 200 square, has painted nothing at 80 across. Until then put it in
+  a box that states the `overflow`.
+- A `border_shape` has one edge, where a box with a border has its own and one inside the border. What
+  the element holds is so cut by `overflow` at the outer one and covers the border, and a shadow with `inset=True` begins
+  there too and lies under the border, out of sight. Both were meant to go by the edge inside the border, as those of a
+  box do. A test should assert that with a border 8 wide a box of `border_radius=10` and one of
+  `border_shape=partial(shapes.inset, corner_radius=10)` are one picture, over a red child larger than
+  they are and with an inset shadow. Until then say as `border_radius` and `corner_shape` what can be said so, and put what
+  is held in a box of its own that is as much smaller.
+- A border round corners of a `corner_shape` other than round is thinner there than along the sides where the box is small: 6 wide with a
+  `border_radius` of 20 it is under half of that in the middle of a `"scoop"` and seven tenths of it in that of a `"bevel"`. The same outline
+  given as a `border_shape` has 6 all round. It was meant to be of one width, as it is there. A test should assert that
+  the two are equally thick in the middle of a corner. Until then give the outline as a `border_shape`.
+- A `transition` of `corner_shape` from one word to another, `"round"` to `"scoop"`, is there at once, where one from 1 to -1, the numbers that
+  the two stand for, goes through all between. The words were meant to go as their numbers do. A test should assert that half
+  way the two are one picture. Until then state the numbers, those of `superellipse()`.
+- A stroke with a `stroke_align` of `"inside"` or `"outside"` has its `stroke_corners` measured in two ways: round a box along the
+  line that was moved in or out, and round a `border_shape` along the outline itself. So of 16 wide and 16 far, inside, a corner of a box has an
+  L and the same corner of a rectangle given as a shape a square, half as much. They were meant to be measured alike. A test should assert that the
+  two are one picture. Until then leave the align at `"center"`, where they are, and have a step draw it on a `shape` that
+  stands in by half the width.
+- A dotted `outline`, or a dashed one, that stands off a `border_shape` by an `outline_offset` leaves the corners of the shape bare, where round a box
+  a dot stands in each. It was meant to turn every corner so. A test should assert that round
+  `Path.rect(0, 0, 1, 1)` as a shape there is a dot at each corner, as round the box.
+- The outline of a box with a `border_radius` has two beginnings. Its stroke sets out past the top left corner, as told above, and
+  `placed.outline` before it, at the foot of that corner's curve, so what is placed along the one by a share of its length stands off the end of the other by as
+  much as the corner is long. They were meant to be one outline. A test should assert that the point a quarter of the way along
+  `placed.outline` is where a stroke with `stroke_end=0.25` ends. Until then give the box its outline as
+  a `border_shape`, which both begin where the path does.
+- A shader that is given to `paint.border`, or as a `border_color`, is stretched over the page, where one given to `paint.fill`,
+  `paint.stroke`, a `background` or a `stroke` is stretched over the element. It was meant to be of the element for all of them. A test should assert that a
+  shader of `uv.x` as a border 10 wide is as red at the right end of a box 100 wide on a page of 200 as on one of 100. Until then
+  use `paint.stroke(shader, width, align="inside")`.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has
@@ -8831,10 +8881,15 @@ the sketch's own lines, and the command answers 2.
 - A transition that names `variables`, `transition="variables 1s"`, is taken and moves nothing: what
   wears the variable has the new value at once. It was meant to be refused, as `"--ink 1s"` is, or to move them. A test
   should assert the one or the other. Until then name the declarations that wear it, on each thing that does.
-- `wrap_flow="start"`, `"end"` and `"clear"` part a text by the border box of an element and pass over its
-  `shape_outside` and its `shape_margin`; `"both"` goes by them. All were meant to. A test should
-  assert that a `shape_margin` of 60 makes the lines beside a box that states `"start"` shorter by 60. Until then
-  state `"both"`, or make the box as large as its shape and its margin are.
+- Beside an element that states `wrap_flow="start"` or `"end"` a text follows the `shape_outside`, but its
+  `shape_margin` reaches no further than the element's own margin, as a float's does, where that of `"both"` goes
+  as far as it says. So one box with a `shape_margin` of 30 and no `margin` keeps the text 30 away on both sides or
+  touches it on one. All three were meant to go by the one that is stated. A test should assert that a `shape_margin` of 60
+  makes the lines beside a box that states `"start"` shorter by 60. Until then state a `margin` as wide beside it.
+- A text with a `text_box_trim` raises a `ValueError` as soon as it runs round something, a float beside it or an
+  element with a `wrap_flow` that is moved over it, which stops the picture of a sketch in the middle of a movement. The trim was meant to do
+  nothing there. A test should assert that beside a float a text with `text_box_trim="trim-both"`
+  has the lines and the height that it has without. Until then leave the trim out where anything may come beside the text.
 - A border stated with a width, one of no style among them, is refused under
   a layout of a sketch's own whose settings have no `border_width`:
   `box(border="none")` is told that `border_width` is not something a box
@@ -8850,6 +8905,20 @@ the sketch's own lines, and the command answers 2.
   `glyphs(layout, [layout.rest(glyph) for glyph in layout.glyphs])` shows
   what `text(layout, 0, 0)` does. Until then outline a letter with the
   `stroke=` of a `sigil.glyphs.Piece`.
+- What moves the pen inside `with graphics.layer():` still holds after it: a `translate(100, 0)` there has all that is drawn
+  next stand 100 to the right. A layer was meant to give back the pen as it found it, as `graphics.state()` does. A test should
+  assert that a rectangle drawn after a layer that moved the pen stands where it was told. Until then put a
+  `with graphics.state():` round the layer.
+- A letter that is a picture, an emoji, comes out as grey stripes where it is filled with a gradient, by
+  `Piece.draw(graphics, fill=gradient)`, where filled with a colour it is as the font has it. It was meant to stay so
+  under any paint, as in a text whose `color` is a gradient. A test should assert that the two fills make one
+  picture of such a letter. Until then give those letters a colour.
+- `sigil.glyphs.split` counts a soft hyphen as a letter: that of `"air\u00adship"` is a piece with no width, whether the word is
+  broken there or not. So a `move` that goes by the `index` waits for it, and `count` is one more than what is seen. It was meant to
+  leave out what is not drawn. A test should assert that the word has seven pieces, with the hyphen and without.
+- `sigil.glyphs.Move` keeps what it is given and refuses it only as a letter is drawn, by an error of Python's:
+  `Move(("50%", 0))`, `Move(5)`, `scale="120%"` and `opacity="50%"` are all taken. They were meant to be refused where they are written, as an
+  angle that is none is. A test should assert that each raises and names the part.
 - `brush.fill` leaves small notches bare along the outline with a broad flat
   tip, whose strokes end square to the tip and not to the outline:
   `brush.fill(graphics, Path.rect(20, 20, 360, 360), brush.nib, size=30)`
@@ -8883,7 +8952,8 @@ the sketch's own lines, and the command answers 2.
   `time > 1`, with Python's, and no word that a signal is called; `kit.meter(None)`, `kit.table(rows, left=10)`, `fills.dots(drawing)`
   and `fills.turbulence(("red", "3px"), "blue")` with Python's as well. A word that is none, as in `plot.label("a", 0, 0, anchor="left")`,
   is refused only as the plot is drawn, and `fills.distance(path, *stops, repeat="reflect")` is taken for
-  `repeat=True`. Each was meant to name its
+  `repeat=True`. `shapes.sector(inner_radius="50%")`, a share that is a number, answers with Python's error for a comparison, and
+  `graphics.glyphs(layout, layout.glyphs)`, which takes the letters as `layout.rest` answers them, with one about the number of arguments. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
 - `sigil.io.image` of an array of whole numbers wider than a byte keeps the low byte of each and
@@ -8895,13 +8965,38 @@ the sketch's own lines, and the command answers 2.
   the strokes of a letter in many variable and Chinese fonts, a border, a glow or a slope runs
   along the lines within. It was meant to go by the edge of what is filled, as `solids.extrude`
   and the pen do. A test should assert that a cross of two rectangles is as deep just inside
-  their crossing as `paths.union` of it. Until then give it `paths.union(outline)`.
+  their crossing as `paths.union` of it. Until then give it `paths.union(outline)`. A shadow with `inset=True` in a
+  `border_shape` of such outlines is cast from the lines within in the same way, and was meant to go by the same edge.
 - `sigil.fills.grain` and `sigil.fills.turbulence` ask one point of each pixel, so where a grain or a
   feature is smaller than a pixel they sparkle at full strength, and shimmer as they are scaled. So does a `tile` of an image with
   `image_rendering="pixelated"` that is laid smaller than it is. All were meant to turn into their
   mean colour, as `stripes`, `dots` and `checker` do. A test should assert that `grain("gray",
   amount=0.6, size=0.2)` at one pixel a unit spreads no wider than the same at eight pixels a unit, averaged by
   eight. Until then keep a grain and a feature as large as a pixel, and leave such a tile at `"auto"`.
+- `filters.blur` with one deviation across and one down asks no more than 64 places to a side, so from a
+  deviation of some 22 on it steps over whole pixels, and a thin dark line comes out as a comb of finer ones. It was
+  meant to be as smooth as the blur by one number. A test should assert that a line 2 wide blurred by `(60, 0)` grows
+  darker at every pixel toward its middle. Until then blur by less and more than once, or make the drawing smaller first.
+- `filters.outline` lays its line under all of the drawing and not only round it, so it shows through what is not opaque:
+  under black at 0.3 a red one has the whole of it red. It was meant to be a line round the edge. A test should assert that the
+  middle of a square of `rgba(0, 0, 0, 0.3)` is the same with the filter as without. Until then outline an
+  opaque drawing, and lay the clear one over it.
+- `shapes.inset` and `shapes.xywh` raise a `TypeError` about a complex number for some values of `corner_shape` near 0 that are not 0,
+  0.016 and 0.068 among them, so a corner that is moved through the bevel stops the sketch now and then. Every
+  number was meant to be a corner. A test should assert that each thousandth from -0.5 to 0.5 answers a path.
+  Until then give 0 for what is within a tenth of it.
+- `shapes.contain`, `shapes.inscribed` and the other functions that take a path take a function of a width and a height too, though
+  they cannot lay one, and it is refused as the element is painted, by an `AttributeError` that names neither. It was meant to be laid as well, or to be
+  refused where it is written. A test should assert the one or the other of
+  `shapes.contain(partial(shapes.inset, corner_radius=4))`.
+- `paths.corners` measures each turn of a path against `threshold_angle` with no allowance for rounding, so where a path turns by just
+  that much some corners are found and some are not: of the twelve of `shapes.regular_polygon(12)`, which turn by the 30
+  degrees it goes by unless told, there are six, and which they are changes with the radius. They were meant to be all or none. A
+  test should assert that at every radius a polygon of twelve sides has twelve. Until then state `threshold_angle="29deg"`.
+- `arrange.along` turns what it lays at a corner now by the side that comes in and now by the one that goes
+  out: of four laid on the corners of a square, two face the one way and two the other. They were meant to be
+  turned alike. A test should assert that the four differ by a quarter turn each. Until then turn each by its
+  corner, `paths.corners(path)`, from `before` and `turn`.
 - `sigil.shapes.rounded` goes by the sides a path is written with and not by those that are
   seen. `Path.transformed` with a function answers short straight lines, and of each no
   more than half is cut, so a square of 100 rounded by 8 loses its
