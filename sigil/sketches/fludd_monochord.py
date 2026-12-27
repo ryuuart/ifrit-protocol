@@ -32,9 +32,10 @@ from pathlib import Path as File
 
 import numpy as np
 
-from sigil import Graphics, Path, brush, io, motion, shapes, sketch
+from sigil import Graphics, Path, brush, io, motion, shapes, sketch, use_time
 from sigil.color import rgba
 from sigil.compositor import shader
+from sigil.elements import canvas
 from sigil.text import Flow, hyphenate, layout
 
 EVERY, FADE, PITCH = 12, 2.5, 31
@@ -654,39 +655,38 @@ def caption(partial):
 
 
 @sketch(size=PAGE, capture_at=0.36, tags=("Studies/Manuscripts", "Typography/Curved", "Motion/Waves"))
-class FluddMonochord:
-    def setup(self):
-        self.strip = plate_in(WINDOW)
-        self.still = still_picture()
-        self.captions = {partial: caption(partial) for partial in PARTIALS}
+def fludd_monochord():
+    time = use_time()
+    strip = plate_in(WINDOW)
+    still = still_picture()
+    captions = {partial: caption(partial) for partial in PARTIALS}
 
-    def draw(self):
-        pen = self.context.canvas
-        plucks, since = divmod(self.context.clock.time, EVERY)
+    def draw(pen: Graphics):
+        plucks, since = divmod(time(), EVERY)
         partial = 1 + int(plucks) % len(PARTIALS)
         loudness = motion.decay(since, FADE)
-        under, beneath = self.captions[partial]
-        pen.image(self.still, 0, 0, *PAGE)
+        under, beneath = captions[partial]
+        pen.image(still, 0, 0, *PAGE)
         with pen.state():
             pen.translate(*SHEET_AT)
-            self.draw_cord(pen, partial, loudness)
+            draw_cord(pen, partial, loudness)
             pen.image(under, CORNER[0], 1900, PLATE[0], 40)
         with pen.state():
             pen.translate(*LEAF_AT)
             pen.image(beneath, 0, 1737, LEAF[0], 40)
-            self.draw_partials(pen, partial, loudness)
+            draw_partials(pen, partial, loudness)
             draw_second(pen, since)
 
-    def swing(self, partial):
+    def swing(partial):
         """How far a partial is through its swing, from -1 to 1."""
-        return np.sin(self.context.clock.time * PITCH * partial)
+        return np.sin(time() * PITCH * partial)
 
-    def draw_cord(self, pen, partial, loudness):
+    def draw_cord(pen, partial, loudness):
         """The engraved cord, thrown by a partial with a little of the one three times as high in it, and its nodes."""
         left, top, width, height = np.multiply(WINDOW, (*PLATE, *PLATE))
         throw = SWING[0] / PRINTED * loudness
-        pen.image(press(self.strip, WINDOW, sounds=1, partial=partial, loudness=loudness,
-                        first=throw * self.swing(partial), third=0.19 * throw * self.swing(3 * partial)),
+        pen.image(press(strip, WINDOW, sounds=1, partial=partial, loudness=loudness,
+                        first=throw * swing(partial), third=0.19 * throw * swing(3 * partial)),
                   CORNER[0] + left, CORNER[1] + top, width, height)
         pen.no_fill()
         pen.stroke(RED)
@@ -694,11 +694,11 @@ class FluddMonochord:
         for still in range(1, partial):
             pen.circle(*(STRING[0] + (STRING[1] - STRING[0]) * still / partial), 11)
 
-    def draw_partials(self, pen, partial, loudness):
+    def draw_partials(pen, partial, loudness):
         """The cord of each partial between its nodes: the one that sounds in red as it swings, the others at rest."""
         for each, y in DOWN.items():
             sounds = each == partial
-            height = SWING[1] * loudness * self.swing(each) if sounds else 0
+            height = SWING[1] * loudness * swing(each) if sounds else 0
             engrave(pen, Path.polygon(wave(each, y, height), closed=False), 4 if sounds else 1.8,
                     RED if sounds else INK, ends=0.8)
             for still in np.linspace(*BESIDE, each + 1)[1:-1]:
@@ -706,3 +706,5 @@ class FluddMonochord:
                 pen.stroke(INK)
                 pen.stroke_width(1.6)
                 pen.circle(still, y, 5)
+
+    return canvas(draw, width="100%", height="100%")
