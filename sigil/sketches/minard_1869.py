@@ -63,8 +63,9 @@ from itertools import groupby, pairwise
 
 import numpy as np
 
-from sigil import Graphics, Path, brush, motion, paths, shapes, sketch
+from sigil import Frame, Graphics, Path, brush, motion, paths, shapes, sketch, use_frame, use_time
 from sigil.compositor import shader
+from sigil.elements import canvas
 from sigil.text import layout
 
 WIDTH, HEIGHT = 2560, 1240
@@ -805,64 +806,69 @@ def crossing(zone: Zone):
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=33, duration=LOOP, tags=("data", "history"))
-class Minard1869:
-    def setup(self):
-        groups = groupby(read("march.csv"), key=lambda row: row["group"])
-        parts = {name: Zone(name, list(rows)) for name, rows in groups}
-        self.red = [zone for zone in parts.values() if not zone.black]
-        self.black = [zone for zone in parts.values() if zone.black]
-        self.main = [parts[name] for name in ("advance trunk", "retreat east", "retreat west")]
-        self.apart = [(parts["advance polotzk"], parts["retreat polotzk"]), (parts["advance north"], parts["retreat north"])]
-        self.trunk = paths.union(*(Path.polygon(leg) for leg in self.main[0].legs))
-        self.strengths = [number for zone in parts.values() for number in zone.strengths()]
-        back = np.vstack([zone.stations for zone in self.main[1:]])[::-1]
-        self.readings = [(row["label"], x, np.interp(x, *back.T), cold(float(row["reaumur"])), float(row["day"]))
-                         for row in read("temperatures.csv") for x in [across(float(row["lon"]))]]
-        self.stone, covered = stone()
-        for words, x, y, turn, _ in self.strengths:
-            along, tall = np.array((math.cos(turn), math.sin(turn))), np.array((-math.sin(turn), math.cos(turn)))
-            wide = set_word(words, STRENGTH, *FIGURES).width / 2
-            covered.append([(x, y) + along * wide * right + tall * 6 * low
-                            for right, low in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-        self.hung = [list(broken(x, hung, y, covered)) for _, x, hung, y, _ in self.readings]
-        self.crossing = crossing(parts["retreat west"])
-        self.red_stone, self.pencil, self.march = (Graphics(WIDTH, HEIGHT) for _ in range(3))
-        self.shown = self.planned = None
+def minard_1869():
+    groups = groupby(read("march.csv"), key=lambda row: row["group"])
+    parts = {name: Zone(name, list(rows)) for name, rows in groups}
+    red = [zone for zone in parts.values() if not zone.black]
+    black = [zone for zone in parts.values() if zone.black]
+    main = [parts[name] for name in ("advance trunk", "retreat east", "retreat west")]
+    apart = [(parts["advance polotzk"], parts["retreat polotzk"]), (parts["advance north"], parts["retreat north"])]
+    trunk = paths.union(*(Path.polygon(leg) for leg in main[0].legs))
+    strengths = [number for zone in parts.values() for number in zone.strengths()]
+    back = np.vstack([zone.stations for zone in main[1:]])[::-1]
+    readings = [(row["label"], x, np.interp(x, *back.T), cold(float(row["reaumur"])), float(row["day"]))
+                for row in read("temperatures.csv") for x in [across(float(row["lon"]))]]
+    written, covered = stone()
+    for words, x, y, turn, _ in strengths:
+        along, tall = np.array((math.cos(turn), math.sin(turn))), np.array((-math.sin(turn), math.cos(turn)))
+        wide = set_word(words, STRENGTH, *FIGURES).width / 2
+        covered.append([(x, y) + along * wide * right + tall * 6 * low
+                        for right, low in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    hanging = [list(broken(x, hung, y, covered)) for _, x, hung, y, _ in readings]
+    passage = crossing(parts["retreat west"])
+    red_stone, pencil, march = (Graphics(WIDTH, HEIGHT) for _ in range(3))
+    shown = planned = None
+    time = use_time()
 
-    def draw(self):
-        seconds = self.context.clock.time % LOOP
-        day, planned = CAMPAIGN(seconds), PENCIL(seconds)
+    @use_frame
+    def go_on(frame: Frame):
+        nonlocal shown, planned
+        seconds = frame.time % LOOP
+        day = CAMPAIGN(seconds)
         # The pencil of each band is rubbed out when that band has dried, the last of it after the army is home.
-        pencil = planned, day + 8 * max(seconds - CAMPAIGN_ENDS, 0)
-        if pencil != self.planned and seconds < FADE:
-            self.planned = pencil
-            self.set_out(self.pencil, *pencil)
-        if day != self.shown:
-            self.shown = day
-            self.lay(self.red_stone, day)
-            self.ink(self.march, day)
-        return shader(PRINT, self.red_stone, self.stone, self.pencil, self.march, size=(WIDTH, HEIGHT),
-                      live=1 - motion.clamp((seconds - FADE) / (LOOP - FADE)), board=BOARD, paper=PAPER, rouge=ROUGE,
-                      noir=NOIR, graphite=GRAPHITE, folds=[(fold,) for fold in FOLDS])
+        plan = PENCIL(seconds), day + 8 * max(seconds - CAMPAIGN_ENDS, 0)
+        if plan != planned and seconds < FADE:
+            planned = plan
+            set_out(pencil, *plan)
+        if day != shown:
+            shown = day
+            lay(red_stone, day)
+            ink(march, day)
 
-    def men(self, day: float) -> int:
+    def printed(pen: Graphics):
+        seconds = time() % LOOP
+        pen.image(shader(PRINT, red_stone, written, pencil, march, size=(WIDTH, HEIGHT),
+                         live=1 - motion.clamp((seconds - FADE) / (LOOP - FADE)), board=BOARD, paper=PAPER, rouge=ROUGE,
+                         noir=NOIR, graphite=GRAPHITE, folds=[(fold,) for fold in FOLDS]), 0, 0, WIDTH, HEIGHT)
+
+    def men_on(day: float) -> int:
         """All the men the army has on a day: those at its head, and those of every part that is out on its own."""
-        day, last = max(day, 0), self.main[-1].days[-1]
-        started = [zone for zone in self.main if zone.days[0] <= day][-1:]
-        for part in self.apart:
+        day, last = max(day, 0), main[-1].days[-1]
+        started = [zone for zone in main if zone.days[0] <= day][-1:]
+        for part in apart:
             # A part has the strength it was left with until it is back with the others.
             if part[0].days[0] <= day and (day < part[-1].days[-1] or part[-1].days[-1] == last):
                 started += [zone for zone in part if zone.days[0] <= day][-1:]
         return sum(zone.men[bisect_right(zone.days, day) - 1] for zone in started)
 
-    def set_out(self, pen, day: float, dry: float):
+    def set_out(pen, day: float, dry: float):
         """The pencil: the axis from station to station, and across each the width of the men who go on from it.
 
         What set out a band that was done by the day `dry` is rubbed out down to a trace.
         """
         pen.clear()
         pen.no_fill()
-        for zone in self.red + self.black:
+        for zone in red + black:
             if day < zone.days[0]:
                 continue
             pen.stroke((0, 0, 0, 1 - 0.92 * motion.clamp((dry - zone.days[-1] - 3) / 14)))
@@ -873,43 +879,43 @@ class Minard1869:
                     half = mitre * (men * MEN / 2 + 8)
                     pen.line(*(station - half), *(station + half))
 
-    def lay(self, pen, day: float):
+    def lay(pen, day: float):
         """The red, and a stroke of it as long as the band is wide, against the rule."""
         pen.clear()
         pen.no_stroke()
         pen.fill("black")
-        legs = [leg for zone in self.red for leg in zone.until(day)]
+        legs = [leg for zone in red for leg in zone.until(day)]
         if legs:
             pen.path(Path.polygons(legs))
-        if day < self.main[1].days[0]:
-            pen.rect(RULE[0], RULE[1] - 15, self.men(day) * MEN, 13)
+        if day < main[1].days[0]:
+            pen.rect(RULE[0], RULE[1] - 15, men_on(day) * MEN, 13)
 
-    def ink(self, pen, day: float):
+    def ink(pen, day: float):
         """The black as far as it has come, the numbers, the cold and the words of the day."""
         pen.clear()
         pen.no_stroke()
         pen.fill(FILLED)
-        for zone in self.black:
+        for zone in black:
             legs = zone.until(day)
             if legs:
                 area = Path.polygons(legs)
-                pen.path(area if zone in self.main else paths.subtract(area, self.trunk))
+                pen.path(area if zone in main else paths.subtract(area, trunk))
         pen.fill("black")
-        for words, x, y, turn, passed in self.strengths:
+        for words, x, y, turn, passed in strengths:
             if day > passed:
                 with pen.state():
                     pen.translate(x, y)
                     pen.rotate(turn)
                     write(pen, words, 0, 4.4, STRENGTH, "center", *FIGURES, ink=motion.clamp((day - passed) / 2))
-        self.thermometer(pen, day)
+        thermometer(pen, day)
         if day > BEREZINA:
             with pen.layer(opacity=motion.clamp((day - BEREZINA) / 3)):
-                pen.draw(self.crossing)
-        self.almanac(pen, day)
+                pen.draw(passage)
+        almanac(pen, day)
 
-    def thermometer(self, pen, day: float):
+    def thermometer(pen, day: float):
         """The curve as the readings come in, shaded on its under side, each reading hung from the retreat."""
-        for (words, x, hung, y, taken), parts in zip(self.readings, self.hung):
+        for (words, x, hung, y, taken), parts in zip(readings, hanging):
             if day > taken - 1:
                 fallen = hung + (y - hung) * motion.clamp((day - taken + 1) / 3)
                 for top, bottom in parts:
@@ -919,7 +925,7 @@ class Minard1869:
                     reading(pen, words.replace("Zero", "Zéro"), x + 7, y + 5, 14, ink)
                 else:
                     reading(pen, words, x + READING_MOVED.get(words, -22), y + 28, 15, ink)
-        for (_, x, _, y, taken), (_, next_x, _, next_y, next_taken) in pairwise(self.readings):
+        for (_, x, _, y, taken), (_, next_x, _, next_y, next_taken) in pairwise(readings):
             if day > taken:
                 share = min((day - taken) / (next_taken - taken), 1)
                 next_x, next_y = x + (next_x - x) * share, y + (next_y - y) * share
@@ -932,22 +938,24 @@ class Minard1869:
                 pen.no_stroke()
                 pen.fill("black")
 
-    def almanac(self, pen, day: float):
+    def almanac(pen, day: float):
         """The date, the men there are and the band they would make, and the table as far as it is filled."""
         x, y = RULE
-        men = self.men(day)
+        men = men_on(day)
         ronde(pen, dated(day), x - 4, y - 78, 15)
         ronde(pen, f"{french(men)} hommes en tout, {millimetres(men)} mill.", x - 2, y - 38, 8.4)
-        if day >= self.main[1].days[0]:
+        if day >= main[1].days[0]:
             pen.fill(FILLED)
             pen.rect(x, y - 15, men * MEN, 13)
             pen.fill("black")
         for line, (reached, words) in enumerate(STAGES.items()):
             if day >= reached:
-                left = self.men(reached)
+                left = men_on(reached)
                 y = TABLE[1] + 26 + line * 20.5
                 begins, ends = TABLE[0] + ronde(pen, words, TABLE[0], y, 6.7) + 6, COLUMNS[0] - 84
                 if ends - begins > 8:
                     rule(pen, 0.4, (begins, y), (ends, y))
-                for number, right in zip((french(left), millimetres(left), f"{100 * left / self.men(0):.0f}"), COLUMNS):
+                for number, right in zip((french(left), millimetres(left), f"{100 * left / men_on(0):.0f}"), COLUMNS):
                     ronde(pen, number, right, y, 7.2, "right")
+
+    return canvas(printed, width=WIDTH, height=HEIGHT)
