@@ -324,6 +324,9 @@ Any number of worlds may be on one device, and each draws what it would if it
 were alone there, whatever the others show and whichever of them come and go.
 `benches/worlds.rs` tells what a frame of many costs beside one world that
 holds as much.
+`benches/shared.rs` draws forty small scenes with one renderer that has a camera
+for each, holds every frame against that of a world of its own byte by byte, and
+tells what each way costs.
 
 The device is shared, so what it objects to while a world renders may be
 another library's doing. The renderer goes on rendering, and the render
@@ -695,6 +698,10 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   ask.
 - Each world is a Bevy renderer of its own, with its own pipelines, on
   the device it shares.
+- Every frame is drawn in passes of its own, and a pass takes the device about as
+  long for a frame of a few pixels as for one of many. That is the least a page of
+  many small scenes that all move can take, with a renderer for each as with one for
+  them all, as long as each has a camera and a frame of its own.
 - A material that is written to has the renderer go over every body that wears
   it, though the scene hands it over once: Bevy takes each of them for changed,
   whatever became another in the material.

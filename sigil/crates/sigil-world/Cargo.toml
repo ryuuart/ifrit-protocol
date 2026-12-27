@@ -27,6 +27,10 @@ name = "lights"
 harness = false
 
 [[bench]]
+name = "shared"
+harness = false
+
+[[bench]]
 name = "worlds"
 harness = false
 

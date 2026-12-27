@@ -63,6 +63,26 @@ impl Opened {
         })
     }
 
+    /// The bytes of a frame, top row first.
+    pub fn read(&self, frame: &wgpu::Texture) -> Vec<u8> {
+        let row = (4 * frame.width()) as usize;
+        let padded = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize);
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("frame"),
+            size: u64::from(frame.height()) * padded as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let layout = wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded as u32), rows_per_image: None };
+        encoder.copy_texture_to_buffer(frame.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buffer, layout }, frame.size());
+        let _ = self.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |read| read.expect("a frame that can be read"));
+        self.wait();
+        let bytes = buffer.slice(..).get_mapped_range().expect("a frame that was read");
+        bytes.chunks(padded).flat_map(|line| &line[..row]).copied().collect()
+    }
+
     /// Waits until the device has done all it was given.
     pub fn wait(&self) {
         let _ = self.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
