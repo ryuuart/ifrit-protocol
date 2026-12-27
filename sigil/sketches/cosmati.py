@@ -55,8 +55,10 @@ from pathlib import Path as File
 
 import numpy as np
 
-from sigil import Graphics, Path, brush, motion, paths, shapes, sketch
+from sigil import Graphics, Path, brush, effect, motion, paths, shapes, sketch, use_time
 from sigil.compositor import shader
+from sigil.elements import image
+from sigil.signals import computed
 from sigil.text import layout
 
 WORDS = json.loads((File(__file__).with_suffix("") / "pavement.json").read_text(encoding="utf-8"))
@@ -1745,44 +1747,42 @@ def share(time, span):
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=6, pixel_ratio=2, tags=("Patterns/Tiling",))
-class Cosmati:
-    def setup(self):
-        self.floor, self.words = Floor(1268), Graphics(WIDTH, HEIGHT)
-        self.lines, self.reached = list(struck()), None
-        self.bed = Graphics(WIDTH, HEIGHT)
-        ground(self.floor)
-        slabs(self.floor)
-        fields(self.floor)
-        turned_square(self.floor)
-        lay_woven(self.floor, quincunx(), MIDDLE_LOOPS, RAIL, STRIP, BANDS, 0, 48)
-        for corner in range(4):
-            loops = [(*place, BORDER_LOOP) for place in border_places(corner)]
-            lay_woven(self.floor, chain(corner), loops, BORDER_RAIL, BORDER_STRIP, BORDER_BANDS, 2 * corner, 36)
-        roundels(self.floor)
-        inscriptions(self.floor)
-        self.words.translate(MARGIN, MARGIN)
-        self.drawn = ledger(self.floor, self.words)
-        lit, shade = zip(*(TONES.get(stone, ("black", "black")) for stone in STONES))
-        self.stone = shader(STONE, self.floor.cut_from, lit=lit, shade=shade, evenness=EVENNESS,
-                            hollow=(MARGIN + MIDDLE - 9, MARGIN + MIDDLE + 6),
-                            written=(MARGIN + LEFT - UNIT, MARGIN, MARGIN + RIGHT + UNIT, MARGIN + SIDE))
+def cosmati():
+    floor, words = Floor(1268), Graphics(WIDTH, HEIGHT)
+    lines = list(struck())
+    bed = Graphics(WIDTH, HEIGHT)
+    ground(floor)
+    slabs(floor)
+    fields(floor)
+    turned_square(floor)
+    lay_woven(floor, quincunx(), MIDDLE_LOOPS, RAIL, STRIP, BANDS, 0, 48)
+    for corner in range(4):
+        loops = [(*place, BORDER_LOOP) for place in border_places(corner)]
+        lay_woven(floor, chain(corner), loops, BORDER_RAIL, BORDER_STRIP, BORDER_BANDS, 2 * corner, 36)
+    roundels(floor)
+    inscriptions(floor)
+    words.translate(MARGIN, MARGIN)
+    drawn = ledger(floor, words)
+    lit, shade = zip(*(TONES.get(stone, ("black", "black")) for stone in STONES))
+    stone = shader(STONE, floor.cut_from, lit=lit, shade=shade, evenness=EVENNESS,
+                   hollow=(MARGIN + MIDDLE - 9, MARGIN + MIDDLE + 6),
+                   written=(MARGIN + LEFT - UNIT, MARGIN, MARGIN + RIGHT + UNIT, MARGIN + SIDE))
+    time = use_time()
 
-    def draw(self):
-        time = self.context.clock.time
-        reached = share(time, LAYING["struck"])
-        if reached != self.reached:
-            self.reached = reached
-            self.bed.clear()
-            self.bed.translate(MARGIN, MARGIN)
-            self.bed.stroke(OCHRE)
-            self.bed.stroke_width(1.1)
-            strike(self.bed, self.lines, reached)
-            self.bed.translate(LEFT, self.drawn)
-            self.bed.scale(DRAWN / SIDE)
-            self.bed.stroke(INK["rule"])
-            self.bed.stroke_width(0.7 * SIDE / DRAWN)
-            strike(self.bed, self.lines, reached)
-        return shader(LIGHT, self.stone, self.floor.lies, self.bed, self.words, mortar=INK["mortar"], lime=JOINTS, sun=SUN,
-                      middle=(MARGIN + MIDDLE, MARGIN + MIDDLE), margin=MARGIN, clock=CLOCK, drop=0.16,
-                      finished=LAYING["letters"][1] + 0.3, rubbed=LAYING["rubbed"], worn=LAYING["worn"],
-                      light_from=LIGHT_FROM, light_every=LIGHT_EVERY, aside=THROW)
+    @effect(computed(lambda: share(time(), LAYING["struck"])))
+    def strike_the_bed(reached):
+        bed.clear()
+        bed.translate(MARGIN, MARGIN)
+        bed.stroke(OCHRE)
+        bed.stroke_width(1.1)
+        strike(bed, lines, reached)
+        bed.translate(LEFT, drawn)
+        bed.scale(DRAWN / SIDE)
+        bed.stroke(INK["rule"])
+        bed.stroke_width(0.7 * SIDE / DRAWN)
+        strike(bed, lines, reached)
+
+    return image(shader(LIGHT, stone, floor.lies, bed, words, mortar=INK["mortar"], lime=JOINTS, sun=SUN,
+                        middle=(MARGIN + MIDDLE, MARGIN + MIDDLE), margin=MARGIN, clock=CLOCK, drop=0.16,
+                        finished=LAYING["letters"][1] + 0.3, rubbed=LAYING["rubbed"], worn=LAYING["worn"],
+                        light_from=LIGHT_FROM, light_every=LIGHT_EVERY, aside=THROW), width=WIDTH, height=HEIGHT)
