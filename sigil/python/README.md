@@ -463,8 +463,10 @@ since the tree is told the time as it is painted:
 one will. The name is
 React's way of saying it, `use_` and what is given. What it does is what
 `createElementBounds` does for Solid, and not what `useBounds` of drei does, which
-fits a camera to what it holds. `sketches/wires_function.py` is boxes that move, turn
-and grow with the wires between them, and writes nothing in any frame.
+fits a camera to what it holds. `sketches/wires_function.py` holds the cords of
+a patched synthesiser by it: each jack is two small marks on its panel, each asked
+by itself, so a cord goes with the panel as that is turned, leaned or made smaller,
+where the rectangle of the panel would leave its end in the air.
 
 **How its words are set, and what it looks like by now, is asked of it too,** in a
 function under `@use_frame`, and answered of all that was written before that line:
