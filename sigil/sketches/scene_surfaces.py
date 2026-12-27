@@ -588,7 +588,7 @@ def in_the_lacquer():
 
     low = from_the_desk(17)
     yield kit.figure(near(low, mirrored=False), label="A smooth material", code="material(roughness=0.04)",
-                     caption="It mirrors what is round the scene and every lamp in it, as blank panes, through whatever stands between. "
+                     caption="It mirrors what is round the scene and every lamp in it, as blank panes. "
                              "No body and no page is there.")
     yield kit.figure(near(low), label="And what stands on it", code="mirror.through(picture, under, sheet)",
                      caption="The stand is made twice, and seen a second time from under the desk.")
