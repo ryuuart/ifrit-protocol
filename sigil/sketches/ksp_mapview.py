@@ -34,11 +34,11 @@ from pathlib import Path as File
 
 import numpy as np
 
-from sigil import Gradient, Graphics, Path, shapes, sketch
+from sigil import Gradient, Graphics, Path, shapes, sketch, use_time
 from sigil.color import with_alpha
 from sigil.compositor import shader
 from sigil.elements import box, canvas, image, linear_gradient, radial_gradient, row, rule, text
-from sigil.signals import computed, signal
+from sigil.signals import computed
 
 SIZE = 1200, 800
 KERBIN, RADIUS = (500, 330), 140
@@ -665,26 +665,22 @@ def pilot():
 
 
 @sketch(size=SIZE, pixel_ratio=2, capture_at=6, tags=("Interfaces/Game", "Motion/Trajectories"))
-class KspMapview:
-    def setup(self):
-        self.time = signal(0.0)
-        return box(
-            space(),
-            planet(),
-            (crossing(line, self.time) for line in MAP["crossings"]),
-            filament(ORBITS["vessel"].path(), ORBIT, "#dcf7f5", 0.26, stroke_end=1,
-                     transition="stroke_end 900ms quad-out", starting_style=dict(stroke_end=0)),
-            on_the_map(),
-            staging(),
-            navball(),
-            altimeter(),
-            vessel_card(),
-            box(clock(), toolbar(), classes="whole", color="#d3dbe0"),
-            burn_card(),
-            pilot(),
-            box(classes="whole", background=radial_gradient(("#00000000", 0.5), "#0000004d")),  # a lens's falloff
-            stylesheet=STYLESHEET,
-        )
-
-    def update(self):
-        self.time.set(self.context.clock.time)
+def ksp_mapview():
+    time = use_time()
+    return box(
+        space(),
+        planet(),
+        (crossing(line, time) for line in MAP["crossings"]),
+        filament(ORBITS["vessel"].path(), ORBIT, "#dcf7f5", 0.26, stroke_end=1,
+                 transition="stroke_end 900ms quad-out", starting_style=dict(stroke_end=0)),
+        on_the_map(),
+        staging(),
+        navball(),
+        altimeter(),
+        vessel_card(),
+        box(clock(), toolbar(), classes="whole", color="#d3dbe0"),
+        burn_card(),
+        pilot(),
+        box(classes="whole", background=radial_gradient(("#00000000", 0.5), "#0000004d")),  # a lens's falloff
+        stylesheet=STYLESHEET,
+    )
