@@ -14,8 +14,8 @@ that is round them is read, and one number says what is lost if the sun is left
 on it. Then any place is put over any surface; a sheet is made by whatever
 draws, and from pictures of other shapes; white is made to stand for more and
 more light; the ground is laid, a step at a time, until a thing can throw its
-shadow on it; metal is made rougher; and each word is said of a place with
-three values and read back from pixels.
+shadow on it, and the walls of a room are stood up; metal is made rougher; and
+each word is said of a place in three pictures and read back from their pixels.
 
 EDIT THESE FIRST, a word or a number each
   PLACES       any of them goes in any call below: ``the_set(PLACES["Room"]())``. ``CARDS`` is the studio's, a line for each panel.
@@ -23,14 +23,14 @@ EDIT THESE FIRST, a word or a number each
   WHITES       how much light white is made to stand for, a picture each.
   STANDS       where each thing is on the lake bed. EYE: where it is seen from.
   MAKERS, OWN, SHEETS, DIALS: a line more or less, and the rows space themselves.
-  SUN, POSTS, WINDOWS, QUAY in environment_maps/places.py: where the light comes from. The sheet, the lamp and the shadow follow.
+  SUN, POSTS, WINDOWS, GONE in environment_maps/places.py: where the light comes from. The sheet, the lamp and the shadow follow.
   REST, ROUND  how many seconds the lake stands, and how many it takes to go round.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cached_property, lru_cache
-from math import atan, ceil, log2, pi, radians
+from math import atan, ceil, degrees, log2, pi, radians
 from typing import NamedTuple
 
 import numpy as np
@@ -41,19 +41,21 @@ from sigil.kit import LightPanel
 from sigil.motion import smoothstep
 from sigil.plot import axis, label, plot, rules
 from sigil.signals import computed, signal
-from sigil.world import Mesh, camera, directional_light, environment, group, material, model, plane, scene, texture
+from sigil.world import camera, directional_light, environment, group, material, model, plane, scene, texture
 
 from environment_maps import places
 from environment_maps.forms import (CROSS, FACES, ROW, TALL, VIEWS, angular, as_a_metal_blurs, cube, from_angular, grounded, laid_out, mixed,
                                     photographed, soft, unwrapped)
-from environment_maps.light import (LUMINANCE, all_round, coded, curved, on_a_face, share_of_sphere, smaller, straightened, ways)
+from environment_maps.grounds import GROUND, METRE, View, about, drawn_close, dull, glowing, laid, stood_up, surface
+from environment_maps.light import (LUMINANCE, SHEET, all_round, bearing, coded, curved, on_a_face, share_of_sphere, smaller, straightened, ways)
 from environment_maps.makers import HIGH, STUDIO, WIDE, array, clouds, hall, page, pen, poster, program, sheet_of, still, tree
-from environment_maps.places import DUSK, LAKE, NIGHT, ROOM, SUN, TRIPOD, UP, YARD, Lamp, Place
+from environment_maps.places import DUSK, INSIDE, LAKE, NIGHT, ROOM, SUN, TABLE, TRIPOD, UP, YARD, Lamp, Place
 from environment_maps.things import (APART, BALL, CHROME, GREY, ROUND as RADIUS, THINGS, Thing, ball, chart, places_in_a_row, shade,
-                                     shade_on_the_ground, stood)
+                                     shade_on_the_ground, stood, with_its_own_shade)
 
 CANDELA = 998                                   # of a square metre that shows as white where the exposure is 1
 REST, ROUND = 4, 24
+SUNLIGHT = 76_000                               # lux on a face square to a sun 24 degrees up, through clear air
 RED = kit.DARK.warm
 
 
@@ -69,7 +71,9 @@ class Setting:
     white: float
     lit: tuple = ()                             # each lamp, and what it brings to a face square to it
     turn: float = 0                             # degrees
+    place: Place | None = None                  # where it can be asked what a camera sees there
     is_lit: bool = False                        # whether its ground is a colour that waits for light, and takes a lamp's shadow
+    walls: tuple = ()                           # the box that a sheet is stood up in, and a thing that stands there
     given: Callable | None = None               # what makes its lamps, where they are lights of a scene already
     around: object = None                       # surroundings that are made already
 
@@ -78,6 +82,11 @@ class Setting:
             return self.around
         turned = radians(self.turn) if turn is None else turn
         return environment(texture(self.sheet, WIDE, HIGH), intensity=CANDELA * self.white * strength, rotation=turned, **said)
+
+    @cached_property
+    def round_a_body(self) -> "Setting":
+        """The same place as what stands on its ground mirrors it."""
+        return replace(self, sheet=io.image(coded(with_its_own_shade(self.light, self.lit, self.ground_light), self.white)))
 
     def turned_with_it(self, *bodies, turn=None):
         """What goes round as the sheet does: the ground, and the lamps."""
@@ -117,12 +126,17 @@ def lamp_of(lit: tuple[Lamp, np.ndarray]):
 def setting(place: Place, turn: float | None = None, white: float | None = None) -> Setting:
     white = white or place.white
     return Setting(place.name, io.image(coded(place.light, white)), place.light, white, place.lit, place.turn if turn is None else turn,
-                   is_lit=place is LAKE)
+                   place=place, is_lit=place.ground is not None)
 
 
-def drawn(sheet, name="", white=1.0, turn=0.0) -> Setting:
-    """Any drawing as a place. How much light it has is read from its pixels."""
-    return Setting(name, sheet, straightened(io.to_array(sheet_of(sheet))[..., :3] / 255) * white, white, turn=turn)
+def drawn(sheet, name="", white=1.0, turn=0.0, walls=()) -> Setting:
+    """Any drawing as a place. How much light it has is read from its pixels, and how far off it is, is said: the walls of a box, or none."""
+    return Setting(name, sheet, straightened(io.to_array(sheet_of(sheet))[..., :3] / 255) * white, white, turn=turn, walls=walls)
+
+
+def box_of(half: float, high: float, deep: float | None = None) -> tuple:
+    """The walls of a room round a tripod in its middle: how far off those at its sides are, how high it is, and how far off its ends."""
+    return ((-half, 0, -(deep or half)), (half, high, deep or half)),
 
 
 # A cove of cards and strips round a black room, as things are photographed for a catalogue.
@@ -138,74 +152,70 @@ PAPER = "#b9b4aa"
 def studio(panels=CARDS) -> Setting:
     around = kit.studio_surroundings(panels, ground=PAPER)
     made = drawn(around.texture.source, "Cards", around.intensity / CANDELA)
-    return replace(made, given=lambda: kit.studio_lamps(panels, reach=1.4), around=around)
+    return replace(made, given=lambda: kit.studio_lamps(panels, reach=1.4 * METRE), around=around)
 
 
 PLACES = {"Lake": lambda: setting(LAKE), "Room": lambda: setting(ROOM), "Yard": lambda: setting(YARD),
           "Dusk": lambda: setting(DUSK), "Night": lambda: setting(NIGHT), "Cards": studio}
 SAID = {"Lake": "A dried lake, and a sun 24° up", "Room": "Two windows, and what the walls send on", "Yard": "Cloud, over wet asphalt",
-        "Dusk": "The sun has gone, over a quay", "Night": "Lamps, and a wet street whose shine is laid flat with it",
+        "Dusk": "The sun has gone, over a quay", "Night": "Seven lamps over a wet street, each a lamp of the scene",
         "Cards": "Four panels, by sigil.kit"}
-
-
-# The ground, laid from the lower half of a sheet.
-
-def laid(across, down):
-    """Where the way to a place of the sheet's lower half meets the ground, for a tripod as high as the middle of the sheet was."""
-    steep = pi / 2 * (0.0006 + 0.9994 * down)
-    away = TRIPOD / np.tan(steep)
-    return away * np.sin(2 * pi * (across - 0.5)), 0, -away * np.cos(2 * pi * (across - 0.5))
-
-
-def surface(through: Callable, columns: int, rows: int, facing=None) -> Mesh:
-    """A surface through a place for each part of a drawing, all of them asked for at once: across it and down it, from 0 to 1."""
-    across, down = np.meshgrid(np.linspace(0, 1, columns + 1), np.linspace(0, 1, rows + 1))
-    points = np.stack(np.broadcast_arrays(*through(across, down)), -1)
-    return Mesh.grid(points.tolist(), None if facing is None else [[facing] * (columns + 1)] * (rows + 1))
-
-
-GROUND = surface(laid, 128, 128, facing=UP)
-
-
-def dull(drawing):
-    """A ground that waits for light. One that is fully rough is not evenly dull: it is lighter to who looks along it, and this is nearly even."""
-    return material(color_texture=drawing, roughness=0.42, specular=0, double_sided=True)
-
-
-def glowing(drawing, white: float):
-    """A ground that was seen, and so is lit already: as light of its own, of which ``white`` is the most."""
-    return material("black", roughness=1, specular=0, emissive="white", emissive_texture=drawing, emissive_strength=white, double_sided=True)
-
-
-def ground_of(at: Setting):
-    if at.given is not None:
-        return plane(60, 60, rotation=(-pi / 2, 0, 0), material=material(PAPER, roughness=1, specular=0))
-    return model(GROUND, material=dull(at.lower_half) if at.is_lit else glowing(at.lower_half, at.white), cast_shadow=False)
 
 
 # The set.
 
-def standing(at: Setting, things: list[Thing], stands: list, view, *, ground=True, shaded=True, turn=None, strength=1.0, said=None, **stated):
-    """Some things in a place, on its ground, under its lamps, in the shade that they keep from one another's feet."""
-    around = at.surroundings(strength, turn, **(said or {}))
-    return scene(*stood(things, stands), *(at.given() if at.given else ()), at.turned_with_it(ground_of(at) if ground else None, turn=turn),
-                 shade_on_the_ground(shade(at.light, at.lit, things, stands, radians(at.turn), casts=at.is_lit or not ground))
-                 if ground and shaded and at.given is None else None,
-                 view, **{"environment": around, "background": around, "tonemap": "neutral", **stated})
+def cove(across, down):
+    """Paper from a roll on a wall: up it, round without an edge, and along the floor under the camera."""
+    turn = np.clip((down - 0.25) / 0.25, 0, 1) * pi / 2
+    high = 1.2 * (1 - np.sin(turn)) + 4 * np.clip(0.25 - down, 0, 1) * 4
+    return 12 * (across - 0.5), high, -2.8 + 1.2 * (1 - np.cos(turn)) + 14 * np.clip(down - 0.5, 0, 1)
 
 
-STRIP = 950, 162                                # one row of the set
-AWAY = 6                                        # metres from the set to where it is seen from
+def ground_of(at: Setting):
+    """The ground, and whatever stands round it, from the sheet alone."""
+    if at.given is not None:
+        return model(surface(cove, 1, 48), material=material(PAPER, roughness=1, specular=0, double_sided=True), cast_shadow=False)
+    if at.walls:
+        return model(stood_up(*at.walls), material=replace(glowing(io.image(coded(at.light, at.white)), at.white), double_sided=False),
+                     cast_shadow=False)         # from outside a wall is not there
+    return model(GROUND, material=dull(at.lower_half) if at.is_lit else glowing(at.lower_half, at.white), cast_shadow=False)
 
 
-def seen_from(wide: float, shape: float, high=0.62, away=AWAY, middle=0.115):
-    """A camera far off that has so many metres across in a picture so many times as wide as it is high."""
-    return camera((0, high, away), (0, middle, 0), fov=2 * atan(wide / shape / 2 / away))
+@lru_cache(8)
+def close(place: Place, turn: float, view: View, wide: int, high: int) -> list:
+    return drawn_close(place, turn, view, wide, high)
+
+
+def standing(at: Setting, things: list[Thing], stands: list, view: View, *, size=None, ground=True, shaded=True, turn=None, strength=1.0,
+             said=None, **stated):
+    """Some things in a place, on its ground, under its lamps, in the shade that they keep from one another's feet.
+
+    With a ``size``, in units of the page, a place is drawn anew as its camera sees it. Without one the ground is laid from the sheet.
+    """
+    is_close = size and at.place and ground
+    around = (at.round_a_body if is_close else at).surroundings(strength, turn, **(said or {}))
+    is_dark = ground and shaded and at.given is None
+    here = [*stood(things, stands),
+            *(model(form, material=made, cast_shadow=False) for form, made in
+              (close(at.place, radians(at.turn), view, *(2 * side for side in size)) if is_close else ())),
+            shade_on_the_ground(shade(at.light, at.lit, things, stands, radians(at.turn), casts=at.is_lit or not ground)) if is_dark else None]
+    return scene(group(*here, scale=METRE), *(at.given() if at.given else ()),
+                 group(at.turned_with_it(None if is_close or not ground else ground_of(at), turn=turn), scale=METRE),
+                 view.camera(), **{"environment": around, "background": around, "tonemap": "neutral", **stated})
+
+
+STRIP = 950, 200                                # one row of the set
+
+
+def seen_from(wide: float, shape: float, high=0.34, away=3.3, middle=0.19) -> View:
+    """A view that has so many metres across in a picture so many times as wide as it is high."""
+    return View((0, high, away), (0, middle, 0), 2 * atan(wide / shape / 2 / away))
 
 
 def the_set(at: Setting, things=THINGS, height=STRIP[1], shape=STRIP[0] / STRIP[1], room=0.0, **stated):
     """Things in a row, each over the middle of a column of its own."""
-    return standing(at, things, places_in_a_row(len(things)), seen_from(APART * (len(things) + room), shape), height=height, **stated)
+    view = seen_from(APART * (len(things) + room), shape, **{word: stated.pop(word) for word in ("high", "away", "middle") if word in stated})
+    return standing(at, things, places_in_a_row(len(things)), view, size=(round(height * shape), height), height=height, **stated)
 
 
 # How it is read.
@@ -217,41 +227,71 @@ def agreement(first, other) -> str:
 
 
 SMALL = 160                                     # pixels across the picture that the light on a ball is read from
-UNDER = 1 / 8                                   # how much darker it is taken, so that nothing is past white
+ASIDE = 0.9                                     # how far from its middle to its edge a ball is read, on four sides
 
 
-def light_in(picture: Image) -> np.ndarray:
-    return straightened(io.to_array(picture)[..., :3] / 255) @ LUMINANCE
+def metered(make: Callable, wide: int, high: int, within=True) -> np.ndarray:
+    """How much light each pixel of a picture has, whatever is in it.
+
+    It is taken as whoever photographs a place for its light takes it: again and again, each time with less of the light, until
+    nothing in it is white, or nothing ``within``. Every pixel is then read from the lightest picture that has it. ``make`` is a scene
+    of an exposure.
+    """
+    light = None
+    for times in (1, 4, 16, 64, 1024, 16384, 262144):
+        pixels = io.to_array(still(lambda: make(1 / times), wide, high))[..., :3]
+        read_ = straightened(pixels / 255) @ LUMINANCE * times
+        light = read_ if light is None else np.where(is_white, read_, light)
+        is_white = (pixels.max(-1) == 255) & (within if times == 1 else is_white)
+        if not is_white.any():
+            return light
+    raise ValueError(f"{is_white.sum()} pixels are white in every picture that was taken of it")
 
 
-@lru_cache
-def on_a_ball() -> tuple[np.ndarray, np.ndarray]:
-    """Which pixels of the small picture are of the ball, and which way it faces in each."""
-    x, y = np.meshgrid(*[(np.arange(SMALL) + 0.5) / SMALL * 2 - 1] * 2)
-    within = np.hypot(x, y) < 0.97
-    return within, np.stack([x, -y, np.sqrt(np.clip(1 - x * x - y * y, 0, 1))], -1)[within]
-
-
-def light_to_shade(light: np.ndarray) -> float:
-    return float(np.percentile(light, 98) / max(np.percentile(light, 2), 1e-6))
-
-
-def read_ball(at: Setting, **said) -> float:
-    """How many times as light a grey ball is on its light side as on its dark one, read from a picture of it."""
-    picture = still(lambda: scene(model(BALL, material=GREY), *(at.given() if at.given else ()), at.turned_with_it(),
-                                  camera((0, 0, 4), orthographic=2 * RADIUS), environment=at.surroundings(**said), tonemap="none",
-                                  exposure=UNDER, width=SMALL, height=SMALL), SMALL, SMALL)
-    return light_to_shade(light_in(picture)[on_a_ball()[0]])
-
-
-def reckoned_ball(at: Setting) -> float:
-    """The same, worked out from the light of the place itself."""
-    faces = on_a_ball()[1][::7] @ np.array([[np.cos(radians(at.turn)), 0, np.sin(radians(at.turn))], [0, 1, 0],
-                                       [-np.sin(radians(at.turn)), 0, np.cos(radians(at.turn))]])
+def on_faces(at: Setting, faces: np.ndarray) -> np.ndarray:
+    """How much light falls on faces turned some ways in a scene, worked out from the light of the place itself."""
+    faces = faces @ about(-radians(at.turn))
     falls = on_a_face(at.light, faces) @ LUMINANCE
     for lamp, brings in at.lit:
         falls = falls + np.clip(faces @ np.array(lamp.way), 0, None) * float(brings @ LUMINANCE)
-    return light_to_shade(falls)
+    return falls
+
+
+def light_side(at: Setting) -> float:
+    """How far round to the right, in degrees, the side is that an upright face has the most light from."""
+    if at.given:
+        return 180 - degrees(CARDS["Key"].azimuth)
+    round_ = np.arange(0, 360, 5)
+    return float(round_[np.argmax(on_faces(at, np.array([bearing(each, 0) for each in round_])))])
+
+
+class Shade(NamedTuple):
+    across: float                               # how many times as light a grey ball is toward the light as away from it, both as high
+    down: float                                 # and at its top as at its foot
+
+
+def shade_of(right: float, left: float, top: float, foot: float) -> Shade:
+    return Shade(right / max(left, 1e-9), top / max(foot, 1e-9))
+
+
+def read_ball(at: Setting, **said) -> Shade:
+    """The shade on a grey ball, from a picture of it that has the light side on the right."""
+    into = np.array(bearing(light_side(at) - 90, 0))
+    light = metered(lambda exposure: scene(
+        model(BALL, material=GREY), *(at.given() if at.given else ()), at.turned_with_it(),
+        camera(tuple(-4 * into), orthographic=2 * RADIUS), environment=at.surroundings(**said), tonemap="none", exposure=exposure,
+        width=SMALL, height=SMALL), SMALL, SMALL)
+    x, y = np.meshgrid(*[(np.arange(SMALL) + 0.5) / SMALL * 2 - 1] * 2)
+    return shade_of(*(float(light[np.hypot(x - at_x, y - at_y) < 0.04].mean())
+                      for at_x, at_y in ((ASIDE, 0), (-ASIDE, 0), (0, -ASIDE), (0, ASIDE))))
+
+
+def reckoned_ball(at: Setting) -> Shade:
+    """The same, worked out."""
+    side = light_side(at)
+    right, toward, up = np.array(bearing(side, 0)), -np.array(bearing(side - 90, 0)), np.array(bearing(0, 90))
+    rest = (1 - ASIDE ** 2) ** 0.5
+    return shade_of(*on_faces(at, np.array([rest * toward + ASIDE * way for way in (right, -right, up, -up)])))
 
 
 def range_of(at: Setting) -> float:
@@ -259,6 +299,12 @@ def range_of(at: Setting) -> float:
     light = at.light @ LUMINANCE
     most = max([float(light.max()), *(float(brings @ LUMINANCE) / lamp.covers for lamp, brings in at.lit)])
     return log2(most / max(float(np.percentile(light, 0.5)), 1e-4))
+
+
+def lost_past_white(light: np.ndarray, white: float) -> float:
+    """How much of all the light a sheet is to hold is over its white, and so cut off."""
+    covers = share_of_sphere(light.shape[1], light.shape[0])
+    return 1 - float((np.minimum(light, white) @ LUMINANCE * covers).sum() / (light @ LUMINANCE * covers).sum())
 
 
 def in_a_hundredth(at: Setting) -> float:
@@ -326,9 +372,9 @@ def read(space, body, middle) -> Reading:
 # The stage: the lake, drawn as close as it is looked at.
 
 STAGE = 1360, 640
-EYE = {"position": (0.03, 0.36, 1.62), "target": (0.03, 0.125, 0), "fov": "34deg"}
-STANDS = [(-0.56, 0.20), (-0.38, -0.22), (-0.11, 0.18), (0.16, -0.20), (0.37, 0.22), (0.65, -0.18), (0.73, 0.22)]
-CHART = (-1.0, 0, -0.26)
+EYE = View((0.0, 0.40, 1.86), (0.0, 0.125, 0), radians(33))
+STANDS = [(-0.56, 0.20), (-0.40, -0.24), (-0.10, 0.16), (0.22, -0.22), (0.35, 0.26), (0.69, -0.18), (0.83, 0.26)]
+CHART = (-1.06, 0, -0.12)
 NEAR = 1.7                                      # metres from the middle to where the ground that is drawn from above ends
 SKY = 20                                        # degrees over the horizon that the sky is drawn close
 
@@ -356,10 +402,10 @@ def close_ground():
 
 def far_ground():
     """The rest of it, out to the hills, drawn as finely as it is seen from the camera's height."""
-    low, high = atan(EYE["position"][1] / NEAR) * 1.12, 0.0004
+    low, high = atan(EYE.position[1] / NEAR) * 1.12, 0.0004
 
     def away(down):
-        return EYE["position"][1] / np.tan(high + (low - high) * down)
+        return EYE.position[1] / np.tan(high + (low - high) * down)
 
     def through(across, down):
         return away(down) * np.sin(2 * pi * (across - 0.5)), -0.004, -away(down) * np.cos(2 * pi * (across - 0.5))
@@ -389,11 +435,12 @@ def the_stage(turned):
     """The seven things and a chart. The sheet, the sky, the ground, the sun and so every shadow turn by one value."""
     turn = computed(lambda: radians(turned()))
     at = setting(LAKE)
-    around = at.surroundings(turn=turn)
-    return scene(*stood(THINGS, STANDS), group(chart(), position=CHART, rotation=(0, radians(22), 0)),
-                 at.turned_with_it(close_sky(), close_ground(), far_ground(), turn=turn),
-                 shade_on_the_ground(shade(np.repeat(at.light.mean(1, keepdims=True), at.light.shape[1], 1), at.lit, THINGS, STANDS, casts=True)),
-                 camera(**EYE), environment=around, background=around, tonemap="neutral", exposure=1.5, samples=16, height=STAGE[1])
+    even = shade(np.repeat(at.light.mean(1, keepdims=True), at.light.shape[1], 1), at.lit, THINGS, STANDS, casts=True)
+    here = *stood(THINGS, STANDS), group(chart(), position=CHART, rotation=(0, radians(24), 0)), shade_on_the_ground(even)
+    around = at.round_a_body.surroundings(turn=turn)
+    return scene(group(*here, scale=METRE), group(at.turned_with_it(close_sky(), close_ground(), far_ground(), turn=turn), scale=METRE),
+                 EYE.camera(), environment=around, background=around,
+                 tonemap="neutral", exposure=1.5, samples=16, height=STAGE[1])
 
 
 def on_the_sheet(way, turned: float) -> tuple[float, float]:
@@ -403,11 +450,19 @@ def on_the_sheet(way, turned: float) -> tuple[float, float]:
 
 
 def round_the_picture(steps: int = 12):
-    """Points along the edge of the large picture, once round it."""
+    """Points along the edge of the large picture, once round it and back to the first."""
     wide, high = STAGE
     corners = (1, 1), (wide - 1, 1), (wide - 1, high - 1), (1, high - 1), (1, 1)
     return [(x + (to_x - x) * at / steps, y + (to_y - y) * at / steps)
-            for (x, y), (to_x, to_y) in zip(corners, corners[1:]) for at in range(steps)]
+            for (x, y), (to_x, to_y) in zip(corners, corners[1:]) for at in range(steps)] + [corners[0]]
+
+
+def rounded(ways_: np.ndarray, times: int = 12) -> np.ndarray:
+    """The ways of a ring, the last of which is the first again, with more of them between, along the smoothest line there is."""
+    waves, count = np.fft.rfft(ways_[:-1], axis=0), len(ways_) - 1
+    more = np.fft.irfft(waves, count * times, axis=0) * times
+    more = np.concatenate([more, more[:1]])
+    return more / np.linalg.norm(more, axis=-1, keepdims=True)
 
 
 def line(pen_: Graphics, points, color=RED, wide=1.5):
@@ -421,18 +476,21 @@ def line(pen_: Graphics, points, color=RED, wide=1.5):
 def the_sheet(pen_: Graphics, turned: float, reading: Reading, view: list):
     """The sheet of the lake, whole: in red what each ring of the mirror goes round and where the sun is, in white what the stage shows."""
     wide, high = pen_.width, pen_.width / 2
-    pen_.image(setting(LAKE, white=1.3).sheet, 0, 0, wide, high)
+    pen_.image(setting(LAKE).sheet, 0, 0, wide, high)
     pen_.text_style(font_family=kit.SANS, font_size=12, font_weight=700)
     with pen_.layer(clip=shapes.xywh(0, 0, wide, high)):
         for share, (_, ways_) in zip(SHARES, reading.rings):
-            x, y, z = ways_[~np.isnan(ways_[:, 0])].T
-            across, down = wide * (0.5 + np.unwrap(np.arctan2(x, -z)) / (2 * pi) + turned / 360), high * np.arccos(y) / pi
+            x, y, z = rounded(ways_).T
+            across, down = wide * (0.5 + np.unwrap(np.arctan2(x, -z)) / (2 * pi) + turned / 360), high * np.arccos(np.clip(y, -1, 1)) / pi
             for once_round in range(-2, 3):
                 line(pen_, np.stack([across + once_round * wide, down], -1))
             across = across % wide
             at = np.argmax(across) if share == 1 else np.argmin(np.abs(down - 0.60 * high) + wide * (across > wide / 2))
             pen_.fill("white")
-            pen_.text(f"{share:g}", across[at] + 8, down[at] + 4)
+            if share < 1:
+                pen_.text(f"{share:g}", across[at] + 8, down[at] + 4)
+            else:
+                pen_.text("1, its edge", across[at] - 40, down.min() - 14)
         if view:
             points = np.array([on_the_sheet(way, turned) for way in view])
             points[:, 0] = np.unwrap(points[:, 0], period=1)
@@ -446,7 +504,9 @@ def the_sheet(pen_: Graphics, turned: float, reading: Reading, view: list):
             line(pen_, [(x - 2 * dx, y - 2 * dy), (x - dx, y - dy)], wide=2)
             line(pen_, [(x + dx, y + dy), (x + 2 * dx, y + 2 * dy)], wide=2)
         pen_.fill("white")
-        pen_.text("The sun, taken out", x + 24, y + 4)
+        pen_.text_align("right")
+        pen_.text("The sun, taken out", x - 16, y - 10)
+        pen_.text_align("left")
     pen_.text_style(font_family=kit.SANS, font_size=12, font_weight=400)
     pen_.fill(kit.PALETTE.ash)
     for quarter, name in enumerate(("behind", "left", "ahead", "right")):
@@ -484,11 +544,15 @@ def crossing():
     rows = [box(), box(), names]
     for name, make in PLACES.items():
         at = make()
+        read_, reckoned = read_ball(at), reckoned_ball(at)
+        worked_out = "by its sheet alone" if at.given else "worked out"
         rows += [
             column(panorama(at.shown), text(f'the_set(PLACES["{name}"]())', classes="code")),
             column(text(name, classes="label"), text(SAID[name], classes="caption"), figures(
                 ("Stops, dark to bright", f"{range_of(at):.1f}"), ("The brightest 1% gives", f"{in_a_hundredth(at):.0%}"),
-                ("Light to shade, read", f"{read_ball(at):.1f} : 1"), ("by its sheet alone" if at.given else "worked out", f"{reckoned_ball(at):.1f} : 1")), gap=3),
+                ("White on its sheet is", f"{at.white:.1f}"), ("Lost past white", f"{lost_past_white(at.light, at.white):.0%}"),
+                ("Toward the light : away", f"{read_.across:.1f} : 1"), (worked_out, f"{reckoned.across:.1f} : 1"),
+                ("Top : foot", f"{read_.down:.1f} : 1"), (worked_out, f"{reckoned.down:.1f} : 1")), gap=3),
             the_set(at)]
     return box(*rows, classes="crossing")
 
@@ -500,6 +564,8 @@ class Maker(NamedTuple):
     call: Callable
     remark: str
     white: float = 1.6                          # what white stands for on it
+    turn: float = 25
+    walls: tuple = ()                           # how far off what is on it is taken to be, where it is not far off
     around: Callable | None = None              # the place, where more is known of it than its sheet
 
 
@@ -520,8 +586,8 @@ def cards(panels):
 
 
 OWN = [
-    Maker("Lines and arches", lambda: hall(), "A pen, for a place that is ruled.", 3.0),
-    Maker("Type", lambda: poster(), "A page, for words. A mirror has them the other way round."),
+    Maker("Lines and arches", lambda: hall(), "A pen, for a place that is ruled.", 3.0, 44, box_of(4.5, 7)),
+    Maker("Type", lambda: poster(), "A page, for words. A mirror has them the other way round.", turn=0),
     Maker("What moves", lambda: clouds(time()), "A program, asked anew in every picture. The cloud goes by.", 2.0),
     Maker("What is worked out", lambda: setting(LAKE).shown, "An array, for light that has a cause.", around=lambda: setting(LAKE)),
     Maker("A list of panels", lambda: cards(ONE_CARD),
@@ -530,8 +596,9 @@ OWN = [
 FEW = [THINGS[0], THINGS[2], THINGS[4]]
 
 
-def few(at: Setting, height=166, **stated):
-    return the_set(at, FEW, height=height, shape=1.5, room=0.15, **stated)
+def few(at: Setting, height=170, **stated):
+    """Three of the things from near by, with as much over them as they are high, so that the place is seen behind."""
+    return the_set(at, FEW, height=height, shape=1.5, room=0.15, high=0.30, away=1.7, middle=0.27, **stated)
 
 
 def makers():
@@ -546,11 +613,11 @@ def makers():
         moves = "time" in maker.call.__code__.co_names
         sheet = clouds() if moves else maker.call()
         picture = canvas(lambda pen_: whole(clouds(seconds()))(pen_), width="100%", aspect_ratio="2") if moves else panorama(sheet)
-        at = maker.around() if maker.around else drawn(sheet, white=maker.white, turn=25)
+        at = maker.around() if maker.around else drawn(sheet, white=maker.white, turn=maker.turn, walls=maker.walls)
         goes = computed(lambda white=maker.white: environment(texture(clouds(seconds()), WIDE, HIGH), intensity=CANDELA * white,
-                                                              rotation="25deg")) if moves else None
+                                                              rotation=radians(maker.turn))) if moves else None
         own.append(kit.figure(picture, few(replace(at, around=goes)), label=maker.name, code=kit.source(maker.call), caption=maker.remark))
-    return (kit.columns(kit.comparison(*one), kit.figure(few(drawn(MAKERS[0].call(), white=3.2, turn=-20), height=150), label="In all five",
+    return (kit.columns(kit.comparison(*one), kit.figure(few(drawn(MAKERS[0].call(), white=3.2, turn=-52, walls=box_of(3.5, 5)), height=150), label="In all five",
                                                          caption="The set has one sheet, whoever drew it."), spans=(10, 2)),
             kit.section("What each is good for", kit.comparison(*own), minor=True,
                         note="Whatever draws makes a sheet, so take the maker that the place asks for."))
@@ -558,27 +625,33 @@ def makers():
 
 # 3. Pictures of another shape.
 
+BALL_WHITE = 3.0                                # what white stands for in a photograph of the ball
+
+
 class Sheet(NamedTuple):
     name: str
     given: Callable
     call: Callable
     remark: str
+    walls: tuple
     white: float = 1.6
+    turn: float = 0
 
 
+CUBE = ((-TRIPOD, 0, -TRIPOD), (TRIPOD, 2 * TRIPOD, TRIPOD)),
+IN_THE_ROOM = {"walls": (INSIDE, TABLE), "white": BALL_WHITE, "turn": ROOM.turn}
 SHEETS = [
     Sheet("Six faces in a row", lambda: laid_out(FACES, ROW), lambda given: cube(given),
-          "Each names the way it is seen in, and its bar has a height of its own."),
-    Sheet("The six in a cross", lambda: laid_out(FACES, CROSS), lambda given: cube(given), "Folded otherwise, and told by its shape."),
+          "Each names the way it is seen in, and its bar has a height of its own. It is a room.", CUBE),
+    Sheet("The six in a cross", lambda: laid_out(FACES, CROSS), lambda given: cube(given), "Folded otherwise, and told by its shape.", CUBE, turn=90),
     Sheet("Another scene", lambda: laid_out(VIEWS, TALL), lambda given: cube(given),
-          "Six cameras in the middle of a court, a right angle wide."),
+          "Six cameras in the middle of a court, a right angle wide.", box_of(9.6, 8), turn=-24),
     Sheet("A chrome ball", lambda: room_ball(), lambda given: unwrapped(given),
-          "Photographed once, in the room. It has all of it, and what is behind it in a rim.", 3),
-    Sheet("The ball from both sides", lambda: (room_ball(), room_ball(-1)), lambda given: unwrapped(*given), "Each where it is good, so neither rim is used.", 3),
+          "Photographed once, in the room. It has all of it, and what is behind it in a rim.", **IN_THE_ROOM),
+    Sheet("The ball from both sides", lambda: (room_ball(), room_ball(-1)), lambda given: unwrapped(*given), "Each where it is good, so neither rim is used.", **IN_THE_ROOM),
     Sheet("An angular map", lambda: angular(ROOM.light, BALL_WHITE), lambda given: from_angular(given),
-          "Ahead in the middle, behind all round the edge.", 3),
+          "Ahead in the middle, behind all round the edge.", **IN_THE_ROOM),
 ]
-BALL_WHITE = 3.0                                # what white stands for in a photograph of the ball
 
 
 def room_ball(side=1) -> Image:
@@ -608,10 +681,10 @@ def other_shapes():
         made = sheets[sheet.name] = sheet.call(before)
         figures_.append(kit.figure(
             given_as(before), text(kit.source(sheet.given), classes="code"), panorama(made), text(kit.source(sheet.call), classes="code"),
-            few(drawn(made, white=sheet.white, turn=0 if sheet.white > 2 else 20), height=140), label=sheet.name, caption=sheet.remark))
+            few(drawn(made, white=sheet.white, turn=sheet.turn, walls=sheet.walls), height=140), label=sheet.name, caption=sheet.remark))
 
     true = io.image(coded(smaller(setting(ROOM).light, WIDE), BALL_WHITE))
-    behind = 0.395, 0.355, 0.21                 # the wall with the picture, which is straight behind the ball that is photographed once
+    behind = 0.39, 0.44, 0.21                   # the wall with the picture, which is straight behind the ball that is photographed once
     window = [slice(round(HIGH * behind[1]), round(HIGH * (behind[1] + behind[2]))), slice(round(WIDE * behind[0]), round(WIDE * (behind[0] + behind[2])))]
 
     def off(drawing) -> tuple[float, float]:
@@ -632,16 +705,17 @@ def other_shapes():
 
 WHITES = {1: "The sun is cut off. There is a sky, and no shade and no shadow.",
           16: "The sun is one more white cloud. The sky has a third of its levels.",
-          64: "Bright specks on the rough metal, where few of its ways meet the sun.",
-          256: "The hills and the sky fall into steps of one level."}
-HAZY = replace(SUN, wide=2.0)                   # a sun seen through haze: as much light, from a disc four times as wide
+          256: "The hills and the sky fall into steps of one level.",
+          4096: "The sky is of one level, and most of the sun is still cut off."}
 LIGHTS = [Thing("Chrome", lambda: ball(CHROME)), Thing("Metal, 0.35", lambda: ball(material("#f2f3f4", metallic=1, roughness=0.35))),
           Thing("Grey", lambda: ball(GREY)), Thing("Black gloss", lambda: ball(material("#0d0d0e", roughness=0.10)))]
 
 
 def with_its_sun() -> np.ndarray:
-    brings = LAKE.lit[0][1]
-    return LAKE.light + HAZY.disc(all_round()) * places.color(*brings) / HAZY.covers
+    """The lake's sheet with the sun on it, as narrow and as bright as it is."""
+    covers = share_of_sphere(*SHEET)
+    soft_edge = float((SUN.disc(all_round())[..., 0] * covers).sum()) / SUN.covers     # which has it cover a little more than it does
+    return LAKE.light + SUN.disc(all_round(), SUN.wide / soft_edge ** 0.5) * places.color(*LAKE.lit[0][1]) / SUN.covers
 
 
 def held(white: float) -> Setting:
@@ -654,14 +728,21 @@ def held(white: float) -> Setting:
     return made
 
 
+def sayable(at: Setting) -> float:
+    """The share of its light that a sheet is given with. What white stands for is no more than 2 to the 24th, and a true sun is over that, so it
+    is given with a sixteenth and the camera is opened by as much."""
+    return 1 if CANDELA * at.white < 2 ** 24 else 1 / 16
+
+
 def levels(at: Setting) -> int:
     """How many of the 256 levels of blue are left for the sky, from thirty degrees up."""
     return len(np.unique(io.to_array(at.sheet)[:at.light.shape[0] // 3, :, 2]))
 
 
 def four_lights(at: Setting, height=196, wide=440, **stated):
-    return standing(at, LIGHTS, places_in_a_row(4, 0.33), seen_from(1.46, wide / height, high=0.34, away=2.0, middle=0.14),
-                    height=height, exposure=1.5, **stated)
+    share = sayable(at)
+    return standing(at, LIGHTS, places_in_a_row(4, 0.33), seen_from(1.40, wide / height, high=0.30, away=1.7, middle=0.20),
+                    height=height, exposure=1.5 / share, strength=share, **stated)
 
 
 def light_by_stops():
@@ -682,38 +763,39 @@ def light_by_stops():
                 pen_.fill(color)
                 pen_.rect(left, top, right - left, foot - top)
 
-    peak = float(LAKE.lit[0][1] @ LUMINANCE) / HAZY.covers
+    peak = float(bright.max())
     marks = [(log2(white), f"{white:,}") for white in WHITES] + [(log2(peak), "the sun")]
     return plot(rules(x=[at for at, _ in marks], stroke=kit.PALETTE.rule), bars,
                 *(label(words, at, 0.74, text_align="left", offset=(4, 0), font_size=11) for at, words in marks),
-                axis("x", ticks=range(-6, 14, 2), label="stops from the white of the page: one is twice the light"),
-                axis("y", tick_format=".0%", ticks=[0, 0.25, 0.5, 0.75]), x=(-6, 14), y=(0, 0.8), height=250)
+                axis("x", ticks=range(-6, 18, 2), label="stops from the white of the page: one is twice the light"),
+                axis("y", tick_format=".0%", ticks=[0, 0.25, 0.5, 0.75]), x=(-6, 18), y=(0, 0.8), height=250)
 
 
 def white_is_told():
-    sun = float((LAKE.lit[0][1] / HAZY.covers).max())
-    should = reckoned_ball(replace(held(1), light=with_its_sun()))
-    blue = levels(held(1))
+    whole_ = with_its_sun()
+    sun, should = float(whole_.max()), reckoned_ball(setting(LAKE)).across
     cells = []
-    for white, name in [*((white, f"White is {white}") for white in WHITES), (sun, f"White is the sun, {sun:,.0f}")]:
+    for white, name in [*((white, f"White is {white:,}") for white in WHITES), (sun, f"White is the sun's red, {sun:,.0f}")]:
         at = held(white)
-        cells.append((four_lights(at, shaded=False), name, levels(at), read_ball(at),
-                      WHITES.get(white, "At last the grey has a light side, and there is nothing else left to see. No shadow yet.")))
-    out = setting(LAKE, white=1.3)
-    cells.append((four_lights(out), "The sun taken out, white 1.3", levels(out), read_ball(out),
+        cells.append((four_lights(at, shaded=False), name, levels(at), lost_past_white(whole_, white), read_ball(at, strength=sayable(at)).across,
+                      WHITES.get(white, f"To the eye the sun is {float((whole_ @ LUMINANCE).max()):,.0f}. The grey has a light side at last, and there is "
+                                 "nothing else left to see. The specks on the metal are the few of its ways that meet the sun.")))
+    out = setting(LAKE)
+    cells.append((four_lights(out), f"The sun taken out, white {out.white:.1f}", levels(out), 0, read_ball(out).across,
                   "A sheet for the sky and a lamp for the sun: all the levels, all the light, and a shadow."))
-    pictures = [kit.figure(picture, figures(("Levels of blue left in the sky", f"{left}"),
-                                            ("Light to shade on the grey ball",
-                                             f"{ratio:.1f} : 1, of {should:.1f}" if ratio < 1000 else f"no light in the shade, of {should:.1f} : 1")), label=name, caption=said)
-                for picture, name, left, ratio, said in cells]
+    pictures = [kit.figure(picture, figures(("Levels of blue left in the sky", f"{left}"), ("Light lost past white", f"{lost:.0%}"),
+                                            ("Grey ball, toward the light : away",
+                                             f"{ratio:.1f} : 1, of {should:.1f}" if ratio < 1000 else f"no light in the shade, of {should:.1f} : 1")),
+                           label=name, caption=said)
+                for picture, name, left, lost, ratio, said in cells]
     aside = replace(out, lit=tuple((replace(lamp, round=lamp.round + 90), brings) for lamp, brings in out.lit))
     return (kit.comparison(*pictures, columns=3), kit.columns(
         kit.section("Where the light is", light_by_stops(), kit.legend([
             (kit.PALETTE.figure, "How much of all that is round is so bright"), (kit.PALETTE.warm, "How much of the light on the ground comes from it")]),
             minor=True, note="The upright lines are the whites above."),
         kit.section("A lamp must agree with its sheet", kit.comparison(
-            kit.figure(four_lights(out, height=230, wide=430), label="From where the sun was", caption="Chrome, shade and shadow tell one story."),
-            kit.figure(four_lights(aside, height=230, wide=430), label="A quarter round from it",
+            kit.figure(four_lights(out, height=230, wide=383), label="From where the sun was", caption="Chrome, shade and shadow tell one story."),
+            kit.figure(four_lights(aside, height=230, wide=383), label="A quarter round from it",
                        caption="The glow in the chrome is on the right, and the light on the grey comes from the left.")), minor=True),
         spans=(5, 7)))
 
@@ -721,20 +803,20 @@ def white_is_told():
 # 5. Where the ground is.
 
 def ground_steps():
-    lake = setting(LAKE)
+    lake, indoors = replace(setting(LAKE), place=None), replace(setting(ROOM), place=None, walls=(INSIDE, TABLE))
     seen = replace(lake, is_lit=False)
     mean = "rgb({} {} {})".format(*coded(lake.light[len(lake.light) // 2:].mean((0, 1)), lake.white))
     brown = replace(drawn(grounded(lake.sheet, mean), white=lake.white, turn=lake.turn), lit=lake.lit)
     three = [THINGS[0], THINGS[1], THINGS[2], THINGS[5]]
 
-    def view(high: float, away: float):
-        return camera((0.02, high, away), (0.02, 0.13, 0), fov="30deg")
-
     def cell(at: Setting, high: float, away: float, **said):
-        return standing(at, three, places_in_a_row(4, 0.34), view(high, away), height=206, samples=16, **said)
+        return standing(at, three, places_in_a_row(4, 0.34), View((0.02, high, away), (0.02, 0.17, 0), radians(33)), height=190, samples=16, **said)
 
-    lit_far, seen_far = (light_in(still(lambda: standing(at, [], [], camera((0, 0.6, 0), (0, 0.55, -1), fov="12deg"), tonemap="none", exposure=0.5,
-                                                         shaded=False, width=300, height=100), 300, 100))[60:].mean() for at in (lake, seen))
+    def far_off(at: Setting) -> float:
+        """How light the ground is a few metres off."""
+        return metered(lambda exposure: standing(at, [], [], View((0, 0.6, 0), (0, 0.55, -1), radians(12)), tonemap="none", exposure=exposure,
+                                                 shaded=False, width=300, height=100), 300, 100)[60:].mean()
+    gone = far_off(lake) / far_off(seen) - 1
     steps = [
         ("The sheet behind", "background=around", "It is infinitely far off, so nothing stands on it. The camera climbs and the things float.",
          lambda *at: cell(lake, *at, ground=False)),
@@ -743,9 +825,11 @@ def ground_steps():
         ("The ground laid", "glowing(lower_half, white)", f"Each way under the horizon meets a floor {TRIPOD} m below the tripod. It has a size, "
          "but it was lit when it was seen, and takes no shadow.", lambda *at: cell(seen, *at, shaded=False)),
         ("The ground lit", "dull(lower_half * pi / ground_light)", "Divided by the light that fell on it, it is a colour again, and the sun falls on it "
-         f"here. Far off it is {abs(lit_far / seen_far - 1):.0%} {'lighter' if lit_far > seen_far else 'darker'} than the sheet.", lambda *at: cell(lake, *at)),
+         f"here. A few metres off it has {abs(gone):.0%} {'more' if gone > 0 else 'less'} light than the sheet.", lambda *at: cell(lake, *at)),
+        ("The walls stood up", "stood_up(INSIDE, TABLE)", "Indoors most of what is under the horizon is wall. Each way goes as far as the box that the room is, "
+         "or the table in it.", lambda *at: cell(indoors, *at)),
     ]
-    return kit.comparison(*(kit.figure(make(0.34, 2.3), make(1.25, 1.95), label=name, code=code, caption=said) for name, code, said, make in steps))
+    return kit.comparison(*(kit.figure(make(0.32, 1.75), make(1.05, 1.55), label=name, code=code, caption=said) for name, code, said, make in steps))
 
 
 # 6. Rough.
@@ -759,7 +843,7 @@ def rough_rows():
         at = PLACES[name]()
         balls = [Thing(f"{each:g}", lambda each=each: ball(material("#f2f3f4", metallic=1, roughness=each))) for each in ROUGH]
         rows.append(column(
-            the_set(at, balls, height=196, shape=1360 / 196),
+            the_set(at, balls, height=230, shape=1360 / 230),
             kit.comparison(*(column(panorama(io.image(coded(as_a_metal_blurs(at.light, each), at.white / 4))),
                                     row(text(f"{each:g}", classes="said"), text(name, classes="light"), justify_content="space-between"), gap=5)
                              for each in ROUGH), gap=14), gap=8))
@@ -770,16 +854,17 @@ def rough_rows():
 
 PAIR = [THINGS[0], THINGS[1]]
 PAIRED = [(-0.15, 0.0), (0.15, 0.0)]
-SEEN = {"position": (0, 0.30, 1.9), "target": (0, 0.135, 0), "fov": "13.6deg"}
+SEEN = View((0, 0.27, 1.05), (0, 0.17, 0), radians(24))
+PICTURE_OF = 210, 150
 
 
-def lit(at: Setting, behind=None, things=PAIR, height=150, **said):
+def lit(at: Setting, behind=None, things=PAIR, **said):
     """A mirror and a grey ball in a place, and behind them a sheet, where there is one, that is not the one they are lit by."""
     if behind is None:
-        return standing(at, things, PAIRED, camera(**SEEN), height=height, **said)
+        return standing(at, things, PAIRED, SEEN, size=PICTURE_OF, height=PICTURE_OF[1], **said)
     over = {"position": "absolute", "inset": 0}
-    return box(scene(camera(**SEEN), environment=behind, background=behind, tonemap="neutral", **over),
-               standing(at, things, PAIRED, camera(**SEEN), ground=False, background=None, **over, **said), position="relative", height=height)
+    return box(scene(SEEN.camera(), environment=behind, background=behind, tonemap="neutral", **over),
+               standing(at, things, PAIRED, SEEN, background=None, samples=16, **over, **said), position="relative", height=PICTURE_OF[1])
 
 
 class Dial(NamedTuple):
@@ -797,8 +882,9 @@ def of(name: str, **said) -> Setting:
 @lru_cache
 def between(share: float, as_light=True) -> Setting:
     """The room gone over into the street at night, both drawn for one white."""
-    room, street = (io.image(coded(smaller(PLACES[name]().light, WIDE), 8)) for name in ("Room", "Night"))
-    return drawn(mixed(room, street, share, as_light), white=8)
+    white = max(ROOM.white, NIGHT.white)
+    room, street = (io.image(coded(smaller(place.light, WIDE), white)) for place in (ROOM, NIGHT))
+    return drawn(mixed(room, street, share, as_light), white=white, turn=ROOM.turn, walls=(INSIDE, TABLE))
 
 
 def rougher(by: float):
@@ -808,17 +894,17 @@ def rougher(by: float):
 
 
 DIALS = [
-    Dial("exposure", 1, (0.25, 1, 4), lambda it, lit=lit: lit(of("Room"), exposure=it),
-         "The camera's: the window or the wall, and never both."),
+    Dial("exposure", 1, (0.125, 1, 4), lambda it, lit=lit: lit(of("Room"), exposure=it),
+         "The camera's: as it is set for the wall, or for what is out of the window."),
     Dial("turn", 0, (60, 150, 240), lambda it, lit=lit: lit(of("Lake", turn=LAKE.turn + it)),
-         "Degrees to the left. The sun, the shade and the shadow go with the sheet."),
-    Dial("diffuse", 1, (0, 0.4, 2), lambda it, lit=lit: lit(of("Dusk"), said={"diffuse": it}), "What is scattered. The ground is lit already."),
+         "Degrees to the left. The sun, its spot, the shade and the shadow go with the sheet."),
+    Dial("diffuse", 1, (0, 0.4, 2), lambda it, lit=lit: lit(of("Dusk"), said={"diffuse": it}), "What is scattered, by the grey ball and by the stones it stands on."),
     Dial("specular", 1, (0, 0.4, 2), lambda it, lit=lit: lit(of("Dusk"), said={"specular": it}), "What is mirrored."),
     Dial("rougher", 0, (0.15, 0.35, 0.7), lambda it, lit=lit: lit(of("Room"), things=rougher(it)), "Added to how rough each body is."),
     Dial("between", 0, (0.25, 0.5), lambda it, lit=lit: lit(between(it)), "How much of the light is the second place's: the room, then the street."),
-    Dial("soft", 0, (0, 0.7, 3), lambda it, lit=lit: lit(of("Lake"), behind=shown(soft(setting(LAKE).sheet, it))),
+    Dial("soft", 0, (0, 1.5, 6), lambda it, lit=lit: lit(of("Lake", place=None), behind=shown(soft(setting(LAKE).sheet, it))),
          "The sheet shown behind, blurred by degrees, as a lens has it. The mirror stays sharp."),
-    Dial("strength", 1, (0.25, 0.5, 2), lambda it, lit=lit: lit(of("Lake"), behind=shown(setting(LAKE).sheet, strength=it)),
+    Dial("strength", 1, (0.25, 0.5, 2), lambda it, lit=lit: lit(of("Lake", place=None), behind=shown(setting(LAKE).sheet, strength=it)),
          "How bright it is shown behind. It lights no more for it."),
 ]
 
@@ -828,24 +914,19 @@ def shown(sheet, strength=1.0):
 
 
 def dials():
-    picture_of = 210, 150
-    flat = {"environment": None, "background": None, "ambient_intensity": 1000}
-    masks = {thing.name: io.to_array(still(lambda: scene(*stood([thing], [stand]), camera(**SEEN), ambient_intensity=1000), *picture_of))[..., 3] == 255
-             for thing, stand in zip(PAIR, PAIRED)}
+    masks = {thing.name: io.to_array(still(lambda: scene(group(*stood([thing], [stand]), scale=METRE), SEEN.camera(), ambient_intensity=1000),
+                                           *PICTURE_OF))[..., 3] == 255 for thing, stand in zip(PAIR, PAIRED)}
 
-    def metered(at, behind=None, exposure=1, **said):
-        """The pair as ``lit`` has it, but so dark that nothing is past white, and with no curve: a pixel says how much light it had."""
-        return lit(at, exposure=exposure * UNDER, tonemap="none", **said)
-
-    def measured(made) -> dict:
-        light = light_in(still(lambda: made, *picture_of))
+    def measured(at, behind=None, exposure=1, **said) -> dict:
+        """How much light either body of ``lit`` has on the mean."""
+        light = metered(lambda darker: lit(at, exposure=exposure * darker, tonemap="none", **said), *PICTURE_OF, within=sum(masks.values()) > 0)
         return {name: float(light[mask].mean()) for name, mask in masks.items()}
 
     def dial(each: Dial):
-        before = measured(each.call(each.unsaid, metered))
-        cells = [(f"{value:g}", each.call(value), measured(each.call(value, metered))) for value in each.values]
+        before = each.call(each.unsaid, measured)
+        cells = [(f"{value:g}", each.call(value), each.call(value, measured)) for value in each.values]
         if each.word == "between":
-            cells.append(("0.5, mixed as it is kept", lit(between(0.5, False)), measured(metered(between(0.5, False)))))
+            cells.append(("0.5, mixed as it is kept", lit(between(0.5, False)), measured(between(0.5, False))))
         return kit.section(each.word.capitalize(), kit.listing(kit.source(each.call), marked=each.word), kit.comparison(*(
             column(picture, column(text(name, classes="said"), text("   ".join(
                 f"{word} ×{after[thing.name] / before[thing.name]:.2f}" for word, thing in zip(("mirror", "grey"), PAIR)), classes="light"), gap=1), gap=6)
@@ -885,6 +966,7 @@ def head():
     lamp, brings = at.lit[0]
     sun = float(brings @ LUMINANCE) * lamp.way[1]
     sky = float(at.ground_light @ LUMINANCE) - sun
+    times = SUNLIGHT / (CANDELA * float(brings @ LUMINANCE))        # how many times as much light there is there as the set is given
     return stage, kit.columns(
         kit.section("The sheet round it", canvas(lambda pen_: the_sheet(pen_, turned(), reading(), view()), height=360),
                     kit.listing(kit.source(laid), marked=("TRIPOD", "tan"), font_size=9),
@@ -895,14 +977,14 @@ def head():
         kit.section("What a sheet loses", kit.numeral(f"{100 * sun / (sun + sky):.0f}", "%", font_size=112,
                     caption=f"of the light on the ground is the sun's, which is {lamp.covers / (2 * pi):.4%} of the sky. "
                             "Cut off at white, it is gone, and a mirror hardly shows it."),
-                    kit.table([("From the sky, in lux", f"{CANDELA * sky:,.0f}"), ("From the sun", f"{CANDELA * sun:,.0f}"),
-                               ("White on the sheet, in cd/m²", f"{CANDELA * at.white:,.0f}"),
-                               ("The sun, in cd/m²", f"{CANDELA * float(brings @ LUMINANCE) / lamp.covers:,.0f}")]),
+                    kit.table([(name, f"{float(f'{light * times:.3g}'):,.0f}", f"{float(f'{light:.3g}'):,.0f}") for name, light in (
+                        ("Lux from the sky", CANDELA * sky), ("Lux from the sun", CANDELA * sun), ("Sheet's white, cd/m²", CANDELA * at.white),
+                        ("The sun, cd/m²", CANDELA * float(brings @ LUMINANCE) / lamp.covers))], heads=("", "there", f"here, −{log2(times):.1f} stops")),
                     kit.listing(kit.source(lamp_of), marked=("directional_light", "angular_size"), font_size=9)),
         spans=(6, 3, 3))
 
 
-PAGE = 4816 + 174 * len(PLACES) + 297 * ceil((len(WHITES) + 2) / 3) + 271 * ceil(len(DIALS) / 2)
+PAGE = 5136 + 174 * len(PLACES) + 297 * ceil((len(WHITES) + 2) / 3) + 271 * ceil(len(DIALS) / 2)
 
 
 @sketch(size=(1440, PAGE), pixel_ratio=2, capture_at=1)
@@ -912,15 +994,19 @@ def environment_maps():
         kit.section("Any place over any surface", crossing(), index=1,
                     note="A row is one call, and another name in it is another row. Each thing takes the place in a way of its own."),
         kit.section("How a sheet is made", *makers(), index=2, note="One studio, said once, by whatever draws."),
-        kit.section("Pictures of another shape", *other_shapes(), index=3, note="What was given, the sheet it comes to, and three things in that."),
+        kit.section("Pictures of another shape", *other_shapes(), index=3,
+                    note="What was given, the sheet it comes to, and three things in that. A picture of the room is taken for its walls: "
+                         f"{lost_past_white(ROOM.light, BALL_WHITE):.0%} of its light, all of it in the windows, is past white."),
         kit.section("How much light a sheet holds", *white_is_told(), index=4,
                     note="The lake with its sun left on. A sheet has 256 levels, so when white stands for more, all else has fewer."),
         kit.section("Where the ground is", ground_steps(), index=5, note="A sheet knows which way, and not how far. Each step from two heights."),
         kit.section("As rough as that", *rough_rows(), index=6,
-                    note="Metal from 0 to 1, over the sheet blurred as widely as metal so rough sends light apart."),
+                    note="Metal from 0 to 1, over the sheet blurred as widely as metal so rough sends light apart. From 0.25 to 0.55 it has a grain, "
+                         "where few of the ways that are asked meet a window."),
         kit.section("What is said of a place", dials(), index=7,
-                    note="One word each, three values, and how many times the light of either body it makes, read back from its pixels."),
+                    note="One word each in three pictures, and how many times the light of either body it makes, read back from its pixels."),
         title="A place on one sheet",
         subtitle="All the light round a point, painted, shot or built. Then what stands in it, and what is lost on the way.",
-        footer="Not shown, since no word says it: a body in the mirror of another, or a hot patch of the floor lighting what stands in it.",
+        footer="No word says these yet. A mirror shows neither its neighbours nor its own shadow: the soft dark under each body here is painted on "
+               "the sheet it mirrors. A wet ground mirrors the place and not what stands on it. Glass bends only what is in the picture.",
         stylesheet=LOOK)

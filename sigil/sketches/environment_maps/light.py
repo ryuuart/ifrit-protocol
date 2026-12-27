@@ -58,6 +58,8 @@ def straightened(kept) -> np.ndarray:
     return np.where(kept <= 0.04045, kept / 12.92, ((kept + 0.055) / 1.055) ** 2.4)
 
 
-def coded(light, white: float) -> np.ndarray:
-    """Light in the 256 levels of a picture. All that is brighter than ``white`` is white."""
-    return np.round(255 * curved(np.asarray(light) / white)).astype(np.uint8)
+def coded(light, white: float, grain=0.5) -> np.ndarray:
+    """Light in the 256 levels of a picture. All that is brighter than ``white`` is white.
+
+    With a ``grain`` of chance from 0 to 1 a level goes over into the next as a spray of both, and no step is seen."""
+    return np.floor(255 * curved(np.asarray(light) / white) + grain).clip(0, 255).astype(np.uint8)

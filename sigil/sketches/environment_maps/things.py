@@ -9,19 +9,23 @@ import numpy as np
 from sigil import Graphics, Image, curves, io, shapes, solids
 from sigil.world import cuboid, group, material, model, plane, sphere
 
+from environment_maps.grounds import about
 from environment_maps.light import LUMINANCE, all_round, share_of_sphere, smaller
+from environment_maps.places import UP
 
 ROUND = 0.12                                    # the radius of a ball
 BALL = solids.superellipsoid((ROUND,) * 3, 2, width_segments=256, height_segments=128)     # 2 is a ball, and 8 nearly a box
 
 CHROME = material("#f2f3f4", metallic=1, roughness=0.03)
-GREY = material("#767676", roughness=1, specular=0)             # it sends back 18 parts in 100
+GREY = material("#767676", roughness=0.42, specular=0)          # it sends back 18 parts in 100, and at this roughness most evenly
 ALUMINIUM = material("#dcdee0", metallic=1, roughness=0.17)
 BLACK = material("#141414", roughness=0.35)
 COPPER = material("#f0a283", metallic=1, roughness=0.33)
 BRASS = material("#d9b26a", metallic=1, roughness=0.28)
 PORCELAIN = material("#f1efe9", roughness=0.55, clearcoat=1, clearcoat_roughness=0.04)
-GLASS = material("#f4fbf8", roughness=0, transmission=1, thickness=0.03, ior=1.5)
+GLASS = material("#f4fbf8", roughness=0, transmission=1, thickness=0.004, ior=1.5)
+FOOT = material("#eefaf5", roughness=0, transmission=1, thickness=0.05, ior=1.5)
+TEA = material("#ffffff", roughness=0, transmission=1, thickness=0.11, ior=1.33, attenuation_color="#c4560e", attenuation_distance=1.7)
 
 
 def lacquer():
@@ -83,8 +87,11 @@ def jug():
 
 
 def tumbler():
-    return turned([(0.002, 0.0), (0.066, 0.0), (0.074, 0.006), (0.078, 0.03), (0.086, 0.19), (0.084, 0.194), (0.081, 0.19),
-                   (0.073, 0.036), (0.066, 0.024), (0.002, 0.022)], GLASS, cast_shadow=False)
+    """A glass of tea: a foot as thick as a thumb, which turns the place over, a thin wall, and what is in it."""
+    foot = turned([(0.002, 0.002), (0.062, 0.0), (0.072, 0.006), (0.0745, 0.02), (0.075, 0.036), (0.066, 0.043), (0.002, 0.040)], FOOT, cast_shadow=False)
+    wall = turned([(0.0755, 0.036), (0.080, 0.10), (0.086, 0.19), (0.084, 0.194), (0.081, 0.19), (0.076, 0.10), (0.0715, 0.044)], GLASS, cast_shadow=False)
+    tea = turned([(0.002, 0.046), (0.066, 0.047), (0.0705, 0.054), (0.0745, 0.10), (0.0765, 0.138), (0.074, 0.140), (0.002, 0.139)], TEA)
+    return group(foot, tea, wall)
 
 
 class Thing(NamedTuple):
@@ -101,7 +108,7 @@ THINGS = [
     Thing("Copper pot", pan, (0.11, 0.07), "Satin: a cone of ways"),
     Thing("Lacquer bowl", bowl, (0.10, 0.08), "A coat: 4 in 100, and nearly all at the rim"),
     Thing("Porcelain jug", jug, (0.075, 0.07, 0.17), "Dull and white, under a glaze"),
-    Thing("Glass", tumbler, (0.05, 0.03), "What is behind, and a little of what is before"),
+    Thing("Glass", tumbler, (0.05, 0.03), "What is behind, bent by tea and by a thick foot"),
 ]
 
 # The patches of the chart that a photographer lays in a picture, row by row.
@@ -128,6 +135,25 @@ def chart(wide=0.30):
 APART = 0.38
 
 
+def with_its_own_shade(light: np.ndarray, lit, falls: np.ndarray) -> np.ndarray:
+    """A sheet as a body that stands there mirrors it: the ground right under it has less light, for the body is in the way of it.
+
+    The body is taken for a ball that touches the ground, and ``falls`` is how much light the ground has where nothing is in its way.
+    """
+    sees = all_round(light.shape[1], light.shape[0])[len(light) // 2:]
+    steep = -sees[..., 1:2]                     # how far down it is looked: 1 is straight under the middle
+    of_lamps = np.zeros(3, np.float32)
+    lost = np.zeros((*steep.shape[:2], 3), np.float32)
+    for lamp, brings in lit:
+        way = np.array(lamp.way, np.float32)
+        along = (sees @ way)[..., None]
+        off = np.sqrt(np.clip(1 - along ** 2, 0, 1)) / np.maximum(steep, 1e-3)
+        lost += np.clip((1.06 - off) / 0.12, 0, 1) * (along < 0) * brings * max(way @ UP, 0)
+        of_lamps = of_lamps + brings * max(way @ UP, 0)
+    lost += steep ** 3 * (falls - of_lamps)
+    return np.concatenate([light[:len(light) // 2], light[len(light) // 2:] * (1 - lost / falls)]).astype(np.float32)
+
+
 def places_in_a_row(count: int, apart=APART) -> list[tuple[float, float]]:
     return [(apart * (at - (count - 1) / 2), 0.0) for at in range(count)]
 
@@ -148,7 +174,7 @@ def shade(light: np.ndarray, lit, things, places, turned=0.0, casts=False, wide=
     small, sees = smaller(light, 128 if light.shape[1] >= 128 else light.shape[1]) @ LUMINANCE, all_round(128, 64)
     over = sees[..., 1] > 0
     ways, falls = sees[over], (small * share_of_sphere(128, 64))[over] * sees[over][:, 1]
-    round_ = np.array([[cos(turned), 0, -sin(turned)], [0, 1, 0], [sin(turned), 0, cos(turned)]], np.float32)
+    round_ = about(turned)
     lamps = [(lamp.way, float(brings @ LUMINANCE) * max(lamp.way[1], 0)) for lamp, brings in lit]
     whole = falls.sum() + sum(brings for _, brings in lamps)
     if lamps and not casts:

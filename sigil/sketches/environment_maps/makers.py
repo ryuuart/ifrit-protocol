@@ -159,7 +159,7 @@ def poster():
                     for word, left in (("BEHIND", -128), ("LEFT", 128), ("AHEAD", 384), ("RIGHT", 640), ("BEHIND", 896)))
     return Page.from_html(f"""<style>
         body {{ margin: 0; height: {HIGH}px; background: #f4f2ed; overflow: hidden; font-family: {kit.SANS} }}
-        b {{ position: absolute; top: 172px; text-align: center; font-size: 66px; letter-spacing: -3px; color: #141410 }}
+        b {{ position: absolute; top: 211px; text-align: center; font-size: 34px; letter-spacing: -1px; color: #141410 }}
         i {{ position: absolute; left: 0; width: 100% }}
         </style><body><i style="top:0; height:96px; background:#e4002b"></i>{words}
         <i style="top:256px; height:12px; background:#141410"></i><i style="top:268px; height:244px; background:#77736a"></i>""", WIDE, HIGH)

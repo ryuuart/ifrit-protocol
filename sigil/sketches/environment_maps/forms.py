@@ -154,14 +154,15 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 def angular(light: np.ndarray, white: float, pixels: int = 1024) -> Image:
     """A place as an angular map: ahead in the middle, and as far from it as a way is turned from ahead."""
-    x, y = np.meshgrid(*[(np.arange(pixels) + 0.5) / pixels * 2 - 1] * 2)
+    x, y = np.meshgrid(*[(np.arange(2 * pixels) + 0.5) / pixels - 1] * 2)
     far, round_ = np.hypot(x, y), np.arctan2(-y, x)
     turn = np.pi * np.minimum(far, 1)
     way = np.stack([np.sin(turn) * np.cos(round_), np.sin(turn) * np.sin(round_), -np.cos(turn)], -1)
     high, wide = light.shape[:2]
     across = ((np.arctan2(way[..., 0], -way[..., 2]) / (2 * pi) + 0.5) * wide).astype(int) % wide
     down = np.minimum((np.arccos(np.clip(way[..., 1], -1, 1)) / pi * high).astype(int), high - 1)
-    return io.image(np.where((far < 1)[..., None], coded(light[down, across], white), 0).astype(np.uint8))
+    four = np.minimum(light[down, across], white) * (far < 1)[..., None]
+    return io.image(coded(four.reshape(pixels, 2, pixels, 2, 3).mean((1, 3)), white))
 
 
 def from_angular(sheet: Image):

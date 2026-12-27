@@ -1,10 +1,11 @@
 """Six places, each worked out for any way one looks from its middle: what is there, and how much light comes from it.
 
 Light is counted in the white of a scene whose exposure is 1, which is 998
-candela per square metre. A place answers it for an array of ways, so the same
-call draws a whole sheet, or only the strip of sky that a camera is to see
-close. Nothing is brought from a file: a wall is where the way meets it, and is
-as light as its colour and what falls on it from the windows.
+candela per square metre. A place answers it for an array of ways and for a
+point to look from, so the same call draws a whole sheet from the tripod, or
+only as much as one camera has in its picture. Nothing is brought from a file:
+a wall is where the way meets it, and is as light as its colour and what falls
+on it from the windows.
 """
 
 from collections.abc import Callable
@@ -14,10 +15,12 @@ from math import cos, pi, radians
 
 import numpy as np
 
-from environment_maps.light import LUMINANCE, SHEET, all_round, bearing, on_a_face, share_of_sphere
+from environment_maps.light import LUMINANCE, SHEET, all_round, bearing, on_a_face, share_of_sphere, ways
 
 LATTICE = np.random.default_rng(4).random((16, 256, 256), np.float32)
 UP = np.array([0, 1, 0], np.float32)
+TRIPOD = 1.4                                    # how high the middle of a sheet is over the ground
+EYE = 0, TRIPOD, 0                              # where every sheet is seen from: over the middle of the set
 
 
 def noise(x, y, seed=0):
@@ -51,6 +54,12 @@ def color(*parts) -> np.ndarray:
 
 def dot(first, other):
     return np.sum(first * other, -1, keepdims=True)
+
+
+def on_the_ground(sees, eye, under=0.0):
+    """Where a way that goes down meets the ground, and how far off that is as one walks."""
+    far = (eye[1] + under) / np.clip(-sees[..., 1], 0.001, 1)
+    return eye[0] + sees[..., 0] * far, eye[2] + sees[..., 2] * far, far
 
 
 def parted(sees, over, under):
@@ -89,9 +98,11 @@ class Place:
     """What is round a point. ``light`` is all of it on one sheet, without its lamps, which a scene is given beside."""
 
     name: str
-    seen: Callable[[np.ndarray], np.ndarray]    # the light that comes from each of some ways
-    white: float                                # the light that white on its sheet stands for
+    seen: Callable                              # the light that comes to a point from each of some ways
     lamps: tuple[Lamp, ...] = ()
+    ground: Callable | None = None              # of a place of the ground: its colour when it is dry, and how much water is on it
+    walls: tuple | None = None                  # the least and the most of the box that it is within
+    before: tuple | None = None                 # the same of a thing that stands in it
     turn: float = 0                             # how many degrees it is turned to the left behind a set
     key: float = 1                              # how light a picture of it is
 
@@ -104,23 +115,26 @@ class Place:
 
     @cached_property
     def light(self) -> np.ndarray:
-        return self.seen(all_round(*SHEET)) * self.level
+        wide, high = SHEET
+        step = np.array([0.25 / wide, 0.25 / high])
+        round_, down = np.meshgrid((np.arange(wide) + 0.5) / wide, (np.arange(high) + 0.5) / high, sparse=True)
+        # Each pixel is the mean of two places in it, so that an edge is not a stair.
+        return sum(self.seen(ways(2 * pi * (round_ + side * step[0] - 0.5), pi * (down + side * step[1]))) for side in (-1, 1)) / 2 * self.level
+
+    @cached_property
+    def white(self) -> float:
+        """The light that white on its sheet stands for: the most there is, so that none is lost."""
+        return float(self.light.max())
 
     @cached_property
     def lit(self) -> tuple[tuple[Lamp, np.ndarray], ...]:
         """Each lamp and what it brings to a face square to it."""
         return tuple((lamp, np.array(lamp.light) * self.level) for lamp in self.lamps)
 
-    @cached_property
-    def whole(self) -> np.ndarray:
-        """The sheet with its lamps on it, as bright as they are."""
-        return self.light + sum(lamp.disc(all_round(*SHEET)) * color(*light) / lamp.covers for lamp, light in self.lit)
-
 
 # Under a sun, a lake that has dried up.
 
 SUN = Lamp(75, 24, 0.53, (8.0, 6.6, 4.8))
-TRIPOD = 1.4                                    # how high the middle of the sheet is over the ground
 
 
 def plates(x, z):
@@ -183,9 +197,9 @@ def desert_day() -> np.ndarray:
     return on_a_face(sky, UP) + color(*SUN.light) * SUN.way[1]
 
 
-def lake_bed(sees):
-    far = TRIPOD / np.clip(-sees[..., 1], 0.001, 1)
-    ground = bed(sees[..., 0] * far, sees[..., 2] * far, far) * desert_day() / pi
+def lake_bed(sees, eye):
+    x, z, far = on_the_ground(sees, eye)
+    ground = bed(x, z, far) * desert_day() / pi
     haze = np.exp(-far / 320)[..., None]        # what is far off on the ground goes over into the foot of the hills
     return ground * haze + color(0.36, 0.33, 0.31) * (1 - haze)
 
@@ -195,8 +209,8 @@ def over_the_lake(sees):
     return np.where((sees[..., 1] < high)[..., None], hills, desert_sky(sees))
 
 
-def lake(sees):
-    return parted(sees, over_the_lake, lake_bed)
+def lake(sees, eye=EYE):
+    return parted(sees, over_the_lake, lambda down: lake_bed(down, eye))
 
 
 # In a room. Each way is followed to the wall it meets.
@@ -204,6 +218,7 @@ def lake(sees):
 def met(sees, eye, low, high):
     """Where each way from the eye meets the inside of a box, and which way the wall there faces."""
     eye, low, high = color(*eye), color(*low), color(*high)
+    sees = np.where(np.abs(sees) < 1e-6, np.float32(1e-6), sees)        # along a wall is toward it, though not soon
     with np.errstate(divide="ignore", invalid="ignore"):
         far = np.where(sees > 0, (high - eye) / sees, (low - eye) / sees)
     axis = np.argmin(far, -1)
@@ -237,8 +252,10 @@ def of_a_face(point, facing, corners):
 
 WINDOWS = (-1.5, 1.2)                           # how far along the left wall the middle of each is
 PANE = 0.6, 1.15, 1.55                          # half as wide, half as high, and how high its middle is
-SLANT = color(-0.62, 0.62, 0.30) / np.linalg.norm((-0.62, 0.62, 0.30))      # toward the sun outside
-TABLE = (0.75, 0, -1.5), (2.1, 0.76, -0.45)
+SLANT = color(-0.42, 0.86, 0.22) / np.linalg.norm((-0.42, 0.86, 0.22))      # toward the sun outside
+INSIDE = (-3, 0, -3.5), (3, 3, 3.5)
+TABLE = (1.6, 0, -2.9), (2.8, 0.76, -1.7)
+PICTURE = -1.75, 0.62                           # how far along the wall ahead its middle is, and how high, as it leans there on the floor
 
 
 def bars(along, up):
@@ -247,9 +264,9 @@ def bars(along, up):
     return (np.abs((along + half) % half - half / 2) > half / 2 - 0.016) | (np.abs((up - middle + tall) % (tall / 1.5) - tall / 3) > tall / 3 - 0.016)
 
 
-def room(sees, eye=(0, 1.35, 0.3)):
-    low, high, half, tall, middle = (-3, 0, -3.5), (3, 3, 3.5), *PANE
-    point, facing = met(sees, eye, low, high)
+def room(sees, eye=EYE):
+    half, tall, middle = PANE
+    point, facing = met(sees, eye, *INSIDE)
     point, facing, cloth = before(sees, eye, *TABLE, point, facing)
     x, y, z = point[..., 0], point[..., 1], point[..., 2]
     floor, wall = (facing[..., 1] > 0.5) & (y < 0.01), np.abs(facing[..., 1]) < 0.5
@@ -265,14 +282,14 @@ def room(sees, eye=(0, 1.35, 0.3)):
     paint[wall & (y < 0.14) & ~cloth] = 0.82, 0.81, 0.78
     ahead = facing[..., 2] > 0.5
     ahead &= ~cloth
-    door = ahead & (np.abs(x - 1.75) < 0.46) & (y < 2.1)
+    door = ahead & (np.abs(x - 0.45) < 0.46) & (y < 2.1)
     paint[door] = 0.07, 0.13, 0.12
-    paint[door & (np.abs(np.abs(x - 1.75) - 0.3) < 0.012)] = 0.03, 0.06, 0.06
-    frame = ahead & (np.abs(x + 0.75) < 0.64) & (np.abs(y - 1.62) < 0.50)
-    paint[frame] = 0.05, 0.04, 0.03
-    canvas = ahead & (np.abs(x + 0.75) < 0.59) & (np.abs(y - 1.62) < 0.45)
+    paint[door & (np.abs(np.abs(x - 0.45) - 0.3) < 0.012)] = 0.03, 0.06, 0.06
+    across, over = np.abs(x - PICTURE[0]), np.abs(y - PICTURE[1])
+    paint[ahead & (across < 0.74) & (over < 0.60)] = 0.05, 0.04, 0.03
+    canvas = ahead & (across < 0.69) & (over < 0.55)
     paint[canvas] = 0.60, 0.07, 0.04
-    paint[canvas & (np.hypot(x + 0.95, y - 1.68) < 0.17)] = 0.86, 0.80, 0.68
+    paint[canvas & (np.hypot(x - PICTURE[0] + 0.22, y - PICTURE[1] - 0.02) < 0.21)] = 0.86, 0.80, 0.68
     fold = 0.78 + 0.09 * np.sin(38 * (x + z)) * (y < 0.72)
     paint[cloth] = (fold[..., None] * color(1, 0.99, 0.96))[cloth]
 
@@ -316,9 +333,20 @@ def cloud_cover(sees):
     return ((1 + 2 * up) / 3 * (1 + 0.45 * lumps * smooth(0.02, 0.3, up)))[..., None] * color(0.95, 0.99, 1.06)
 
 
-def yard(sees, eye=(0, 1.5, 0), wet=True):
-    low, high = (-13, 0, -17), (15, 60, 12)
-    point, facing = met(sees, eye, low, high)
+COURT = (-13, 0, -17), (15, 60, 12)
+
+
+def tarmac(x, z, far=0.0):
+    """The yard's ground when it is dry, and how wet it is: asphalt, a row of white lines, and hollows in which water stands."""
+    asphalt = 0.075 * (0.7 + 0.6 * rough(6 * x, 6 * z, 5, 1)) * (0.7 + 0.6 * rough(40 * x, 40 * z, 3, 7))
+    line = (np.abs((x + 60) % 3 - 1.5) < 0.06) & (z < -5.5) & (z > -11)
+    asphalt = np.where(line, 0.55 * (0.6 + 0.5 * rough(5 * x, 5 * z, 4, 8)), asphalt)
+    stands = smooth(0.50, 0.56, rough(0.5 * x + 11, 0.7 * z + 3, 5, 9))
+    return (asphalt * (1 - 0.5 * stands))[..., None] * color(1, 1, 1.02), 0.30 + 0.70 * stands
+
+
+def yard(sees, eye=EYE, wet=True):
+    point, facing = met(sees, eye, *COURT)
     x, y, z = point[..., 0], point[..., 1], point[..., 2]
     ground = facing[..., 1] > 0.5
     along = np.where(np.abs(facing[..., 0]) > 0.5, z, x + 40)
@@ -339,19 +367,15 @@ def yard(sees, eye=(0, 1.5, 0), wet=True):
         return light
 
     # The ground is wet: where water stands it mirrors, the more the lower it is looked at.
-    asphalt = 0.075 * (0.7 + 0.6 * rough(6 * x, 6 * z, 5, 1))
-    line = (np.abs((x + 60) % 3 - 1.5) < 0.06) & (z < -5.5) & (z > -11)
-    asphalt = np.where(line, 0.55 * (0.6 + 0.5 * rough(5 * x, 5 * z, 4, 8)), asphalt)
-    damp = asphalt[..., None] * color(1, 1, 1.02) * 0.80
-    flipped = sees * color(1, -1, 1)
-    stands = smooth(0.50, 0.56, rough(0.5 * x + 11, 0.7 * z + 3, 5, 9))
-    sends = (0.03 + 0.97 * (1 - np.clip(-sees[..., 1], 0, 1)) ** 5) * (0.35 + 0.65 * stands)
-    return np.where(ground[..., None], damp * (1 - 0.5 * stands[..., None]) + yard(flipped, (0, -1.5, 0), wet=False) * sends[..., None], light)
+    paint, how_wet = tarmac(x, z)
+    sends = (0.03 + 0.97 * (1 - np.clip(-sees[..., 1], 0, 1)) ** 5) * how_wet
+    mirrored = yard(sees * color(1, -1, 1), (eye[0], -eye[1], eye[2]), wet=False)
+    return np.where(ground[..., None], paint * 0.80 + mirrored * sends[..., None], light)
 
 
 # Over the sea, when the sun has just gone.
 
-GONE = np.array(bearing(-38, -3), np.float32)
+GONE = np.array(bearing(50, -3), np.float32)
 
 
 def evening(sees):
@@ -360,14 +384,14 @@ def evening(sees):
     toward = dot(sees * color(1, 0, 1), GONE) / np.maximum(np.linalg.norm(sees * color(1, 0, 1), axis=-1, keepdims=True), 1e-4)
     side = 0.5 + 0.5 * toward                   # 1 where the sun went, 0 across from it
     high = color(0.045, 0.105, 0.21) * (0.6 + 0.5 * side)
-    band = color(3.0, 0.92, 0.10) * side ** 3 + color(0.34, 0.20, 0.25) * (1 - side)
-    rosy = color(0.95, 0.30, 0.09) * side ** 2 + color(0.15, 0.12, 0.18) * (1 - side)
+    band = color(2.1, 0.72, 0.10) * side ** 3 + color(0.22, 0.13, 0.22) * (1 - side)
+    rosy = color(0.95, 0.30, 0.09) * side ** 2 + color(0.10, 0.09, 0.16) * (1 - side)
     sky = high + band * np.exp(-14 * up) + rosy * np.exp(-4.5 * up)
-    sky += color(5.5, 2.6, 0.7) * np.exp(70 * (dot(sees, GONE) - 1))
+    sky += color(1.0, 0.6, 0.2) * np.exp(70 * (dot(sees, GONE) - 1))
     reach = 1 / np.clip(up[..., 0], 0.035, 1)
     x, z = sees[..., 0] * reach, sees[..., 2] * reach
     streak = rough(0.30 * x + 5, 1.1 * z + 2, 7, 1)
-    cloud = (np.clip(5 * (streak - 0.46), 0, 1) * np.clip(12 * up[..., 0], 0, 1))[..., None]
+    cloud = (np.clip(5 * (streak - 0.46), 0, 1) * smooth(0.01, 0.13, up[..., 0]))[..., None]
     under = np.clip(1.6 - 1.7 * cloud, 0, 1)    # thin at its edge, where the light comes through
     lit = color(0.10, 0.09, 0.125) + under * (color(3.2, 0.85, 0.16) * side ** 2.5 * np.exp(-2.2 * up) + color(0.28, 0.15, 0.14) * (1 - 0.5 * side))
     return sky * (1 - 0.85 * cloud) + 0.85 * cloud * lit
@@ -376,10 +400,9 @@ def evening(sees):
 QUAY = -1.5                                     # where its edge is: the set stands on it, and the sea begins past it
 
 
-def water(sees, eye=TRIPOD + 0.8):
+def water(sees, eye):
     """A wave leans the water, less to the eye the further off it is, and the water mirrors the sky there."""
-    far = eye / np.clip(-sees[..., 1], 0.002, 1)
-    x, z = sees[..., 0] * far, sees[..., 2] * far
+    x, z, far = on_the_ground(sees, eye, 0.8)
     calm = 1 / (1 + 0.05 * far)
     lean = [(rough(0.9 * x + seed, 2.1 * z + 3 * seed, 5, seed) - 0.48) * 0.42 * calm for seed in (2, 6)]
     normal = np.stack([lean[0], np.ones_like(x), lean[1]], -1)
@@ -397,34 +420,43 @@ def evening_light() -> np.ndarray:
     return on_a_face(evening(all_round(512, 256)) * (all_round(512, 256)[..., 1:2] > 0), UP)
 
 
-def shore(sees):
-    far = TRIPOD / np.clip(-sees[..., 1], 0.002, 1)
-    x, z = sees[..., 0] * far, sees[..., 2] * far
+def quay(x, z, far=0.0):
+    """Its stones in courses, and the kerb at its edge."""
     row_ = np.floor(z / 0.55)
     along = x / 1.1 + 0.5 * (row_ % 2)
     joint = (np.abs(along % 1 - 0.5) > 0.493) | (np.abs(z / 0.55 % 1 - 0.5) > 0.488)
     stone = (0.20 + 0.12 * chance(along, row_, seed=3) + 0.16 * (rough(11 * x, 11 * z, 5, 4) - 0.5)) * (1 - 0.7 * joint)
     kerb = z < QUAY + 0.32
     stone = np.where(kerb, (0.30 + 0.14 * (rough(9 * x, 9 * z, 5, 2) - 0.5)) * (1 - 0.6 * (z > QUAY + 0.30)), stone)
-    quay = stone[..., None] * color(1, 1, 0.86) * evening_light() / pi
-    return np.where((z > QUAY)[..., None], quay, water(sees))
+    return stone[..., None] * color(1, 1, 0.86), np.zeros(np.shape(x), np.float32)
 
 
-def dusk(sees):
-    return parted(sees, evening, shore)
+def shore(sees, eye):
+    x, z, _ = on_the_ground(sees, eye)
+    return np.where((z > QUAY)[..., None], quay(x, z)[0] * evening_light() / pi, water(sees, eye))
+
+
+def dusk(sees, eye=EYE):
+    return parted(sees, evening, lambda down: shore(down, eye))
 
 
 # A street at night.
 
 SODIUM = color(1.0, 0.50, 0.13)
 POSTS = [(-4.6, 5.6, -7.0), (4.4, 5.6, -17.0), (-4.6, 5.6, -28.0), (4.4, 5.6, 4.5), (-4.6, 5.6, 15.0), (4.4, 5.6, 27.0), (4.4, 5.6, -40.0)]
-EYE = 0, 1.5, 0
+FRONTS = (-7.5, 0, -62), (7.0, 60, 50)
 
 
-def lamp_at(post, wide=3.2) -> Lamp:
-    x, y, z = (place - at for place, at in zip(post, EYE))
+def lamp_at(post, eye=EYE, wide=3.2) -> Lamp:
+    x, y, z = (place - at for place, at in zip(post, eye))
     away = float(np.linalg.norm((x, y, z)))
     return Lamp(float(np.degrees(np.arctan2(x, -z))), float(np.degrees(np.arcsin(y / away))), wide, tuple(float(part) for part in 190 / away ** 2 * SODIUM))
+
+
+def of_the_lamps(point, facing=UP):
+    """What the seven bring to a place, each as it is near."""
+    return sum((np.clip(dot(color(*post) - point, facing), 0, None) / np.maximum(dot(color(*post) - point, color(*post) - point), 1) ** 1.5
+                for post in POSTS), np.zeros(1, np.float32)) * 190 * SODIUM
 
 
 def houses(sees, eye):
@@ -434,11 +466,9 @@ def houses(sees, eye):
     along = np.where(np.abs(facing[..., 0]) > 0.5, z, x) + 200
     house, side = np.floor(along / 10.5), facing[..., 0] + 2 * facing[..., 2] + 7
     tall = 8 + 9 * chance(house, side, seed=2)
-    lamps = sum((np.clip(dot(color(*post) - point, facing), 0, None) / np.maximum(dot(color(*post) - point, color(*post) - point), 1) ** 1.5
-                 for post in POSTS), np.zeros(1, np.float32)) * 190 * SODIUM
     tone = chance(house, side, seed=9)[..., None]
     paint = (0.16 + 0.24 * tone) * color(1.0, 0.86, 0.74) * (0.85 + 0.3 * rough(3 * along, 3 * y, 4, 3))[..., None]
-    light = paint * (lamps + 0.25 * color(0.6, 0.55, 0.7)) / pi
+    light = paint * (of_the_lamps(point, facing) + 0.25 * color(0.6, 0.55, 0.7)) / pi
     column, storey = along / 1.75, y / 3.1
     pane = (np.abs(column % 1 - 0.5) < 0.29) & (np.abs(storey % 1 - 0.56) < 0.27) & (storey > 1)
     mullion = np.abs(column % 1 - 0.5) < 0.02
@@ -454,52 +484,55 @@ def houses(sees, eye):
     return np.where((y < tall)[..., None], light, dark)
 
 
-def glare(sees, lamps):
-    """The lamps as they are seen, each in a glow. A lamp that a scene is given beside its sheet is only white there."""
-    light, cover = np.zeros(sees.shape, np.float32), np.zeros((*sees.shape[:-1], 1), np.float32)
-    for lamp in lamps:
-        disc = lamp.disc(sees)
-        light += disc * (color(30, 17, 6) if lamp in NIGHT_LAMPS else color(*lamp.light) / lamp.covers)
-        light += SODIUM * 0.9 * np.exp(380 * (dot(sees, np.array(lamp.way, np.float32)) - 1))
-        cover += disc
-    return light, cover
-
-
-def street(sees):
-    """What is under the horizon: the feet of the houses, and a wet street, which mirrors each light as a streak."""
-    far = EYE[1] / np.clip(-sees[..., 1], 0.004, 1)
-    x, z = sees[..., 0] * far, sees[..., 2] * far
-    point = np.stack([x, np.zeros_like(x), z], -1)
-    falls = sum(post[1] / np.maximum(dot(color(*post) - point, color(*post) - point), 1) ** 1.5 for post in POSTS) * 190 * SODIUM
-    asphalt = 0.07 * (0.6 + 0.8 * rough(5 * x, 5 * z, 5, 1))
+def setts(x, z, far=0.0):
+    """The street when it is dry, and how wet it is: asphalt, a crossing, a pavement on each side, and hollows in which water stands."""
+    asphalt = 0.07 * (0.6 + 0.8 * rough(5 * x, 5 * z, 5, 1)) * (0.7 + 0.6 * rough(40 * x, 40 * z, 3, 7))
     asphalt = np.where((np.abs(z + 5.5) < 1.6) & (x % 1.0 < 0.5) & (np.abs(x) < 4), 0.42, asphalt)
     asphalt = np.where(np.abs(x) > 4.1, 0.13 * (0.8 + 0.3 * (np.abs(z % 0.9 - 0.45) < 0.43)), asphalt)[..., None]
+    stands = smooth(0.50, 0.57, rough(0.6 * x + 4, 0.8 * z + 7, 5, 12))
+    return asphalt * color(1, 1, 1), 0.08 + 0.92 * stands
+
+
+def setts_under_the_lamps(x, z, far=0.0):
+    """The same, as light as the lamps make it there beside where the set stands. A lamp of the scene brings as much everywhere."""
+    paint, how_wet = setts(x, z)
+    here = of_the_lamps(np.zeros(3, np.float32)) @ LUMINANCE
+    return paint * np.clip(of_the_lamps(np.stack([x, np.zeros_like(x), z], -1)) @ LUMINANCE / here, 0, 2.2)[..., None], how_wet
+
+
+def street(sees, eye):
+    """What is under the horizon: the feet of the houses, and a wet street, which mirrors each light as a streak."""
+    x, z, _ = on_the_ground(sees, eye)
+    paint, how_wet = setts(x, z)
     mirrored = 0
     for lean in np.linspace(-0.15, 0.15, 5):    # what leans on it leans toward and away
         flipped = sees * color(1, -1, 1) + UP * (lean * (0.4 + noise(7 * x, 3 * z, 5))[..., None])
         flipped[..., 1] = np.abs(flipped[..., 1])
         flipped /= np.linalg.norm(flipped, axis=-1, keepdims=True)
-        mirrored = mirrored + houses(flipped, (0, -EYE[1], 0)) / 5
-        for lamp in map(lamp_at, POSTS):
-            mirrored = mirrored + SODIUM * 5 * np.exp(700 * (dot(flipped, np.array(lamp.way, np.float32)) - 1))
+        mirrored = mirrored + houses(flipped, (eye[0], -eye[1], eye[2])) / 5
+        for post in POSTS:
+            mirrored = mirrored + SODIUM * 5 * np.exp(700 * (dot(flipped, np.array(lamp_at(post).way, np.float32)) - 1))
     share = 0.04 + 0.7 * (1 - np.clip(-sees[..., 1:2], 0, 1)) ** 4
-    first = (np.abs(x) < 7.2) & (z > -62) & (z < 50)
-    return np.where(first[..., None], asphalt * (falls + 0.3) / pi + mirrored * share, houses(sees, EYE))
+    within = (x > FRONTS[0][0]) & (x < FRONTS[1][0]) & (z > FRONTS[0][2]) & (z < FRONTS[1][2])
+    falls = of_the_lamps(np.stack([x, np.zeros_like(x), z], -1))
+    return np.where(within[..., None], paint * (falls + 0.3) / pi + mirrored * share * how_wet[..., None], houses(sees, eye))
 
 
-def over_the_street(sees):
-    light, cover = glare(sees, map(lamp_at, POSTS))
-    return houses(sees, EYE) * (1 - cover) + light
+def over_the_street(sees, eye):
+    """The fronts and the sky, and each lamp in its glow. Its disc is no lighter than a lit window: the scene is given the rest of it."""
+    light = houses(sees, eye)
+    for lamp in (lamp_at(post, eye) for post in POSTS):
+        light = light * (1 - lamp.disc(sees)) + lamp.disc(sees) * color(7.5, 5.2, 2.4)
+        light += SODIUM * 0.9 * np.exp(380 * (dot(sees, np.array(lamp.way, np.float32)) - 1))
+    return light
 
 
-def night(sees):
-    return parted(sees, over_the_street, street)
+def night(sees, eye=EYE):
+    return parted(sees, lambda up: over_the_street(up, eye), lambda down: street(down, eye))
 
 
-NIGHT_LAMPS = lamp_at(POSTS[0]), lamp_at(POSTS[3])
-
-LAKE = Place("Lake", lake, 4, (SUN,), turn=-50)
-ROOM = Place("Room", room, 12)
-YARD = Place("Yard", yard, 2.5)
-DUSK = Place("Dusk", dusk, 6, turn=-150, key=0.55)
-NIGHT = Place("Night", night, 10, NIGHT_LAMPS, key=0.7)
+LAKE = Place("Lake", lake, (SUN,), lambda x, z, far=0.0: (bed(x, z, far), np.zeros(np.shape(x), np.float32)), turn=-50)
+ROOM = Place("Room", room, walls=INSIDE, before=TABLE, turn=-45)
+YARD = Place("Yard", yard, ground=tarmac, walls=COURT, turn=-20)
+DUSK = Place("Dusk", dusk, ground=quay, walls=((-900, -1, QUAY), (900, 60, 900)), turn=-38, key=0.40)
+NIGHT = Place("Night", night, tuple(map(lamp_at, POSTS)), setts_under_the_lamps, FRONTS, turn=12, key=0.7)
