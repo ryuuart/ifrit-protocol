@@ -34,9 +34,11 @@ from math import atan2, cos, hypot, lcm, pi, radians, sin, sqrt, tau
 
 import numpy as np
 
-from sigil import Gradient, Graphics, Path, brush, fills, paths, shapes, sketch
+from sigil import Gradient, Graphics, Path, brush, fills, paths, shapes, sketch, use_time
 from sigil.color import rgba
 from sigil.compositor import layer, shader, stack
+from sigil.elements import image
+from sigil.signals import computed
 
 WIDTH, HEIGHT = 900, 640
 CONTACT = {30: "زاوية ثلاثين درجة", 45: "زاوية خمس وأربعين درجة", 60: "زاوية ستين درجة"}
@@ -621,24 +623,25 @@ def wall(laying, border):
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=1.5, pixel_ratio=2)
-class Zellige:
-    def setup(self):
-        self.bed, self.border, self.walls = bed(), border(), {}
-        for index, contact in enumerate(CONTACT):
-            setting_out(self.bed, PILASTER + index * (PANEL + PILASTER), contact)
-            # Every size a panel comes in is cut before the wall is begun.
-            for laying in range(lcm(3, 2, 4)):
-                tesserae(contact, courses(laying)[index][0])
+def zellige():
+    time, plastered, edging, walls = use_time(), bed(), border(), {}
+    for index, contact in enumerate(CONTACT):
+        setting_out(plastered, PILASTER + index * (PANEL + PILASTER), contact)
+        # Every size a panel comes in is cut before the wall is begun.
+        for laying in range(lcm(3, 2, 4)):
+            tesserae(contact, courses(laying)[index][0])
 
-    def draw(self):
-        time = self.context.clock.time
+    def shown():
+        nonlocal walls
         # A wall is drawn as soon as the one before it is set, long before its own turn.
-        laying = int(max(time - SETTING, 0) / HOLD) + 1
-        if laying not in self.walls:
-            self.walls = {each: self.walls.get(each) or wall(each, self.border) for each in (laying - 1, laying)}
-        before, now = self.walls[laying - 1], self.walls[laying]
+        laying = int(max(time() - SETTING, 0) / HOLD) + 1
+        if laying not in walls:
+            walls = {each: walls.get(each) or wall(each, edging) for each in (laying - 1, laying)}
+        before, now = walls[laying - 1], walls[laying]
         # The words of the old wall go as it comes down, and those of the new one come as it rises to its top.
-        done = (time - laying * HOLD) / SETTING * 2 - 1
+        done = (time() - laying * HOLD) / SETTING * 2 - 1
         words = [layer(each.words, opacity=opacity) for each, opacity in ((before, -done), (now, done)) if opacity > 0]
-        return stack(self.bed, words, shader(GLAZE, now.glaze, now.setting, before.glaze, before.setting,
-                                             begun=laying * HOLD, setting=SETTING, sky=SKY, sun=SUN))
+        return stack(plastered, words, shader(GLAZE, now.glaze, now.setting, before.glaze, before.setting,
+                                              begun=laying * HOLD, setting=SETTING, sky=SKY, sun=SUN))
+
+    return image(computed(shown), width="100%", height="100%")
