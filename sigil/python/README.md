@@ -8677,6 +8677,11 @@ the sketch's own lines, and the command answers 2.
   body again, and where it is `from parts.tower import tower` and `tower(board)` it goes on. It was meant to go on both ways, since
   nothing that begins it was edited. A test should assert that a list that a frame function appends to, given to a component by
   the first way, is no shorter after such a save. Until then import a component by its own name.
+- An object of the body begins anew after a save of something else where one of its methods answers a computed that is shown: of
+  `record = Record()` and `text(record.shown(), color=INK)` another `INK` begins the `record` again, and where the text is
+  `text(computed(lambda: record.seen()), color=INK)` it goes on. It was meant to go on, since the line only reads it. A test
+  should assert that a signal which `record` holds has the value it had after such a save. Until then make the computed in
+  the body.
 - The colours CSS spells with `grey`, `grey` itself, `lightgrey`, `slategrey` and the four like them, are
   refused, where those with `gray` are taken. They were meant to be the same colours. A test should
   assert that `color.rgba("grey")` is `color.rgba("gray")`, and so each of the seven.
