@@ -194,8 +194,9 @@ one. `save_sketch(name)` keeps the sketch in the sketchbook and
 
 ## Where a sketch is shown
 
-The window is a program apart, `sigil-window`, built from `hosts/window`; the
-package does without it. `watch` looks for it in this order:
+The window is a program apart, `sigil-window`, which `uv run set_up.py` builds from
+`hosts/window` with the rest of the source tree; the package does without it, and
+does not come with it when it is installed. `watch` looks for it in this order:
 
 1. what `SIGIL_WINDOW` names, a path or a name on the `PATH`. Nothing else is
    looked for then, and set to nothing it says that there is to be no window;

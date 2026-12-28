@@ -18,7 +18,7 @@ from the host. These are design notes.
 From `sigil/`. Run the narrowest one that covers the change.
 
 ```sh
-./setup.sh                                                        # makes .venv and builds everything: on a new clone, and after a pull; setup.ps1 on Windows
+uv run set_up.py                                                  # makes .venv and builds everything, the window included: on a new clone, and after a pull; the same on Windows
 .venv/bin/python -m pytest python/tests/test_shapes.py            # one module's tests
 .venv/bin/python -m pytest python/tests/test_shapes.py -k star    # one test
 cargo test -p sigil-layout                                        # one crate
@@ -32,7 +32,8 @@ VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop                  # rebuild the 
 (cd hosts/window && cargo test)                                   # the window host, a workspace of its own
 ```
 
-On Windows the programs of `.venv` are in `.venv\Scripts`, as in
+Without `uv`, `python3 set_up.py` does the same, or `python set_up.py` on
+Windows. On Windows the programs of `.venv` are in `.venv\Scripts`, as in
 `.venv\Scripts\python.exe -m pytest`, and `README.md` has the lines that set a
 variable as PowerShell takes them.
 
