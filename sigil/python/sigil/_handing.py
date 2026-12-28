@@ -101,7 +101,7 @@ class Handing:
     """
 
     def __init__(self, edits: Edits, before: dict[str, dict], after: dict[str, dict], owner: Owner, hands_values: bool = True) -> None:
-        self._edits, self._before, self._after, self._outermost = edits, before, after, owner
+        self._edits, self._before, self._after, self._body_before = edits, before, after, owner
         # The feeds of the version before, and what kept rows out of it, before the next begins in its place.
         self._opened, self._failed = [*owner.work.feeds], [each.what for each in failures(owner.work)]
         self.hands_values = hands_values
@@ -135,8 +135,8 @@ class Handing:
 
     def body(self, after: Owner, component: Any) -> None:
         """Hands on what the later functions of a sketch's body hold, and what stands at the top of its files."""
-        self._note(self._outermost.time, after.time)
-        self._owner(self._outermost, after, component)
+        self._note(self._body_before.time, after.time)
+        self._owner(self._body_before, after, component)
         for file, namespace in self._after.items():
             if file in self._before:
                 top = self._edits.tops(file)[1]
@@ -194,7 +194,7 @@ class Handing:
         very things that the new one does; it is asked for once those are
         handed on.
         """
-        owner, row = self._outermost, opened.owner.row
+        owner, row = self._body_before, opened.owner.row
         if row is not None:
             before = self._row_before(row)
             owner = None if before is None else before.owner
