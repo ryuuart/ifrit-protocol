@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import pkgutil
+import re
 import shutil
 import subprocess
 import sys
@@ -101,10 +102,12 @@ def reported(tmp_path_factory):
     folder = tmp_path_factory.mktemp("typed")
     (folder / "pyrightconfig.json").write_text(json.dumps({"extraPaths": [str(PACKAGE.parent)]}), encoding="utf-8")
     shutil.copy(TYPED, folder)
-    first, *others = ((where, source) for where, source in programs() if where.startswith("python/README.md:"))
+    guide = [(where, source) for where, source in programs() if where.startswith("python/")]
+    first = next(each for each in guide if each[0].startswith("python/docs/sketch/sketch.md:"))
     found = {"typed.py": []}
-    for where, source in [first, *(each for each in others if "from sigil.signals import" in each[1])]:
-        name = f"guide_{where.rpartition(':')[2]}.py"
+    for where, source in [first, *(each for each in guide if each != first and "from sigil.signals import" in each[1])]:
+        # Named for its page and its line, as "guide_scenes_120.py".
+        name = f"guide_{re.sub(r'[^a-z0-9]+', '_', where.removeprefix('python/').removeprefix('docs/').replace('.md', '').lower())}.py"
         (folder / name).write_text(source, encoding="utf-8")
         found[name] = []
     ran = subprocess.run([pyright, "--pythonpath", sys.executable, "--outputjson"], cwd=folder, text=True, encoding="utf-8",
@@ -121,7 +124,7 @@ def reported(tmp_path_factory):
 
 
 def test_the_guides_first_sketch_and_its_programs_with_signals_have_no_error_in_an_editor(reported):
-    # Each is named for the line of the guide its block begins on, and counts its own lines.
+    # Each is named for the page of the guide and the line its block begins on, and counts its own lines.
     problems = [problem for name, found in reported.items() if name != "typed.py" for problem in found]
     assert not problems, "\n".join(problems)
 
