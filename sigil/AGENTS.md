@@ -7,6 +7,12 @@ here is the canon for how the crates fit, with the map of them, and it
 lists where the tree still departs from what is below. New code follows
 the rules and does not extend a departure.
 
+For an API harvest, [the review](API_HARVEST.md) and
+[the design studies](DESIGN_API_HARVEST.md) list candidates.
+[The extension SDK proposal](SIGIL_EXTENSION_SDK.md) covers what an
+independent package can do through public APIs and where it needs help
+from the host. These are design notes.
+
 ## Commands
 
 From `sigil/`. Run the narrowest one that covers the change.

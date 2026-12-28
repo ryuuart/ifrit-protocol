@@ -4,6 +4,8 @@
 
 This companion to [the API harvest](API_HARVEST.md) reviews Sigil at `54bfb34fa`. It follows the sketch evidence in [the parity ledger](PARITY.md). All new spellings are proposals. Use the reference tools to name an author's intention. Only promise the behaviour demonstrated in a Sigil study.
 
+For the [extension SDK review](SIGIL_EXTENSION_SDK.md), try packaging the nine-slice panel and animated lettering independently. Combine them in one sketch, change the caption, resize the panel and remove one instance. Record what each package can do through public APIs and what only the host can supply.
+
 | Author's request | Today's route | Smallest useful change | Where it belongs |
 |---|---|---|---|
 | Resize a carved panel without distorting the corners | A local shader or several cropped images | A size-aware nine-slice fill | `sigil.fills` |

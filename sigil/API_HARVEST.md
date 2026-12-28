@@ -6,6 +6,8 @@ This is a review of the Python and Rust Sigil tree at `4d80e81e85`. It proposes 
 
 For the design pass, read [Nine-slice, layer effects and typography](DESIGN_API_HARVEST.md). It includes measured examples, candidate APIs and criteria for splitting out a module.
 
+**Shared review question for Claude and Codex.** Can an independent package implement the candidate using only public Sigil APIs? Use the [extension SDK proposal](SIGIL_EXTENSION_SDK.md) to record the smallest working example, any private access it needs and the smallest change to the host that would remove that dependency. Distinguish a recipe, an optional package, a public extension point and a change to the engine.
+
 ## 1. Where to spend the first pass
 
 | Order | Decision | Evidence and first callers | What would justify shipping |
