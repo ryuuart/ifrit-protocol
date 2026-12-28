@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 
-from . import reload
+from . import _beside, reload
 from ._edits import Edits
 from ._handing import Handing
 from ._in_place import take_in_place
@@ -24,13 +24,27 @@ from ._reports import ran
 from .session import Session
 from .sketch import _MARK, Sketch
 
-__all__ = ["Save", "goes_on"]
+__all__ = ["Save", "goes_on", "keeping"]
 
 
 def goes_on(running: Sketch, saved: Sketch) -> bool:
     """Whether a version that was saved is the running sketch, edited, and not another in its place."""
     return (running._is_function and saved._is_function and running._read is not None and saved._read is not None
             and running.path == saved.path and running.make.__name__ == saved.make.__name__)
+
+
+def keeping(session: Session) -> Kept | None:
+    """All that a running sketch holds, to be put back where the version that is read next fails, or ``None`` for one of no file.
+
+    It is taken before that is read, since the files beside the sketch that
+    nobody edited are the same modules for both.
+    """
+    running = session.sketch
+    if running._read is None:
+        return None
+    names = _beside.brought_in(running._read, running.path)
+    files = {running.path: running.namespace, **{module.__file__: vars(module) for module in running._read.modules.values()}}
+    return Kept(session.instance.owner if running._is_function else None, [(files[file], names[file]) for file in files])
 
 
 class Save:
@@ -45,11 +59,6 @@ class Save:
         # The namespace of each file, as it was and as it is.
         self._before, self._after = ({sketch.path: sketch.namespace, **{
             module.__file__: vars(module) for module in sketch._read.modules.values()}} for sketch in (running, saved))
-
-    def keeping(self) -> Kept:
-        """All that the running version holds, to be put back where the one saved fails."""
-        return Kept(self._session.instance.owner,
-                    [(namespace, self._edits.brought_in(file)) for file, namespace in self._before.items()])
 
     def in_place(self) -> Callable[[], None] | None:
         """Puts the edited code in the place of what runs, and answers what undoes it, or ``None`` where a body is to run again."""

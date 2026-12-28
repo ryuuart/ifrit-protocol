@@ -1,8 +1,9 @@
-"""What a sketch that is a function holds as its file is saved, to be put back where the new version fails.
+"""What a sketch holds as its file is saved, to be put back where the new version fails.
 
 A new version works on the very lists, signals and things of the one before
-it, or on objects that were handed on to it. One that fails in its body or in
-its first frame may have altered them by then, and the version before is to go
+it, or on objects that were handed on to it, and on what the files beside the
+sketch hold that nobody edited. One that fails, as a file of it runs, in its body or in
+its first frame, may have altered them by then, and the version before is to go
 on as if it had never been: :class:`Kept` notes all that the code of the
 sketch can reach, and puts it back.
 
@@ -10,8 +11,11 @@ That is what the names at the top of its files hold, but for those they import
 from other packages, and what the functions
 that its bodies gave to be called later do: signals, things, lists,
 dictionaries, sets, deques, arrays, and the attributes of the objects and
-classes of the sketch's own, however deep. An object of another package, and
-one that is gone through once, such as a generator, is as it was left.
+classes of the sketch's own, however deep. An object of another package, a
+path that was drawn on, and
+one that is gone through once, such as a generator, is as it was left; so is one of
+the sketch's own that raises as it is looked into. A sketch that is a class gave
+nothing to be called later, and what its own object holds is as it was left too.
 """
 
 from __future__ import annotations
@@ -37,7 +41,7 @@ __all__ = ["Kept"]
 class Kept:
     """What a running sketch holds now."""
 
-    def __init__(self, outermost: Owner, files: Iterable[tuple[dict[str, Any], set[str]]]) -> None:
+    def __init__(self, outermost: Owner | None, files: Iterable[tuple[dict[str, Any], set[str]]]) -> None:
         """``files`` are the namespace of each file of the sketch, with the names in it that are of other packages."""
         files = [*files]
         self._globals = {id(namespace) for namespace, _ in files}
@@ -49,14 +53,19 @@ class Kept:
         for namespace, brought_in in files:
             self._back.append(partial(_fill, namespace, [*namespace.items()]))
             self._waiting += [value for name, value in namespace.items() if name not in brought_in]
-        self._own(outermost)
+        if outermost is not None:
+            self._own(outermost)
         # Held, so that no other object is taken for one of them.
         self._seen: dict[int, Any] = {}
         while self._waiting:
             each = self._waiting.pop()
             if id(each) not in self._seen:
                 self._seen[id(each)] = each
-                self._keep(each)
+                try:
+                    self._keep(each)
+                except Exception:
+                    # What an author's class says of itself may raise anything.
+                    pass
 
     def put_back(self) -> None:
         """Has everything hold what it held."""
@@ -104,8 +113,11 @@ class Kept:
         elif isinstance(each, Random):
             self._back.append(partial(each.setstate, each.getstate()))
         elif isinstance(each, type):
-            if kind is not types.GenericAlias and each.__module__ in self._modules and not issubclass(each, Enum):
-                self._keep_class(each)
+            if kind is not types.GenericAlias and each.__module__ in self._modules:
+                if issubclass(each, Enum):
+                    self._waiting += each.__members__.values()
+                else:
+                    self._keep_class(each)
         elif kind.__module__.partition(".")[0] in ("numpy", "array") and hasattr(each, "__setitem__"):
             self._keep_array(each)
         if kind.__module__ in self._modules or kind is types.SimpleNamespace:
@@ -123,7 +135,8 @@ class Kept:
             self._waiting.append(vars(function))
 
     def _keep_items(self, each: Any) -> None:
-        held = [*each.items()] if isinstance(each, dict) else [*each]
+        kind = _made_of(each)
+        held = [*kind.items(each)] if issubclass(kind, dict) else [*kind.__iter__(each)]
         self._back.append(partial(_fill, each, held))
         self._waiting += [part for pair in held for part in pair] if isinstance(each, dict) else held
 
@@ -166,14 +179,18 @@ class Kept:
         self._back.append(put_back)
 
 
+def _made_of(each: Any) -> type:
+    return next(kind for kind in (OrderedDict, dict, list, set, deque, bytearray) if isinstance(each, kind))
+
+
 def _fill(each: Any, held: list[Any]) -> None:
     """Has a list or the like hold some items again, or a dictionary pairs, by what its kind does and not a class of the sketch's."""
-    kind = next(kind for kind in (OrderedDict, dict, list, set, deque, bytearray) if isinstance(each, kind))
+    kind = _made_of(each)
     if kind is set or kind is bytearray:
         kind.clear(each)
         (kind.update if kind is set else kind.extend)(each, held)
         return
-    present = [part for pair in each.items() for part in pair] if isinstance(each, dict) else [*each]
+    present = [part for pair in kind.items(each) for part in pair] if isinstance(each, dict) else [*kind.__iter__(each)]
     before = [part for pair in held for part in pair] if isinstance(each, dict) else held
     if len(present) == len(before) and all(map(is_, present, before)):
         return
