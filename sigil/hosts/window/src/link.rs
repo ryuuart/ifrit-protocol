@@ -358,13 +358,52 @@ fn send(agent: &ureq::Agent, url: &str, input: &Input) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
     use super::*;
+
+    /// The sketch's end of a line that a test holds in its place.
+    pub(crate) struct Sketched {
+        arrived: Sender<Arrival>,
+        told: Receiver<Input>,
+    }
+
+    impl Sketched {
+        /// A line with no thread and no address: what is given here arrives when
+        /// it is next looked for.
+        pub(crate) fn line() -> (Link, Self) {
+            let ((arrived, arrivals), (inputs, told)) = (channel(), channel());
+            let pixels = Arc::new(AtomicBool::new(true));
+            let link = Link { arrivals, inputs, lost: None, pixels };
+            (link, Self { arrived, told })
+        }
+
+        /// A frame of a sketch of `width` by `height` units, with two pixels to each.
+        pub(crate) fn draws(&self, width: u16, height: u16) {
+            let (across, down) = (2 * u32::from(width), 2 * u32::from(height));
+            let status = Status {
+                name: "sketch".into(),
+                width: width.into(),
+                height: height.into(),
+                time: 0.0,
+                playing: true,
+                error: None,
+                syphon: None,
+            };
+            let pixels = vec![255; (across * down * 4) as usize];
+            let frame = Frame { index: 1, width: across, height: down, pixels, status };
+            self.arrived.send(Arrival::Frame(frame)).unwrap();
+        }
+
+        /// What the sketch was told since this was last asked.
+        pub(crate) fn told(&self) -> Vec<Input> {
+            self.told.try_iter().collect()
+        }
+    }
 
     /// What a miniature endpoint was posted, and what it was asked for
     /// frames with.
