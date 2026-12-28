@@ -4,7 +4,7 @@ from functools import cache
 
 from sigil import Image, kit
 from sigil.color import blend
-from sigil.compositor import layer, solid, stack
+from sigil.compositor import layer, shader, solid, stack
 from sigil.elements import Element, box, image, text
 from sigil.masks import mask
 
@@ -26,13 +26,17 @@ GROUPS = (
 GREYS = ("#000000", "#808080", "#ffffff")
 
 
+UNDER = "fn shade(uv: vec2<f32>) -> vec4<f32> { let seen = sample(input0, uv); return vec4<f32>(max(seen.rgb - 0.006, vec3<f32>(0.0)), seen.a); }"
+
+
 @cache
 def slide() -> Image:
     """The lantern before one lit leaf, with all in it that a blend may meet: darks, lights, colours, a soft edge, and places where it is clear."""
     size = CELL[0] * 4, CELL[1] * 4
     drawing = pen(*size)
     drawing.image(still(stack(layer(lantern(), blur=22, opacity=0.7), as_picture(growth()["lit"]), lantern()), WIDTH, HEIGHT, fine=FINE), -484, -72, WIDTH, HEIGHT)
-    return still(drawing, *size)
+    # workaround: color-dodge puts a colour out where it is as strong as its coverage and covers little, so every colour is kept a step below its coverage.
+    return still(shader(UNDER, still(drawing, *size)), *size)
 
 
 def leaves_alone(mode: str, grey: str) -> bool:
