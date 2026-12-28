@@ -140,6 +140,9 @@ pub struct Link {
     inputs: Sender<Input>,
     /// Why no frames were coming as of the last [`Link::take`].
     lost: Option<Lost>,
+    /// Whether it was lost in the last [`Link::take`], though it may have
+    /// answered again since.
+    broke_off: bool,
     /// Whether frames are asked for with their pixels.
     pixels: Arc<AtomicBool>,
 }
@@ -167,6 +170,7 @@ impl Link {
             arrivals,
             inputs,
             lost: None,
+            broke_off: false,
             pixels,
         }
     }
@@ -182,6 +186,7 @@ impl Link {
     /// the newest are skipped: a window shows the present.
     pub fn take(&mut self) -> Option<Frame> {
         let mut newest: Option<Frame> = None;
+        self.broke_off = false;
         loop {
             match self.arrivals.try_recv() {
                 Ok(Arrival::Frame(mut frame)) => {
@@ -197,7 +202,10 @@ impl Link {
                     newest = Some(frame);
                 }
                 Ok(Arrival::Answered) => self.lost = None,
-                Ok(Arrival::Lost(lost)) => self.lost = Some(lost),
+                Ok(Arrival::Lost(lost)) => {
+                    self.lost = Some(lost);
+                    self.broke_off = true;
+                }
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => return newest,
             }
         }
@@ -207,6 +215,13 @@ impl Link {
     /// while the sketch answers and before it was asked.
     pub fn lost(&self) -> Option<&Lost> {
         self.lost.as_ref()
+    }
+
+    /// Whether the last [`Link::take`] found that the sketch had stopped
+    /// answering, though a frame may have come after that. What was told before
+    /// may be unknown to what answers now, which may have been started anew.
+    pub fn broke_off(&self) -> bool {
+        self.broke_off
     }
 
     /// Hands input to the sketch. It is posted in the order given.
@@ -387,7 +402,7 @@ pub(crate) mod tests {
         pub(crate) fn line() -> (Link, Self) {
             let ((arrived, arrivals), (inputs, told)) = (channel(), channel());
             let pixels = Arc::new(AtomicBool::new(true));
-            let link = Link { arrivals, inputs, lost: None, pixels };
+            let link = Link { arrivals, inputs, lost: None, broke_off: false, pixels };
             (link, Self { arrived, told })
         }
 

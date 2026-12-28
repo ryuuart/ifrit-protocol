@@ -86,8 +86,10 @@ pub(crate) fn tell(
     mut told: Local<Told>,
 ) {
     let link = sketch.link.lock().expect("the link's lock holds");
-    if link.lost().is_some() {
+    if link.broke_off() {
         *told = Told::default();
+    }
+    if link.lost().is_some() {
         return;
     }
     let Some(sizes) = shown.sizes(&window) else { return };

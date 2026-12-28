@@ -785,6 +785,13 @@ mod tests {
         assert_eq!(views(&mut app, 300), NOTHING);
         sketched.draws(300, 200);
         assert!(matches!(views(&mut app, 2)[..], [told] if (told - rest).abs() < 1e-5));
+        // Nor does one that was ended and started again between two turns of the window.
+        sketched.draws_with(f64::from(rest), 300, 200);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.is_away();
+        sketched.draws(300, 200);
+        assert!(matches!(views(&mut app, 300)[..], [told] if (told - rest).abs() < 1e-5));
+        assert_eq!(views(&mut app, 300), NOTHING);
     }
 
     #[test]
