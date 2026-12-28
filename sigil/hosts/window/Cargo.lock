@@ -4098,6 +4098,7 @@ dependencies = [
  "sigil-syphon",
  "ureq",
  "wgpu",
+ "winit",
 ]
 
 [[package]]

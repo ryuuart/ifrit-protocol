@@ -483,9 +483,16 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use bevy::input::gestures::PinchGesture;
+    use bevy::input::ButtonState;
+    use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
+    use bevy::input::touch::TouchPhase;
     use bevy::window::{CursorMoved, WindowEvent};
+    use bevy::winit::RawWinitWindowEvent;
     use link::Input;
     use link::tests::Sketched;
+    use winit::event::{DeviceId, WindowEvent as Said};
+    use winit::keyboard::ModifiersState;
+    use winit::window::WindowId;
 
     use super::*;
 
@@ -612,16 +619,24 @@ mod tests {
         (window / 2.0 + middle - size / 2.0, size, window)
     }
 
-    #[test]
-    fn the_picture_lies_where_the_pointer_finds_it_from_frame_to_frame_until_the_sketch_is_another_size() {
+    /// An app that shows a sketch and is told of input, with no renderer and a
+    /// window that is only its numbers.
+    fn shows() -> (App, Sketched) {
         let (link, sketched) = Sketched::line();
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .insert_resource(Assets::<Image>::default())
             .init_resource::<Shared>()
+            .add_message::<RawWinitWindowEvent>()
             .add_message::<WindowEvent>();
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         show(&mut app, Sketch { name: "sketch".into(), link: Mutex::new(link), backend: None });
+        (app, sketched)
+    }
+
+    #[test]
+    fn the_picture_lies_where_the_pointer_finds_it_from_frame_to_frame_until_the_sketch_is_another_size() {
+        let (mut app, sketched) = shows();
 
         // The window opens at the sketch's size, with all of it on show.
         sketched.draws(300, 200);
@@ -660,5 +675,57 @@ mod tests {
         sketched.draws(300, 100);
         app.update();
         assert_eq!(laid(&mut app), (Vec2::new(0.0, 50.0), Vec2::new(300.0, 100.0), whole.2));
+    }
+
+    #[test]
+    fn a_key_that_was_never_seen_to_go_down_in_the_window_is_held_as_the_system_says_it_is() {
+        let (mut app, sketched) = shows();
+        let device_id = DeviceId::dummy();
+        let held = if cfg!(target_os = "macos") { ModifiersState::SUPER } else { ModifiersState::CONTROL };
+        let holds = |held: ModifiersState| Said::ModifiersChanged(held.into());
+        let turned = || Said::MouseWheel {
+            device_id,
+            delta: winit::event::MouseScrollDelta::LineDelta(0.0, 1.0),
+            phase: winit::event::TouchPhase::Moved,
+        };
+        let clicked = |state| Said::MouseInput { device_id, state, button: winit::event::MouseButton::Left };
+        let window = Entity::PLACEHOLDER;
+        let wheel = || WindowEvent::from(MouseWheel { unit: MouseScrollUnit::Line, x: 0.0, y: 1.0, window, phase: TouchPhase::Moved });
+        let button = |state| WindowEvent::from(MouseButtonInput { button: MouseButton::Left, state, window });
+        let moved = |x: f32| WindowEvent::from(CursorMoved { window, position: Vec2::new(x, 50.0), delta: None });
+        let mut happens = |said: Vec<Said>, events: Vec<WindowEvent>| {
+            for event in said {
+                app.world_mut().write_message(RawWinitWindowEvent { window_id: WindowId::dummy(), event });
+            }
+            for event in events {
+                app.world_mut().write_message(event);
+            }
+            app.update();
+            (sketched.told(), laid(&mut app))
+        };
+        sketched.draws(300, 200);
+        happens(vec![], vec![moved(60.0)]);
+
+        // Of three turns read in one frame the key is held in the second alone.
+        let said = vec![turned(), holds(held), turned(), holds(ModifiersState::empty()), turned()];
+        let (told, (corner, size, window)) = happens(said, vec![wheel(), wheel(), wheel()]);
+        assert!(matches!(told[..], [Input::Wheel { .. }, Input::Wheel { .. }]), "{told:?}");
+        assert!((size.x / window.x).ln() > 0.05 && (size.x / window.x).ln() < 0.25, "{size}");
+
+        // Held since a frame in which nothing else was said, it makes the next press the view's.
+        happens(vec![holds(held)], vec![]);
+        let said = vec![
+            clicked(winit::event::ElementState::Pressed),
+            holds(ModifiersState::empty()),
+            clicked(winit::event::ElementState::Released),
+            clicked(winit::event::ElementState::Pressed),
+        ];
+        let events = vec![button(ButtonState::Pressed), moved(100.0), button(ButtonState::Released), button(ButtonState::Pressed)];
+        let (told, (dragged, ..)) = happens(said, events);
+        assert_eq!(dragged, corner + Vec2::new(40.0, 0.0));
+        assert!(
+            matches!(told[..], [Input::Pointer { pressed: None, .. }, Input::Pointer { pressed: Some(true), .. }]),
+            "{told:?}"
+        );
     }
 }

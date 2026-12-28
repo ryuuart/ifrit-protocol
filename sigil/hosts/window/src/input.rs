@@ -11,14 +11,21 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{MouseButtonInput, MouseScrollPixelsPerLine, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowEvent};
+use bevy::winit::RawWinitWindowEvent;
+use winit::event::WindowEvent as Said;
+use winit::keyboard::ModifiersState;
 
 use crate::link::Input;
 use crate::view::{Placement, Sizes, View};
 use crate::{Shown, Sketch};
 
-/// The key that is held for the wheel, a drag and the numbers to be the view's,
-/// under the name the sketch knows it by: the one a browser zooms by.
-const VIEW_KEY: &str = if cfg!(target_os = "macos") { "Meta" } else { "Control" };
+/// The key that is held for the wheel, a drag and the numbers to be the view's:
+/// the one a browser zooms by.
+const VIEW_KEY: ModifiersState = if cfg!(target_os = "macos") {
+    ModifiersState::SUPER
+} else {
+    ModifiersState::CONTROL
+};
 
 /// How much larger one pixel of the wheel makes the sketch, as a power of e. A
 /// notch of a hundred makes it a fifth larger.
@@ -73,6 +80,34 @@ fn key_name(key: &Key) -> Option<String> {
     }
 }
 
+/// Which of the two numbers that change the view a key stands for, where it
+/// stands for one: by what it types or, where the row above the letters types
+/// other characters, as a French keyboard's does, by its place in that row.
+fn number(input: &KeyboardInput) -> Option<u8> {
+    let Key::Character(typed) = &input.logical_key else { return None };
+    let number = typed.parse().ok().or(match input.key_code {
+        KeyCode::Digit0 => Some(0),
+        KeyCode::Digit1 => Some(1),
+        _ => None,
+    });
+    number.filter(|number| *number < 2)
+}
+
+/// What the main button does to the view, from when it goes down for it until it
+/// comes up.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+enum Drag {
+    /// Nothing: it is up, or the sketch's.
+    #[default]
+    None,
+    /// It moves the view with the pointer.
+    Moves,
+    /// Nothing any more: another program took the keyboard in the drag, and may
+    /// have taken the pointer with it, so that the button is never told to come
+    /// up here.
+    Dropped,
+}
+
 /// What the sketch was told of the pointer and the keys so far, by which the
 /// next of either is told.
 #[derive(Debug, Default)]
@@ -81,16 +116,30 @@ pub(crate) struct Told {
     pointer: Option<Vec2>,
     /// Whether it went out of the window since.
     left: bool,
-    /// Whether the main button is down to drag the view, until it comes up.
-    panning: bool,
+    drag: Drag,
     /// The keys that are down, each by what it was named as it went down.
     keys: Vec<(KeyCode, String)>,
+    /// Which of Ctrl, Cmd and the like are held, as the system says. A window
+    /// without the keyboard is told of the wheel and the buttons too, and of
+    /// no key: the system says what is held then, and [`Told::keys`] does not.
+    held: ModifiersState,
 }
 
 impl Told {
+    /// Takes in what the system said of the window, and answers whether that was
+    /// a turn of the wheel, a button or a key.
+    fn hears(&mut self, said: &Said) -> bool {
+        match said {
+            Said::ModifiersChanged(held) => self.held = held.state(),
+            Said::MouseWheel { .. } | Said::MouseInput { .. } | Said::KeyboardInput { is_synthetic: false, .. } => return true,
+            _ => {}
+        }
+        false
+    }
+
     /// Whether the key is held that makes input the view's.
     fn holds_the_view(&self) -> bool {
-        self.keys.iter().any(|(_, key)| key == VIEW_KEY)
+        self.held.contains(VIEW_KEY)
     }
 
     /// Whether a button is the view's: the main one, that goes down while the
@@ -99,13 +148,12 @@ impl Told {
         if button.button != MouseButton::Left {
             return false;
         }
-        match button.state {
-            ButtonState::Pressed => {
-                self.panning = self.holds_the_view();
-                self.panning
-            }
-            ButtonState::Released => std::mem::take(&mut self.panning),
-        }
+        let before = self.drag;
+        self.drag = match button.state {
+            ButtonState::Pressed if self.holds_the_view() => Drag::Moves,
+            _ => Drag::None,
+        };
+        self.drag == Drag::Moves || (before != Drag::None && button.state == ButtonState::Released)
     }
 
     fn pointer(&self, frame: &Placement, pressed: Option<bool>, button: u16) -> Option<Input> {
@@ -144,7 +192,7 @@ impl Told {
             let (_, key) = self.keys.remove(place);
             return Some(Input::Key { key, pressed: false });
         }
-        if self.keys.iter().any(|(_, key)| key == "Control") {
+        if self.held.control_key() {
             match input.key_code {
                 KeyCode::KeyR => return Some(Input::Command { name: "restart" }),
                 KeyCode::Space => return Some(Input::Command { name: "toggle" }),
@@ -166,6 +214,11 @@ impl Told {
 /// Tells the sketch what happened since the last frame, from the one stream
 /// the window's events are all in. Until the sketch has said how large it is
 /// the pointer is followed and nothing told of it.
+///
+/// Which keys are held is in a stream of its own, what winit said of the window.
+/// Each turn, button and key is once in both, in the one order, so the two are
+/// read side by side, and each is told by what was held at it. The keys that
+/// Bevy makes up itself come after all the others.
 pub(crate) fn input(
     sketch: Res<Sketch>,
     shown: Res<Shown>,
@@ -173,12 +226,20 @@ pub(crate) fn input(
     window: Single<&Window, With<PrimaryWindow>>,
     line: Res<MouseScrollPixelsPerLine>,
     mut told: Local<Told>,
-    mut events: MessageReader<WindowEvent>,
+    (mut events, mut said): (MessageReader<WindowEvent>, MessageReader<RawWinitWindowEvent>),
 ) {
     let link = sketch.link.lock().expect("the link's lock holds");
     let sizes = shown.sizes(&window);
+    let mut said = said.read().map(|said| &said.event);
     for event in events.read() {
+        if matches!(event, WindowEvent::MouseWheel(_) | WindowEvent::MouseButtonInput(_) | WindowEvent::KeyboardInput(_)) {
+            // As far as the same one.
+            said.any(|said| told.hears(said));
+        }
         tell(&mut told, &mut view, event, sizes.as_ref(), *line, &mut |input| link.send(input));
+    }
+    for said in said {
+        told.hears(said);
     }
 }
 
@@ -192,11 +253,14 @@ fn tell(
 ) {
     // Where the view is changed about: the pointer, or the window's middle for one never seen.
     let about = |told: &Told, sizes: &Sizes| told.pointer.unwrap_or(sizes.window / 2.0);
+    // Where the pointer is now, for a sketch that was not told of its moves in a drag of the
+    // view, or that has another place under it since the view changed.
+    let is_at = |told: &Told, view: &View| sizes.and_then(|sizes| told.pointer(&view.placement(sizes), None, 0));
     let input = match event {
         WindowEvent::CursorMoved(moved) => {
             let from = told.pointer.replace(moved.position);
             told.left = false;
-            if told.panning {
+            if told.drag == Drag::Moves {
                 if let (Some(from), Some(sizes)) = (from, sizes)
                     && from != moved.position
                 {
@@ -204,14 +268,22 @@ fn tell(
                 }
                 return;
             }
-            sizes.and_then(|sizes| told.pointer(&view.placement(sizes), None, 0))
+            is_at(told, view)
         }
         WindowEvent::CursorLeft(_) => {
             told.left = true;
-            sizes.and_then(|sizes| told.pointer(&view.placement(sizes), None, 0))
+            if told.drag == Drag::Moves {
+                return;
+            }
+            is_at(told, view)
         }
         WindowEvent::MouseButtonInput(button) => {
             if told.drags(button) {
+                if button.state == ButtonState::Released
+                    && let Some(input) = is_at(told, view)
+                {
+                    send(input);
+                }
                 return;
             }
             sizes.and_then(|sizes| told.button(&view.placement(sizes), button))
@@ -235,26 +307,37 @@ fn tell(
             }
             return;
         }
-        WindowEvent::KeyboardInput(KeyboardInput {
-            key_code: key_code @ (KeyCode::Digit0 | KeyCode::Numpad0 | KeyCode::Digit1 | KeyCode::Numpad1),
-            state: ButtonState::Pressed,
-            repeat: false,
-            ..
-        }) if told.holds_the_view() => sizes.and_then(|sizes| {
+        WindowEvent::KeyboardInput(
+            input @ KeyboardInput {
+                state: ButtonState::Pressed,
+                repeat: false,
+                ..
+            },
+        ) if told.holds_the_view()
+            && let Some(number) = number(input) =>
+        {
+            let Some(sizes) = sizes else { return };
             let before = *view;
-            match key_code {
-                KeyCode::Digit0 | KeyCode::Numpad0 => *view = View::Fitted,
+            match number {
+                0 => *view = View::Fitted,
                 _ => view.show_pixel_for_pixel(sizes),
             }
             // The key is not told, but a pointer that stood still is over another
             // place of the sketch now, which is.
-            if *view == before || told.panning {
-                return None;
+            if *view == before || told.drag == Drag::Moves {
+                return;
             }
-            told.pointer(&view.placement(sizes), None, 0)
-        }),
+            is_at(told, view)
+        }
         WindowEvent::KeyboardInput(input) => told.key(input),
-        WindowEvent::KeyboardFocusLost(_) => return told.let_go().for_each(send),
+        WindowEvent::KeyboardFocusLost(_) => {
+            told.let_go().for_each(&mut *send);
+            if told.drag != Drag::Moves {
+                return;
+            }
+            told.drag = Drag::Dropped;
+            is_at(told, view)
+        }
         _ => None,
     };
     if let Some(input) = input {
@@ -283,6 +366,18 @@ mod tests {
     fn told_and_seen(events: impl IntoIterator<Item = WindowEvent>) -> (Vec<Input>, View) {
         let (mut told, mut view, mut inputs) = (Told::default(), View::Fitted, Vec::new());
         for event in events {
+            // The system says that such a key is held while it is and the window has the keyboard.
+            if let WindowEvent::KeyboardFocusLost(_) = event {
+                told.held = ModifiersState::empty();
+            }
+            if let WindowEvent::KeyboardInput(KeyboardInput { logical_key, state, .. }) = &event {
+                let key = match logical_key {
+                    Key::Super => ModifiersState::SUPER,
+                    Key::Control => ModifiersState::CONTROL,
+                    _ => ModifiersState::empty(),
+                };
+                told.held.set(key, *state == ButtonState::Pressed);
+            }
             tell(&mut told, &mut view, &event, Some(&SIZES), line(), &mut |input| inputs.push(input));
         }
         (inputs, view)
@@ -292,9 +387,12 @@ mod tests {
         told_and_seen(events).0
     }
 
+    /// What the sketch knows the key by that is held for the view.
+    const VIEW_KEY_NAME: &str = if cfg!(target_os = "macos") { "Meta" } else { "Control" };
+
     /// The key that is held for the view, going down or coming up.
     fn view_key(state: ButtonState) -> WindowEvent {
-        match VIEW_KEY {
+        match VIEW_KEY_NAME {
             "Meta" => key(KeyCode::SuperLeft, Key::Super, state),
             _ => key(KeyCode::ControlLeft, Key::Control, state),
         }
@@ -423,6 +521,15 @@ mod tests {
     }
 
     #[test]
+    fn a_chord_is_one_though_its_ctrl_went_down_where_the_window_had_not_the_keyboard() {
+        let mut told = Told { held: ModifiersState::CONTROL, ..default() };
+        let WindowEvent::KeyboardInput(restart) = key(KeyCode::KeyR, Key::Character("r".into()), ButtonState::Pressed) else {
+            unreachable!()
+        };
+        assert_eq!(told.key(&restart), Some(Input::Command { name: "restart" }));
+    }
+
+    #[test]
     fn buttons_and_the_wheel_are_told_as_a_browser_tells_them() {
         assert_eq!(button_number(MouseButton::Left), 0);
         assert_eq!(button_number(MouseButton::Right), 2);
@@ -440,7 +547,7 @@ mod tests {
 
         let (inputs, view) = told_and_seen([moved(100.0, 90.0), view_key(Pressed), wheel(), view_key(Released), wheel()]);
         // The key itself is told as ever, since the sketch may hold it for something too.
-        assert_eq!(inputs[1..], [said(VIEW_KEY, true), said(VIEW_KEY, false), told_of]);
+        assert_eq!(inputs[1..], [said(VIEW_KEY_NAME, true), said(VIEW_KEY_NAME, false), told_of]);
         let placement = view.placement(&SIZES);
         assert!((placement.scale - 2.0 * 0.2_f32.exp()).abs() < 1e-5, "{placement:?}");
         assert!(placement.place(Vec2::new(100.0, 90.0)).0.abs_diff_eq(Vec2::new(50.0, 20.0), 0.2));
@@ -457,7 +564,7 @@ mod tests {
         assert!(view.placement(&SIZES).scale > 2.0);
         assert!(place(view).abs_diff_eq(place(View::Fitted), 0.2));
         let (inputs, view) = told_and_seen([view_key(ButtonState::Pressed), PinchGesture(-0.1).into()]);
-        assert_eq!(inputs, [said(VIEW_KEY, true)]);
+        assert_eq!(inputs, [said(VIEW_KEY_NAME, true)]);
         assert!(view.placement(&SIZES).scale < 2.0);
     }
 
@@ -481,14 +588,73 @@ mod tests {
             inputs,
             [
                 at(50.0, 20.0, None, true, 0),
-                said(VIEW_KEY, true),
-                said(VIEW_KEY, false),
-                // What was under the pointer has come with it.
+                said(VIEW_KEY_NAME, true),
+                said(VIEW_KEY_NAME, false),
+                // What was under the pointer has come with it, and where the pointer is is
+                // told once the drag is over.
+                at(50.0, 20.0, None, true, 0),
                 at(51.0, 20.0, None, true, 0),
                 at(51.0, 20.0, Some(true), true, 0),
             ]
         );
         assert_eq!(view.placement(&SIZES).corner, Vec2::new(60.0, 100.0));
+    }
+
+    #[test]
+    fn the_sketch_is_told_where_the_pointer_is_once_a_drag_of_the_view_is_over() {
+        use ButtonState::{Pressed, Released};
+        let left = || CursorLeft { window: Entity::PLACEHOLDER }.into();
+        let drag = || [moved(100.0, 90.0), view_key(Pressed), button(MouseButton::Left, Pressed)];
+        let release = || button(MouseButton::Left, Released);
+        // Out of the window and back, with nothing told until the button is up.
+        let (inputs, _) = told_and_seen(drag().into_iter().chain([left(), moved(110.0, 90.0), release()]));
+        assert_eq!(inputs[2..], [at(50.0, 20.0, None, true, 0)]);
+        // Let go out there.
+        let (inputs, _) = told_and_seen(drag().into_iter().chain([moved(-10.0, 90.0), left(), release()]));
+        assert_eq!(inputs[2..], [at(50.0, 20.0, None, false, 0)]);
+        // The view changed in the drag puts another place under the pointer.
+        let fit = digit(KeyCode::Digit0, "0", Pressed);
+        let (inputs, view) = told_and_seen(drag().into_iter().chain([moved(180.0, 140.0), fit, release()]));
+        assert_eq!((&inputs[2..], view), (&[at(90.0, 45.0, None, true, 0)][..], View::Fitted));
+    }
+
+    #[test]
+    fn a_drag_of_the_view_ends_when_the_window_loses_the_keyboard() {
+        use ButtonState::{Pressed, Released};
+        let lost = [
+            moved(100.0, 90.0),
+            view_key(Pressed),
+            button(MouseButton::Left, Pressed),
+            moved(120.0, 90.0),
+            KeyboardFocusLost.into(),
+            moved(220.0, 90.0),
+        ];
+        let (inputs, view) = told_and_seen(lost.clone());
+        assert_eq!(view.placement(&SIZES).corner, Vec2::new(20.0, 50.0));
+        let after = [said(VIEW_KEY_NAME, false), at(50.0, 20.0, None, true, 0), at(100.0, 20.0, None, true, 0)];
+        assert_eq!(inputs[2..], after);
+        // A release that comes after all is still the view's, and the next press is not.
+        let press = [button(MouseButton::Left, Released), button(MouseButton::Left, Pressed)];
+        let (inputs, _) = told_and_seen(lost.into_iter().chain(press));
+        assert_eq!(inputs[5..], [at(100.0, 20.0, None, true, 0), at(100.0, 20.0, Some(true), true, 0)]);
+    }
+
+    #[test]
+    fn the_numbers_are_the_keys_that_type_them_or_that_stand_there_where_the_row_types_none() {
+        use ButtonState::Pressed;
+        let pressed = |key_code: KeyCode, logical_key: Key| {
+            let (inputs, view) = told_and_seen([view_key(Pressed), key(key_code, logical_key, Pressed)]);
+            (inputs.len() == 2, view)
+        };
+        let character = |name: &str| Key::Character(name.into());
+        let pixels = View::Zoomed { scale: 1.0, middle: SIZES.sketch / 2.0 };
+        // The row of a French keyboard, and one whose digits stand elsewhere.
+        assert_eq!(pressed(KeyCode::Digit1, character("&")), (false, pixels));
+        assert_eq!(pressed(KeyCode::Digit5, character("1")), (false, pixels));
+        assert_eq!(pressed(KeyCode::Digit1, character("7")), (true, View::Fitted));
+        // The number pad's keys move about where it types no numbers.
+        assert_eq!(pressed(KeyCode::Numpad1, Key::End), (true, View::Fitted));
+        assert_eq!(pressed(KeyCode::Numpad0, Key::Insert), (true, View::Fitted));
     }
 
     #[test]

@@ -74,12 +74,20 @@ With Ctrl held, or Cmd on a Mac:
 | 1 | shows one pixel of the screen for each pixel of the picture as it was made |
 
 A pinch on a Mac's trackpad zooms about the pointer too, with the key held or
-without it.
+without it. The key need not have gone down in the window: the wheel over it zooms
+while another program, such as the editor, has the keyboard.
+
+0 and 1 are the keys that type them, in the row above the letters and on the
+number pad. Where that row types other characters without Shift, as a French
+keyboard's does, the keys that stand where 0 and 1 are elsewhere do the same. A
+number pad that moves about in place of typing numbers is the sketch's.
 
 None of this reaches the sketch. Everything else does: the Ctrl or Cmd key
 itself, and the wheel, a drag, 0 and 1 while it is up. A drag is the window's or
 the sketch's by whether the key was held when the button went down, and stays so
-until the button comes up. The pointer is told in the sketch's units by the view
+until the button comes up. The sketch hears nothing of the pointer in a drag of
+the window's, and is told where it is, as of a move, when that is over. Such a drag is over too
+when another program takes the keyboard in it. The pointer is told in the sketch's units by the view
 on show, so a press lands on what is seen under it. A pointer beyond the edge of
 the window is over nothing, though the sketch may go on there. Where 0 or 1 puts
 another place of the sketch under a pointer that stood still, the sketch is told
@@ -188,7 +196,9 @@ frame stays up and the window asks for pixels again.
 - `src/input.rs` tells the sketch of the pointer, its buttons, the wheel
   and the keys, each as a browser would, from Bevy's one stream of
   `WindowEvent`s. It holds which keys are down, so that each comes up by the
-  name it went down by. What is meant for the view it does to the view, between one
+  name it went down by. Whether Ctrl or Cmd is held it takes from winit's own events, which
+  Bevy passes on beside those: a window without the keyboard is told of no key, but of what
+  is held with each turn of the wheel. What is meant for the view it does to the view, between one
   event and the next, and does not tell.
 - `src/view.rs` is which part of the sketch is on show, and how large: fitted, or
   a scale with the point of the sketch at the window's middle. It answers how many of the
@@ -216,6 +226,13 @@ frame stays up and the window asks for pixels again.
   `-- --pixel-ratio 2` raises.
 - A pinch is known as one on a Mac only. On another system it is whatever that
   makes of it for a program that asks for none: a turn of the wheel, or nothing.
+- On Linux what is held is known only while the window has the keyboard, so
+  the wheel turned over it from another program is the sketch's, with Ctrl held
+  or not.
+- A drag of the frame whose release the window is never told of, though it kept the
+  keyboard, goes on with the pointer until the main button is clicked again, and
+  the sketch hears of no move until then. It was meant to end with the button. A
+  test should assert that a move made with the button up moves no frame.
 - A trackpad's scroll goes on for a while after the fingers have left it, and
   each turn of it is the window's or the sketch's by whether the key is held just
   then: a zoom ended by letting go of the key can end as a scroll of the sketch.
