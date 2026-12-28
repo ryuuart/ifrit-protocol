@@ -12,7 +12,9 @@ What the page says is what any other viewer says:
     204 when none came within five seconds. ``X-Frame`` is the frame's
     number and ``X-Status`` the sketch's status as percent-encoded JSON:
     its ``name``, ``width`` and ``height`` in units, ``time``,
-    ``playing``, ``generation`` and ``error``. The body is a PNG. With
+    ``playing``, ``generation``, ``error``, the ``pixel_ratio`` the frame
+    was drawn with, and ``finest_pixel_ratio``, the most it would be drawn
+    with. The body is a PNG. With
     ``&pixels=rgba8`` it is instead the frame's pixels, four bytes each,
     row after row from the top, colour not multiplied by alpha, with
     ``X-Width`` and ``X-Height`` their counts. With ``&pixels=none``
@@ -25,8 +27,10 @@ What the page says is what any other viewer says:
     down or came up there, numbered as a browser numbers them, 0 the main
     one and 2 the second; ``{"type": "wheel", "delta_x", "delta_y"}`` in
     pixels, more than 0 to the right and down; ``{"type": "key", "key",
-    "pressed"}`` with the key named as a browser names it; or
-    ``{"type": "command", "name": "toggle" | "restart"}``.
+    "pressed"}`` with the key named as a browser names it;
+    ``{"type": "view", "pixel_ratio"}`` with how many of the screen's pixels
+    a unit of the sketch is shown with, which the frames from then on are
+    drawn with; or ``{"type": "command", "name": "toggle" | "restart"}``.
 """
 
 from __future__ import annotations
@@ -100,6 +104,16 @@ canvas.addEventListener("keydown", e => { send({type: "key", key: e.key, pressed
 canvas.addEventListener("keyup", e => send({type: "key", key: e.key, pressed: false}));
 document.getElementById("toggle").onclick = () => send({type: "command", name: "toggle"});
 document.getElementById("restart").onclick = () => send({type: "command", name: "restart"});
+// How many of the screen's pixels a unit of the sketch is shown with, told once it has stood a moment.
+let seen = 0, standing = 0;
+function look() {
+  const ratio = canvas.getBoundingClientRect().width * devicePixelRatio / status.width;
+  if (!(ratio > 0) || ratio === seen) return;
+  seen = ratio;
+  clearTimeout(standing);
+  standing = setTimeout(() => send({type: "view", pixel_ratio: ratio}), 200);
+}
+addEventListener("resize", look);
 async function loop() {
   for (;;) {
     try {
@@ -107,14 +121,16 @@ async function loop() {
       if (response.status === 200) {
         after = Number(response.headers.get("X-Frame"));
         status = JSON.parse(decodeURIComponent(response.headers.get("X-Status")));
+        // Ahead of any picture, since a sheet too large for the device at its own size has none until this is told.
+        canvas.style.aspectRatio = status.width + " / " + status.height;
+        canvas.style.width = `min(96vw, ${status.width}px, ${84 * status.width / status.height}vh)`;
+        look();
         const blob = await response.blob();
         if (blob.size) {
           const bitmap = await createImageBitmap(blob);
           if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
             canvas.width = bitmap.width; canvas.height = bitmap.height;
           }
-          canvas.style.aspectRatio = status.width + " / " + status.height;
-          canvas.style.width = "min(96vw, " + status.width + "px)";
           context.clearRect(0, 0, canvas.width, canvas.height);
           context.drawImage(bitmap, 0, 0);
         }
@@ -125,6 +141,8 @@ async function loop() {
         document.getElementById("error").textContent = status.error || "";
       }
     } catch (problem) {
+      // The one that answers next may have been started anew, and was told nothing.
+      seen = 0;
       await new Promise(done => setTimeout(done, 500));
     }
   }

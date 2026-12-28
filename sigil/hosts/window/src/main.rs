@@ -22,6 +22,7 @@ mod backend;
 mod input;
 mod link;
 mod python;
+mod ratio;
 mod shared;
 mod view;
 
@@ -31,6 +32,7 @@ use std::sync::Mutex;
 use bevy::app::OnAppExitSystems;
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::NonSendMarker;
+use bevy::math::DVec2;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::PrimaryWindow;
@@ -139,17 +141,30 @@ struct Shown {
 
 impl Shown {
     /// What a view is reckoned from in `window`, once the sketch has said how
-    /// large it is. Until there is a picture it is taken to have a pixel for
-    /// each unit.
+    /// large it is. Of one that does not say how fine its picture can be, that is
+    /// what the one on show is, and until there is one a pixel for each unit.
     fn sizes(&self, window: &Window) -> Option<Sizes> {
         let status = self.status.as_ref()?;
         let sketch = Vec2::new(status.width, status.height);
+        let shown = || self.pixels.map_or(sketch, |pixels| pixels.as_vec2());
         Some(Sizes {
             window: window.size(),
             scale_factor: window.scale_factor(),
             sketch,
-            picture: self.pixels.map_or(sketch, |pixels| pixels.as_vec2()),
+            picture: status.finest_pixel_ratio.map_or_else(shown, |ratio| sketch * ratio),
         })
+    }
+
+    /// The part of the picture on show that the sketch covers, in its pixels.
+    ///
+    /// A picture has whole pixels, so the last of them along a side may lie partly
+    /// beyond the sketch. `None` is all of it, for a picture whose ratio is not
+    /// known: the word of a frame and its texture come apart from one another, so
+    /// for a moment they may be of two frames.
+    fn covered(&self) -> Option<Rect> {
+        let (status, pixels) = (self.status.as_ref()?, self.pixels?);
+        let covered = DVec2::new(status.width.into(), status.height.into()) * status.pixel_ratio?;
+        (covered.ceil() == pixels.as_dvec2()).then(|| Rect::from_corners(Vec2::ZERO, covered.as_vec2()))
     }
 }
 
@@ -220,14 +235,14 @@ fn main() -> ExitCode {
 
 /// Has the app show `sketch` in its window and tell it of the input there. The
 /// picture is laid after the input is read, so a view is seen in the frame it
-/// was changed in.
+/// was changed in. How large that is the sketch is told then too.
 fn show(app: &mut App, sketch: Sketch) {
     app.insert_resource(sketch)
         .insert_resource(input::line())
         .init_resource::<Shown>()
         .init_resource::<View>()
         .add_systems(Startup, setup)
-        .add_systems(Update, (receive, input, (lay, notice)).chain());
+        .add_systems(Update, (receive, input, (lay, notice, ratio::tell)).chain());
 }
 
 fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut shown: ResMut<Shown>) {
@@ -352,7 +367,8 @@ fn receive(
     }
 }
 
-/// Lays the picture where the view has it.
+/// Lays the picture where the view has it. It is laid by the sketch's units, so one
+/// made with more pixels or fewer lies in the same place, as large.
 fn lay(
     shown: Res<Shown>,
     view: Res<View>,
@@ -368,6 +384,10 @@ fn lay(
     let (mut sprite, mut transform) = picture.into_inner();
     if sprite.custom_size != Some(size) {
         sprite.custom_size = Some(size);
+    }
+    let covered = shown.covered();
+    if sprite.rect != covered {
+        sprite.rect = covered;
     }
     if transform.translation != middle {
         transform.translation = middle;
@@ -486,6 +506,7 @@ mod tests {
     use bevy::input::ButtonState;
     use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
     use bevy::input::touch::TouchPhase;
+    use bevy::time::TimeUpdateStrategy;
     use bevy::window::{CursorMoved, WindowEvent};
     use bevy::winit::RawWinitWindowEvent;
     use link::Input;
@@ -542,6 +563,8 @@ mod tests {
             height: 1.0,
             time: 0.0,
             playing: true,
+            pixel_ratio: None,
+            finest_pixel_ratio: None,
             error: error.map(str::to_owned),
             syphon: None,
         };
@@ -620,13 +643,15 @@ mod tests {
     }
 
     /// An app that shows a sketch and is told of input, with no renderer and a
-    /// window that is only its numbers.
+    /// window that is only its numbers. It takes each of its turns to last a
+    /// millisecond.
     fn shows() -> (App, Sketched) {
         let (link, sketched) = Sketched::line();
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .insert_resource(Assets::<Image>::default())
             .init_resource::<Shared>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(1)))
             .add_message::<RawWinitWindowEvent>()
             .add_message::<WindowEvent>();
         app.world_mut().spawn((Window::default(), PrimaryWindow));
@@ -675,6 +700,98 @@ mod tests {
         sketched.draws(300, 100);
         app.update();
         assert_eq!(laid(&mut app), (Vec2::new(0.0, 50.0), Vec2::new(300.0, 100.0), whole.2));
+    }
+
+    #[test]
+    fn a_picture_made_with_other_pixels_lies_in_the_same_place_as_large() {
+        let (mut app, sketched) = shows();
+        sketched.draws(300, 200);
+        app.update();
+        let at = Vec2::new(75.0, 150.0);
+        app.world_mut().write_message(WindowEvent::from(CursorMoved { window: Entity::PLACEHOLDER, position: at, delta: None }));
+        app.world_mut().write_message(WindowEvent::from(PinchGesture(0.7)));
+        app.update();
+        let laid_first = laid(&mut app);
+        let covered = |app: &mut App| {
+            let world = app.world_mut();
+            world.query_filtered::<&Sprite, With<Picture>>().single(world).unwrap().rect.unwrap().max
+        };
+        assert_eq!(covered(&mut app), Vec2::new(600.0, 400.0));
+        for (ratio, pixels) in [(1.0, Vec2::new(300.0, 200.0)), (0.123, Vec2::new(36.9, 24.6)), (2.0, Vec2::new(600.0, 400.0))] {
+            sketched.draws_with(ratio, 300, 200);
+            app.update();
+            assert_eq!(laid(&mut app), laid_first, "{ratio}");
+            // Of the 37 by 25 pixels of the small one, the sketch covers a little less.
+            assert!(covered(&mut app).abs_diff_eq(pixels, 1e-3), "{ratio}");
+        }
+        // One pixel of the screen for each is what the finest picture would have, whatever is on show.
+        sketched.draws_with(0.5, 300, 200);
+        app.update();
+        let world = app.world_mut();
+        let window = world.query::<&Window>().single(world).unwrap().clone();
+        assert_eq!(world.resource::<Shown>().sizes(&window).unwrap().picture, Vec2::new(600.0, 400.0));
+        // The word of another frame than the one on show says nothing of its pixels.
+        world.resource_mut::<Shown>().pixels = Some(UVec2::new(600, 400));
+        app.update();
+        assert_eq!(app.world().resource::<Shown>().covered(), None);
+        assert_eq!(laid(&mut app), laid_first);
+    }
+
+    #[test]
+    fn the_sketch_is_told_how_large_it_is_shown_by_the_screens_pixels_and_no_larger_than_it_can_be() {
+        const NOTHING: [f32; 0] = [];
+        let (mut app, sketched) = shows();
+        let views = |app: &mut App, turns: usize| {
+            for _ in 0..turns {
+                app.update();
+            }
+            let told: Vec<f32> = sketched
+                .told()
+                .into_iter()
+                .map(|input| match input {
+                    Input::View { pixel_ratio } => pixel_ratio,
+                    other => panic!("{other:?} was told"),
+                })
+                .collect();
+            told
+        };
+        let resized = |app: &mut App, width: f32, height: f32, scale_factor: f32| {
+            let world = app.world_mut();
+            let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
+            window.resolution.set_scale_factor(scale_factor);
+            window.resolution.set(width, height);
+        };
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.draws(300, 200);
+        assert_eq!(views(&mut app, 150), NOTHING);
+        assert_eq!(views(&mut app, 150), [1.0]);
+        // On a screen with two pixels to one of the window's it is as fine as it gets, and stays so in a larger one.
+        resized(&mut app, 300.0, 200.0, 2.0);
+        assert_eq!(views(&mut app, 300), [2.0]);
+        resized(&mut app, 900.0, 600.0, 2.0);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        // A window drawn together comes past half of that at once, and is told of where it stops.
+        for step in 0..50 {
+            resized(&mut app, 150.0 - step as f32, 600.0, 2.0);
+            assert_eq!(views(&mut app, 1), if step == 1 { vec![298.0 / 300.0] } else { NOTHING.to_vec() }, "{step}");
+        }
+        let rest = 2.0 * 101.0 / 300.0;
+        assert!(matches!(views(&mut app, 300)[..], [told] if (told - rest).abs() < 1e-5));
+        // What comes made for it asks for nothing more.
+        sketched.draws_with(f64::from(rest), 300, 200);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        // A sketch that was started again knows nothing of it.
+        sketched.is_away();
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.draws(300, 200);
+        assert!(matches!(views(&mut app, 2)[..], [told] if (told - rest).abs() < 1e-5));
+        // Nor does one that was ended and started again between two turns of the window.
+        sketched.draws_with(f64::from(rest), 300, 200);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.is_away();
+        sketched.draws(300, 200);
+        assert!(matches!(views(&mut app, 300)[..], [told] if (told - rest).abs() < 1e-5));
+        assert_eq!(views(&mut app, 300), NOTHING);
     }
 
     #[test]

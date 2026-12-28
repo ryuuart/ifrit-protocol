@@ -27,7 +27,9 @@ impl Backend {
     /// wrong in it, goes to this program's own terminal. `options` are what
     /// else `watch` is told. With `share` the sketch also publishes each
     /// frame as a texture, for a window that can read one, unless it is told
-    /// to draw where there is none.
+    /// to draw where there is none. That is said by a `--syphon` of the
+    /// window's own, without a name; one among `options` is said beside it, by
+    /// which the sketch knows that other programs are to have the picture too.
     pub fn start(python: &Path, sketch: &str, options: &[String], share: bool) -> io::Result<Self> {
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let child = Command::new(python)

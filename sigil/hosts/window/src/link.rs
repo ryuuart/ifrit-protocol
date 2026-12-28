@@ -46,6 +46,12 @@ pub struct Status {
     pub time: f64,
     #[serde(default)]
     pub playing: bool,
+    /// How many pixels to a unit the frame was drawn with.
+    #[serde(default)]
+    pub pixel_ratio: Option<f64>,
+    /// The most the sketch would be drawn with, however large it is shown.
+    #[serde(default)]
+    pub finest_pixel_ratio: Option<f32>,
     /// What went wrong last, or `None` while all is well.
     #[serde(default)]
     pub error: Option<String>,
@@ -119,6 +125,9 @@ pub enum Input {
     Wheel { delta_x: f32, delta_y: f32 },
     /// A key, named as a browser's `KeyboardEvent.key` names it.
     Key { key: String, pressed: bool },
+    /// How many of the screen's pixels a unit of the sketch is shown with, for
+    /// it to draw its frames with.
+    View { pixel_ratio: f32 },
     /// `toggle` pauses or plays the sketch's clock; `restart` starts the
     /// sketch again from its setup.
     Command { name: &'static str },
@@ -131,6 +140,9 @@ pub struct Link {
     inputs: Sender<Input>,
     /// Why no frames were coming as of the last [`Link::take`].
     lost: Option<Lost>,
+    /// Whether it was lost in the last [`Link::take`], though it may have
+    /// answered again since.
+    broke_off: bool,
     /// Whether frames are asked for with their pixels.
     pixels: Arc<AtomicBool>,
 }
@@ -158,6 +170,7 @@ impl Link {
             arrivals,
             inputs,
             lost: None,
+            broke_off: false,
             pixels,
         }
     }
@@ -173,6 +186,7 @@ impl Link {
     /// the newest are skipped: a window shows the present.
     pub fn take(&mut self) -> Option<Frame> {
         let mut newest: Option<Frame> = None;
+        self.broke_off = false;
         loop {
             match self.arrivals.try_recv() {
                 Ok(Arrival::Frame(mut frame)) => {
@@ -188,7 +202,10 @@ impl Link {
                     newest = Some(frame);
                 }
                 Ok(Arrival::Answered) => self.lost = None,
-                Ok(Arrival::Lost(lost)) => self.lost = Some(lost),
+                Ok(Arrival::Lost(lost)) => {
+                    self.lost = Some(lost);
+                    self.broke_off = true;
+                }
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => return newest,
             }
         }
@@ -198,6 +215,13 @@ impl Link {
     /// while the sketch answers and before it was asked.
     pub fn lost(&self) -> Option<&Lost> {
         self.lost.as_ref()
+    }
+
+    /// Whether the last [`Link::take`] found that the sketch had stopped
+    /// answering, though a frame may have come after that. What was told before
+    /// may be unknown to what answers now, which may have been started anew.
+    pub fn broke_off(&self) -> bool {
+        self.broke_off
     }
 
     /// Hands input to the sketch. It is posted in the order given.
@@ -378,14 +402,22 @@ pub(crate) mod tests {
         pub(crate) fn line() -> (Link, Self) {
             let ((arrived, arrivals), (inputs, told)) = (channel(), channel());
             let pixels = Arc::new(AtomicBool::new(true));
-            let link = Link { arrivals, inputs, lost: None, pixels };
+            let link = Link { arrivals, inputs, lost: None, broke_off: false, pixels };
             (link, Self { arrived, told })
         }
 
-        /// A frame of a sketch of `width` by `height` units, with two pixels to each.
+        /// A frame of a sketch of `width` by `height` units, with the two pixels to each that are the most it has.
         pub(crate) fn draws(&self, width: u16, height: u16) {
-            let (across, down) = (2 * u32::from(width), 2 * u32::from(height));
+            self.draws_with(2.0, width, height);
+        }
+
+        /// The same of a frame with `ratio` pixels to a unit.
+        pub(crate) fn draws_with(&self, ratio: f64, width: u16, height: u16) {
+            let pixels = |units: u16| (f64::from(units) * ratio).ceil() as u32;
+            let (across, down) = (pixels(width), pixels(height));
             let status = Status {
+                pixel_ratio: Some(ratio),
+                finest_pixel_ratio: Some(2.0),
                 name: "sketch".into(),
                 width: width.into(),
                 height: height.into(),
@@ -397,6 +429,11 @@ pub(crate) mod tests {
             let pixels = vec![255; (across * down * 4) as usize];
             let frame = Frame { index: 1, width: across, height: down, pixels, status };
             self.arrived.send(Arrival::Frame(frame)).unwrap();
+        }
+
+        /// The sketch does not answer.
+        pub(crate) fn is_away(&self) {
+            self.arrived.send(Arrival::Lost(Lost::Silent("connection refused".into()))).unwrap();
         }
 
         /// What the sketch was told since this was last asked.
@@ -579,14 +616,16 @@ pub(crate) mod tests {
             delta_x: 0.0,
             delta_y: 40.0,
         });
+        link.send(Input::View { pixel_ratio: 0.25 });
         link.send(Input::Command { name: "restart" });
-        let posted = within(|| Some(posted.lock().unwrap().clone()).filter(|posted| posted.len() == 4));
+        let posted = within(|| Some(posted.lock().unwrap().clone()).filter(|posted| posted.len() == 5));
         assert_eq!(
             posted,
             [
                 r#"{"type":"key","key":"ArrowLeft","pressed":true}"#,
                 r#"{"type":"pointer","x":3.5,"y":4.0,"pressed":true,"inside":true,"button":2}"#,
                 r#"{"type":"wheel","delta_x":0.0,"delta_y":40.0}"#,
+                r#"{"type":"view","pixel_ratio":0.25}"#,
                 r#"{"type":"command","name":"restart"}"#,
             ]
         );

@@ -79,7 +79,7 @@ def main(arguments: list[str] | None = None) -> int:
         live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
         live.add_argument("--open", action="store_true", help="open the preview in the default browser")
         live.add_argument("--out", help="also keep this PNG up to date with the latest frame")
-        live.add_argument("--syphon", nargs="?", const="", metavar="NAME",
+        live.add_argument("--syphon", nargs="?", const="", action="append", metavar="NAME",
                           help="also offer each frame, as a texture, to the programs on this Mac that read "
                                "Syphon, under NAME or else the sketch's name")
         live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
@@ -227,11 +227,16 @@ def _render_video(sketch, options) -> int:
 
 
 class _Hosts:
-    """Several hosts driven as one, each told with the status what the others offer."""
+    """Several hosts driven as one, each told with the status what the others offer.
 
-    def __init__(self, hosts: list, offers: dict | None = None):
+    ``whole`` says that one of them wants every frame at the sketch's own
+    size, so how large another shows it is not passed on.
+    """
+
+    def __init__(self, hosts: list, offers: dict | None = None, *, whole: bool = False):
         self.hosts = hosts
         self.offers = offers or {}
+        self.whole = whole
 
     @property
     def closed(self) -> bool:
@@ -243,7 +248,7 @@ class _Hosts:
             host.show(drawn, status)
 
     def events(self) -> list[dict]:
-        return [event for host in self.hosts for event in host.events()]
+        return [event for host in self.hosts for event in host.events() if not (self.whole and event.get("type") == "view")]
 
     def close(self) -> None:
         for host in self.hosts:
@@ -276,7 +281,7 @@ def _watch(options) -> int:
                      f"no window program was found, so open that address in a browser; {_window.how_to_get_one()}")
     # A sketch that is not there is refused before a window opens for it.
     sketchbook.find(options.sketch)
-    said = [("--out", options.out), ("--syphon", options.syphon), ("--target", None if options.target == "live" else options.target),
+    said = [("--out", options.out), *(("--syphon", name) for name in options.syphon or ()), ("--target", None if options.target == "live" else options.target),
             ("--pixel-ratio", options.pixel_ratio), ("--duration", options.duration)]
     print(f"opening {options.sketch} in a window with {program}; if none comes, --no-window serves it at an address for a browser",
           file=sys.stderr)
@@ -323,7 +328,14 @@ def _live(options, advice: str | None = None) -> int:
     told_already = getattr(options, "until_eof", False) and bool(options.port)
     hosts = []
     offers = {}
-    if options.syphon is not None:
+    # What another program or a reader of the file is given is the whole picture, and what the window has the sketch
+    # publish for the window alone may be as small as it is shown there. The window asks for that by one --syphon of its
+    # own with no name, beside whatever the sketch's author asks for.
+    asked = list(options.syphon or ())
+    if told_already and "" in asked:
+        asked.remove("")
+    published = bool(asked)
+    if options.syphon:
         from .host.syphon import Syphon
 
         if options.target not in ("live", "device"):
@@ -331,14 +343,14 @@ def _live(options, advice: str | None = None) -> int:
                   file=sys.stderr)
             return 2
         try:
-            syphon = Syphon(options.syphon or live.session.sketch.name)
+            syphon = Syphon(next((name for name in reversed(asked) if name), live.session.sketch.name))
         except RuntimeError as problem:
             print(f"--syphon: {problem}", file=sys.stderr)
             return 2
         # Ahead of the preview, so that a viewer told of a frame finds it published.
         hosts.append(syphon)
         offers["syphon"] = syphon.identity
-        if options.syphon or not told_already:
+        if published:
             print(f"offering {live.session.sketch.name} through Syphon as {syphon.name}", file=sys.stderr)
     if not options.no_preview:
         preview = Preview(8765 if options.port is None else options.port)
@@ -356,7 +368,7 @@ def _live(options, advice: str | None = None) -> int:
     if not hosts:
         print("nothing to show the sketch on: give --out or --syphon, or leave the preview on", file=sys.stderr)
         return 2
-    host = _Hosts(hosts, offers)
+    host = _Hosts(hosts, offers, whole=published or bool(options.out))
 
     prompt = None
     if options.command == "repl":

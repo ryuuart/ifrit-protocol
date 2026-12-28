@@ -27,8 +27,8 @@ struct State {
     image: Option<AssetId<Image>>,
     /// How many pixels the publication's frame is, while there is one.
     size: Option<(u32, u32)>,
-    /// How many pixels the image was when a frame was last drawn into it.
-    drawn: Option<(u32, u32)>,
+    /// Whether a frame of the publication was drawn into the image.
+    drawn: bool,
 }
 
 /// The line between the window and its renderer about the shared texture.
@@ -53,7 +53,7 @@ impl Shared {
         if state.sought.as_deref() != identity {
             state.sought = identity.map(str::to_owned);
             state.size = None;
-            state.drawn = None;
+            state.drawn = false;
         }
         state.image = Some(image);
     }
@@ -64,11 +64,21 @@ impl Shared {
         self.0.lock().expect("the shared state's lock holds").size
     }
 
-    /// Whether the image holds the publication's frame at the size the
-    /// publication now is.
+    /// Whether the image shows the publication. One that comes to be of
+    /// another size goes on being shown: the frame that has that size is drawn
+    /// into the image in the same turn of the renderer that first has the image
+    /// at it.
     pub fn shown(&self) -> bool {
-        let state = self.0.lock().expect("the shared state's lock holds");
-        state.size.is_some() && state.size == state.drawn
+        self.0.lock().expect("the shared state's lock holds").drawn
+    }
+
+    /// What the renderer found: how large the publication's frame is, `None`
+    /// where there is none, and whether it has drawn it into the image.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    fn found(&self, size: Option<(u32, u32)>, drawn: bool) {
+        let mut state = self.0.lock().expect("the shared state's lock holds");
+        state.size = size;
+        state.drawn = size.is_some() && (drawn || state.drawn);
     }
 }
 
@@ -146,15 +156,8 @@ mod reader {
             });
             *target = None;
         }
-        let tell = |size: Option<(u32, u32)>, drawn: bool| {
-            let mut state = shared.0.lock().expect("the shared state's lock holds");
-            state.size = size;
-            if drawn || size.is_none() {
-                state.drawn = size;
-            }
-        };
         let Some((_, client)) = client.as_mut() else {
-            tell(None, false);
+            shared.found(None, false);
             return;
         };
         let into = image.and_then(|image| images.get(image));
@@ -163,7 +166,7 @@ mod reader {
             return;
         }
         let Ok(Some(frame)) = client.frame(device.wgpu_device()) else {
-            tell(None, false);
+            shared.found(None, false);
             *target = None;
             return;
         };
@@ -171,7 +174,7 @@ mod reader {
         // The window makes the image the frame's size once it is told it.
         let fits = into.filter(|into| (into.texture.width(), into.texture.height()) == size);
         let Some(into) = fits else {
-            tell(Some(size), false);
+            shared.found(Some(size), false);
             return;
         };
         let device = device.wgpu_device();
@@ -179,7 +182,7 @@ mod reader {
             .get_or_insert_with(|| Upright::new(device))
             .draw(device, &queue, &frame, &into.texture);
         *target = Some(into.texture.id());
-        tell(Some(size), true);
+        shared.found(Some(size), true);
     }
 
     /// A shared frame arrives with its first row at the picture's bottom
@@ -350,4 +353,26 @@ pub fn image(width: u32, height: u32) -> Image {
     use bevy::render::render_resource::TextureFormat;
 
     Image::new_target_texture(width, height, TextureFormat::Rgba8Unorm, Some(TextureFormat::Rgba8UnormSrgb))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_publication_is_shown_through_a_change_of_its_size_and_until_it_goes() {
+        let shared = Shared::default();
+        shared.seek(Some("one"), AssetId::default());
+        shared.found(Some((8, 4)), false);
+        assert!(!shared.shown());
+        shared.found(Some((8, 4)), true);
+        shared.found(Some((2, 1)), false);
+        assert_eq!((shared.shown(), shared.size()), (true, Some((2, 1))));
+        shared.found(None, false);
+        shared.found(Some((2, 1)), false);
+        assert!(!shared.shown());
+        shared.found(Some((2, 1)), true);
+        shared.seek(Some("another"), AssetId::default());
+        assert_eq!((shared.shown(), shared.size()), (false, None));
+    }
 }
