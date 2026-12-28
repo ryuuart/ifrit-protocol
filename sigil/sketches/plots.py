@@ -37,7 +37,7 @@ STYLESHEET = [
 ]
 
 
-@sketch(size=(1440, 7970), capture_at=10.8, pixel_ratio=2)
+@sketch(size=(1440, 7982), capture_at=10.8, pixel_ratio=2)
 def plots():
     time = use_time()
     return kit.stage(
