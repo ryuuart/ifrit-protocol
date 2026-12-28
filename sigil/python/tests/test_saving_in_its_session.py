@@ -609,6 +609,22 @@ def test_what_the_device_draws_of_a_page_saved_over_is_what_it_draws_of_one_open
     assert page.picture == page.fresh()
 
 
+def test_a_list_that_takes_the_place_of_another_shows_what_it_is_given_itself(tmp_path):
+    page = Page(tmp_path, """
+        @sketch(size=(40, 60), fps=10)
+        def page():
+            names = signal([5, 6, 7])
+            first = each([1, 2], lambda item: box(width=item, height=3, background="#65d0f5"))
+            second = each(names, lambda item: box(width=item, height=4, background="#ff0000"))
+            third = each(names, lambda item: box(box(width=item, height=8), background="#f9ae0f"))
+            return box(first, second, third)
+    """).step()
+    lines = [line for line in page.source.splitlines() if " = each(" in line]
+    page.save((lines[0] + "\n", ""), (lines[1] + "\n" + lines[2], lines[2] + "\n" + lines[1]), ("box(first, second, third)", "box(third, second)"))
+    page.step()
+    assert page.live.error is None and len(page.tree.root.children[0].children) == 6 and page.picture == page.fresh()
+
+
 # -- any page, saved any way ----------------------------------------------------
 
 

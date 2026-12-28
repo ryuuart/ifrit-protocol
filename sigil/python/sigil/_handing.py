@@ -309,7 +309,10 @@ class Handing:
         lists = [[(rows, Given(rows.made.component, rows.site)) for rows in owner.lists] for owner in (before, after)]
         for then, now in self._pairs(*lists):
             self._lists[now] = then
-            anew = self._edits.is_listed_anew(self._edits.call(*now.site[-1]) if now.site else None, self._led(now.site))
+            call, before_it = (self._edits.call(*rows.site[-1], old) if rows.site else None for rows, old in ((now, False), (then, True)))
+            # Two may be paired by their components alone, where the call that makes this one is what another list was made by.
+            anew = (self._edits.is_listed_anew(call, self._led(now.site))
+                    or call is not None and call.other is not None and call.other is not before_it)
             self._once(variables, now, None, now.go_through, then.made.given, now.made.given, anew)
         # The object that a source is a method of is a variable that the feed holds, for the source to go on by it.
         sources = {id(each.address): each for each in after.work.feeds
