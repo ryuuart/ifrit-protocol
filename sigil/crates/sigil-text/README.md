@@ -1127,6 +1127,10 @@ crate's `src/installed.rs`.
   on the baseline of the one round it: a layout of Parley's knows of no span
   within another where its styles are given by range. A test should assert that
   the glyphs of both have one baseline.
+- The two halves of a row that a shape parts are set as two lines, each with a baseline by what is in it. So an `InlineBox` 40 tall in the left
+  half of a row of type of 14 has the baseline there at 40, and the words that go on at the other side of the shape stay at
+  10.8. They were meant to be one line that something stands in. A test should assert that both halves have one baseline and one
+  top. Until then keep what is tall out of the lines that a shape parts.
 - What stands at the `Top` or the `Bottom` of a line that something else makes
   taller has its annotation and its marks where they would be in one it does not,
   since they are given their room before the lines are broken. A test should assert
