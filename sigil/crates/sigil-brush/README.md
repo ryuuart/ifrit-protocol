@@ -94,3 +94,9 @@ clipped to the region, by `sigil.brush.fill` in Python.
   widen. The lines are straight.
 - A ribbon's width reads neither a number drawn for each dab nor one each
   bristle keeps, since a band has neither.
+- A ribbon whose width changes inside a tight bend may have a pinhole there, a sliver a unit
+  long on the inner side of the bend: of the curve through (40, 200), (90, 60), (140, 220) and (190, 80)
+  with widths of 0, 26, 6, 26 and 0 there is one near (85, 69) and one near (144, 210), and with one
+  width all along there is none. A band that lies over itself was meant to be filled whole. A test should
+  assert that no point of such a band that is nearer to the path than half the least width round it is
+  outside of its outline by the nonzero rule. Until then stroke the band as well, a unit wide in the paint that fills it.

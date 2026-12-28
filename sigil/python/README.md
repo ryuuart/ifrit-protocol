@@ -2334,15 +2334,16 @@ A value CSS does not accept is refused where it was written, naming the
 element, the value and the property. `classes`, `id`, `key`, `attrs`,
 `style` and `ref` are the element's own. A `key` is any value a dict
 can hold as a key, and another is refused where it is written. A
-`sigil.page.Ref` passed as `ref` answers `bounds()` and
-`style(property)` after layout. `element.replace(width=60, padding=None)`
+`sigil.page.Ref` passed as `ref` answers `bounds`, which is
+`(x, y, width, height)`, and `style(property)` after layout. `element.replace(width=60, padding=None)`
 is a copy of an element with some of its declarations stated anew and those
 given as `None` taken back, and leaves the element as it was.
 
 `sigil.page.Page` is the document and a maker. A sketch makes one in
 `setup`, `Page(width, height, stylesheet=...)`, hands it the whole tree
 with `page.render(tree)` in every `draw`, and shows it by returning it or
-stacking it. The page changes only where the tree does. Children keep
+stacking it. A sketch that is a function makes one in its body and returns an
+element that shows it, `box(image(page))`, by the `image` of `sigil.elements`. The page changes only where the tree does. Children keep
 their identity by `key`, then by position, so CSS transitions run across
 frames on the sketch's clock, from the frame the tree changed in.
 
@@ -2611,9 +2612,10 @@ Keyword arguments are declarations, of three groups:
   tree's layout reads them. Under the layout a tree has when given none,
   `sigil.elements.BoxLayout`, they are CSS's box model with underscores
   for hyphens (`sigil.elements.LAYOUT`): `width`, `min_height`,
-  `padding`, `margin`, `border_width`, `gap`, `flex`, `align_items`,
+  `padding`, `margin`, `border_width`, `gap`, `align_items`,
   `justify_content`, `grid_template_columns`, `position`, `inset`,
-  `overflow` and the rest. A number is a length in the surface's units,
+  `overflow` and the rest, and `flex`, which an element takes for the three
+  of them that it states and which is no name of its own there. A number is a length in the surface's units,
   text is CSS as written (`"50%"`, `"1fr 2fr"`, `"0 0 1px"`, a zero
   needing no unit), a tuple or a list is its parts in
   order, each a number or text. Of what one element states, a setting for
@@ -6059,7 +6061,8 @@ stone_side = model(solids.extrude(path, 0.3, parts=("sides", "back")), material=
 ```
 
 The same path and settings answer the same mesh, so either call may stand
-in `draw`; a file is read again each time, so it is read in `setup`. It
+in `draw`. So may `read`, since a file is read once until it changes on disk, but
+not of a `.gltf`, which is read at every call: read that in `setup`. This module
 needs NumPy (`sketches/mesh_generators.py`, `sketches/mesh_codecs.py`).
 
 ## Curves in space: `sigil.curves`
@@ -6966,8 +6969,9 @@ duration, delay, easing)`, `spring(time, start, end, stiffness, damping)`,
 `decay`, `loop`, `ping_pong`, `lerp`,
 `remap`, `clamp`, `ease(name)`, `cubic_bezier`. Durations take numbers
 or CSS times (`"600ms"`). `sigil.motion.EASINGS` names the stock curves.
-What a move goes between is two numbers, two colours as CSS text, or two
-arrays, lists or named tuples of numbers, such as two places.
+What a `tween`, a `lerp` and `keyframes` go between is two numbers, two colours as CSS text, or two
+arrays, lists or named tuples of numbers, such as two places. A spring goes between two
+numbers or two NumPy arrays.
 
 `sigil.color` mixes and converts colours: `mix(start, end, amount)`, in
 Oklab unless `space=` is `"srgb-linear"`, as light mixes, or `"srgb"`, each
@@ -8845,6 +8849,10 @@ command mends that, the command.
   velocities[:, 0]], 1)` goes at 1.3 after ten times round in steps of 1/120, and at 1.7 in steps of 1/60, and its circle opens. It was
   meant to go round at one speed. A test should assert that it goes at 1 within a hundredth after ten rounds. Until then
   take a smaller `time_step`, or set the length of `points.velocities` again after each step.
+- `points.values` holds a name that an `Emitter` gives only once a point was born of it, so in the first frame, where no time has passed,
+  `points.values["size"]` is a `KeyError`. It was meant to be an empty array then, one number for each of no points. A test should
+  assert that after `points.step(0, emitters=[emitter])` it has a length of 0. Until then call `points.emit(emitter, 0)` as the points are
+  made, which bears none and makes the name known.
 - A range of an `Emitter` whose first end is above its second is taken as the numbers between them, so
   `angle=("350deg", "10deg")` throws every way but the narrow one that was meant, over the right. It was meant to be read as the
   short way round, or refused. A test should assert the one or the other. Until then write `("-10deg", "10deg")`.
@@ -8899,13 +8907,18 @@ command mends that, the command.
   box(scene(ball), classes="fades"))` and `when(second, ...)` with the same body the
   second scene holds it in the frame in which the two turn. Until then let the first
   panel go at once, or make each scene a body of its own.
-- A body, a light or a camera made at the top of the file is a value, and a scene
-  or a group in a sketch that is a function refuses it by printing all its
+- A body, a light or a camera made at the top of the file is a value. Where the package reads the file, as `sigil.render("one.py")` and the
+  command line do, it is refused at the line that makes it, with what to write. Where Python runs the file by itself, or a test
+  makes it, a scene or a group in a sketch that is a function refuses it by printing all its
   fields, with no word of what to write. It was meant to say so, as the other
   refusals do. A test should assert that `scene(BALL)`, with `BALL = sphere(1)`
   above the function, is refused with the advice to call `sphere` in the body.
   `material(...)` made there is taken, and `instances(BALL, ...)` too. A light given to a
   `group` there is refused as no object, and in a function it is taken.
+- The `rotation` of a body that was turned by four numbers of another length than 1 is read wrong: after `body.quaternion = (0, 0, 1, 1)`
+  it is drawn a quarter turned about z, and `body.rotation.z` answers 2.03 and not 1.57, so that `body.rotation.x += 0.0001` has it jump.
+  Four numbers of any length were meant to be one turn, as they are where it is drawn. A test should assert that the `rotation` read is that of
+  the same four divided by their length. Until then write them of length 1, as `sigil.world.quaternion` answers them.
 - A place, a scale or a turn of a body that is a finite number too large for the
   renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
   by the line that made the body. It was meant to be refused where it is written. A
@@ -8993,6 +9006,10 @@ command mends that, the command.
   together than with the brighter of the two alone. Until then give `environment=` the
   surroundings of the panels that are only to be mirrored, `studio_surroundings({...})`, or
   `lamps=None`.
+- `position="sticky"` is taken and holds nothing: the element stays where the flow puts it, and its insets are passed over, so
+  `box(position="sticky", top=20, left=10)` stands at 0, 0 where `"relative"` has it 20 down and 10 across. It was meant to keep
+  that far from the edges of what cuts it, as CSS has it, or to be refused, since nothing here scrolls. A test should assert the one or the
+  other. Until then state `"relative"`, or move it by `translate_y`.
 - A box that takes the width of the narrowest its words can be, `width="min-content"`, is as tall in a column as if they
   stood on one line, so what is under it stands over its words; in a row it is as tall as they are. It was meant to be that in both. A
   test should assert that `box(text("one two three"), width="min-content")` is as tall in a
@@ -9040,6 +9057,11 @@ command mends that, the command.
   `paint.stroke`, a `background` or a `stroke` is stretched over the element. It was meant to be of the element for all of them. A test should assert that a
   shader of `uv.x` as a border 10 wide is as red at the right end of a box 100 wide on a page of 200 as on one of 100. Until then
   use `paint.stroke(shader, width, align="inside")`.
+- A function given as a `filter` or a `backdrop_filter` is not run again as a signal that it reads is written: with
+  `filter=lambda drawing: filters.blur(drawing, level())` the picture stays as `level` had it at first, no new one is made, and
+  nothing is said. It was meant to be followed, as a `canvas` follows what it reads, or to be warned of. A test should assert that after
+  `level.set(6)` the next frame has a picture, with the edge of the box blurred. Until then read the signal in a computed that
+  answers the function: `filter=computed(lambda: (lambda drawing, by=level(): filters.blur(drawing, by)))`.
 - What an element shows is held as it is given: a `sigil.elements.Span`
   whose `style` or `parts` a sketch writes to, and a list given as
   `content` to a kind of a sketch's own, change in the element that has
@@ -9048,6 +9070,10 @@ command mends that, the command.
   that a span refuses to be written to, and that a list given as content
   and edited leaves what both trees show unchanged. Until then make
   another span, and give such a kind a new list or a tuple.
+- What is refused is printed whole in the refusal, and a `Shader` is all of its program and every number of its uniforms in one line:
+  `span("lost", color=shader(PROGRAM, points=places))` is told that it takes a colour, and then hundreds of characters
+  of WGSL. It was meant to be named in short, as its `describe` begins, "shader of 12 lines". A test should assert that the message is no
+  longer for a program of a hundred lines than for one of a single line. Until then read the message up to its first "not".
 - A signal in a `span` is followed where a text shows the span, and nowhere
   else: a kind of a sketch's own given `content=[span(level)]`, or
   `labels=[span(level)]` for a name it declares, is handed the span with the
@@ -9177,7 +9203,8 @@ command mends that, the command.
   and `fills.turbulence(("red", "3px"), "blue")` with Python's as well. A word that is none, as in `plot.label("a", 0, 0, anchor="left")`,
   is refused only as the plot is drawn, and `fills.distance(path, *stops, repeat="reflect")` is taken for
   `repeat=True`. `shapes.sector(inner_radius="50%")`, a share that is a number, answers with Python's error for a comparison, and
-  `graphics.glyphs(layout, layout.glyphs)`, which takes the letters as `layout.rest` answers them, with one about the number of arguments. Each was meant to name its
+  `graphics.glyphs(layout, layout.glyphs)`, which takes the letters as `layout.rest` answers them, with one about the number of arguments. `brush.paint` and
+  `brush.fill` with a gradient as the `color` say that it "is not iterable", with no word that a stroke is of one colour. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
 - `sigil.solids.read` takes no notice of a `crease_angle` where the file says how each point faces: `crease_angle=0`, which asks for
@@ -9489,6 +9516,9 @@ command mends that, the command.
   updated. It was meant to lay the page out first, as it does after `page.render(...)`. A
   test should assert that the bounds asked straight after each are the new ones. Until then
   call `page.update(0)` between.
+- The `bounds` of a `sigil.page.Ref`, asked straight after `page.render(...)`, are those of before, and `(0, 0, 0, 0)` the first time,
+  until the page is next laid out, where `page.bounds(...)` lays it out and answers the new ones. The two were meant to agree. A test should
+  assert that after each `render` they do, whichever is asked first. Until then call `page.update(0)` between.
 - `Page.from_html("pages/one.html", ...)` where no such file is answers a page that shows
   those words, since what is no file is taken for markup. A name that was misspelt was meant
   to be refused, with where it was looked for. A test should assert that text with no `<` in
@@ -9497,6 +9527,11 @@ command mends that, the command.
   read as the list of its names. It was meant to be none, as for an element of `sigil.elements`. A test should
   assert that `page.div("a", classes={"lit": False})` has no class. Until then write
   `classes=["lit"] if lit else []`.
+- A picture that a page names by an address is not drawn, and nothing is said: an `<img>` in `sigil.page.html(...)` or
+  `Page.from_html(...)` keeps its room and is empty, and a `background` of `url(...)` shows nothing, be the address a path, one of `file:` or one of
+  `data:`. It was meant to be drawn where the picture is on this machine, or to be reported, as a `backdrop-filter` is. A test should
+  assert that a page with such an `<img>` shows the picture, or that the report names it. Until then show it by
+  `sigil.page.image(io.image("harbour.png"))`, or draw it over the place that `page.bounds("img")` answers.
 - In a page, CSS `backdrop-filter`, masks and filters other than blur and
   drop shadow are not drawn; see `crates/sigil-page`. An element of
   `sigil.elements` takes all three.
@@ -9525,6 +9560,17 @@ command mends that, the command.
   be put out stays lit. It was meant to end the sketch, as a session that is finished does. A
   test should assert that a still of a sketch that gave a function to `on_cleanup` has called
   it once. Until then make the still by a `Session` and call its `finish()`.
+- `sigil render` refuses some numbers by the word of Python and not by the option that was typed: `--frames 0` is told that
+  "'frames' is at least 1, not 0", `--max-size 0` that "'max_size' is", and `--duration`, `--width` and `--quality` are alike, where
+  `--fps 0` is told of "argument --fps". Each was meant to name its option. A test should assert that the message for each of the five
+  holds the option with its dashes. Until then read the word as the option of that name.
+- The name of a still is looked at only once the sketch has been drawn. So `sigil render orbit.py -o orbit.jpg` where Pillow is
+  not installed runs all of the sketch up to its time and is then told to install it, and so is a name that ends in no format,
+  `orbit.xyz`, refused. Both were meant to be refused first, as nothing drawn changes them. A test should assert that the body of the sketch
+  is not called in either. Until then write a `.png`, or see by `sigil info` whether Pillow is there.
+- `sigil plates` of a folder that holds no Python file says "0 of 0 plates hold" and answers 0, so a check of a folder that was
+  moved passes. It was meant to fail, as it does for a folder that is not there. A test should assert that it answers 1 and
+  names the folder. Until then have what runs it look for the names that it prints.
 - A still too large for the device is refused only once the sketch has run: one of
   `size=(1440, 9000)` at a `pixel_ratio` of 2, on a device whose textures have 16384 pixels
   to a side, runs its body, makes all that is on it and is then told that its frame

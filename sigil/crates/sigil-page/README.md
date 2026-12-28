@@ -102,8 +102,10 @@ drawn.
 - Of CSS filters, `blur()` and `drop-shadow()` are applied.
 - A paint only one renderer can supply (a registered texture, a custom
   paint or a pattern) is not drawn.
-- There is no scripting and no network: a page is its nodes and its
-  style sheets.
+
+Not reported: there is no scripting and no network. A page is its nodes and its
+style sheets, a script is passed over, and nothing named by a URL is fetched, one of
+`file:` or `data:` neither, so an `<img>` keeps its room and is empty.
 
 Not reported, where it was meant to be: the engine draws no `<select>` and no
 `<progress>`, and of an `<input type="range">` an empty frame, while a button, a
