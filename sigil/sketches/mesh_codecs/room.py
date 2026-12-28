@@ -1,6 +1,7 @@
 """The room the stone is seen in, and the steel that holds its pieces where they belong."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from math import cos, sin
 
 import numpy as np
@@ -33,13 +34,18 @@ def sweep(floor: float, back: float, reach: float, turned: float = 0.0):
     return model(Mesh.grid(points, normals), rotation=(0, turned, 0), material=material(PAPER, roughness=1, specular=0))
 
 
-def lit(*things, view, target: Sequence[float] = (0, 0.3, 0.03), reach: float = 0.36, floor: float | None = 0.0, turned: float = 0.0, **said):
+def lamps(panels, reach: float, target):
+    """The panels' lamps. What a chisel leaves lies so slant to the key that it would shade itself, and is lifted off itself a little more."""
+    return [replace(lamp, shadow_normal_bias=2.0) for lamp in kit.studio_lamps(panels, reach=reach, target=target)]
+
+
+def lit(*things, view, target: Sequence[float] = (0, 0.3, 0.03), reach: float = 0.36, floor: float | None = 0.0, turned: float = 0.0, panels=PANELS, **said):
     """Things under the lamps of the sheet, on a paper that goes up behind them, where a lamp of its own makes a pool of light."""
     if floor is None:                       # seen against one colour, for what hangs free
-        return kit.studio(*things, view, panels=PANELS, reach=reach, target=target, ground=PAPER, **{"background": PAPER} | said)
+        return kit.studio(*things, view, panels=panels, lamps=lamps(panels, reach, target), reach=reach, target=target, ground=PAPER, **{"background": PAPER} | said)
     wash = spot_light((target[0] + 0.2 * reach, target[1] + 0.35 * reach, -0.6 * reach), (target[0] + 0.45 * reach, target[1] + 0.7 * reach, -2.6 * reach),
                       intensity=lumens(2600, 2.0 * reach), color="#fff1dd", inner_cone_angle="0deg", outer_cone_angle="66deg")
-    return kit.studio(*things, sweep(floor, -2.6 * reach, reach, turned), wash, view, panels=PANELS, reach=reach, target=target, ground=PAPER, **{"background": PAPER} | said)
+    return kit.studio(*things, sweep(floor, -2.6 * reach, reach, turned), wash, view, panels=panels, lamps=lamps(panels, reach, target), reach=reach, target=target, ground=PAPER, **{"background": PAPER} | said)
 
 
 STEEL = material("#2a2b2d", metallic=0.9, roughness=0.42)

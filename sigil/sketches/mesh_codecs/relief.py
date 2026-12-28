@@ -121,7 +121,9 @@ def volute(carving: Carving, side: int) -> None:
     outer = REACH * np.exp(-tight * wound)
     across = np.clip((outer - far) / (outer * (1 - np.exp(-tight * tau))), 0, 1)     # 0 at the outer edge of the band, 1 at the inner
     fillet = 0.0085 * np.exp(-((across - 0.10) / 0.085) ** 2) + 0.0040 * np.exp(-((across - 0.92) / 0.07) ** 2)
-    band = 0.036 + 0.024 * np.clip(wound / (TURNS * tau), 0, 1) + fillet - 0.0050 * np.sin(np.clip(across, 0, 1) * pi)
+    # From one turn to the next it does not step up, which would follow the places of the plan, but climbs over a little way.
+    climbed = wound - tau * (1 - eased(0.0, 0.0030, outer - far)) * (turns > 0)
+    band = 0.036 + 0.024 * np.clip(climbed / (TURNS * tau), 0, 1) + fillet - 0.0050 * np.sin(np.clip(across, 0, 1) * pi)
     carving.lay(np.where(far < 0.015, 0.056, band), far - REACH * np.exp(-tight * angle))
     boss = far / 0.0135
     carving.lay(0.056 + 0.016 * np.sqrt(np.clip(1 - boss ** 2, 0, 1)), far - 0.0135)

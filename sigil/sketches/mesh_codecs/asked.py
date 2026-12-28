@@ -23,7 +23,7 @@ CUT, LIFTED = 0.088, 0.052              # how high the saw goes through, and how
 
 
 def asking(shelf: Shelf) -> Element:
-    """Six pictures of one .stl, each with one more word."""
+    """Six pictures of one .stl, each with one thing more done to it."""
     made = leaf()
     file = shelf.save("scan.stl", writers.stl(lying(made.points) + STRAY, made.triangles))
     raw, sized = solids.read(file), solids.read(file, size=0.22)
@@ -40,17 +40,17 @@ def asking(shelf: Shelf) -> Element:
     weight = volume(made.points, made.triangles) * 1e6 * MARBLE
     figures = [
         kit.figure(picture(plain(raw), height=HIGH, view=far, target=middle, reach=170, floor=float(np.min(raw.measures[0], axis=0)[1])), label="As it is read", code="solids.read(file)",
-                   caption=f"{long:.0f} long and on its face, off to one side. The camera stands {1300:,} away, where the others stand 1.3."),
+                   caption=f"It is {long:.0f} long, on its face and off to one side. The camera stands {1300:,} away, where the others stand 1.3."),
         kit.figure(picture(plain(sized), *bar(), height=HIGH), label="So long", code="size=0.22",
                    caption="Its longest side is 0.22. It was moved to its own middle too, so the ground cuts it in half."),
         kit.figure(picture(plain(sized, rotation=UPRIGHT), *bar(), height=HIGH), label="Turned up", code='quaternion("-90deg", 0, 0)',
-                   caption="Said where it is placed. What the file means by up is nowhere asked."),
+                   caption="The turn is said where it is placed. Nothing asks what the file means by up."),
         kit.figure(picture(stood(plain(sized, rotation=UPRIGHT)), *bar(), height=HIGH), label="Stood", code="-thing.bounds.min[1]",
-                   caption="As far up as it reached below the ground, which is known once it is in a scene."),
+                   caption="It is lifted as far as it reached below the ground, which is known once it is in a scene."),
         kit.figure(picture(stood(model(dressed, rotation=UPRIGHT, scale=0.001, material=marble)), *bar(), height=HIGH), label="Dressed", code="Mesh.triangles(..., uvs)",
                    caption="A drawing needs places on it, which are given here: across and up, as from the front."),
         kit.figure(cut_leaf(HIGH), label="Sawn", code="by the sketch",
-                   caption=f"Cut at {CUT * 1000:.0f} mm: a face of {area(sawn(made.points, made.triangles, CUT)[2]) * 1e4:.1f} cm\N{SUPERSCRIPT TWO}. Closed, so it can be weighed: {weight:,.0f} g of marble.")]
+                   caption=f"It is cut at {CUT * 1000:.0f} mm, where its face is {area(sawn(made.points, made.triangles, CUT)[2]) * 1e4:.1f} cm\N{SUPERSCRIPT TWO}. A closed body can be weighed: the whole leaf is {weight:,.0f} g of marble.")]
     return kit.comparison(*figures)
 
 
@@ -75,15 +75,15 @@ def creases(shelf: Shelf) -> Element:
     def figure(file, angle, label: str, caption: str) -> Element:
         mesh = solids.read(file, crease_angle=angle)
         return kit.figure(picture(plain(mesh), height=HIGH, view=leaf_view(3.2, (-0.036, 0.078, 0.02))), label=label, code=f"crease_angle={angle!r}",
-                          caption=f"{caption} {counted(mesh)[0]:,} points.")
+                          caption=caption.format(f"{counted(mesh)[0]:,} points"))
 
     return kit.comparison(
-        figure(bare, 0, "bare.stl", "Every triangle flat."),
-        figure(bare, "30deg", "bare.stl", "What it is unless told: round, but for what is sharp."),
-        figure(bare, "60deg", "bare.stl", "The arrises of the leaf begin to go."),
-        figure(bare, "180deg", "bare.stl", "All one curve, and the edges look like soap."),
-        figure(smooth, 0, "smooth.obj", "This file has normals of its own, and"),
-        figure(smooth, "180deg", "smooth.obj", "no angle is asked of it. Nothing says so."))
+        figure(bare, 0, "bare.stl", "Every triangle is flat, with corners of its own: {}."),
+        figure(bare, "30deg", "bare.stl", "This is the angle unless one is said: round, but for what is sharp. It makes {}."),
+        figure(bare, "60deg", "bare.stl", "The arrises of the leaf begin to go: {}."),
+        figure(bare, "180deg", "bare.stl", "It is all one curve, and the edges look like soap: {}."),
+        figure(smooth, 0, "smooth.obj", "This file brought a normal for each of its {}. Those are kept."),
+        figure(smooth, "180deg", "smooth.obj", "So the angle changes nothing here, and nothing says that it was not used: {}."))
 
 
 def asked(shelf: Shelf) -> Element:

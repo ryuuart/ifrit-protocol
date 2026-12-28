@@ -10,12 +10,13 @@ from mesh_codecs.drawing import INK, RED
 from mesh_codecs.hero import DARKER, REDDER, red_points
 from mesh_codecs.pictures import BARE, picture
 from mesh_codecs.readers import read_points
-from mesh_codecs.shelf import Shelf
-from mesh_codecs.stone import pieces
+from mesh_codecs.shelf import LOST, Shelf
+from mesh_codecs.stone import pieces, whole
 
 HIGH = 430
+WRONG = 30                              # degrees that a guess may be off before it is called wrong
 MIDDLE = -0.170, 0.345, 0.030
-SAID = {"x": "where it is, across", "y": "how high", "z": "how far forward", "nx": "which way it was found to face", "ny": "", "nz": "", "intensity": "how much of the scanner's light came back"}
+SAID = {"x": "where it is, across", "y": "how high", "z": "how far forward", "nx": "which way it is thought to face", "ny": "", "nz": "", "intensity": "how much of the scanner's light came back"}
 
 
 def turned_to(normals):
@@ -33,13 +34,18 @@ def cloud(shelf: Shelf) -> Element:
     def seen(*things) -> Element:
         return picture(*things, height=HIGH, view=camera((MIDDLE[0] + 0.42, 0.50, 1.36), MIDDLE, fov="16.6deg"), target=MIDDLE, reach=0.2, floor=0.10)
 
+    # The stone itself is here to be asked how far each guess is off: by the nearest of its points.
+    nearest = np.concatenate([np.argmin((part ** 2).sum(1)[:, None] - 2 * part @ left.points.T + (left.points ** 2).sum(1), axis=1) for part in np.array_split(places, 60)])
+    off = np.degrees(np.arccos(np.clip((left.normals[nearest] * ways).sum(1), -1, 1))) > WRONG
+    broken = whole().outside(left.points[nearest]) < -LOST
     some = slice(None, None, 4)
-    hairs = instances(cylinder(0.00028, 0.012, material=material("#f4eee1", roughness=0.9)), places[some] + 0.006 * ways[some], rotation=turned_to(ways[some]))
+    hairs = instances(cylinder(0.00028, 0.012, material=material(roughness=0.9)), places[some] + 0.006 * ways[some], rotation=turned_to(ways[some]),
+                      color=np.where(off[some, None], (0.02, 0.02, 0.02, 1), (0.957, 0.933, 0.882, 1)))
     figures = kit.comparison(
         kit.figure(seen(red_points(places, back)), label="Points", code="instances(sphere(0.0012), places)", caption="It has a front and no back, since what looks away from the scanner was never seen. It cannot be cut or weighed."),
-        kit.figure(seen(red_points(places, back, 0.0009), hairs), label="And the way each faces", code="rotation=turned_to(normals)", caption="One hair in four. A guess already, made of the points nearest to it."),
+        kit.figure(seen(red_points(places, back, 0.0009), hairs), label="And the way each faces", code="rotation=turned_to(normals)", caption=f"It is a guess: square to the plane through a point's dozen nearest, and toward the scanner. One hair in four is drawn. Those more than {WRONG}\N{DEGREE SIGN} off are black: {off.mean():.0%} of all, and {off[broken].mean():.0%} on the break."),
         kit.figure(seen(model(Mesh.triangles(left.points, left.triangles.ravel(), left.normals), material=BARE)), label="The surface they are of", code="Mesh.triangles(...)",
-                   caption="This is not made from them. It is the stone that was scanned. Nothing here joins points into a surface."))
+                   caption="This is not made from them. It is the surface the points were taken from. Nothing here joins points into a surface."))
     lines, order = [line for line in table.head.splitlines()], np.argsort(places[:, 1])[:: len(places) // 44]
     first = next(at for at, line in enumerate(lines) if line.startswith("property"))
     rows = [(text("\n".join(lines[:first]), classes="mono"), f"{len(places):,} points, and no faces after them", "")]

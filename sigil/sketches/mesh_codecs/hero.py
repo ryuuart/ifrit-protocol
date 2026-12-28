@@ -1,4 +1,4 @@
-"""The stone on its mount: five pieces, each read from a file of another kind, stood where they belong."""
+"""The stone on its mount: five pieces out of five files of four kinds, stood where they belong."""
 
 from math import pi, radians, sin
 
@@ -33,7 +33,8 @@ def red_points(places, back, radius: float = DOT):
 def hero(shelf: Shelf) -> Element:
     """The picture at the head, turned a little to either side, with a line from each piece to the file it came from."""
     stuff = marble()
-    foot, right, crown, volute = (solids.read(file) for file in (shelf.foot, shelf.right, shelf.crown, shelf.volute))
+    foot, right, crown = (solids.read(file) for file in (shelf.foot, shelf.right, shelf.crown))
+    volute = solids.read(shelf.volute, crease_angle="180deg")       # it says how its facets lie and not how the surface does
     scan = read_points(shelf.left)
     stone = group(
         model(foot, position=APART["foot"], material=stuff),

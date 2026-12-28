@@ -35,9 +35,9 @@ def rows(table, binary: bool) -> bytes:
     return "".join(" ".join(f"{value:g}" for value in row) + "\n" for row in table.tolist()).encode()
 
 
-def obj(points, triangles, *, normals=None, on_texture=None, colors=None, stuff: str = "") -> bytes:
+def obj(points, triangles, *, normals=None, on_texture=None, colors=None, stuff: str = "", name: str = "") -> bytes:
     """Lines of text: a ``v`` for a place, a ``vt`` and a ``vn``, and an ``f`` for a face, whose corners name one of each."""
-    lines = [f"mtllib {stuff}.mtl", f"usemtl {stuff}"] if stuff else []
+    lines = [*([f"mtllib {stuff}.mtl", f"usemtl {stuff}"] if stuff else []), *([f"o {name}"] if name else [])]
     tail = [""] * len(points) if colors is None else [" " + " ".join(f"{part / 255:.4g}" for part in color[:3]) for color in np.asarray(colors).tolist()]
     lines += [f"v {x:.6g} {y:.6g} {z:.6g}{said}" for (x, y, z), said in zip(np.asarray(points).tolist(), tail)]
     if on_texture is not None:

@@ -116,19 +116,25 @@ def fewer(points, triangles, goal: int):
     return points[used], places.reshape(-1, 3)
 
 
-def away(places, points, triangles):
+def away(places, points, triangles, many: int = 48):
     """How far each place lies from a surface: from the nearest point of the nearest triangle, and not from its corners."""
-    looked = 40 if len(triangles) > 10_000 else 300
     corners = points[triangles]
-    middles = corners.mean(1)
-    reaches = np.linalg.norm(corners - middles[:, None], axis=2).max(1)
-    looked, found = min(looked, len(triangles)), []
-    for some in np.array_split(places, max(len(places) * len(triangles) // 8_000_000, 1)):
-        square = (some ** 2).sum(1)[:, None] - 2 * some @ middles.T + (middles ** 2).sum(1)
-        # No triangle is nearer than its middle is, less how far it reaches from there.
-        first = np.argpartition(np.sqrt(np.maximum(square, 0)) - reaches, looked - 1, axis=1)[:, :looked]
-        found.append(_to_triangles(some[:, None], *(corners[first][:, :, corner] for corner in range(3))).min(1))
-    return np.concatenate(found)
+    low, high = corners.min(1), corners.max(1)
+    # The places are taken in small boxes, halved along their longest side until each holds few.
+    boxes, found = [np.arange(len(places))], np.zeros(len(places))
+    while boxes:
+        box = boxes.pop()
+        some = places[box]
+        if len(box) > many:
+            order = box[np.argsort(some[:, np.argmax(np.ptp(some, axis=0))])]
+            boxes += [order[:len(order) // 2], order[len(order) // 2:]]
+            continue
+        least, most = some.min(0), some.max(0)
+        # Some corner is so near to the middle of the box, so no triangle that stays farther off than that from all of it is the nearest.
+        near = np.sqrt(((points - (least + most) / 2) ** 2).sum(1).min()) + np.linalg.norm(most - least) / 2
+        near = corners[(np.maximum(np.maximum(low - most, least - high), 0) ** 2).sum(1) <= near ** 2]
+        found[box] = _to_triangles(some[:, None], *(near[None, :, corner] for corner in range(3))).min(1)
+    return found
 
 
 def _to_triangles(place, first, second, third):

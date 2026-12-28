@@ -4,27 +4,27 @@ import numpy as np
 
 from sigil import kit, solids
 from sigil.elements import Element, box, text
-from sigil.world import material, model
+from sigil.world import model
 
 from mesh_codecs import writers
+from mesh_codecs.dyed import dyed, matched
 from mesh_codecs.leaf import colors, leaf, places_on_drawing
 from mesh_codecs.pictures import BARE, leaf_view, plain
-from mesh_codecs.readers import dress_of
+from mesh_codecs.readers import dress_of, encoded
 from mesh_codecs.room import lit
 from mesh_codecs.shelf import Shelf, counted, weighed
 from mesh_codecs.skin import Skin
-from mesh_codecs.weather import laid
 
 HIGH, WIDE = 430, 325
 KINDS = "glb", "obj", "stl", "ply"
-WAXED = {"name": "Waxed marble", "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.32}}
+GILT = {"name": "Gilding", "pbrMetallicRoughness": {"metallicFactor": 0.85, "roughnessFactor": 0.34, "baseColorFactor": [1.0, 0.70, 0.29, 1]}}
 
 
 def written(kind: str, made: Skin, lanes: dict | None = None, **said) -> bytes:
     """A surface as a file of a kind, with whatever lanes it is given that the kind has a place for."""
     lanes = lanes or {}
     if kind == "stl":
-        return writers.stl(made.points, made.triangles)
+        return writers.stl(made.points, made.triangles, **said)
     if kind == "ply":
         return b"".join(writers.ply(made.points, made.triangles, **lanes))
     return getattr(writers, kind)(made.points, made.triangles, **lanes, **said)
@@ -40,8 +40,8 @@ def as_it_says(file, mesh):
     dress = dress_of(file)
     if dress is None:                                       # an .stl says which way each facet faces, and no more
         return model(solids.read(file, crease_angle=0), material=BARE)
-    drawing = laid(places_on_drawing(dress.places), dress.colors, 333, 366)
-    return model(mesh, material=material(color_texture=drawing, roughness=dress.stuff.get("roughnessFactor", 0.6)))
+    tint = tuple(encoded(dress.stuff.get("baseColorFactor", (1, 1, 1))[:3]).tolist())
+    return dyed(mesh, matched(dress.places, dress.colors, mesh), stuff={"color": tint, "roughness": dress.stuff.get("roughnessFactor", 0.6), "metallic": dress.stuff.get("metallicFactor", 0)})
 
 
 def halves(left, right) -> Element:
@@ -60,14 +60,14 @@ def halves(left, right) -> Element:
 def pictures(shelf: Shelf) -> tuple[Element, dict]:
     """The leaf from each kind of file, half of it as the file says and half as solids.read has it, and what was read."""
     made, lanes = leaf(), lanes_of(leaf(), colors())
-    more = {"glb": {"stuff": WAXED, "name": "Leaf"}, "obj": {"stuff": "marble"}}
+    more = {"glb": {"stuff": GILT, "name": "Leaf"}, "obj": {"stuff": "marble", "name": "Leaf"}}
     files = {kind: shelf.save(f"leaf.{kind}", written(kind, made, lanes, **more.get(kind, {}))) for kind in KINDS}
     meshes = {kind: solids.read(file) for kind, file in files.items()}
     captions = {
-        "glb": "Colour at each point, as light, and a material by name: waxed, so it shines.",
-        "obj": "Colour as three more numbers behind each place, which no standard says. The material is a name in another file.",
-        "stl": "Triangles, each with its own three corners and the way it faces. Nothing else has a place.",
-        "ply": "Colour as three columns of bytes, for whoever knows them by their names."}
+        "glb": "It has a colour at each point, as light, and a material with its numbers. This one is gilding: a metal, and smooth.",
+        "obj": "Its colours are three more numbers behind each place, which no standard says. The material is a name in another file.",
+        "stl": "It has triangles, each with its own three corners and the way it faces. Two bytes to each are spare, and some programs put a colour there.",
+        "ply": "Its colours are three columns of bytes, for whoever knows them by their names."}
     figures = [kit.figure(halves(as_it_says(files[kind], meshes[kind]), plain(meshes[kind])), label=f"leaf.{kind}", caption=captions[kind]) for kind in KINDS]
     return kit.comparison(*figures), {kind: (files[kind], meshes[kind]) for kind in KINDS}
 
@@ -79,14 +79,14 @@ def crossing(shelf: Shelf, read: dict) -> Element:
     lanes = lanes_of(patch, np.full((len(patch.points), 3), 90))
     here = {"file": lambda words: text(words), "left": lambda words: text(words, classes="is_left"), "none": lambda _="": text("\N{EM DASH}", classes="is_none")}
 
-    def told_apart(kind: str, name: str, base: dict, **more) -> bool:
+    def told_apart(kind: str, lane: str, base: dict, /, **more) -> bool:
         """Whether what is read is another mesh once the file says one thing more."""
-        without = {lane: values for lane, values in base.items() if lane != name}
+        without = {each: values for each, values in base.items() if each != lane}
         one, other = (shelf.read(f"one.{kind}", written(kind, patch, given, **said)) for given, said in ((without, {}), (base, more)))
         return one.measures != other.measures
 
-    def cell(kind: str, name: str, words: str, **more):
-        return here["file" if told_apart(kind, name, lanes, **more) else "left"](words)
+    def cell(kind: str, lane: str, words: str, /, **more):
+        return here["file" if told_apart(kind, lane, lanes, **more) else "left"](words)
 
     # A facet that says it faces another way than its corners do is read as the same facet.
     true = writers.stl(patch.points, patch.triangles)
@@ -104,8 +104,9 @@ def crossing(shelf: Shelf, read: dict) -> Element:
         ("faces", here["file"]("triangles"), here["file"](f"any number of corners: 5 are read as {counted(five)[1]} triangles"), here["file"]("triangles"), here["file"]("any number of corners")),
         ("which way it faces", cell("glb", "normals", "at each point"), cell("obj", "normals", "at each corner"), here[facets]("one a facet, worked out anew"), cell("ply", "normals", "nx ny nz")),
         ("places on a texture", cell("glb", "on_texture", "TEXCOORD_0"), cell("obj", "on_texture", "vt"), here["none"](), cell("ply", "on_texture", "s t, u v or texture_u texture_v")),
-        ("colour", cell("glb", "colors", "COLOR_0, as light"), cell("obj", "colors", "behind each v, by custom"), here["none"](), cell("ply", "colors", "red green blue, as in a picture")),
-        ("what it is made of", cell("glb", "", "materials, with their drawings", stuff=WAXED), cell("obj", "", "a name, in a .mtl beside it", stuff="marble"), here["none"](), here["none"]()),
+        ("colour", cell("glb", "colors", "COLOR_0, as light"), cell("obj", "colors", "behind each v, by custom"), cell("stl", "", "two spare bytes, by custom", spare=0xFFFF), cell("ply", "colors", "red green blue, as in a picture")),
+        ("its parts by name", cell("glb", "", "meshes and nodes", name="Leaf"), cell("obj", "", "o and g, over their faces", name="Leaf"), here["none"](), here["none"]()),
+        ("what it is made of", cell("glb", "", "materials, with their drawings", stuff=GILT), cell("obj", "", "a name, in a .mtl beside it", stuff="marble"), here["none"](), here["none"]()),
         ("where it stands", cell("glb", "", "a node with a place, a turn and a scale", place=(0, 1, 0)), here["none"](), here["none"](), here["none"]()),
         ("its unit", here["file"]("the metre, by the standard"), here["none"](), here["none"](), here["none"]()),
         ("which way is up", here["file"]("y, by the standard"), here["none"](), here["none"](), here["none"]()),

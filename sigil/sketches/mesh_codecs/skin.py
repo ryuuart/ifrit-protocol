@@ -105,7 +105,7 @@ def skin(field, start, cell: float) -> Skin:
     normals = np.stack(slopes, axis=1)
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
 
-    # A square joins the points of the four cells round every edge of the lattice that is crossed.
+    # A square joins the points of the four cells round every edge of the lattice that is crossed: two triangles, one after the other.
     triangles = []
     for axis in range(3):
         one, two = (axis + 1) % 3, (axis + 2) % 3
@@ -116,8 +116,32 @@ def skin(field, start, cell: float) -> Skin:
         outward = first[tuple(edges.T)]
         square = np.stack([index[tuple((edges - a * step[one] - b * step[two]).T)] for a, b in ((1, 1), (0, 1), (0, 0), (1, 0))], axis=1)
         square[~outward] = square[~outward][:, ::-1]
-        triangles += [square[:, [0, 1, 2]], square[:, [0, 2, 3]]]
+        triangles.append(np.stack([square[:, [0, 1, 2]], square[:, [0, 2, 3]]], axis=1).reshape(-1, 3))
     return Skin(start + cell * (cells + within), np.concatenate(triangles), normals)
+
+
+def settled(made: Skin, field, cell: float) -> Skin:
+    """A surface with each of its points brought to where a field is nothing, and facing the way the field grows there.
+
+    ``field`` answers for places anywhere. No point goes farther than the cell it was found in.
+    """
+    def grows(points):
+        steps = 0.5 * cell * np.eye(3)
+        return np.stack([field(points + step) - field(points - step) for step in steps], axis=1) / cell
+
+    points = made.points
+    for _ in range(4):
+        slopes = grows(points)
+        by = -(field(points) / np.maximum((slopes ** 2).sum(1), 0.05))[:, None] * slopes
+        points = points + by * np.minimum(1, 0.4 * cell / np.maximum(np.linalg.norm(by, axis=1, keepdims=True), 1e-12))
+        gone = points - made.points
+        points = made.points + gone * np.minimum(1, 0.9 * cell / np.maximum(np.linalg.norm(gone, axis=1, keepdims=True), 1e-12))
+    # Of the two ways to part a square the one that lies nearer to the surface is taken, so that a ridge runs along edges.
+    (first, second, third), fourth = made.triangles[::2].T, made.triangles[1::2, 2]
+    as_it_is, other = (np.abs(field((points[one] + points[two]) / 2)) for one, two in ((first, third), (second, fourth)))
+    triangles = np.where((other < 0.5 * as_it_is)[:, None], np.column_stack([first, second, fourth, second, third, fourth]), np.column_stack([first, second, third, first, third, fourth]))
+    normals = grows(points)
+    return Skin(points, triangles.reshape(-1, 3), normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12))
 
 
 def bodies(made: Skin, least: float = 0.05) -> Skin:

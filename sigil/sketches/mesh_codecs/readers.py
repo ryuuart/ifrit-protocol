@@ -47,6 +47,12 @@ class Dress(NamedTuple):
     stuff: dict
 
 
+def encoded(light):
+    """Amounts of light as the numbers that a picture holds for them."""
+    light = np.asarray(light)
+    return np.where(light <= 0.0031308, 12.92 * light, 1.055 * light ** (1 / 2.4) - 0.055)
+
+
 def dress_of(file: Path) -> Dress | None:
     """The colours a .glb, an .obj or a .ply gives its points, and what the .glb says it is made of. An .stl has neither."""
     if file.suffix == ".ply":
@@ -65,6 +71,5 @@ def dress_of(file: Path) -> Dress | None:
             accessor = said["accessors"][attributes[name]]
             return np.frombuffer(data, "<f4", accessor["count"] * wide, start + said["bufferViews"][accessor["bufferView"]]["byteOffset"]).reshape(-1, wide)
 
-        light = lane("COLOR_0", 4)[:, :3]
-        return Dress(lane("POSITION", 3), np.where(light <= 0.0031308, 12.92 * light, 1.055 * light ** (1 / 2.4) - 0.055), said["materials"][0]["pbrMetallicRoughness"])
+        return Dress(lane("POSITION", 3), encoded(lane("COLOR_0", 4)[:, :3]), said["materials"][0]["pbrMetallicRoughness"])
     return None
