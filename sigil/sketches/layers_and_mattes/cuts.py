@@ -15,8 +15,8 @@ from sigil.signals import Readable, computed
 
 from .form import shown as as_picture
 from .look import CHECKER, INK, RED, pixel, shown, still
-from .plates import FROM, GREEN, LOOSE, SIZE, card, embers, garbage, leaf_on_nothing, shot_on_blue, shot_on_green, sprig
-from .shot import BLUE, HEIGHT, WIDTH, cut, growth, keyed, moment, night, pen, unspilled
+from .plates import FROM, GREEN, LOOSE, SIZE, bare_wall, card, embers, garbage, leaf_on_nothing, shot_on_blue, shot_on_green, sprig
+from .shot import BLUE, HEIGHT, LEAF, WIDTH, cut, growth, keyed, moment, night, pen, without_the_wall
 
 CELL = 150, 112
 
@@ -31,13 +31,13 @@ def readings(picture, plate, wall: str) -> list:
     return [mask(picture, by, mode=mode, invert=invert) for by, mode in ((plate, "alpha"), (plate, "luminance"), (keyed(plate, wall), "alpha")) for invert in (False, True)]
 
 
-# Each plate: what it is, the picture that it cuts, the colour of its wall, which of the three ways serves, if any does, and what is seen.
+# Each plate: what it is, the picture that it cuts, the colour of its wall, which of the three ways serve, if any do, and what is seen.
 PLATES = (
-    ("A chart", card, scene_for_the_card, BLUE, 0, "Greys that are opaque, beside white that goes clear. Coverage sees the right half alone, and light sees no difference. There is no blue in it, so by colour it comes out as by coverage."),
-    ("Embers on black", embers, embers, BLUE, 1, "The black is as opaque as the fire. It has no outline, only light."),
-    ("A leaf on nothing", leaf_on_nothing, leaf_on_nothing, BLUE, 0, "It was drawn, and drawn alone. Read by light its veins let the page through."),
-    ("The spray, on blue", shot_on_blue, shot_on_blue, BLUE, 2, "By light a wall as dark as {wall} of 255 is not gone, and what is in the shade is no lighter. By colour the wall goes and no leaf does."),
-    ("The spray, on green", shot_on_green, shot_on_green, GREEN, None, "Nothing serves. By colour the leaf goes with the wall, which is why no plant is shot before green."),
+    ("A chart", card, scene_for_the_card, BLUE, (0, 2), "Greys that are opaque, beside white that goes clear. Coverage sees the right half alone, and light sees no difference. No grey has more blue than red or green, so by colour it comes out as by coverage."),
+    ("Embers on black", embers, embers, BLUE, (1,), "The black is as opaque as the fire. It has no outline, only light."),
+    ("A leaf on nothing", leaf_on_nothing, leaf_on_nothing, BLUE, (0, 2), "It was drawn, and drawn alone, and there is no wall for a key to take. Read by light its veins let the page through."),
+    ("The spray, on blue", shot_on_blue, shot_on_blue, BLUE, (2,), "By light a wall as dark as {wall} of 255 is not gone, and what is in the shade is no lighter. By colour the wall goes and no leaf does."),
+    ("The spray, on green", shot_on_green, shot_on_green, GREEN, (), "Nothing serves. By colour the leaf goes with the wall, which is why no plant is shot before green."),
 )
 WAYS = (("by coverage", "mask(picture, plate)"), ("by light", 'mask(…, mode="luminance")'), ("by colour", "mask(picture, keyed(plate, wall))"))
 
@@ -48,7 +48,7 @@ def crossing() -> Element:
     for name, plate, picture, wall, serves, said in PLATES:
         cells += [box(text(name, classes="label"), text(said.format(wall=let_through(wall)), classes="caption"), gap=4), shown(plate(), *CELL)]
         for place, made in enumerate(readings(picture(), plate(), wall)):
-            right = serves is not None and place == 2 * serves
+            right = place % 2 == 0 and place // 2 in serves
             cells.append(shown(made, *CELL, outline=(2, "solid", RED) if right else None, outline_offset=2 if right else None))
     feet = [text(""), text("")] + [text(word, classes="caption", color=RED if place == -1 else None) for place in range(3) for word in ("kept", "invert=True, removed")]
     return box(*cells, *feet, display="grid", grid_template_columns=f"1fr repeat(7, {CELL[0]}px)", column_gap=10, row_gap=12, align_items="start")
@@ -69,35 +69,38 @@ STALK = 366, 74, 24, 12                         # where the thin stalk is, and h
 TIMES = 8
 
 
-def astray(matte) -> float:
-    """The share of a matte that is more than a tenth away from what the plant covers, which is known here because it was drawn."""
-    known = mask(cut(sprig(), *FROM, *SIZE), garbage())
-    one, other = (np.asarray(to_array(still(each, *SIZE)))[..., 3] / 255 for each in (matte, known))
-    return float((np.abs(one - other) > 0.1).mean())
+def astray(own: float) -> float:
+    """Of the pixels that the plant covers in part, the share where a key is more than a tenth away from how much that is, which is known here because it was drawn."""
+    plate = shot_on_blue()
+    key, known = mask(mask(plate, keyed(plate, own=own)), garbage()), mask(cut(sprig(), *FROM, *SIZE), garbage())
+    one, other = (np.asarray(to_array(still(each, *SIZE)))[..., 3] / 255 for each in (key, known))
+    edge = (other > 0.02) & (other < 0.98)
+    return float((np.abs(one - other) > 0.1)[edge].mean())
 
 
 def from_the_wall() -> Element:
-    """A loose matte and an exact one, then the night with a hole in it for the spray, and at last the colour of the wall taken out of the spray.
+    """A loose matte and an exact one, then the night with a hole in it for the spray, and at last the wall's share taken out of the colour of the spray.
 
     Under each picture stands a piece of the thin stalk, larger.
     """
     size = 24 * TIMES, 144
     plate, ground = shot_on_blue(), cut(night(), *FROM, *SIZE)
-    exact = mask(plate, keyed(plate))
+    key = keyed(plate, own=LEAF)
+    exact = mask(plate, key)
     clean = mask(exact, garbage())
     held = mask(ground, clean, invert=True)
-    printed, mended = (still(stack(held, layer(strip, blend_mode="plus-lighter")), *SIZE) for strip in (clean, unspilled(clean, SIZE)))
+    printed, mended = (still(stack(held, layer(strip, blend_mode="plus-lighter")), *SIZE) for strip in (clean, mask(mask(without_the_wall(plate, bare_wall(), key, SIZE), key, size=SIZE), garbage())))
 
     def step(whole, picture, name: str, code: str, said: str) -> Element:
         near = box(image(region(picture if isinstance(picture, Image) else still(picture, *SIZE), *STALK), width=STALK[2] * TIMES, height=STALK[3] * TIMES, image_rendering="pixelated"),
                    background=CHECKER, width=STALK[2] * TIMES, height=STALK[3] * TIMES)
         return kit.figure(box(whole, near, gap=6), label=name, code=code, caption=said)
 
-    steps = ((exact, "By colour alone", "mask(plate, keyed(plate))", "The clamp, its stand and the dark past the wall are not blue, so they stay."),
-             (clean, "Both", "mask(mask(…), garbage)", f"Two mattes, one within the other. {astray(clean):.1%} of it is more than a tenth away from what the plant covers, all at its edge."),
+    steps = ((exact, "By colour alone", "keyed(plate, own=0.3)", "The clamp, its stand and the dark past the wall are not blue, so they stay."),
+             (clean, "Both", "mask(mask(…), garbage)", f"Two mattes, one within the other. The key takes a leaf to have {LEAF:.0%} of the blue that a grey has, and {astray(LEAF):.0%} of the edge is then more than a tenth away from what the plant covers. Taken for a grey, {astray(1):.0%} is."),
              (held, "The holdout", "mask(night, …, invert=True)", "The same matte, turned round. No night is laid where the spray will be."),
-             (printed, "Printed", "plus-lighter", "Two parts of one frame, each printed once. But some of the wall came with the stalk and with every edge: its spill."),
-             (mended, "The spill taken out", "blue ≤ (red + green) / 2", "Blue is held to the middle of the other two, and the stalk is brown. The matte is as it was."))
+             (printed, "Printed", "plus-lighter", "Two parts of one frame, each printed once. But a pixel that the plant half covers was seen half in blue, and that came with it."),
+             (mended, "The wall taken out", "seen − (1 − matte) × wall", "The wall was shot with nothing before it too, and its share is taken off. Blue is then held to the middle of the other two. The matte is as it was."))
     return kit.comparison(
         step(canvas(loose_line, width=size[0], height=size[1]), plate, "Drawn loose", "garbage = pen.path(…)", "It may be rough, so long as it touches nothing that is wanted."),
         *(step(shown(picture, *size), picture, *said) for picture, *said in steps), grid_auto_columns=f"{size[0]}px", justify_content="space-between", gap=None)
@@ -198,7 +201,7 @@ def may_be_one(time) -> Element:
         ("A wipe", computed(lambda: mask(picture, wipe(0.15 + 0.7 * there_and_back()))), "linear_gradient(…, t, t)", "Two stops at one place, moved by the clock."),
         ("Rings, as on water", computed(lambda: mask(picture, iris(0.25 + 0.6 * there_and_back()))), 'spread_method="repeat"', "The same two stops, again and again from the middle."),
         ("A figure", lambda: mask(picture, leaf_shape(), size=MATTE), "mask(picture, leaf)", "Whatever covers. A leaf is a window on the shot, teeth and all."),
-        ("Drawn frame by frame", computed(lambda: mask(picture, frame(comes_up, turn(), columns=4), size=MATTE)), "frame(strip, t * 2)", None),
+        ("Drawn frame by frame", computed(lambda: mask(picture, frame(comes_up, turn(), columns=4), size=MATTE)), "frame(strip, t * 2)", "One of four drawings, by the clock: a seed comes up."),
     )
     return kit.comparison(kit.figure(shown(made if isinstance(made, Readable) else made(), *MATTE), strip() if code.startswith("frame") else None, label=name, code=code, caption=said)
                           for name, made, code, said in figures)

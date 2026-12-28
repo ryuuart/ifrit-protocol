@@ -80,7 +80,7 @@ def words(sheet: page.Page) -> None:
         return page.div(page.div(what, font_size=9, letter_spacing="0.12em", text_transform="uppercase", color="#b7a48a"), page.div(who, font_size=13, font_weight=600))
 
     sheet.render(page.div(
-        page.div("A picture in eight strips", font_size=10.5, letter_spacing="0.22em", text_transform="uppercase"),
+        page.div("One picture in four layers", font_size=10.5, letter_spacing="0.22em", text_transform="uppercase"),
         page.div("Winter", page.br(), "Cherry", font_size=112, font_weight=800, letter_spacing="-0.045em", line_height=0.84, margin=(6, 0, 0, -6), white_space="nowrap"),
         page.div(height=2, width=236, background="#f3e7d2", margin=(17, 0, 9)),
         page.div(credit("The husk", "Ten ribs"), credit("The skin", "Gone by February"), credit("The berry", "Burning"), credit("The shadow", "Thrown"),

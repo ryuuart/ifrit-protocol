@@ -136,7 +136,8 @@ class Husk:
     def let_through(self, places: np.ndarray, blur: float = 1.0, skin=None) -> np.ndarray:
         """How much of the berry's light comes past the husk to each place, of red, green and blue: a shadow, or a coat of orange.
 
-        The ribs are looked up along the way from the berry to the place. The berry has a size, so the farther a place is the softer they are.
+        The ribs are looked up along the way from the berry to the place. The berry has a size, so the farther a place is the softer
+        they are, and the fainter, for behind a vein a part of the berry is seen past it.
         """
         way = (places - self.berry()) @ self.axes().T
         far = np.linalg.norm(way, axis=-1)
@@ -148,7 +149,8 @@ class Husk:
         wide = np.interp(down, np.linspace(0, 1, len(line)), np.hypot(line[:, 0], line[:, 1] - BERRY[0])) * self.half
         soft = blur * 0.030 * np.clip(1 - wide / np.maximum(far, 1), 0.08, 1)
         shade = 1 - smooth(-soft * 0.4, soft, read(drawn.broad, down, about, around=True))
-        passed = np.repeat((1 - 0.90 * shade)[..., None], 3, -1)
+        faint = np.exp(-(np.maximum(far - 1.6 * self.half, 0) / (1.7 * self.half)) ** 2)
+        passed = np.repeat((1 - 0.90 * faint * shade)[..., None], 3, -1)
         if skin is not None:
             own = drawn.own[(np.clip(down, 0, 1) * (DOWN - 1)).astype(int), (about * ROUND).astype(int) % ROUND]
             held = skin(down, about, own)[..., None]

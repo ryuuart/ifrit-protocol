@@ -8,10 +8,11 @@ from sigil.elements import Element, box, image, text
 from sigil.signals import Signal, computed
 
 from .look import CHECKER
-from .shot import HEIGHT, MOMENT, WIDTH, alone, matte_of, place_of, strips
+from .shot import MOMENT, alone, cut, matte_of, place_of, strips
 
-SMALL = 0.38                                    # of the size of the shot
-STEP = 151                                      # from one sheet to the next
+PART = 372, 0, 860, 600                         # what is shown of each strip: the part of the shot that is round the lantern
+SMALL = 0.40                                    # of its size there
+STEP = 158                                      # from one sheet to the next
 WITHOUT = {"night": "a lantern on nothing", "water": "it hangs in the air", "spray": "a lantern that grew on no stem", "net": "its cage throws nothing on the leaves",
            "dew": "a dry night", "lantern": "lit leaves, and no cause", "sparks": "a lamp, and not a fire", "glow": "a flame that lights no air"}
 
@@ -22,17 +23,19 @@ def ground_of(strip: Layer):
 
 
 def standing(out: Signal[frozenset], toggle: Callable[[str], Callable]) -> Element:
+    wide, high = PART[2] * SMALL, PART[3] * SMALL
+
     def sheet(index: int, name: str, strip: Layer) -> Element:
         gone = computed(lambda: name in out())
         return box(
-            box(image(alone(name), width=WIDTH * SMALL, height=HEIGHT * SMALL),
-                width=WIDTH * SMALL, height=HEIGHT * SMALL, background=ground_of(strip), scale_x=0.4, skew_y="-9deg", transform_origin="0 0",
+            box(image(cut(alone(name), *PART), width=wide, height=high),
+                width=wide, height=high, background=ground_of(strip), scale_x=0.43, skew_y="-9deg", transform_origin="0 0",
                 border=(1, "solid", "#ffffff"), opacity=computed(lambda: 0.12 if gone() else 1.0), transition="opacity 0.3s"),
             box(text(str(index + 1), classes="index", background="#ffffff", color="#000000"), text(name, font_size=11.5, font_weight=600, color="#ffffff"),
-                position="absolute", left=0, top=HEIGHT * SMALL + 8, flex_direction="row", gap=6, align_items="baseline"),
-            position="absolute", left=24 + STEP * index, top=82, on_click=toggle(name))
+                position="absolute", left=0, top=high + 8, flex_direction="row", gap=6, align_items="baseline"),
+            position="absolute", left=22 + STEP * index, top=66, on_click=toggle(name))
 
-    return kit.well(*(sheet(index, *each) for index, each in enumerate(strips(MOMENT).items())), dark=True, height=344, position="relative", overflow="hidden")
+    return kit.well(*(sheet(index, *each) for index, each in enumerate(strips(MOMENT).items())), dark=True, height=340, position="relative", overflow="hidden")
 
 
 COLUMNS = "26px 74px 112px 66px 200px 196px 92px 78px 1fr"

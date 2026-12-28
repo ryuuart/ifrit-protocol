@@ -6,7 +6,7 @@ from math import radians
 
 from sigil import Graphics, Image, Path, kit
 from sigil.compositor import layer, stack
-from sigil.elements import Element, box, canvas, image, row
+from sigil.elements import Element, box, canvas, image, row, text
 from sigil.geometry import Transform
 from sigil.signals import computed, signal
 
@@ -96,14 +96,13 @@ def standing() -> Image:
     return still(drawing, *STRIP, fine=3)
 
 
-def about(name: str, words: dict, origin: str | None, still_at: tuple[float, float] | None, transform: Transform, of: Image | None = None, top: float = 38, **looks) -> Element:
+def about(name: str, words: dict, origin: str | None, still_at: tuple[float, float] | None, transform: Transform, of: Image | None = None, top: float = 38, left: float = (WELL - STRIP[0]) / 2, **looks) -> Element:
     """A strip put somewhere, over where it was, with the point that held still. A rectangle put there by the compositor's own words for it is drawn over it in red."""
     width, height = STRIP
     caption, code = None, ", ".join(f'{key}="{value}"' if isinstance(value, str) else f"{key}={value}" for key, value in words.items())
     if origin is not None:
         words = {**words, "transform_origin": origin}
         caption = f'transform_origin="{origin}"'
-    left = (WELL - width) / 2
     here = {"position": "absolute", "left": left, "top": top, "width": width, "height": height}
 
     def over(graphics: Graphics) -> None:
@@ -132,10 +131,10 @@ def put() -> Element:
         about("Smaller", {"scale": 0.6}, "center", middle, Transform.scale(0.6, 0.6, origin=middle)),
         about("Narrowed from the left", {"scale_x": 0.4}, "left", left, Transform.scale(0.4, 1, origin=left)),
         about("Leaned", {"skew_x": "-20deg"}, "center", middle, leaned),
-        about("Moved by half of itself", {"translate_x": "50%"}, None, None, Transform.translate(width / 2, 0)),
+        about("Moved by half of itself", {"translate_x": "50%"}, None, None, Transform.translate(width / 2, 0), left=5),
         about("Turned about its stalk", {"rotate": "20deg"}, f"{STALK[0]}px {STALK[1]}px", STALK, Transform.rotate(radians(20), origin=STALK)),
         about("Turned over, in water", {"scale_y": -1}, "bottom", foot, Transform.scale(1, -1, origin=foot), of=standing(), top=5, opacity=0.4),
-        about("Laid down, a shadow", {"scale_y": 0.5, "skew_x": "-40deg"}, "bottom", foot, thrown, of=standing(), top=58, filter="brightness(0) blur(1px)", opacity=0.45),
+        about("Laid down, a shadow", {"scale_y": 0.5, "skew_x": "-40deg"}, "bottom", foot, thrown, of=standing(), top=58, left=12, filter="brightness(0) blur(1px)", opacity=0.45),
         gap=13)
 
 
@@ -150,14 +149,24 @@ def absent() -> Element:
         kit.figure(kit.well(three(display="none"), height=140), label="Not there", code='display="none"', caption="The others close up."))
 
 
+FALLEN = 30, 48
 TRACK = "M 24 10 C 44 38 2 58 26 88 C 48 116 10 136 34 162"
 
 
+@cache
+def hanging() -> Image:
+    """The leaf as it hangs, its stalk up, so that a turn of nothing leaves it as it hung."""
+    drawing = pen(*FALLEN)
+    drawing.stroke("#6d7a3a")
+    drawing.stroke_width(1.6)
+    drawing.line(FALLEN[0] / 2, 0, FALLEN[0] / 2, 7)
+    drawing.image(leaf(FALLEN, Leaf((FALLEN[0] / 2, 6, 0), 88, FALLEN[1] - 8, pitch=4, roll=10, droop=8, curl=6, seed=1)), 0, 0, *FALLEN)
+    return still(drawing, *FALLEN, fine=3)
+
+
 def runs(time) -> Element:
-    """A leaf on each of four ways down through the air, a fourth of the way apart, turned in three ways as it goes."""
-    curves = [Path.from_svg(TRACK).transformed(Transform.translate(across, 0)) for across in (0, 45, 90, 135)]
-    # Its stalk is up, so that a turn of nothing leaves it as it hung.
-    fallen = Path.from_svg("M 7.4 0 L 8.6 0 L 8.8 5 C 13 7 15.4 11 14.6 16 C 13.6 21 9.6 24 8 29 C 6.4 24 2.4 21 1.4 16 C 0.6 11 3 7 7.2 5 Z")
+    """The leaf on each of three ways down through the air, a third of the way apart, turned in three ways as it goes."""
+    curves = [Path.from_svg(TRACK).transformed(Transform.translate(across, 0)) for across in (8, 69, 130)]
 
     def track(graphics: Graphics) -> None:
         graphics.no_fill()
@@ -166,8 +175,8 @@ def runs(time) -> Element:
             graphics.path(curve)
 
     def one(turn: str, said: str) -> Element:
-        leaves = [box(width=16, height=29, border_shape=fallen, background=INK, position="absolute", offset_path=curve, offset_rotate=turn,
-                     offset_distance=computed(lambda lead=25 * place: f"{4 + (14 * time() + lead) % 92:.2f}%")) for place, curve in enumerate(curves)]
+        leaves = [image(hanging(), width=FALLEN[0], height=FALLEN[1], position="absolute", offset_path=curve, offset_rotate=turn,
+                     offset_distance=computed(lambda lead=31 * place: f"{10 + (14 * time() + lead) % 80:.2f}%")) for place, curve in enumerate(curves)]
         return kit.figure(kit.well(canvas(track, position="absolute", inset=0), *leaves, height=172, padding=0, position="relative"), code=f'offset_rotate="{turn}"', caption=said)
     return kit.comparison(one("auto", "The right of it goes first, so it lies across its way."), one("auto -90deg", "Turned back by a quarter: its tip goes first and its stalk trails."),
                           one("0deg", "It hangs as it hung, whichever way it goes."))
@@ -176,17 +185,16 @@ def runs(time) -> Element:
 # One shot in six orders, with a seventh to make.
 
 RIGHT = ("night", "spray", "lantern", "sparks", "glow")
-# What is seen closer, under each: where its corner is in the shot. The net before a leaf, a leaf that sparks go by, the berry, and the air under the
-# lantern.
-LEAF, AIR, BERRY_AT, BELOW = (636, 118), (500, 44), (726, 212), (700, 290)
-NEAR = 170, 84
+NEAR = 82, 84
+# Under each is one place of it at its own size, in the right order and in this one: where the place's corner is in the shot.
+BESIDE, OVER, BERRY_AT, BELOW = (704, 104), (744, 66), (760, 194), (742, 268)
 ORDERS = (
-    (RIGHT, None, "Right", "The net hangs before the leaf, and is seen against it.", LEAF),
-    (("night", "lantern", "spray", "sparks", "glow"), "lantern", "Lantern behind spray", "The leaves cut into it, and are lit from the wrong side.", LEAF),
-    (("night", "sparks", "spray", "lantern", "glow"), "sparks", "Sparks behind spray", "The one that crossed this leaf is gone. This is right too: they go where they will.", AIR),
+    (RIGHT, None, "Right", "Two leaves are behind the husk, and are seen through its net.", BESIDE),
+    (("night", "lantern", "spray", "sparks", "glow"), "lantern", "Lantern behind spray", "Those two come before it, and it is their lit faces that we see. Before a lamp a leaf shows its other side, and glows.", BESIDE),
+    (("night", "sparks", "spray", "lantern", "glow"), "sparks", "Sparks behind spray", "Those that crossed the leaves are gone, and the fire is behind the plant.", OVER),
     (("night", "spray", "glow", "lantern", "sparks"), "glow", "Glow behind lantern", "The net and the berry are sharp and dry, for no air before them is lit.", BERRY_AT),
     (("glow", "night", "spray", "lantern", "sparks"), "glow", "Glow at the bottom", "And is covered. It burns and lights no air.", BELOW),
-    (("spray", "night", "lantern", "sparks", "glow"), "night", "Night over spray", "No leaf, no stem. It hangs from nothing.", LEAF),
+    (("spray", "night", "lantern", "sparks", "glow"), "night", "Night over spray", "No leaf, no stem. It hangs from nothing.", BESIDE),
 )
 SMALL = 170, 128
 
@@ -197,11 +205,16 @@ def small_strips() -> dict:
     return {name: (still(stack(strip.node), WIDTH, HEIGHT), strip.blend_mode, strip.opacity) for name, strip in strips(MOMENT).items() if name in RIGHT}
 
 
-def in_order(order, close: tuple[int, int] = LEAF) -> tuple[Image, Image]:
-    """The five in some order, and one place of it at its own size."""
+def entire(order) -> Image:
+    """The five in some order, at the size of the shot."""
     layers = [layer(picture, blend_mode=mode, opacity=opacity) for picture, mode, opacity in (small_strips()[name] for name in order)]
-    whole = still(stack(*layers), WIDTH, HEIGHT)
-    return cut(whole, 540, 0, 3.2 * SMALL[0], 3.2 * SMALL[1]), cut(whole, *close, *NEAR)
+    return still(stack(*layers), WIDTH, HEIGHT)
+
+
+def in_order(order, close: tuple[int, int] = BESIDE) -> tuple[Image, Image]:
+    """The part of it round the lantern, and one place of it."""
+    whole = entire(order)
+    return cut(whole, 612, 12, 2.4 * SMALL[0], 2.4 * SMALL[1]), cut(whole, *close, *NEAR)
 
 
 def ranks(order: Callable[[], tuple], moved: Callable[[], str | None]) -> Callable[[Graphics], None]:
@@ -243,11 +256,16 @@ def seven() -> Element:
         return box(*(box(width=SMALL[0] - 100, height=18, position="absolute", left=100, top=computed(lambda name=name: 18 * (len(RIGHT) - 1 - order().index(name))), on_click=lift(name), key=f"raise {name}") for name in RIGHT),
                    position="absolute", inset=0)
 
-    def both(whole, close) -> Element:
-        return box(shown(whole, *SMALL), shown(close, *NEAR), gap=6)
+    def both(whole, close, at: tuple[int, int]) -> Element:
+        """The small picture, and under it the one place, right and as it is here."""
+        return box(shown(whole, *SMALL), row(*(box(shown(picture, *NEAR), text(said, classes="caption"), gap=2) for picture, said in ((in_order(RIGHT, at)[1], "right"), (close, "here"))), gap=6), gap=6)
 
-    figures = [kit.figure(both(*in_order(each, close)), canvas(ranks(lambda each=each: each, lambda moved=moved: moved), width=SMALL[0], height=92), label=name, caption=said)
-               for each, moved, name, said, close in ORDERS]
-    figures.append(kit.figure(both(computed(lambda: pictures()[0]), computed(lambda: pictures()[1])), box(canvas(ranks(order, furthest), width=SMALL[0], height=92), names(), position="relative"),
+    figures = []
+    for each, moved, name, said, at in ORDERS:
+        whole, close = in_order(each, at)
+        # The right one has nothing to stand beside, and shows more of the place.
+        seen = both(whole, close, at) if moved else box(shown(whole, *SMALL), box(shown(cut(entire(each), *at, SMALL[0], NEAR[1]), SMALL[0], NEAR[1]), text("right", classes="caption"), gap=2), gap=6)
+        figures.append(kit.figure(seen, canvas(ranks(lambda each=each: each, lambda moved=moved: moved), width=SMALL[0], height=92), label=name, caption=said))
+    figures.append(kit.figure(both(computed(lambda: pictures()[0]), computed(lambda: pictures()[1]), BESIDE), box(canvas(ranks(order, furthest), width=SMALL[0], height=92), names(), position="relative"),
                               label="Yours", caption="Press a name, and it goes up by one."))
     return kit.comparison(*figures, gap=15)

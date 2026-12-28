@@ -45,14 +45,15 @@ def sprig() -> Image:
 
 
 @cache
-def shot_before(wall: str) -> Image:
-    """The spray before a wall that ends within the frame, held by a clamp on a stand."""
+def shot_before(wall: str, held: bool = True) -> Image:
+    """The spray before a wall that ends within the frame, held by a clamp on a stand, or the same with no spray in the clamp."""
     drawing, (width, height) = pen(*SIZE), SIZE
     drawing.fill("#1d1c1b")
     drawing.rect(0, 0, width, height)
     drawing.fill(wall)
     drawing.polygon([(8, 0), (404, 0), (398, height), (2, height)])
-    drawing.image(sprig(), -FROM[0], -FROM[1], WIDTH, HEIGHT)
+    if held:
+        drawing.image(sprig(), -FROM[0], -FROM[1], WIDTH, HEIGHT)
     # The stand is in the dark past the wall, and its arm comes in to the stem.
     drawing.fill(Gradient.linear(417, 0, 425, 0, [("#77736c", 0), ("#34322f", 1)]))
     drawing.rect(417, 8, 8, height)
@@ -67,6 +68,10 @@ def shot_before(wall: str) -> Image:
 
 def shot_on_blue() -> Image:
     return shot_before(BLUE)
+
+
+def bare_wall() -> Image:
+    return shot_before(BLUE, held=False)
 
 
 def shot_on_green() -> Image:

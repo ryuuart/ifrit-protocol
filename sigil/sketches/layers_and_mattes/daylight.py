@@ -67,5 +67,5 @@ def twig(places, facing):
 def by_day() -> Image:
     """The shot at noon in the autumn before: the pond in the sun, the leaves, and the husk with its skin whole."""
     stems = [tube(*each, SIZE, twig) for each in (STEM, *STALKS)]
-    leaves = over([LEAVES[name].cast(SIZE, sky=WARM, sky_from=SUN, sky_strength=3.0) for name in ("behind", "far", "back", "lit")])
+    leaves = over([LEAVES[name].cast(SIZE, sky=WARM, sky_from=SUN, sky_strength=3.0) for name in ("beyond", "behind", "far", "back", "lit")])
     return still(stack(pond(NOON), shown(over([*stems, leaves])), husk(SIZE, LANTERN)), WIDTH, HEIGHT, fine=FINE)

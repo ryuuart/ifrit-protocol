@@ -9,8 +9,9 @@ from sigil.elements import Element, image
 from sigil.signals import computed
 from sigil.surface import amount
 
+from .form import shown as as_picture
 from .look import reduced, still
-from .shot import HEIGHT, MOMENT, SIZE as FRAME, WIDTH, glow, net_thrown, pen, spray, strips
+from .shot import HEIGHT, MOMENT, SIZE as FRAME, WIDTH, glow, growth, net_thrown, pen, spray, strips
 
 GLOWS = 0.8                                     # how strongly the glow is laid, as light or as a covering
 SIZE = 413, 194
@@ -52,13 +53,6 @@ def frame(time: float, light: bool = True) -> Node:
     held = strips(time)
     shining = shader(AS_LIGHT if light else AS_COVERING, glow(), size=FRAME, strength=GLOWS)
     return stack(as_light(held["water"].node, 1), in_its_shadow(), held["dew"], held["lantern"], as_light(held["sparks"].node, 1), shining)
-
-
-@cache
-def covering() -> Image:
-    """What of the frame covers, as pixels that a program could be handed: the spray, the dew and the lantern."""
-    held = strips(MOMENT)
-    return still(stack(in_its_shadow(), held["dew"], held["lantern"]), WIDTH, HEIGHT)
 
 
 @cache
@@ -124,7 +118,7 @@ def over_others(time) -> Element:
 
 AGAIN = "fn shade(uv: vec2<f32>) -> vec4<f32> { let seen = sample(input0, uv); return vec4<f32>(seen.rgb * seen.a, seen.a); }"
 NEVER = "fn shade(uv: vec2<f32>) -> vec4<f32> { let seen = sample(input0, uv); return vec4<f32>(seen.rgb / max(seen.a, 0.02), seen.a); }"
-TIMES = 4
+TIMES = 8
 
 
 def part(of: Node, left: float, top: float, width: float, height: float) -> Image:
@@ -136,16 +130,17 @@ def part(of: Node, left: float, top: float, width: float, height: float) -> Imag
 
 def wrong() -> Element:
     size = 236, 136
-    ground, whole = snow(), covering()
-    teeth, beside_the_berry = (646, 214), (700, 226)
+    # One leaf cut by its own coverage, on white: no key has touched its edge, so what is seen there is what was done to it on the way.
+    ground, white, leaf = snow(), solid("#ffffff"), as_picture(growth()["lit"])
+    teeth, beside_the_berry = (523, 206), (700, 226)
 
     def near(made: Node, at: tuple[int, int], times: float = TIMES) -> Element:
         return image(part(made, *at, size[0] / times, size[1] / times), width=size[0], height=size[1], image_rendering="pixelated")
 
     return kit.comparison(
-        kit.figure(near(stack(ground, whole), teeth), label="Read as it is", caption="Colour that is multiplied by its coverage, once."),
-        kit.figure(near(stack(ground, shader(AGAIN, whole)), teeth), label="Multiplied again", caption="Half of a half: a dark line round everything."),
-        kit.figure(near(stack(ground, shader(NEVER, whole)), teeth), label="Taken as never multiplied", caption="Laid in full where it covers half: ragged and too bright."),
+        kit.figure(near(stack(white, leaf), teeth), label="Read as it is", caption="Colour that is multiplied by its coverage, once: the edge goes from leaf to snow and is nothing else."),
+        kit.figure(near(stack(white, shader(AGAIN, leaf)), teeth), label="Multiplied again", caption="Half of a half: a dark line round everything."),
+        kit.figure(near(stack(white, shader(NEVER, leaf)), teeth), label="Taken as never multiplied", caption="Laid in full where it covers half: ragged and too bright."),
         kit.figure(near(stack(ground, frame(MOMENT)), beside_the_berry, 1), label="The glow, as light", caption="Added, and it covers nothing: white stays white, and a trunk goes warm."),
         kit.figure(near(stack(ground, frame(MOMENT, light=False)), beside_the_berry, 1), label="The glow, as a covering", caption="As strong, and laid over. It is a veil: white goes brown, and a trunk is dulled."),
         grid_auto_columns=f"{size[0]}px", justify_content="space-between", gap=None)

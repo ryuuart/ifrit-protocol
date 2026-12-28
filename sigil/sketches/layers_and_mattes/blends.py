@@ -12,9 +12,10 @@ from .daylight import against_the_light
 from .form import shown as as_picture
 from .leaf import Leaf
 from .look import INK, RED, pixel, shown, still
-from .shot import FINE, HEIGHT, MOMENT, WIDTH, alone, cut, growth, lantern, moment, net_thrown, pen, shine, sparks, strips
+from .shot import FINE, HEIGHT, MOMENT, WIDTH, cut, growth, lantern, moment, net_thrown, pen, shine, sparks, strips
 
 CELL = 112, 74
+PAST = 2                                        # how far past the edge of its cell a ground and the slide on it go
 GROUPS = (
     ("Lies over", ("normal", "darken", "lighten")),
     ("Light", ("plus-lighter", "screen", "color-dodge")),
@@ -32,9 +33,9 @@ UNDER = "fn shade(uv: vec2<f32>) -> vec4<f32> { let seen = sample(input0, uv); r
 @cache
 def slide() -> Image:
     """The lantern before one lit leaf, with all in it that a blend may meet: darks, lights, colours, a soft edge, and places where it is clear."""
-    size = CELL[0] * 4, CELL[1] * 4
+    size = (CELL[0] + 2 * PAST) * 4, (CELL[1] + 2 * PAST) * 4
     drawing = pen(*size)
-    drawing.image(still(stack(layer(lantern(), blur=22, opacity=0.7), as_picture(growth()["lit"]), lantern()), WIDTH, HEIGHT, fine=FINE), -484, -72, WIDTH, HEIGHT)
+    drawing.image(still(stack(layer(lantern(), blur=22, opacity=0.7), as_picture(growth()["lit"]), lantern()), WIDTH, HEIGHT, fine=FINE), -476, -66, WIDTH, HEIGHT)
     # workaround: color-dodge puts a colour out where it is as strong as its coverage and covers little, so every colour is kept a step below its coverage.
     return still(shader(UNDER, still(drawing, *size)), *size)
 
@@ -53,14 +54,16 @@ def marks(mode: str) -> Element:
 
 @cache
 def grounds() -> dict[str, object]:
-    return {"the night": cut(moment(), 0, 150, 2.4 * CELL[0], 2.4 * CELL[1]), "a grey": "#808080", "paper": "#ffffff"}
+    return {"the night": cut(moment(), 0, 150, 2.4 * (CELL[0] + 2 * PAST), 2.4 * (CELL[1] + 2 * PAST)), "a grey": "#808080", "paper": "#ffffff"}
 
 
 def met(ground, mode: str) -> Element:
     """The slide on a ground, in a box of its own that holds both."""
     width, height = CELL
-    beneath = image(ground, width=width, height=height) if isinstance(ground, Image) else box(background=ground, width=width, height=height)
-    return box(beneath, image(slide(), width=width, height=height, position="absolute", inset=0, mix_blend_mode=mode),
+    # Both go past the box and are cut by it alone: where a ground ends within a pixel, a blend has less than all of it to meet there.
+    past = {"width": width + 2 * PAST, "height": height + 2 * PAST, "position": "absolute", "left": -PAST, "top": -PAST}
+    beneath = image(ground, **past) if isinstance(ground, Image) else box(background=ground, **past)
+    return box(beneath, image(slide(), **past, mix_blend_mode=mode),
                width=width, height=height, position="relative", overflow="hidden")
 
 
@@ -74,7 +77,9 @@ def crossing() -> Element:
             cells += [text(name, classes="caption"), *(met(ground, mode) for _, mode in words)]
         return box(*cells, display="grid", grid_template_columns=f"76px repeat({len(words)}, {CELL[0]}px)", column_gap=8, row_gap=7)
 
-    return box(band(GROUPS[:4]), band(GROUPS[4:]), gap=18)
+    # The second band is three blends short of the first, and what a difference is for stands in their place.
+    rest = box(lined_up(), padding_left=8, border_left=(1, "solid", kit.PALETTE.rule), flex_grow=1)
+    return box(band(GROUPS[:4]), box(band(GROUPS[4:]), rest, flex_direction="row", gap=20), gap=18)
 
 
 def number_to_light(share: float) -> float:
@@ -120,11 +125,11 @@ def true_uses() -> Element:
     size = TWO
     held = strips(MOMENT)
 
-    def shot_with(name: str, strip, window: tuple[float, float], upto: str | None = None) -> Image:
-        """The shot with one strip laid another way, cut at a window."""
+    def shot_with(name: str, strip, window: tuple[float, float], wide: float, upto: str | None = None) -> Image:
+        """The shot with one strip laid another way, cut at a window so many times as wide as it is shown."""
         laid = {**held, name: strip}
         names = list(laid)[:list(laid).index(upto) + 1] if upto else list(laid)
-        return cut(still(stack(solid("black"), *(laid[each] for each in names)), WIDTH, HEIGHT), *window, 2 * size[0], 2 * size[1])
+        return cut(still(stack(solid("black"), *(laid[each] for each in names)), WIDTH, HEIGHT, fine=2 / wide), *window, wide * size[0], wide * size[1], fine=2 / wide)
 
     film, card = sparks(MOMENT), net_thrown()
     above_it, beside_it = (580, 6), (444, 6)
@@ -132,33 +137,34 @@ def true_uses() -> Element:
 
     def greys(number: int) -> Element:
         return box(box(background="#808080", flex_grow=1), box(background=f"rgb({number}, {number}, {number})", flex_grow=1), box(background="#808080", flex_grow=1),
-                   flex_direction="row", width="100%", height=size[1] / 2 - 14)
+                   flex_direction="row", width="100%", height=size[1] - 34)
 
     def one(picture, name: str, code: str, said: str) -> Element:
         return kit.figure(shown(picture, *size) if isinstance(picture, Image) else picture, label=name, code=code, caption=said)
 
+    over_it = 676, 4
     return box(
         kit.comparison(
-            one(shot_with("sparks", layer(film, blend_mode="plus-lighter"), above_it), "Sparks, added", 'blend_mode="plus-lighter"', "They were drawn on black, and the black adds nothing."),
-            one(shot_with("sparks", layer(film), above_it), "Laid over", 'blend_mode="normal"', "The black is as opaque as the sparks, and puts the night out."),
-            one(shot_with("sparks", layer(mask(film, film, mode="luminance", size=(WIDTH, HEIGHT))), above_it), "Cut by their light, laid over", 'mask(…, mode="luminance")', "The black is gone, but the light is counted twice: once in the matte, once in the colour. They are dull."),
+            one(shot_with("sparks", layer(film, blend_mode="plus-lighter"), over_it, 1), "Sparks, added", 'blend_mode="plus-lighter"', "They were drawn on black, and the black adds nothing."),
+            one(shot_with("sparks", layer(film), over_it, 1), "Laid over", 'blend_mode="normal"', "The black is as opaque as the sparks, and puts the night out."),
+            one(shot_with("sparks", layer(mask(film, film, mode="luminance", size=(WIDTH, HEIGHT))), over_it, 1), "Cut by their light, laid over", 'mask(…, mode="luminance")', "The black is gone, but the light is counted twice: once in the matte, once in the colour. What is white stays, and what is red goes dim."),
             one(in_line("multiply", 1), "Two leaves in line, multiplied", 'blend_mode="multiply"', f"On a table of light. What comes through both is the product of the two: worked out as light it is {through_both('multiply', 1)}."),
-            kit.figure(box(greys(summed), text(f"128 + 128 = {summed}, as plus-lighter has it", classes="caption"), greys(as_light(128, 128)),
-                           text(f"{as_light(128, 128)}, where two lamps shine that are each as bright", classes="caption"), gap=6),
-                       label="Numbers, and light", caption="A colour's number is no amount of light. A product may be taken of the numbers, and comes out nearly as it does of light. A sum may not, and grows bright too soon."),
-            grid_auto_columns=None, grid_template_columns=f"repeat(4, {size[0]}px) 1fr", grid_auto_flow="row"),
-        kit.comparison(
-            one(shot_with("net", held["net"], beside_it, "net"), "The net's shadow, multiplied", 'blend_mode="multiply"', "White lets all through and grey a share, each colour its own. Behind what is left of the skin it is orange."),
-            one(shot_with("net", layer(card, opacity=0.6), beside_it, "net"), "Laid over", 'blend_mode="normal", opacity=0.6', "A fog, that lightens the darks as well."),
-            one(shot_with("glow", layer(shine(), blend_mode="multiply"), above_it), "A glow, multiplied", 'blend_mode="multiply"', "Light taken for pigment. Where it does not shine it is black, and all is put out."),
             one(in_line("normal", 0.5), "In line, at half opacity", 'blend_mode="normal", opacity=0.5', f"Where both are it is half of the nearer leaf, a quarter of the farther and a quarter of the table. No leaf does that: through two so pale would come {through_both('normal', 0.5)}."),
-            lined_up(),
-            grid_auto_columns=None, grid_template_columns=f"repeat(4, {size[0]}px) 1fr", grid_auto_flow="row"), gap=22)
+            grid_auto_columns=f"{size[0]}px", justify_content="space-between", gap=None),
+        kit.comparison(
+            one(shot_with("net", held["net"], beside_it, 2, "net"), "The net's shadow, multiplied", 'blend_mode="multiply"', "White lets all through and grey a share, each colour its own. Behind what is left of the skin it is orange."),
+            one(shot_with("net", layer(card, opacity=0.6), beside_it, 2, "net"), "Laid over", 'blend_mode="normal", opacity=0.6', "A fog, that lightens the darks as well."),
+            one(shot_with("glow", layer(shine(), blend_mode="multiply"), above_it, 2), "A glow, multiplied", 'blend_mode="multiply"', "Light taken for pigment. Where it does not shine it is black, and all is put out."),
+            kit.figure(box(box(greys(summed), text(f"128 + 128 = {summed}, as plus-lighter has it", classes="caption"), gap=6, flex_grow=1, flex_basis=0),
+                           box(greys(as_light(128, 128)), text(f"{as_light(128, 128)}, where two lamps shine that are each as bright", classes="caption"), gap=6, flex_grow=1, flex_basis=0),
+                           flex_direction="row", gap=29),
+                       label="Numbers, and light", caption="A colour's number is no amount of light. A product may be taken of the numbers, and comes out nearly as it does of light. A sum may not, and grows bright too soon."),
+            grid_auto_columns=None, grid_template_columns=f"repeat(3, {size[0]}px) 1fr", grid_auto_flow="row", gap=29), gap=22)
 
 
 def lined_up() -> Element:
     """The lit leaf laid on itself with difference: black where the two agree."""
-    window, size = (478, 6, 236, 300), (122, 155)
+    window, size = (478, 6, 236, 300), (156, 198)
 
     def compared(by: float, said: str) -> Element:
         leaf = cut(as_picture(growth()["lit"]), *window, fine=2)
