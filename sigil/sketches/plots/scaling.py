@@ -159,8 +159,23 @@ def sizes(scale, wrong):
     """Saturn's ten as bars, on their names or where they are."""
     if wrong:
         return plot(axis("x", ticks=(0, 1e7), tick_format=lambda km: "10 M km" if km else "0"), bars(SATURN, x="distance_km", y="radius_km", width=9, fill=lambda row: ink(row, FAINT)), x=scale, y=(0, 2700), **SMALL)
+
+    def rooms(pen: Graphics, field):
+        """The two rooms of the scale, each between two lines that lead from the bars out to what it is called and what share of a step it is."""
+        ends = field.x(960)
+        pen.text_align("left", "middle")
+        for name, share, clear, high, low in (("outer", scale.padding_outer, 50, field.top, field.y(SATURN[0]["body"])),
+                                              ("inner", scale.padding_inner, 800, field.y("Dione") + field.y.bandwidth, field.y("Rhea"))):
+            pen.stroke(INK)
+            pen.stroke_width(0.7)
+            pen.line(field.x(clear), high, ends, high)
+            pen.line(field.x(clear), low, ends, low)
+            pen.no_stroke()
+            pen.fill(INK)
+            pen.text(f"{name} {share:g}", field.x(1000) + 5, (high + low) / 2)
+
     return plot(axis("x", ticks=(0, 1000, 2000), tick_format=lambda km: f"{km:,.0f} km" if km == 2000 else f"{km:,.0f}", line=False, grid=True), bars(SATURN, x="radius_km", y="body", corner_radius=1, fill=ink),
-                names_of([row["body"] for row in SATURN]), x=(0, 2700), y=scale, **SMALL)
+                names_of([row["body"] for row in SATURN]), rooms, x=(0, 2700), y=scale, **SMALL)
 
 
 def places(scale, wrong):
@@ -176,6 +191,12 @@ def places(scale, wrong):
 
 def shape(*layers, x=(0, 1)):
     return plot(rules(y=(0, 1), stroke=RULE), *layers, x=x, y=(0, 1), height=62, font_size=8.5)
+
+
+def tenfold(scale):
+    """A logarithmic scale at its own ticks. Each is ten times the one before, so they crowd along the foot, and go up by even steps."""
+    ticks = scale.ticks(3)
+    return shape(rules(x=ticks, y=[scale(tick) for tick in ticks], stroke=RULE), line(scale, stroke=INK, stroke_width=1.6), x=(1, 1000))
 
 
 def curve(scale, along=None):
@@ -211,7 +232,7 @@ def asked() -> list[Row]:
     return [
         Row("How much more?", "Linear", curve(scales.linear()), warmth, lambda: scales.linear((-250, 500)), lambda: scales.log((1, 500)),
             "Degrees Celsius. As far apart as they differ.", f"{cold} of {len(MEASURED)} are below nought and have no place. Nothing says so."),
-        Row("How many times?", "Logarithmic", curve(scales.log((1, 1000)), (1, 1000)), weight, lambda: scales.log((1e15, 1e28)), lambda: scales.linear((0, 2e27)),
+        Row("How many times?", "Logarithmic", tenfold(scales.log((1, 1000))), weight, lambda: scales.log((1e15, 1e28)), lambda: scales.linear((0, 2e27)),
             "Mass. Twelve powers of ten, and room for each.", "Jupiter, Saturn, and all that is left in a heap."),
         Row("Is it this law?", "Power", curve(scales.power(exponent=1.5)), period, lambda: scales.power((0, 2e6), exponent=1.5), lambda: scales.power((0, 2e6), exponent=1),
             "Days to go round. Straight, and through nought: it is.", "Both bend. Any of many laws would."),
@@ -230,8 +251,8 @@ def asked() -> list[Row]:
         Row("In what order?", "Ordinal", shape(dots([(place, evenly[0](place)) for place in range(5)], radius=2.6, fill=INK), x=scales.point(range(5), padding=0)), order,
             lambda names, most: scales.point(names, padding=0), lambda names, most: scales.linear((0, most)),
             "Saturn's ten. Fourth farthest, and first in size and in mass.", "By how much, and one leaves no room for nine."),
-        Row("Which one, and how much?", "Band", shape(bars([0.75] * 5, fill=INK), x=scales.band(range(5), padding=0.18)), sizes, lambda: scales.band(names, padding=0.25), lambda: scales.linear((0, 1.4e7)),
-            "Saturn's ten by radius. A name has a width of its own.", "The bars stand where the moons do, on one another."),
+        Row("Which one, and how much?", "Band", shape(bars([0.75] * 5, fill=INK), x=scales.band(range(5), padding_inner=0.25, padding_outer=0.75)), sizes, lambda: scales.band(names, padding_inner=0.25, padding_outer=0.75), lambda: scales.linear((0, 1.4e7)),
+            "Saturn's ten by radius. A name has a width of its own, and at each end there is three times the room there is between two.", "The bars stand where the moons do, on one another."),
         Row("Which one?", "Point", shape(dots([(place, evenly[1](place)) for place in range(5)], radius=2.6, fill=INK), x=scales.point(range(5))), places, lambda: scales.point(PLANETS), lambda: scales.linear((0, 6.2e9)),
             "Degrees Celsius, one place for each, however far off it is.", "Each at its distance from the Sun. Four stand on one another."),
         Row("How strong, as a tone?", "Any of them, to colours", shape(bars([(place / 12, 1) for place in range(13)], width=6, fill=lambda one: mix(PAPER, INK, one[0]))),

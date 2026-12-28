@@ -368,6 +368,23 @@ image libraries hand pixels in.
   100,000 dabs of one stroke are the picture that they are in ten. Until then
   lay the stroke in several, set its dabs farther apart, or give it a tip with
   a hard edge, which is drawn at any of these numbers.
+- Strokes of many small soft marks are refused by the device together where each by itself is drawn: three of
+  `sigil.brush.charcoal`, 560 units long and of eleven thousand dabs each, in one frame, with the error told above, where two are drawn. They
+  are refused in layers of their own and in pictures laid over one another as well. They were meant to be drawn in as many goes as it takes. A test should
+  assert that ten of them are the picture of each laid over the last. Until then make each stroke or two a texture of
+  its own, as a step of a composition is.
+- The device mixes one coat after another in steps of 255, so a colour laid in many thin ones comes to another: `(51, 128, 230)`
+  painted over itself until nothing beneath it shows is `(63, 134, 233)` on the device in coats of 0.07 and
+  `(127, 255, 255)` in coats of 0.004, where the CPU comes to within a few levels of the colour. It was meant to come to that
+  colour. A test should assert that it does, to two levels, on both executors and at either strength. Until then lay fewer and
+  stronger coats, or lay them at full strength in a layer with an `opacity`.
+- `ColorDodge` of a source that covers next to nothing turns a channel over on the device: `(255, 178, 102)` at an alpha of 7 of
+  255 on white is `(0, 255, 255)`, while at the alphas beside it, and on the CPU, it is white. White was meant to stay so. A test should assert it at
+  every alpha, on both executors. Until then cut off what is that faint, or lay it as light that adds.
+- `ellipse` begins at the end of its longer radius: `(10, 0)` for one of 10 by 9, and `(0, 10)` for one of 9 by 10. So dashes, a text along it and
+  what is drawn little by little set out a quarter further round as it grows taller than it is wide. It was meant to begin at the
+  right, as a circle does. A test should assert that the first point of each is at the right. Until then
+  scale a circle.
 - Ink bounds have infinite sides for a run that shows a glyph painted in
   layers the font states no box for, or in a font that cannot be read,
   and for a layer that replaces what lies beneath it with no clip. The

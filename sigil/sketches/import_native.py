@@ -28,7 +28,7 @@ EDIT THESE FIRST: each is one word, or one line, and everything else follows.
   WORN        which of them the slots, the sizes and the see-through ones are shown with.
   DENSITIES   how many pixels a unit of a picture has; for one maker it is texture(..., density=0.1) round its call.
   TILT, APART, EYE: how the pair stands, and from where it is seen.
-  GUEST       the publication that is waited for: run `python -m sigil watch sketches/flock.py --syphon Sigil`
+  GUEST       the publication that is waited for: run `python -m sigil watch sketches/forces.py --syphon Sigil`
               and this sketch beside it.
   PROGRAM     the program that a guest is taken from, where one is asked for by its program: `python -m sigil info`
               says what is published now, and by which.
