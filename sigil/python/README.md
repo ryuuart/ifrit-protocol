@@ -7979,8 +7979,8 @@ import sigil
 
 image = sigil.render("sketches/hello_function.py", time=2.0)       # a still
 sigil.io.save(image, "hello.png")
-sigil.render_video("sketches/shadow_play.py", "shadows.mp4", frames=60)   # its first second, as a video
-sigil.render_video("sketches/shadow_play.py", "shadows.webp", width=480, max_size="2MB")   # a clip to share
+sigil.render_video("sketches/flipbook_fire.py", "fire.mp4", frames=60)   # its first second, as a video
+sigil.render_video("sketches/flipbook_fire.py", "fire.webp", width=480, max_size="2MB")   # a clip to share
 
 session = sigil.Session(sigil.load("sketches/hello_function.py"))
 frame = session.run_to(1.5)                               # a ComposedFrame: what the makers made
@@ -8012,8 +8012,8 @@ sketch again within it draws on the same one.
 command:
 
 ```sh
-python -m sigil render foil_paragraphs.py --region 40,160,1360,900 -o sheet.png
-python -m sigil render foil_paragraphs.py --region scene -o sheet.webp --max-size 2MB
+python -m sigil render gilding_and_foil.py --region 40,124,1360,800 -o book.png
+python -m sigil render gilding_and_foil.py --region scene -o book.webp --max-size 2MB
 ```
 
 It is `(x, y, width, height)` in the sketch's own units, or a selector as a
@@ -8073,8 +8073,8 @@ shown where a picture is, starts by itself and loops for ever. Nothing more
 has to be said:
 
 ```sh
-python -m sigil render shadow_play.py -o shadows.webp
-python -m sigil render shadow_play.py -o shadows.webp --width 480 --max-size 2MB
+python -m sigil render flipbook_fire.py -o fire.webp
+python -m sigil render flipbook_fire.py -o fire.webp --width 480 --max-size 2MB
 ```
 
 A clip has less than the sketch does, so that it is small. Unless told, it is at
@@ -8094,7 +8094,7 @@ everywhere. Four words make either smaller, the same as flags of the command:
 | --- | --- |
 | `width=480` | how many pixels wide it is, with the sketch's own shape. The sketch is drawn at that size, so nothing is blurred. It is said of every kind of video, in place of `pixel_ratio`. A part of a row at the bottom is left out, and in an `.mp4`, which takes an even width, the row that would make its height odd |
 | `max_size="2MB"` | how large the file may be, in bytes or with a unit: `KB`, `MB` and `GB` are thousands, `KiB`, `MiB` and `GiB` are of 1024 |
-| `region=(40, 160, 1360, 900)` | the part of the sketch to write; `width` is then how wide the part is |
+| `region=(40, 124, 1360, 800)` | the part of the sketch to write; `width` is then how wide the part is |
 | `quality=0.5` | how good it is, from 0, the smallest file, to 1; 0.75 where nothing is said. At 1 a `.webp` keeps every pixel |
 
 A clip that would be larger than `max_size` gives up quality first, down to
@@ -8106,7 +8106,7 @@ the attempts, and `attempt_callback=` is a function called with each.
 `render_video` answers with what was written, a `sigil.video.Written`:
 
 ```python
-clip = sigil.render_video("sketches/shadow_play.py", "shadows.webp", max_size="2MB")
+clip = sigil.render_video("sketches/flipbook_fire.py", "fire.webp", max_size="2MB")
 clip.width, clip.height, clip.fps, clip.frames, clip.quality, clip.bytes
 ```
 
