@@ -530,6 +530,16 @@ def test_a_program_that_named_the_port_is_not_told_the_address(watched, monkeypa
     assert watched("--target", "cpu", "--port", "80") == [ADDRESS]
 
 
+def test_what_is_no_size_is_told_what_a_size_looks_like(capsys):
+    for command in ("new", "repl"):
+        for size in ("800", "800x", "x600", "800,600", "wide", "0x600", "800xnan", ""):
+            with pytest.raises(SystemExit) as ended:
+                cli.main([command, "--size", size])
+            told = capsys.readouterr().err
+            assert ended.value.code == 2 and f"argument --size: a size is WIDTHxHEIGHT, two numbers more than 0 with an x between them, as in 640x420, not '{size}'" in told
+        assert _arguments.read([command, "--size", "800X450.5"]).size == (800, 450.5)
+
+
 def test_a_sketch_written_after_syphon_is_not_taken_for_a_name(written, tmp_path, capsys, monkeypatch):
     counts = written(COUNTS)
     monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))

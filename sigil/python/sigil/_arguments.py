@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 
 from . import sketchbook
 
@@ -61,7 +62,7 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
         live.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
         live.add_argument("--duration", type=float, help="stop after this many seconds, for scripts")
         if name == "repl":
-            live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
+            live.add_argument("--size", type=_size, help="WIDTHxHEIGHT of a sketch started at an empty prompt")
             live.set_defaults(until_eof=False)
         else:
             live.add_argument("--until-eof", action="store_true",
@@ -70,7 +71,7 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
 
     new = commands.add_parser("new", help="keep a starter sketch in the sketchbook")
     new.add_argument("name", nargs="?", help="the name to keep it under; one made from today's date when left out")
-    new.add_argument("--size", default="640x420", help="WIDTHxHEIGHT of the sketch")
+    new.add_argument("--size", type=_size, default="640x420", help="WIDTHxHEIGHT of the sketch")
     new.add_argument("--replace", action="store_true", help="write over a sketch already kept under the name")
 
     save = commands.add_parser("save", help="keep a copy of a sketch file in the sketchbook")
@@ -92,6 +93,17 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
     if options.command in lives:
         _place_sketch(lives[options.command], options)
     return options
+
+
+def _size(text: str) -> tuple[float, float]:
+    width, _, height = text.lower().partition("x")
+    try:
+        size = float(width), float(height)
+        if all(0 < side < math.inf for side in size):
+            return size
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError(f"a size is WIDTHxHEIGHT, two numbers more than 0 with an x between them, as in 640x420, not '{text}'")
 
 
 def _place_sketch(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:

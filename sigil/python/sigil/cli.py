@@ -59,15 +59,10 @@ def main(arguments: list[str] | None = None) -> int:
         return 2
 
 
-def _size(text: str) -> tuple[float, float]:
-    width, _, height = text.lower().partition("x")
-    return float(width), float(height)
-
-
 def _new(options) -> int:
     from . import sketchbook
 
-    print(sketchbook.new(options.name, _size(options.size), replace=options.replace))
+    print(sketchbook.new(options.name, options.size, replace=options.replace))
     return 0
 
 
@@ -251,7 +246,7 @@ def _live(options, advice: str | None = None) -> int:
             print(problem, file=sys.stderr)
             return 2
     else:
-        settings = {"size": _size(options.size)} if options.size else {}
+        settings = {"size": options.size} if options.size else {}
         live = Live(sketch=loader.empty(**settings), target=options.target, pixel_ratio=options.pixel_ratio)
         live.namespace.update(vocabulary())
 
