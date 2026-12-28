@@ -18,6 +18,7 @@ from sigil.signals import computed, signal
 from interface_gloss import gel, glass, metal, plastic
 from interface_gloss.controls import Dress, Hand, hears, part
 from interface_gloss.desk import HEIGHT
+from interface_gloss.files import tray as filed
 from interface_gloss.lights import PIXEL, laid
 from interface_gloss.water import water
 
@@ -240,9 +241,9 @@ AFFORD = [
 ]
 
 # What answers a hand and what goes by itself, said where the sheet has room.
-ANSWERS = ("A window is held by its bar; the metal, the shell and the player anywhere. Buttons, ticks, choices, tabs, sliders and wheels do what "
+ANSWERS = ("A window is held by its bar; the metal and the shell anywhere. Buttons, ticks, choices, tabs, sliders and wheels do what "
            "they say, and a field takes what is typed: Tab goes on, Return is the default. The marks in the bars light but shut nothing, and the "
-           "scroll bars of the metal, the shell and the page have nothing to scroll. The rows of states are held still.")
+           "scroll bars of the metal, the shell, the page and the players' list have nothing to scroll. The rows of states are held still.")
 
 
 def afforded(desk, top: float):
@@ -269,6 +270,6 @@ def afforded(desk, top: float):
                 color="#0a0a0a")
 
 
-def bench(desk, time) -> list:
-    """The four trays, each where it stands."""
-    return [sheet_of_gel(time, 1284), plated(time, 1508), *panes(time, 1766), afforded(desk, 2010)]
+def bench(desk, time, player) -> list:
+    """The five trays, each where it stands."""
+    return [filed(player, time, LEFT, 1884, WIDE), sheet_of_gel(time, 2652), plated(time, 2876), *panes(time, 3134), afforded(desk, 3378)]
