@@ -90,15 +90,17 @@ uv pip install "sigil-sketch @ git+https://github.com/ryuuart/ifrit-protocol#sub
 `packaging/sigil_build.py`: it builds `engines/blitz`, stands the library
 beside the extension and hands the rest to maturin.
 
-To work on the tree, run `uv run set_up.py` from this directory, on a new clone and
-again after a pull, on macOS, Linux and Windows alike. It makes `.venv`, builds the extension, the page engine and the window that
-`sigil watch` opens, installs the tests' fonts, except on Windows, and ends with
-`sigil info`, so that nothing is left to be built by hand. Without `uv`, a Python new
-enough runs it as well: `python3 set_up.py`, or on Windows `python set_up.py`. It
-needs Rust and a C compiler, which on Windows is that of Visual Studio's C++ build
-tools, and on Linux `pkg-config` and the headers of fontconfig. What is missing it names, with how to get it. `--no-window` leaves the window
-out, `--no-fonts` the fonts, `--test` runs the tests as well, and `--help` says the
-rest. By hand, from this directory:
+To work on the tree, run `uv run set_up.py` from this directory, on a new clone
+and again after a pull, on macOS, Linux and Windows alike. It makes `.venv`,
+builds the extension, the page engine and the window that `sigil watch` opens,
+installs the tests' fonts, except on Windows, and ends with `sigil info`, so
+that nothing is left to be built by hand. Without `uv`, a Python new enough runs
+it as well: `python3 set_up.py`, or on Windows `python set_up.py`. It needs Rust
+and a C compiler, which on Windows is that of Visual Studio's C++ build tools,
+and on Linux `pkg-config` and the headers of fontconfig. What is missing it
+names, with how to get it. `--no-window` leaves the window out, `--no-fonts` the
+fonts, `--test` runs the tests as well, and `--help` says the rest. By hand,
+from this directory:
 
 ```sh
 uv venv --python '>=3.11' .venv      # or: python3 -m venv .venv
