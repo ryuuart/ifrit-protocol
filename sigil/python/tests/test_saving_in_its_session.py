@@ -202,6 +202,46 @@ def test_a_version_that_fails_ends_once_and_the_one_before_was_never_ended(tmp_p
     assert sorted(page.log) == ["ended 1", "fell 1", "stood 3", "turned 3"]
 
 
+TURNING = """
+    @sketch(size=(40, 20), fps=10)
+    def page():
+        held = box(width=4, height=4, background="#ff0000")
+
+        @use_frame
+        def turn(frame):
+            held.width = 10
+
+        return box(held, box(width=8, height=4, background="#0000ff"))
+"""
+
+
+@pytest.mark.parametrize("in_place, size", [(("held.width = 10", "held.width = 20"), (40, 20)), (("size=(40, 20)", "size=(50, 20)"), (50, 20))],
+                         ids=["code that runs later", "a setting"])
+def test_what_was_put_in_place_and_not_drawn_goes_back_with_a_version_that_fails_after_it(tmp_path, in_place, size):
+    page = Page(tmp_path, TURNING).step()
+    shown = page.picture
+    page.save(in_place)
+    page.save(("width=8", "width=9"), ("held.width =", "nope; held.width ="))
+    page.step(2)
+    assert "nope" in page.live.error and page.picture == shown
+    page.save(("width=9", "width=8"), ("nope; held.width =", "held.width ="))
+    page.step(2)
+    assert page.live.error is None and (page.live.image.width, page.live.image.height) == size and page.picture == page.fresh()
+
+
+def test_a_setting_of_a_version_that_never_drew_goes_with_the_next_that_fails(tmp_path):
+    page = Page(tmp_path, TURNING).step()
+    session, shown = page.live.session, page.picture
+    page.save(("width=8", "width=9"))
+    page.save(("size=(40, 20)", "size=(50, 20)"))
+    page.save(("width=9", "width=7"), ("held.width =", "nope; held.width ="))
+    page.step(2)
+    assert "nope" in page.live.error and page.live.session is session and page.picture == shown and session.size == (40, 20)
+    page.save(("width=7", "width=8"), ("nope; held.width =", "held.width ="))
+    page.step(2)
+    assert page.live.error is None and page.live.image.width == 50 and page.picture == page.fresh()
+
+
 def held_by(page):
     """How many elements, owners, functions of a frame and rows there are of a page, and what is kept beside them."""
     gc.collect()

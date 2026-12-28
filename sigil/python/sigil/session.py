@@ -504,7 +504,9 @@ class Session:
             with self._at_work(), _files.Within(self.sketch.path):
                 self.instance.go_back()
         finally:
-            self.sketch, self._set_up = self._aside.pop(), None
+            # With its settings, which those of what fails may be others than where they were edited alone.
+            self.take_settings(self._aside.pop())
+            self._set_up = None
             self._is_first = bool(self._aside)
             forget(self._stream)
             if self._stream_before is not None and not self._aside:
@@ -559,6 +561,16 @@ class Session:
         if Size(width, height) != self.context.size:
             self.context._resize(Size(width, height))
         self.context.clock.restep(self.settings.update_time_step)
+
+    def _take_back(self, taken: Sketch, before: Sketch) -> None:
+        """Has a version be the one ``before`` again that was ``taken`` in its place while it ran, whether it runs still or rests.
+
+        It is neither where another has ended it since, and then there is nothing to be taken back.
+        """
+        if self.sketch is taken:
+            self.take_settings(before)
+        else:
+            self._aside = [before if each is taken else each for each in self._aside]
 
     def _call(self, name: str):
         method = getattr(self.instance, name, None)

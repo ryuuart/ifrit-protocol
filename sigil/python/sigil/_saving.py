@@ -79,13 +79,14 @@ class Save:
         before.bring_back()
         # What runs has the codes that were put in, which the next save is compared with.
         read = replace(after, modules=before.modules, code=held.get(after.code, after.code))
-        session.take_settings(replace(running, settings=saved.settings, _read=read))
+        taken = replace(running, settings=saved.settings, _read=read)
+        session.take_settings(taken)
         session.context._renew()
 
         def revert() -> None:
             undo()
             setattr(running.make, _MARK, marked)
-            session.take_settings(running)
+            session._take_back(taken, running)
             session.context._renew()
 
         return revert
