@@ -558,8 +558,8 @@ measures text. Asked in a computed or a drawing they are warned of as `bounds` i
 hand the answer on by a signal. What `text_rects`, `lines` and `elements_from_point`
 answer is another list each time, which a signal takes for a change though it is
 equal, and what reads it would be drawn again in every frame. The `equals=eq` above has it drawn again only
-where a rectangle is another. `sketches/flowing_text_function.py` puts a marker
-behind phrases as a stone drifts through the words, gives a ring the colour a card
+where a rectangle is another. `sketches/marked_text.py` puts marks
+round phrases as a fern uncoils through the words, gives a ring the colour a card
 has come to, and opens a box to the height of what is in it.
 
 A row alone comes and goes later, in step 5, or before the next handler is called
@@ -2177,7 +2177,7 @@ A layout keeps what setting found, for an author to use:
   `layout.inline_boxes` are the `sigil.text.PlacedBox`es: each one's
   `index`, the `line` it is on and its `x`, `y`, `width` and `height`. A
   tall box opens the line it stands in and no other
-  (`sketches/rich_slot_reserve.py`).
+  (`sketches/marked_text.py`).
 
 What is of the lines of a text is stated by the whole of it, and a span that
 states one is refused: `no_line_start`, `no_line_end`, `hanging_punctuation`,
@@ -6608,7 +6608,7 @@ def meter():
   gave it goes on, so that of a row whose item is gone hears nothing more, and what `listen` answers,
   a function of no arguments, stops it earlier. Each message is heard by `on_message` and then by those
   that listen, in the order they were given, before the next message is. One that begins to listen in
-  the middle of a frame hears from the next frame on. `sketches/listeners_function.py` has three, one
+  the middle of a frame hears from the next frame on. `sketches/feed_doors.py` has three, one
   of which leaves and comes back.
 - **A row on its way out hears nothing.** What arrives meanwhile at a feed of its own waits, and is
   heard if the row comes back. What it would have heard by `listen` was heard by the others, and is not
@@ -6747,7 +6747,7 @@ and the function that hears it writes a signal that the page shows, or closes th
 
 What a source sends depends on when its thread runs, so a sketch that is to draw the same picture
 at every run tells it the time: a function of the frame puts `frame.time` into a queue and waits until the thread
-answers in another that it has sent what is due, and the next frame hears it. `sketches/departures_function.py` does so.
+answers in another that it has sent what is due, and the next frame hears it. The departures of `sketches/feed_doors.py` do so.
 
 Over a save a source goes on as an address does, where it is given at the same place, nothing of
 it was edited nor of what it reads and calls, and what it holds is what the new version has too: a number, a queue, an
@@ -8759,6 +8759,11 @@ the sketch's own lines, and the command answers 2.
   a fifth in steps of 1/30, so a rope or a cloth is heavier in the hand at another `time_step`. It was meant to swing on until a
   `drag` slows it. A test should assert that it comes as high after twelve seconds as at first, at either step, within a tenth.
   Until then choose the `time_step` before the `drag`, and keep it.
+- A force of your own that goes by the velocity and turns it gives speed to what it turns, since each step takes the velocity it
+  began with for all of itself. A point that sets out at 1 under `lambda positions, velocities: numpy.stack([-velocities[:, 1],
+  velocities[:, 0]], 1)` goes at 1.3 after ten times round in steps of 1/120, and at 1.7 in steps of 1/60, and its circle opens. It was
+  meant to go round at one speed. A test should assert that it goes at 1 within a hundredth after ten rounds. Until then
+  take a smaller `time_step`, or set the length of `points.velocities` again after each step.
 - A range of an `Emitter` whose first end is above its second is taken as the numbers between them, so
   `angle=("350deg", "10deg")` throws every way but the narrow one that was meant, over the right. It was meant to be read as the
   short way round, or refused. A test should assert the one or the other. Until then write `("-10deg", "10deg")`.
@@ -8816,6 +8821,21 @@ the sketch's own lines, and the command answers 2.
   renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
   by the line that made the body. It was meant to be refused where it is written. A
   test should assert that the assignment itself raises.
+- A camera takes some of what no camera can be: an `orthographic` of 0, below 0, that is no finite number or that is `True`, an
+  `orthographic` and a `fov` together, of which the first is used, and a `target` that is its own `position`, which shows nothing. Each
+  was meant to be refused where the camera is made, as a `fov` of 0 is. A test should assert that each raises a `ValueError` or a
+  `TypeError` that names the word. Until then give one of the two, a height above 0, and a target away from the camera.
+- `curves.project` reads a camera of a function sketch as it stands when it is called and does not follow it, so a line drawn on a
+  `canvas` over a scene whose camera moves stays where it was first; with a `fov` that is a computed it raises Python's own
+  `TypeError` for a division; and a camera that looks straight down, which the scene shows with x up the page, is refused by it
+  for lack of an `up`. It was meant to answer for whatever camera the scene shows, now and after it moved. A test should assert that a
+  canvas that draws such a line is painted again as the camera's `position` follows a signal, that a computed `fov` is read, and
+  that from straight above the line lies on the picture of a tube along it. Until then read what moves the camera in the drawing too,
+  make a plain camera of it there, and state `up=(0, 0, -1)` for a plan.
+- `curves.project` parts a closed curve at its own first point as well as where it passes the camera, so a ring of which one piece is
+  seen is two paths, and a dash or a cap shows where the ring was begun. It was meant to be parted only where it is hidden. A
+  test should assert that a ring with its first point in view, seen from inside it, has one subpath. Until then begin the ring at a
+  point behind the camera.
 - `scene.raycast(*scene.ray(x, y))` meets what stands nearer to the camera than its `near`, which is not seen and which `scene.raycast(x, y)`
   passes over. The two were meant to be one question. A test should assert that with a `near` of 0.1 and a sheet 0.05 before the
   camera both answer nothing. Until then ask by `x` and `y`, or leave out what is met at less than `near`.
@@ -8848,6 +8868,17 @@ the sketch's own lines, and the command answers 2.
   meant to be left out as those along x are. A test should assert that no two of the numbers of
   `kit.chart([0.1, 0.9, 0.4], y=(0, 1), y_ticks=4, height=60)` overlap. Until then state fewer
   `y_ticks`, and names for the ends of the line alone.
+- The name that `sigil.kit.chart` puts beside a line at `names_at` is kept clear of the other lines at that one x and not over
+  the width of its words, so a line that comes down a little further on runs through it. It was meant to be clear of them all. A
+  test should assert that in `kit.chart({"near the ground": [(0, 0), (10, 0)], "far": [(0, 9), (4.6, 9), (5, 1), (10, 1)]}, names_at=4)`
+  the second line crosses no letter of the first name. Until then choose the x of a name where it has room.
+- `sigil.kit.numeral` with a unit and a `color`, `kit.numeral(7, "m", color="red")`, raises a `TypeError` about `replace()` in the body of
+  a sketch that is a function, where an element is a thing. Either alone is right, and so is the call outside a body. The colour was
+  meant to be of the figure and its unit. A test should assert that such a sketch draws both in red. Until then state it by
+  a rule for what both are, `rule(".number", color="red")`, or put the unit in the caption.
+- `sigil.kit.columns` takes `grid_template_columns` and still has each part go across so many of twelve, so `kit.columns(a, b,
+  grid_template_columns="808px 1fr")` stands the two one under the other. It was meant to be refused, since `spans` says how wide the
+  parts are. A test should assert that a `TypeError` names `spans`. Until then use a `grid`.
 - `sigil.kit.chart` with a `y=` that its numbers go past draws them past its box, over what stands above and beneath it. It was
   meant to end at the ends that it was given. A test should assert that `kit.chart([0, 1, 0], y=(0.8, 1), height=100)` paints
   nothing under its box. Until then hold the numbers to those ends, or put it in a box with `overflow="hidden"`.
@@ -8967,6 +8998,13 @@ the sketch's own lines, and the command answers 2.
 - A transition that names `variables`, `transition="variables 1s"`, is taken and moves nothing: what
   wears the variable has the new value at once. It was meant to be refused, as `"--ink 1s"` is, or to move them. A test
   should assert the one or the other. Until then name the declarations that wear it, on each thing that does.
+- Text keeps clear of the box of an image, or of an outline that is stated, and nothing takes the image's own coverage for that
+  outline: `shape_outside=` refuses an `Image` with a `TypeError`. So a photograph that is clear round a leaf is wrapped as
+  the rectangle it came in, unless the outline of the leaf is written down beside it. It was meant to be what CSS has, a
+  `shape-outside` that is an image, with a `shape-image-threshold` for how much covers. A test should assert that beside an image 60
+  square that floats left, clear but for its left 10, with `shape_outside` the same image, the lines begin at 10 and not at 60, and
+  that with a threshold above what covers there they begin at 0. Until then state it as a function of the box or as text:
+  `shape_outside=lambda width, height: Path.rect(0, 0, 10, height)`.
 - Beside an element that states `wrap_flow="start"` or `"end"` a text follows the `shape_outside`, but its
   `shape_margin` reaches no further than the element's own margin, as a float's does, where that of `"both"` goes
   as far as it says. So one box with a `shape_margin` of 30 and no `margin` keeps the text 30 away on both sides or
@@ -8984,6 +9022,13 @@ the sketch's own lines, and the command answers 2.
   `border="none"` and one of `border_top=(2, "none", "red")` mount under
   such a layout and paint no border. Until then write `border_style="none"`,
   which is taken.
+- A `Picture` does not say how large what painted it was. `Tree(120, 144).picture(card)` answers one, and it is refused by
+  `Brush(tip=picture)`, as the tree is by `Brush(tip=tree)`, and by `graphics.image(picture, 0, 0, 60, 72)`; `graphics.draw` puts it
+  down by its corner, and to stand it by its middle the `120` and the `144` are written again. A drawing was meant to be a drawing
+  wherever one is taken, at the size that it was made at. A test should assert that a picture of such a tree has a `width` of 120 and
+  a `height` of 144, that a brush takes the tree and its picture as a `tip` and lays each as it does a graphics of that size with
+  the picture drawn on it, and that `graphics.image` draws the picture over 60 by 72. Until then draw it on a graphics:
+  `held = Graphics(120, 144)`, `held.draw(picture)`, which both take.
 - `graphics.glyphs` and `graphics.text_on_path` fill their letters and pass
   over the pen's stroke, so with `no_fill` they are in the layout's own
   colour. They were meant to be drawn in outline then, as `text` is. A test
@@ -9046,6 +9091,18 @@ the sketch's own lines, and the command answers 2.
   `graphics.glyphs(layout, layout.glyphs)`, which takes the letters as `layout.rest` answers them, with one about the number of arguments. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
+- `sigil.io.image` of a Pillow image takes its numbers as an array and does not ask its `mode`, so one with a palette, `"P"`, comes
+  out in the numbers of its colours as greys, one in `"CMYK"` as if the four were red, green, blue and an alpha, and one in `"LA"` is
+  refused as an array of a wrong shape. The same picture given as a file is right. It was meant to be the picture that Pillow shows. A
+  test should assert that `io.image(picture.convert(mode))` has the colours of `picture.convert(mode).convert("RGBA")` for each of the
+  three. Until then give `picture.convert("RGBA")`.
+- `sigil.io.image` of a TIFF with 16 bits a value is white from 255 on, and of one in fractions black, where a PNG of 16 bits is scaled.
+  Both were meant to be. A test should assert that a TIFF whose pixels are 40000 is a grey of 156, as the PNG is, and that one of 0.5
+  is a grey of 128. Until then read it with Pillow into an array and divide that by 65535.0.
+- `fills.region` and `fills.frame` of a `Video` or of its `frame(time)`, and `io.to_array` of the same, raise an `AttributeError` about
+  `rgba8`. Each was meant to say that it takes an `Image`. A test should assert that the message names the argument and `Image`.
+- `Video(path, loop="alternate")` loops as `loop=True` does, since any word is taken for true. It was meant to be refused: there is no
+  such loop. A test should assert that a `ValueError` names `loop`. Until then give `current_time` a place that goes there and back.
 - `sigil.io.image` of an array of whole numbers wider than a byte keeps the low byte of each and
   says nothing, so a `uint16` of 40000 is 64. It was meant to be scaled to the 256 levels, or
   refused. A test should assert that a white of 65535 is white, or that a `TypeError` names what
@@ -9211,6 +9268,9 @@ the sketch's own lines, and the command answers 2.
   test should assert that with `column_count=2` and no `height` all three lines stand in
   the first column. Until then give the text a `height` that holds them and
   `column_fill="auto"`.
+- An `InlineBox` given to `text` as one of its children is written out as words: `text("a ", InlineBox(10, 10), " b")` says
+  `a 1010baseline b`, since a tuple is taken for a list of children. It was meant to be refused, by a message that names
+  `sigil.text.layout`. A test should assert that. Until then see the next.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
@@ -9248,6 +9308,11 @@ the sketch's own lines, and the command answers 2.
   `surface.relief` refuses each by its name. They were meant to be refused as there. A test should assert that
   `material(relief=drawing, relief_depth=math.nan)` and one with a `relief_shoulder` of -4 are
   a `ValueError` that names the word. Until then see to a depth that is worked out.
+- A material with two images, a `color_texture` and a `roughness_texture`, has them joined to one picture at the pixel ratio of the frame, where
+  one alone is worn as it is. So nothing is gained at a ratio of 2 for four times the room, and at 8 a wall of 2304 by 602 is refused, as
+  a texture of 18432 by 4816. They were meant to be joined at their own size. A test should assert that a world whose plane
+  wears two images of that size gives an image at a `pixel_ratio` of 8, as it does with one. Until then wear each as a `texture` with
+  a `width`, a `height` and a `density` that keep it small enough.
 - In a world a relief is lit, not displaced: it turns the light that falls on
   a surface, moves no edge of the body and casts no shadow. This and finer
   limits of surfaces, glass and lights are told in `crates/sigil-world`.
@@ -9277,6 +9342,9 @@ the sketch's own lines, and the command answers 2.
   own, or are made at the frame's, so a layer whose `transform` enlarges one
   enlarges its pixels. A graphics, a page and a tree are drawn at the size
   they are shown at.
+- A uniform of a `shader` that is one of NumPy's numbers is refused, `numpy.float32(0.5)` and `numpy.int64(1)`, as is an item of an
+  array of either, though `numpy.float64(0.5)` is taken. Any number was meant to be. A test should assert that the three draw what `0.5` and `1`
+  do. Until then write `float(value)`.
 - The stock programs of `sigil.fills`, `sigil.filters`, `sigil.masks`,
   `sigil.surface` and `sigil.finishing` are drawn on a graphics device; a mask by alpha
   and a region of an image are the ones that need none.

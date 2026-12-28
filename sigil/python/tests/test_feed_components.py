@@ -11,14 +11,12 @@ from collections import Counter
 
 import pytest
 
-import sigil
-from sigil import effect, on_cleanup, on_mount, use_frame
+from sigil import effect, on_cleanup, on_mount, use_frame, use_time
 from sigil.elements import box, canvas, column, text
 from sigil.feed import Feed, Message
 from sigil.signals import computed, each, error_boundary, signal, when
 from sigil.testing import mount
 
-from conftest import SKETCHES
 from test_feed import LOOPBACK, free_port, nothing_is_left_running, post, send, threads, until  # noqa: F401
 
 SMALL = {"size": (200, 100), "fps": 10, "target": "cpu"}
@@ -831,25 +829,56 @@ def test_ten_thousand_frames_that_each_hear_a_message_grow_nothing():
 
 
 @pytest.mark.filterwarnings("ignore:a message from source could not be read")
-def test_the_board_of_departures_is_the_same_at_every_run_and_misses_the_one_that_is_cut_short():
+def test_the_board_of_departures_is_the_same_at_every_run_and_misses_the_one_that_is_cut_short(beside_a_sketch):
+    missing, stylesheet = beside_a_sketch("feed_doors.missing"), beside_a_sketch("feed_doors.drawing").STYLESHEET
+
+    def page():
+        return column(*missing.departures(use_time()), width=600, stylesheet=stylesheet)
+
     pictures = []
     for _ in range(2):
-        with mount(sigil.load(SKETCHES / "departures_function.py"), pixel_ratio=0.5, target="cpu") as page:
-            page.advance(75)
-            assert page.find("One could not be read") and page.find("NA 327")
-            page.advance(65)
-            assert page.find("5 heard, 1 missed") and len(page.find_all(re.compile("^Gate"))) == 5
-            pictures.append(page.image().rgba8())
-            page.advance(20)
-            # The oldest made room for the newest.
-            assert page.find("6 heard, 1 missed") and not page.find_all("NA 838")
+        with mount(page, size=(640, 380), fps=30, target="cpu") as mounted:
+            mounted.advance(70)
+            assert mounted.find("One could not be read") and mounted.find("0")
+            mounted.advance(15)
+            assert mounted.find("6 heard, 1 missed") and len(mounted.find_all(re.compile("^Gate"))) == 5
+            pictures.append(mounted.image().rgba8())
+            mounted.advance(10)
+            # The two oldest made room for the newest, and none stands for the one that was cut short.
+            assert mounted.find("7 heard, 1 missed")
+            assert [each.text.text for each in mounted.find_all(selector=".call")] == ["7", "6", "4", "3", "2"]
     assert pictures[0] == pictures[1]
 
 
-def test_the_listener_that_left_counts_from_none_as_it_is_back_and_the_others_heard_every_message():
-    with mount(sigil.load(SKETCHES / "listeners_function.py"), pixel_ratio=0.5, target="cpu") as page:
-        page.advance(180)
+def test_the_listener_that_left_counts_from_none_as_it_is_back_and_the_others_heard_every_message(beside_a_sketch):
+    listeners, stylesheet = beside_a_sketch("feed_doors.listeners"), beside_a_sketch("feed_doors.drawing").STYLESHEET
+    hands = []
+
+    def ears(arrive):
+        hands.append(arrive)
+        return hands.clear
+
+    def page():
+        feed = Feed(ears)
+
+        @use_frame
+        def call(frame):
+            for arrive in hands:
+                arrive((0, "", listeners.Position(0x4B17F2, 1000 + 10 * round(frame.time * 10), 0, 0, 0)))
+
+        return column(*listeners.section(feed), width=1000, stylesheet=stylesheet)
+
+    def heard(mounted):
+        return {row.children[0].children[0].text.text: row.children[2].text.text for row in mounted.find_all(selector=".listener")}
+
+    with mount(page, size=(1040, 380), fps=10, target="cpu") as mounted:
+        mounted.advance(160)
         # What a frame sends is heard in the next, and the first is drawn as the page is mounted.
-        assert page.find("Listening: 2") and not page.find_all("Highest") and len(page.find_all("180 heard")) == 2
-        page.advance(120)
-        assert page.find("Listening: 3") and page.find("60 heard") and len(page.find_all("300 heard")) == 2
+        assert mounted.find("Listening: 2 of 3") and "Highest" not in heard(mounted)
+        assert heard(mounted)["Last heard"] == heard(mounted)["Lowest"] == "160 heard"
+        mounted.advance(20)
+        assert mounted.find("Listening: 3 of 3")
+        # One whose row was still fading as it was called back is the same one and goes on counting, without the ten that were
+        # sent while it was away. One whose row was gone begins again.
+        assert heard(mounted) == {"Last heard": "180 heard", "Highest": "5 heard", "Lowest": "180 heard",
+                                  "Leaves slowly": "170 heard", "Leaves at once": "15 heard"}

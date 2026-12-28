@@ -81,7 +81,7 @@ def test_a_call_that_leaves_the_encoding_is_told_from_one_that_does_not():
 
 def test_a_sketch_reads_its_words_where_the_machine_takes_another_encoding():
     # Each reads a file that holds more than ASCII, the first of them once it runs.
-    names = "cue_deck", "cosmati", "daemon_console", "genesis_fire", "ksp_mapview", "twoadvanced_v4"
+    names = "feed_doors", "cosmati", "daemon_console", "genesis_fire", "ksp_mapview", "twoadvanced_v4"
     program = f"""
 import locale, pathlib
 from sigil import loader
