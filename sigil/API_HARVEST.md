@@ -4,6 +4,8 @@
 
 This is a review of the Python and Rust Sigil tree at `4d80e81e85`. It proposes decisions for a harvest pass. The examples labelled **current** use installed APIs. Candidate spellings below are discussion points. The class sketch protocol and the function sketch protocol both matter.
 
+For the design pass, read [Nine-slice, layer effects and typography](DESIGN_API_HARVEST.md). It includes measured examples, candidate APIs and criteria for splitting out a module.
+
 ## 1. Where to spend the first pass
 
 | Order | Decision | Evidence and first callers | What would justify shipping |
