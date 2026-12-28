@@ -1,0 +1,17 @@
+// What is so of one aircraft at a time. A field that is added goes at the end:
+// who was made by an older schema passes over it.
+namespace FeedDoors;
+
+table Aircraft {
+  at: float;         // seconds since two o'clock
+  address: uint;     // the 24 bits it is known by
+  flight: string;
+  lat: float;
+  lon: float;
+  altitude: float;   // feet
+  speed: float;      // knots
+  heading: float;    // degrees from north
+  climb: float;      // feet a minute
+}
+
+root_type Aircraft;
