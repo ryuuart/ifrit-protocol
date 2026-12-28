@@ -3,9 +3,10 @@
 The drawing at the top is laid stroke by stroke by the clock, beside the list it is made from and the call that lays the
 stroke that is being made. Click on it to hold the time. Everything after it varies one thing and holds the rest: the
 same pear in sixteen tools on one sheet of paper; five things a hand does against nine settings of a brush; eight tips
-against no grain, a grain on the tip and a grain in the paper; ten ways to cover a jug, which has a hole in its handle,
-in ten tools; five covers over one another in both orders; five lines through ten fields, moving; inks of light on a dark
-ground; paint thick enough to be lit; and a sheet to draw on with the pointer, which keeps what is drawn.
+against no grain, a grain on the tip and a grain in the paper; a page and elements put down like stamps; ten ways to
+cover a jug, which has a hole in its handle, in ten tools; five covers over one another in both orders; five lines through
+ten fields, moving; inks of light on a dark ground; paint thick enough to be lit; and a sheet to draw on with the pointer,
+which keeps what is drawn.
 
 What a tool hides, how much paper is left bare and how far two orders are apart is counted from the pixels.
 
@@ -24,6 +25,7 @@ EDIT THESE FIRST
   brushes/hand.py     LEANED_ON, LAID_DOWN, ROLLED, SWUNG    what the hand does along a stroke.
                       RANGE       what each setting of a brush goes through. KNOWN names the crossings that are real tools.
   brushes/tips.py     TIPS        any picture as a tip, and ticket(), the page that is one of them.
+  brushes/stamps.py   postage(), proof()    what is put down like a stamp: one picture of the first, and one for every call of the second.
   brushes/covers.py   WAYS        how a region is covered: a call each, a row each.
   brushes/order.py    COVERS      what lies over what.
   brushes/fields.py   FIELDS      a function each, of the place and the time. LINES is what goes through them.
@@ -36,8 +38,8 @@ from brushes import covers, dark, fields, hand, head, order, pad, pears, thick, 
 from sigil import kit, sketch, use_time
 from sigil.elements import Element, rule
 
-HEIGHT = 9240
-SHARP = 1.75             # pixels to a unit: a whole number of them each way, and no side over the 16,384 a picture may have
+HEIGHT = 9530
+SHARP = 1.7              # pixels to a unit: a whole number of them each way, and no side over the 16,384 a picture may have
 
 
 @sketch(size=(1440, HEIGHT), pixel_ratio=SHARP, capture_at=30.5, fps=30, tags=("Drawing/Brushes",))
