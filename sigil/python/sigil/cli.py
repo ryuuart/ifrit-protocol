@@ -30,88 +30,17 @@ file of its own name, or the name of a sketch the sketchbook keeps.
 
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 
-from . import _native
+from . import _arguments, _native
 from ._reports import names_a_line, told
 
 __all__ = ["main"]
 
 
 def main(arguments: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="sigil", description="Run and render Sigil sketches.")
-    commands = parser.add_subparsers(dest="command", required=True)
-
-    render = commands.add_parser("render", help="write a still, a run of frames, a video or a clip to share")
-    render.add_argument("sketch")
-    render.add_argument("-o", "--out", help="the file to write: a video where the name ends in .mp4, .mov or .webm, a clip to "
-                                            "share where it ends in .webp or .gif, and a still otherwise; stills of --frames are numbered before the extension")
-    render.add_argument("--time", type=float, help="seconds on the sketch's clock; when left out its capture_at for a still, and "
-                                                   "0 for the first of several frames")
-    render.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
-    render.add_argument("--region", metavar="X,Y,WIDTH,HEIGHT", help="write this part of the sketch alone, in the sketch's units; or a "
-                                                                     "selector such as .title, for where the box of the first element it finds is")
-    render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
-    render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
-    render.add_argument("--duration", type=float, help="how many seconds of the sketch a video or a clip shows; as long as the "
-                                                       "sketch says it runs when left out, or 4 of a clip where it does not say")
-    render.add_argument("--fps", type=float, help="frames a second; the sketch's own when left out, and of a clip at most 30")
-    render.add_argument("--width", type=int, help="how many pixels wide a video or a clip is, in place of --pixel-ratio; "
-                                                  "of a clip at most 640 when both are left out; of a --region, how wide that is")
-    render.add_argument("--quality", type=float, help="how good a clip is, from 0, the smallest file, to 1; 0.75 when left out")
-    render.add_argument("--max-size", metavar="SIZE", help="how large the file of a clip may be, such as 2MB; it is made less good, "
-                                                           "then of fewer frames, then narrower until it is no larger")
-    render.add_argument("--transcript", action="store_true", help="print the frame as text instead of drawing it")
-
-    for name, summary in (("watch", "show a sketch in a window, or in a browser, and reload it on save"),
-                          ("open", "the same in the default browser"),
-                          ("repl", "show a sketch in a browser and open a prompt inside it")):
-        live = commands.add_parser(name, help=summary)
-        live.add_argument("sketch", nargs="?" if name == "repl" else None)
-        if name == "watch":
-            live.add_argument("--window", action=argparse.BooleanOptionalAction,
-                              help="show the sketch in a window, or in none but at an address for a browser; when neither is "
-                                   "said, in a window where a person typed this at a terminal and sigil-window is found, "
-                                   "unless --open, --port, --no-preview, --duration or --until-eof is given")
-        live.add_argument("--port", type=int, help="the port the preview is served on; 8765 when left out")
-        live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
-        live.add_argument("--open", action="store_true", help="open the preview in the default browser")
-        live.add_argument("--out", help="also keep this PNG up to date with the latest frame")
-        live.add_argument("--syphon", nargs="?", const="", action="append", metavar="NAME",
-                          help="also offer each frame, as a texture, to the programs on this Mac that read "
-                               "Syphon, under NAME or else the sketch's name")
-        live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
-        live.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
-        live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
-        live.add_argument("--duration", type=float, help="stop after this many seconds, for scripts")
-        if name != "repl":
-            live.add_argument("--until-eof", action="store_true",
-                              help="stop when standard input ends, for a program that started this one "
-                                   "and holds the other end")
-
-    new = commands.add_parser("new", help="keep a starter sketch in the sketchbook")
-    new.add_argument("name", nargs="?", help="the name to keep it under; one made from today's date when left out")
-    new.add_argument("--size", default="640x420", help="WIDTHxHEIGHT of the sketch")
-    new.add_argument("--replace", action="store_true", help="write over a sketch already kept under the name")
-
-    save = commands.add_parser("save", help="keep a copy of a sketch file in the sketchbook")
-    save.add_argument("sketch")
-    save.add_argument("name", nargs="?", help="the name to keep it under; the file's own when left out")
-    save.add_argument("--replace", action="store_true", help="write over a sketch already kept under the name")
-
-    commands.add_parser("list", help="name the sketches the sketchbook keeps")
-
-    plates = commands.add_parser("plates", help="check sketches against their plates")
-    plates.add_argument("paths", nargs="+", help="sketch files, or folders of them")
-    plates.add_argument("--dir", help="where the plates are; a plates folder beside each sketch when left out")
-    plates.add_argument("--update", action="store_true",
-                        help="record plates that are missing and replace those that differ")
-
-    commands.add_parser("info", help="say what this machine draws with")
-
-    options = parser.parse_args(arguments)
+    options = _arguments.read(arguments)
     # Called with arguments, this is a part of the program that called it, and not the command that somebody ran.
     options.is_the_command = arguments is None
     try:
@@ -401,38 +330,7 @@ def _plates(options) -> int:
 
 
 def _info(options) -> int:
-    import platform
+    from . import _machine
 
-    import sigil
-    from sigil.session import device, has_device
-
-    print(f"sigil {sigil.__version__} on Python {platform.python_version()} ({platform.system()} {platform.machine()})")
-    if has_device():
-        print(f"graphics device: {device().adapter}")
-    else:
-        print("graphics device: none; frames whose composition needs one cannot be drawn here")
-    if sigil.has_page_engine():
-        print("page engine: found")
-    else:
-        print("page engine: not found; a sketch that makes a sigil.page.Page cannot run here until "
-              "it is built or SIGIL_PAGE_ENGINE names it")
-    from sigil import _native, _window, guest, sketchbook
-
-    if _native.Syphon.available():
-        offered = [f"'{name}' from {application}" if name else f"{application}'s"
-                   for name, application in guest.publications(wait=0.5)]
-        print("Syphon: found; published on this machine now: " + (", ".join(offered) or "nothing"))
-    else:
-        print("Syphon: not found; frames are not shared with other programs as textures here")
-    try:
-        if window := _window.find():
-            print(f"window: {window}")
-        elif _window.VARIABLE in os.environ:
-            print(f"window: none is opened, since {_window.VARIABLE} is set to nothing")
-        else:
-            print(f"window: no program for one was found; {_window.how_to_get_one()}")
-    except FileNotFoundError as problem:
-        print(f"window: {problem}")
-    print(f"sketchbook: {sketchbook.directory()} ({len(sketchbook.entries())} kept)")
-    print("reference rasteriser: CPU, the same pixels on every machine")
+    _machine.report()
     return 0
