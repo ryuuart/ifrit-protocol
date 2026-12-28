@@ -1,6 +1,7 @@
 import os
 import select
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
@@ -528,6 +529,45 @@ def test_a_program_that_named_the_port_is_not_told_the_address(watched, monkeypa
     assert watched("--target", "cpu", "--until-eof", "--port", "80") == []
     assert watched("--target", "cpu", "--until-eof", "--port", "0") == [ADDRESS]
     assert watched("--target", "cpu", "--port", "80") == [ADDRESS]
+
+
+def test_a_number_that_cannot_serve_is_refused_by_the_option_it_was_given_to(written, tmp_path, capsys):
+    counts, still = written(COUNTS), str(tmp_path / "still.png")
+    for option, *values, meant in (("--fps", "0", "-3", "nan", "a number more than 0"), ("--pixel-ratio", "0", "x", "a number more than 0"),
+                                   ("--time", "-1", "inf", "a number that is 0 or more")):
+        for value in values:
+            with pytest.raises(SystemExit) as ended:
+                cli.main(["render", counts, "-o", still, option, value])
+            assert ended.value.code == 2 and f"argument {option}: it takes {meant}, not '{value}'" in capsys.readouterr().err
+    for frames in ("0", "-3"):
+        assert cli.main(["render", counts, "-o", still, "--frames", frames]) == 2
+        assert capsys.readouterr().err == f"sigil: 'frames' is at least 1, not {frames}\n"
+    assert not os.path.exists(still)
+    for port in ("65536", "-1", "http"):
+        with pytest.raises(SystemExit):
+            cli.main(["watch", counts, "--port", port])
+        assert f"a port is a whole number from 0, for any that is free, to 65535, not '{port}'" in capsys.readouterr().err
+
+
+def test_a_port_that_another_program_has_is_told_by_its_number(written, capsys):
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = taken.getsockname()[1]
+        assert cli.main(["watch", written(COUNTS), "--target", "cpu", "--port", str(port), "--duration", "0.1"]) == 2
+    told = capsys.readouterr().err
+    assert told.startswith(f"sigil: no preview can be served at port {port}: ") and "give another with --port" in told
+
+
+def test_a_transcript_takes_nothing_that_is_said_of_a_picture(written, tmp_path, capsys):
+    counts = written(COUNTS)
+    for said in (["-o", str(tmp_path / "still.png")], ["--frames", "3"], ["--pixel-ratio", "2"], ["--target", "cpu"],
+                 ["--duration", "2"], ["--out", str(tmp_path / "clip.webp"), "--width", "8"]):
+        assert cli.main(["render", counts, "--transcript", *said]) == 2, said
+        told = capsys.readouterr()
+        assert told.out == "" and "draws nothing, and " + " and ".join(
+            {"-o": "--out"}.get(each, each) for each in said if each.startswith("-")) + " can be said only" in told.err
+    # The frames a second of the sketch, and when, are of the frame that is printed.
+    assert cli.main(["render", counts, "--transcript", "--time", "0.5", "--fps", "20"]) == 0
+    assert "#a05000" in capsys.readouterr().out
 
 
 def test_what_is_no_size_is_told_what_a_size_looks_like(capsys):

@@ -19,16 +19,16 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
     render.add_argument("sketch")
     render.add_argument("-o", "--out", help="the file to write: a video where the name ends in .mp4, .mov or .webm, a clip to "
                                             "share where it ends in .webp or .gif, and a still otherwise; stills of --frames are numbered before the extension")
-    render.add_argument("--time", type=float, help="seconds on the sketch's clock; when left out its capture_at for a still, and "
+    render.add_argument("--time", type=_from_zero, help="seconds on the sketch's clock; when left out its capture_at for a still, and "
                                                    "0 for the first of several frames")
-    render.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
+    render.add_argument("--pixel-ratio", type=_above_zero, help="pixels a unit; the sketch's own when left out")
     render.add_argument("--region", metavar="X,Y,WIDTH,HEIGHT", help="write this part of the sketch alone, in the sketch's units; or a "
                                                                      "selector such as .title, for where the box of the first element it finds is")
     render.add_argument("--target", default="auto", choices=("auto", "cpu", "device"))
     render.add_argument("--frames", type=int, help="write this many frames, one a step of the sketch's clock")
     render.add_argument("--duration", type=float, help="how many seconds of the sketch a video or a clip shows; as long as the "
                                                        "sketch says it runs when left out, or 4 of a clip where it does not say")
-    render.add_argument("--fps", type=float, help="frames a second; the sketch's own when left out, and of a clip at most 30")
+    render.add_argument("--fps", type=_above_zero, help="frames a second; the sketch's own when left out, and of a clip at most 30")
     render.add_argument("--width", type=int, help="how many pixels wide a video or a clip is, in place of --pixel-ratio; "
                                                   "of a clip at most 640 when both are left out; of a --region, how wide that is")
     render.add_argument("--quality", type=float, help="how good a clip is, from 0, the smallest file, to 1; 0.75 when left out")
@@ -48,7 +48,7 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
                               help="show the sketch in a window, or in none but at an address for a browser; when neither is "
                                    "said, in a window where a person typed this at a terminal and sigil-window is found, "
                                    "unless --open, --port, --no-preview, --duration or --until-eof is given")
-        live.add_argument("--port", type=int, help="the port the preview is served on; 8765 when left out")
+        live.add_argument("--port", type=_port, help="the port the preview is served on; 8765 when left out")
         if name == "open":
             live.set_defaults(open=True, no_preview=False)
         else:
@@ -59,7 +59,7 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
                           help="also offer each frame, as a texture, to the programs on this Mac that read "
                                "Syphon, under NAME or else the sketch's name")
         live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
-        live.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
+        live.add_argument("--pixel-ratio", type=_above_zero, help="pixels a unit; the sketch's own when left out")
         live.add_argument("--duration", type=float, help="stop after this many seconds, for scripts")
         if name == "repl":
             live.add_argument("--size", type=_size, help="WIDTHxHEIGHT of a sketch started at an empty prompt")
@@ -93,6 +93,34 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
     if options.command in lives:
         _place_sketch(lives[options.command], options)
     return options
+
+
+def _above_zero(text: str) -> float:
+    number = _number(text)
+    if not 0 < number < math.inf:
+        raise argparse.ArgumentTypeError(f"it takes a number more than 0, not '{text}'")
+    return number
+
+
+def _from_zero(text: str) -> float:
+    number = _number(text)
+    if not 0 <= number < math.inf:
+        raise argparse.ArgumentTypeError(f"it takes a number that is 0 or more, not '{text}'")
+    return number
+
+
+def _number(text: str) -> float:
+    try:
+        return float(text)
+    except ValueError:
+        # No comparison holds of it.
+        return math.nan
+
+
+def _port(text: str) -> int:
+    if text.isdecimal() and int(text) < 65536:
+        return int(text)
+    raise argparse.ArgumentTypeError(f"a port is a whole number from 0, for any that is free, to 65535, not '{text}'")
 
 
 def _size(text: str) -> tuple[float, float]:

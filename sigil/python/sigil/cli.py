@@ -91,25 +91,21 @@ def _list(options) -> int:
 
 def _render(options) -> int:
     from . import _region, io, loader, sketchbook
-    from .session import Session
+    from ._checked import count
 
     sketch = loader.load(sketchbook.find(options.sketch))
-    if options.out and _native.VideoWriter.knows(options.out) and not options.transcript:
+    if options.transcript:
+        return _transcribe(sketch, options)
+    if options.out and _native.VideoWriter.knows(options.out):
         return _render_video(sketch, options)
     if refused := [f"--{word}" for word in ("duration", "width", "quality", "max-size") if getattr(options, word.replace("-", "_")) is not None]:
         raise ValueError(f"{' and '.join(refused)} can be said of a video or a clip, and '{options.out or sketch.name + '.png'}' is a still")
-    if options.fps:
-        sketch = sketch.replace(fps=options.fps)
-    session = Session(sketch)
-    start = session.settings.capture_at if options.time is None else options.time
-    if options.transcript:
-        if options.region is not None:
-            raise ValueError("--region is the part of a sketch to draw, and --transcript prints the whole frame as text: give one of them")
-        sys.stdout.write(session.run_to(start).transcript())
-        return 0
+    if options.frames is not None:
+        count("frames", options.frames, least=1)
+    session, start = _begun(sketch, options)
     out = options.out or sketch.name + ".png"
     region = None if options.region is None else _region.read(_region.from_text(options.region), session.size)
-    if not options.frames:
+    if options.frames is None:
         io.save(session.run_to(start, options.pixel_ratio).render(options.target, options.pixel_ratio, region), out)
         print(out)
         return 0
@@ -119,6 +115,26 @@ def _render(options) -> int:
         region = None if region is None else frame._rectangle(region)
         io.save(frame.render(options.target, options.pixel_ratio, region), f"{stem}_{number:04d}{extension}")
     print(f"{stem}_0001{extension} to {stem}_{options.frames:04d}{extension}")
+    return 0
+
+
+def _begun(sketch, options):
+    """A run of a sketch at the frames a second it is told, and the time that a still of it is of."""
+    from .session import Session
+
+    session = Session(sketch if options.fps is None else sketch.replace(fps=options.fps))
+    return session, session.settings.capture_at if options.time is None else options.time
+
+
+def _transcribe(sketch, options) -> int:
+    drawn = [("--out", options.out), ("--region", options.region), ("--pixel-ratio", options.pixel_ratio), ("--frames", options.frames),
+             ("--duration", options.duration), ("--width", options.width), ("--quality", options.quality), ("--max-size", options.max_size),
+             ("--target", None if options.target == "auto" else options.target)]
+    if refused := [flag for flag, said in drawn if said is not None]:
+        raise ValueError(f"--transcript prints the whole frame as text and draws nothing, and {' and '.join(refused)} can be said only "
+                         "of what is drawn: give one of them")
+    session, start = _begun(sketch, options)
+    sys.stdout.write(session.run_to(start).transcript())
     return 0
 
 
@@ -281,7 +297,11 @@ def _live(options, advice: str | None = None) -> int:
         if published:
             print(f"offering {live.session.sketch.name} through Syphon as {syphon.name}", file=sys.stderr)
     if not options.no_preview:
-        preview = Preview(8765 if options.port is None else options.port)
+        port = 8765 if options.port is None else options.port
+        try:
+            preview = Preview(port)
+        except OSError as problem:
+            raise OSError(f"no preview can be served at port {port}: {problem.strerror}; give another with --port, or 0 for any that is free") from None
         hosts.append(preview)
         if not told_already:
             print(f"showing {live.session.sketch.name} at {preview.url}", file=sys.stderr)
