@@ -84,7 +84,8 @@ class Made(NamedTuple):
     shown: set[Hashable] | None = None
     #: Whether it is what stands there while a condition does not hold, or a list is empty.
     fallback: bool = False
-    #: For a row whose component is run once a number of its own, since no other is ever that row.
+    #: For a row whose component is run once a number of its own, since no other is ever that row, but for the one that
+    #: goes on in its place where the body of the sketch ran again.
     number: int | None = None
     #: Where a component is run once, what a place that shows it calls, by a number of its own, with what keeps it from
     #: being shown there as it is now, and with ``None`` once nothing does.
@@ -164,7 +165,7 @@ class Row:
         self.out = False
         self.owner = owners.Owner(called(made.component), rows.owner.time, rows.owner, self)
         self.owner.boundary = rows if rows.guards(key) else None
-        said = "raised"
+        said, before = "raised", None
         try:
             answered = self.owner.run(component)
             if self.owner.work.check is not None:
@@ -174,14 +175,16 @@ class Row:
                     said = "answered"
                     raise blame(error, "it is written here", begins(made.component))
             if self.owner.work.begin is not None:
-                self.owner.work.begin(self)
+                before = self.owner.work.begin(self)
         except BaseException as error:
             noted(error, f"{said} by the component of {made!r}, which is given here", rows.called, made.called)
             for problem in self.owner.ended():
                 error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
             raise
         self.child: Computed[Any] = Computed(lambda: answered)
-        self.child._made = made._replace(shown=set(), number=next(_numbers), refuse=self.refuse, owner=self.owner)
+        # One that goes on in the place of a row of the run before is known where it is shown for that one.
+        number = next(_numbers) if before is None else before.child._made.number
+        self.child._made = made._replace(shown=set(), number=number, refuse=self.refuse, owner=self.owner)
 
     def refuse(self, place: Hashable, error: Exception | None) -> None:
         """Notes what keeps a place from showing it, or with ``None`` that nothing does."""

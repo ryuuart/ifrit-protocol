@@ -81,11 +81,11 @@ def code_of(function: Any) -> types.CodeType | None:
     return function.__code__ if isinstance(function, types.FunctionType) else None
 
 
-def _held(owner: Owner) -> list[Given]:
+def _held(owner: Owner, feeds: Iterable[Any]) -> list[Given]:
     """The functions a body gave to be called later, which are what holds its variables, the components of its lists and
-    the sources of its feeds."""
+    the sources of those of the ``feeds`` that are its own."""
     return [*owner.given, *(Given(component, rows.site) for rows in owner.lists for component in rows.components),
-            *(Given(each.address, each.calls) for each in owner.work.feeds if each.owner is owner and callable(each.address))]
+            *(Given(each.address, each.calls) for each in feeds if each.owner is owner and callable(each.address))]
 
 
 class Handing:
@@ -102,6 +102,8 @@ class Handing:
 
     def __init__(self, edits: Edits, before: dict[str, dict], after: dict[str, dict], owner: Owner, hands_values: bool = True) -> None:
         self._edits, self._before, self._after, self._outermost = edits, before, after, owner
+        # The feeds of the version before, and what kept rows out of it, before the next begins in its place.
+        self._opened, self._failed = [*owner.work.feeds], [each.what for each in failures(owner.work)]
         self.hands_values = hands_values
         # The names of the modules the sketch's own classes are of.
         self._modules = {namespace.get("__name__") for namespace in (*before.values(), *after.values())}
@@ -125,6 +127,8 @@ class Handing:
         self._rows: dict[Rows, dict[Hashable, list[Row]]] = {}
         # The row each row of the new version was, once that was asked, and the feeds whose line another is to have.
         self._rows_before: dict[Row, Row | None] = {}
+        # What holds nothing of the sketch's files, by its identity, with itself.
+        self._plain: dict[int, object] = {}
         self._feeds: set[object] = set()
 
     # -- whose values ------------------------------------------------------------
@@ -143,12 +147,13 @@ class Handing:
                             and not isinstance(namespace[name], types.ModuleType)])
         self._begin_sources(after)
 
-    def row(self, row: Row) -> None:
-        """Hands on what the later functions of a row hold, where the version before had a row of its key."""
+    def row(self, row: Row) -> Row | None:
+        """Hands on what the later functions of a row hold, where the version before had a row of its key, and answers that."""
         before = self._row_before(row)
         if before is not None:
             self._owner(before.owner, row.owner, row.component)
         self._begin_sources(row.owner)
+        return before
 
     def _begin_sources(self, owner: Owner) -> None:
         """Has the feeds of a body listen that were given a source, now that this holds what it is to."""
@@ -194,7 +199,7 @@ class Handing:
             before = self._row_before(row)
             owner = None if before is None else before.owner
         calls = self._calls(opened.calls, False)
-        waiting = [each for each in self._outermost.work.feeds if each not in self._feeds]
+        waiting = [each for each in self._opened if each not in self._feeds]
         # Where no values are handed on, no list of rows is known for the one it was, so any component will do.
         own = [each for each in waiting if each.owner is owner or not self.hands_values]
         there = [each for each in own if self._calls(each.calls, True) == calls]
@@ -249,9 +254,36 @@ class Handing:
             return isinstance(then, _PLAIN) and then == now
         return parts is not None and all(self._does_the_same(*each, seen) for each in parts)
 
+    def may_be_another(self, value: object) -> bool:
+        """Whether a value that stands in the new version as in the one before may be drawn, measured or placed by otherwise.
+
+        It is where it holds a function of the sketch's files or an object
+        of a class of theirs, whose code may be another, or may read what is.
+        What was looked into and holds none is known by its identity, for as long as this is.
+        """
+        waiting, seen = [value], {}
+        while waiting:
+            each = waiting.pop()
+            if isinstance(each, _PLAIN) or id(each) in self._plain or id(each) in seen:
+                continue
+            seen[id(each)] = each
+            kind = type(each)
+            if isinstance(each, types.FunctionType):
+                if each.__globals__.get("__name__") in self._modules:
+                    return True
+                waiting += [_content(cell) for cell in each.__closure__ or ()]
+            elif isinstance(each, types.MethodType):
+                waiting += each.__func__, each.__self__
+            elif (each if isinstance(each, type) else kind).__module__ in self._modules:
+                return True
+            elif not (isinstance(each, (type, Element, Owner, Signal, Computed)) or is_maker(each) or kind.__module__ == "numpy"):
+                waiting += [part for part in gc.get_referents(each) if part is not kind]
+        self._plain.update(seen)
+        return False
+
     def went_without(self, failure: Failure) -> bool:
         """Whether the version before was without a row too, since something raised the same."""
-        return any(failure.what == each.what for each in failures(self._outermost.work))
+        return failure.what in self._failed
 
     def _now(self, key: Hashable) -> Hashable:
         """What stands in the new version for the item a row was of."""
@@ -268,9 +300,9 @@ class Handing:
         variables: list[tuple] = []
         anchors: list[tuple[object, object, bool | None]] = []
         # A variable of the body itself is known by its name, whichever functions hold it.
-        old = {name: cell for function, _ in _held(before) for scope, name, cell in self._cells(function, self._edits.before)
+        old = {name: cell for function, _ in _held(before, self._opened) for scope, name, cell in self._cells(function, self._edits.before)
                if body is not None and scope is body.other}
-        for function, _ in _held(after):
+        for function, _ in _held(after, after.work.feeds):
             for scope, name, cell in self._cells(function, self._edits.after):
                 if scope is body and name in old:
                     self._variable(variables, scope, name, old[name], cell, {body: None})
@@ -283,7 +315,8 @@ class Handing:
         sources = {id(each.address): each for each in after.work.feeds
                    if each.owner is after and isinstance(each.address, types.MethodType)}
         pairs = []
-        for then, now in self._pairs(*([(each, each) for each in _held(owner)] for owner in (before, after))):
+        for then, now in self._pairs(*([(each, each) for each in _held(owner, feeds)]
+                                       for owner, feeds in ((before, self._opened), (after, after.work.feeds)))):
             pairs.append((then.function, now.function))
             self._functions(then.function, now, variables, anchors, sources.get(id(now.function)))
         self._hand(variables, anchors)

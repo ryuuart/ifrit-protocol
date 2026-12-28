@@ -156,9 +156,9 @@ class Boundary(Rows):
 def begin_frame(work: owners.Work) -> list[Callable[[], None]]:
     """Begins another frame for the parts that failed in the last, and answers what tries those again that were asked for in it.
 
-    A part that failed as the sketch was started did so in its first frame.
+    A part that failed as the body ran did so in the first frame of that run.
     """
-    if not work.caught or not work.turn:
+    if not work.caught or work.turn == work.began:
         return []
     earlier, work.caught = work.caught, []
     for each in earlier:
