@@ -1,23 +1,24 @@
-"""The head of the sheet: four things that grow by the clock, each made by its rule and nothing else."""
+"""The head of the sheet: four things that grow by the clock, each by its rule. Its petals, leaves, outlines and pots are chosen."""
 
 from functools import cache
 from math import cos, pi, radians, sin, sqrt, tau
 
 import numpy as np
 
-from sigil import Gradient, Graphics, Path, curves, kit, motion, scales, solids
+from sigil import Gradient, Graphics, curves, kit, motion, scales, solids
 from sigil.compositor import shader
 from sigil.elements import Element, box, text
 from sigil.signals import computed
 from sigil.world import camera, cuboid, cylinder, group, instances, material, model, parametric, sphere, texture
 
 from growth.angle import arms, head
-from growth.drawing import GOLDEN, INK, grown
+from growth.drawing import GOLDEN, INK, grown, studio
 from growth.shell import CONE, cone_body, worn
 from growth.spread import ACROSS, OLD, WAVE, YOUNG, hide
 
 SEEDS = 900
 DISC = 0.92                                     # the radius of a head with all its seeds
+PETALS = 55
 WHORLS = 5                                      # how many times the branch has branched by the end
 HEIGHT = 720
 PINS = ((54, -45), (54, 45), (154, -47), (154, 47), (5, 0), (247, 0))
@@ -46,16 +47,43 @@ def sheet():
     return parametric(curled, width_segments=2, height_segments=140, material=material(color_texture=graded, roughness=0.8))
 
 
+# What the two plants stand in, and what they are made of besides their rules.
+
+def blade(long: float, wide: float, cup: float, bend: float, **worn_):
+    """A petal or a leaf up from its foot, its edges ``cup`` nearer the viewer than its middle and its tip ``bend``."""
+    def at(u: float, v: float) -> tuple[float, float, float]:
+        across, up = 2 * u - 1, 1 - v
+        half = wide * (0.16 * (1 - up) + sin(pi * min(1.0, 0.02 + 0.98 * up) ** 0.8) ** 0.85 * (1 - 0.25 * up))
+        return across * half, up * long, cup * half * across * across + bend * up * up - 0.05 * half * cos(3 * pi * across)
+    return parametric(at, width_segments=12, height_segments=16, material=material(double_sided=True, **worn_))
+
+
+def stalk(line, radii, steps: int = 48, **placed):
+    """A stem through some places that grows thinner, or thicker, along itself. It is cut level, so it is for one that mostly stands."""
+    way = curves.curve(line)
+    places = [curves.on_curve(way, f"{100 * share}%").position for share in np.linspace(0, 1, steps + 1)]
+    thick = np.interp(np.linspace(0, 1, steps + 1), np.linspace(0, 1, len(radii)), radii)
+
+    def at(u: float, v: float) -> tuple[float, float, float]:
+        along = min(steps - 1e-6, max(0.0, (1 - v) * steps))
+        here, past = int(along), along % 1
+        x, y, z = ((1 - past) * a + past * b for a, b in zip(places[here], places[here + 1]))
+        radius = (1 - past) * thick[here] + past * thick[here + 1]
+        return x + radius * sin(tau * u), y, z + radius * cos(tau * u)
+    return parametric(at, width_segments=20, height_segments=steps, **placed)
+
+
+def pot(size: float, **placed):
+    """A clay pot, 1 unit high at a size of 1, with earth to just under its rim."""
+    clay = solids.lathe([(0, 0), (0.44, 0), (0.46, 0.02), (0.60, 0.76), (0.60, 0.77), (0.67, 0.78), (0.69, 0.98), (0.67, 1.0), (0.62, 1.0), (0.59, 0.86)])
+    return group(model(clay, material=material("#a8593a", roughness=0.85, double_sided=True)),
+                 cylinder(0.60, 0.04, position=(0, 0.88, 0), material=material("#2b211a", roughness=1.0)), scale=size, **placed)
+
+
 # The seed head.
 
-@cache
-def petal(long: float, wide: float) -> Path:
-    """One petal up from its foot. A page's y runs down and a body's up, so its tip is above it on the page."""
-    return Path.from_svg(f"M 0 0 C {wide * 0.5} {-long * 0.12}, {wide * 1.1} {-long * 0.55}, {wide * 0.12} {-long} L 0 {-long * 1.02} L {-wide * 0.12} {-long} C {-wide * 1.1} {-long * 0.55}, {-wide * 0.5} {-long * 0.12}, 0 0 Z")
-
-
 def sunflower(time, **placed):
-    """Florets on a shallow dome by the angle, the youngest in the middle, and two whorls of petals round them."""
+    """Florets on a shallow dome by the angle, the youngest in the middle, and round them petals that are set by the same angle."""
     share = computed(lambda: sqrt(up_by(time()) / SEEDS))
 
     def places():
@@ -78,26 +106,41 @@ def sunflower(time, **placed):
         green, gold, brown = np.array([0.34, 0.42, 0.10]), np.array([0.72, 0.40, 0.05]), np.array([0.10, 0.045, 0.022])
         made = np.where(old < 0.35, green + (gold - green) * (old / 0.35), gold + (brown - gold) * np.clip((old - 0.35) / 0.4, 0, 1))
         count = len(made)
-        # One arm of each family of spirals that is seen, from the rim inward.
-        for lag in arms(count)[:1] if count > 40 else ():
-            made[np.arange(count - 3, count // 9, -lag)] = (0.78, 0.0, 0.03)
+        # An arm of each family of spirals that is seen, from the rim inward: red of the one there are more of, which the numeral counts.
+        if count > 40:
+            fewer, more = sorted(arms(count)[:2])
+            made[np.arange(count - 9, count // 12, -fewer)] = (0.95, 0.84, 0.58)
+            made[np.arange(count - 3, count // 12, -more)] = (0.80, 0.0, 0.03)
         return made
 
-    whorls = []
-    for count, long, wide, turned, back, gold in ((34, 0.60, 0.105, 0.0, -0.03, "#f2b30c"), (34, 0.66, 0.11, 0.5, -0.075, "#dd9306")):
-        blade = model(solids.extrude(petal(long, wide), 0.012, bevel_size=0.004), material=material(gold, roughness=0.55, diffuse_transmission=0.2))
-        angle = tau * (np.arange(count) + turned) / count
-        lean = motion.random(np.arange(count) + 100 * turned, 0.12, 0.46)
-        round_it, over = np.array([np.sin(angle / 2), np.cos(angle / 2)]), np.array([np.sin(lean / 2), np.cos(lean / 2)])
-        # Each leans forward about its own foot and is then turned about the middle, the two turns as one quaternion.
-        ways = np.stack([round_it[1] * over[0], round_it[0] * over[0], round_it[0] * over[1], round_it[1] * over[1]], axis=1)
-        whorls.append(instances(blade, np.stack([-np.sin(angle) * DISC * 0.965, np.cos(angle) * DISC * 0.965, np.full(count, back)], axis=1), rotation=ways))
-    back = sphere(1, scale=(DISC * 1.0, DISC * 1.0, 0.12), position=(0, 0, -0.10), material=material("#59702a", roughness=0.8))
-    stem = curves.tube(curves.curve([(0, 0, -0.12), (0, -0.35, -0.34), (0, -1.1, -0.42), (0.03, -2.2, -0.42)]), 0.065)
+    order = np.arange(PETALS)
+    angle = radians(GOLDEN) * order
+    # The first stand foremost and lean in most, and each is a little behind the last, so that no two are in one place.
+    lean = 0.50 - 0.42 * order / PETALS + motion.random(order, -0.05, 0.05)
+    round_it, over = np.array([np.sin(angle / 2), np.cos(angle / 2)]), np.array([np.sin(lean / 2), np.cos(lean / 2)])
+    # Each leans forward about its own foot and is then turned about the middle, the two turns as one quaternion.
+    ways = np.stack([round_it[1] * over[0], round_it[0] * over[0], round_it[0] * over[1], round_it[1] * over[1]], axis=1)
+    golds = np.array([0.985, 0.77, 0.07]) - np.outer(motion.random(order + 400, 0, 1) * 0.6 + 0.4 * order / PETALS, (0.03, 0.15, 0.04))
+    ring = instances(blade(0.62, 0.115, 0.55, 0.05, roughness=0.55, diffuse_transmission=0.25),
+                     np.stack([-np.sin(angle) * DISC * 0.95, np.cos(angle) * DISC * 0.95, -0.03 - 0.0022 * order], axis=1),
+                     rotation=ways, scale=motion.random(order + 100, 0.88, 1.10), color=golds)
+    back = sphere(1, scale=(DISC, DISC, 0.12), position=(0, 0, -0.13), material=material("#59702a", roughness=0.8))
     return group(
-        group(instances(sphere(1, material=material(roughness=0.42)), computed(places), scale=computed(sizes), color=computed(colors)),
-              group(*whorls), back, scale=computed(lambda: max(0.10, share()))),
-        model(stem, material=material("#6b8038", roughness=0.7)), **placed)
+        instances(sphere(1, material=material(roughness=0.42)), computed(places), scale=computed(sizes), color=computed(colors)),
+        ring, back, scale=computed(lambda: placed["scale"] * max(0.10, share())), position=placed["position"], rotation=placed["rotation"])
+
+
+def standing_sunflower(time):
+    """The head on a stalk with two leaves, in a pot."""
+    x, y, z = -2.24, 1.70, -0.10
+    green = {"material": material("#6b8038", roughness=0.7)}
+    leaves = blade(0.62, 0.26, 0.35, -0.16, color="#55792c", roughness=0.6, diffuse_transmission=0.25)
+    return group(
+        sunflower(time, position=(x, y, z), rotation=(-0.20, 0.30, 0), scale=0.74),
+        stalk([(x - 0.10, 0.44, z - 0.36), (x - 0.11, 0.9, z - 0.37), (x - 0.08, 1.3, z - 0.34), (x - 0.04, y - 0.04, z - 0.12)], (0.062, 0.050, 0.046, 0.060), **green),
+        instances(leaves, np.array([(x - 0.14, 0.78, z - 0.33), (x - 0.06, 0.92, z - 0.33)]),
+                  rotation=np.array([(0.35, 0.25, 1.15), (0.30, -0.3, -1.05)]), scale=np.array([1.0, 0.86])),
+        pot(0.52, position=(x - 0.10, 0, z - 0.36)))
 
 
 # The branch.
@@ -131,6 +174,9 @@ def branch() -> dict[str, np.ndarray]:
     return {"start": table[:, :3], "end": table[:, 3:6], "birth": table[:, 6], "under": table[:, 7].astype(int)}
 
 
+TAPER = 3 ** -0.5                                # how thick a limb is where its three part, of what it was: each carries a third of it
+
+
 def turned_to(ways: np.ndarray) -> np.ndarray:
     """The rotations, as quaternions, that carry the axis of a cylinder to each way."""
     unit = ways / (np.linalg.norm(ways, axis=1, keepdims=True) + 1e-12)
@@ -159,23 +205,26 @@ def twig(time, **placed):
             end[index] = start[index] + (limbs["end"][index] - limbs["start"][index]) * long[index]
         return start, end, 0.0062 * np.sqrt(ends) * (long > 0), long
     now = computed(state)
+    limb = solids.lathe([(1, -0.5), (TAPER, 0.5)], segments=20)
+    foot = solids.lathe([(2.1, 0), (1.55, 0.035), (1.2, 0.09), (0.99, 0.17), (0.85, 0.27), (0.66, 0.37)], segments=28)
 
     def lying():
         start, end, thick, _ = now()
         way = end - start
         return (start + end) / 2, turned_to(way), np.column_stack([thick, np.linalg.norm(way, axis=1), thick])
     lie = computed(lying)
-    twigs_ = np.flatnonzero(limbs["birth"] >= WHORLS - 1)
-    ways = limbs["end"][twigs_] - limbs["start"][twigs_]
+    ends = np.flatnonzero(limbs["birth"] >= WHORLS - 1)
+    ways = limbs["end"][ends] - limbs["start"][ends]
     ways /= np.linalg.norm(ways, axis=1, keepdims=True)
     hang = ways + np.array([0, -0.25, 0.35])
-    blade = model(solids.extrude(Path.from_svg("M 0 0 C 0.05 -0.03, 0.068 -0.10, 0 -0.21 C -0.068 -0.10, -0.05 -0.03, 0 0 Z"), 0.004, bevel_size=0.0015),
-                           material=material("#5f8a2c", roughness=0.5, diffuse_transmission=0.35))
+    leaf = blade(0.21, 0.052, 0.5, -0.02, color="#5f8a2c", roughness=0.5, diffuse_transmission=0.35)
     bark = material("#6d5238", roughness=0.85)
     return group(
-        instances(cylinder(1, 1, material=bark), computed(lambda: lie()[0]), rotation=computed(lambda: lie()[1]), scale=computed(lambda: lie()[2])),
-        instances(sphere(1, material=bark), computed(lambda: now()[1]), scale=computed(lambda: now()[2])),
-        instances(blade, computed(lambda: now()[1][twigs_]), rotation=turned_to(hang), scale=computed(lambda: np.maximum(now()[3][twigs_], 0.001))), **placed)
+        # Every limb is one body: it begins as thick as it is and ends as thick as those that it parts into.
+        instances(model(limb, material=bark), computed(lambda: lie()[0]), rotation=computed(lambda: lie()[1]), scale=computed(lambda: lie()[2])),
+        instances(sphere(TAPER, material=bark), computed(lambda: now()[1]), scale=computed(lambda: now()[2])),
+        model(foot, material=bark, rotation=turned_to(limbs["end"][:1])[0], scale=computed(lambda: (now()[2][0], 1, now()[2][0]))),
+        instances(leaf, computed(lambda: now()[1][ends]), rotation=turned_to(hang), scale=computed(lambda: np.maximum(now()[3][ends], 0.001))), **placed)
 
 
 # The hide.
@@ -206,21 +255,24 @@ def pinned(hide_shown, size, **placed):
     brass = material("#c9a24a", metallic=1.0, roughness=0.22)
     # A pin near each end of a limb, the nose and the tail, as (x, y) of the outline.
     pins = [sphere(0.017, position=(unit * (x - left - wide / 2), unit * (high / 2 - y + top), 0.03), material=brass) for x, y in PINS]
-    return group(board, group(pelt, *pins, scale=size), **placed)
+    # It hangs by two cords, from above what is seen.
+    cords = [cylinder(0.007, 3.0, position=(x, 0.76 + 1.5, -0.05), material=material("#3b372f", roughness=0.9)) for x in (-1.25, 1.25)]
+    rings = [sphere(0.026, position=(x, 0.74, 0.0), material=brass) for x in (-1.25, 1.25)]
+    return group(board, *cords, *rings, group(pelt, *pins, scale=size), **placed)
 
 
 def scene(time, growing) -> Element:
-    # A cone at one time is the same cone at any other, turned and made larger, and its marking slides out along it.
+    # A cone at one time is the same cone at any other, turned and made larger, and its marking slides out along it. It stands at last
+    # with its lip to the viewer.
     turns = computed(lambda: 4.0 * (grown(time()) - 1))
     size = computed(lambda: 0.60 * CONE ** turns())
-    cone = cone_body(computed(lambda: worn("Tents", turns())), rotation=computed(lambda: (0, 2.5 - tau * turns(), 0)), scale=size)
-    return kit.studio(
-        sheet(),
-        sunflower(time, position=(-2.20, 1.60, 0.0), rotation=(-0.20, 0.30, 0), scale=0.78),
-        pinned(growing.hide_shown, growing.size, position=(0.72, 2.02, -1.7), rotation=(-0.10, 0, 0)),
-        twig(time, position=(-0.50, 0.0, 0.8), scale=0.86),
-        group(cone, position=computed(lambda: (1.40, 1.03 * size(), 0.8)), rotation=(0.24, 0.25, 1.40)),
-        camera((0, 2.2, 9.2), (0, 1.12, 0), fov="23deg"), reach=2.8, floor=-0.05, ground="#8f887d", height=HEIGHT)
+    cone = cone_body(computed(lambda: worn("Tents", turns())), rotation=computed(lambda: (0, 5.62 - tau * turns(), 0)), scale=size)
+    return studio(
+        sheet(), standing_sunflower(time),
+        pinned(growing.hide_shown, growing.size, position=(1.02, 2.10, -1.7), rotation=(-0.10, 0, 0)),
+        twig(time, position=(-0.55, 0.37, 0.8), scale=0.76), pot(0.42, position=(-0.55, 0, 0.8)),
+        group(cone, position=computed(lambda: (1.24, 1.03 * size(), 0.8)), rotation=(0.24, 0.25, 1.40)),
+        camera((0, 2.2, 9.2), (0, 1.12, 0), fov="23deg"), wide=25, reach=2.8, floor=-0.05, ground="#8f887d", height=HEIGHT)
 
 
 NOTES = (                                       # a name and its rule, in the order they stand in
@@ -260,12 +312,12 @@ def counts(time) -> list[Element]:
                       curve="step-after", marked="one way", at=computed(lambda: max(20, seeds())), x=scales.log((20, SEEDS)), y=scales.log((4.4, 110)),
                       x_ticks={20: "20", 50: "50", 200: "200", 900: "900 seeds"}, y_ticks=(5, 8, 13, 21, 34, 55, 89), height=206)
     rules = kit.table([
-        ("the seed head", "an angle", "arms, by Fibonacci's numbers"),
-        ("the branch", "an angle", "a plant, or a line that fills a square"),
-        ("cells that press", "a wall", "circles of every size, then six sides"),
-        ("two that spread", "a feed and a kill", "spots, stripes, tents"),
-        ("the shell", "a widening", "one shape at every age")], heads=("A rule", "its number", "makes"), left=(1, 2), grid_template_columns="112px 104px 1fr")
+        ("the seed head", "the angle", "arms, by Fibonacci's numbers"),
+        ("the branch", "the angle", "a plant, or a line that fills a square"),
+        ("cells that press", "the wall", "circles of every size, then six sides"),
+        ("two that spread", "feed and kill", "spots, stripes, tents"),
+        ("the shell", "how it widens", "one shape at every age")], heads=("The rule of", "what is turned", "makes"), left=(1, 2), grid_template_columns="112px 104px 1fr")
     return [kit.columns(
-        box(kit.numeral(computed(lambda: str(now()[1])), aside=tally), text("spirals in the seed head now, counted from where its seeds are. One of them is red above.", classes="caption"), gap=8),
+        box(kit.numeral(computed(lambda: str(now()[1])), aside=tally), text("spirals in the seed head now, counted from where its seeds are. One of them is red above, and one of those the other way is pale.", classes="caption"), gap=8),
         kit.figure(chart, label="How many spirals, as it grows", caption="Each count is the sum of the two before it. Nothing in the rule says so: the angle alone does."),
         box(rules), spans=(4, 4, 4))]

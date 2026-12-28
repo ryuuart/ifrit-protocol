@@ -49,7 +49,7 @@ def phases() -> Element:
     figures = [shown(shapes.lissajous(3, 2, phase=radians(phase)), f"3 to 2, {phase}°", RED if phase == 90 else INK) for phase in PHASES]
     figures += [shown(shapes.lissajous(5, 4, phase=radians(45)), "5 to 4, 45°")]
     return kit.figure(box(*figures, display="grid", grid_template_columns="repeat(3, 1fr)", gap=8), label="One ratio, five phases", code="border_shape=shapes.inscribed(curve)",
-                      caption="At 45° the pen comes to rest at an end and goes back the way it came. Every curve here is of one unit frame, −1 to 1 each way, and a well may change its size but not its shape.")
+                      caption="At 45° the pen comes to rest at an end and goes back the way it came. The sixth is of another ratio at the same 45°. Each is of one unit frame, −1 to 1 each way, and a well may change its size but not its shape.")
 
 
 def pendulums(time) -> Element:

@@ -6,10 +6,10 @@ from typing import NamedTuple
 import numpy as np
 
 from sigil import Graphics, Path, arrange, kit, motion, use_time
-from sigil.elements import Element, box, canvas, span, text
+from sigil.elements import Element, box, span, text
 from sigil.signals import computed
 
-from growth.drawing import ASH, FAINT, INK, PAPER, RED, RULE, broken, filled, grown, pictured, stroked, words
+from growth.drawing import ASH, FAINT, INK, PAPER, RED, RULE, SEASON, broken, filled, pictured, stroked, words
 
 
 class Grammar(NamedTuple):
@@ -27,7 +27,7 @@ GRAMMARS = {
     "A crown": Grammar("F", {"F": "FF+[+F-F-F]-[-F+F+F]"}, 4, 25),
     "A weed": Grammar("X", {"X": "F-[[X]+X]+F[+FX]-X", "F": "FF"}, 5, 25),
 }
-ANGLES = (18, 25, 36, 60, 90)
+ANGLES = (25, 45, 60, 90, 120, 144)
 CURVE, TREE = GRAMMARS["A filling curve"]._replace(generations=5), GRAMMARS["A crown"]
 SPRIG = Grammar("F", {"F": "F[+F]F[-F]F"}, 4, 25.7)
 
@@ -107,26 +107,21 @@ def spelled(word: str, most: int | None = None) -> list:
 
 
 def generations() -> Element:
-    """One word, generation by generation, each beside what the turtle makes of it."""
-    rows = []
+    """One word, generation by generation: what the turtle makes of each, and under that the word."""
+    figures, said, most = [], [], 420
     for generation in range(SPRIG.generations + 1):
         word = rewrite(SPRIG, generation)
         lines = arrange.turtle(word, f"{SPRIG.angle}deg").lines
 
         def draw(pen: Graphics, lines=lines) -> None:
-            stroked(pen, INK, 1.5 if len(lines) < 10 else 1 if len(lines) < 200 else 0.7)
-            pen.lines(arrange.contain(lines, 0, 0, pen.width, pen.height, padding=3))
-        most = 420
-        rows += [
-            text(str(generation), classes="heading"),
-            text(*spelled(word, most), *([span(f" … and {len(word) - most:,} more", color=ASH)] if len(word) > most else []), font_family=kit.MONO, font_size=10, line_height=1.5,
-                 overflow_wrap="anywhere"),
-            text(f"{len(word):,}\n{word.count('F'):,}", classes="tiny", text_align="right", white_space="pre"),
-            canvas(draw, height=(30, 44, 70, 96, 136)[generation])]
+            stroked(pen, INK, 2 if len(lines) < 10 else 1.5 if len(lines) < 200 else 0.9)
+            pen.lines(arrange.contain(lines, 0, 0, pen.width, pen.height, padding=12))
+        figures.append(box(pictured(draw, 214), text(span(str(generation), font_weight=700, color=INK), "   a letter, a stroke" if generation == 0 else f"   {len(word):,} letters, {word.count('F'):,} strokes", classes="tiny", white_space="pre"), gap=5))
+        said += [text(str(generation), classes="label"),
+                 text(*spelled(word, most), *([span(f" … and {len(word) - most:,} more", color=ASH)] if len(word) > most else []), font_family=kit.MONO, font_size=10, line_height=1.5, overflow_wrap="anywhere")]
     return kit.figure(
-        box(text("", classes="tiny"), text("the word", classes="tiny"), text("letters\nstrokes", classes="tiny", text_align="right", white_space="pre"), text("", classes="tiny"),
-            *rows, display="grid", grid_template_columns="22px 1fr 44px 84px", gap=(9, 14), align_items="center"),
-        label="One letter, five times over", code=f"F → {SPRIG.rules['F']}, {SPRIG.angle:g}°",
+        kit.comparison(*figures, gap=8), box(*said, display="grid", grid_template_columns="14px 1fr", gap=(5, 8)),
+        label="One letter, and four times rewritten", code=f"F → {SPRIG.rules['F']}, {SPRIG.angle:g}°",
         caption="Every F of a word becomes the whole rule in the next, so the strokes go by fives. A bracket is red, and what is in it is paler the deeper it lies.")
 
 
@@ -134,7 +129,7 @@ def turtle_at_work(time) -> Element:
     """The turtle reading, with what its brackets hold laid in a pile beside it."""
     word = rewrite(SPRIG, 2)
     went = read(word, SPRIG.angle)
-    reached = computed(lambda: min(len(word) - 1, int(grown(time()) * len(word))))
+    reached = computed(lambda: min(len(word) - 1, int(time() % SEASON / SEASON * len(word))))
     ends = went.lines.reshape(-1, 2)
 
     def arrowhead(pen: Graphics, x: float, y: float, heading: float, size: float, color, hollow: bool = False) -> None:
@@ -249,7 +244,7 @@ def two_faults() -> list[Element]:
             stroked(pen, INK, 1)
             pen.lines(arrange.contain(lines, 0, 0, pen.width, pen.height, padding=12))
         return pictured(draw, 122)
-    return [broken(drawing(bare), label="No memory", caption=f"The third word with its {word.count('[')} pairs of brackets left out. One line, which goes on."),
+    return [broken(drawing(bare), label="No memory", caption=f"The word of 3 with its {word.count('[')} pairs of brackets left out. One line, which goes on."),
             broken(drawing(alone), label="One at a time", caption="Six letters replaced, as from 0 to 2 above, but one after another and always the first. All of it grows at the foot.")]
 
 
@@ -269,8 +264,8 @@ def crossing(time) -> Element:
                 lines = arrange.turtle(word, f"{turned}deg", forward=grammar.forward).lines
                 stroked(pen, INK, 0.55 if len(lines) > 2000 else 0.8)
                 pen.lines(arrange.contain(lines, 0, 0, pen.width, pen.height, padding=8))
-            cells.append(pictured(draw, 106, **({"outline": (1.5, "solid", RED)} if own else {})))
-    return kit.figure(box(*cells, display="grid", grid_template_columns=f"230px repeat({len(ANGLES)}, 1fr)", gap=(8, 10), align_items="start"),
+            cells.append(pictured(draw, 128, **({"outline": (1.5, "solid", RED)} if own else {})))
+    return kit.figure(box(*cells, display="grid", grid_template_columns=f"204px repeat({len(ANGLES)}, 1fr)", gap=(8, 10), align_items="start"),
                       caption="Along a row nothing is changed but the angle. In red is the one that each was written for. The crown there breathes by three degrees to each side.")
 
 

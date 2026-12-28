@@ -1,4 +1,4 @@
-"""Five rules by which things grow, each with one number, and the same rule with the number turned and with a word of it broken.
+"""Five rules by which things grow, and what each makes when a number of it is turned and when a word of it is broken.
 
 A seed head is an angle, a plant a word that is rewritten, a packing cells that stop where they touch, a hide two substances that
 spread and react, a shell a lip that is turned and made larger. At the head all but the packing stand on one table and grow by the
@@ -11,7 +11,7 @@ EDIT THESE FIRST
   ANGLES and FRACTIONS, in growth/angle.py — the turns that seeds are dealt by.
   GRAMMARS and ANGLES, in growth/word.py — the rules a word is rewritten by, and the angles each is read at.
   WALLS, in growth/packed.py — any path that circles may grow in.
-  SITES, LIPS and HIDE, in growth/spread.py — the feed and the kill of each pattern.
+  SITES, LIPS, HIDE and SPOTTED, in growth/spread.py — the feed and the kill of each pattern.
   WIDENS and CLIMBS, in growth/shell.py — the two numbers of the shells in the cabinet.
 """
 
@@ -22,7 +22,7 @@ from growth.drawing import STYLESHEET
 from growth.spread import Growing
 
 
-@sketch(size=(1440, 9192), capture_at=14, pixel_ratio=1.75, fps=30)
+@sketch(size=(1440, 9360), capture_at=17, pixel_ratio=1.75, fps=30)
 def growth():
     time, growing = use_time(), Growing()
     return kit.stage(
@@ -38,9 +38,9 @@ def growth():
         kit.section("A lip that is turned and made larger", *shell.section(), index=5, code="size = widens ** turns",
                     note="A shell grows at its edge alone, always by the same, and so it keeps its shape."),
         kit.section("Drawn, not grown", *drawn.section(), index=6, code="sigil.shapes",
-                    note="Curves by rules as short as these, which no thing grows by: they close, and are done."),
+                    note="Curves by rules as short as these, which no thing grows by. Nothing in them is remembered: where the pen is hangs on the time alone."),
         title="Growth",
-        subtitle="Five rules, each with one number. What it makes, what it makes when the number is turned, and what it makes when the rule is broken.",
+        subtitle="Five rules, and what each makes when its number is turned and when a word of it is broken.",
         footer="After the rules of Vogel, Lindenmayer, Murray, Pearson, Meinhardt and Raup, on the subject of D'Arcy Thompson. They are models: they make the form and do not prove the cause. "
                "Not shown: what sets the angle, which is the push of each bud upon the next, and cells that divide.",
         stylesheet=STYLESHEET)

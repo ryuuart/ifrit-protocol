@@ -51,20 +51,30 @@ class Substances:
         self.second = second + self.spreads[1] * self.outflow(second) + eaten - (self.feed + self.kill) * second
 
 
-def sown(shape: tuple[int, ...], seed: int, apart: int = 14, side: int = 5, skin: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """A grid full of the first substance, with small squares of the second here and there, about one to ``apart`` cells each way.
-
-    With a ``skin`` each begins on it, so that the narrow parts have their share.
-    """
+def sown(shape: tuple[int, ...], seed: int, apart: int = 14, side: int = 5) -> tuple[np.ndarray, np.ndarray]:
+    """A grid full of the first substance, with small squares of the second here and there, about one to ``apart`` cells each way."""
     chance = np.random.default_rng(seed)
     first, second = np.ones(shape, np.float32), np.zeros(shape, np.float32)
     down, across = shape[-2:]
-    places = np.argwhere(np.ones((down, across), bool) if skin is None else skin)
     for layer in np.ndindex(shape[:-2]):
-        for y, x in np.maximum(0, places[chance.integers(0, len(places), max(4, len(places) // apart ** 2))] - side // 2):
-            first[layer][y:y + side, x:x + side] = 0.5
-            second[layer][y:y + side, x:x + side] = 0.25 + 0.1 * chance.random()
+        for y, x in chance.integers((-side // 2, -side // 2), (down - side // 2, across - side // 2), (down * across // apart ** 2, 2)):
+            first[layer][max(0, y):y + side, max(0, x):x + side] = 0.5
+            second[layer][max(0, y):y + side, max(0, x):x + side] = 0.25 + 0.1 * chance.random()
     return first, second
+
+
+def strewn(shape: tuple[int, int], seed: int, side: int) -> tuple[np.ndarray, np.ndarray]:
+    """A grid laid out in squares of ``side`` cells, half of them, by chance, with the second in them.
+
+    So both have a start everywhere, spots of the one and gaps for the other. A row of squares lies along the middle, and what is
+    narrower than a square there is begun alike from edge to edge.
+    """
+    down, across = shape
+    rows = -(-down // side) | 1
+    there = np.kron(np.random.default_rng(seed).random((rows, -(-across // side))) < 0.5, np.ones((side, side)))
+    top = (rows * side - down) // 2
+    there = there[top:top + down, :across].astype(np.float32)
+    return 1 - 0.6 * there, 0.3 * there
 
 
 def enlarged(field: np.ndarray, down: int, across: int) -> np.ndarray:
@@ -80,7 +90,7 @@ def enlarged(field: np.ndarray, down: int, across: int) -> np.ndarray:
 # A hide, seen from its outer side, its nose at the left. Only the upper half is said: the other is that one turned over.
 
 UPPER = ((0, 0), (2, 7), (8, 12), (16, 16), (20, 24), (26, 23), (28, 16), (36, 16), (43, 21), (46, 37), (49, 49), (59, 51), (64, 43), (63, 29), (77, 23), (99, 21.5), (122, 23),
-         (134, 29), (142, 44), (149, 54), (160, 52), (158, 39), (152, 25), (157, 13), (171, 7.6), (200, 6), (238, 5), (249, 3.4), (252, 0))
+         (134, 29), (142, 44), (149, 54), (160, 52), (158, 39), (152, 25), (158, 11), (170, 5.6), (190, 4.6), (215, 4.2), (240, 4), (247, 3.8), (250, 0))
 
 
 @cache
@@ -102,6 +112,7 @@ def skin_of(size: float) -> np.ndarray:
     pen.path(hide())
     return io.to_array(render_cpu(pen.finish(), across, down, 1))[:, :, 0] > 127
 
+
 # The settings. A feed and a kill are all that tell one pattern from another.
 
 SQUARES = ((56, 56, 32), (94, 30, 12))          # what the second begins in: left, top and side, in cells
@@ -109,13 +120,14 @@ FEED, KILL = 0.055, 0.062                       # of the two squares
 CELLS = 144
 FINE = (0.4, 0.2)                               # how fast the two spread on the map: slower, so that its pattern is finer
 STEPS = 300                                     # a second
+BEFORE = 4000                                   # how many steps the map has gone when the sheet is opened
 
 SITES = {                                       # by name: feed, kill, and what is seen there
     "Spots": (0.030, 0.062, "Each divides until there is no room."),
-    "Dashes": (0.058, 0.065, "Spots that grew at one end."),
+    "Dashes": (0.052, 0.065, "Spots that grew at their ends."),
     "A maze": (FEED, KILL, "Its ends grow till they meet a wall."),
     "A finger's print": (0.026, 0.055, "Lines that lie along each other."),
-    "Holes": (0.039, 0.058, "The same as spots, the other way out."),
+    "Holes": (0.042, 0.0593, "The same as spots, the other way out."),
     "Restless": (0.020, 0.057, "Spots divide and die, and none stays."),
 }
 KILLS, FEEDS = (0.045, 0.070), (0.090, 0.008)   # of the map, from left to right and from top to bottom
@@ -125,6 +137,8 @@ LIPS = {                                        # by name: feed, kill, and how f
     "Tents": (0.030, 0.0546, 0.7, 0.5), "Fewer tents": (0.024, 0.0510, 0.7, 0.5), "Scales": (0.022, 0.0502, 1.0, 0.5),
     "Netting": (0.018, 0.0504, 1.0, 0.5), "Lines": (0.026, 0.0567, 1.0, 0.5), "Lines that fork": (0.034, 0.0591, 1.0, 0.5),
 }
+LENGTHENS = "Lines that fork"                   # the one lip that gains cells. The others keep as many as they began with
+ROWS, EVERY = 3600, 12                          # how many lips of a marking are kept, and how many steps there are from one to the next
 
 
 def evenly(feed):
@@ -132,33 +146,65 @@ def evenly(feed):
     return np.sqrt(feed) / 2 - feed
 
 
-@cache
-def histories(settings: tuple[tuple[float, float, float, float], ...], cells: int, rows: int, every: int = 24, seed: int = 4, before: int = 120) -> np.ndarray:
-    """The two substances on lines of cells, once round for each setting: how much there is of the second, a row every so many steps.
-
-    It is the step above with one dimension fewer. A row is a lip, and the rows under one another are all the lips there were.
-    """
-    feed, kill, one, other = (np.array(each, dtype=np.float32)[:, None] for each in zip(*settings))
-    first, second = np.ones((len(settings), cells), np.float32), np.zeros((len(settings), cells), np.float32)
-    chance = np.random.default_rng(seed)
-    for at in np.arange(12, cells - 20, 46) + chance.integers(-10, 10, len(np.arange(12, cells - 20, 46))):
-        first[:, at:at + 10], second[:, at:at + 10] = 0.4, 0.5
-
+def step_along(first: np.ndarray, second: np.ndarray, feed, kill, one, other) -> tuple[np.ndarray, np.ndarray]:
+    """The step above with one dimension fewer: what the two on a line of cells come to."""
     def outflow(field):
-        wide = np.pad(field, ((0, 0), (1, 1)), mode="edge")
-        return 0.3 * (wide[:, 2:] + wide[:, :-2] - 2 * field)
+        wide = np.concatenate([field[..., :1], field, field[..., -1:]], axis=-1)
+        return 0.3 * (wide[..., 2:] + wide[..., :-2] - 2 * field)
+    eaten = first * second * second
+    return first + one * outflow(first) - eaten + feed * (1 - first), second + other * outflow(second) + eaten - (feed + kill) * second
+
+
+@cache
+def histories(cells: int = 300, before: int = 400) -> dict[str, np.ndarray]:
+    """How much there is of the second along each lip that keeps its cells, a row every so many steps.
+
+    A row is a lip, and the rows under one another are all the lips there were.
+    """
+    names = [name for name in LIPS if name != LENGTHENS]
+    feed, kill, one, other = (np.array(each, dtype=np.float32)[:, None] for each in zip(*(LIPS[name] for name in names)))
+    first, second = np.ones((len(names), cells), np.float32), np.zeros((len(names), cells), np.float32)
+    chance, starts = np.random.default_rng(4), np.arange(12, cells - 20, 46)
+    for at in starts + chance.integers(-10, 10, len(starts)):
+        first[:, at:at + 10], second[:, at:at + 10] = 0.4, 0.5
     kept = []
-    for step in range((rows + before) * every):
-        if step % every == 0 and step >= before * every:
+    for row in range(before + ROWS):
+        if row >= before:
             kept.append(second)
-        eaten = first * second * second
-        first, second = (first + one * outflow(first) - eaten + feed * (1 - first), second + other * outflow(second) + eaten - (feed + kill) * second)
-    return np.stack(kept, axis=1)
+        for _ in range(EVERY):
+            first, second = step_along(first, second, feed, kill, one, other)
+    return dict(zip(names, np.stack(kept, axis=1)))
+
+
+@cache
+def lengthened(least: int = 70, most: int = 450) -> tuple[np.ndarray, np.ndarray]:
+    """The same of a lip that grows longer by a cell put in now here, now there: its rows, each drawn out to the last, and their lengths."""
+    chance = np.random.default_rng(7)
+    first, second = np.ones(least, np.float32), np.zeros(least, np.float32)
+    first[least // 2 - 5:least // 2 + 5], second[least // 2 - 5:least // 2 + 5] = 0.4, 0.5
+    for _ in range(4000):
+        first, second = step_along(first, second, *LIPS[LENGTHENS])
+    kept, lengths = [], np.maximum(least, most * np.arange(1, ROWS + 1) // ROWS)
+    for length in lengths:
+        while len(first) < length:
+            at = chance.integers(len(first))
+            first, second = np.insert(first, at, first[at]), np.insert(second, at, second[at])
+        for _ in range(EVERY):
+            first, second = step_along(first, second, *LIPS[LENGTHENS])
+        kept.append(np.interp(np.linspace(0, len(second) - 1, most), np.arange(len(second)), second))
+    return np.array(kept), lengths
+
+
+@cache
+def laid_down(name: str):
+    """All the lips of a marking, as a picture: across it is along the lip, and down it is time."""
+    return io.image(np.clip(lengthened()[0] if name == LENGTHENS else histories()[name], 0, 1))
 
 
 # A hide that grows. The skin is made larger and the pattern keeps its size, so there is room for more of it.
 
-HIDE = (0.035, 0.0612)                          # its feed and its kill
+HIDE = (0.034, 0.0605)                          # its feed and its kill
+SPOTTED = (0.027, 0.0585)                       # and those of one that is spotted
 YOUNG, OLD = 0.7, 1.3                           # how many cells to a unit of the outline, first and last
 ACROSS, WAVE = 43, 15.8                         # how wide the body is, in units of the outline, and the pattern from one line to the next, in cells
 SIZES = 16                                      # how often in a season the skin is made larger
@@ -166,7 +212,7 @@ SIZES = 16                                      # how often in a season the skin
 
 def sown_skin(size: float, settings=HIDE, seed: int = 5) -> Substances:
     skin = skin_of(size)
-    return Substances(*sown(skin.shape, seed, 8, skin=skin), *settings, skin=skin)
+    return Substances(*strewn(skin.shape, seed, 14), *settings, skin=skin)
 
 
 def outgrown(small: Substances, size: float) -> Substances:
@@ -178,9 +224,9 @@ def outgrown(small: Substances, size: float) -> Substances:
 
 
 @cache
-def marked(size: float, steps: int = 4000) -> tuple[np.ndarray, np.ndarray]:
-    """A hide of one size with its marking done: where it is skin, and how much there is of the second."""
-    grown_up = sown_skin(size)
+def spotted(size: float, steps: int = 8000) -> tuple[np.ndarray, np.ndarray]:
+    """A spotted hide of one size with its marking done: where it is skin, and how much there is of the second."""
+    grown_up = sown_skin(size, SPOTTED, 1)
     for _ in range(steps):
         grown_up.step()
     return grown_up.skin, grown_up.second
@@ -198,6 +244,21 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 def inked(shown: Callable, dark: float = 0.25, light: float = 0.75):
     """A picture of a field in the ink of the sheet."""
     return shader(INKED, shown(), ink=INK, ground=CELL, dark=dark, light=light)
+
+
+@cache
+def begun() -> tuple[tuple[np.ndarray, ...], tuple[np.ndarray, ...]]:
+    """The map and its strip as they are when the sheet is opened: what there is of each, then the feed and the kill of every cell."""
+    down, across = 190, 330
+    feeds = np.linspace(0.008, 0.090, 400)[None]
+    made = []
+    for shape, seed, side, feed, kill in (((down, across), 3, 7, np.linspace(*FEEDS, down)[:, None], np.linspace(*KILLS, across)[None]),
+                                          ((60, 400), 2, 7, feeds, evenly(feeds) + np.linspace(*OFF, 60)[:, None])):
+        field = Substances(*strewn(shape, seed, side), feed, kill, FINE)
+        for _ in range(BEFORE):
+            field.step()
+        made.append((field.first, field.second, feed, kill))
+    return made[0], made[1]
 
 
 class Growing:
@@ -220,10 +281,7 @@ class Growing:
         self.squares = Substances(np.ones_like(squares), squares, FEED, KILL)
         self.border = np.ones_like(squares, bool)
         self.border[1:-1, 1:-1] = False
-        down, across = 190, 330
-        self.map = Substances(*sown((down, across), 1, 8, 4), np.linspace(*FEEDS, down)[:, None], np.linspace(*KILLS, across)[None], FINE)
-        feeds = np.linspace(0.008, 0.090, 400)[None]
-        self.strip = Substances(*sown((60, 400), 2, 7, 4), feeds, evenly(feeds) + np.linspace(*OFF, 60)[:, None], FINE)
+        self.map, self.strip = (Substances(*field, FINE) for field in begun())
         feed, kill, _ = zip(*SITES.values())
         self.sites = Substances(*sown((len(SITES), 84, 84), 3), np.array(feed)[:, None, None], np.array(kill)[:, None, None], (0.7, 0.35), ring=True)
         self.hide, self.grown_to = sown_skin(YOUNG), 0
@@ -268,7 +326,7 @@ def two_squares(growing: Growing) -> Element:
                    code='image_rendering="pixelated"', caption=f"{CELLS} cells each way, {STEPS} steps a second, on the sketch's clock and not by the picture."),
         box(kit.figure(kit.chart(amounts, marked="the second", height=168, y=(0, 1), y_ticks=(0, 0.5, 1), x_ticks=(0, 72, 143)), label="Along the middle row",
                        caption="Where the second stands high it has eaten the first, and round it nothing can begin: so there is a distance between two."),
-            kit.figure(step_shown(), label="The step", caption="spreads is 1 and 0.5: the first goes twice as fast. That is the whole cause. outflow is how far the eight cells round one stand above it."), gap=22),
+            kit.figure(step_shown(), label="The step", caption="spreads is 1 and 0.5. The first must go faster than the second: without that, at the two settings that are marked Broken below, nothing is left. outflow is how far the eight cells round one stand above it."), gap=22),
         spans=(3, 3, 6))
 
 
@@ -284,11 +342,17 @@ def the_map(growing: Growing) -> Element:
         line(pen, at)
         for index, (feed, kill, _) in enumerate(SITES.values()):
             x, y = place(pen, feed, kill)
-            filled(pen, PAPER)
-            pen.circle(x, y, 10)
+            stroked(pen, RED, 2)
+            pen.circle(x, y, 13)
+            # The number stands beside the ring, clear of the pattern that it names.
             filled(pen, RED)
-            pen.circle(x, y, 9)
-            words(pen, index + 1, x, y + 3.8, 10.5, PAPER, 700, "center")
+            pen.circle(x + 15, y - 15, 8)
+            words(pen, index + 1, x + 15, y - 11.4, 10, PAPER, 700, "center")
+        for feed in (0.02, 0.04, 0.06, 0.08):
+            _, y = place(pen, feed, 0)
+            stroked(pen, PAPER, 1)
+            pen.line(0, y, 7, y)
+            words(pen, f"{feed:.2f}" + (" feed" if feed == 0.08 else ""), 12, y + 3.6, 10.5, PAPER)
 
     def strip_marks(pen: Graphics) -> None:
         y = OFF[0] / (OFF[0] - OFF[1]) * pen.height
@@ -309,8 +373,8 @@ def the_map(growing: Growing) -> Element:
         return kit.figure(canvas(draw, height=168), index=index + 1, label=name, code=f"feed {feed:.3f}, kill {kill:.4g}", caption=said)
     return kit.columns(
         box(kit.figure(ground, axis, label="Every feed by every kill", code="feed and kill are arrays, a number a cell",
-                       caption="Kill from left to right, feed upward from 0.008 to 0.090, all in one field. Left of the dashed line the two can stand evenly mixed, and the second takes all. "
-                               "Right of it, it lives only as spots and lines that are fed from round about, and farther out not at all: a crescent."),
+                       caption=f"Kill from left to right, feed upward, all in one field that had gone {BEFORE:,} steps when the sheet was opened. Left of the dashed line the two can stand evenly mixed, and the second takes "
+                               "all but a thin band of pale holes along the line. Right of it, it lives only as lines and spots that are fed from round about, and farther out not at all: a crescent."),
             kit.figure(strip, label="The crescent, made straight", code="kill = sqrt(feed) / 2 - feed + off",
                        caption="The dashed line again. Feed from left to right."), gap=14),
         kit.comparison(*(site(index, name) for index, name in enumerate(SITES)), columns=2, gap=(14, 20)),
@@ -325,14 +389,29 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
+DYING = (0, 40, 120, 360)                      # after how many steps the broken one is looked at
+
+
+def dying(name: str) -> list[Element]:
+    """A feed and a kill that are alive above, with both substances spreading alike: what there is of the second as it goes."""
+    feed, kill, _ = SITES[name]
+    alike, shown = Substances(*sown((84, 84), 3), feed, kill, spreads=(0.75, 0.75), ring=True), []
+    for step in range(DYING[-1] + 1):
+        if step in DYING:
+            shown.append(box(box(background=shader(INKED, io.image(np.clip(alike.first - alike.second, 0, 1)), ink=INK, ground=CELL, dark=0.25, light=0.95), aspect_ratio=1),
+                             text(f"{float(alike.second.max()):.2f}", classes="tiny"), gap=3))
+        alike.step()
+    return shown
+
+
 def sizes_and_broken() -> Element:
     """One rule on a small skin and on a large, and the rule with one word of it changed."""
-    sizes, unit = (0.17, 0.42, 0.75, 1.3), 1.33
+    sizes, unit = (0.14, 0.45, 0.8, 1.3), 1.30
 
     def hides(pen: Graphics) -> None:
         x = 14.0
         for size in sizes:
-            skin, second = marked(size)
+            skin, second = spotted(size)
             wide, high = skin.shape[1] * unit, skin.shape[0] * unit
             left, top, across, _ = hide().bounds()
             shape = hide().transformed(Transform.translate(x, pen.height / 2 - 8) @ Transform.scale(wide / across, wide / across))
@@ -343,33 +422,31 @@ def sizes_and_broken() -> Element:
             words(pen, f"{ACROSS * size / WAVE:.1f}", x + wide * 0.4, pen.height - 12, 11, INK, 700, "center")
             x += wide + 26
         words(pen, "waves across the body", pen.width - 12, pen.height - 12, 10, ASH, align="right")
-
-    dead = []
-    for name in ("Spots", "A maze"):
-        feed, kill, _ = SITES[name]
-        alike = Substances(*sown((84, 84), 3), feed, kill, spreads=(0.75, 0.75), ring=True)
-        for _ in range(3000):
-            alike.step()
-        dead.append((name, float(alike.second.max()), shader(INKED, io.image(np.clip(alike.first - alike.second, 0, 1)), ink=INK, ground=CELL, dark=0.25, light=0.75)))
+    heads = (text(f"{step} steps" if step else "at first", classes="tiny") for step in DYING)
     return kit.columns(
-        kit.figure(pictured(hides, 236), label="A skin is a size", code=f"feed {HIDE[0]}, kill {HIDE[1]}",
-                   caption="The pattern has a width of its own, some sixteen cells, and does not know how large the animal is. The least has room for none and is plain. "
-                           "Where a leg or a tail is no wider than one wave, a spot can only be a ring. So a spotted animal may have a ringed tail, and none that is ringed has a spotted tail."),
-        broken(kit.comparison(*(box(box(background=drawn, height=172), text(f"{name}: {most:.3f} is left", classes="tiny"), gap=5) for name, most, drawn in dead), gap=10),
-               label="Both spread alike", code="spreads=(0.75, 0.75)", caption="The feeds and kills of 1 and 3. The second starves where it stands, and nothing is left to see."),
+        kit.figure(pictured(hides, 236), label="A skin is a size", code=f"feed {SPOTTED[0]}, kill {SPOTTED[1]}",
+                   caption="The pattern has a width of its own, some sixteen cells, and does not know how large the animal is. The least has room for none and is plain, the next for one along its back. On a body "
+                           "some waves wide there are spots, and on the tail, which is no wider than one, each goes all the way round and is a ring. So a spotted animal may have a ringed tail. "
+                           "A striped one does not have a spotted tail, as Murray said: the tail is the last place that has room for spots. The striped hide at the head of the sheet has rings on its own."),
+        broken(box(*heads, *dying("Spots"), *dying("A maze"), display="grid", grid_template_columns=f"repeat({len(DYING)}, 1fr)", gap=(5, 8)),
+               label="Both spread alike", code="spreads=(0.75, 0.75)", caption="The feeds and kills of 1 and 3, as each goes out. Under each is the most that is left of the second."),
         spans=(9, 3))
 
 
 def lips() -> Element:
     """The same step on a line of cells, and every line that was, one under another."""
-    kept = histories(tuple(LIPS.values()), 300, 190)
-
-    def strip(index: int, name: str) -> Element:
+    def strip(name: str) -> Element:
         feed, kill, one, other = LIPS[name]
-        drawn = io.image(np.clip(1 - 3 * kept[index], 0, 1))
-        return kit.figure(box(background=shader(INKED, drawn, ink=INK, ground=PAPER, dark=0.1, light=0.9), height=136), label=name,
+        if name == LENGTHENS:
+            # Each lip is laid as long as it was, about the middle.
+            rows, lengths = (each[::18] for each in lengthened())
+            along = np.linspace(-0.5, 0.5, rows.shape[1])
+            kept = np.stack([np.interp(along * lengths[-1] / length, along, row, left=0, right=0) for row, length in zip(rows, lengths)])
+        else:
+            kept = histories()[name][-380::2]
+        return kit.figure(box(background=shader(INKED, io.image(np.clip(1 - 3 * kept, 0, 1)), ink=INK, ground=PAPER, dark=0.1, light=0.9), height=136), label=name,
                           code=f"{feed:.3f}, {kill:.4f}, {one:g} : {other:g}")
-    return kit.comparison(*(strip(index, name) for index, name in enumerate(LIPS)))
+    return kit.comparison(*(strip(name) for name in LIPS))
 
 
 def section(growing: Growing) -> list[Element]:

@@ -1,11 +1,14 @@
 """The season everything grows by, and the pen of the sheet: its inks, a line, a field, a word, and an outline laid in a well."""
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+from math import pi, sqrt
 
 import numpy as np
 
 from sigil import Graphics, kit
 from sigil.elements import Element, box, row, rule, text
+from sigil.world import lumens, spot_light
 
 INK, ASH, RULE, RED, PAPER, CELL, ROSE = (
     getattr(kit.PALETTE, name) for name in ("figure", "ash", "rule", "warm", "background", "cell", "rose"))
@@ -65,6 +68,21 @@ def broken(*content, **said) -> Element:
     """A figure of a rule that is broken: the tag and the changed words are red."""
     return box(row(text("Broken", classes="index warm"), text(said.pop("label"), classes="label"), gap=8, align_items="center"),
                kit.figure(*content, **said), gap=7)
+
+
+def studio(*things, wide: float, reach: float, **stated) -> Element:
+    """The kit's studio with its key, the light that throws the shadows, in a lamp whose cone goes ``wide`` degrees to each side.
+
+    A panel shines all round, so what it knows of who stands in its way is spread over a quarter of all there is about it, and a petal
+    is a step or two of that. A cone keeps the whole of it for what stands in the light. The key has its own size, place and strength,
+    and is mirrored as it was.
+    """
+    key = kit.LIGHT_PANELS["Key"]
+    away = key.distance * reach
+    lamp = spot_light(tuple(away * step for step in key.direction), (0, 0, 0), color=key.color, intensity=lumens(key.illuminance, away),
+                      radius=sqrt(key.width * key.height / pi) * reach, outer_cone_angle=f"{wide}deg", inner_cone_angle=f"{wide - 1}deg", range=4 * away, shadows=True)
+    others = {name: replace(panel, shadows=False) for name, panel in kit.LIGHT_PANELS.items() if name != "Key"}
+    return kit.studio(*things, reach=reach, lamps=[lamp, *kit.studio_lamps(others, reach=reach)], **stated)
 
 
 STYLESHEET = [

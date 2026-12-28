@@ -5,14 +5,14 @@ from math import atan, cos, degrees, log, pi, sin, sqrt, tau
 
 import numpy as np
 
-from sigil import Graphics, Path, curves, io, kit, shapes
+from sigil import Graphics, Path, curves, kit, shapes, solids
 from sigil.compositor import shader
 from sigil.elements import Element, box, canvas, text
 from sigil.plot import dimension, dots, path, plot
-from sigil.world import Mesh, camera, cuboid, group, material, model, texture
+from sigil.world import Mesh, camera, cuboid, group, material, model, sphere, texture
 
-from growth.drawing import ASH, FAINT, INK, PHI, RED, broken, filled, line, pictured, stroked, words
-from growth.spread import LIPS, histories
+from growth.drawing import ASH, FAINT, INK, PHI, RED, broken, filled, line, pictured, stroked, studio, words
+from growth.spread import LIPS, laid_down
 
 WIDENS = (1.35, 1.9, 3.0, 9.0)                  # how many times wider a turn is than the one before it
 CLIMBS = (0.0, 1.3, 3.6)                        # how far down the axis the lip goes for each unit that it goes out
@@ -36,9 +36,9 @@ def wound(section: np.ndarray, widens: float, turns: float, steps: int = 72, sta
 # The textile cone. Its marking is laid down at the lip as the shell is.
 
 CONE = 1.22                                     # how many times wider a turn of it is
-TURNS = 9
-LIP = ((1 / CONE, -0.36 / CONE), (0.90, -0.33), (1.0, -0.42), (0.985, -0.62), (0.86, -1.2), (0.66, -1.95), (0.44, -2.75), (0.24, -3.4), (0.17, -3.55))
-ROWS = 3600                                     # how many lips of its marking are kept
+TURNS = 13
+# It begins where the shoulder of the turn before stands, so no turn hangs clear of the last.
+LIP = ((1 / CONE, -0.42 / CONE), (0.90, -0.352), (0.965, -0.370), (1.0, -0.42), (0.985, -0.62), (0.86, -1.2), (0.66, -1.95), (0.44, -2.75), (0.24, -3.4), (0.17, -3.55))
 
 
 @cache
@@ -50,7 +50,7 @@ def lip(count: int = 80) -> np.ndarray:
 
 @cache
 def cone() -> Mesh:
-    return wound(lip(), CONE, TURNS, 80)
+    return wound(lip(), CONE, TURNS, 64)
 
 
 @cache
@@ -58,13 +58,13 @@ def lining() -> Mesh:
     """Its inside, seen at the opening: the same lip, a little nearer the axis."""
     along = np.gradient(lip(), axis=0)
     inward = np.stack([along[:, 1], -along[:, 0]], axis=1) / np.linalg.norm(along, axis=1, keepdims=True)
-    return wound((lip() + 0.022 * inward)[4:-2], CONE, 1.02, 80)
+    return wound((lip() + 0.022 * inward)[4:], CONE, 1.02, 80)
 
 
 MARKED = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let size = pow(params.widens, (uv.y - 1.0) * params.turns + params.age);
-    let there = sample(input0, vec2(uv.x, clamp(size, 0.0, 1.0))).r * params.much;
+    let there = 3.0 * sample(input0, vec2(uv.x, clamp(size, 0.0, 1.0))).r;
     let grain = noise(vec2(uv.x * 30.0, size * 900.0)) - 0.5;
     let pale = mix(params.shell.rgb, params.stain.rgb, smoothstep(0.10, 0.62, there + 0.10 * grain));
     return vec4(mix(pale, params.edge.rgb, smoothstep(0.62, 1.05, there)) * (1.0 + 0.06 * grain), 1.0);
@@ -72,25 +72,25 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 """
 
 
-@cache
-def marking(name: str = "Tents", rows: int = ROWS):
-    """All the lips of a marking, as a picture: across it is along the lip, and down it is time."""
-    kept = histories((LIPS[name],), 300, rows, 12, before=400)[0]
-    return io.image(np.clip(2.4 * kept, 0, 1))
-
-
-def worn(name: str = "Tents", age: float = 0.0, rows: int = ROWS):
+def worn(name: str = "Tents", age: float = 0.0):
     """A marking as the cone wears it: a turn has as many rows of it as its lip went round, so an old turn has few."""
-    drawn = shader(MARKED, marking(name, rows), widens=CONE, turns=TURNS, age=age, much=1.25, shell="#f1e6cf", stain="#b8752f", edge="#4a1f0c")
-    return texture(drawn, 640, 2048)
+    drawn = shader(MARKED, laid_down(name), widens=CONE, turns=TURNS, age=age, shell="#f1e6cf", stain="#b8752f", edge="#4a1f0c")
+    return texture(drawn, 640, 3072)
 
 
 def cone_body(drawn, **placed):
-    """The shell with its lining and its lip. The lip is a thin edge, which is what a tube of one radius is right for."""
+    """The shell with its lining, its lip, the pillar it is wound about and the bead that it began as.
+
+    The lip is a thin edge, which is what a tube of one radius is right for.
+    """
     rim = curves.tube(curves.curve([(out, up, 0) for out, up in lip()[3::4]]), 0.018)
+    pillar = solids.lathe([(0, -3.30), (0.035, -3.28), (0.07, -3.15), (0.12, -2.8), (0.19, -2.3), (0.26, -1.7)])
+    first = CONE ** -TURNS
+    pale = material("#efe3d4", roughness=0.3, double_sided=True)
     return group(
         model(cone(), material=material(color_texture=drawn, roughness=0.24, clearcoat=0.5, clearcoat_roughness=0.12, double_sided=True)),
-        model(lining(), material=material("#efe3d4", roughness=0.3, double_sided=True)),
+        model(lining(), material=pale), model(pillar, material=pale),
+        sphere(1.02 * first, position=(0, -0.62 * first, 0), scale=(1, 0.75, 1), material=material("#e6d3b4", roughness=0.24, clearcoat=0.5)),
         model(rim, material=material(RED, roughness=0.35)), **placed)
 
 
@@ -100,16 +100,25 @@ def six_cones() -> Element:
     apart = high / height * (1360 + 20) / len(LIPS)
     bodies = [cone_body(worn(name), rotation=(0.30, 5.5, 1.40), scale=0.49, position=(apart * (index - (len(LIPS) - 1) / 2) - 0.76, 0.14, 0.58)) for index, name in enumerate(LIPS)]
     back = cuboid(40, 30, 0.1, position=(0, 0, -0.05), material=material("#d9d1c0", roughness=0.9))
-    return kit.figure(kit.studio(*bodies, back, camera((0, 0, 24), (0, 0, 0), orthographic=high), reach=3.0, ground="#cfc6b4", background="#d9d1c0", height=height),
+    return kit.figure(studio(*bodies, back, camera((0, 0, 24), (0, 0, 0), orthographic=high), wide=24, reach=3.0, ground="#cfc6b4", background="#d9d1c0", height=height),
                       caption="A line of cells is the lip of a shell. Each line is laid down and is then still, so the marking of a cone shell is the whole history of its lip, from the point out. "
-                              "The strips run from top to bottom in time, and the shells below wear them. The lip is red.")
+                              "The strips run from top to bottom in time. The first five are the last tenth of what the shells below wear, from lips that keep as many cells as they began with, so what is on them only widens. "
+                              "The sixth is all of it, from a lip that gains cells as it lengthens, one now here, now there: a line that comes to have room for two divides. The lip is red.")
 
 
 # Shells with a round lip, by two numbers.
 
+CLOSEST = 0.97                                  # the thickest a round lip may be, as a share of how far off its middle is: at 1 it meets the axis
+
+
+def touching(widens: float, climbs: float) -> float:
+    """How thick a round lip must be to lie on the turn before it, as a share of how far off its middle is. Past 1 none can be."""
+    return (widens - 1) / (widens + 1) * sqrt(1 + climbs * climbs)
+
+
 def round_lip(widens: float, climbs: float, count: int = 40) -> np.ndarray:
-    """A round lip that is as thick as it takes to lie on the turn before it, or to reach the axis."""
-    thick = min(0.97, 1.03 * (widens - 1) / (widens + 1) * sqrt(1 + climbs * climbs))
+    """A round lip as thick as it takes to lie on the turn before it, or as thick as one can be where that is not enough."""
+    thick = min(CLOSEST, 1.03 * touching(widens, climbs))
     middle = 1 / (1 + thick)
     round_it = np.linspace(pi, -pi, count)
     return np.stack([middle * (1 + thick * np.cos(round_it)), middle * (thick * np.sin(round_it) - climbs)], axis=1)
@@ -157,15 +166,18 @@ def cabinet() -> Element:
         for row, climbs in enumerate(CLIMBS):
             words(pen, f"climbs {climbs:g}", 14, down * row + 20, 11, INK, 700)
             for column in range(len(WIDENS)):
-                if name := NAMES.get((column, row)):
-                    words(pen, name, across * column + 14, down * (row + 1) - 12, 11)
-    space = kit.studio(*bodies, back, camera((0, 0, 24), (0, 0, 0), orthographic=high), reach=3.0, ground="#cfc6b4", background="#d9d1c0",
+                open_ = touching(WIDENS[column], climbs) > 1
+                if name := "an open coil" if open_ else NAMES.get((column, row)):
+                    words(pen, name, across * column + 14, down * (row + 1) - 12, 11, RED if open_ else INK)
+    space = studio(*bodies, back, camera((0, 0, 24), (0, 0, 0), orthographic=high), wide=24, reach=3.0, ground="#cfc6b4", background="#d9d1c0",
                        position="absolute", inset=0)
+    count = sum(touching(widens, climbs) > 1 for widens in WIDENS for climbs in CLIMBS)
     heads = box(*(text(f"A turn {widens:g} times wider", classes="label", padding=(0, 0, 0, 14)) for widens in WIDENS), display="grid", grid_template_columns=f"repeat({len(WIDENS)}, 1fr)")
     return kit.figure(heads, box(space, canvas(notes, position="absolute", inset=0), position="relative", height=height, overflow="hidden"),
-                      caption="From left to right a turn is so many times wider than the last. From top to bottom the lip goes so far down the axis for each unit out. The lip is round, and as thick "
-                              "as lies on the turn before. Red is the lip as it is now. The names are likenesses, and where there is none, none was found that is like it: of all the shells "
-                              "that the two numbers allow, few were ever grown.")
+                      caption=f"From left to right a turn is so many times wider than the last. From top to bottom the lip goes so far down the axis for each unit out. The lip is round, and as thick as it takes to "
+                              f"lie on the turn before. In {count} of the twelve no round lip is thick enough: it would have to reach past the axis. So they stand open, and a shell that is to widen so fast "
+                              "and climb so far must have a lip of another shape. Red is the lip as it is now. The names are "
+                              "likenesses that were looked for in photographs, and none fits to the number.")
 
 
 # Two spirals, and the squares.
@@ -271,7 +283,7 @@ def of_squares() -> list[Element]:
                            f"widens as they do, {widening:.2f} times a turn. A nautilus widens about {NAUTILUS:g} times: it is not this one."),
         kit.figure(kit.chart(curves_, marked="constant", names_at={"the squares": 1.02}, x=(0, 2.5), y=(50, 90), y_ticks=(50, 60, 70, 80, 90), x_ticks={0: "0", 1: "1 turn", 2: "2 turns"},
                              y_tick_format=".0f", height=236), label="The angle to the ray, in degrees",
-                   caption="The arcs of the squares go to and fro about 73°, a corner at every joint. They are drawn, and no lip lays a line down so."),
+                   caption="The arcs of the squares join without a corner, but their angle to the ray turns back at every joint, about 73°. They are drawn, and no lip lays a line down so."),
     ]
 
 
@@ -303,16 +315,20 @@ def cut_shell(ages: tuple[float, ...] = (0.0, 0.62, 1.24)) -> Element:
                 line(pen, each * size)
 
     def draw(pen: Graphics) -> None:
-        size, x = 84, 0.0
-        for index, age in enumerate(reversed(ages)):
-            reach = size * NAUTILUS ** -age
-            x += reach * 0.72 + 10
-            drawn(pen, outline(age), x, pen.height / 2 + 12, size, tau * age, (FAINT, ASH, RED)[index], 1.1)
-            x += reach + 12
-        for (index, age), width in zip(enumerate(reversed(ages)), (5.5, 3.2, 1.0)):
-            drawn(pen, outline(age), pen.width - 104, pen.height / 2 + 12, size * NAUTILUS ** age, tau * age, (FAINT, ASH, RED)[index], width)
-    return kit.figure(pictured(draw, 196), label="A shell keeps its shape", code="size = 3 ** (turn - age)",
-                      caption="One nautilus cut through at three ages. At the right the young ones are made larger and turned until they fit: they are the same line. So it need not be made anew, and nothing of it is ever mended.")
+        oldest, *younger = ages
+        # The two young ones, each as large as it was, in a column of its own.
+        size = 104
+        for index, age in enumerate(younger):
+            y = pen.height * (0.24, 0.68)[index]
+            drawn(pen, outline(age), 46, y, size, tau * age, (ASH, FAINT)[index], 1.1)
+            words(pen, f"{age:g} turns ago", 14, y + 0.72 * size * NAUTILUS ** -age + 20, 10, ASH)
+        # And all three at the size of the oldest, the youngest the widest so that each shows on both sides of the next.
+        x, y = pen.width - 118, pen.height / 2 + 8
+        for age, color, width in zip((*reversed(younger), oldest), (FAINT, ASH, RED), (7.5, 4.2, 1.1)):
+            drawn(pen, outline(age), x, y, size * NAUTILUS ** age, tau * age, color, width)
+    return kit.figure(pictured(draw, 214), label="A shell keeps its shape", code="size = 3 ** (turn - age)",
+                      caption="One nautilus cut through at three ages. At the left it is as small as it was. At the right the young ones are made larger and turned, and lie under the red one of today: "
+                              "they are the same line. So nothing of a shell need ever be mended.")
 
 
 def unwound() -> Element:
@@ -322,8 +338,8 @@ def unwound() -> Element:
     lost = curves.curve([((0.72 + 0.17 * cos(4 * turn)) * cos(turn), 0.40 * sin(4 * turn), (0.72 + 0.17 * cos(4 * turn)) * sin(turn)) for turn in np.linspace(0.2, 0.2 + 1.9 * pi, 120)])
     chalk = material("#e9ddc9", roughness=0.42)
     back = cuboid(20, 12, 0.1, position=(0, 0, -0.45), material=material("#d9d1c0", roughness=0.9))
-    space = kit.studio(model(curves.tube(coil, thick), position=(-0.92, 0, 0), material=chalk), model(curves.tube(lost, thick), position=(0.98, 0, 0.7), scale=0.86, rotation=(0.55, 0.3, 0), material=chalk),
-                       back, camera((0, 0, 12), (0, 0, 0), orthographic=2.95), reach=1.7, ground="#cfc6b4", background="#d9d1c0", height=230)
+    space = studio(model(curves.tube(coil, thick), position=(-0.92, 0, 0), material=chalk), model(curves.tube(lost, thick), position=(0.98, 0, 0.7), scale=0.86, rotation=(0.55, 0.3, 0), material=chalk),
+                       back, camera((0, 0, 12), (0, 0, 0), orthographic=2.95), wide=18, reach=1.7, ground="#cfc6b4", background="#d9d1c0", height=230)
     return broken(kit.well(space, padding=0), label="It does not widen", code="curves.tube(line, radius)",
                   caption="A tube of one width: a worm's, with even gaps. At the right its turn wanders as well, as in a fossil from Japan that went to and fro and never lay on itself.")
 

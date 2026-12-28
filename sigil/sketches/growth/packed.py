@@ -14,7 +14,7 @@ from sigil.plot import rules
 from sigil.signals import computed, signal
 
 from growth.angle import head, held
-from growth.drawing import ASH, CELL, FAINT, GOLDEN, INK, PAPER, RED, SEASON, broken, filled, pictured, stroked
+from growth.drawing import ASH, CELL, FAINT, GOLDEN, INK, PAPER, RED, SEASON, broken, filled, pictured, stroked, words
 
 WIDE, HIGH = 325, 236                           # of a wall's field
 BIRTHS = 4                                      # how many places are tried for a new circle, a step
@@ -37,9 +37,14 @@ LEAF = Path.from_svg("M 0 50 C 6 20, 42 2, 78 10 C 104 16, 108 36, 124 38 C 142 
 WALLS = {
     "A rectangle": (shapes.xywh(12, 12, WIDE - 24, HIGH - 24), "shapes.xywh(x, y, width, height)", "Two walls crowd a corner, so it fills last and with the least."),
     "A star": (fitted(shapes.star(5, inner_radius=0.48), 8), "shapes.star(5, inner_radius=0.48)", "Its points pack down to dust."),
-    "A leaf with a waist": (fitted(LEAF), "Path.from_svg(…)", "The tip and the waist each hold a row of single circles."),
+    "A leaf with a waist": (fitted(LEAF), "Path.from_svg(…)", "Its tip holds a row of single circles, its waist one large one with small ones round it."),
     "A letter": (fitted(type_.layout("&", font_family="Helvetica Neue", font_size=300, font_weight=700).outline(), 8), 'layout("&").outline()', "Its two holes are walls as well, and its strokes are rooms."),
 }
+
+
+def seeded(name: str) -> int:
+    """The chance that a wall is filled by: the same each time, and another for each wall."""
+    return list(WALLS).index(name) + 1
 
 
 class Packed:
@@ -80,20 +85,30 @@ class Packed:
     def share(self) -> float:
         return float(pi * (self.radii ** 2).sum() / self.area)
 
+    def covered(self, left: float, top: float, side: float) -> float:
+        """How much of a square lies under circles, by a grid of places in it."""
+        across = (np.arange(24) + 0.5) / 24 * side
+        places = np.stack(np.meshgrid(left + across, top + across), axis=-1).reshape(-1, 1, 2)
+        return float((np.hypot(*np.moveaxis(places - self.centres, -1, 0)) < self.radii).any(axis=1).mean())
+
+    def shades(self) -> np.ndarray:
+        """A grey for each circle, the first the darkest."""
+        shade = np.clip(0.12 + 0.62 * (self.born / max(self.steps, 1)) ** 0.7, 0, 1)
+        return np.stack([shade, shade * 0.985, shade * 0.94], axis=1)
+
     def draw(self, pen: Graphics) -> None:
-        """The first are darkest, and what still grows is red."""
+        """What still grows is red."""
         stroked(pen, INK, 1)
         pen.path(self.wall)
         if len(self.radii):
-            shade = np.clip(0.12 + 0.62 * (self.born / max(self.steps, 1)) ** 0.7, 0, 1)
-            colors = np.stack([shade, shade * 0.985, shade * 0.94], axis=1)
+            colors = self.shades()
             colors[self.growing] = (0.894, 0, 0.169)
             pen.no_stroke()
             pen.instances(shapes.circle(), self.centres, scale=self.radii, fill=colors)
 
 
 @cache
-def settled(name: str, steps: int = 900, seed: int = 9) -> Packed:
+def settled(name: str, steps: int, seed: int) -> Packed:
     """A wall that was left alone for a while."""
     packed = Packed(WALLS[name][0], seed)
     for _ in range(steps):
@@ -154,23 +169,25 @@ def painted(pen: Graphics, outlines: list[Path], sides: list[int]) -> None:
 
 
 def flattened() -> Element:
-    """The leaf's circles, gone on growing until nothing is between them."""
-    packed = settled("A leaf with a waist")
+    """The leaf's circles as a season leaves them, gone on growing until nothing is between them."""
+    packed = settled("A leaf with a waist", round(SEASON * RATE), seeded("A leaf with a waist"))
     found = cells(packed.centres, packed.radii, 90, 90)
-    outlines, sides, shut = [], [], []
-    for corners, count, closed in found:
-        if len(corners) > 2:
-            outlines.append(paths.intersect(Path.polygon(corners), packed.wall))
-            sides.append(count)
-            shut.append(closed)
-    mean = np.mean(sides)
+    pressed = [(paths.intersect(Path.polygon(corners), packed.wall), count, index) for index, (corners, count, _) in enumerate(found) if len(corners) > 2]
+    mean, greys = np.mean([count for _, count, _ in pressed]), packed.shades()
 
     def draw(pen: Graphics) -> None:
-        painted(pen, outlines, sides)
+        for outline, count, index in pressed:
+            pen.fill(tuple(greys[index]))
+            pen.stroke(PAPER)
+            pen.stroke_width(0.9)
+            pen.path(outline)
+            if packed.radii[index] > 5.5:
+                x, y = packed.centres[index]
+                words(pen, count, x, y + 2.9, 8, PAPER, 700, "center")
         stroked(pen, INK, 1.2)
         pen.path(packed.wall)
     return kit.figure(pictured(draw, HIGH), label="And then they flatten", code="paths.intersect(cell, wall)",
-                      caption=f"The leaf's circles have gone on growing after they touched, each up to where the next pushes as hard. Five sides are black, six pale, seven red, any other grey. On the mean each meets {mean:.1f} others.")
+                      caption=f"The circles of the leaf above, in their own places and greys, have gone on growing after they touched, each up to where the next pushes as hard. The larger ones say how many others they meet. The mean is {mean:.1f}.")
 
 
 def of_seeds(count: int = 700) -> Element:
@@ -186,16 +203,19 @@ def of_seeds(count: int = 700) -> Element:
 
 
 def dropped(radius: float = 6.2) -> Element:
-    """Equal discs that come down by chance and never move, until there is room for none."""
+    """Equal discs that come down by chance and never move, until no place is left where one more could lie."""
     chance = np.random.default_rng(3)
     left, top, wide, high = 12, 12, WIDE - 24, HIGH - 24
-    at = np.empty((0, 2))
-    # Their middles may be anywhere in the field, so the share is counted as if it had no edge.
-    for x, y in chance.uniform((left, top), (left + wide, top + high), (30000, 2)):
-        if not len(at) or (np.hypot(*(at - (x, y)).T) > 2 * radius).all():
-            at = np.vstack([at, (x, y)])
-    inside = (at > (left + 3 * radius, top + 3 * radius)).all(axis=1) & (at < (left + wide - 3 * radius, top + high - 3 * radius)).all(axis=1)
-    share = inside.sum() * pi * radius ** 2 / ((wide - 6 * radius) * (high - 6 * radius))
+    # Their middles may be anywhere in the field, so the share is counted as if it had no edge. A place is one of a fine grid, and
+    # each disc takes those round it, so only the free ones are tried.
+    free = np.stack(np.meshgrid(np.arange(left, left + wide, 0.4), np.arange(top, top + high, 0.4)), axis=-1).reshape(-1, 2)
+    at = []
+    while len(free):
+        at.append(free[chance.integers(len(free))])
+        free = free[np.hypot(*(free - at[-1]).T) > 2 * radius]
+    at = np.array(at)
+    inside = (at > (left + 2 * radius, top + 2 * radius)).all(axis=1) & (at < (left + wide - 2 * radius, top + high - 2 * radius)).all(axis=1)
+    share = inside.sum() * pi * radius ** 2 / ((wide - 4 * radius) * (high - 4 * radius))
 
     def draw(pen: Graphics) -> None:
         filled(pen, INK)
@@ -204,11 +224,11 @@ def dropped(radius: float = 6.2) -> Element:
         stroked(pen, INK, 1)
         pen.rect(left, top, wide, high)
     return broken(pictured(draw, HIGH), label="They do not grow", code=f"{share:.2f} held",
-                  caption="All of one size from the first. They come down by chance until there is room for no other, and nearly half stays bare.")
+                  caption="All of one size from the first. They come down by chance until no place is free for one more, and nearly half stays bare. In a field without end it is 0.547.")
 
 
 def nobody_stops() -> Element:
-    packed = settled("A rectangle", 420, 1)
+    packed = settled("A rectangle", 420, seeded("A rectangle"))
     ages = (packed.steps - packed.born) * SWELLS * 0.2
     early = np.argsort(packed.born)[:150]
 
@@ -225,7 +245,7 @@ def nobody_stops() -> Element:
 
 
 def section() -> list[Element]:
-    walls = {name: Packed(wall, seed) for seed, (name, (wall, _, _)) in enumerate(WALLS.items(), 1)}
+    walls = {name: Packed(wall, seeded(name)) for name, (wall, _, _) in WALLS.items()}
     shares = {name: [(0.0, 0.0)] for name in walls}
     history, tick, sizes, season = signal(shares, equals=lambda one, other: False), signal(0), signal([(1, 1), (2, 1)]), [0]
 
@@ -253,6 +273,18 @@ def section() -> list[Element]:
             packed.draw(pen)
         return draw
 
+    def named_at() -> dict[str, float]:
+        """Beside its line, at the end of it until there is more of it than that."""
+        reached = min(14.0, history()["A letter"][-1][0])
+        return {"A letter": reached, "A rectangle": reached}
+
+    def crowded() -> str:
+        tick()
+        rectangle, side = walls["A rectangle"], 30
+        corners = [rectangle.covered(x, y, side) for x in (12, WIDE - 12 - side) for y in (12, HIGH - 12 - side)]
+        middle = [rectangle.covered(x, y, side) for x in np.arange(WIDE / 2 - 90, WIDE / 2 + 90, side) for y in np.arange(HIGH / 2 - 60, HIGH / 2 + 60, side)]
+        return f"{np.mean(corners):.0%} filled in the four corners, {np.mean(middle):.0%} in the middle"
+
     def corner(pen: Graphics) -> None:
         tick()
         with pen.layer(clip=shapes.xywh(0, 0, pen.width, pen.height)):
@@ -266,10 +298,10 @@ def section() -> list[Element]:
         kit.columns(
             kit.figure(kit.chart(history, rules(y=[share for share, _ in marks], stroke=FAINT, stroke_dasharray=(3, 3)),
                                  *(named(f"{name}, {share:.3f}", at, share, text_align=side, offset=(0, -6), color=ASH, font_size=10) for (share, name), at, side in zip(marks, (0.15, 19.9, 0.15), ("left", "right", "left"))),
-                                 marked="A letter", names_at={"A letter": 11, "A rectangle": 11}, x=(0, 20), y=(0, 1), y_ticks=(0, 0.25, 0.5, 0.75, 1), x_ticks={0: "0", 5: "5 s", 10: "10 s", 15: "15 s", 20: "20 s"}, height=HIGH - 4),
+                                 marked="A letter", names_at=computed(named_at), x=(0, 20), y=(0, 1), y_ticks=(0, 0.25, 0.5, 0.75, 1), x_ticks={0: "0", 5: "5 s", 10: "10 s", 15: "15 s", 20: "20 s"}, height=HIGH - 4),
                        label="How much is filled", caption="Fast, and then hardly at all: each new one finds a smaller place. The star and the leaf come between. Dashed, what equal discs come to by chance, in a seed head and in a honeycomb."),
             kit.figure(kit.chart(sizes, marked=True, x=scales.log((1, 30)), y=scales.log((1, 600)), x_ticks={1: "1", 3: "3", 10: "10", 30: "30"}, y_ticks=(1, 10, 100), height=HIGH - 4),
                        label="How many are how large", caption="In the rectangle: how many have at least such a radius, both by tens. Few are large and most are small, since a place that is left is always a smaller one."),
-            kit.figure(pictured(corner, HIGH), label="A corner, four times as large", caption="The rectangle's. Between any two that touch there is room for a third."), spans=(6, 3, 3)),
+            kit.figure(pictured(corner, HIGH), text(computed(crowded), classes="label"), label="A corner, four times as large", caption="The rectangle's. Between any two that touch there is room for a third."), spans=(6, 3, 3)),
         kit.comparison(flattened(), of_seeds(), nobody_stops(), dropped()),
     ]
