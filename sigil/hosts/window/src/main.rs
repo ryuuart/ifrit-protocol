@@ -22,6 +22,7 @@ mod backend;
 mod input;
 mod link;
 mod python;
+mod ratio;
 mod shared;
 mod view;
 
@@ -234,14 +235,14 @@ fn main() -> ExitCode {
 
 /// Has the app show `sketch` in its window and tell it of the input there. The
 /// picture is laid after the input is read, so a view is seen in the frame it
-/// was changed in.
+/// was changed in. How large that is the sketch is told then too.
 fn show(app: &mut App, sketch: Sketch) {
     app.insert_resource(sketch)
         .insert_resource(input::line())
         .init_resource::<Shown>()
         .init_resource::<View>()
         .add_systems(Startup, setup)
-        .add_systems(Update, (receive, input, (lay, notice)).chain());
+        .add_systems(Update, (receive, input, (lay, notice, ratio::tell)).chain());
 }
 
 fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut shown: ResMut<Shown>) {
@@ -505,6 +506,7 @@ mod tests {
     use bevy::input::ButtonState;
     use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
     use bevy::input::touch::TouchPhase;
+    use bevy::time::TimeUpdateStrategy;
     use bevy::window::{CursorMoved, WindowEvent};
     use bevy::winit::RawWinitWindowEvent;
     use link::Input;
@@ -641,13 +643,15 @@ mod tests {
     }
 
     /// An app that shows a sketch and is told of input, with no renderer and a
-    /// window that is only its numbers.
+    /// window that is only its numbers. It takes each of its turns to last a
+    /// millisecond.
     fn shows() -> (App, Sketched) {
         let (link, sketched) = Sketched::line();
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .insert_resource(Assets::<Image>::default())
             .init_resource::<Shared>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(1)))
             .add_message::<RawWinitWindowEvent>()
             .add_message::<WindowEvent>();
         app.world_mut().spawn((Window::default(), PrimaryWindow));
@@ -731,6 +735,56 @@ mod tests {
         app.update();
         assert_eq!(app.world().resource::<Shown>().covered(), None);
         assert_eq!(laid(&mut app), laid_first);
+    }
+
+    #[test]
+    fn the_sketch_is_told_how_large_it_is_shown_by_the_screens_pixels_and_no_larger_than_it_can_be() {
+        const NOTHING: [f32; 0] = [];
+        let (mut app, sketched) = shows();
+        let views = |app: &mut App, turns: usize| {
+            for _ in 0..turns {
+                app.update();
+            }
+            let told: Vec<f32> = sketched
+                .told()
+                .into_iter()
+                .map(|input| match input {
+                    Input::View { pixel_ratio } => pixel_ratio,
+                    other => panic!("{other:?} was told"),
+                })
+                .collect();
+            told
+        };
+        let resized = |app: &mut App, width: f32, height: f32, scale_factor: f32| {
+            let world = app.world_mut();
+            let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
+            window.resolution.set_scale_factor(scale_factor);
+            window.resolution.set(width, height);
+        };
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.draws(300, 200);
+        assert_eq!(views(&mut app, 150), NOTHING);
+        assert_eq!(views(&mut app, 150), [1.0]);
+        // On a screen with two pixels to one of the window's it is as fine as it gets, and stays so in a larger one.
+        resized(&mut app, 300.0, 200.0, 2.0);
+        assert_eq!(views(&mut app, 300), [2.0]);
+        resized(&mut app, 900.0, 600.0, 2.0);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        // A window drawn together comes past half of that at once, and is told of where it stops.
+        for step in 0..50 {
+            resized(&mut app, 150.0 - step as f32, 600.0, 2.0);
+            assert_eq!(views(&mut app, 1), if step == 1 { vec![298.0 / 300.0] } else { NOTHING.to_vec() }, "{step}");
+        }
+        let rest = 2.0 * 101.0 / 300.0;
+        assert!(matches!(views(&mut app, 300)[..], [told] if (told - rest).abs() < 1e-5));
+        // What comes made for it asks for nothing more.
+        sketched.draws_with(f64::from(rest), 300, 200);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        // A sketch that was started again knows nothing of it.
+        sketched.is_away();
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.draws(300, 200);
+        assert!(matches!(views(&mut app, 2)[..], [told] if (told - rest).abs() < 1e-5));
     }
 
     #[test]

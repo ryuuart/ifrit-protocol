@@ -71,7 +71,7 @@ With Ctrl held, or Cmd on a Mac:
 | the wheel, or two fingers on a trackpad | zooms about the pointer: up is larger, down is smaller |
 | a drag with the main button | moves the frame with the pointer |
 | 0 | fits the whole frame in the window again |
-| 1 | shows one pixel of the screen for each pixel of the picture as it was made |
+| 1 | shows one pixel of the screen for each pixel of the picture at the sketch's own size |
 
 A pinch on a Mac's trackpad zooms about the pointer too, with the key held or
 without it. The key need not have gone down in the window: the wheel over it zooms
@@ -99,13 +99,36 @@ while it is edited. A sketch that comes to be another size is fitted again. When
 the window is resized, a fitted frame is fitted to the new size, and a zoomed
 one keeps its scale and the place at the middle of the window.
 
-The zoom has two ends. At the largest each pixel of the picture is 32 pixels of
+The zoom has two ends. At the largest each pixel of the picture at the sketch's own size is 32 pixels of
 the screen along each side, or as many as fitting it takes where that is more. At
 the smallest the whole frame is fitted in the window, or shown pixel for pixel
 where that is smaller. Zooming out always comes to the frame fitted, in the middle
 of the window again wherever it was zoomed or dragged to, and where it can go on
 from there the next turn does. A frame can be dragged out of the window altogether, and
 0 brings it back.
+
+## As fine as it is shown
+
+The window tells the sketch how large it shows it, and the sketch draws the
+whole of each frame at that size: a tall sheet fitted in the window is made with the few pixels
+it has there and not with the many times more it has at its own size. So it takes less memory on
+the graphics device, and a save of the file is seen sooner. What is told is how many of the
+screen's pixels a unit of the sketch takes. On a screen with two pixels to one of the
+window's both count.
+
+It is told once the view has stood still for a fifth of a second, and in the middle of a zoom or a
+resize as soon as the sketch is shown more than twice as large or as small as the picture on show was
+made for. Until the new frame comes the window goes on showing the one it has, enlarged or
+reduced, so a zoom is smooth and then comes to be sharp. Every frame lies in the same place and is
+as large, whatever it was made with.
+
+The sketch never draws finer than its own `pixel_ratio`. Beyond that the picture is
+enlarged, with its pixels blended into one another. A sketch that was told `--pixel-ratio`, `--out FILE` or
+`--syphon NAME` after `--`, or that reads the frame before, draws at that one size whatever the window tells.
+
+What a sketch means in pixels looks otherwise with fewer of them: a hairline, a
+grain or a screen of fine dots is coarser or fainter on a fitted sheet than in its still. Press 1 with Ctrl or Cmd held to see it as
+it is in the still.
 
 ## While there is no frame
 
@@ -162,7 +185,8 @@ frame stays up and the window asks for pixels again.
   top. `X-Frame` is the frame's number, `X-Width` and `X-Height` the
   pixel counts, and `X-Status` the sketch's status as percent-encoded
   JSON: `name`, `width` and `height` in units, `time`, `playing`,
-  `error`, and `syphon` when the frames are published. It answers 204
+  `pixel_ratio` (how many pixels to a unit the frame was drawn with),
+  `finest_pixel_ratio` (the most it would be), `error`, and `syphon` when the frames are published. It answers 204
   when no frame came in time, and an empty body when only the status
   changed. With `pixels=none` in place of `pixels=rgba8` the answer
   never has a body, which is how the window follows the status of a
@@ -170,7 +194,8 @@ frame stays up and the window asks for pixels again.
 - `POST /event` takes one JSON object: a pointer position with `inside`,
   the `button` that went down or came up there and `pressed` for which of
   the two, `null` for a move; a `wheel` with `delta_x` and `delta_y`; a key
-  with `pressed`; or a command, `toggle` or `restart`.
+  with `pressed`; a `view` with `pixel_ratio`, how many of the screen's pixels
+  a unit is shown with; or a command, `toggle` or `restart`.
 
 ## The pieces
 
@@ -188,7 +213,8 @@ frame stays up and the window asks for pixels again.
 - `src/shared.rs` reads the frame as a shared texture. The window and
   its renderer run apart, so one value both hold says which publication
   to read and which image to draw it into one way, and how large the
-  publication's frame is and whether the image holds one the other way.
+  publication's frame is and whether the image shows it the other way.
+  A publication whose frames come to be of another size goes on being shown.
   A shared frame has its first row at the picture's bottom and its
   colour multiplied by its alpha; the renderer draws it into the image
   turned over and divided through, so the sprite is given exactly what
@@ -206,6 +232,9 @@ frame stays up and the window asks for pixels again.
   lays the picture by that answer and `src/input.rs` maps the pointer by it, so
   the two agree. A frame that crosses as pixels and one that crosses as a texture are shown on
   the same sprite, so the view is the same for both.
+- `src/ratio.rs` tells the sketch how large the view shows it, and holds when
+  there is something to tell: a size that has stood a moment, or one that is far
+  from the picture's. A sketch that stopped answering is told again once it does.
 - `src/main.rs` is the Bevy app: a sprite that shows the frame, from
   whichever of the two images holds it, and a text node for what is wrong
   or waited for. Whenever the app is to exit, by its window being closed, by Ctrl-C or by
@@ -220,10 +249,18 @@ frame stays up and the window asks for pixels again.
 - A shared frame is drawn once more, into the window's own image, before
   it is shown, so that the sprite and the failure text over it are the
   same on both routes.
-- Zooming enlarges the picture as it was made, with its pixels blended into one
-  another, and shows no finer detail. The sketch is not told how much of it is
-  on show, and draws the whole of every frame at one pixel ratio, which
-  `-- --pixel-ratio 2` raises.
+- The sketch is told how large it is shown and not which part of it, and draws
+  the whole of every frame. A tall sheet zoomed in on is so made whole at the size it has there, up to
+  its own `pixel_ratio`, and takes the memory and the time of that though little of it
+  is in the window. A test should assert that a sketch
+  zoomed in on is asked for no more pixels than the window has. Until then `-- --pixel-ratio 1` keeps a
+  sheet that is too large for the device from being made so.
+- The first frame comes before the window knows how large the sketch is and can tell how large it is
+  shown, so it is made at the sketch's own `pixel_ratio`. A test should assert that the
+  first frame of a sketch that a window starts is no larger than the screen. Until then a sheet that
+  cannot be drawn so once needs `-- --pixel-ratio`.
+- A sketch has one size for all who show it. Two windows on one address, or a window and a
+  browser, each have the size that the last of them to change told.
 - A pinch is known as one on a Mac only. On another system it is whatever that
   makes of it for a program that asks for none: a turn of the wheel, or nothing.
 - On Linux what is held is known only while the window has the keyboard, so
@@ -256,8 +293,8 @@ the sketch's process with a program that stands in for it, one of them under a
 copy of the test that is killed, and the view, what the sketch is told of input and what
 it is not, the names of keys, the command line,
 the choice of a Python and what the window says
-as plain functions. Where the picture lies from one frame to the next is tested in an app with no
-renderer, with a window that is only its numbers. That this program ends when its app exits is tested with an app that has no
+as plain functions. Where the picture lies from one frame to the next, and when the sketch is told how large it is
+shown, is tested in an app with no renderer, with a window that is only its numbers. That this program ends when its app exits is tested with an app that has no
 window and whose shutdown never returns, in a copy of the test. That a sketch which is busy ends too is tested with the
 `watch` command, in `python/tests/test_cli.py`. Nothing in the tests opens a window, so the reading
 of a shared texture, which needs the renderer, is not under test here;

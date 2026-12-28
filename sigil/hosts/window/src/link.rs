@@ -125,6 +125,9 @@ pub enum Input {
     Wheel { delta_x: f32, delta_y: f32 },
     /// A key, named as a browser's `KeyboardEvent.key` names it.
     Key { key: String, pressed: bool },
+    /// How many of the screen's pixels a unit of the sketch is shown with, for
+    /// it to draw its frames with.
+    View { pixel_ratio: f32 },
     /// `toggle` pauses or plays the sketch's clock; `restart` starts the
     /// sketch again from its setup.
     Command { name: &'static str },
@@ -413,6 +416,11 @@ pub(crate) mod tests {
             self.arrived.send(Arrival::Frame(frame)).unwrap();
         }
 
+        /// The sketch does not answer.
+        pub(crate) fn is_away(&self) {
+            self.arrived.send(Arrival::Lost(Lost::Silent("connection refused".into()))).unwrap();
+        }
+
         /// What the sketch was told since this was last asked.
         pub(crate) fn told(&self) -> Vec<Input> {
             self.told.try_iter().collect()
@@ -593,14 +601,16 @@ pub(crate) mod tests {
             delta_x: 0.0,
             delta_y: 40.0,
         });
+        link.send(Input::View { pixel_ratio: 0.25 });
         link.send(Input::Command { name: "restart" });
-        let posted = within(|| Some(posted.lock().unwrap().clone()).filter(|posted| posted.len() == 4));
+        let posted = within(|| Some(posted.lock().unwrap().clone()).filter(|posted| posted.len() == 5));
         assert_eq!(
             posted,
             [
                 r#"{"type":"key","key":"ArrowLeft","pressed":true}"#,
                 r#"{"type":"pointer","x":3.5,"y":4.0,"pressed":true,"inside":true,"button":2}"#,
                 r#"{"type":"wheel","delta_x":0.0,"delta_y":40.0}"#,
+                r#"{"type":"view","pixel_ratio":0.25}"#,
                 r#"{"type":"command","name":"restart"}"#,
             ]
         );
