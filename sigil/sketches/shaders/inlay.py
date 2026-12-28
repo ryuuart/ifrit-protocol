@@ -20,6 +20,7 @@ WEAR, LIP = ((Path(__file__).parent / f"{name}.wgsl").read_text(encoding="utf-8"
 CELL = WIDE, TALL = 325, 232
 INK, RED = kit.PALETTE.figure, kit.PALETTE.warm
 SMALL = 124, 88
+DUSK = 0.4          # how much of the last light is laid over everything
 
 # What a drawing comes to along an axis of its colour, stretched so that `low` is black and `high` is white. A map of the way a surface
 # faces holds each direction from -1 to 1 as 0 to 1, which `spread` undoes.
@@ -66,11 +67,6 @@ def _by(top, by, **laid):
     return layer(mask(top, by, mode="luminance", size=CELL), **laid)
 
 
-def over(base, top, by, **laid) -> Node:
-    """``top`` over ``base`` as far as ``by`` is light."""
-    return stack(base, _by(top, by, **laid))
-
-
 def let_in(base, top, by, **laid) -> Node:
     """``top`` over ``base`` as far as ``by`` is light, with its edges lit by the sun of the dial. Where they are is the slope of ``by``."""
     west = radians(sun_at(HOUR)[1])
@@ -104,8 +100,8 @@ def _cell(label: str, code: str, caption: str, made: Node, by, curve=None, ends=
 
 def _tree() -> Element:
     """The last of them as what it is: layers over a base, which is itself layers over a base."""
-    rows = [("over(…, soot, smoke)", 0), ("base: let_in(stone, brass, wear)", 1), ("base: stone", 2), ("top: brass, by the wear", 2),
-            ("top: its edges, by the slope", 2), ("top: soot, by the smoke", 1)]
+    rows = [("stack(worn, soot, dusk)", 0), ("base: let_in(stone, brass, wear)", 1), ("base: stone", 2), ("top: brass, by the wear", 2),
+            ("top: its edges, by the slope", 2), ("top: soot, by the smoke", 1), (f"top: dusk, by {DUSK} everywhere", 1)]
     high = SMALL[1] / len(rows)
 
     def draw(pen: Graphics):
@@ -138,10 +134,11 @@ def section() -> list[Element]:
         return vec4(vec3(smoothstep(0.85, 0.1, distance(uv * vec2(1.4, 1.0), vec2(0.1, 0.1)))), 1.0);
     }""")
     mixed = let_in(stone, brass, wear)
-    twice = over(mixed, soot, smoke, blend_mode="multiply", opacity=0.9)
+    dusk = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4(0.36, 0.42, 0.62, 1.0); }")
+    twice = stack(mixed, _by(soot, smoke, blend_mode="multiply", opacity=0.9), layer(dusk, blend_mode="multiply", opacity=DUSK))
     low, turned = fit(heights, 0.85, 0.35), fit(facing, 0.05, 0.6, along=(0.6, 0.8, 0), spread=1)
     cells = [
-        _cell("One number everywhere", "let_in(stone, brass, rose, opacity=0.35)",
+        _cell("One amount throughout", "let_in(stone, brass, rose, opacity=0.35)",
               "The rose as it was drawn. Wherever it is white, 35 per cent brass is laid on, like a thin gilding.",
               let_in(stone, brass, rose, opacity=0.35), rose, lambda light: 0.35 * light),
         _cell("A number at every place", "let_in(stone, brass, wear)",
@@ -162,9 +159,9 @@ def section() -> list[Element]:
         _cell("Added, not laid over", 'let_in(…, blend_mode="plus-lighter")',
               "The light of the brass is added to that of the stone. It glows, as no metal in stone would.",
               let_in(stone, brass, wear, blend_mode="plus-lighter"), wear, lambda light: light),
-        _cell("A third surface over the two", 'over(worn, soot, smoke, blend_mode="multiply")',
-              f"The answer is a surface like any other, so soot can be laid on it. That is a stack inside a stack, {depth(twice)} deep, "
-              "and the value can be asked for its layers.",
+        _cell("Laid over again, by a mask and by none", f"layer(dusk, …, opacity={DUSK})",
+              f"What came out is a surface like any other, so it goes under two more: soot by a mask of smoke, and dusk by a number alone, "
+              f"evenly. The stacks are {depth(twice)} deep.",
               twice, _tree()),
     ]
     return [kit.comparison(*cells, columns=4)]
