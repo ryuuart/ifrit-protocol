@@ -428,7 +428,7 @@ class Live:
         if pixel_ratio is not None and not (math.isfinite(pixel_ratio) and pixel_ratio > 0.0):
             raise ValueError(f"a unit is shown with a number of pixels above 0, not {pixel_ratio!r}")
         self._looked = pixel_ratio
-        if self._drawn_at is not None and self._drawn_at != self._shown_ratio():
+        if self._drawn_at != self._shown_ratio():
             self.touch()
 
     def _shown_ratio(self) -> float:

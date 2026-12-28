@@ -1156,6 +1156,16 @@ def test_a_view_outlives_a_save_and_a_restart_and_holds_for_an_edited_pixel_rati
     assert (image.width, image.pixel(5, 5)) == (450, (0, 0, 255, 255))
 
 
+def test_a_sheet_too_large_for_the_device_is_drawn_once_it_is_shown_smaller(needs_device):
+    # So many pixels a side that no device has a texture of it, and the frame is refused with none made.
+    live, step, made = shown(lambda: _square(), size=(300, 1e6), pixel_ratio=1)
+    live._report = lambda message: None
+    assert step() is None and step() is None and live.error is not None
+    live.look(0.001)
+    assert step() is not None and live.error is None
+    assert made == [(0.001, 1)]
+
+
 def test_a_pixel_ratio_asked_for_by_name_stands_whatever_the_view():
     live = Live(sketch=as_sketch(sketch(size=(300, 200), pixel_ratio=2)(lambda: _square())), pixel_ratio=1.25)
     live.look(0.9)

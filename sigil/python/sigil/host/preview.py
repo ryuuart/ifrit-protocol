@@ -104,6 +104,16 @@ canvas.addEventListener("keydown", e => { send({type: "key", key: e.key, pressed
 canvas.addEventListener("keyup", e => send({type: "key", key: e.key, pressed: false}));
 document.getElementById("toggle").onclick = () => send({type: "command", name: "toggle"});
 document.getElementById("restart").onclick = () => send({type: "command", name: "restart"});
+// How many of the screen's pixels a unit of the sketch is shown with, told once it has stood a moment.
+let seen = 0, standing = 0;
+function look() {
+  const ratio = canvas.getBoundingClientRect().width * devicePixelRatio / status.width;
+  if (!(ratio > 0) || ratio === seen) return;
+  seen = ratio;
+  clearTimeout(standing);
+  standing = setTimeout(() => send({type: "view", pixel_ratio: ratio}), 200);
+}
+addEventListener("resize", look);
 async function loop() {
   for (;;) {
     try {
@@ -118,9 +128,10 @@ async function loop() {
             canvas.width = bitmap.width; canvas.height = bitmap.height;
           }
           canvas.style.aspectRatio = status.width + " / " + status.height;
-          canvas.style.width = "min(96vw, " + status.width + "px)";
+          canvas.style.width = `min(96vw, ${status.width}px, ${84 * status.width / status.height}vh)`;
           context.clearRect(0, 0, canvas.width, canvas.height);
           context.drawImage(bitmap, 0, 0);
+          look();
         }
         document.title = status.name + " · sigil";
         document.getElementById("name").textContent = status.name;
@@ -129,6 +140,8 @@ async function loop() {
         document.getElementById("error").textContent = status.error || "";
       }
     } catch (problem) {
+      // The one that answers next may have been started anew, and was told nothing.
+      seen = 0;
       await new Promise(done => setTimeout(done, 500));
     }
   }

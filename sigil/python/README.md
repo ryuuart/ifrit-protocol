@@ -8329,9 +8329,9 @@ A sketch whose frames are done within their time waits for none of them. A lower
 
 **A watched sketch is drawn at the size it is shown.** A sheet of 1440 by 8190 units at a
 `pixel_ratio` of 2 is 2880 by 16380 pixels, and fitted in a window it is some thousand high. So
-whoever shows it tells how many of the screen's pixels a unit takes there,
+whoever shows it, the window or the preview's page, tells how many of the screen's pixels a unit takes there,
 `Live.look(0.12)`, and the whole sketch is composed and drawn with that many until it is told
-another number. The body does not run again for it. Zooming in has the frame made finer, up to
+another number. The body does not run again for it. Zooming in, which the window does, has the frame made finer, up to
 the sketch's own `pixel_ratio`; past that the picture is enlarged. However small it is shown,
 its longer side has 256 pixels at least, or what its own `pixel_ratio` gives where that is fewer.
 
