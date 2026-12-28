@@ -213,8 +213,8 @@ def machine(time: Readable[float]) -> tuple[Element, Element]:
         view_box=(-10, -660, 810, 780), font_size=11, height=478)
     readings = {
         "Bars laid": computed(lambda: f"{laid()} of {len(shown().bars)}"),
-        "Each is wide": computed(lambda: f"{median(bar.thickness for bar in shown().bars):.0f} units"),
-        "End to end": computed(lambda: f"{sum(bar.length for bar in shown().bars[:laid()]):,.0f} units"),
+        "Each is wide": computed(lambda: f"{median(bar.thickness for bar in shown().bars):.0f} thousandths"),
+        "End to end": computed(lambda: f"{sum(bar.length for bar in shown().bars[:laid()]):,.0f} thousandths"),
     }
 
     def character(each: Barred) -> Element:
@@ -231,8 +231,8 @@ def parts(time: Readable[float]) -> list[Element]:
     return [
         kit.columns(
             kit.section("Three letters on the squares of their units", plate(), code="line.outline(glyph).segments()",
-                        note=f"A square is {SQUARE} units, a sixteenth of the size. Red is white that belongs to a letter: more beside a straight side, less beside a round one."),
-            kit.section("A letter that is only bars", letter, code="outline.subpaths()", note=f"{MACHINE}, the other face beside this sketch."),
+                        note=f"The file draws in units, of which {UNITS:,} are the size. A square is {SQUARE} of them. Red is white that belongs to a letter: more beside a straight side, less beside a round one."),
+            kit.section("A letter that is only bars", letter, code="outline.subpaths()", note=f"{MACHINE}, the other face beside this sketch, in thousandths of the size."),
             spans=(8, 4)),
         kit.figure(characters, caption=f"All {len(BARRED)} characters of the face of bars, each with how many it takes: {count} together. It has no small letters, "
                                        f"one weight and no slant. The R of Roboto Flex over it is in {pieces} pieces that lie over one another, so that each may move by itself."),

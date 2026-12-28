@@ -12,10 +12,11 @@ from sigil.signals import Readable
 from sigil.text import layout
 
 from .faces import FLEX, FLEX_FILE, Axis, at
-from .pen import ASH, CELL, INK, PAPER, RED, RULE, drawn, filled, outline, stroked, words
+from .pen import ASH, CELL, INK, RED, RULE, drawn, filled, outline, stroked, words
 
 SETS = {"capitals": "HAMBURGEFONTSIV", "small": "hamburgefontsiv", "figures": "0123456789"}
-SHOWN = "Hag"
+SHOWN = {"YTFI": "0179", "YTAS": "hdl"}         # what an axis is shown on, where the usual three letters have nothing for it to move
+USUAL = "Hag"
 WHAT = {
     "opsz": "Optical size", "wght": "Weight", "GRAD": "Grade", "wdth": "Width", "slnt": "Slant", "XOPQ": "Thick strokes", "YOPQ": "Thin strokes",
     "XTRA": "White inside", "YTUC": "Height of capitals", "YTLC": "Height of small letters", "YTAS": "Height of ascenders", "YTDE": "Depth of tails", "YTFI": "Height of figures"}
@@ -49,7 +50,7 @@ def table() -> Element:
         return canvas(draw, width=132, height=36)
 
     def ends(axis: Axis) -> Element:
-        said = "0179" if axis.tag == "YTFI" else SHOWN
+        said = SHOWN.get(axis.tag, USUAL)
         size, foot = 48, 41
 
         def draw(pen: Graphics) -> None:
@@ -80,18 +81,31 @@ def table() -> Element:
 
 WEIGHTS, WIDTHS = [100, 250, 400, 700, 1000], [25, 60, 100, 151]
 GRADES = [-200, 0, 150]
+LETTER = "a"
+
+
+@cache
+def stem(weight: float, width: float, grade: float) -> float:
+    """How thick the upright of the letter is a quarter of the way up, in thousandths of its size."""
+    path = outline(LETTER, font_family=FLEX, font_size=1000, font_weight=weight, font_stretch=width / 100, **at(opsz=14, GRAD=grade))
+    left, _, wide, _ = path.bounds()
+    place = right = next(left + wide - step for step in range(int(wide)) if path.contains(left + wide - step, -130))
+    while path.contains(place, -130):
+        place -= 1
+    return right - place
 
 
 def field() -> Element:
-    """Weight down by width across, and in each crossing the letters at three grades, which stand on the same places."""
-    size, wide, gap = 74, 670, 34
-    columns = [layout(SHOWN, font_family=FLEX, font_size=size, font_weight=1000, font_stretch=width / 100).width for width in WIDTHS]
-    between = (wide - gap - sum(columns)) / (len(WIDTHS) - 1)
-    lefts = [gap + sum(columns[:place]) + between * place for place in range(len(WIDTHS))]
-    tall = 178
+    """Weight down by width across, and in each crossing one letter at three grades side by side, with the stem of each."""
+    size, wide, gap, tall = 78, 670, 34, 178
 
     def style(weight: float, width: float, grade: float) -> dict:
-        return {"font_family": FLEX, "font_size": size, "font_weight": weight, "font_stretch": width / 100, **at(GRAD=grade)}
+        return {"font_family": FLEX, "font_size": size, "font_weight": weight, "font_stretch": width / 100, **at(opsz=14, GRAD=grade)}
+
+    # Every column is as wide as three of its heaviest letters.
+    columns = [3 * layout(LETTER, **style(1000, width, 0)).width for width in WIDTHS]
+    between = (wide - gap - sum(columns)) / (len(WIDTHS) - 1)
+    lefts = [gap + sum(columns[:place]) + between * place for place in range(len(WIDTHS))]
 
     def draw(pen: Graphics) -> None:
         for left, width in zip(lefts, WIDTHS):
@@ -101,23 +115,24 @@ def field() -> Element:
             top = 22 + down * tall
             stroked(pen, RULE, 1)
             pen.line(0, top, pen.width, top)
-            words(pen, f"{weight}", 0, top + 78, 11, INK, 600)
+            words(pen, f"{weight}", 0, top + 84, 11, INK, 600)
             if not down:
                 words(pen, "weight", 0, top + 16, 11, ASH)
-            for left, width in zip(lefts, WIDTHS):
-                foot = top + 104
-                light, own, heavy = (layout(SHOWN, **style(weight, width, grade)).width for grade in GRADES)
-                filled(pen, "#c9c4b8")
-                drawn(pen, outline(SHOWN, **style(weight, width, 150)), left, foot)
-                filled(pen, INK)
-                drawn(pen, outline(SHOWN, **style(weight, width, 0)), left, foot)
-                if weight >= 400:
-                    stroked(pen, PAPER, 0.9)
-                    drawn(pen, outline(SHOWN, **style(weight, width, -200)), left, foot)
-                same = max(light, own, heavy) - min(light, own, heavy) < 0.01
-                filled(pen, RED if same else INK)
-                pen.rect(left, foot + 32, own, 1.5)
-                words(pen, f"{own / size * 1000:.0f}", left, foot + 48, 10.5, RED if same else INK, 600)
+                words(pen, "grade", 0, top + 32, 11, ASH)
+            for left, width, column in zip(lefts, WIDTHS, columns):
+                foot, step = top + 92, column / 3
+                rooms = [layout(LETTER, **style(weight, width, grade)).width for grade in GRADES]
+                same = max(rooms) - min(rooms) < 0.01
+                for place, (grade, room) in enumerate(zip(GRADES, rooms)):
+                    begin = left + place * step
+                    if not down:
+                        words(pen, f"{grade}".replace("-", "\u2212"), begin, top + 32, 10.5, ASH)
+                    filled(pen, INK)
+                    drawn(pen, outline(LETTER, **style(weight, width, grade)), begin, foot)
+                    words(pen, f"{stem(weight, width, grade):.0f}", begin, foot + 22, 11, INK, 600)
+                    filled(pen, RED if same else INK)
+                    pen.rect(begin, foot + 34, room - 2, 1.5)
+                words(pen, f"{rooms[1] / size * 1000:.0f}", left, foot + 50, 10.5, RED if same else INK, 600)
 
     return canvas(draw, width=wide, height=22 + tall * len(WEIGHTS))
 
@@ -182,9 +197,9 @@ def crest(time: Readable[float]) -> Element:
             filled(pen, INK)
             drawn(pen, outline(letter, font_weight=weight, **heavier), x, 56)
             rest, x = rest + reach(letter, 300), x + reach(letter, weight)
-        words(pen, f"{x - rest:.0f} units farther" if x - rest > 0.5 else "at rest", x + 12, 54, 12, RED if x - rest > 0.5 else ASH, 600)
+        words(pen, f"{1000 * (x - rest) / small:.0f} thousandths of the size farther" if x - rest > 0.5 else "at rest", x + 12, 54, 12, RED if x - rest > 0.5 else ASH, 600)
 
-    wide = layout(WORD, font_weight=900, **heavier).width + 120
+    wide = layout(WORD, font_weight=900, **heavier).width + 200
     stands = box(canvas(guides, position="absolute", inset=0), word, position="relative", width=1360)
     return box(
         kit.figure(stands, canvas(meter, width=1360, height=30), label="Grade from \u2212200 to 150, letter after letter. The word is set once, and the red lines are where its letters begin.",
@@ -201,7 +216,7 @@ def parts(time: Readable[float]) -> list[Element]:
     return [
         kit.columns(
             kit.section("Its thirteen axes", table(), note=f"How much longer a line gets from one end of each to the other. {still} of them leave every letter where it was.", code='font_variation_settings=\'"XTRA" 603\''),
-            kit.section("Weight, width and grade", field(), note="Black is the face’s own grade, grey the heaviest, and the thin line in the black, from weight 400 on, the lightest. All three are as long as the red line, which is in thousandths of the size."),
+            kit.section("Weight, width and grade", field(), note="One letter at the lightest grade, the face’s own and the heaviest. Under each is how thick its upright is, and in red the room it takes, which is one for all three. In thousandths of the size. At weight 1000 the heaviest grade has hardly anywhere left to go."),
             spans=(6, 6)),
         kit.section("Heavier, and not wider", crest(time)),
     ]

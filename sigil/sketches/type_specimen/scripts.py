@@ -7,9 +7,10 @@ from sigil.elements import Element, box, canvas, row, ruby, span, text
 from sigil.text import installed, layout
 
 from .faces import FLEX
-from .made_up import stands_in
+from .made_up import drawing, stand_ins
 from .pen import ASH, CELL, INK, RED, RULE, drawn, filled, measured, outline, stroked, words
 from .sizes import x_height
+from .white import BAR
 
 # The word for a letter, or for letters, in each.
 WORDS = [
@@ -18,7 +19,6 @@ WORDS = [
     ("hi", "Hindi", "अक्षर"), ("bn", "Bengali", "অক্ষর"), ("ta", "Tamil", "எழுத்து"), ("bo", "Tibetan", "ཡི་གེ"), ("th", "Thai", "อักษร"),
     ("lo", "Lao", "ອັກສອນ"), ("km", "Khmer", "អក្សរ"), ("ko", "Korean", "글자"), ("ja", "Japanese", "文字"), ("zh-Hans", "Chinese", "字母"),
 ]
-OWN = {"en", "el", "ru", "vi"}
 SIZE = 54
 
 
@@ -34,16 +34,23 @@ def scripts() -> Element:
             pen.fill(INK)
             pen.text(line, 0, baseline)
 
-        family = "the face itself" if lang in OWN else stands_in(said, lang) or "a face of the system"
-        return kit.figure(canvas(draw, height=94), text(language, " ", span(f'"{lang}"', font_family=kit.MONO, font_size=11, color=ASH), font_weight=600), text(family, classes="caption", color=ASH if lang in OWN else RED), gap=2)
+        family, *alike = stand_ins(said, lang, named=language) or ["not to be told on this machine"]
+        return kit.figure(canvas(draw, height=94), text(language, " ", span(f'"{lang}"', font_family=kit.MONO, font_size=11, color=ASH), font_weight=600),
+                          text("the face itself", classes="caption", color=ASH) if family == FLEX else
+                          text(span(family, color=RED), f", or {' or '.join(alike)}" if alike else "", classes="caption", color=ASH), gap=2)
 
     return kit.comparison((one(*each) for each in WORDS), columns=5, row_gap=14)
 
 
 def weights() -> Element:
+    """One line of six writings at three weights, and which of them are drawn no lighter at the least of these than at the usual one."""
     said = ["a ", ("حرف", "ar"), " ", ("अक्षर", "hi"), " ", ("อักษร", "th"), " ", ("文字", "ja"), " ", ("글자", "ko")]
-    return row(*(kit.figure(text(*(part if isinstance(part, str) else span(part[0], lang=part[1]) for part in said), font_family=FLEX, font_size=34, font_weight=weight, line_height=1.5, white_space="nowrap"),
+    names = {lang: language for lang, language, _ in WORDS}
+    stuck = [names[lang] for word, lang in said[1::2] if drawing(word, FLEX, lang, font_weight=100) == drawing(word, FLEX, lang, font_weight=400)]
+    lines = row(*(kit.figure(text(*(part if isinstance(part, str) else span(part[0], lang=part[1]) for part in said), font_family=FLEX, font_size=34, font_weight=weight, line_height=1.5, white_space="nowrap"),
                             text(f"font_weight={weight}", classes="code"), gap=0) for weight in (100, 400, 800)), justify_content="space-between", margin_top=14)
+    return box(lines, text(f"Who stands in brings the weights it has. At 100 the {' and the '.join(stuck)} came out as at 400, for want of anything lighter; the others are lighter, each by as much as its family goes." if stuck else
+                           "Every family that stood in has a lighter drawing for 100.", classes="caption"), gap=8)
 
 
 # -- Arabic ------------------------------------------------------------
@@ -117,7 +124,7 @@ def devanagari() -> Element:
         drawn(pen, letters, 0, 88)
         top = layout("क", font_family=FLEX, font_size=92, lang="hi")
         _, high, _, _ = top.outline(top.glyphs[0]).bounds()
-        with pen.layer(clip=Path.rect(-6, 88 + high - 0.5, word.width + 12, 92 * 0.072)):
+        with pen.layer(clip=Path.rect(-6, 88 + high - 0.5, word.width + 12, 92 * BAR)):
             filled(pen, RED)
             drawn(pen, letters, 0, 88)
 
@@ -171,24 +178,29 @@ def thai() -> Element:
 
 COUNTRIES = [("ja", "Japan", "'Noto Serif JP', 'Hiragino Mincho ProN'"), ("zh-Hans", "China", "'Noto Serif SC', 'Songti SC'"), ("zh-Hant", "Taiwan", "'Noto Serif TC', 'Songti TC'"),
              ("ko", "Korea", "'Noto Serif KR', 'AppleMyungjo'")]
+ALIKE = "田"                 # a field, which all four write the same way
 CHARACTERS = [("骨", "ほね", "bone"), ("直", "なお", "straight"), ("誤", "ご", "a mistake"), ("令", "れい", "an order")]
+
+
+@cache
+def one_size(character: str, lang: str, family: str) -> Path:
+    """A character about the middle of its square, as large as its family has to be for the character all four write alike to be one unit high."""
+    alike, own = (outline(each, font_family=family, font_size=1000, lang=lang) for each in (ALIKE, character))
+    left, top, wide, high = alike.bounds()
+    return own.transformed((1 / high, 0, 0, 1 / high, -(left + wide / 2) / high, -(top + high / 2) / high))
 
 
 def one_character() -> Element:
     size = 92
 
     def cell(character: str, lang: str, family: str) -> Element:
-        style = dict(font_family=family, font_size=size, lang=lang)
-        first = dict(font_family=family if family == FLEX else COUNTRIES[0][2], font_size=size, lang="ja")
-
         def draw(pen: Graphics) -> None:
-            foot = 82
-            own, japanese = (layout(character, **each) for each in (style, first))
+            middle, large = size / 2 + 2, 0.72 * size
             if lang != "ja":
                 filled(pen, "#ee9aa8")
-                drawn(pen, japanese.outline(japanese.glyphs[0]), 0, foot)
+                drawn(pen, one_size(character, "ja", family if family == FLEX else COUNTRIES[0][2]), middle, middle, large)
             filled(pen, INK)
-            drawn(pen, own.outline(own.glyphs[0]), 0, foot)
+            drawn(pen, one_size(character, lang, family), middle, middle, large)
 
         return canvas(draw, width=size + 6, height=size + 4)
 
@@ -205,17 +217,18 @@ def one_character() -> Element:
         return kit.table(rows, heads=("", *(text(f'{country} "{lang}"', color=RED if country in alike(family) else ASH) for lang, country, _ in COUNTRIES)), left=[1, 2, 3, 4], grid_template_columns="86px repeat(4, minmax(0px, 1fr))")
 
     found = alike(FLEX)
-    said = f"{' and '.join(found)} came out as the one before it, character for character. At the right is how it should be." if found else "All four came out apart."
+    said = f"{' and '.join(found)} came out as the one before it, character for character. At the right is how it should be. " if found else "All four came out apart. "
     named = [family.split("'")[1] for *_, family in COUNTRIES]
+    rose = f"Rose, behind the others, is the Japanese drawing. Each family is brought to one size by {ALIKE}, which all four write alike."
     return kit.columns(
-        kit.section("One character, by lang alone", block(FLEX), note=said, code='lang="zh-Hant"'),
-        kit.section("The same, by naming a family for each", block(None), code='font_family="Noto Serif TC"', note="Rose is the Japanese drawing, behind the others." if all(map(installed, named)) else "Not all of the families named are on this machine."))
+        kit.section("One character, by lang alone", block(FLEX), note=said + rose, code='lang="zh-Hant"'),
+        kit.section("The same, by naming a family for each", block(None), code='font_family="Noto Serif TC"', note=rose + " So the rose that is left is mostly how each country writes, and what the hand of each family adds to it." + ("" if all(map(installed, named)) else " Not all of the families named are on this machine.")))
 
 
 def parts() -> list[Element]:
     return [
-        kit.section("The world’s letters, from one name", scripts(), weights(), code='text("ตัวอักษร", lang="th", font_family="Roboto Flex")',
-                    note="The word for letter. Red is the family that stood in on this machine. The two lines are the foot and the height of the face’s own small letters."),
+        kit.section("The world’s letters, from one name", scripts(), weights(), code='text("อักษร", lang="th", font_family="Roboto Flex")',
+                    note="The word for letter. Red is the family that stood in on this machine; where two draw the word alike, the second is in grey. The two lines are the foot and the height of the face’s own small letters."),
         kit.columns(kit.section("Letters that join", arabic()), kit.section("Letters that change places", devanagari(), note="As they are typed, and as they are set."),
                     kit.section("Letters that stack", thai(), note="Each story is moved for the one below."), spans=(4, 4, 4)),
         one_character(),

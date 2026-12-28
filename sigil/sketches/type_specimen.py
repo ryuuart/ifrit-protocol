@@ -11,8 +11,8 @@ letter in nine pixels. Where the face lacks what is shown, STIX Two Text or a fa
 Red is what was moved, made up or stood in. Every number on the sheet is read from the file or from the line that was set.
 
 The name breathes through its weights and keeps to the width of the sheet. A letter is struck bar by bar, a crest of
-grade runs along a word, and pairs of letters are looked up one after the other. The pointer on either field of pairs
-takes the one it is on.
+grade runs along a word, pairs of letters are looked up one after the other, and at the foot of the sheet the weight of
+the name is told in whole pixels. The pointer on either field of pairs takes the one it is on.
 
 EDIT THESE FIRST
   FLEX_FILE, in type_specimen/faces.py: the file the sheet is a specimen of. Its axes are read from it, but the sheet
@@ -23,7 +23,7 @@ EDIT THESE FIRST
   HEADLINE, PAIRS, SHOWN, in type_specimen/white.py: the line on which kerning is shown, the six pairs beside it, and the
     ones that are looked up in the fields.
   WORDS, CHARACTERS, in type_specimen/scripts.py: the word in each writing, and the characters of four countries.
-  SIZES, SAID, in type_specimen/pixels.py: how small, and which word.
+  SIZES, WIDE, SAID, in type_specimen/pixels.py: how small, how many pixels across, and which word.
 """
 
 from sigil import kit, sketch, use_time
@@ -31,7 +31,7 @@ from sigil.elements import box
 from type_specimen import alphabet, axes, head, letter, lines, made_up, pixels, scripts, sizes, white, work
 from type_specimen.sheet import STYLESHEET
 
-WIDTH, HEIGHT = 1440, 12408
+WIDTH, HEIGHT = 1440, 12990
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=1.0, pixel_ratio=1.25)

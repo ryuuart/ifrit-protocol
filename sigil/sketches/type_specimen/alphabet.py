@@ -6,12 +6,14 @@ from sigil.elements import Element, box, row, span, text
 from .faces import FLEX
 from .pen import ROSE, RULE
 
-ROWS = ["ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789½¼¾", "ÅÇÉÑÖØŞŽåçéñöøşžß", "&?!¿¡§¶†@#%‰€£$¥", "([{“‘«‹›»’”}])"]
+ROWS = ["ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789½¼¾", "ÅÇÉÑÖØŞŽåçéñöøşžß", "ΔΘΛΞΣΨΩБДЖЛФЯ", "&?!¿¡§¶†@#%‰€£$¥", "([{“‘«‹›»’”}])"]
 TAKEN_APART = "noHO"        # the letters whose room the next parts are about
 
-# Edward Johnston, Writing & Illuminating, & Lettering, 1906, pages 77 and 78.
+# Edward Johnston, Writing & Illuminating, & Lettering, 1906, pages 77 and 78, whole but for the numbers of his figures.
 PASSAGE = [
     "The letters of a word are fitted together so that there is a general effect of evenness.",
+    " This evenness is only to be attained by practice: it is characteristic of rapid skilful writing, and cannot be produced satisfactorily by any "
+    "system of measurement while the writer’s hand is still slow and uncertain.",
     " It is worth noting, however, that the white interspaces vary slightly, while the actual distances between the letters vary "
     "considerably, according to whether the adjacent strokes curve (or slant) away or are perpendicular.",
     " It is sufficient for the beginner to take care that two curved letters are made very near each other, and that two straight "
@@ -35,16 +37,17 @@ def alphabet() -> Element:
 
 
 def reading() -> Element:
-    def noted(size: int, *content: object, leading: float, **declared: object) -> Element:
-        return box(text(f"{size}, on lines of {size * leading:.0f}", classes="caption"),
-                   text(*content, font_family=FLEX, font_size=size, line_height=leading, text_wrap="pretty", lang="en", **declared), gap=6)
+    def noted(size: int, lines: int, *content: object) -> Element:
+        return box(text(f"{size}, on lines of {lines}", classes="caption"),
+                   text(*content, font_family=FLEX, font_size=size, line_height=f"{lines}px", text_wrap="pretty", lang="en"), gap=6)
 
-    first, middle, last = PASSAGE
+    first, practice, *rest = PASSAGE
     return kit.section(
         "One text at three sizes",
-        noted(36, first, middle, leading=1.14, letter_spacing=-0.2),
-        row(box(noted(18, span("T", initial_letter=3, font_weight=1000, letter_spacing=5), first[1:], middle, last, leading=1.36), flex_grow=1, flex_basis=0),
-            box(noted(10, first, middle, last, leading=1.45),
+        noted(36, 42, first, practice),
+        # The spacing of the initial is the room between it and the lines beside it; the text itself is not tracked.
+        row(box(noted(18, 24, span("T", initial_letter=3, font_weight=1000, letter_spacing=5), first[1:], practice, *rest), flex_grow=1, flex_basis=0),
+            box(noted(10, 14, *PASSAGE),
                 box((text(said, lang=language, font_family=FLEX, font_size=15, line_height=1.5) for language, said in OTHERS), margin_top=14), width=300),
             gap=30),
         note="Edward Johnston on the subject of this sheet, 1906. Each size is set in the drawing made for it.")

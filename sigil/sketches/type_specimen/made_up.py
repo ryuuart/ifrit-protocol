@@ -94,10 +94,13 @@ def other_ways() -> Element:
 
 # -- Who stands in -----------------------------------------------------
 
+LAST = ".LastResort"            # the family of this system that has a drawing, a frame with a sign in it, for every character
+
+
 @cache
-def drawing(said: str, family: str, lang: str) -> tuple[str, ...]:
+def drawing(said: str, family: str, lang: str, **asked: object) -> tuple[str, ...]:
     """What some characters come to in a list of families, each glyph as its outline about its own place."""
-    line = layout(said, font_family=family, lang=lang, font_size=1000)
+    line = layout(said, font_family=family, lang=lang, font_size=1000, **asked)
     try:
         return tuple(line.outline(glyph).to_svg() for glyph in line.glyphs)
     except ValueError:      # a family of pictures, which have no outline
@@ -105,16 +108,18 @@ def drawing(said: str, family: str, lang: str) -> tuple[str, ...]:
 
 
 @cache
-def stands_in(said: str, lang: str) -> str:
-    """The family some characters come from where the face lacks them, or nothing where none answers.
+def stand_ins(said: str, lang: str, family: str = FLEX, named: str = "", **asked: object) -> list[str]:
+    """Every family that draws some characters as they came out where a face lacks them, those with ``named`` in their name first.
 
-    No layout says it, so it is found by trying. Behind a family is put another that draws the characters otherwise. Where
-    the drawing is still the one that is looked for, it is the family before it that has it.
+    No layout says it, so it is found by trying. A family that lacks the characters would be stood in for like any other and
+    look as if it had them, so behind each is put the one that has every character and draws none as it is written. What
+    comes out as the wanted drawing is then the family's own. Two may draw a word alike, and then no one can say which it was.
     """
-    wanted = drawing(said, FLEX, lang)
-    known = [family for family in families() if family.isascii() and not family.startswith((".", "Specimen"))]
-    other = next((family for family in known if drawing(said, f"'{family}'", lang) != wanted), None)
-    return next((family for family in known if other and drawing(said, f"'{family}', '{other}'", lang) == wanted), "")
+    if LAST not in families():
+        return []
+    wanted = drawing(said, family, lang, **asked)
+    found = [each for each in families() if each.isascii() and not each.startswith((".", "Specimen")) and drawing(said, f"'{each}', '{LAST}'", lang, **asked) == wanted]
+    return sorted(found, key=lambda each: named not in each)
 
 
 def parts() -> list[Element]:

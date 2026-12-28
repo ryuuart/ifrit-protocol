@@ -34,17 +34,17 @@ def one(drawing: float) -> Element:
     size = 74 / x_height(drawing)
 
     def draw(pen: Graphics) -> None:
-        foot = 112
+        foot = 126
         stroked(pen, RED, 0.8)
         pen.line(0, foot - 74, pen.width, foot - 74)
         pen.line(0, foot, pen.width, foot)
         filled(pen, INK)
         drawn(pen, outline("Rag", font_size=size, **style(drawing)), 0, foot)
         own = outline("Rag", font_family=FLEX, font_size=drawing)
-        drawn(pen, own, 0, 262)
-        words(pen, f"{drawing}, as large as it is meant to be", 0, 306, 11, ASH)
+        drawn(pen, own, 0, 280)
+        words(pen, f"{drawing}, as large as it is meant to be", 0, 336, 11, ASH)
 
-    return kit.figure(canvas(draw, width=256, height=310), label=f"Cut for {drawing}", code=f"'\"opsz\" {drawing}'")
+    return kit.figure(canvas(draw, width=256, height=340), label=f"Cut for {drawing}", code=f"'\"opsz\" {drawing}'")
 
 
 def over_one_another() -> Element:

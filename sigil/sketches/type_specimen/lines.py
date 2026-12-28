@@ -24,7 +24,7 @@ def crossing() -> Element:
 
 def places() -> Element:
     def one(code: str, **declared: object) -> Element:
-        return kit.figure(text("gypsy", font_family=FLEX, font_size=58, line_height=1.45, **{"text_decoration": f"underline {RED}", **declared}), text(code, classes="code"))
+        return kit.figure(text("jumpy", font_family=FLEX, font_size=58, line_height=1.45, **{"text_decoration": f"underline {RED}", **declared}), text(code, classes="code"))
 
     return kit.comparison(
         one("as the face has it"),

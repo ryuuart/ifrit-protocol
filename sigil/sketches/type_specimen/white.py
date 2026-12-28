@@ -89,8 +89,13 @@ def gaps(said: str, height: float, kerning: str) -> list[Gap]:
 def spaced(kerning: str) -> Element:
     """Strings of n and o, the white in them filled in and measured by its area and at its narrowest."""
     strings = [("nnn", 138, X_HEIGHT), ("non", 138, X_HEIGHT), ("ono", 138, X_HEIGHT), ("ooo", 138, X_HEIGHT), ("HOOH", 106, CAPITALS)]
-    found = [gap for said, _, height in strings[:4] for gap in gaps(said, height, kerning)]
-    areas, distances = sorted(gap.area for gap in found), sorted(gap.narrowest[1] - gap.narrowest[0] for gap in found)
+
+    def ranges(*of: tuple[str, int, float]) -> str:
+        """From the least to the most of the white, and of the distance, in some of the strings."""
+        found = [gap for said, _, height in of for gap in gaps(said, height, kerning)]
+        areas, distances = ({round(least), round(most)} for least, most in (
+            (min(each), max(each)) for each in ([gap.area for gap in found], [gap.narrowest[1] - gap.narrowest[0] for gap in found])))
+        return f"white {' to '.join(map(str, sorted(areas)))}, distance {' to '.join(map(str, sorted(distances)))}"
 
     def draw(pen: Graphics) -> None:
         x, foot = 0.0, 86.0
@@ -113,8 +118,7 @@ def spaced(kerning: str) -> Element:
             x += wide + between
 
     return kit.figure(canvas(draw, width=1360, height=124),
-                      label=f"{'By the face' if kerning == 'auto' else 'Optical'}: the white from {areas[0]:.0f} to {areas[-1]:.0f}, the distance from {distances[0]:.0f} to {distances[-1]:.0f}"
-                      if distances[-1] - distances[0] > 1 else f"Optical: the white from {areas[0]:.0f} to {areas[-1]:.0f}, the distance {distances[0]:.0f} everywhere",
+                      label=f"{'By the face' if kerning == 'auto' else 'Optical'}. Among n and o: {ranges(*strings[:4])}. In {strings[4][0]}: {ranges(strings[4])}.",
                       code=f'font_kerning="{kerning}"')
 
 
@@ -260,9 +264,14 @@ def fields(time: Readable[float]) -> Element:
 
 # -- Where it does harm ------------------------------------------------
 
+BAR = 0.066             # how thick the bar of the Devanagari that stands in is, in shares of its size
+
+
 def broken(said: str, size: float, style: dict, kerning: str) -> tuple[Element, int]:
     """A word in one of the ways, with a red mark in every gap that opened between its letters."""
     line = layout(said, font_size=size, font_kerning=kerning, **style)
+    # The bar of the writing is what the letter ka has at its top, from there down to where the stem begins.
+    top = outline("क", font_size=size, **style).bounds()[1] if style.get("lang") == "hi" else 0.0
     boxes = sorted((glyph.x + bounds[0], glyph.x + bounds[0] + bounds[2]) for glyph in line.glyphs if (bounds := line.outline(glyph).bounds())[2] > 0)
     opened = [(one[1], other[0]) for one, other in zip(boxes, boxes[1:]) if other[0] - one[1] > 1] if style.get("lang") == "hi" else []
 
@@ -272,7 +281,7 @@ def broken(said: str, size: float, style: dict, kerning: str) -> tuple[Element, 
         drawn(pen, outline(said, font_size=size, font_kerning=kerning, **style), 0, foot)
         filled(pen, RED)
         for start, end in opened:
-            pen.rect(start, foot - size * 0.63, end - start, size * 0.09)
+            pen.rect(start, foot + top, end - start, size * BAR)
 
     return canvas(draw, width=line.width, height=size * 1.24), len(line.glyphs)
 
@@ -301,10 +310,10 @@ def parts(time: Readable[float]) -> list[Element]:
     return [
         kit.section("The white between them", spaced("auto"), spaced("optical"),
                     note="The rose is the white from the line to the top of the letters. Its area is in black, in thousandths of the square of the size; its narrowest place is in red. "
-                         "A face keeps the first alike, and what is called optical the second."),
+                         "Johnston, above, has the white vary slightly and the distances considerably. So does the face; what is called optical has it the other way about."),
         kit.section("What is left to pairs", headline(), pairs(),
                     note="Black, by the face. Red line, optical. Under each letter is how much farther from the one before it the red one stands, in thousandths of the size. "
                          "In the six below, grey is by the face and the thin black line has no kerning."),
         kit.section("Every pair", fields(time), note="The first letter is down, the second across. Ink is a pair brought together, red one moved apart; the deeper, the farther."),
-        kit.section("Where measuring does harm", harmed(), note="Optical kerning spaces everything it is given, and not only what stands badly."),
+        kit.section("Where measuring does harm", harmed(), note="No system of measurement, Johnston said, gives evenness to a hand that is still uncertain. This one spaces everything it is given, and not only what stands badly."),
     ]
