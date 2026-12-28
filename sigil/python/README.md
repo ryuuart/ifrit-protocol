@@ -558,8 +558,8 @@ measures text. Asked in a computed or a drawing they are warned of as `bounds` i
 hand the answer on by a signal. What `text_rects`, `lines` and `elements_from_point`
 answer is another list each time, which a signal takes for a change though it is
 equal, and what reads it would be drawn again in every frame. The `equals=eq` above has it drawn again only
-where a rectangle is another. `sketches/flowing_text_function.py` puts a marker
-behind phrases as a stone drifts through the words, gives a ring the colour a card
+where a rectangle is another. `sketches/marked_text.py` puts marks
+round phrases as a fern uncoils through the words, gives a ring the colour a card
 has come to, and opens a box to the height of what is in it.
 
 A row alone comes and goes later, in step 5, or before the next handler is called
@@ -2177,7 +2177,7 @@ A layout keeps what setting found, for an author to use:
   `layout.inline_boxes` are the `sigil.text.PlacedBox`es: each one's
   `index`, the `line` it is on and its `x`, `y`, `width` and `height`. A
   tall box opens the line it stands in and no other
-  (`sketches/rich_slot_reserve.py`).
+  (`sketches/marked_text.py`).
 
 What is of the lines of a text is stated by the whole of it, and a span that
 states one is refused: `no_line_start`, `no_line_end`, `hanging_punctuation`,
@@ -6608,7 +6608,7 @@ def meter():
   gave it goes on, so that of a row whose item is gone hears nothing more, and what `listen` answers,
   a function of no arguments, stops it earlier. Each message is heard by `on_message` and then by those
   that listen, in the order they were given, before the next message is. One that begins to listen in
-  the middle of a frame hears from the next frame on. `sketches/listeners_function.py` has three, one
+  the middle of a frame hears from the next frame on. `sketches/feed_doors.py` has three, one
   of which leaves and comes back.
 - **A row on its way out hears nothing.** What arrives meanwhile at a feed of its own waits, and is
   heard if the row comes back. What it would have heard by `listen` was heard by the others, and is not
@@ -6747,7 +6747,7 @@ and the function that hears it writes a signal that the page shows, or closes th
 
 What a source sends depends on when its thread runs, so a sketch that is to draw the same picture
 at every run tells it the time: a function of the frame puts `frame.time` into a queue and waits until the thread
-answers in another that it has sent what is due, and the next frame hears it. `sketches/departures_function.py` does so.
+answers in another that it has sent what is due, and the next frame hears it. The departures of `sketches/feed_doors.py` do so.
 
 Over a save a source goes on as an address does, where it is given at the same place, nothing of
 it was edited nor of what it reads and calls, and what it holds is what the new version has too: a number, a queue, an
