@@ -94,7 +94,9 @@ one keeps its scale and the place at the middle of the window.
 The zoom has two ends. At the largest each pixel of the picture is 32 pixels of
 the screen along each side, or as many as fitting it takes where that is more. At
 the smallest the whole frame is fitted in the window, or shown pixel for pixel
-where that is smaller. A frame can be dragged out of the window altogether, and
+where that is smaller. Zooming out always comes to the frame fitted, in the middle
+of the window again wherever it was zoomed or dragged to, and where it can go on
+from there the next turn does. A frame can be dragged out of the window altogether, and
 0 brings it back.
 
 ## While there is no frame

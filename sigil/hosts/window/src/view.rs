@@ -5,9 +5,10 @@
 //! is mapped by it, so what is pointed at is what is seen there.
 //!
 //! Bevy has a camera that pans and zooms, `PanCamera`, which this does not
-//! use. It reads the wheel and the pointer whether or not a key is held, and
-//! as they summed up over a frame, so that the sketch would be told of the
-//! same input and each press would be mapped by the view of another moment.
+//! use. It reads the wheel and a drag whether or not a key is held, so that
+//! the sketch would be told of the same input. It reads the wheel as it summed
+//! up over a frame, so that a press after a turn in the same frame would be
+//! mapped by the view from before it.
 //! It moves and scales a camera in the renderer's own world, where nothing
 //! says which part of the sketch that comes to, and it has no way back to the
 //! whole of it.
@@ -95,13 +96,23 @@ impl View {
     /// The ends are the whole sketch or its picture pixel for pixel, whichever
     /// is smaller, and [`MOST_PIXELS`]. A view that a resized window left beyond
     /// one of them is not brought back by a turn, only kept from going further.
+    ///
+    /// On the way down the fitted size is come to as [`View::Fitted`], and gone
+    /// beyond by the next turn only: the place kept under the pointer would else
+    /// leave a sketch that the window has room for partly outside it.
     pub(crate) fn zoom(&mut self, by: f32, about: Vec2, sizes: &Sizes) {
         let (scale, middle) = self.scale_and_middle(sizes);
         let least = sizes.fitted().min(sizes.pixel_for_pixel()).min(scale);
         let most = sizes.fitted().max(sizes.pixel_for_pixel() * MOST_PIXELS).max(scale);
         let zoomed = (scale * by).max(least).min(most);
         // A pinch may come as no number at all.
-        if by.is_finite() && zoomed.is_finite() && zoomed > 0.0 && zoomed != scale {
+        if !by.is_finite() || !zoomed.is_finite() || zoomed <= 0.0 {
+            return;
+        }
+        let fitted = sizes.fitted();
+        if *self != Self::Fitted && by < 1.0 && scale >= fitted && zoomed <= fitted {
+            *self = Self::Fitted;
+        } else if zoomed != scale {
             let from_middle = about - sizes.window / 2.0;
             *self = Self::Zoomed {
                 scale: zoomed,
@@ -110,13 +121,17 @@ impl View {
         }
     }
 
-    /// Moves the sketch in the window `by` so many of the window's pixels.
+    /// Moves the sketch in the window `by` so many of the window's pixels. In a
+    /// window of no size, as one put away is, a fitted sketch has none either and
+    /// stays as it is.
     pub(crate) fn pan(&mut self, by: Vec2, sizes: &Sizes) {
         let (scale, middle) = self.scale_and_middle(sizes);
-        *self = Self::Zoomed {
-            scale,
-            middle: middle - by / scale,
-        };
+        if scale > 0.0 {
+            *self = Self::Zoomed {
+                scale,
+                middle: middle - by / scale,
+            };
+        }
     }
 
     /// Shows each pixel of the picture as one of the screen's, with what is at
@@ -278,6 +293,36 @@ mod tests {
     }
 
     #[test]
+    fn zooming_out_comes_to_the_whole_sketch_fitted_from_wherever_it_was() {
+        // A window of the sketch's own size, zoomed at one corner and back at the other.
+        let sizes = Sizes { picture: SIZES.sketch * 2.0, ..in_a_window(200.0, 100.0) };
+        let mut view = View::Fitted;
+        view.zoom(6.0, Vec2::splat(5.0), &sizes);
+        for _ in 0..40 {
+            view.zoom(0.9, Vec2::new(195.0, 95.0), &sizes);
+        }
+        assert_eq!(view, View::Fitted);
+        // One that was only dragged away comes back too.
+        view.pan(Vec2::new(150.0, 0.0), &sizes);
+        view.zoom(0.9, Vec2::ZERO, &sizes);
+        assert_eq!(view, View::Fitted);
+
+        // Where the picture pixel for pixel is smaller, a turn stops at the fitted
+        // size on its way there, and what is on show then stays in the window whole.
+        view.zoom(6.0, Vec2::splat(5.0), &SIZES);
+        view.zoom(0.1, Vec2::new(395.0, 295.0), &SIZES);
+        assert_eq!(view, View::Fitted);
+        view.zoom(0.1, Vec2::new(395.0, 295.0), &SIZES);
+        let placement = view.placement(&SIZES);
+        assert_eq!(placement.scale, 1.0);
+        let end = seen(&placement, SIZES.sketch);
+        assert!(placement.corner.cmpge(Vec2::ZERO).all() && end.cmple(SIZES.window).all(), "{placement:?}");
+        // Zooming in from there does not stop at it.
+        view.zoom(3.0, Vec2::ZERO, &SIZES);
+        assert_eq!(view.placement(&SIZES).scale, 3.0);
+    }
+
+    #[test]
     fn a_view_that_a_resized_window_left_beyond_an_end_does_not_jump_to_it() {
         let least = View::Zoomed {
             scale: 0.5,
@@ -298,6 +343,9 @@ mod tests {
             view.zoom(by, Vec2::ZERO, &sizes);
             assert_eq!(view, View::Fitted, "{by}");
         }
+        let mut view = View::Fitted;
+        view.pan(Vec2::new(10.0, 0.0), &nowhere);
+        assert_eq!(view, View::Fitted);
     }
 
     #[test]
