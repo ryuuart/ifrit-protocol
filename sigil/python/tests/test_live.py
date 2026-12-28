@@ -1255,6 +1255,46 @@ def test_a_picture_that_cannot_be_drawn_whole_is_not_saved_smaller(tmp_path, nee
     assert ink_of(live.step(0.0)) == (0, 255, 0) and live.error is None
 
 
+#: Runs the script of a page with a browser that is no more than what the script asks of one, on whose screen of two
+#: pixels to one of the page the sketch is a fifth of a pixel wide.
+BROWSER = """
+const [url] = process.argv.slice(2), found = {}, ask = fetch;
+const element = () => ({style: {}, addEventListener() {}, getContext: () => ({clearRect() {}, drawImage() {}}),
+  getBoundingClientRect: () => ({left: 0, top: 0, width: 0.1, height: 600})});
+globalThis.document = {title: "", getElementById: name => found[name] ??= element()};
+globalThis.devicePixelRatio = 2;
+globalThis.addEventListener = () => {};
+globalThis.createImageBitmap = async () => { console.log("a picture came"); process.exit(); };
+globalThis.fetch = (path, options) => ask(new URL(path, url), options);
+ask(url).then(reply => reply.text()).then(page => new Function(page.split("<script>")[1].split("</script>")[0])());
+"""
+
+
+def test_the_previews_page_tells_how_large_it_shows_a_sheet_that_has_no_picture_yet(tmp_path, needs_device):
+    import shutil
+    import subprocess
+
+    from sigil.host.preview import Preview
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("no node to run the page's script")
+    browser = tmp_path / "browser.js"
+    browser.write_text(BROWSER, encoding="utf-8")
+    live = Live(write(tmp_path / "page.py", tall()), report=lambda message: None)
+    preview = Preview(0)
+    page = subprocess.Popen([node, str(browser), preview.url], stdout=subprocess.PIPE)
+    try:
+        ends = time.monotonic() + 10
+        run(live, preview, until=lambda: page.poll() is not None or time.monotonic() > ends)
+        page.kill()
+        assert page.communicate()[0] == b"a picture came\n"
+        assert live.status()["pixel_ratio"] == 0.02 and live.error is None
+    finally:
+        page.kill()
+        preview.close()
+
+
 def test_a_pixel_ratio_asked_for_by_name_stands_whatever_the_view():
     live = Live(sketch=as_sketch(sketch(size=(300, 200), pixel_ratio=2)(lambda: _square())), pixel_ratio=1.25)
     live.look(0.9)

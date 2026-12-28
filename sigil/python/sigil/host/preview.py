@@ -121,17 +121,18 @@ async function loop() {
       if (response.status === 200) {
         after = Number(response.headers.get("X-Frame"));
         status = JSON.parse(decodeURIComponent(response.headers.get("X-Status")));
+        // Ahead of any picture, since a sheet too large for the device at its own size has none until this is told.
+        canvas.style.aspectRatio = status.width + " / " + status.height;
+        canvas.style.width = `min(96vw, ${status.width}px, ${84 * status.width / status.height}vh)`;
+        look();
         const blob = await response.blob();
         if (blob.size) {
           const bitmap = await createImageBitmap(blob);
           if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
             canvas.width = bitmap.width; canvas.height = bitmap.height;
           }
-          canvas.style.aspectRatio = status.width + " / " + status.height;
-          canvas.style.width = `min(96vw, ${status.width}px, ${84 * status.width / status.height}vh)`;
           context.clearRect(0, 0, canvas.width, canvas.height);
           context.drawImage(bitmap, 0, 0);
-          look();
         }
         document.title = status.name + " · sigil";
         document.getElementById("name").textContent = status.name;
