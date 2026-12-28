@@ -10,7 +10,7 @@ from sigil.elements import Element
 from sigil.plot import label, rules
 from sigil.signals import signal
 
-from .chart import eye
+from .survey import eye
 from .field import HEIGHT, HOURS, MILE, WIDTH
 from .headings import HIGH, MARGIN, WAYS, WIDE
 from .pen import ASH, CELL, DOT, FAINT, INK, PAPER, RED, broken, filled, lines, pictured, stroked, words

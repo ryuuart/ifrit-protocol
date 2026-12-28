@@ -148,7 +148,7 @@ def octaves() -> Element:
         first.append(kit.figure(coast(grid, values, LEVEL, 92), label=f"{count}", code=f"{(seen > LEVEL).mean():.0%} is land", caption=f"spread {seen.std():.2f}"))
         second.append(kit.figure(coast(grid, values, level, 92), code=f"{(seen > level).mean():.0%} is land", caption=f"level {level:.2f}"))
     return box(kit.figure(kit.comparison(*first, gap=8), label="Octaves, at one level", code=f"noise(place, num_octaves=) > {LEVEL}",
-                          caption="Only roughness was asked for, and there is less land. The octaves are added and divided by the most they could come to, which they do ever more seldom, so the whole draws in to its middle. The upright walls of the first are the noise's own, and section 4 has more of them."),
+                          caption="Only roughness was asked for, and there is less land. The octaves are added and divided by the most they could come to, which they do ever more seldom, so the whole draws in to its middle. The upright walls of the first are the noise's own, and section 6 has more of them."),
                kit.figure(kit.comparison(*second, gap=8), code="picture > numpy.quantile(picture, 0.8)", caption="The cure: the level is taken from the picture, as the one that a fifth of it stands over. A fifth is land in all four, and only the coast is rougher."), gap=14)
 
 

@@ -31,6 +31,11 @@ INLAND = 10.0                                   # units: how far under the land 
 FAR = 6.5 * HOLDS                               # units: past this no coast is felt at all
 SHALLOWEST = 10.0                               # metres: water is never taken to be shallower than this, or it would have no bound to its speed
 
+RANGE = 3.6                                     # metres: how far the water rises over the datum at high water springs
+NEAPS = 0.5                                     # how much of a tide at springs there is at neaps, in rise and in stream
+LATITUDE = 44.0                                 # degrees north, of the middle of the sheet: how much shorter a minute of longitude is hangs on it
+VARIATION, YEARLY = -7.0, 9.0                   # degrees that a magnet points east of north, and minutes that it goes on east in a year
+
 #: Thousands of cubic metres a second that one step of the stream's number stands for: a knot through the layer, over one unit.
 FLOW = 1852 / 3600 * LAYER * 1852 / MILE / 1000
 

@@ -1,4 +1,4 @@
-"""One number made into a heading four ways, and each of them drawn three ways, with a count of where floats gather in it."""
+"""One number made into a heading four ways, and each of them drawn five ways, with a count of where floats gather in it."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,12 +12,12 @@ from sigil.compositor import layer, previous, solid, stack
 from sigil.elements import Element, box, canvas, image, span, text
 from sigil.signals import Readable, computed, signal
 
-from .contour import ways
+from .contour import contours, ways
 from .field import Grid, far_from, held, number
-from .pen import CELL, DART, DOT, INK, PAPER, RED, broken, filled, lines, pictured, stroked
+from .pen import CELL, DART, DOT, INK, PAPER, RED, broken, filled, lines, pictured, stroked, words
 from .streams import followed, streamlines
 
-WIDE, HIGH, MARGIN = 325, 226, 360              # units: a picture, and how far round it the number is worked out, for what comes in from outside
+WIDE, HIGH, MARGIN = 325, 184, 360              # units: a picture, and how far round it the number is worked out, for what comes in from outside
 SEED, LONG = 10, 230.0                          # which number, and the length of its longest swell
 GRID = Grid(-MARGIN, -MARGIN, WIDE + 2 * MARGIN, HIGH + 2 * MARGIN, 4)
 SPEED = 24.0                                    # units a second: the root of the mean square of every way
@@ -25,7 +25,7 @@ ROUND = 14.0                                    # seconds that the turning part 
 PHASES = 14                                     # how many moments of a round have lines made for them beforehand
 FLOATS = 4000                                   # let go in a picture, and as thick all round it
 AFTER = 7.0                                     # seconds that they are carried
-CELLS = (49, 34)                                # that they are counted in
+CELLS = (49, 28)                                # that they are counted in
 
 PIGMENTS = ("#141410", "#2f5561", "#7a4a24", "#e4002b", "#6d675b")
 RIBBONS, BRISTLES = 10, 9
@@ -117,6 +117,36 @@ def laid(way: Way, phase: int = 0, apart: float = 7.0) -> list[np.ndarray]:
     return streamlines(window, way.velocity(places, phase * ROUND / PHASES), apart, step=2.0, shortest=18, slowest=0.6, longest=400)
 
 
+@cache
+def stepped(way: Way, phase: int = 0) -> list[np.ndarray]:
+    """Level lines of the number that a heading is the curl of, at equal steps, each step what goes between two lines ten units apart at the common speed."""
+    x, y = GRID.places
+    curl = GRID.curl(VALUES)
+    known = VALUES * SPEED / np.sqrt((curl ** 2).sum(-1).mean())
+    if way.island:
+        known = held(VALUES, [island()])[0] * SPEED / np.sqrt((curl ** 2).sum(-1).mean())
+    elif way.moves:
+        turned = tau * phase / PHASES
+        known = 0.8 * known + 0.95 * SPEED * (cos(turned) * y - sin(turned) * x)
+    inside = known[np.ix_((GRID.y > -8) & (GRID.y < HIGH + 8), (GRID.x > -8) & (GRID.x < WIDE + 8))]
+    step = 10 * SPEED
+    return [line for level in np.arange(np.floor(inside.min() / step) * step, inside.max(), step) for line in contours(GRID, known, level + step / 2, least=0, rounded=1)]
+
+
+@cache
+def ropes(way: Way) -> list[np.ndarray]:
+    """The lines that floats run together on: from the fullest cells, a little way back and on along the heading."""
+    found, _ = counted(way)
+    order = np.argsort(-found.ravel())[:170]
+    full_ones = np.column_stack([(order % CELLS[0] + 0.5) * WIDE / CELLS[0], (order // CELLS[0] + 0.5) * HIGH / CELLS[1]])
+    kept: list[np.ndarray] = []
+    for place in full_ones:
+        if all(np.hypot(*(line - place).T).min() > 26 for line in kept):
+            back = followed(lambda places, time: -way.velocity(places, time), place[None], 0.0, 1.3, 13)[:, 0]
+            kept.append(np.vstack([back[:0:-1], followed(way.velocity, place[None], 0.0, 1.6, 16)[:, 0]]))
+    return kept
+
+
 def coast(pen: Graphics, way: Way) -> None:
     if way.island:
         filled(pen, PAPER)
@@ -125,7 +155,7 @@ def coast(pen: Graphics, way: Way) -> None:
         pen.polygon(ISLAND)
 
 
-# The three drawings.
+# The five drawings.
 
 
 TICKS = np.stack(np.meshgrid(np.arange(6.5, WIDE, 13), np.arange(6.5, HIGH, 13)), axis=-1).reshape(-1, 2)
@@ -157,6 +187,63 @@ def even_lines(way: Way, time: Readable[float]) -> Element:
         pen.instances(DART, ends, rotate=np.arctan2(heads[:, 1], heads[:, 0]), scale=3.1)
         coast(pen, way)
     return pictured(draw, HIGH)
+
+
+STAFFS = np.stack(np.meshgrid(np.arange(14, WIDE, 27), np.arange(14, HIGH, 27)), axis=-1).reshape(-1, 2)
+STEP = 10.0                                     # units a second that a whole feather stands for
+
+
+def barbs(way: Way, time: Readable[float]) -> Element:
+    """A staff that lies along the heading, with the speed told in feathers at its tail: a pennant for five, a feather for one, half of one for a half."""
+    def draw(pen: Graphics) -> None:
+        here = way.velocity(STAFFS, time() if way.moves else 0.0)
+        fast = np.hypot(*here.T)
+        ahead = here / np.maximum(fast, 1e-6)[:, None]
+        side = np.column_stack([ahead[:, 1], -ahead[:, 0]])
+        halves = np.round(fast / STEP * 2).astype(int)
+        tip, tail = STAFFS + 8.5 * ahead, STAFFS - 8.5 * ahead
+        strokes, flags = [np.column_stack([tail, tip])[halves > 0]], []
+        for index in np.flatnonzero(halves):
+            left, at = int(halves[index]), tail[index]
+            if left == 1:
+                at = at + 3.2 * ahead[index]        # a half by itself stands in from the end, so that it is not taken for a whole
+            while left >= 10:
+                flags.append([at, at + 6.5 * side[index] - 1.5 * ahead[index], at + 4 * ahead[index]])
+                at, left = at + 5.2 * ahead[index], left - 10
+            while left > 0:
+                long = 1.0 if left >= 2 else 0.5
+                strokes.append(np.concatenate([at, at + long * (6.5 * side[index] - 2.6 * ahead[index])])[None])
+                at, left = at + 3.2 * ahead[index], left - 2
+        stroked(pen, INK, 1.0)
+        pen.lines(np.concatenate(strokes))
+        pen.instances(Path.circle(0, 0, 2.2), STAFFS[halves == 0]) if (halves == 0).any() else None
+        filled(pen, INK)
+        lines(pen, [np.array(flag) for flag in flags], closed=True)
+        pen.instances(DOT, tip[halves > 0], scale=1.4)
+        coast(pen, way)
+    return pictured(draw, HIGH)
+
+
+def level_lines(way: Way, time: Readable[float]) -> Element:
+    """The number itself, for a heading that is the curl of one. For one that is not, what it has instead: the lines that everything runs together on."""
+    if way is WAYS[0]:
+        def draw(pen: Graphics) -> None:
+            for line in ropes(way):
+                stroked(pen, RED, 1.3)
+                lines(pen, [line])
+                spots, on = line[2::4], ways(line)[2::4]
+                beside = np.column_stack([-on[:, 1], on[:, 0]])
+                stroked(pen, RED, 0.9)
+                for hand in (1, -1):
+                    pen.lines(np.column_stack([spots + 1.2 * hand * beside, spots + 5.5 * hand * beside - 3.6 * on]))
+            words(pen, "no number has these lines", 9, 18, 10.5, INK)
+        return pictured(draw, HIGH)
+
+    def draw(pen: Graphics) -> None:
+        stroked(pen, INK, 0.9)
+        lines(pen, stepped(way, round(time() / ROUND * PHASES) % PHASES if way.moves else 0), closed=True)
+        coast(pen, way)
+    return pictured(draw, HIGH, overflow="hidden")
 
 
 class Deposit:
@@ -263,11 +350,13 @@ def gathering(way: Way) -> Element:
 
 
 def crossing(time: Readable[float]) -> Element:
-    """A column is one way of making a heading and a row one way of drawing it, and every picture is one call."""
+    """A column is one way of making a heading and a row one way of drawing it."""
     heads = [kit.figure(label=way.name, code=way.code, gap=3) for way in WAYS]
-    named = [("Ticks", "at every place of a grid, longer where it is faster"), ("Lines", "set evenly apart, wherever there is room for one"),
+    named = [("Ticks", "at every place of a grid, longer where it is faster"), ("Barbs", f"on a sparser grid, that can be read off: a feather for {STEP:.0f} units a second and half of one for {STEP / 2:.0f}, at the tail"),
+             ("Lines", "set evenly apart, wherever there is room for one, so that their crowding says nothing"),
+             ("Level lines", "of the number at equal steps, so that their crowding is the speed. In red, for a heading that is the curl of no number, the lines where everything meets"),
              ("Pigment", "laid by bundles of hairs at twice the pace, on a ground that is kept"), ("How many to a cell", f"of {FLOATS:,} let go evenly, after {AFTER:.0f} seconds")]
-    rows = [[ticks(way, time) for way in WAYS], [even_lines(way, time) for way in WAYS], [pigment(way) for way in WAYS], [gathering(way) for way in WAYS]]
+    rows = [[ticks(way, time) for way in WAYS], [barbs(way, time) for way in WAYS], [even_lines(way, time) for way in WAYS], [level_lines(way, time) for way in WAYS], [pigment(way) for way in WAYS], [gathering(way) for way in WAYS]]
     said = lambda name, words_of: box(text(span(name, font_weight=700, color=INK), f"  {words_of}", classes="caption"), grid_column="1 / -1", margin_top=2)
     return box(*heads, *(each for (name, words_of), row in zip(named, rows) for each in (said(name, words_of), *row)),
                display="grid", grid_template_columns="repeat(4, minmax(0px, 1fr))", column_gap=20, row_gap=8)
@@ -305,7 +394,7 @@ def street_plan() -> Element:
 def line_and_track(time: Readable[float]) -> Element:
     """Where all are going now, and where one has been."""
     way = WAYS[3]
-    track = followed(way.velocity, np.array([[92.0, 128.0], [214.0, 92.0]]), 0.0, 2 * ROUND, 280)
+    track = followed(way.velocity, np.array([[66.0, 114.0], [266.0, 34.0]]), 0.0, 2 * ROUND, 280)
 
     def draw(pen: Graphics) -> None:
         now = time() % (2 * ROUND)

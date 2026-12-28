@@ -19,9 +19,9 @@ from .pen import CELL, DART, INK, PAPER, RED, filled, lines, pictured, stroked
 from .sea import sea
 from .streams import streamlines, swelling
 
-TOP, HIGH = 226, 420                            # units: the strip of the chart that is filled
+TOP, HIGH = 254, 368                            # units: the strip of the chart that is filled
 DARTS = 10_000
-DARK, DARK_HIGH, FIRE_TOP = "#04070d", 330, 40
+DARK, DARK_HIGH, FIRE_TOP = "#04070d", 292, 60
 SPARKS = 2600
 PINS = (84, 52)                                 # across and down the model
 BOARD = (6.72, 4.16)                            # its size, in units of the world
@@ -240,7 +240,7 @@ def model_of_the_bed(hour: Readable[float]) -> Element:
     stems = instances(cylinder(0.006, 1.0, material=material("#1b1a17", roughness=0.4)), on_board(places, level - 0.5))
     wood = material("#2a2622", roughness=0.45, clearcoat=0.4)
     scene = kit.studio(pins, sleeves, heads, needles, stems, cuboid(BOARD[0] + 0.36, 0.5, BOARD[1] + 0.36, radius=0.05, position=(0, -0.27, 0), material=wood),
-                       camera((-3.0, 5.7, 9.5), (-0.04, -0.12, 0.3), fov="25.5deg"), reach=3.4, floor=-0.52, ground="#cfcabd", background="#cfcabd", height=640)
+                       camera((-3.0, 5.7, 9.5), (-0.04, -0.12, 0.3), fov="25.5deg"), reach=3.4, floor=-0.52, ground="#cfcabd", background="#cfcabd", height=536)
     return kit.figure(scene, label="In a world", code="world.instances(vane, places, rotation=headings, scale=sizes)   world.instances(pin, places, color=colours)",
                       caption=f"The bed as a harbour office might keep it: {len(on_chart):,} brass pins, each pushed up through the board as far as the ground stands there, and in a red sleeve where that is over the water. "
                               f"A little over the water stand {len(places)} vanes of white enamel, one shape in one object, each turned to the stream, as long as the root of its speed, and turning with the tide. "

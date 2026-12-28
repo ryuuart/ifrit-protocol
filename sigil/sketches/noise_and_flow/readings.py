@@ -99,7 +99,7 @@ def heights() -> Element:
         filled(pen, RED)
         pen.circle((CROSS[0] - WINDOW.left) * SMALLER, 18 - float(np.interp(CROSS[0], across, level)) * STEEP, 3)
         words(pen, f"along the broken line, made {STEEP / (SMALLER * MILE / 1852):.0f} times as steep", 0, 68, 10, ASH)
-    return reading("A height", "contours(grid, number, level)", draw, under, f"{abs((at_the_cross() - ISLANDS) * RELIEF):.0f} metres of water at the cross. Where one value holds is a line, so it closes or leaves the page. It is steep where they crowd.")
+    return reading("A height", "contours(grid, number, level)", draw, under, f"{abs((at_the_cross() - ISLANDS) * RELIEF):.0f} metres below the datum at the cross. Where one value holds is a line, so it closes or leaves the page. It is steep where they crowd.")
 
 
 # As a heading.
@@ -298,5 +298,5 @@ def section(hour: Readable[float]) -> list[Element]:
                         "    place = across + 31.7 * octave, down + 17.3 * octave", '    total += share * noise(place, seed=f"{SEED} {octave}")', "    shares += share", "number = total / shares",
                         marked=("turned", "seed"), font_size=12),
             the_terms(),
-            label="The number itself", caption="Five octaves over the window, each half as long as the last and about half as strong. Each is turned and moved off the one before. Section 4 shows what comes of it where they are not."), spans=(6, 6)),
+            label="The number itself", caption="Five octaves over the window, each half as long as the last and about half as strong. Each is turned and moved off the one before. Section 6 shows what comes of it where they are not."), spans=(6, 6)),
     ]
