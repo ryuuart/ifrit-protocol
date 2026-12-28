@@ -9060,6 +9060,18 @@ the sketch's own lines, and the command answers 2.
   `graphics.glyphs(layout, layout.glyphs)`, which takes the letters as `layout.rest` answers them, with one about the number of arguments. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
+- `sigil.io.image` of a Pillow image takes its numbers as an array and does not ask its `mode`, so one with a palette, `"P"`, comes
+  out in the numbers of its colours as greys, one in `"CMYK"` as if the four were red, green, blue and an alpha, and one in `"LA"` is
+  refused as an array of a wrong shape. The same picture given as a file is right. It was meant to be the picture that Pillow shows. A
+  test should assert that `io.image(picture.convert(mode))` has the colours of `picture.convert(mode).convert("RGBA")` for each of the
+  three. Until then give `picture.convert("RGBA")`.
+- `sigil.io.image` of a TIFF with 16 bits a value is white from 255 on, and of one in fractions black, where a PNG of 16 bits is scaled.
+  Both were meant to be. A test should assert that a TIFF whose pixels are 40000 is a grey of 156, as the PNG is, and that one of 0.5
+  is a grey of 128. Until then read it with Pillow into an array and divide that by 65535.0.
+- `fills.region` and `fills.frame` of a `Video` or of its `frame(time)`, and `io.to_array` of the same, raise an `AttributeError` about
+  `rgba8`. Each was meant to say that it takes an `Image`. A test should assert that the message names the argument and `Image`.
+- `Video(path, loop="alternate")` loops as `loop=True` does, since any word is taken for true. It was meant to be refused: there is no
+  such loop. A test should assert that a `ValueError` names `loop`. Until then give `current_time` a place that goes there and back.
 - `sigil.io.image` of an array of whole numbers wider than a byte keeps the low byte of each and
   says nothing, so a `uint16` of 40000 is 64. It was meant to be scaled to the 256 levels, or
   refused. A test should assert that a white of 65535 is white, or that a `TypeError` names what
