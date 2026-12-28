@@ -31,7 +31,7 @@ from sigil.elements import box
 from type_specimen import alphabet, axes, head, letter, lines, made_up, pixels, scripts, sizes, white, work
 from type_specimen.sheet import STYLESHEET
 
-WIDTH, HEIGHT = 1440, 12990
+WIDTH, HEIGHT = 1440, 12992
 
 
 @sketch(size=(WIDTH, HEIGHT), capture_at=1.0, pixel_ratio=1.25)
