@@ -55,3 +55,30 @@ the engine was looked for and how to build it. It is looked for at the
 file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then
 where `cargo build --release` in `sigil/engines/blitz` puts it in a
 checkout.
+
+## Known limits
+
+- `page.bounds(...)` of a `sigil.page.Page`, asked after `page.stylesheet(...)` or
+  `page.resize(...)`, answers where the element was before, until the page is next drawn or
+  updated. It was meant to lay the page out first, as it does after `page.render(...)`. A
+  test should assert that the bounds asked straight after each are the new ones. Until then
+  call `page.update(0)` between.
+- The `bounds` of a `sigil.page.Ref`, asked straight after `page.render(...)`, are those of before, and `(0, 0, 0, 0)` the first time,
+  until the page is next laid out, where `page.bounds(...)` lays it out and answers the new ones. The two were meant to agree. A test should
+  assert that after each `render` they do, whichever is asked first. Until then call `page.update(0)` between.
+- `Page.from_html("pages/one.html", ...)` where no such file is answers a page that shows
+  those words, since what is no file is taken for markup. A name that was misspelt was meant
+  to be refused, with where it was looked for. A test should assert that text with no `<` in
+  it which names no file raises. Until then give a `pathlib.Path`, which is refused.
+- `classes={"lit": False}` of an element of `sigil.page` is the class `lit`, since a dict is
+  read as the list of its names. It was meant to be none, as for an element of `sigil.elements`. A test should
+  assert that `page.div("a", classes={"lit": False})` has no class. Until then write
+  `classes=["lit"] if lit else []`.
+- A picture that a page names by an address is not drawn, and nothing is said: an `<img>` in `sigil.page.html(...)` or
+  `Page.from_html(...)` keeps its room and is empty, and a `background` of `url(...)` shows nothing, be the address a path, one of `file:` or one of
+  `data:`. It was meant to be drawn where the picture is on this machine, or to be reported, as a `backdrop-filter` is. A test should
+  assert that a page with such an `<img>` shows the picture, or that the report names it. Until then show it by
+  `sigil.page.image(io.image("harbour.png"))`, or draw it over the place that `page.bounds("img")` answers.
+- In a page, CSS `backdrop-filter`, masks and filters other than blur and
+  drop shadow are not drawn; see `crates/sigil-page`. An element of
+  `sigil.elements` takes all three.

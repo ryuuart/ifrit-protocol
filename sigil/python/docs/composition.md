@@ -243,3 +243,67 @@ until its pixels are asked for. A frame with a composition in a drawing therefor
 needs a device, and painted it is a surface named `composition`,
 `composition 2` and so on, which the frame's transcript shows with its
 size. `previous()` in one is that composition the frame before.
+
+## Known limits
+
+- A pattern or a shader that a drawing paints with is made on the graphics device as large
+  as the whole drawing, however small the shape it fills, and all of those of one drawing
+  are there at once. The boards that the scene of `sketches/borges_well.py` wears are painted
+  with some sixty, so the first frame of it at its own `pixel_ratio` takes many gigabytes,
+  which may be more than the machine has; eight frames later, when the scene has its copy of the
+  boards, they are let go of. Each should be made no larger than what is painted with it.
+  A test should assert that the textures made for the first frame of a drawing with
+  thirty small squares, each filled with a `turbulence` of a seed of its own, have together no more
+  pixels than the drawing and those squares. Until then give such a sketch a lower
+  `--pixel-ratio`.
+- What is refused is printed whole in the refusal, and a `Shader` is all of its program and every number of its uniforms in one line:
+  `span("lost", color=shader(PROGRAM, points=places))` is told that it takes a colour, and then hundreds of characters
+  of WGSL. It was meant to be named in short, as its `describe` begins, "shader of 12 lines". A test should assert that the message is no
+  longer for a program of a hundred lines than for one of a single line. Until then read the message up to its first "not".
+- A program that the device refuses fails the whole picture, though the element that shows it is in an `error_boundary`: the program is
+  first read as it is drawn, when the part that made it has long answered. It was meant to be of that part. A test should assert that
+  beside a box whose background is a program with a mistake in it, in a boundary, the rest is drawn, with the fallback in its place.
+- `shader` refuses a uniform whose name is a word of WGSL, `target=`, `filter=` or `of=`, in the device's words and at a line that the
+  library wrote, `wgsl:20:5`, which the text given to it does not have. And one named `frame` is taken without a word, though in the
+  program `frame` is what is told of the pass. Both were meant to be refused as the call is made. A test should assert that each raises
+  a `ValueError` that names the uniform before anything is drawn. Until then name it otherwise, `lens_target`.
+- A composition that reads `previous()` keeps nothing as the `filter` of an element with no `background`: a trail
+  through `filter=lambda drawing: stack(layer(previous(), opacity=0.9), drawing)` is the drawing alone. It was meant to be kept, as it
+  is with a `background`, `"transparent"` among them. A test should assert that the two draw one picture. Until then state
+  `background="transparent"`.
+- A layer that is shrunk, or turned or moved by part of a pixel without being
+  enlarged, has softer edges on the device than in a still drawn without one,
+  which shows most in small letters. The two were meant to draw the same. A
+  test should assert that a tree of text in `layer(tree,
+  transform=Transform.translate(20.5, 3.5))` is within two levels of itself
+  rendered both ways. Until then move such a layer by whole pixels.
+- What a `layer` of `sigil.compositor` shows is cut to the size of the composition it
+  is in before its `transform` moves or shrinks it. A drawing 320 wide in a composition
+  160 wide, `layer(drawing, transform=Transform.scale(0.5))`, is so half of itself in the
+  left half and nothing in the right. It was meant to be placed first and cut then, as a
+  pen that is scaled and draws it does. A test should assert that the two are the same
+  picture. Until then draw it with a pen that was moved: `pen.scale(0.5)`, then
+  `pen.draw(drawing, 0, 0)`.
+- An `image` of a maker that shows a composition is drawn in a layer of its
+  own even where the maker stays within its size and blends with nothing
+  beneath it. The pixels are the same, and the layer is work for nothing; it
+  was meant to be there only where it changes them. A test should assert that
+  the transcript of a tree that holds an `image` of such a graphics has no
+  `layer` in it.
+- A composition that reads `previous()` loses what it kept when it is shown
+  at a new size, so a trail that is the `background` of a box whose `width` is
+  under way never grows. It was meant to go on, the frame before stretched
+  over the new size as a program reads any input. A test should assert that a
+  program which adds a twentieth of red to the pixel it reads of `previous()`
+  is as red after six frames in a box a unit wider in each as in one that
+  stands still. Until then keep the size and cut or `scale` the box.
+- A composition shown in a drawing is made at its size in units times
+  the pixels a unit the drawing is rasterised at. A transform that enlarges the drawing enlarges those
+  pixels with it.
+- A world, an image and what a blur or a shader made have pixels of their
+  own, or are made at the frame's, so a layer whose `transform` enlarges one
+  enlarges its pixels. A graphics, a page and a tree are drawn at the size
+  they are shown at.
+- A uniform of a `shader` that is one of NumPy's numbers is refused, `numpy.float32(0.5)` and `numpy.int64(1)`, as is an item of an
+  array of either, though `numpy.float64(0.5)` is taken. Any number was meant to be. A test should assert that the three draw what `0.5` and `1`
+  do. Until then write `float(value)`.

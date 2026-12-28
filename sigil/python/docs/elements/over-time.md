@@ -485,3 +485,29 @@ given without calling it.
 **In a `draw`,** which describes everything in every frame, write
 `[card(item) for item in items]`. An `each` called there is a new one in each
 frame and makes every row anew, which shows the same and costs more.
+
+## Known limits
+
+- A change that jumps as it begins, one with a delay below 0 or an easing such as
+  `steps(4, start)`, is asked in the function that stated it as it was before the
+  jump, which the picture of that frame shows already. It was meant to be where
+  that picture has it. A test should assert that with `transition="left 1s linear
+  -500ms"` and `dot.left = 100` the function that assigned it is told of 50. In
+  every frame after that one the answer is what is shown.
+- A `transition` of `corner_shape` from one word to another, `"round"` to `"scoop"`, is there at once, where one from 1 to -1, the numbers that
+  the two stand for, goes through all between. The words were meant to go as their numbers do. A test should assert that half
+  way the two are one picture. Until then state the numbers, those of `superellipse()`.
+- A function given as a `filter` or a `backdrop_filter` is not run again as a signal that it reads is written: with
+  `filter=lambda drawing: filters.blur(drawing, level())` the picture stays as `level` had it at first, no new one is made, and
+  nothing is said. It was meant to be followed, as a `canvas` follows what it reads, or to be warned of. A test should assert that after
+  `level.set(6)` the next frame has a picture, with the edge of the box blurred. Until then read the signal in a computed that
+  answers the function: `filter=computed(lambda: (lambda drawing, by=level(): filters.blur(drawing, by)))`.
+- A transition that names `variables`, `transition="variables 1s"`, is taken and moves nothing: what
+  wears the variable has the new value at once. It was meant to be refused, as `"--ink 1s"` is, or to move them. A test
+  should assert the one or the other. Until then name the declarations that wear it, on each thing that does.
+- A `border_radius` under way from a length to a percentage changes at once,
+  as every length and percentage neither of which is zero does: from 8 to
+  `"50%"` a box is round in one step. It was meant to pass through both added
+  up, as CSS mixes the two by `calc()`. A test should assert that half way
+  from 8 to `"50%"` a box 100 square has corners of a radius of 29. Until
+  then state both ends in units, 50 for that box.

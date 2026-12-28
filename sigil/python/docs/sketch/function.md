@@ -673,3 +673,56 @@ called before the picture and not after.
 The decorator takes the same settings as over a class but `time_step`, since a
 function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is a small one to
 start from.
+
+## Known limits
+
+- An `error_boundary` does not take what the `measure` of a kind of your own raises, nor
+  the `arrange` of a layout: the picture stays the last that was right and it is reported, as with no
+  boundary. A `measure` was meant to be of the part its element is in; an
+  `arrange` is of the whole page. A test should assert that beside a part with an
+  element whose `measure` raises everything else goes on moving, with the
+  fallback in the part's place. Until then have `measure` answer a size whatever it is given.
+- With no `error_boundary` round it, what fails holds the picture for as long as it fails where it is a
+  drawing or a function under `@use_frame`, and for one frame alone where it is a computed, an
+  effect or a handler: it is told of once, and what moves beside it goes on with
+  the part as it last was. The first was meant of all of them. A test should assert that a `text` of
+  a computed that raises and a `canvas` whose function raises hold a box that turns beside them for as many
+  frames as one another. Until then put what may fail in a boundary, under which all of them are alike.
+- An `error_boundary` round `image(tree)`, where the `Tree` was made outside it, does not take what
+  fails in that tree in a frame in which nothing else is another: the error is reported once, no
+  fallback is shown, and the picture goes on as it was. It was meant to be of the part it is shown in.
+  A test should assert that the fallback stands where a computed in such a tree begins
+  to raise. Until then make the tree in the component that is given to the boundary.
+- `try_again` makes the part anew and leaves a computed that was made outside of it as it is: one that failed
+  for a reason that is no signal, a file that was missing or a line that was down, keeps its error, is not
+  run again, and the fallback is there at once. It was meant to be tried as well. A test should assert that a
+  computed of the body that raised until a plain variable was set is right after one `try_again`. Until
+  then make it in the part, or have it read a signal that the button writes.
+- A thing that `functools.cache` or a dictionary keeps past the row it was made in is shown again when its row
+  is back, and the functions under `@use_frame` that its component gave are no longer called, with no word of
+  it: `each(names, cache(lamp))` has a lamp that counts stand still from its second time on. It was meant to be refused, with
+  the advice to hold what is dear in a signal or a computed. A test should assert that such a row
+  is left out with a message that names the component. Until then keep what a thing is made of, and not the thing.
+- A sketch that is a function is painted in every frame, though nothing in it
+  changed, while it shows something that does not say whether it goes on: a
+  step of `paint=`, a kind of a sketch's own that is `volatile`, a world, a page
+  with a canvas in it, or a `Graphics` the sketch draws on by itself. What such
+  a picture shows is right, and it is work for nothing where all stands still.
+  A `scene` in the body does say, and a `World` shown in an `image` does not.
+  Each was meant to be asked as a shader and a video are. A test should assert
+  that `Live.step` answers `None` for the second frame of a body that returns
+  `box(image(world))` of a still scene. Until then draw in a `canvas`, which
+  knows what it read.
+- The function of a `canvas` in a `Tree` made in the body of a sketch that is a function,
+  for a shader to read or an `image` to show, is run in every picture that is painted,
+  though nothing it reads is another. The picture is right, and it is work for nothing.
+  It was meant to be run again only once what it read is another, as one in the sketch's
+  own tree is. A test should assert that with `inner = Tree(60, 60)`, which holds a
+  `canvas`, and a background of `computed(lambda: shader(PROGRAM, inner, level=time()))`
+  the function has run once after six frames. Until then record it in a computed,
+  `drawn = computed(record)`, where `record` draws on a `Graphics` of its own and answers
+  its `finish()`, and give `canvas(lambda pen: pen.draw(drawn()))`.
+- A thing of the tree that is assigned to on another thread than the sketch's takes the value in
+  silence, and a frame that is being made at that moment may show it, half show it or miss it. It was meant
+  to refuse, as a signal does. A test should assert that `label.content = "on air"` on another thread raises
+  `RuntimeError` naming the thread and `Feed`, and leaves `label.content` as it was.

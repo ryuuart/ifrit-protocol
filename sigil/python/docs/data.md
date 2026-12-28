@@ -35,3 +35,29 @@ much at the `widest`, from 0 to 255, and the `x` and `y` of the widest, or
 and `channels="a"` looks at the alpha alone. Tables, audio, network data and anything else are
 loaded with whatever Python library reads them and reach a sketch as
 numbers.
+
+## Known limits
+
+- `sigil.io.image` of a Pillow image takes its numbers as an array and does not ask its `mode`, so one with a palette, `"P"`, comes
+  out in the numbers of its colours as greys, one in `"CMYK"` as if the four were red, green, blue and an alpha, and one in `"LA"` is
+  refused as an array of a wrong shape. The same picture given as a file is right. It was meant to be the picture that Pillow shows. A
+  test should assert that `io.image(picture.convert(mode))` has the colours of `picture.convert(mode).convert("RGBA")` for each of the
+  three. Until then give `picture.convert("RGBA")`.
+- `sigil.io.image` of a TIFF with 16 bits a value is white from 255 on, and of one in fractions black, where a PNG of 16 bits is scaled.
+  Both were meant to be. A test should assert that a TIFF whose pixels are 40000 is a grey of 156, as the PNG is, and that one of 0.5
+  is a grey of 128. Until then read it with Pillow into an array and divide that by 65535.0.
+- `sigil.io.image` of an array of whole numbers wider than a byte keeps the low byte of each and
+  says nothing, so a `uint16` of 40000 is 64. It was meant to be scaled to the 256 levels, or
+  refused. A test should assert that a white of 65535 is white, or that a `TypeError` names what
+  to write. Until then divide by 65535.0.
+- `sigil.io.image` of an array of yes and no is black all over, since `True` is taken for a level of 1 out of 255. It was meant to be
+  white where it is `True`, or refused. A test should assert the one or the other. Until then write `mask * 1.0`.
+- `sigil.io.image` leaves a photograph lying as the camera held it: a `.jpg` that is to be shown turned, by its EXIF orientation, comes
+  as its pixels are kept, and nothing says so. It was meant to stand as a browser shows it. A test should assert that a picture 8 wide
+  and 4 tall with an orientation of 6 is an image 4 wide and 8 tall. Until then give `PIL.ImageOps.exif_transpose(picture)`.
+- `sigil.io.save` and `sigil.io.encode` of an array raise an `AttributeError` about `to_png`, though `io.difference` and `io.image` take
+  one. They were meant to take what `image` reads, or to say that they take an `Image`. A test should assert the one or the other.
+  Until then write `io.save(io.image(array), path)`.
+- `sigil.io.difference` makes a picture of each side before it compares them, so two arrays of light, one of 4.0 and one of 2.0, are both
+  white and nothing differs, with no word of it. It was meant to be told that they are past what a picture holds. A test should assert
+  that fractions above 1 are refused or warned of by name. Until then compare arrays with NumPy.

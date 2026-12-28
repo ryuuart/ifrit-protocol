@@ -56,3 +56,9 @@ go of some seconds after its last frame.
 machine now, each a `Publication` with a `name` and an `application`. A
 program hears of publications a moment after it first asks, which is
 what `wait` allows for. `python -m sigil info` prints the same list.
+
+## Known limits
+
+- A guest receives through Syphon, on a Mac, and nowhere else. Its
+  colour is taken to be multiplied by its alpha, which is how Syphon's
+  publishers leave it.

@@ -197,3 +197,32 @@ a line by a distance along it and not across the page, see
 The values every module shares, `sigil.Path`, `sigil.Picture`,
 `sigil.Gradient` and `sigil.Image`, are imported from the package
 itself, not from the module that uses them.
+
+## Known limits
+
+- A `Picture` does not say how large what painted it was. `Tree(120, 144).picture(card)` answers one, and it is refused by
+  `Brush(tip=picture)`, as the tree is by `Brush(tip=tree)`, and by `graphics.image(picture, 0, 0, 60, 72)`; `graphics.draw` puts it
+  down by its corner, and to stand it by its middle the `120` and the `144` are written again. A drawing was meant to be a drawing
+  wherever one is taken, at the size that it was made at. A test should assert that a picture of such a tree has a `width` of 120 and
+  a `height` of 144, that a brush takes the tree and its picture as a `tip` and lays each as it does a graphics of that size with
+  the picture drawn on it, and that `graphics.image` draws the picture over 60 by 72. Until then draw it on a graphics:
+  `held = Graphics(120, 144)`, `held.draw(picture)`, which both take.
+- `graphics.glyphs` and `graphics.text_on_path` fill their letters and pass
+  over the pen's stroke, so with `no_fill` they are in the layout's own
+  colour. They were meant to be drawn in outline then, as `text` is. A test
+  should assert that under `no_fill` and a stroke,
+  `glyphs(layout, [layout.rest(glyph) for glyph in layout.glyphs])` shows
+  what `text(layout, 0, 0)` does. Until then outline a letter with the
+  `stroke=` of a `sigil.glyphs.Piece`.
+- What moves the pen inside `with graphics.layer():` still holds after it: a `translate(100, 0)` there has all that is drawn
+  next stand 100 to the right. A layer was meant to give back the pen as it found it, as `graphics.state()` does. A test should
+  assert that a rectangle drawn after a layer that moved the pen stands where it was told. Until then put a
+  `with graphics.state():` round the layer.
+- `graphics.text("words", x, y, text_align="right")` starts at `x` as if `text_align` were
+  not there, since the word is of a text that is broken to a `width`. It was meant to end at
+  `x`, as after `graphics.text_align("right")`, or to be refused where no `width` is given. A
+  test should assert the one or the other. Until then say `graphics.text_align(...)` first.
+- `graphics.text_align("right")` and `"center"` place a string and not a layout: `graphics.text(graphics.text_layout("words"),
+  x, y)` starts at `x` after either, where the word itself ends or is centred there. Both were meant to stand alike, a
+  layout being set once so as to be drawn many times. A test should assert that the two draw one picture. Until then take the
+  layout's `width`, or half of it, from `x`.

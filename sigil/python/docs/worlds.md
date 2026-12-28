@@ -502,3 +502,34 @@ they are made from, made on the device with the rest. `world.image()` is
 the world on its own, read back as an image.
 
 A world needs a graphics device.
+
+## Known limits
+
+- `sigil.world.instances` takes a list where it reads one word for all of its places, and a row
+  of numbers for one a place where there are as many places. `visible=[True, False]`, and
+  `[False, False]` too, shows every one of them, and `scale=(0.3, 1, 0.3)` of three places
+  makes each evenly larger or smaller, where the same of two or of four is refused. The one was meant to
+  be refused by name and the other never to go by how many places there are. A test should
+  assert that a list for `visible` raises, and that a row of three for a `scale` is taken in one
+  way at any count. Until then leave out the places that are not to be seen, and give a `scale`
+  as a row a place.
+- The `shadows` of a light and the `cast_shadow` and `receive_shadow` of a body take any value for yes or no, so
+  `spot_light(shadows=[ball])`, which asks for the shadow of one body, has every body cast one and says nothing. It was meant to be
+  refused. A test should assert that a list raises a `TypeError` that names the word and says that it is for all alike. Until then
+  give each `True` or `False`.
+- `sigil.world.parametric` calls its function a little outside of 0 and 1, by a ten thousandth at each edge, to find the way the
+  surface faces there, so `math.sqrt(u)` raises Python's own error for a number below 0, and `u ** 1.4` one about a complex number.
+  It was meant to keep to 0 and 1, as it says. A test should assert that no `u` and no `v` that the function is given lies
+  outside of them. Until then write `max(0, u)`.
+- A camera takes some of what no camera can be: an `orthographic` of 0, below 0, that is no finite number or that is `True`, an
+  `orthographic` and a `fov` together, of which the first is used, and a `target` that is its own `position`, which shows nothing. Each
+  was meant to be refused where the camera is made, as a `fov` of 0 is. A test should assert that each raises a `ValueError` or a
+  `TypeError` that names the word. Until then give one of the two, a height above 0, and a target away from the camera.
+- A material with two images, a `color_texture` and a `roughness_texture`, has them joined to one picture at the pixel ratio of the frame, where
+  one alone is worn as it is. So nothing is gained at a ratio of 2 for four times the room, and at 8 a wall of 2304 by 602 is refused, as
+  a texture of 18432 by 4816. They were meant to be joined at their own size. A test should assert that a world whose plane
+  wears two images of that size gives an image at a `pixel_ratio` of 8, as it does with one. Until then wear each as a `texture` with
+  a `width`, a `height` and a `density` that keep it small enough.
+- In a world a relief is lit, not displaced: it turns the light that falls on
+  a surface, moves no edge of the body and casts no shadow. This and finer
+  limits of surfaces, glass and lights are told in `crates/sigil-world`.

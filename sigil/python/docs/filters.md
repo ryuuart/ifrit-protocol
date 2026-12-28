@@ -62,3 +62,18 @@ compiled once. A shadow, a bevel, a glow and a bloom read their drawing twice, a
 a filter nested in one is worked out twice. A filter of the sketch's own
 is a `shader` over the drawing. A frame with a filter needs a graphics
 device. Every one is shown in `sketches/filters.py`.
+
+## Known limits
+
+- `filters.blur` with one deviation across and one down asks no more than 64 places to a side, so from a
+  deviation of some 22 on it steps over whole pixels, and a thin dark line comes out as a comb of finer ones. It was
+  meant to be as smooth as the blur by one number. A test should assert that a line 2 wide blurred by `(60, 0)` grows
+  darker at every pixel toward its middle. Until then blur by less and more than once, or make the drawing smaller first.
+- `filters.outline` lays its line under all of the drawing and not only round it, so it shows through what is not opaque:
+  under black at 0.3 a red one has the whole of it red. It was meant to be a line round the edge. A test should assert that the
+  middle of a square of `rgba(0, 0, 0, 0.3)` is the same with the filter as without. Until then outline an
+  opaque drawing, and lay the clear one over it.
+- `filters.displacement_map` takes the place outside its map as a map of 0, which reads half the `scale` back. So as the
+  `filter` of an element, which is made larger than the box, a map as large as the box and grey all over draws the box again past
+  its right and bottom edges, by 8 for a `scale` of 16. A place with no map was meant to stay where it is. A test should assert that
+  such a map changes nothing of a black box. Until then make the map larger than the box, or call the filter on a drawing.

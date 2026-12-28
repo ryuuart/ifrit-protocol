@@ -257,3 +257,20 @@ so a sketch can stand between any two:
   function that adds to it. The pen starts with the element's colour as its
   fill and the element's type as its own, as a `canvas` does, and its
   stroke is black.
+
+## Known limits
+
+- `placed.set` states an element under what the elements around it last passed
+  down, though a signal one of them follows was written since. With
+  `variables={"size": size}` on a page where `size` held `"red"`, `size.set(20)`
+  and then `card.set(height=var("size"))` in one frame is refused, since "red"
+  is no height. It was meant to be taken, as both writes are right together. A
+  test should assert that after the two `tree.bounds("card")[3]` is 20. Until
+  then ask `tree.lay_out()` between the two.
+- What Python counts equal is one value to a tree, so `True` given where
+  `1` stood, or `1.0`, is passed over, and a kind of a sketch's own that
+  shows the two otherwise goes on showing the first, where a new tree shows
+  the second. A kept tree was meant to draw what a new one does. A test
+  should assert that a kind that writes `repr(placed.own["level"])` paints
+  the same in both after `level=1` is described as `level=True`. Until then
+  give such a kind values that differ.

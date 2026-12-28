@@ -113,3 +113,10 @@ at once than it did before; one that a program writes over in place is
 refused by name once the video comes round or is sent elsewhere. Of a
 `.mp4`, a `.mov` and a `.webm` `save` takes how finely to code from the size
 and the rate of the frames, and has no word for it.
+
+## Known limits
+
+- `fills.region` and `fills.frame` of a `Video` or of its `frame(time)`, and `io.to_array` of the same, raise an `AttributeError` about
+  `rgba8`. Each was meant to say that it takes an `Image`. A test should assert that the message names the argument and `Image`.
+- `Video(path, loop="alternate")` loops as `loop=True` does, since any word is taken for true. It was meant to be refused: there is no
+  such loop. A test should assert that a `ValueError` names `loop`. Until then give `current_time` a place that goes there and back.

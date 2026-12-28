@@ -220,7 +220,7 @@ def marked():
   one shape, as most do with `fi`, have an equal share of it each, so any letter that
   is seen has a rectangle; an accent, or a part of an emoji, has the whole of what it
   is seen in. It is where the words are set, so what a `move=` does to each letter is
-  not in it, and a large first letter has a rectangle one line tall ([*Known limits*](../known-limits.md)). What is put there by `left` and
+  not in it, and a large first letter has a rectangle one line tall ([*Known limits*](#known-limits)). What is put there by `left` and
   `top` in something else than the page is put at `holder.to_local(spot.x, spot.y)`.
 - **`thing.text`** is the `TextLayout` it is set as: its `lines`, each with its
   `start`, `end`, `baseline` and `width`, its `glyphs`, and `text`, all the
@@ -303,3 +303,23 @@ and Pixi's `containsPoint` take.
 
 `sketches/collisions_function.py` is pieces of many shapes that drift, turn, and
 are asked in every frame what they touch.
+
+## Known limits
+
+- `thing.text_rects` answers the rectangle of an `initial_letter` as wide as the letter
+  and one line tall, from the top of its first line, though the letter reaches down
+  over as many lines as it says. A marker behind the first words so ends in the middle
+  of it. It was meant to be the room the letter takes. A test should assert that with
+  `span("T", initial_letter=3)` first in a text the pixels of the T lie in
+  `text_rects(0, 1)[0]`. Until then make that marker as tall as the lines the letter is
+  beside, which `text_rects` of the words on them says.
+- A function given for a `background` or a `border_shape` that asks another thing
+  where it is, `dot.bounds`, is not run again as that moves, and nothing is said.
+  It was meant to be warned of, as a `canvas` that asks is. A test should assert
+  that such a function warns once with what to write.
+- Nor is such a function run again as a signal that it reads is written, so the picture
+  stays the first one. `thing.shape` runs it anew, so a box of `border_shape=lambda w, h:
+  Path.rect(0, 0, wide(), h)` answers the new outline and shows the old. It was meant to be
+  followed, as a `canvas` follows what it reads. A test should assert that after `wide.set(80)`
+  the box is painted 80 wide, as wide as its `shape`. Until then read the signal in a computed that answers
+  the function: `computed(lambda: (lambda w, h, to=wide(): Path.rect(0, 0, to, h)))`.

@@ -483,3 +483,21 @@ type scale and stylesheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 say where the key stands, and `sigil.kit.orbit_camera(time, radius, height)`
 for a camera that goes round a `target` once every `period` seconds, a number,
 the other way where that is negative.
+
+## Known limits
+
+- A signal in a `span` is followed where a text shows the span, and nowhere
+  else: a kind of a sketch's own given `content=[span(level)]`, or
+  `labels=[span(level)]` for a name it declares, is handed the span with the
+  signal in it, and nothing is said. It was meant to find plain values there
+  as everywhere. A test should assert that such a kind reads the present
+  value and is painted again when it changes. Until then give it one computed
+  of the whole list: `content=computed(lambda: [span(level())])`.
+- A border stated with a width, one of no style among them, is refused under
+  a layout of a sketch's own whose settings have no `border_width`:
+  `box(border="none")` is told that `border_width` is not something a box
+  declares there, though it names no width. It was meant to be taken, since
+  a side of no style has none. A test should assert that a box of
+  `border="none"` and one of `border_top=(2, "none", "red")` mount under
+  such a layout and paint no border. Until then write `border_style="none"`,
+  which is taken.

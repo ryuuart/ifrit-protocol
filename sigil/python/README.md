@@ -141,10 +141,12 @@ built and installed is told in [`sigil/README.md`](../README.md).
 | [The sketchbook](docs/sketchbook.md) | `sigil.sketchbook` | sketches kept by name |
 | [Plates](docs/plates.md) | `sigil.plates` | a sketch checked against its still |
 | [The command line](docs/command-line.md) | `sigil.cli` | every command and its options |
-| [Known limits](docs/known-limits.md) |  | what the package does not do, or not as it was meant to |
+| [Known limits](docs/known-limits.md) |  | what belongs to no one page |
 
 ## Where the limits are written
 
 What the package does not do, or does otherwise than it was meant to, is
-written down with what to do until then. All of it is in
-[Known limits](docs/known-limits.md).
+written down with what to do until then. A limit of one
+subject is at the end of its page, under *Known limits*, and one that belongs to
+several is in [Known limits](docs/known-limits.md). A defect that is found and not
+mended is written down in the same place.

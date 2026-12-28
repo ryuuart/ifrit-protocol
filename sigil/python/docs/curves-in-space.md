@@ -80,3 +80,26 @@ tighter than a tube's radius folds the tube into itself.
 A curve and what is made of it are values, and the same arguments answer the
 same mesh, so any of it may stand in `draw`. It needs NumPy
 (`sketches/mesh_generators.py`).
+
+## Known limits
+
+- `curves.project` reads a camera of a function sketch as it stands when it is called and does not follow it, so a line drawn on a
+  `canvas` over a scene whose camera moves stays where it was first; with a `fov` that is a computed it raises Python's own
+  `TypeError` for a division; and a camera that looks straight down, which the scene shows with x up the page, is refused by it
+  for lack of an `up`. It was meant to answer for whatever camera the scene shows, now and after it moved. A test should assert that a
+  canvas that draws such a line is painted again as the camera's `position` follows a signal, that a computed `fov` is read, and
+  that from straight above the line lies on the picture of a tube along it. Until then read what moves the camera in the drawing too,
+  make a plain camera of it there, and state `up=(0, 0, -1)` for a plan.
+- `curves.project` parts a closed curve at its own first point as well as where it passes the camera, so a ring of which one piece is
+  seen is two paths, and a dash or a cap shows where the ring was begun. It was meant to be parted only where it is hidden. A
+  test should assert that a ring with its first point in view, seen from inside it, has one subpath. Until then begin the ring at a
+  point behind the camera.
+- A closed curve with corners that is swept once round from one of them, `start="25%",
+  end="125%"`, is crooked at that corner, so a square frame holds an eighth less than the same
+  frame begun at 0. It was meant to be the same body. A test should assert that the two hold as
+  much. Until then begin a lap in the middle of a side.
+- A rail of `sigil.curves.sweep` that turns back on itself more sharply than a mitre reaches, by
+  a tip of under some 29 degrees, comes apart there: the two sides end apart and the body is
+  open between them. It was meant to be closed, as a stroke past its miter limit is, by a bevel.
+  A test should assert that the mesh of a tip of 20 degrees has no edge with one triangle alone.
+  Until then round the tip with a point more to each side of it.

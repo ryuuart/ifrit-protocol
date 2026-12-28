@@ -15,3 +15,9 @@ A frame that needs a device is compared within `sigil.plates.TOLERANCE`,
 its transcript exactly, and is skipped on a machine with no device. How many
 lines the program of a `shader` has stands in the transcript and is not
 compared: a comment in one changes no picture, and what does is seen in the pixels.
+
+## Known limits
+
+- `sigil plates` of a folder that holds no Python file says "0 of 0 plates hold" and answers 0, so a check of a folder that was
+  moved passes. It was meant to fail, as it does for a folder that is not there. A test should assert that it answers 1 and
+  names the folder. Until then have what runs it look for the names that it prints.

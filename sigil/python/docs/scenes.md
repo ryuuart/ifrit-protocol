@@ -374,3 +374,45 @@ and its answer the `intersection` of three.js, with its `distance`, `point` and
 `normal`, but that what is `object` there is `body` here, and `instanceId` is
 `instance`. three.js answers a body seen from both sides once for each side it is met
 on, and here it comes once.
+
+## Known limits
+
+- In a scene a body in a new row whose `position` follows a computed that raises is left
+  out alone, but is reported once and no more, and the functions of that row are called all the
+  same. It was meant to be told of for as long as it is left out, as on a page. A test should
+  assert that ten frames later the status of the host names the row still.
+- A scene in a sketch that is a function is drawn as it stands when its frame is
+  drawn, and not as it stood when that was painted: of `first =
+  session.frame(1)` and `second = session.frame(2)`, both rendered after, both
+  show the bodies where the second has them. A live host and `Session.run_to` draw
+  each frame before the next is painted, and show each as it is. It was meant to be
+  as each was. A test should assert that `first.render()` after `second` was
+  painted is the picture it is before. Until then render a frame before asking for
+  another.
+- A body that a panel shows in a scene of its own stays in that scene while the panel is
+  on its way out by its `ending_style`: another panel with a scene that is given the
+  same body goes without it until the first has gone, and the refusal of it is told once
+  and not for as long as that is so. It was meant to go over at once, as a thing of a
+  page and a body in a group do. A test should assert that of `when(first, lambda:
+  box(scene(ball), classes="fades"))` and `when(second, ...)` with the same body the
+  second scene holds it in the frame in which the two turn. Until then let the first
+  panel go at once, or make each scene a body of its own.
+- A body, a light or a camera made at the top of the file is a value. Where the package reads the file, as `sigil.render("one.py")` and the
+  command line do, it is refused at the line that makes it, with what to write. Where Python runs the file by itself, or a test
+  makes it, a scene or a group in a sketch that is a function refuses it by printing all its
+  fields, with no word of what to write. It was meant to say so, as the other
+  refusals do. A test should assert that `scene(BALL)`, with `BALL = sphere(1)`
+  above the function, is refused with the advice to call `sphere` in the body.
+  `material(...)` made there is taken, and `instances(BALL, ...)` too. A light given to a
+  `group` there is refused as no object, and in a function it is taken.
+- The `rotation` of a body that was turned by four numbers of another length than 1 is read wrong: after `body.quaternion = (0, 0, 1, 1)`
+  it is drawn a quarter turned about z, and `body.rotation.z` answers 2.03 and not 1.57, so that `body.rotation.x += 0.0001` has it jump.
+  Four numbers of any length were meant to be one turn, as they are where it is drawn. A test should assert that the `rotation` read is that of
+  the same four divided by their length. Until then write them of length 1, as `sigil.world.quaternion` answers them.
+- A place, a scale or a turn of a body that is a finite number too large for the
+  renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
+  by the line that made the body. It was meant to be refused where it is written. A
+  test should assert that the assignment itself raises.
+- `scene.raycast(*scene.ray(x, y))` meets what stands nearer to the camera than its `near`, which is not seen and which `scene.raycast(x, y)`
+  passes over. The two were meant to be one question. A test should assert that with a `near` of 0.1 and a sheet 0.05 before the
+  camera both answer nothing. Until then ask by `x` and `y`, or leave out what is met at less than `near`.

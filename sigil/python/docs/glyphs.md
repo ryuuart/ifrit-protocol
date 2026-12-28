@@ -77,3 +77,16 @@ that a letter goes on changing for, or two shares, `settle=(0.35, 0.95)`,
 for chance to give each its own between, and `origin=`, `each`, `total` and
 `duration` are as for `enter`. `sketches/moving_type.py` shows each, and moves
 written for one text: a sung line, and letters that give as bodies do.
+
+## Known limits
+
+- A letter that is a picture, an emoji, comes out as grey stripes where it is filled with a gradient, by
+  `Piece.draw(graphics, fill=gradient)`, where filled with a colour it is as the font has it. It was meant to stay so
+  under any paint, as in a text whose `color` is a gradient. A test should assert that the two fills make one
+  picture of such a letter. Until then give those letters a colour.
+- `sigil.glyphs.split` counts a soft hyphen as a letter: that of `"air\u00adship"` is a piece with no width, whether the word is
+  broken there or not. So a `move` that goes by the `index` waits for it, and `count` is one more than what is seen. It was meant to
+  leave out what is not drawn. A test should assert that the word has seven pieces, with the hyphen and without.
+- `sigil.glyphs.Move` keeps what it is given and refuses it only as a letter is drawn, by an error of Python's:
+  `Move(("50%", 0))`, `Move(5)`, `scale="120%"` and `opacity="50%"` are all taken. They were meant to be refused where they are written, as an
+  angle that is none is. A test should assert that each raises and names the part.

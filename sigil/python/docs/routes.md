@@ -53,3 +53,19 @@ and the size of its `place`, and first translates back by the holder's own
 
 `sigil.arrange.nearest(path, x, y)` is the place on any path nearest a
 point, such as the pointer's.
+
+## Known limits
+
+- `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
+  array of two numbers: `route.through(numpy.array([[0, 0], [10, 10]]))` is
+  told that its `stops` is a rectangle. A stop is a point or a rectangle, and
+  any run of two or of four numbers was meant to be one, as the points of
+  `graphics.polygon` are. A test should assert that the path is the one of
+  `route.through([(0, 0), (10, 10)])`. Until then give `stops.tolist()`.
+- `sigil.route.through` raises `ZeroDivisionError` where two stops lie in one direction from `around` and all but as far, as those
+  `arrange.on_ring` answers at `"3deg"` on rings of 20 and 20.8 do: it goes round by an angle that is nothing but rounding. It was
+  meant to go straight from one to the other, as it does where the distances differ by more. A test should assert that it does
+  for those two. Until then leave out one of them.
+- `sigil.route.wire` refuses an element as `tree.find("mic")` answers it, though the text of the module says that
+  it takes one and reads it where it stands. The two were meant to agree. A test should assert that such a
+  wire is the one between their `tree.bounds`. Until then give it `tree.bounds("mic")`, or `thing.bounds` of what a component holds.

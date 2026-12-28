@@ -65,3 +65,21 @@ The numbers are uniforms and only how many colours there are changes the
 program, so a fill that moves with the clock is compiled once:
 `stripes("gold", "navy", y=time * 20)`. A fill of the sketch's own is a
 `shader`. A frame with a fill needs a graphics device.
+
+## Known limits
+
+- The fills of `sigil.fills` are drawn for no element, so they have no
+  `color` to take and refuse `"currentcolor"`.
+- `sigil.fills.distance` measures to every line that a path is written with, those that lie inside
+  what is filled among them. So where two of its outlines overlap, as the bars of a cross do and
+  the strokes of a letter in many variable and Chinese fonts, a border, a glow or a slope runs
+  along the lines within. It was meant to go by the edge of what is filled, as `solids.extrude`
+  and the pen do. A test should assert that a cross of two rectangles is as deep just inside
+  their crossing as `paths.union` of it. Until then give it `paths.union(outline)`. A shadow with `inset=True` in a
+  `border_shape` of such outlines is cast from the lines within in the same way, and was meant to go by the same edge.
+- `sigil.fills.grain` and `sigil.fills.turbulence` ask one point of each pixel, so where a grain or a
+  feature is smaller than a pixel they sparkle at full strength, and shimmer as they are scaled. So does a `tile` of an image with
+  `image_rendering="pixelated"` that is laid smaller than it is. All were meant to turn into their
+  mean colour, as `stripes`, `dots` and `checker` do. A test should assert that `grain("gray",
+  amount=0.6, size=0.2)` at one pixel a unit spreads no wider than the same at eight pixels a unit, averaged by
+  eight. Until then keep a grain and a feature as large as a pixel, and leave such a tile at `"auto"`.

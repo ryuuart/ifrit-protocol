@@ -68,3 +68,39 @@ The same path and settings answer the same mesh, so either call may stand
 in `draw`. So may `read`, since a file is read once until it changes on disk, but
 not of a `.gltf`, which is read at every call: read that in `setup`. This module
 needs NumPy (`sketches/mesh_generators.py`, `sketches/mesh_codecs.py`).
+
+## Known limits
+
+- `sigil.solids.read` takes no notice of a `crease_angle` where the file says how each point faces: `crease_angle=0`, which asks for
+  flat faces, answers the mesh that is answered without it. The way a file says was meant to hold only where no angle is asked for. A
+  test should assert that of a file with normals `crease_angle=0` has three points for each triangle. Until then work the way of
+  each face out from `measures` and give it to `Mesh.triangles`.
+- `sigil.solids.read` keeps the way a file says that its points face and never holds it against the way the triangles are wound, so a
+  file in which the two are against each other is lit as from behind, with no word of it. It was meant to be told of. A test should
+  assert a warning, with the name of the file, where most of the triangles are wound against their normals. Until then turn
+  `measures[1]` about, or make the triangles run the other way.
+- `sigil.solids.read` passes over the places on a texture that a `.ply` keeps as a list for each face, `texcoord`, and answers (0, 0)
+  for every point, as of a file that has none, so all of a body wears one pixel of its drawing. They were meant to be read. A test
+  should assert that the three pairs of such a triangle come back as its `uvs`. Until then give a point to each corner in the file,
+  with columns `s` and `t`.
+- `sigil.solids.read` keeps the places of a file in 32 bits as they are written, before `size=` brings them to the middle, so what lies
+  far from the middle of its map is torn: of a sheet a fifth of a unit wide at x = 500,000, points a hundredth apart fall together,
+  and two thirds of its triangles have no area. It was meant to be the sheet it is at 0. A test should assert that a `.obj` moved by
+  500,000 answers with `size=1` as many points as it does unmoved. Until then take that off the numbers in the file.
+- `sigil.solids.read` refuses a file that is not what its name says in the words of the parser beneath: a web page saved as `page.glb` is
+  "Expecting value: line 1 column 1 (char 0)", and an `.obj` with a comma for its decimals one that "could not convert string to
+  float". Each was meant to say what the file is and where it goes wrong. A test should assert that the first message says that the
+  file does not begin as a `.glb`, and that the second names the line.
+- A `Mesh` that is printed writes out every number it holds, however many a file had, and so does a message
+  that shows what it is about. It was meant to say how many points and triangles it has, as its `describe` does. A test should assert
+  that `repr(mesh)` is no longer for a thousand triangles than for one. Until then print `mesh.describe()`.
+- `sigil.solids.lathe` of a profile that is level all along, a washer or the end of a drum, faces
+  by the end it begins at: `[(0.3, 0), (0.9, 0)]` looks down and the same two the other way
+  round look up. The side away from the axis is meant to be the outside whichever end comes
+  first, and of a level profile neither is, which nothing says. A test should assert that the
+  two orders make one mesh, or that a word says which way it looks. Until then write a level
+  profile from its rim in for a face that looks up.
+- `sigil.solids.lathe` turns the first outline of a path and leaves out the others without a
+  word, so a ring drawn as two circles, one the hole of the other, is a solid ring. It was meant
+  to turn every one, or to refuse such a path. A test should assert that two circles side by
+  side make twice the points of one. Until then turn each by itself.

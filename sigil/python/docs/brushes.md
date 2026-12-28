@@ -136,3 +136,16 @@ outline: none runs past it, as a wash that bleeds does. The lines of a
 not change is drawn once, on a graphics of its own that is then shown. A
 `watercolor` stroke has no pigment gathered along its edge, as an area
 covered by `sigil.brush.fill` has with `edge=`.
+
+## Known limits
+
+- `brush.fill` leaves small notches bare along the outline with a broad flat
+  tip, whose strokes end square to the tip and not to the outline:
+  `brush.fill(graphics, Path.rect(20, 20, 360, 360), brush.nib, size=30)`
+  leaves its top left corner bare. It was meant to cover the region. A test
+  should assert that every pixel of a region more than one unit inside its
+  outline is painted, by `nib` at each `angle` and several sizes.
+- `brush.fill` stands its strokes apart by the `size` it is given and not by what is left of it where a drive makes the brush
+  narrower, so with `size_by=Drive("pressure", (1, 0.4))` a third of a square comes out bare in stripes. It was meant to cover the
+  region. A test should assert that every pixel well inside a square is painted by a brush of 30 with that drive. Until then
+  fill with a brush whose size no drive changes, or twice, the second time at another `angle`.

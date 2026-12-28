@@ -133,3 +133,64 @@ in columns or through a flow takes for each line all that fits, whatever its
 `text_wrap`. A vertical text is not divided by `column_count` or `column_width`,
 which it passes over, and one that states `flow_into` is refused
 (`sketches/page_makeup.py`).
+
+## Known limits
+
+- A line drawn with all the text in an element is as thick as the type of
+  each text has it where its `text_decoration_thickness` is a percentage,
+  `"auto"` or `"from-font"`: under `box(text("a", font_size=40), font_size=10,
+  text_decoration="underline 10%")` it is four units thick. It was meant to be
+  one, by the type of the element that asked, as CSS has it. A test should
+  assert that. Until then state a length: an em is times the size of the
+  element that states it.
+- A line whose element is coloured by a paint, a gradient or a shader, and
+  not by a colour, is drawn in the colour of an element in it that states
+  one, where it was meant to keep the paint. A test should assert that the
+  line under `box(text("a", color="red"), color=gradient,
+  text_decoration="underline")` is drawn with the gradient. Until then give the
+  line a `text_decoration_color`.
+- Text keeps clear of the box of an image, or of an outline that is stated, and nothing takes the image's own coverage for that
+  outline: `shape_outside=` refuses an `Image` with a `TypeError`. So a photograph that is clear round a leaf is wrapped as
+  the rectangle it came in, unless the outline of the leaf is written down beside it. It was meant to be what CSS has, a
+  `shape-outside` that is an image, with a `shape-image-threshold` for how much covers. A test should assert that beside an image 60
+  square that floats left, clear but for its left 10, with `shape_outside` the same image, the lines begin at 10 and not at 60, and
+  that with a threshold above what covers there they begin at 0. Until then state it as a function of the box or as text:
+  `shape_outside=lambda width, height: Path.rect(0, 0, 10, height)`.
+- Beside an element that states `wrap_flow="start"` or `"end"` a text follows the `shape_outside`, but its
+  `shape_margin` reaches no further than the element's own margin, as a float's does, where that of `"both"` goes
+  as far as it says. So one box with a `shape_margin` of 30 and no `margin` keeps the text 30 away on both sides or
+  touches it on one. All three were meant to go by the one that is stated. A test should assert that a `shape_margin` of 60
+  makes the lines beside a box that states `"start"` shorter by 60. Until then state a `margin` as wide beside it.
+- A text with a `text_box_trim` raises a `ValueError` as soon as it runs round something, a float beside it or an
+  element with a `wrap_flow` that is moved over it, which stops the picture of a sketch in the middle of a movement. The trim was meant to do
+  nothing there. A test should assert that beside a float a text with `text_box_trim="trim-both"`
+  has the lines and the height that it has without. Until then leave the trim out where anything may come beside the text.
+- A text along a path is drawn by the pen, in a `canvas` or a paint step,
+  and is no element of its own. A text whose pieces `move` has no line
+  under it or through it and no emphasis marks, and may hold no `ruby`: none
+  of them belongs to a piece.
+- Half of a surrogate pair, which is a `str` to Python and which JSON may write as
+  `"\ud83d"`, stops the picture when a text is given it: every frame it stands in raises a
+  `UnicodeEncodeError`, inside an `error_boundary` too, which does not show its fallback.
+  It was meant to be drawn as U+FFFD, as browsers draw it. A test should assert that
+  `text("\ud83d")` is the picture of `text("\ufffd")`. Until then
+  `words.encode("utf-8", "replace").decode()` has a question mark in its place.
+- The columns of a vertical text go on from one part of a page to the next in a
+  layout of `sigil.text`, through `Flow.columns` and `Flow.frames`, and not in
+  `sigil.elements`: `column_count` and `column_width` say nothing of one, where in
+  CSS they divide its height, and `flow_into` refuses one. A test should assert
+  that a vertical text 100 tall with `column_count=2` and no gap has a second row
+  of columns 50 down.
+- A text of one paragraph of three lines, set in two columns, has its last line alone
+  in the second, whatever `widows` and `orphans` say. A column gives up lines it would
+  leave alone, or send on alone, only while it keeps one, and three lines cannot be
+  parted into two and two, so they are parted as they stood. The columns were meant to
+  be as tall as such a paragraph where nothing states their height, as CSS has it. A
+  test should assert that with `column_count=2` and no `height` all three lines stand in
+  the first column. Until then give the text a `height` that holds them and
+  `column_fill="auto"`.
+- An `InlineBox` given to `text` as one of its children is written out as words: `text("a ", InlineBox(10, 10), " b")` says
+  `a 1010baseline b`, since a tuple is taken for a list of children. It was meant to be refused, by a message that names
+  `sigil.text.layout`. A test should assert that. Until then see the next.
+- A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
+  `sigil.text` does. A `canvas` or a paint step can draw such a layout.

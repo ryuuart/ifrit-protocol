@@ -247,3 +247,40 @@ This is React Three Fiber's way for a scene, and here it is a page's too, where 
 the web's: a browser tells the front element and what holds it, and nothing that lies
 behind. The words are the DOM's, spelt for Python. `frame.pointer` and `frame.keys` are
 there as before, for what asks in every frame.
+
+## Known limits
+
+- A rule for `:hover` or `:active` matches nothing in a sketch that is a class,
+  whose elements are values and hear nothing, and nothing is said. It was meant to be
+  refused there with what to write. A test should assert that the first picture of a
+  class whose `draw` returns `box(stylesheet=[rule(".a:hover", opacity=0)])` is refused
+  with the advice to write the sketch as a function. Until then ask
+  `self.context.tree.hit_test` in `update` and give the element a class.
+- What is under the pointer is looked for among all the elements of the page, one
+  after another, at each event and, once a sketch has an `on_pointer_enter`, an
+  `on_pointer_leave` or a `:hover`, again after every picture while the pointer
+  rests, though nothing moved near it. Each element there is costs time in that, and
+  with thousands of them a frame may not have it. It was meant to be a walk in Rust that
+  passes over what the pointer is nowhere near, and to be left out after a
+  picture in which nothing was placed anew. A test should assert that of ten thousand
+  boxes in a page where one other box moves, only those near a resting pointer are
+  asked. Until then draw what is many in one `canvas`, or put
+  it in a box with `overflow="hidden"`, whose content is asked only while the pointer
+  is over that; `pointer_events="none"` spares nothing here. The bodies of a scene are
+  walked in Rust.
+- `pointer_events` that a signal changes under a pointer that rests is not seen until
+  the next picture or the next event, since nothing that is painted changed. The thing
+  was meant to be left, or come over, in the next frame. A test should assert that
+  `passes.set("none")` on a thing under a resting pointer calls its
+  `on_pointer_leave` in that frame.
+- Two clicks are a double one by the sketch's clock, so while that is paused any
+  two at one place are. They were meant to be told by the time of the wall. A
+  test should assert that two clicks a second of the wall apart on a paused
+  sketch call `on_double_click` of nothing.
+- A press that is let go before the next frame is seen by no function under
+  `@use_frame`: `frame.pointer.pressed` is how the pointer is as the frame begins.
+  It was meant to be seen in one frame, as `pointer.just_pressed` has it in a
+  class. A test should assert that after `page.pointer(5, 5, True)`,
+  `page.pointer(5, 5, False)` and `page.advance()` one frame function was told of a
+  press. Until then a function given by `on_pointer_down` misses none. The keys are alike,
+  by `on_key_down`.

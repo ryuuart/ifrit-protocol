@@ -489,3 +489,8 @@ again in the faces there are now, and a `TextLayout` stays as it was set. A
 file that is not there raises `FileNotFoundError`, or whichever `OSError`
 opening it raises, and what is no font a `ValueError`; a font packed for the
 web, as WOFF, is refused so too. The CSS of a page finds installed fonts alone.
+
+## Known limits
+
+- An `initial_letter` has no ruby and no emphasis mark beside it, and stands at
+  the edge of the room also where the lines beside it are centred.

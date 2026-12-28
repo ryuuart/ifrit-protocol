@@ -250,3 +250,118 @@ the address, which the program knows. The sketch leaves by itself where it can.
 One that is still being read, or is in a frame that takes long, is ended after a
 second by a small process that is started beside it to keep watch and that
 goes when it does.
+
+## Known limits
+
+- In the live preview a key that changes what it types while it is held stays down. The page sends the name of
+  the key as it goes down and as it comes up, so `Shift`, `A`, `Shift` let go and then `a` let go leave
+  `"A"` in `frame.keys.held` until the sketch is started again, and `A` is not heard any more. It was meant to
+  come up by the name it went down by, as in the window. A test should assert that after those
+  four on one key of the board nothing is held. Until then ask for both names, or use the window.
+- A save begins anew what a component was given where the component is reached through a module that was taken out of its
+  package. With `from parts import tower` and `tower.tower(board)`, another colour in `parts/tower.py` begins the `board` of the
+  body again, and where it is `from parts.tower import tower` and `tower(board)` it goes on. It was meant to go on both ways, since
+  nothing that begins it was edited. A test should assert that a list that a frame function appends to, given to a component by
+  the first way, is no shorter after such a save. Until then import a component by its own name.
+- What the body puts in a list, a table or an array at the top of a file goes on as it was after a save that edited what it puts
+  there. With `INKS = []` at the top, of the sketch's file or of one beside it, a body that says `INKS[:] = ["red"]` and a
+  drawing that goes through `INKS`, `"blue"` in place of `"red"` leaves the picture red. It was meant to
+  begin anew, as a variable of the body does where a statement that fills it is edited or reads what is: only the
+  statements at the top of a file are looked at for a name there, and those of the body are not. A test should assert that the
+  picture is that of a sketch opened then, for a list, a dictionary and an array, in the file itself and in one beside it, and where the
+  body puts a name there that was edited in another file. Until then have the body make the list and hand it on, or restart.
+- Shown live on the graphics device, a page that was put back after a version failed in its first frame, or that a save was
+  made over, may have a pixel that is one step of 255 off in a channel from what it was or what a sketch opened then shows. Its
+  transcript is the same, and so are its pixels on the CPU and painted as vectors on the device: what is another is which
+  parts are shown from textures. It was meant to be the same to the pixel. A test should assert that of a page with a
+  blurred part under an `opacity` and a turned one, shown live for a second before the version that fails.
+- An object of the body begins anew after a save of something else where one of its methods answers a computed that is shown: of
+  `record = Record()` and `text(record.shown(), color=INK)` another `INK` begins the `record` again, and where the text is
+  `text(computed(lambda: record.seen()), color=INK)` it goes on. It was meant to go on, since the line only reads it. A test
+  should assert that a signal which `record` holds has the value it had after such a save. Until then make the computed in
+  the body.
+- Saving changes the classes of the sketch's own file in place. A module
+  beside it is read afresh instead, so an instance of one of its classes
+  keeps its old code until a restart; and a file that now declares a
+  sketch class under another name starts that class from `setup`. An
+  enumeration in the file that names the same members with the same values
+  stays the one it was, its methods too; of one that names others, a member
+  held from before the save is none.
+- In a sketch that is a function the classes of a module beside it are changed
+  in place too, but any edit of such a module has the body run again, though
+  only code that runs later was edited. A class written inside a function or
+  inside another class is another at each run of the body, so a variable that
+  holds one of its objects begins anew.
+- What a body ran is told from its text. A function that it handed to
+  `computed`, `canvas` or `use_frame` and also called itself is taken for one
+  that runs later, and one it asked for by a text, `getattr(self, name)`, is not
+  seen. What the body made of either then stands until a restart. So does what the
+  body put in a variable by a function that a name only stands for, as with
+  `fill = partial(scatter, dots)` and then `fill(9)`: an edit of that line has the
+  body run again, and the dots go on as they were. It was meant to begin them anew,
+  and a test should assert that there are 9. Until then call `scatter(dots, 9)`.
+  A class that its base puts in a table, by `__init_subclass__` or a metaclass, is
+  not seen to be in it either, so an edit of one that only the table names is put in
+  place and what the body made of it stands; it was meant to have the body run again,
+  as one that a decorator registers has.
+- A variable that is another at every run, such as `name = random()` in the body or at the top
+  of the file, is another while the body runs again, and takes up the value it had only after
+  that. So what the body hands it to at once, a process that it starts or a file that it
+  writes, has the new one, and a function that runs later reads the old. The two were meant to
+  be one. A test should assert that after an edit of a colour in the body, what the body wrote
+  down of such a variable is what a function under `@use_frame` reads. Until then make the
+  value of something that stays, such as `os.getpid()` or a seed.
+- What a version that failed did to an object of another package that is none of
+  Python's own containers, an array or a `random.Random`, stays, as does what it drew
+  on a `Graphics` or took from a generator, and what it added to a `Path` of a file beside the sketch that it had by way of a
+  function or a list and not by its name. It was meant to be as it was before the
+  save, and a test should assert that a generator the failed version took one item
+  from gives that item next.
+- An edited function that only later code calls has the body run again where a
+  decorator over it made something else of it than `functools.cache` does or a
+  function that calls it and holds nothing more, such as one that keeps what it
+  answered in a dictionary, or an object of another package: that may have been made
+  of what the function did before.
+- Where the body runs again, an object that is none of the sketch's own classes
+  and whose method was itself given to be called later, `canvas(chart.draw)`, begins
+  anew, since that method is of the new one; one that a function reads by the name
+  of its variable, has as a default argument or is bound to with `partial` goes on.
+- A file beside the sketch that is imported only as the body or a later function runs is not found, `No module
+  named 'ink'`, since the sketch's folder is looked in only while the tops of the files run. Where it is a part of
+  a package that a top has imported, `import parts.ink` in the body, it is found, but it is not watched, and neither the next
+  save nor a restart runs it again: the text it had when it was first
+  imported stays until the program ends. Both were meant to be as any other that the sketch imports. A test
+  should assert that a sketch whose body imports such a file opens, and that a save of the file changes the picture. Until
+  then import it at the top of the file.
+- A file beside the sketch goes on over a save with what it worked out from a setting of another package, where that is made otherwise
+  in a way that no edited file says: by a function that was given the package, or in a `with` such as
+  `localcontext`. So does what a cached function answered while something it goes by was otherwise for a time, where
+  a method of an object or a function of another package did that. Both were meant to be worked out anew. A test should assert
+  that a width a cached function worked out inside `with state.scaled(3)`, where `scaled` is a method that sets
+  `self.scale` and puts it back, is another once the 3 is a 6. Until then give such a function what it goes by.
+- A picture at the top of a file, `PHOTO = io.image("wall.png")`, is the one it was after a save, though another is in
+  the file of that name by then: a name at the top goes on with its value while the line that begins it
+  is the same. It was meant to be read anew. A test should assert that a save after `wall.png` was
+  written again shows what is in it. Until then read it in the body or in a cached function, or restart. A `.gltf` that a
+  cached function read stays as well where only a file that it names was written again.
+- What a body gave to a member of an enumeration, `Way.UP.used = 1`, is there after every save, though the line
+  that gave it is gone, since an enumeration that names what it did goes on as it is. It was meant to begin
+  with what its file says. A test should assert that the member has what `__init__` gave it once the line is
+  taken out. Until then keep such a thing in a dictionary by the member.
+- What an edited file no longer says of a function or a class of another file is still so: a function
+  that it gave to a `singledispatch` answers for its class after its `@wide.register` was taken out, and a class that was
+  taken out of it, or that stands in the sketch's own file and was edited, is among the `__subclasses__()` of its base as it
+  was. They were meant to be as in a sketch opened then. A test should assert that the picture is that of a fresh
+  one after each of the three. Until then restart.
+- A sketch that is watched is one picture for everyone who shows it, at the size told last. Two
+  viewers of one address that show it at two sizes both have the size of whichever changed its view last,
+  and one that has gone leaves its own behind until another tells of a view.
+- The first frame of a watched sketch is drawn at its own `pixel_ratio`, since nobody can say how
+  large it is shown before its size is known. What the device keeps by size it keeps for eight pictures more, so
+  a sketch that then stands still holds the textures of that first size for as long as it does. They
+  were meant to go with the size. A test should assert that after a change of view and one picture
+  the device has no texture of the size before but the one that is still shown. Until then give a sheet too large for the device a
+  `--pixel-ratio`.
+- The live preview sends each frame to a browser or a window through
+  the CPU: it shows a sketch as it is edited, not at the pace of a
+  window that shares the sketch's device.

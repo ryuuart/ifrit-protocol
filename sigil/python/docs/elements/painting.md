@@ -274,3 +274,61 @@ its origin, then slid. That is CSS's order, so `rotate` and `scale` turn
 and scale where on the path it stands too, and `offset_rotate` turns it
 where it stands. `placed.transform` is what they come to, as a
 `sigil.geometry.Transform`.
+
+## Known limits
+
+- `overflow="hidden"` on a `canvas` does not cut what the canvas itself draws, which runs on past its box over what stands beside it.
+  It was meant to be cut, as an image is and as what a box holds. A test should assert that a canvas 50 square with
+  `overflow="hidden"`, whose function paints 200 square, has painted nothing at 80 across. Until then put it in
+  a box that states the `overflow`.
+- A `border_shape` has one edge, where a box with a border has its own and one inside the border. What
+  the element holds is so cut by `overflow` at the outer one and covers the border, and a shadow with `inset=True` begins
+  there too and lies under the border, out of sight. Both were meant to go by the edge inside the border, as those of a
+  box do. A test should assert that with a border 8 wide a box of `border_radius=10` and one of
+  `border_shape=partial(shapes.inset, corner_radius=10)` are one picture, over a red child larger than
+  they are and with an inset shadow. Until then say as `border_radius` and `corner_shape` what can be said so, and put what
+  is held in a box of its own that is as much smaller.
+- A border round corners of a `corner_shape` other than round is thinner there than along the sides where the box is small: 6 wide with a
+  `border_radius` of 20 it is under half of that in the middle of a `"scoop"` and seven tenths of it in that of a `"bevel"`. The same outline
+  given as a `border_shape` has 6 all round. It was meant to be of one width, as it is there. A test should assert that
+  the two are equally thick in the middle of a corner. Until then give the outline as a `border_shape`.
+- A stroke with a `stroke_align` of `"inside"` or `"outside"` has its `stroke_corners` measured in two ways: round a box along the
+  line that was moved in or out, and round a `border_shape` along the outline itself. So of 16 wide and 16 far, inside, a corner of a box has an
+  L and the same corner of a rectangle given as a shape a square, half as much. They were meant to be measured alike. A test should assert that the
+  two are one picture. Until then leave the align at `"center"`, where they are, and have a step draw it on a `shape` that
+  stands in by half the width.
+- A dotted `outline`, or a dashed one, that stands off a `border_shape` by an `outline_offset` leaves the corners of the shape bare, where round a box
+  a dot stands in each. It was meant to turn every corner so. A test should assert that round
+  `Path.rect(0, 0, 1, 1)` as a shape there is a dot at each corner, as round the box.
+- The outline of a box with a `border_radius` has two beginnings. Its stroke sets out past the top left corner, as told above, and
+  `placed.outline` before it, at the foot of that corner's curve, so what is placed along the one by a share of its length stands off the end of the other by as
+  much as the corner is long. They were meant to be one outline. A test should assert that the point a quarter of the way along
+  `placed.outline` is where a stroke with `stroke_end=0.25` ends. Until then give the box its outline as
+  a `border_shape`, which both begin where the path does.
+- Each background of a list is cut by the corners of the box for itself, so those beneath show along a round edge: a disc of
+  `background=["white", "black"]` on a white page has a grey rim. They were meant to be laid over one another and then cut once, so that what is
+  covered is not seen. A test should assert that such a disc is the picture of one with `background="white"`. Until then give
+  one fill that has all of them in it.
+- A `mask_image` does not cut the `backdrop_filter` of the same element. What the element paints is gone where the mask is clear, and what is
+  beneath it is blurred there all the same, up to the edge of the box. It was meant to be cut as well, as CSS has it and as `opacity` takes
+  both away. A test should assert that under a box with a `backdrop_filter` of `"invert(1)"` and a mask that is clear in its right half
+  the right half is as it is without the box.
+- A shader that is given to `paint.border`, or as a `border_color`, is stretched over the page, where one given to `paint.fill`,
+  `paint.stroke`, a `background` or a `stroke` is stretched over the element. It was meant to be of the element for all of them. A test should assert that a
+  shader of `uv.x` as a border 10 wide is as red at the right end of a box 100 wide on a page of 200 as on one of 100. Until then
+  use `paint.stroke(shader, width, align="inside")`.
+- An element with `overflow="hidden"` draws what it holds as one group,
+  which is then laid on its own background, so a blend inside it does not meet
+  that background: what is painted `"plus-lighter"` there adds to nothing. A
+  clip was meant only to cut. A test should assert that
+  `box(canvas(plain, width=100, height=100), overflow="hidden",
+  background="#221166")`, where `plain` draws a black circle in
+  `graphics.layer(blend_mode="plus-lighter")`, is `(34, 17, 102)` in the
+  middle, as it is without `overflow`; it is `(0, 0, 0)`. Until then state
+  the background on what is inside.
+- A gradient that repeats over no length at all is its last colour: a
+  `repeating-radial-gradient(0px, red, blue)`, or one whose stops all stand at
+  one place. It was meant to be the mean of its colours, as CSS has it, which
+  is what ever narrower rings come to. A test should assert that the first is
+  `(128, 0, 128)` everywhere. Until then keep a size that a signal moves above
+  zero.

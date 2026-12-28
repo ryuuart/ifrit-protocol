@@ -72,3 +72,28 @@ To draw many points give `graphics.instances` their arrays:
 `graphics.instances(mark, points.positions, scale=points.values["size"])`.
 `graphics.lines` draws the lines between them. `sketches/forces.py` draws
 birds, drops and threads so.
+
+## Known limits
+
+- `sigil.physics` reads whatever it is given two numbers at a time. Two rows of three,
+  `Points([[1, 2, 3], [4, 5, 6]])`, are three points, and `neighbors` of fifty places in space
+  answers pairs that name places past the fiftieth. Rows that are not `(x, y)` were meant to
+  be refused. A test should assert that both raise and name the width they were given. Until
+  then hand over `places[:, :2]`.
+- What is tied is slowed by the step, though no `drag` is given: a speed is worked out anew from where a link leaves a point.
+  A `rope` of two points let swing keeps two thirds of its swing after twelve seconds in steps of 1/120, and
+  a fifth in steps of 1/30, so a rope or a cloth is heavier in the hand at another `time_step`. It was meant to swing on until a
+  `drag` slows it. A test should assert that it comes as high after twelve seconds as at first, at either step, within a tenth.
+  Until then choose the `time_step` before the `drag`, and keep it.
+- A force of your own that goes by the velocity and turns it gives speed to what it turns, since each step takes the velocity it
+  began with for all of itself. A point that sets out at 1 under `lambda positions, velocities: numpy.stack([-velocities[:, 1],
+  velocities[:, 0]], 1)` goes at 1.3 after ten times round in steps of 1/120, and at 1.7 in steps of 1/60, and its circle opens. It was
+  meant to go round at one speed. A test should assert that it goes at 1 within a hundredth after ten rounds. Until then
+  take a smaller `time_step`, or set the length of `points.velocities` again after each step.
+- `points.values` holds a name that an `Emitter` gives only once a point was born of it, so in the first frame, where no time has passed,
+  `points.values["size"]` is a `KeyError`. It was meant to be an empty array then, one number for each of no points. A test should
+  assert that after `points.step(0, emitters=[emitter])` it has a length of 0. Until then call `points.emit(emitter, 0)` as the points are
+  made, which bears none and makes the name known.
+- A range of an `Emitter` whose first end is above its second is taken as the numbers between them, so
+  `angle=("350deg", "10deg")` throws every way but the narrow one that was meant, over the right. It was meant to be read as the
+  short way round, or refused. A test should assert the one or the other. Until then write `("-10deg", "10deg")`.

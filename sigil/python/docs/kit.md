@@ -413,3 +413,57 @@ a `.section`, and `ruled=False` draws no rule. The palette is there as custom
 properties, `var(--warm)`. A name or a caption that wraps in one figure of a
 comparison moves what is under it in that figure alone, so what is to be
 compared is written to one length of lines.
+
+## Known limits
+
+- A span takes a colour and no custom property, so the words `sigil.kit.listing`
+  marks are of the accent on paper wherever the lines stand. It was meant to
+  follow the palette, as the kit's other pieces do. A test should assert that a
+  marked word in `kit.well(kit.listing(...), dark=True)` is drawn in
+  `kit.DARK.warm`. Until then give `accent=kit.DARK.warm` there.
+- The figures of a `sigil.kit.comparison` share no rows, since a grid has no
+  `subgrid`: where one name wraps, its well starts lower than the others. The
+  parts of all of them were meant to stand level. A test should assert that the
+  wells of two figures, one with a name of two lines, have one top.
+- `sigil.kit.figure` round a `scene` puts its `code` above it, where that of a well, an image or
+  a canvas goes beneath, since it counts those three alone as a picture. A scene was meant to be
+  one. A test should assert that `kit.figure(scene(...), label="A", code="x")` has its code
+  after the scene, with the class `under`. Until then put the scene in a `kit.well`.
+- `sigil.kit.chart` leaves out numbers along x that would touch, and draws all those up y, and
+  `sigil.kit.timeline` all of its names, one over another where they do not fit. They were
+  meant to be left out as those along x are. A test should assert that no two of the numbers of
+  `kit.chart([0.1, 0.9, 0.4], y=(0, 1), y_ticks=4, height=60)` overlap. Until then state fewer
+  `y_ticks`, and names for the ends of the line alone.
+- The name that `sigil.kit.chart` puts beside a line at `names_at` is kept clear of the other lines at that one x and not over
+  the width of its words, so a line that comes down a little further on runs through it. It was meant to be clear of them all. A
+  test should assert that in `kit.chart({"near the ground": [(0, 0), (10, 0)], "far": [(0, 9), (4.6, 9), (5, 1), (10, 1)]}, names_at=4)`
+  the second line crosses no letter of the first name. Until then choose the x of a name where it has room.
+- `sigil.kit.numeral` with a unit and a `color`, `kit.numeral(7, "m", color="red")`, raises a `TypeError` about `replace()` in the body of
+  a sketch that is a function, where an element is a thing. Either alone is right, and so is the call outside a body. The colour was
+  meant to be of the figure and its unit. A test should assert that such a sketch draws both in red. Until then state it by
+  a rule for what both are, `rule(".number", color="red")`, or put the unit in the caption.
+- `sigil.kit.columns` takes `grid_template_columns` and still has each part go across so many of twelve, so `kit.columns(a, b,
+  grid_template_columns="808px 1fr")` stands the two one under the other. It was meant to be refused, since `spans` says how wide the
+  parts are. A test should assert that a `TypeError` names `spans`. Until then use a `grid`.
+- `sigil.kit.chart` with a `y=` that its numbers go past draws them past its box, over what stands above and beneath it. It was
+  meant to end at the ends that it was given. A test should assert that `kit.chart([0, 1, 0], y=(0.8, 1), height=100)` paints
+  nothing under its box. Until then hold the numbers to those ends, or put it in a box with `overflow="hidden"`.
+- `kit.chart(values, at=signal)` has room at its right for the dot of `at` only while that holds a value, so
+  the chart grows by some units when it is `None` and shrinks again after. It was meant to keep one
+  size. A test should assert that the axis ends in one place with `at=None` and with `at=1`. Until then
+  let `at` stay at an end, and not at `None`.
+- `kit.chart` writes the name of a series only where its line comes to the right edge: `kit.chart({"near": [(0, 0), (14, 0.5)]},
+  x=(0, 20))` keeps the room for the name and leaves it bare. The name was meant to stand past the end of the line, wherever that
+  is. A test should assert that `near` is written. Until then say where it stands, `names_at=14`.
+- `sigil.kit.studio` shows the shine of each panel twice in what is smooth: the lamp is mirrored
+  as a rectangle, and so is the panel in the surroundings, one over the other, so a black
+  varnish has the two added up. It was meant to be mirrored once. A test should assert that the
+  mark of a panel in a smooth black ball is no brighter with the studio's lamps and surroundings
+  together than with the brighter of the two alone. Until then give `environment=` the
+  surroundings of the panels that are only to be mirrored, `studio_surroundings({...})`, or
+  `lamps=None`.
+- The `period` of `sigil.kit.orbit_camera` is a number of seconds alone, and
+  `"2s"` is Python's own `TypeError`. It was meant to be a length of time as
+  the durations of `sigil.motion` are. A test should assert that
+  `orbit_camera(1, period="2s")` is `orbit_camera(1, period=2)`, and `"-2s"`
+  goes the other way round.

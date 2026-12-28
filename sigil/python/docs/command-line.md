@@ -39,3 +39,14 @@ is published now, the window program, Pillow, NumPy, FFmpeg with what it writes 
 on this system, the fonts that the tests name where the package runs from its source, and
 the sketchbook. What is not there it says with what is lost by it and, where one
 command mends that, the command.
+
+## Known limits
+
+- `sigil render` refuses some numbers by the word of Python and not by the option that was typed: `--frames 0` is told that
+  "'frames' is at least 1, not 0", `--max-size 0` that "'max_size' is", and `--duration`, `--width` and `--quality` are alike, where
+  `--fps 0` is told of "argument --fps". Each was meant to name its option. A test should assert that the message for each of the five
+  holds the option with its dashes. Until then read the word as the option of that name.
+- The name of a still is looked at only once the sketch has been drawn. So `sigil render orbit.py -o orbit.jpg` where Pillow is
+  not installed runs all of the sketch up to its time and is then told to install it, and so is a name that ends in no format,
+  `orbit.xyz`, refused. Both were meant to be refused first, as nothing drawn changes them. A test should assert that the body of the sketch
+  is not called in either. Until then write a `.png`, or see by `sigil info` whether Pillow is there.

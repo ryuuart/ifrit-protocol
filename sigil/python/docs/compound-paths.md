@@ -137,3 +137,10 @@ crossing twice in one place, a line may go over twice running, and a pass may
 be given a `distance` a little off the crossing's `point`. Where three
 strands close together each pass over the next, a few pixels at the edge of
 one may show the wrong strand. See `crates/sigil-path`.
+
+## Known limits
+
+- `paths.corners` measures each turn of a path against `threshold_angle` with no allowance for rounding, so where a path turns by just
+  that much some corners are found and some are not: of the twelve of `shapes.regular_polygon(12)`, which turn by the 30
+  degrees it goes by unless told, there are six, and which they are changes with the radius. They were meant to be all or none. A
+  test should assert that at every radius a polygon of twelve sides has twelve. Until then state `threshold_angle="29deg"`.

@@ -349,3 +349,44 @@ broken, by the shorthand `transition`, or within CSS text. A paint step
 reads the ones in force as `placed.inherited["variables"]`. A variable
 itself changes at once, whatever a `transition` names; a declaration that
 takes one moves to its new value as to any other.
+
+## Known limits
+
+- An element that states nothing but children, a key and classes, and one that is a
+  bare text, notes no line where it is a value, in a class or in what a signal
+  holds: what is wrong with it is told by the line of the nearest element round it
+  that states something, or by none. A test should assert that `Tree.render(box(
+  Element(kind)))`, where the kind's `depends` raises, names the line. Until then
+  the message names the element.
+- `position="sticky"` is taken and holds nothing: the element stays where the flow puts it, and its insets are passed over, so
+  `box(position="sticky", top=20, left=10)` stands at 0, 0 where `"relative"` has it 20 down and 10 across. It was meant to keep
+  that far from the edges of what cuts it, as CSS has it, or to be refused, since nothing here scrolls. A test should assert the one or the
+  other. Until then state `"relative"`, or move it by `translate_y`.
+- A box that takes the width of the narrowest its words can be, `width="min-content"`, is as tall in a column as if they
+  stood on one line, so what is under it stands over its words; in a row it is as tall as they are. It was meant to be that in both. A
+  test should assert that `box(text("one two three"), width="min-content")` is as tall in a
+  `column` as in a `row`. Until then state the width.
+- What an element shows is held as it is given: a `sigil.elements.Span`
+  whose `style` or `parts` a sketch writes to, and a list given as
+  `content` to a kind of a sketch's own, change in the element that has
+  them. A tree skips the element given again, and one made of the same
+  edited list, while a fresh tree shows the change. A test should require
+  that a span refuses to be written to, and that a list given as content
+  and edited leaves what both trees show unchanged. Until then make
+  another span, and give such a kind a new list or a tuple.
+- An image or a kind of a sketch's own that keeps its content's shape, in a
+  box sized to what it holds, is as large as the room round that box lets it
+  be, and not as large as it wants: on a surface 200 wide,
+  `tree.measure(image(dial))` of a graphics 40 by 20 is `(200, 100)`, and so
+  is a `box(image(dial), position="absolute")`. The box takes the height the
+  image has at the width it is stretched to, and then the width it has at
+  that height. A box sized to its content was meant to be no larger than the
+  content asks for. A test should assert that both are 40 by 20, and that in
+  a box stated 120 wide the image is still 120 by 60. Until then state
+  `align_items="flex-start"` on the box, or a size on the image.
+- A rule whose selector names `text` is refused for `max_lines` and the other
+  arguments of `text(...)`, though it may be a kind of the sketch's own that
+  is called `text` and declares them, which a rule is meant to reach. A test
+  should assert that `rule("text", max_lines=3)` is taken by such a kind and
+  refused where it matches a text of `text(...)`. Until then give the kind
+  another name, or name one of its classes in the selector.

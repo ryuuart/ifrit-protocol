@@ -80,3 +80,21 @@ box(width=120, height=80, background="#8bd0bd",
 box(width=96, height=96, background="#8bd0bd",
     border_shape=shapes.rounded(shapes.inscribed(shapes.star(5)), 9))
 ```
+
+## Known limits
+
+- `shapes.inset` and `shapes.xywh` raise a `TypeError` about a complex number for some values of `corner_shape` near 0 that are not 0,
+  0.016 and 0.068 among them, so a corner that is moved through the bevel stops the sketch now and then. Every
+  number was meant to be a corner. A test should assert that each thousandth from -0.5 to 0.5 answers a path.
+  Until then give 0 for what is within a tenth of it.
+- `shapes.contain`, `shapes.inscribed` and the other functions that take a path take a function of a width and a height too, though
+  they cannot lay one, and it is refused as the element is painted, by an `AttributeError` that names neither. It was meant to be laid as well, or to be
+  refused where it is written. A test should assert the one or the other of
+  `shapes.contain(partial(shapes.inset, corner_radius=4))`.
+- `sigil.shapes.rounded` goes by the sides a path is written with and not by those that are
+  seen. `Path.transformed` with a function answers short straight lines, and of each no
+  more than half is cut, so a square of 100 rounded by 8 loses its
+  corners, and the same square after `transformed(lambda x, y: (x, y))` hardly anything. It was
+  meant to cut as much from both, since short lines on one straight way have no corner between
+  them. A test should assert that the two have one area. Until then round before the outline is
+  moved, or join its straight sides again by `paths.union(outline)`.

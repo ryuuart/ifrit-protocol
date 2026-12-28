@@ -196,3 +196,11 @@ where something is. `close()` ends it, and one that is let go
 of is closed. A layout and a kind of elements follow a value so as well, and
 have the tree marked by what `notify` is given: `layout.rearrange`,
 `placed.repaint` or `placed.remeasure`, which [*Components*](elements/extending.md) tells of.
+
+## Known limits
+
+- A signal that another thread both makes and reads there, while a computed or a drawing is being worked out
+  on the sketch's thread, is taken for one that this follows, so it is worked out again as that changes.
+  It was meant to follow what it read itself. A test should assert that a computed which waits while another
+  thread makes a signal and reads it has among its sources only those that it read. Until then a thread keeps
+  what is its own in plain values.

@@ -49,7 +49,7 @@ def test_every_name_the_guide_spells_exists():
         assert f"`{method}(self)`" in text, method
     for setting in sigil.Settings.__dataclass_fields__:
         assert f"`{setting}`" in text, setting
-    drawing = (DOCS / "drawing.md").read_text(encoding="utf-8")
+    drawing = (DOCS / "drawing.md").read_text(encoding="utf-8").partition("\n## Known limits\n")[0]
     for verb in re.findall(r"`(\w+)`", drawing):
         if verb not in ("Graphics", "Picture", "Gradient", "Image", "translate", "scale", "rotate", "skew",
                         "inverse", "apply"):

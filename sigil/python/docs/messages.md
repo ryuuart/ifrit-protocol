@@ -263,3 +263,21 @@ What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time
 reads a recording, `Feed("file:recording.jsonl")`, whose lines, the last
 `capacity` of them, are there at the start.
+
+## Known limits
+
+- A feed that a saved version opens only as a frame of it is made, in a row that a function
+  under `@use_frame` brought about, is handed no line, since those are matched as the body has run. On an address that
+  the version before still holds it warns that it did not open, and opens within a second
+  once that has ended. It was meant to take the line over. A test should assert that
+  of messages sent all the while each is heard once where such a row was there before the save too.
+- A feed whose address names a group, `udp://239.255.0.77:9000`, holds the port and never
+  joins the group, so nothing sent to it is heard, while `feed.open` is true and `feed.error`
+  is `None`. It was meant to join, or to refuse the address. A test should assert that a
+  datagram sent to the group on this machine is heard. Until then give `Feed` a source of the
+  sketch's own whose socket joins.
+- A source of an author's own has no way to say that it ended or failed, so `feed.open` is true
+  until the feed is closed, over a thread that is no more too. It was meant to say, as it does of an address,
+  whether messages can arrive, and `feed.error` why not. A test should assert that a source which says that it
+  failed, in the way that is chosen for that, has `feed.open()` be false and `feed.error()` tell why in the
+  next frame. Until then a message says so.

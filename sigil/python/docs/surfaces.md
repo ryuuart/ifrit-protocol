@@ -63,3 +63,21 @@ straight to a material; one of a generated fill alone is given a size,
 `texture(title, density=2)` makes every map of a relief as fine as the
 drawing. A map holds 256 levels, so a slope that is long and gentle and
 deep shows them as contours under a glancing light.
+
+## Known limits
+
+- `sigil.surface.brushed` answers the way of the brush, and a material draws its shine
+  out that way, where a scratch throws light out across itself. So a disc brushed round
+  is lit to the left and the right of its middle under a lamp that stands toward the
+  top, and is dark on the line toward the lamp, and a stroke brushed along itself
+  shines where it runs toward the lamp. It was meant to look as brushed metal does,
+  which is lit on that line and where a stroke lies across it. A test should assert that
+  a disc in `anisotropy_texture=brushed(disc, shoulder=...)`, seen from straight
+  before it under a `directional_light` from in front and above, is brighter halfway up
+  from its middle than halfway to the side. Until then turn it by
+  `anisotropy_rotation="90deg"` beside the texture.
+- A `relief_depth` that is no finite number and a `relief_shoulder` below 0 are taken by
+  `material`: the first leaves the whole surface dark and the second is as if it were 0, where
+  `surface.relief` refuses each by its name. They were meant to be refused as there. A test should assert that
+  `material(relief=drawing, relief_depth=math.nan)` and one with a `relief_shoulder` of -4 are
+  a `ValueError` that names the word. Until then see to a depth that is worked out.

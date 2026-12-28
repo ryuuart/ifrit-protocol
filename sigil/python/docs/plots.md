@@ -131,3 +131,15 @@ layers, one or a list, and the scales may be signals, and the plot follows them.
 `paint(graphics, *layers, within=)`,
 from the same module, draws a plot on a graphics with no tree, in its
 fill and its type.
+
+## Known limits
+
+- A signal or a function given to `rules` of `sigil.plot`, or as the `label=` of an
+  `axis`, is refused in words that name neither, such as those of a subtraction. It was
+  meant to be refused as by `dimension`. A test should assert that `rules(y=signal(1))`
+  and `axis("x", label=signal("time"))` say `computed(lambda: rules(…))` and
+  `computed(lambda: axis(…))`. Until then give the plot the layer so.
+- The `margin` of an `axis` of `sigil.plot` holds the side the axis stands on and not the two at its ends, which
+  widen when a number comes near one: an axis of x from 0 to 100 leaves the field 13 units narrower with a tick at 100 than with
+  its last at 97. The field was meant to stand still with it. A test should assert that `field.right` is one place for both.
+  Until then say `flush=True`, which keeps those numbers within the field.

@@ -163,3 +163,47 @@ something else has set it since. The collector still runs.
 `sigil.Session(sketch, fewer_collections=False)` leaves it alone. A program
 that makes sessions of its own calls `session.finish()` on each, or lets go
 of it and of its frames, since a `ComposedFrame` holds the session it came from.
+
+## Known limits
+
+- `sigil.render(...)` leaves the sketch as it stands once the still is drawn, so nothing given
+  to `on_cleanup` is called: a program that a sketch started goes on, and a lamp that was to
+  be put out stays lit. It was meant to end the sketch, as a session that is finished does. A
+  test should assert that a still of a sketch that gave a function to `on_cleanup` has called
+  it once. Until then make the still by a `Session` and call its `finish()`.
+- A still too large for the device is refused only once the sketch has run: one of
+  `size=(1440, 9000)` at a `pixel_ratio` of 2, on a device whose textures have 16384 pixels
+  to a side, runs its body, makes all that is on it and is then told that its frame
+  cannot be made. The size is known before. It was meant to be refused there. A test should
+  assert that the body of such a sketch is not called. Until then keep the longer side times
+  the `pixel_ratio` within what the refusal names.
+- A session that a function under `@use_frame` ends, by `session.finish()`, has its
+  cleanups run and then raises an `AttributeError` from the package. It was meant
+  to end with that frame. A test should assert that `session.frame()` answers or
+  says what to write, and that the cleanups ran once. Until then note in the
+  function that it is over, and end it after the frame.
+- A session that is over keeps the renderer of its scenes, with all that it has on the
+  graphics device, until Python's collector comes round, since the things of a sketch
+  hold each other in a ring. So a program that makes one session after another for
+  its pictures holds several renderers at once. It was meant to let go of them at
+  `session.finish()`. A test should assert that with `gc` disabled no `World` of a
+  sketch with a scene is left once its session is finished and dropped. Until
+  then call `gc.collect()` after each.
+- A scene that has left the page of a session that goes on keeps its renderer in the same way,
+  until Python's collector comes round. So a page that makes its stills one after another, each in
+  a scene that takes the place of the last, holds one renderer for each. It was meant to let go of
+  it in the frame that takes the scene away. A test should assert that with `gc` disabled a
+  session that has shown five scenes in turn holds one `World`. Until then call `gc.collect()`
+  after a scene is taken away.
+- A process that draws one sketch after another does not come back to the memory
+  it began with. Dropping a `Session` frees the session at once, but the elements
+  and values it made refer to one another and wait for Python's collector, and
+  after a collection the process still holds much of what its largest still
+  needed. A tall sheet drawn at a pixel ratio of two needs far more memory than
+  its still holds while it is drawn. So the test that draws the still of every
+  sketch in one process outgrows a machine of little memory before it ends, while
+  the same sketches drawn a few to a process pass. What holds the memory is not
+  found. A session that is dropped was meant to give back what it held. A test
+  should assert that when a still is drawn, its session dropped and the same
+  still drawn again, the process is no larger after the second than after the
+  first.

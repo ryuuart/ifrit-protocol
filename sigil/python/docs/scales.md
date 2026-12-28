@@ -41,3 +41,10 @@ format of Python's (`".0%"`, `"%H:%M"`), text that holds one
 (`"{:g} cm"`), or a function. A value a log scale has no place for is
 answered `nan`. Every scale but `time`, `band` and `point` takes a NumPy
 array and gives one back.
+
+## Known limits
+
+- The `constant` of `scales.symlog` is refused above 16,777,216, though the domain may go to numbers far past that, so a
+  scale of distances in kilometres cannot be even as far as it is meant to be. That is the bound of a length on the
+  page, and the constant is a number of the data. A test should assert that `scales.symlog((0, 1e10), constant=2e7)` is a scale. Until then
+  divide the data.

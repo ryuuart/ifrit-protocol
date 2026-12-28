@@ -107,3 +107,22 @@ moves.
 Python's `random.Random(seed)` serves as well. The waves, `noise`, `random`,
 `hold`, `step_index`, `decay` and the value of `smoothstep` take a NumPy array
 and give one back, and so may each part of a place be one.
+
+## Known limits
+
+- `motion.keyframes` with two frames at one time, which is a jump, answers the value before it at that
+  very time, where a `tween` and an easing of `linear()` with a jump answer the one after. It was meant to have
+  arrived. A test should assert that `keyframes([(0, 0), (1, 0), (1, 5), (2, 5)])(1)` is 5. Until then
+  set the jump a hair earlier.
+- `motion.noise` sets out for a new value at the same moments whatever its `seed`, and all its octaves do
+  too, so two of one `frequency` stand still together at every step, and a place given by a
+  seed for x and another for y goes from corner to corner in straight lines. Two seeds were meant to owe each other
+  nothing. A test should assert that at `time=1` the speed of `noise(time, frequency=3, seed=seed)` is not 0
+  for each of several seeds. Until then give each a time of its own, `noise(time + 0.37 * seed, ...)`.
+- `motion.loop` does not allow for rounding where a period begins, as
+  `hold` and `step_index` do: `loop(0.6, 0.2)` is a hair below 1 where
+  `step_index(0.6, period=0.2)` is 3 already, so the two disagree for a
+  frame. They were meant to turn over together. A test should assert that
+  `loop(step * 0.2, 0.2)` is 0, to within a millionth, for every whole `step`
+  up to 1000. The waves have it too: `square(0.6, 0, 1, period=0.2)` is 0, still at the end of
+  the third swing, where it was meant to be 1. Until then take the way through a period from `hold`.

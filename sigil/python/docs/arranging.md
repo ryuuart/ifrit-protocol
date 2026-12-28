@@ -79,3 +79,10 @@ to face back along it, an angle to stand at that angle everywhere (`0` is
 upright), or a word and an angle: `"auto -90deg"` points a drawing's x
 axis out from a ring. A path that does not change is best arranged once
 and its places kept, since they are values.
+
+## Known limits
+
+- `arrange.along` turns what it lays at a corner now by the side that comes in and now by the one that goes
+  out: of four laid on the corners of a square, two face the one way and two the other. They were meant to be
+  turned alike. A test should assert that the four differ by a quarter turn each. Until then turn each by its
+  corner, `paths.corners(path)`, from `before` and `turn`.
