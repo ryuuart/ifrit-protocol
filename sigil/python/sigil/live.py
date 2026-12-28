@@ -554,6 +554,10 @@ class Live:
             self._take_failures()
             self._owed = True
             return None
+        finally:
+            # What is raised in this call holds the call, and with it every name here, for as long as it is held
+            # itself: left standing, each failure would keep all those before it.
+            without = None
         self._owed = False
         self._settle()
         # From its first frame on the sketch runs, and nothing in it is waited for.
