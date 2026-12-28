@@ -11,6 +11,7 @@ from sigil.signals import computed
 
 UNIT = 998                                      # the exposure at which a lux on white shows as a part in pi of white
 EXPOSURE = 1.0
+LUMINANCE = np.array([0.2126, 0.7152, 0.0722])   # how bright to the eye is the red, the green and the blue of white light
 
 
 def linear(color) -> np.ndarray:
@@ -20,7 +21,7 @@ def linear(color) -> np.ndarray:
 
 def luminance(color) -> float:
     """How bright the light of a colour is to the eye, where that of white is 1."""
-    return float(linear(color) @ (0.2126, 0.7152, 0.0722))
+    return float(linear(color) @ LUMINANCE)
 
 
 def decoded(shown: np.ndarray) -> np.ndarray:
