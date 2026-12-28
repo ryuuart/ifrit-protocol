@@ -12,7 +12,7 @@ from sigil.page import Page, column, row
 from sigil.page import text as line
 from sigil.text import layout
 
-from brushes import paper
+from brushes import paper, stamps
 from brushes.paper import CREAM, Sheet, baked, covered
 from brushes.tools import SOOT, VERMILION
 
@@ -213,7 +213,7 @@ def stamped() -> Element:
                       caption="A tip keeps its colours where the stroke is white. It turns with the line and is as large as the hand is heavy.")
 
 
-def part(_) -> Element:
+def part(time) -> Element:
     figures = [kit.figure(image(picture, width="100%", height=BROAD * 0.76), kit.chart(lines, marked="hollows", height=92, x_ticks={0: "none", 1: "pressed"}, y=(0, 1), y_ticks=(0, 0.5, 1), y_tick_format=".0%"),
                           label=name, code=code, caption=said) for name, code, said, picture, lines in proof()]
-    return box(crossing(), kit.comparison(*figures, how_wide()), stamped(), gap=26)
+    return box(crossing(), kit.comparison(*figures, how_wide()), stamped(), stamps.part(time), gap=26)

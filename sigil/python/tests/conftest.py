@@ -1,5 +1,7 @@
+import importlib
 import os
 import pathlib
+import sys
 from dataclasses import dataclass
 
 import pytest
@@ -13,6 +15,17 @@ SKETCHES = ROOT / "sketches"
 
 # No test opens a window, at whatever terminal the tests are run and whether or not the program is built.
 os.environ["SIGIL_WINDOW"] = ""
+
+
+@pytest.fixture
+def beside_a_sketch(monkeypatch):
+    """What imports a module of the folder beside a sketch, by its full name, and lets go of the folder's modules with the test."""
+    monkeypatch.syspath_prepend(SKETCHES)
+    before = set(sys.modules)
+    yield importlib.import_module
+    for name in set(sys.modules) - before:
+        if (SKETCHES / name.partition(".")[0]).is_dir():
+            del sys.modules[name]
 
 
 def pixels(tree):

@@ -1,4 +1,4 @@
-"""The five films the sketch shows, made by programs of this folder and kept in the machine's temporary folder.
+"""Five films, made by programs of this folder and kept in the machine's temporary folder.
 
 They stand in for footage that somebody would have downloaded: clouds and a
 starry sky run fast, dust and thrown paint shot on black, and a dancer shot on
