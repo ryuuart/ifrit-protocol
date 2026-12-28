@@ -287,7 +287,7 @@ def test_words_that_stand_still_and_are_asked_in_every_frame_have_no_picture_mad
 @pytest.mark.parametrize("load, drawing, asked", [
     (lambda: sketch_of_the_guide("marked"), "markers",
      lambda words: words.text_rects(PASSAGE.index("where it is"), PASSAGE.index("where it is") + len("where it is"))),
-    (lambda: sigil.load(SKETCHES / "flowing_text_function.py"), "rules", lambda words: words.text.lines),
+    (lambda: sigil.load(SKETCHES / "marked_text.py"), "rules", lambda words: words.text.lines),
 ], ids=["the guide's markers", "the sketch's lines"])
 def test_what_is_drawn_by_the_places_of_words_is_drawn_again_only_where_one_of_them_is_another(load, drawing, asked):
     runs = []
@@ -472,9 +472,8 @@ def test_no_words_are_set_or_measured_in_a_frame_in_which_nobody_asks(monkeypatc
 # -- a sketch of it ------------------------------------------------------------------------------
 
 
-def test_the_markers_of_the_sketch_lie_behind_their_phrases_wherever_the_stone_has_put_them():
-    module = sigil.load(SKETCHES / "flowing_text_function.py")
-    with mount(module, pixel_ratio=1) as page:
+def test_the_markers_of_the_sketch_lie_behind_their_phrases_wherever_the_coil_has_put_them():
+    with mount(sigil.load(SKETCHES / "marked_text.py"), pixel_ratio=1) as page:
         counts = set()
         for _ in range(8):
             fields = [each for each in page.find_all(selector=".field") if each.children[0].classes == {"marker"}]
@@ -482,7 +481,7 @@ def test_the_markers_of_the_sketch_lie_behind_their_phrases_wherever_the_stone_h
             for field in fields:
                 words, = (each for each in field.children if "body" in each.classes)
                 story = words.text.text
-                spots = [spot for phrase in ("a text is poured into as many rooms", "a stone is put down in it")
+                spots = [spot for phrase in ("with its several powers", "endless forms most beautiful")
                          for spot in words.text_rects(story.index(phrase), story.index(phrase) + len(phrase))]
                 shown = [each.bounds for each in field.children if "marker" in each.classes and each.bounds.width]
                 counts.add(len(shown))
@@ -490,7 +489,9 @@ def test_the_markers_of_the_sketch_lie_behind_their_phrases_wherever_the_stone_h
                 for marker, spot in zip(shown, spots):
                     # The boxes are on whole units, and the words are not.
                     assert tuple(marker) == pytest.approx((spot.x - 3, spot.y, spot.width + 6, spot.height), abs=1.01)
-            card, ring = page.find(selector=".card"), page.find(selector=".ring")
-            assert ring.computed_style.border_color == card.computed_style.background
+            cards, rings = page.find_all(selector=".card"), page.find_all(selector=".ring")
+            assert len(cards) == 3
+            for card, ring in zip(cards, rings, strict=True):
+                assert ring.computed_style.border_color == card.computed_style.background
             page.advance(seconds=0.7)
-        assert len(counts) > 1, "the phrases are broken otherwise as the stone drifts"
+        assert len(counts) > 1, "the phrases are broken otherwise as the coil drifts"
