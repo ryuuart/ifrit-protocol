@@ -45,8 +45,10 @@ below is listed under *What does not follow the rules yet*.
 
 ## Where the documentation is
 
-- **`python/README.md`** is the canon for authoring: the sketch contract,
-  every module of the package, the command line.
+- **`python/README.md`** and its pages, one a subject under `python/docs/`,
+  are the canon for authoring: the sketch contract, every module of the
+  package, the command line and, at the end of a page, the known limits of its
+  subject.
 - **Each crate's `README.md`** is the canon for that primitive: what it
   owns, what it refuses to own, and its known limits.
 - This file is the canon for how the pieces fit, how to build and verify
@@ -370,8 +372,9 @@ composition shown in a drawing, a world) is checked within a tolerance
 and its transcript exactly.
 
 **Limits are stated, not papered over.** Each README lists what its
-piece does not do. A sketch from the C++ catalogue that needs one of
-those is reproduced within the limit, and the limit is the work queue.
+piece does not do, and so do the pages under `python/docs/`. A sketch from
+the C++ catalogue that needs one of those is reproduced within the limit,
+and the limit is the work queue.
 
 **The catalogue is the measure.** Every sketch under
 `apps/grimoire/sketches` is to be drawable here, and `PARITY.md` counts
@@ -381,8 +384,8 @@ of the catalogue's drew is entered there.
 
 Comments and documentation follow the repository's conventions: they
 describe the code beside them, cite nothing, carry no measurements and no
-history. A Python block in a README that begins with its imports and goes
-on at the margin is a whole program, and `python/tests/test_readme.py`
+history. A Python block in a README, or in a page under `python/docs/`,
+that begins with its imports and goes on at the margin is a whole program, and `python/tests/test_readme.py`
 runs it as written; one that goes on indented is part of a sketch's
 class, and its imports say where its names come from.
 

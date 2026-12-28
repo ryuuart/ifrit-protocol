@@ -21,8 +21,9 @@ changing anything in that tree:
 
 - `sigil/README.md` is the canon for how the crates fit and what each
   maker may know of the others, `sigil/AGENTS.md` for how code is divided
-  there, `sigil/python/README.md` for authoring a sketch, and each
-  crate's `README.md` for that crate.
+  there, `sigil/python/README.md` and its pages, one a subject under
+  `sigil/python/docs/`, for authoring a sketch, and each crate's
+  `README.md` for that crate.
 - `sigil/PARITY.md` is the ledger of the C++ catalogue against `sigil/`:
   what its sketches draw and whether `sigil/` says it, reaches it by hand
   or lacks it. A change to what can be drawn updates it in the same
@@ -36,9 +37,11 @@ changing anything in that tree:
 - A defect found and not fixed in the same change is written down where
   the next reader will meet it: what the code does, what it was evidently
   meant to do, and what a test should assert once that is restored. In
-  `sigil/` it goes under the limits in the README beside the code; in
-  `apps/`, in `apps/spell-circle-canvas/FINDINGS.md`. An entry is deleted
-  when it is fixed.
+  `sigil/` it goes under the limits in the README beside the code or, for
+  the Python package, at the end of the page of its subject under
+  `sigil/python/docs/`; in `apps/`, in
+  `apps/spell-circle-canvas/FINDINGS.md`. An entry is deleted when it is
+  fixed.
 
 ## How code is divided
 
