@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import os
+import platform
+
+import sigil
+
+from . import _native, _window, guest, sketchbook
+from ._device import device, has_device
 
 __all__ = ["report"]
 
 
 def report() -> None:
     """Prints it, a line for each thing."""
-    import platform
-
-    import sigil
-    from sigil.session import device, has_device
-
     print(f"sigil {sigil.__version__} on Python {platform.python_version()} ({platform.system()} {platform.machine()})")
     if has_device():
         print(f"graphics device: {device().adapter}")
@@ -24,8 +25,6 @@ def report() -> None:
     else:
         print("page engine: not found; a sketch that makes a sigil.page.Page cannot run here until "
               "it is built or SIGIL_PAGE_ENGINE names it")
-    from sigil import _native, _window, guest, sketchbook
-
     if _native.Syphon.available():
         offered = [f"'{name}' from {application}" if name else f"{application}'s"
                    for name, application in guest.publications(wait=0.5)]
