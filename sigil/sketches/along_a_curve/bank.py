@@ -24,7 +24,7 @@ def _worst(within, values, most=True):
 
 STATIONS = [
     ("In the station", 8.0, "Nothing is asked but that it be held up."),
-    ("In the drop", STARTS["Drop"] + 32, "A turn to the left pushes to the left, and the track leans until the push comes through the seat."),
+    ("In the drop", STARTS["Drop"] + 41, "A turn to the left pushes to the left, and the track leans until the push comes through the seat."),
     ("At the foot of the loop", _worst(LOOP, SEAT), "The line bends upward, and so is the push, on top of the weight."),
     ("On top of the loop", _worst(LOOP, RIDE.points[:, 1]), "It bends down faster than things fall, so up is down, and the rider is held in."),
     ("On the crest of the hill", _worst(HILL, SEAT, False), "It pushes down here too, but briefly. The rule would turn the train over, so the hill is held upright."),

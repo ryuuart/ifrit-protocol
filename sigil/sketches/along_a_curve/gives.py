@@ -25,31 +25,36 @@ def elbow(radius):
                          *[(-1.7 * at / 6, -radius, 0) for at in range(1, 7)]])
 
 
-def folded(line, around=48, along=300):
-    """The walls of a pipe that run backwards, as a mesh of their own, and how much of the wall of the bend
-    they are, and how far its shortest side goes for each metre of the line."""
+def folded(line, radius, around=120, along=600):
+    """The walls of a pipe that run backwards, as a mesh of their own, how much of the wall of the round part they are, and how far
+    the inside of that goes for each metre of the line.
+
+    Where a straight joins the bend the curve through these points bends more tightly than either, so the two figures are taken from
+    the middle of the bend alone.
+    """
     places = curves.along(line, along)
     at, ahead, up, right = (np.array([getattr(place, name) for place in places]) for name in ("position", "forward", "up", "right"))
     turn = np.linspace(0, tau, around + 1)
     wall = at[:, None] + 1.004 * PIPE * (np.cos(turn)[:, None] * up[:, None] + np.sin(turn)[:, None] * right[:, None])
     gone = ((wall[1:] - wall[:-1]) * ahead[:-1, None]).sum(2)[:, :-1] / (line.length() / (along - 1))
-    back = gone < -.03
-    bent = np.linalg.norm(np.diff(ahead, axis=0), axis=1) > 1e-3
+    back = gone < -.005
+    bent = at[:-1, 0] > .5 * radius
     corners = [(ring * (around + 1) + side, (ring + 1) * (around + 1) + side) for ring, side in zip(*np.nonzero(back))]
     made = Mesh.triangles([tuple(point) for point in wall.reshape(-1, 3).tolist()], [index for low, high in corners for index in (low, high, low + 1, low + 1, high, high + 1)]) if corners else None
-    return made, back[bent].mean(), gone.min()
+    return made, back[bent].mean(), np.median(gone[bent].min(1))
 
 
 def bends():
     figures = []
     for radius in RADII:
         line = elbow(radius)
-        fold, share, least = folded(line)
+        fold, share, least = folded(line, radius)
         figures.append(kit.figure(
             shown(lit(model(curves.tube(line, PIPE, open_ended=True, radial_segments=32), material=GLASS), model(fold, material=FOLD) if fold else None,
                       model(curves.tube(line, .035), material=INK), paper(-3.6, .4), camera((2.4, 2.2, 13), (.15, -.05, 0), fov="26deg")), 240),
-            label=f"A bend of {radius:g} m, a pipe of {PIPE:g} m", code=f"curves.tube(bend, {PIPE})",
-            caption=f"{share:.0%} of the wall of the bend runs backwards, in red." if share > .02 else f"The inner wall goes {max(least, 0):.2f} m for each metre of the line."))
+            label=f"Round a bend of {radius:g} m", code=f"curves.tube(bend, {PIPE})",
+            caption=f"{share:.0%} of the wall of the bend runs backwards, in red: its inside goes {-least:.2f} m the other way for each metre of the line. The two straights run through one another as well, which no bend is to blame for."
+            if share > .02 else f"The inner wall goes {round(least, 2) + 0:.2f} m for each metre of the line." + (" It turns on the spot, and the two straights touch." if radius == PIPE else "")))
     return kit.comparison(figures)
 
 
@@ -83,7 +88,7 @@ def on_end():
         bodies = [model(curves.sweep(line, plank, start=low, end=high, segments=24), material=made) for low, high, made in ((0, start, WHITE), (start, end, RED), (end, line.length(), WHITE))]
         figures.append(kit.figure(
             shown(lit(*bodies, paper(-1.4, .5), camera((-9, 9, 25), (.4, 4.6, 0), fov="27deg")), 270),
-            label=f"{steepest}° at its steepest", code="upright=True", caption=f"It turns over in {end - start:.1f} m." + (" Within 6° of the vertical there is no up to go by, and the turn is spread over that." if steepest == 90 else "")))
+            label=f"{steepest}° at its steepest", code="upright=True", caption=f"Four fifths of the turn are done in {end - start:.1f} m." + (" Within 6° of the vertical there is no up to go by, and the turn is spread over that." if steepest == 90 else "")))
     return kit.comparison(figures)
 
 

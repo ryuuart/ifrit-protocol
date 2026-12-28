@@ -7,9 +7,9 @@ import numpy as np
 from sigil import curves, kit, shapes
 from sigil.world import Mesh, camera, material, model, texture
 
-from along_a_curve.hero import ground, lettered, lit, paper
+from along_a_curve.hero import LIT_FROM, ground, lettered, lit, paper
 from along_a_curve.look import PALETTE, shown
-from along_a_curve.ride import AT, LENGTH, RIDE, TIMES, beside, distance_at
+from along_a_curve.ride import AHEAD_BY, AT, LENGTH, RIDE, TIMES, beside, distance_at
 from along_a_curve.track import DOWN, GAUGE, INK, RAIL, RED, SPINE, STEEL, UNDER, WHITE, car, columns, seated, ties, track
 
 # A hill as someone clicks it in: close together where it turns, and far apart where it does not.
@@ -62,7 +62,7 @@ def gaps(by):
 def ties_and_cloth():
     figures = []
     for by, name, code, said in (
-            ("steps", "By even steps", "Mesh.grid([[beside(place, up) for place in steps] for up in (top, foot)])", "Its own points are what a curve is stepped by. They lie close where the hill turns, so ties crowd there and the words with them."),
+            ("steps", "By even steps", "Mesh.grid([[beside(place, up) for place in steps] for up in (top, foot)])", "A step is as long as its points are far apart. They were set closely up to the top and at both feet, and far apart just past it, so ties and words crowd in the one and are drawn out in the other."),
             ("distances", "By even distances", f"curves.along(line, {COUNT})   curves.ribbon(line, {CLOTH})", "As many ties, all as far from one another as the last. The words keep their shape, up the hill and down it.")):
         bars, apart = gaps(by)
         figures.append(kit.figure(hill(by), kit.section(f"{apart.min():.2f} to {apart.max():.2f} m from a tie to the next" if by == "steps" else f"{apart.max():.2f} m from every tie to the next", bars, minor=True), label=name, code=code, caption=said))
@@ -70,18 +70,18 @@ def ties_and_cloth():
 
 
 CARS, COUPLED, LATER = 5, 2.75, .5
-HEAD = 73.0                             # where the first car is
+HEAD = 72.0                             # where the first car is
 
 
 def trains():
     """Five cars over the top of the lift: each so many seconds behind the one before, and each so many metres."""
-    when = float(np.interp(HEAD, np.append(AT, LENGTH), TIMES))
+    when = float(np.interp(HEAD - AHEAD_BY, np.append(AT, LENGTH), TIMES))
     behind = {"time": [distance_at(when - LATER * index) for index in range(CARS)], "distance": [HEAD - COUPLED * index for index in range(CARS)]}
 
     def view(at):
         stood = [seated(distance) for distance in at]
         return shown(lit(*track(RIDE, WHITE), *columns(RIDE), *ground(), [car(INK if index else RED, position=place.position, rotation=place.rotation) for index, place in enumerate(stood)],
-                         camera((-55, 28, 12), (-27.2, 18.6, -11), fov="19deg")), 300)
+                         camera((-55, 28, 12), (-29, 17.4, -11), fov="21deg"), turned=LIT_FROM), 300)
 
     apart = -np.diff(behind["time"])
     return kit.comparison(

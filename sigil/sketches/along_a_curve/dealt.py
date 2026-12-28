@@ -70,10 +70,9 @@ LAID = _laid()
 SECONDS = 9                             # of one laying
 
 
-def laying(time):
-    """Track that is laid as it is watched: the spine first, then the rails, then a tie wherever both have come to."""
-    share = computed(lambda: min(1.0, (time() / SECONDS) % 1 * 1.25))
-    until = lambda late: computed(lambda: f"{max(.4, 100 * min(1, (share() * 1.14 - late))):.2f}%")
+def laid(share, height):
+    """Track that is laid as far as a share of the way: the spine first, then the rails, then a tie wherever both have come to."""
+    until = lambda late: computed(lambda: f"{max(.4, 100 * min(1, share() - late)):.2f}%")
     offset = lambda right, down: curves.curve((LAID.points + right * LAID.sides - down * LAID.ups).tolist())
     lines = [(offset(0, UNDER), SPINE, 0, RED, 16), *((offset(side * GAUGE / 2, DOWN), RAIL, .14, STEEL, 12) for side in (-1, 1))]
     bodies = [model(computed(lambda line=line, radius=radius, end=until(late), sides=sides: curves.tube(line, radius, end=end(), radial_segments=sides, segments=1)), material=made)
@@ -81,6 +80,13 @@ def laying(time):
     places = LAID.places(44)
     at = np.array([beside(place, up=-DOWN) for place in places])
     facing = np.array([turned(np.negative(place.right), place.up) for place in places])
-    there = computed(lambda: np.array([1.0 if index / 43 < share() * 1.2 - .19 else 0.001 for index in range(44)]))
+    there = computed(lambda: np.array([1.0 if index / 43 < share() - .17 else 0.001 for index in range(44)]))
     return shown(lit(*bodies, instances(model(BRACKET, material=RED), at, rotation=facing, scale=there), *columns(LAID, 5), paper(0, .6),
-                     camera((-9, 14, 25), (1.2, 2.1, -.2), fov="25deg")), 400), share
+                     camera((-9, 14, 25), (1.2, 2.1, -.2), fov="25deg")), height)
+
+
+def laying(time):
+    """The track being laid, over and over, and three moments of it that stand still."""
+    going = computed(lambda: min(1.2, (time() / SECONDS) % 1 * 1.5))
+    stills = [kit.figure(laid(lambda share=share: share, 110), label=f"end=\"{share:.0%}\"") for share in (.3, .6, .9)]
+    return kit.figure(laid(going, 258), kit.comparison(stills))

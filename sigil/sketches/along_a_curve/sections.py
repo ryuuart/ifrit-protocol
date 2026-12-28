@@ -1,6 +1,8 @@
 """Any section along any curve: five sections by four curves, each cell one call with two words in it."""
 
-from math import cos, sin, tau
+from math import cos, pi, sin, tau
+
+import numpy as np
 
 from sigil import curves, kit, shapes, solids
 from sigil.elements import box, grid, text
@@ -14,7 +16,16 @@ from along_a_curve.track import INK, RED, turned
 CELL = 5.5, 3.5                         # how wide and how high a cell is, in units of the scene
 UNIT = 54                               # units of the page to one of those
 STEEL = material("#d3d5d8", metallic=1, roughness=.27)
-TURN = .78                              # how far each is turned to be seen from its end
+TURNED = {"Hill": (.16, .8), "Helix": (.2, .62), "Loop": (.16, .8), "Knot": (.1, .3)}     # radians each is tipped and turned, for its first cut to face the viewer
+
+
+def coil():
+    """Two turns of a helix that comes straight in from the front and leaves straight."""
+    turns = np.linspace(pi, 5 * pi, 33)
+    wound = np.stack([(turns / pi - 3) * .8, .82 * np.cos(turns), .82 * np.sin(turns)], 1)
+    inwards, outwards = wound[1] - wound[0], wound[-1] - wound[-2]
+    far = np.array([5, 3.5, 2, 1])[:, None]
+    return [*(wound[0] - far * inwards).tolist(), *wound.tolist(), *(wound[-1] + far[::-1] * outwards).tolist()]
 
 
 def knot(turn):
@@ -23,31 +34,32 @@ def knot(turn):
     return away * cos(turn), away * sin(turn), .5 * sin(1.5 * turn)
 
 
+BEGUN = tau / 3 - 1.1                    # where the knot is begun: its first cut is then where it dives through its middle
 CURVES = {
     "Hill": curves.curve([(-2.3, -.7, 0), (-1.5, -.6, 0), (0, .75, 0), (1.5, -.6, 0), (2.3, -.7, 0)], upright=True),
-    "Helix": curves.curve([(-2.1 + 4.2 * at / 25, .8 * cos(tau * at / 11), .8 * sin(tau * at / 11)) for at in range(26)]),
+    "Helix": curves.curve(coil()),
     "Loop": curves.curve([(-2.3, -1.05, .3), (-1.2, -1.05, .28), *[(1.02 * sin(turn), -1.02 * cos(turn), .25 - .5 * turn / tau) for turn in (tau * at / 16 for at in range(17))],
                           (1.2, -1.05, -.28), (2.3, -1.05, -.3)]),
-    "Knot": curves.curve([knot(2 * tau * at / 48) for at in range(48)], closed=True),
+    "Knot": curves.curve([knot(BEGUN + 2 * tau * at / 48) for at in range(48)], closed=True),
 }
 SAID = {"Hill": "upright=True", "Helix": "carried", "Loop": "carried", "Knot": "closed=True, carried"}
 
 
-def letter(said="R", size=.78):
+def letter(said="R", size=.7):
     """A letter as it is drawn, its hole and all, about the middle of itself."""
     outline = layout(said, font_family=kit.SANS, font_size=size, font_weight=700).outline()
     left, top, wide, high = outline.bounds()
     return outline.transformed((1, 0, 0, 1, -left - wide / 2, -top - high / 2))
 
 
-HEAD, FOOT, WEB = .26, .4, .07
+HEAD, FOOT, WEB = .26, .42, .07
 SECTIONS = {
     "A round tube": ("shapes.circle(…)", shapes.circle(radius=.2)),
     "A rail": ("shapes.polygon(…)", shapes.polygon(
-        [(-HEAD / 2, -.28), (HEAD / 2, -.28), (HEAD / 2, -.13), (WEB / 2, -.09), (WEB / 2, .17), (FOOT / 2, .22), (FOOT / 2, .28), (-FOOT / 2, .28),
-         (-FOOT / 2, .22), (-WEB / 2, .17), (-WEB / 2, -.09), (-HEAD / 2, -.13)], corner_radius=.03)),
+        [(-HEAD / 2, -.3), (HEAD / 2, -.3), (HEAD / 2, -.15), (WEB / 2, -.1), (WEB / 2, .19), (FOOT / 2, .24), (FOOT / 2, .3), (-FOOT / 2, .3),
+         (-FOOT / 2, .24), (-WEB / 2, .19), (-WEB / 2, -.1), (-HEAD / 2, -.15)], corner_radius=.03)),
     "A band with words": ("curves.ribbon(line, .5)", None),
-    "A star": ("shapes.star(…)", shapes.star(radius=.32)),
+    "A star": ("shapes.star(…)", shapes.star(radius=.33, inner_radius=.15)),
     "A letter": ("layout(\"R\").outline()", letter()),
 }
 WORDS = "END TO END"
@@ -69,10 +81,10 @@ def cell(line, section):
 def crossing():
     wide, high = CELL
     across, down = len(CURVES), len(SECTIONS)
-    bodies = [group(cell(line, section), position=((column - (across - 1) / 2) * wide, ((down - 1) / 2 - row) * high, 0), rotation=(.16, TURN, 0))
-              for row, (_, section) in enumerate(SECTIONS.values()) for column, line in enumerate(CURVES.values())]
+    bodies = [group(cell(line, section), position=((column - (across - 1) / 2) * wide, ((down - 1) / 2 - row) * high, 0), rotation=(*TURNED[name], 0))
+              for row, (_, section) in enumerate(SECTIONS.values()) for column, (name, line) in enumerate(CURVES.items())]
     tall = down * high
-    wall = plane(60, 60, position=(0, 0, -2.1), material=material(WALL, emissive=WALL, emissive_strength=.32, roughness=1, specular=0), receive_shadow=False)
+    wall = plane(60, 60, position=(0, 0, -4.4), material=material(WALL, emissive=WALL, emissive_strength=.32, roughness=1, specular=0), receive_shadow=False)
     away = 60.0
     seen = camera((0, 0, away), (0, 0, 0), fov=2 * tall / 2 / away)
     heads = [box(text(name, classes="label"), text(SAID[name], classes="code")) for name in CURVES]

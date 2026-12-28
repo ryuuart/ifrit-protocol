@@ -14,17 +14,25 @@ class Element(NamedTuple):
     places: list
 
 
-def bend(x, z, heading, turned, radius, ease_in, ease_out, before=0.0, after=0.0):
-    """Places round a bend on the level, one every 3 m, and the way it leaves.
+def bend(x, z, heading, turned, radius, ease_in, ease_out, speed, before=0.0, after=0.0):
+    """Places round a bend on the level, one every 3 m.
 
-    It bends evenly more over ``ease_in`` metres until it is as tight as ``radius``, and evenly less over ``ease_out``: from a line
-    straight into a circle a rider would be thrown sideways at once. ``before`` and ``after`` are how tightly it bends at its two
-    ends. A heading of 0 is to the right, and it turns away from the viewer.
+    From a line straight into a circle a rider would be thrown sideways at once, so it bends more over ``ease_in`` metres until it is
+    as tight as ``radius``, and less over ``ease_out``. A slight bend already asks for much of the lean at speed, so it is the lean
+    at so many metres a second that is made to grow smoothly, and the bend is what that lean is right for. ``before`` and ``after``
+    are how tightly it bends at its two ends. A heading of 0 is to the right, and it turns away from the viewer.
     """
-    tight = 1 / radius
-    held = (turned - (before + tight) / 2 * ease_in - (tight + after) / 2 * ease_out) / tight
+    tight, pull = 1 / radius, speed ** 2 / 9.81
+
+    def easing(low, high, share):
+        low, high = np.arctan(pull * low), np.arctan(pull * high)
+        return np.tan(low + (high - low) * eased(share)) / pull
+
+    share = np.linspace(0, 1, 2001)
+    held = (turned - ease_in * easing(before, tight, share).mean() - ease_out * easing(tight, after, share).mean()) / tight
     along = np.linspace(0, ease_in + held + ease_out, 4001)
-    tightness = np.interp(along, [0, ease_in, ease_in + held, along[-1]], [before, tight, tight, after])
+    tightness = np.where(along < ease_in + held, easing(before, tight, np.clip(along / ease_in, 0, 1)),
+                         easing(tight, after, np.clip((along - ease_in - held) / ease_out, 0, 1)))
     ways = heading + np.concatenate([[0], np.cumsum((tightness[1:] + tightness[:-1]) / 2 * along[1])])
     middle = (ways[1:] + ways[:-1]) / 2
     across, back = (np.concatenate([[0], np.cumsum(way(middle) * along[1])]) for way in (np.cos, np.sin))
@@ -69,21 +77,21 @@ def hill(x, z, long, low, high, count=11):
 
 BACK, FRONT = -13.4, 10.4                # how deep the station and the lift stand, and the straight before the loop
 
-TURN = fitted(FRONT - BACK, lambda radius: bend(-18, BACK, pi, pi, radius, 15, 15), 6, 14)
-LOOP = loop(TURN[-1][0] + 10, 2.4, FRONT, foot=17, crown=4.4, aside=2.8)
-OUT, FRONTMOST = LOOP[-1][0] + 4, LOOP[-1][2]
-HILL = 38                               # how long the hill is
-ROUND = bend(OUT + HILL, FRONTMOST, 0, 4 * pi, 8.8, 18, 9, after=1 / 12)
-HOME = fitted(ROUND[-1][1] - BACK, lambda radius: bend(*ROUND[-1], 0, pi, radius, 4, 18, before=1 / 12), 8, 18)
+TURN = fitted(FRONT - BACK, lambda radius: bend(-18, BACK, pi, pi, radius, 20, 20, 17), 5, 14)
+LOOP = loop(TURN[-1][0] + 5, 2.4, FRONT, foot=17, crown=4.4, aside=2.8)
+OUT, FRONTMOST = LOOP[-1][0] + 2, LOOP[-1][2]
+HILL = 34                               # how long the hill is
+ROUND = bend(OUT + HILL, FRONTMOST, 0, 4 * pi, 8.8, 28, 9, 18, after=1 / 12)
+HOME = fitted(ROUND[-1][1] - BACK, lambda radius: bend(*ROUND[-1], 0, pi, radius, 4, 22, 15, before=1 / 12), 8, 18)
 
 ELEMENTS = [
-    Element("Station", "held", [(31, 2.8, BACK), (24, 2.8, BACK), (17, 2.8, BACK), (11, 2.8, BACK)]),
+    Element("Station", "held", [(26, 2.8, BACK), (21, 2.8, BACK), (16, 2.8, BACK), (11, 2.8, BACK)]),
     Element("Lift", "held", [(7, 3.6, BACK), *[(7 - 20.5 * share, 3.6 + 18.2 * share, BACK) for share in (.17, .33, .5, .67, .83)],
                              (-14, 21.9, BACK), (-18, 22.4, BACK)]),
     Element("Drop", "banked", raised(TURN, lambda share: 22.4 - 20 * eased(min(1, share * 1.05)))
-            + [(TURN[-1][0] + 3.5, 2.4, FRONT), (TURN[-1][0] + 7, 2.4, FRONT)]),
+            + [(TURN[-1][0] + 2.5, 2.4, FRONT)]),
     Element("Loop", "pushed", LOOP),
-    Element("Hill", "held", [(OUT, 2.5, FRONTMOST), *hill(OUT, FRONTMOST, HILL, 2.5, 7.8)]),
+    Element("Hill", "held", [(OUT, 2.5, FRONTMOST), *hill(OUT, FRONTMOST, HILL, 2.5, 6.7)]),
     Element("Helix", "banked", raised(ROUND, lambda share: 2.5 + 10 * share)),
     Element("Return", "banked", raised(HOME, lambda share: 12.5 - 9.7 * eased(share))),
 ]

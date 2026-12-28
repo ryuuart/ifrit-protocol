@@ -9,7 +9,7 @@ from sigil import curves, shapes, solids
 from sigil.curves import Frame
 from sigil.world import cuboid, cylinder, group, instances, material, model
 
-from along_a_curve.ride import AHEAD, AT, LENGTH, PLACES, RIDE, STARTS, Run, beside
+from along_a_curve.ride import AHEAD, AT, RIDE, STARTS, Run, beside
 
 DOWN = 1.1                              # how far under the heart the rails are
 GAUGE, RAIL = 1.24, 0.13                # from rail to rail, and how thick half of one is
@@ -65,52 +65,100 @@ def rods(pairs, radius, made):
                      scale=np.stack([thick, long, thick], 1))
 
 
-def columns(run: Run, spacing=6.4):
-    """What holds the track up: a post under the spine every so often, a braced pair where it is high, and legs to the loop."""
-    posts, braces, feet = [], [], []
-    for distance in np.arange(2, LENGTH, spacing):
-        at = run.place(distance)
-        x, y, z = beside(at, up=-UNDER - SPINE * .6)
-        if at.up[1] < .25 or y < .5 or STARTS["Loop"] - 2 < distance < STARTS["Hill"] - 4:
+HEART, STEELWORK = 1.6, .6              # how near a post may come to the line of the hearts, and to the middle of the spine
+
+
+def nearest(points, one, other):
+    """How near a rod from one point to another comes to any of some points."""
+    one, along = np.array(one, float), np.subtract(other, one)
+    share = np.clip((points - one) @ along / (along @ along), 0, 1)
+    return float(np.linalg.norm(points - one - share[:, None] * along, axis=1).min())
+
+
+def columns(run: Run, spacing=6.0):
+    """What holds the track up, a foot every so often: no part of it stands where the train goes.
+
+    A post stands straight under the spine, and where it is high a braced pair does. Where the line comes by again beneath, the
+    track is held from beside it, by an arm to a post outside the lower round, and a lower round is held by such a post too.
+    """
+    spine = run.points - UNDER * run.ups
+    along = np.arange(len(spine)) * run.length / len(spine)
+
+    def clear(rods, own):
+        """Whether rods keep off the riders everywhere, and off the spine everywhere but at their own place."""
+        apart = np.abs(along - own)
+        elsewhere = spine[(np.minimum(apart, run.length - apart) if run.closed else apart) > 3]
+        return all(nearest(run.points, *each) > HEART and nearest(elsewhere, *each) > STEELWORK for each in rods)
+
+    posts, arms, braces = [], [], []
+    loop = STARTS["Loop"] + 5, STARTS["Hill"] - 9
+    stations = [run.place(distance) for distance in np.arange(2, run.length - 1, spacing) if not (run.closed and loop[0] < distance < loop[1])]
+    owns = [distance for distance in np.arange(2, run.length - 1, spacing) if not (run.closed and loop[0] < distance < loop[1])]
+    for at, own in sorted(zip(stations, owns), key=lambda each: -beside(each[0], up=-UNDER)[1]):
+        x, y, z = held = beside(at, up=-UNDER)
+        if y < .6:
             continue
-        below = (np.hypot(PLACES[:, 0] - x, PLACES[:, 2] - z) < 1.9) & (PLACES[:, 1] < y - 1)
-        if below.any():
+        # By an arm to a post that stands already.
+        near = [post for post in posts if len(post) == 3 and np.hypot(post[0][0] - x, post[0][2] - z) < 3.4 and post[1][1] > y]
+        near = [((post[0][0], y, post[0][2]), held) for post in near]
+        near = [arm for arm in near if clear([arm], own)]
+        if near:
+            arms.append(near[0])
             continue
-        if y < 6.5:
-            posts.append(((x, 0, z), (x, y, z)))
-            feet.append((x, z))
+        if at.up[1] > .25 and y > 6.5:
+            legs, crossed = _pair(at, y)
+            if clear([*legs, *crossed], own):
+                posts += legs
+                braces += crossed
+                continue
+        elif at.up[1] > .25 and clear([((x, 0, z), held)], own):
+            posts.append(((x, 0, z), held))
             continue
-        # Two legs apart across the track, which a rod joins and two cross at every 4.5 m or so.
-        away = np.array([-at.forward[2], at.forward[0]])
-        away /= hypot(*away)
-        apart = lambda height: (.22 + .11 * (y - height)) * away
-        levels = np.linspace(0, y, round(y / 4.6) + 1)
-        for side in (-1, 1):
-            foot, head = side * apart(0), side * apart(y)
-            posts.append(((x + foot[0], 0, z + foot[1]), (x + head[0], y, z + head[1])))
-            feet.append((x + foot[0], z + foot[1]))
-        for low, high in pairwise(levels):
-            one, other = apart(low), apart(high)
-            braces += [((x - side * one[0], low, z - side * one[1]), (x + side * other[0], high, z + side * other[1])) for side in (-1, 1)]
-            if low:
-                braces.append(((x - one[0], low, z - one[1]), (x + one[0], low, z + one[1])))
-    if not run.closed:
-        return _standing(posts, braces, feet)
-    # The loop is held by a pair of legs at each of its two sides, where it runs straight up and straight down.
-    loop = np.flatnonzero((AT > STARTS["Loop"]) & (AT < STARTS["Hill"]))
-    for picked, way in ((loop[AHEAD[loop, 1].argmax()], 1), (loop[AHEAD[loop, 1].argmin()], -1)):
-        x, y, z = beside(run.place(AT[picked]), up=-UNDER)
+        # Out to the side the spine is on, as far as it has to be for a post to pass what lies beneath.
+        out = -np.array([at.up[0], at.up[2]])
+        out /= max(hypot(*out), 1e-6)
+        for reach in np.arange(1.2, 6, .3):
+            foot = x + out[0] * reach, z + out[1] * reach
+            post, arm = ((foot[0], 0, foot[1]), (foot[0], y + .3, foot[1])), ((foot[0], y, foot[1]), held)
+            if clear([post, arm], own):
+                posts.append((*post, "outside"))
+                arms.append(arm)
+                break
+    if run.closed:
+        posts += _loop_legs(run, clear)
+    feet = [(post[0][0], post[0][2]) for post in posts]
+    return _standing([post[:2] for post in posts], arms, braces, feet)
+
+
+def _pair(at, y):
+    """Two legs apart across the track, which a rod joins and two cross at every 4.5 m or so."""
+    x, _, z = beside(at, up=-UNDER)
+    away = np.array([-at.forward[2], at.forward[0]])
+    away /= hypot(*away)
+    apart = lambda height, side: (x + side * (.22 + .11 * (y - height)) * away[0], height, z + side * (.22 + .11 * (y - height)) * away[1])
+    crossed = []
+    for low, high in pairwise(np.linspace(0, y, round(y / 4.6) + 1)):
+        crossed += [(apart(low, -side), apart(high, side)) for side in (-1, 1)]
+        if low:
+            crossed.append((apart(low, -1), apart(low, 1)))
+    return [(apart(0, side), apart(y, side)) for side in (-1, 1)], crossed
+
+
+def _loop_legs(run: Run, clear):
+    """Two legs to each side of the loop, where it runs straight up and straight down, splayed until they pass the track at its foot."""
+    within = np.flatnonzero((AT > STARTS["Loop"]) & (AT < STARTS["Hill"]))
+    legs = []
+    for picked, way in ((within[AHEAD[within, 1].argmax()], 1), (within[AHEAD[within, 1].argmin()], -1)):
+        x, y, z = held = tuple((run.points[picked] - UNDER * run.ups[picked]).tolist())
         for deep in (-1, 1):
-            foot = (x + 2.6 * way, z + 2.1 * deep)
-            posts.append(((foot[0], 0, foot[1]), (x, y, z)))
-            feet.append(foot)
-        braces.append(((x + 1.3 * way, y / 2, z - 1.05), (x + 1.3 * way, y / 2, z + 1.05)))
-    return _standing(posts, braces, feet)
+            tried = [((x + aside * way, 0, z + deep * apart), held) for apart in np.arange(2.4, 9, .3) for aside in (2.6, 3.4, 1.8)]
+            legs += [leg for leg in tried if clear([leg], AT[picked])][:1]
+    return legs
 
 
-def _standing(posts, braces, feet):
-    """Posts, each on its foot, and what braces them."""
-    return [rods(posts, .17, WHITE), rods(braces, .065, WHITE) if braces else None,
+def _standing(posts, arms, braces, feet):
+    """Posts, each on its foot, the arms that reach from them, and what braces them."""
+    return [rods(posts, .17, WHITE), rods(arms, .13, WHITE) if arms else None, rods(braces, .065, WHITE) if braces else None,
             instances(cylinder(.46, .2, material=INK), np.array([(x, .1, z) for x, z in feet]))]
 
 
@@ -121,6 +169,7 @@ HULL = solids.extrude(shapes.polygon([(-1.12, .72), (-1.12, -.02), (-.86, -.12),
 SEAT = solids.extrude(shapes.polygon([(-.13, .46), (-.2, -.5), (-.05, -.58), (.06, -.5), (.14, .3), (.5, .34), (.5, .46)], corner_radius=.07),
                       .46, bevel_size=.05, bevel_segments=3)
 BAR = curves.tube(curves.curve([(.52, -.3, -.2), (.4, .06, -.2), (.3, .12, 0), (.4, .06, .2), (.52, -.3, .2)]), .035, radial_segments=8)
+HOOP = curves.tube(curves.curve([(.8, -.42, -.52), (.98, -.1, -.5), (1.1, .16, -.36), (1.13, .2, 0), (1.1, .16, .36), (.98, -.1, .5), (.8, -.42, .52)]), .045, radial_segments=12)
 BOGIES = .72                            # how far ahead of the middle and behind it a car stands on the rails
 
 
@@ -143,6 +192,7 @@ def car(made, **placed):
         model(HULL, position=(0, -.08, 0), material=made),
         [model(SEAT, position=(x, -.12, z), material=WHITE) for x in (-.6, .22) for z in (-.29, .29)],
         [model(BAR, position=(x, .0, z), material=STEEL) for x in (-.6, .22) for z in (-.29, .29)],
+        model(HOOP, material=STEEL),
         cuboid(1.9, .12, .5, radius=.04, position=(0, -.76, 0), material=GREY),
         [cuboid(.34, .1, 1.5, radius=.04, position=(x, -.79, 0), material=GREY) for x in (-BOGIES, BOGIES)],
         cuboid(.6, .07, .07, position=(-1.3, -.74, 0), material=STEEL), wheels(), **placed)

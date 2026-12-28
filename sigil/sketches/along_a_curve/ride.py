@@ -11,8 +11,10 @@ from sigil.curves import Frame
 from along_a_curve.layout import ELEMENTS, smooth
 
 GRAVITY = 9.81
-CHAIN, CREST = 4.0, 3.0                 # metres a second on the lift, and over its top
+CHAIN = 4.0                             # metres a second on the lift, where it is let go, and where the brakes leave it
 RUBBING = 0.018                         # metres of height that a metre of track takes
+BRAKES = 22.0                           # metres before the station over which it is braked
+CARS, COUPLED = 5, 2.75                 # how many cars there are, and how far one is from the next
 EASE = 2.6                              # metres of line over which a roll is spread
 COUNT = 720
 
@@ -53,11 +55,29 @@ SIDE = np.cross(AHEAD, LEVEL)
 STARTS = {element.name: float(AT[np.linalg.norm(PLACES - element.places[0], axis=1).argmin()]) for element in ELEMENTS}
 STARTS["Station"] = 0.0
 ENDS = dict(zip(STARTS, [*list(STARTS.values())[1:], LENGTH]))
-TOP = int(PLACES[:, 1].argmax())
 
-SPEED = np.sqrt(2 * GRAVITY * np.maximum(PLACES[TOP, 1] - PLACES[:, 1] - RUBBING * ((AT - AT[TOP]) % LENGTH), 0) + CREST ** 2)
-SPEED[:TOP] = CHAIN
-TIMES = np.concatenate([[0], np.cumsum(STEP / SPEED)])          # when each place is passed, and the lap at the end
+
+def _going():
+    """How fast the train goes as its middle car passes each place, and the place where the chain lets it go.
+
+    The cars are coupled, so a train is as fast as the mean height of all of them has it, wherever each may be. It is let go where
+    that is highest, which is a little after its first car is over the top.
+    """
+    ahead = COUPLED * (np.arange(CARS) - (CARS - 1) / 2)
+    height = np.mean([np.interp((AT + far) % LENGTH, np.append(AT, LENGTH), np.append(PLACES[:, 1], PLACES[0, 1])) for far in ahead], axis=0)
+    let_go = int(height.argmax())
+    fallen, run = height[let_go] - height, (AT - AT[let_go]) % LENGTH
+    square = CHAIN ** 2 + 2 * GRAVITY * (fallen - RUBBING * run)
+    braked = AT > LENGTH - BRAKES
+    first = square[np.flatnonzero(braked)[0]]
+    square[braked] = CHAIN ** 2 + (first - CHAIN ** 2) * (LENGTH - AT[braked]) / BRAKES
+    square[:let_go] = CHAIN ** 2
+    return np.sqrt(square), let_go
+
+
+SPEED, LET_GO = _going()
+AHEAD_BY = COUPLED * (CARS - 1) / 2     # how far the first car is before the middle one
+TIMES = np.concatenate([[0], np.cumsum(STEP / SPEED)])          # when the middle car is at each place, and the lap at the end
 
 # What a rider is pushed by, in g: the seat holds him up, and turns him where the line turns. It is square to the line.
 PUSH = SPEED[:, None] ** 2 * BEND / GRAVITY + np.array([0., 1, 0])
@@ -147,9 +167,8 @@ def beside(place: Frame, right=0.0, up=0.0, ahead=0.0):
 
 
 def distance_at(time) -> float:
-    """How far the lead car has gone so many seconds after it left the station."""
-    laps, time = divmod(time, TIMES[-1])
-    return float(np.interp(time, TIMES, np.arange(COUNT + 1) * STEP))
+    """How far the first car has gone so many seconds after the middle one left the station's first place."""
+    return float(np.interp(time % TIMES[-1], TIMES, np.arange(COUNT + 1) * STEP)) + AHEAD_BY
 
 
 def reading(values, distance) -> float:
@@ -157,14 +176,43 @@ def reading(values, distance) -> float:
     return float(np.interp(distance % LENGTH, np.append(AT, LENGTH), np.append(values, values[0])))
 
 
+def going(distance) -> float:
+    """How fast the train goes when its first car is so far along the line."""
+    return reading(SPEED, distance - AHEAD_BY)
+
+
 def lean(ups):
     """How far each place leans from the vertical to its right, in degrees."""
     return np.degrees(np.arctan2(dot(ups, SIDE), dot(ups, LEVEL))[:, 0])
 
 
+def turned_past(name):
+    """How far a run is rolled past the one whose up is carried, at each place, in degrees that run on past a whole turn."""
+    if name == "Banked":
+        return np.degrees(ROLL)
+    # An upright line may turn over within a metre, so it is followed at more places than there are.
+    finer = 6
+    kept, stood = (curves.along({"Carried": CARRIED, "Upright": UPRIGHT}[each], COUNT * finer) for each in ("Carried", name))
+    turn = [np.arctan2(np.dot(one.up, other.right), np.dot(one.up, other.up)) for one, other in zip(stood, kept)]
+    return np.degrees(np.unwrap(turn))[::finer]
+
+
 def felt(ups):
-    """What a rider is pushed by at each place, in g: through the seat, and to the right."""
+    """What the rider in the middle car is pushed by at each place, in g: through the seat, and to the right."""
     return dot(PUSH, ups)[:, 0], dot(PUSH, np.cross(AHEAD, ups))[:, 0]
+
+
+def felt_at(distance, speed):
+    """What a rider so far along the ride is pushed by at so many metres a second, in g: through the seat, and to the right."""
+    place, bend = RIDE.place(distance), [reading(BEND[:, way], distance) for way in range(3)]
+    push = np.multiply(bend, speed ** 2 / GRAVITY) + (0, 1, 0)
+    return float(push @ place.up), float(push @ place.right)
+
+
+def most_to_a_side() -> float:
+    """The worst push to a side that any car gets anywhere on the ride, in g. The track is leaned for the middle one."""
+    cars = COUPLED * (np.arange(CARS) - (CARS - 1) / 2)
+    return max(abs(felt_at(at + far, speed)[1]) for at, speed in zip(AT[::2], SPEED[::2]) for far in cars)
 
 
 def rolled(ups):
