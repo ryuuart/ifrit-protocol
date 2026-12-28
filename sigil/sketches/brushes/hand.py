@@ -15,6 +15,12 @@ from brushes.tools import BROWN, GREEN, PETROL, SOOT, VERMILION
 
 ALONG = np.linspace(0, 1, 60)
 SWELL = np.sin(ALONG * pi)
+
+#: What each hand does along a stroke, as a share of what it can: no two of them move alike.
+LEANED_ON = np.interp(ALONG, (0, 0.22, 0.45, 1), (0, 1, 0.85, 0))                             # pressed at once, and let go slowly
+LAID_DOWN = smoothstep(0.12, 0.42, ALONG) * (1 - smoothstep(0.72, 0.95, ALONG))                # tilted down, along on the side, and up
+ROLLED = 0.5 - 0.5 * np.cos(3 * pi * ALONG)                                                    # the barrel to and fro and to again
+SWUNG = 0.5 + 0.5 * np.sin(tau * ALONG)                                                        # the wrist out, and in past the middle
 UPRIGHT = -pi / 2                               # the way a pen leans that leans away from who holds it
 
 #: One brush for all of the crossing: a small chisel that strays a little, so that there is something for every setting to change.
@@ -24,32 +30,34 @@ PLAIN = Brush(size=22, tip=Path.rounded_rect(-0.5, -0.5, 1, 1, 0.15), dab=0.5, s
 #: What each setting goes through while the hand goes from the one end of what it does to the other.
 RANGE = {
     "size": (0.12, 1.5), "dab": (0.25, 1.7), "spacing": (0.35, 5), "offset": (0, 1), "scatter": (0, 5),
-    "density": (0.04, 1), "flow": (0.06, 1.4), "roundness": (0.2, 2.5), "rotate": (0, pi),
+    "density": (0.04, 1), "flow": (0.06, 1.4), "roundness": (0.2, 2.5), "rotate": (0, tau),
 }
+DOWN = {("speed", "size"), ("speed", "density"), ("speed", "flow")}      # a quicker hand leaves less, so here the range is gone through backward
 
-#: Slow at both ends and quick in the middle: when the hand was at each place, in seconds.
-CLOCK = np.concatenate([[0], np.cumsum(1 / (0.12 + SWELL[1:] ** 2))])
+#: Slow, and quicker to the end, as a stroke is flicked away: when the hand was at each place, in seconds.
+CLOCK = np.concatenate([[0], np.cumsum(1 / (0.10 + ALONG[1:] ** 1.6))])
 CLOCK = CLOCK / CLOCK[-1] * 0.6
 
 HANDS = {
-    "pressure": ("How hard it presses", dict(pressure=SWELL), SWELL, (0, 1)),
-    "tilt": ("How far it lies down", dict(tilt=ALONG), ALONG, (0, 1)),
-    "twist": ("How the barrel is turned", dict(twist=ALONG * tau), ALONG, (0, tau)),
-    "azimuth": ("Which way it leans", dict(azimuth=(ALONG - 0.5) * pi), ALONG, (-pi / 2, pi / 2)),
-    "speed": ("How fast it goes", dict(time=CLOCK), None, (0, 640)),
+    "pressure": ("How hard it presses: 0 to 1", dict(pressure=LEANED_ON), LEANED_ON, (0, 1)),
+    "tilt": ("How far it lies down: 0 upright, 1 flat", dict(tilt=LAID_DOWN), LAID_DOWN, (0, 1)),
+    "twist": ("How the barrel is turned: 0 to 360°", dict(twist=ROLLED * tau), ROLLED, (0, tau)),
+    "azimuth": ("Which way it leans: −90° to 90°", dict(azimuth=(SWUNG - 0.5) * pi), SWUNG, (-pi / 2, pi / 2)),
+    "speed": ("How fast it goes: 0 to 640 a second", dict(time=CLOCK), None, (0, 640)),
 }
 KNOWN = {
     ("pressure", "size"): "a brush pen", ("pressure", "density"): "a stick of charcoal", ("tilt", "roundness"): "the side of a lead",
-    ("twist", "rotate"): "a turned nib", ("azimuth", "offset"): "a leaning pen", ("speed", "flow"): "a quick wet brush",
-    ("speed", "spacing"): "a dotting wheel", ("tilt", "size"): "a stick laid down", ("tilt", "scatter"): "a tilted airbrush",
+    ("twist", "rotate"): "a turned nib", ("azimuth", "offset"): "a leaning pen", ("speed", "flow"): "a quick dry brush",
+    ("speed", "size"): "a flooding pen", ("tilt", "size"): "a stick laid down", ("tilt", "scatter"): "a tilted airbrush",
 }
-WIDE, HIGH, FIRST = 128, 78, 200
-LINE = shapes.curve([(10, 46), (40, 32), (86, 52), (118, 36)])
+WIDE, HIGH, FIRST = 128, 86, 200
+LINE = shapes.curve([(14, 48), (42, 35), (84, 54), (114, 39)])
 
 
 def answering(hand: str, setting: str) -> Brush:
     """The plain brush with one setting that answers one thing the hand does."""
-    return replace(PLAIN, **{f"{setting}_by": Drive(hand, RANGE[setting], over=HANDS[hand][3])})
+    factors = RANGE[setting][::-1] if (hand, setting) in DOWN else RANGE[setting]
+    return replace(PLAIN, **{f"{setting}_by": Drive(hand, factors, over=HANDS[hand][3])})
 
 
 def told(hand: str) -> np.ndarray:
@@ -83,18 +91,30 @@ def crossing() -> Element:
                 at = (1, 0, 0, 1, column * WIDE, row * HIGH)
                 ink = VERMILION if (hand, setting) in KNOWN else SOOT
                 brush.paint(pen, LINE.transformed(at), answering(hand, setting), color=ink, seed=2, **{"azimuth": UPRIGHT, **given})
+        pen.stroke(kit.PALETTE.ash)
+        pen.stroke_width(0.75)
+        for row in range(len(HANDS)):
+            pen.line(0, row * HIGH + 0.5, WIDE * len(RANGE), row * HIGH + 0.5)
 
-    names = [text(KNOWN.get((hand, setting), ""), classes="caption", padding=(HIGH - 15, 0, 0, 10), height=HIGH, color=kit.PALETTE.warm)
-             for hand in HANDS for setting in RANGE]
-    heads = [box(text(name, classes="label"), text(f"{low:g} to {high:.3g}", classes="caption"), gap=1, padding=(0, 0, 6, 10)) for name, (low, high) in RANGE.items()]
-    sides = [box(text(f'{number}  "{hand}"', classes="label"), text(said, classes="caption"), curve_of(hand), gap=3, height=HIGH)
+    def named(hand: str, setting: str) -> Element:
+        return text(KNOWN.get((hand, setting), ""), classes="caption", line_height=1.1, padding=(63, 0, 0, 10), height=HIGH, color=kit.PALETTE.warm)
+
+    def ranged(name: str) -> str:
+        low, high = RANGE[name]
+        return "turned 0° to 360°" if name == "rotate" else f"× {low:g} to {high:.3g}"
+
+    names = [named(hand, setting) for hand in HANDS for setting in RANGE]
+    heads = [box(text(name, classes="label"), text(ranged(name), classes="caption"), gap=1, padding=(0, 0, 6, 10)) for name in RANGE]
+    sides = [box(text(f'{number}  "{hand}"', classes="label"), text(said, classes="caption", white_space="nowrap"), curve_of(hand), gap=3, height=HIGH, padding=(7, 0, 0, 0))
              for number, (hand, (said, *_)) in enumerate(HANDS.items(), 1)]
     return box(
         box(box(width=FIRST), *heads, display="grid", grid_template_columns=f"{FIRST}px repeat({len(RANGE)}, {WIDE}px)"),
         box(box(sides, width=FIRST),
             box(canvas(draw, width=WIDE * len(RANGE), height=HIGH * len(HANDS), position="absolute", left=0, top=0),
                 box(names, display="grid", grid_template_columns=f"repeat({len(RANGE)}, {WIDE}px)"), position="relative"),
-            flex_direction="row"))
+            flex_direction="row"),
+        text("Each range is what the setting is multiplied by, and for rotate an angle that is added. A quick hand leaves less, so for speed the ranges of size, density and flow run from the greater to the less.",
+             classes="caption", padding=(4, 0, 0, FIRST)))
 
 
 # The four hands once more, as long as an arm: each in the setting that a real tool has for it.
@@ -112,7 +132,7 @@ LANES = {
     "The barrel": ("rotate_by=Drive(\"twist\")", GREEN, dict(twist=(0, 2 * tau)),
                    lambda: Brush(size=36, spacing="5px", flow=0.6, roundness=0.10, follow=False, size_by=UNEVEN,
                                  rotate_by=Drive("twist", (0, 2 * tau), over=(0, 2 * tau)))),
-    "Speed": ("flow_by=Drive(\"speed\"), density_by=Drive(\"speed\")", BROWN, dict(time=CLOCK * 2),
+    "Speed": ("flow_by=Drive(\"speed\", (1, 0.3)), density_by=Drive(\"speed\", (1, 0.12))", BROWN, dict(time=CLOCK * 2),
               lambda: Brush(size=40, dab=0.075, spacing="1.2px", count=22, scatter=0.5, scatter_over="area", flow=0.8,
                             dab_by=Drive("random", (0.5, 1.4)), flow_by=Drive("speed", (1, 0.3), over=(0, 1500)),
                             density_by=Drive("speed", (1, 0.12), over=(0, 1500)))),

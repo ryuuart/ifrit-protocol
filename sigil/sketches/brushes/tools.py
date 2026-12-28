@@ -1,4 +1,4 @@
-"""Eighteen tools and their inks: the ten in stock, called as they are, and eight that are one of them with a few words changed."""
+"""Sixteen tools and their inks: the ten in stock, called as they are, and six that are one of them with a few words changed."""
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -27,10 +27,12 @@ class Tool:
     name: str
     call: Callable[[], Brush]
     ink: str
-    how: str                                    # "dry", "wet" or "ink": what a paper makes of it
-    way: str                                    # how it tells a tone: "press", "lines", "steps" or "mist"
+    how: str                                    # how a paper meets it, a word of paper.MEETS
+    way: str                                    # how it tells a tone: "press", "hatch", "lines", "steps" or "mist"
     cannot: str
     size: float | None = None                   # the size it is drawn at here, where that is not its own
+    strength: float = 1.0                       # how much of the paper it hides where it lies whole
+    gaps: tuple[float, ...] = ()                # for one that hatches: how far its lines stand apart, a number for each way they are laid
 
     def __post_init__(self):
         self.brush = self.call() if self.size is None else replace(self.call(), size=self.size)
@@ -38,28 +40,27 @@ class Tool:
         self.multiply = self.brush.blend_mode == "multiply"
 
     def code(self) -> str:
-        return kit.source(self.call)
+        return f'"{self.how}"  {kit.source(self.call)}'
 
 
 TOOLS = [
-    Tool("Pencil", lambda: brush.pencil, "#26272c", "dry", "press", "Never black: it shines first."),
+    Tool("Pencil", lambda: brush.pencil, "#34353a", "lead", "hatch", "Dark comes slowly, line over line.", 2.6, 0.86, (4.4, 4.8)),
     Tool("Ink", lambda: brush.ink, SOOT, "ink", "lines", "No grey. The line swells instead.", 3.4),
     Tool("Nib", lambda: brush.nib, SOOT, "ink", "lines", "Pressing does nothing. Its way does.", 4.6),
     Tool("Marker", lambda: brush.marker, "#8d9a93", "ink", "steps", "One grey, and twice that over itself.", 15),
     Tool("Charcoal", lambda: brush.charcoal, SOOT, "dry", "press", "No clean edge, but it can be lifted.", 11),
-    Tool("Pastel", lambda: brush.pastel, GREEN, "dry", "press", "No line: it is all side.", 13),
-    Tool("Crayon", lambda: brush.crayon, VERMILION, "dry", "press", "Nothing wet lies over it.", 9),
-    Tool("Dry brush", lambda: brush.dry_brush, PETROL, "dry", "press", "It runs out by the way it has gone.", 17),
+    Tool("Pastel", lambda: brush.pastel, GREEN, "powder", "press", "No line: it is all side.", 17, 0.96),
+    Tool("Crayon", lambda: brush.crayon, VERMILION, "wax", "press", "It never gets to the bottom of the paper.", 9),
+    Tool("Dry brush", lambda: brush.dry_brush, PETROL, "bristle", "press", "Every stroke runs dry, a short one too.", 17),
     Tool("Watercolour", lambda: brush.watercolor, PETROL, "wet", "steps", "Never lighter than it was.", 24),
     Tool("Spray", lambda: brush.spray, VIOLET, "ink", "mist", "It cannot keep to an edge.", 22),
-    Tool("2B", lambda: replace(LEAD, size=6, density=0.9, flow=0.5), "#26272c", "dry", "press", "No fine line for long."),
-    Tool("2H", lambda: replace(LEAD, size=3, density=0.6, flow=0.4), "#3a3d45", "dry", "press", "No dark, however it is pressed."),
-    Tool("Coloured pencil", lambda: replace(LEAD, size=5, dab=0.4, flow=0.3), OCHRE, "dry", "press", "It cannot be lifted again."),
+    Tool("2B", lambda: replace(LEAD, size=4.6, density=0.9, flow=0.5), "#26272c", "lead", "hatch", "No fine line for long.", None, 0.95, (5.6,)),
+    Tool("2H", lambda: replace(LEAD, size=1.6, density=0.8, flow=0.6), "#74767b", "lead", "hatch", "It covers in the end, and is grey still.", None, 0.75, (2.9, 3.2, 3.6)),
+    Tool("Coloured pencil", lambda: replace(LEAD, size=4, dab=0.4, flow=0.3), OCHRE, "lead", "hatch", "It cannot be lifted again.", None, 0.9, (5.5, 5)),
     Tool("Technical pen", lambda: replace(brush.ink, size=1.1, size_by=()), SOOT, "ink", "lines", "One width. Only closeness is left."),
-    Tool("Broad marker", lambda: replace(brush.marker, size=26, opacity=0.5), "#b0793a", "ink", "steps", "No corner smaller than itself."),
+    Tool("Broad marker", lambda: replace(brush.marker, size=26, opacity=0.5), "#b0793a", "ink", "steps", "No soft edge, and no going back.", None),
     Tool("Diamond", lambda: Brush(size=5, tip=DIAMOND, spacing="4.6px"), BROWN, "ink", "lines", "No line: a row of stamps."),
-    Tool("White charcoal", lambda: brush.charcoal, CHALK, "dry", "press", "Nothing at all on white paper.", 11),
-    Tool("Black and white", lambda: brush.charcoal, SOOT, "dry", "press", "The two make mud where they touch.", 11),
+
 ]
 STOCK = TOOLS[:10]
 

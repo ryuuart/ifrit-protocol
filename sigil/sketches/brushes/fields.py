@@ -7,14 +7,15 @@ from math import pi, sin
 import numpy as np
 
 from sigil import Graphics, Path, brush, kit, shapes
+from sigil.brush import Drive
 from sigil.elements import Element, box, canvas, text
 from sigil.signals import computed
 
 from brushes.covers import RULE, fitted
 from brushes.forms import silhouette
-from brushes.head import STILL
+from brushes.head import STILL, contours
 from brushes.paper import CREAM, TONED, Sheet
-from brushes.tools import CHALK, GREEN, PETROL, SOOT, STICK, VERMILION, darker, drawn
+from brushes.tools import CHALK, GREEN, PETROL, SOOT, STICK, VERMILION, darker, drawn, lighter
 
 WIDE, HIGH, FIRST = 124, 104, 120
 MIDDLE = WIDE / 2, HIGH / 2
@@ -92,7 +93,7 @@ def hairs() -> Path:
     return Path.lines([(x, y, x + 24, y) for number in range(30) for x, y in [(8 + 19 * (number % 5) + chance.uniform(-5, 5), 10 + 15.5 * (number // 5) + chance.uniform(-4, 4))]])
 
 
-# workaround: the device takes some tens of thousands of soft dabs in a picture, so the dry tools here have a hard edge.
+# workaround: the device refuses a page as full as this one with many soft dabs in it, so the dry tools here have a hard edge.
 DEALT = [replace(brush.charcoal, hardness=1, size=13), replace(brush.pencil, hardness=1, size=6), replace(brush.crayon, hardness=1), brush.ink, brush.nib,
          replace(brush.marker, size=15), replace(brush.watercolor, size=17), replace(brush.spray, size=20)]
 RINGS = Path.circle(62, 52, 38)
@@ -108,6 +109,15 @@ LINES: dict[str, tuple[str, Path, Callable[[Graphics, Path], object]]] = {
     "A jug": ("a region with a hole, filled", JUG, lambda pen, line: brush.fill(pen, line, replace(brush.watercolor, size=16), color=PETROL, edge=0.7, fill_rule=RULE)),
     "Its hatch": ("ruled first, and bent then", HATCHED, lambda pen, line: brush.paint(pen, line, FINE, color=GREEN, size=2, pressure=(0.4, 1, 0.4))),
 }
+
+
+def kept_in(path: Path, width: float = WIDE, height: float = HIGH, margin: float = 5) -> Path:
+    """A path brought back into its room where a field has carried it out: made smaller if it must be, and moved in."""
+    left, top, wide, high = path.bounds()
+    scale = min(1, (width - 2 * margin) / max(wide, 1), (height - 2 * margin) / max(high, 1))
+    x, y = (min(max(middle - scale * size / 2, margin), room - margin - scale * size)
+            for middle, size, room in ((left + wide / 2, wide, width), (top + high / 2, high, height)))
+    return path.transformed((scale, 0, 0, scale, x - scale * left, y - scale * top))
 
 
 def turned_by(field: Callable, seconds: float) -> Path:
@@ -128,7 +138,7 @@ def crossing(time) -> Element:
             with pen.state():
                 pen.translate(column * WIDE, 0)
                 for bent, lay in ready:
-                    lay(pen, bent.through(field, seconds))
+                    lay(pen, kept_in(bent.through(field, seconds)))
                     pen.translate(0, HIGH)
 
     def fields(pen: Graphics):
@@ -145,37 +155,44 @@ def crossing(time) -> Element:
     return box(
         box(box(width=FIRST), box(names, flex_direction="row", padding=(0, 0, 0, 10)), flex_direction="row"),
         box(box(text("By how much it turns a step, asked at 55 places", classes="caption"), width=FIRST, padding=(4, 14, 0, 0)), canvas(fields, width=wide, height=52), flex_direction="row"),
-        box(box(sides, width=FIRST), box(canvas(draw, width=wide, height=HIGH * len(LINES)), background=CREAM, overflow="hidden"), flex_direction="row"), gap=4)
+        box(box(sides, width=FIRST), box(canvas(draw, width=wide, height=HIGH * len(LINES)), background=CREAM, overflow="hidden"), flex_direction="row"),
+        text("What a field would carry out of its room is moved back into it, and drawn smaller where it has to be.", classes="caption", padding=(4, 0, 0, FIRST)), gap=4)
 
 
 # Steam: straight lines set over the mouth of the jug, and the air.
 
 BROAD, TALL = 670, 300
-MOUTH, SCALE = (190, 204), 0.80               # where the jug has its mouth here, and how large it is
+MOUTH, SCALE = (118, 135), 0.41               # where the jug has its mouth here, and how large it is
 
 
 def air(x, y, t):
-    """Still at the mouth. Higher up it blows along the table, and parts what is above its middle from what is below."""
-    high = np.clip(-y / 150, 0, 1)
-    curl = np.sin(0.013 * x + 0.026 * y - 0.9 * t) + 0.8 * np.sin(0.021 * x - 0.055 * y - 0.6 * t)
-    return 1.72 * high - 0.0070 * (-y - 128) * high ** 2 + (0.08 + 0.42 * high) * curl
+    """Still at the mouth. Higher up it blows along the table, away from a place a little behind the jug, and so apart; and it curls."""
+    high, far = np.clip(-y / 60, 0, 1), np.clip(x / 400, 0, 1)
+    curl = np.sin(0.016 * x + 0.020 * y - 0.9 * t) + 0.8 * np.sin(0.027 * x - 0.035 * y - 0.6 * t)
+    return high * (pi / 2 + 0.15 + np.arctan2(y + 72, x + 45)) + (0.05 + 0.10 * high + 0.20 * far) * curl
 
 
 def steaming(time) -> Element:
     sheet = Sheet(BROAD, TALL, TONED)
-    lines = [line.moved(MOUTH[0] - 285 * SCALE, MOUTH[1] - 155 * SCALE, SCALE) for name in ("jug", "handle", "neck") for line in STILL.rounds(name, {"jug": 100, "handle": 60, "neck": 20}[name])]
-    sheet.passage("dry", SOOT).lay(lambda pen: drawn(pen, lines, replace(STICK, size=9), darker))
-    under, spread = sheet.image(), np.linspace(-58, 58, 9)
-    rising = Bent(Path.lines([(MOUTH[0] + x, MOUTH[1] + 6, MOUTH[0] + x, MOUTH[1] + 6 - 740 + 6 * abs(x)) for x in spread]), step=11)
+    lines = [line.moved(MOUTH[0] - 285 * SCALE, MOUTH[1] - 155 * SCALE, SCALE) for name, count in (("jug", 100), ("handle", 60), ("neck", 20), ("pear", 70)) for line in STILL.rounds(name, count)]
+    table = [line.moved(MOUTH[0] - 285 * SCALE, MOUTH[1] - 155 * SCALE, SCALE) for line in STILL.lengths("table", 60)]
+    sheet.passage("dry", SOOT).lay(lambda pen: drawn(pen, table + lines, replace(STICK, size=5), darker))
+    sheet.passage("dry", CHALK).lay(lambda pen: drawn(pen, lines, replace(STICK, size=5), lighter))
+    sheet.passage("ink", SOOT).lay(lambda pen: drawn(pen, [line.moved(MOUTH[0] - 285 * SCALE, MOUTH[1] - 155 * SCALE, SCALE) for line in contours()[:3]], brush.ink, lambda light: 1 - light, size=2.4))
+    under, spread = sheet.image(), np.linspace(-1, 1, 9)
+    rising = Bent(Path.lines([(MOUTH[0] + 28 * x, MOUTH[1] - 2 - 3 * x * x, MOUTH[0] + 300 * x, MOUTH[1] - 620) for x in spread]), step=9)
     beat = computed(lambda: round(time() * LINES_A_SECOND) / LINES_A_SECOND)
-    wet = replace(brush.watercolor, blend_mode="normal", opacity=0.38, flow=0.35)
+    # Each goes up thin and close, and spreads and thins out as it goes.
+    # workaround: the device refuses a page as full as this one with soft dabs close together in it, so they stand well apart.
+    wet = replace(brush.watercolor, blend_mode="normal", opacity=0.8, size_by=Drive("progress", (0.3, 0.5, 0.8, 1)), spacing=0.2, flow=0.38,
+                  flow_by=Drive("progress", (0.5, 1, 0.55, 0.22, 0)))
 
     def draw(pen: Graphics):
         pen.image(under, 0, 0, BROAD, TALL)
         for number, line in enumerate(rising.through(air, beat(), MOUTH, stay=True).subpaths()):
-            brush.paint(pen, line, wet, color=CHALK, size=16 + 10 * (number % 3), pressure=(0.05, 0.6, 0.8, 1, 0.7, 0), seed=number)
-    return kit.figure(kit.well(draw, padding=0, height=TALL), label="Nine straight lines, set on the mouth of a jug", code="brush.paint(pen, bent(rising, air, time), brush.watercolor)",
-                      caption="The air is still at the mouth, and the higher the more it leans and curls. A white wash goes along each line.")
+            brush.paint(pen, line, wet, color=CHALK, size=8 + 3 * (number % 3), pressure=1, seed=number)
+    return kit.figure(kit.well(draw, padding=0, height=TALL), label="Nine straight lines, set on the mouth of a jug", code="brush.paint(pen, bent(rising, air, time), wet)",
+                      caption="The air is still at the mouth, and the farther it goes the more it leans and curls. A white wash goes along each line, and thins out as it goes.")
 
 
 def shared(time) -> Element:

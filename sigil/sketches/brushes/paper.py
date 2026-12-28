@@ -6,6 +6,7 @@ touches is decided by the paper: a light hand the tops of the hills, a heavy one
 """
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from functools import lru_cache
 from math import ceil
 
@@ -16,7 +17,7 @@ from sigil.color import rgba
 
 FINE = 2                                        # pixels of a sheet to a unit
 CREAM, TONED, NIGHT = "#f3ecdb", "#c4b89f", "#141518"
-TOOTH, SOFT, LAID = 0.25, 0.24, 0.16            # how fine the hills are, how steep, and how far the wires of the mould show
+TOOTH, LAID = 0.28, 0.16                        # how fine the hills are, and how far the wires of the mould show
 
 
 def rolling(side: int, fine: float, seed: int) -> np.ndarray:
@@ -62,6 +63,12 @@ def read_between(found: np.ndarray) -> np.ndarray:
     return found
 
 
+def luminance(color: np.ndarray) -> np.ndarray:
+    """How much light a colour of the screen gives to an eye, of the most that a white one does."""
+    color = np.asarray(color, np.float64)
+    return np.where(color <= 0.04045, color / 12.92, ((color + 0.055) / 1.055) ** 2.4) @ (0.2126, 0.7152, 0.0722)
+
+
 def land(height: int, width: int, x: float = 0, y: float = 0) -> np.ndarray:
     """The hills under a sheet whose corner lies so many units along the one paper that every sheet is cut from."""
     side = hills().shape[0]
@@ -69,18 +76,29 @@ def land(height: int, width: int, x: float = 0, y: float = 0) -> np.ndarray:
 
 
 # workaround: the paper of a ``Brush`` is a stencil on the finished stroke, and no pressure gets into its hollows.
-def touched(pressure: np.ndarray, ground: np.ndarray) -> np.ndarray:
-    """What of the paper a dry stick meets: where the hill stands higher than the hand is light."""
-    return np.clip((pressure * (1 + SOFT) + ground - 1) / SOFT, 0, 1)
+@dataclass(frozen=True)
+class Meets:
+    """How a dry stick meets the hills: it touches a place where that stands higher than the hand is light."""
+    soft: float = 0.24                          # how gradually: dust lies half on a slope, and wax takes it or leaves it
+    hollow: float = 1.0                         # how deep a hollow is to it: a point finds its way in where a side goes over
+    reach: float = 1.0                          # how far down all of a hand goes
+
+    def __call__(self, pressure: np.ndarray, ground: np.ndarray) -> np.ndarray:
+        return np.clip((pressure * self.reach * (1 + self.soft) - self.hollow * (1 - ground)) / self.soft, 0, 1)
 
 
 #: What a paper makes of the cover that strokes left at a place, and of how high it stands there.
-MEETS = {
-    "dry": touched,
-    "lifted": touched,                                                              # a kneaded eraser takes from the hills alone
+MEETS: dict[str, Callable[[np.ndarray, np.ndarray], np.ndarray]] = {
+    "dry": Meets(),                                                                 # charcoal
+    "powder": Meets(soft=0.75, hollow=0.8),                                         # soft pastel fills
+    "wax": Meets(soft=0.10, reach=0.84),                                            # and wax skates over what lies deepest
+    "lead": Meets(soft=0.80, hollow=0.42),                                          # a hard point gets into the hollows, and keeps a line
+    "bristle": Meets(soft=0.16, hollow=0.75),
+    "lifted": Meets(),                                                              # a kneaded eraser takes from the hills alone
     "wet": lambda cover, ground: np.clip(cover * (1.22 - 0.44 * ground), 0, 1),     # a wash settles in the hollows
     "ink": lambda cover, ground: cover,                                             # and ink minds neither
 }
+SMOOTH = "dry", "powder", "wax", "lifted"       # these are broad, so how hard they press is asked once a unit
 
 
 class Sheet:
@@ -97,11 +115,12 @@ class Sheet:
         slope = np.roll(self.land, 1, 1) - self.land + np.roll(self.land, 1, 0) - self.land
         self.bare = np.clip(np.array(rgba(ground)[:3], np.float32) + 0.035 * slope[..., None], 0, 1)
         self.pixels, self.drawn = self.bare.copy(), np.full((*self.land.shape, 4), 255, np.uint8)
+        self.wax = np.zeros_like(self.land)
         self.passage("ink", "black").show(np.s_[:, :])
 
     def copy(self) -> "Sheet":
         other = object.__new__(Sheet)
-        other.__dict__.update(self.__dict__, pixels=self.pixels.copy(), drawn=self.drawn.copy())
+        other.__dict__.update(self.__dict__, pixels=self.pixels.copy(), drawn=self.drawn.copy(), wax=self.wax.copy())
         other.passage("ink", "black")
         return other
 
@@ -129,11 +148,10 @@ class Sheet:
             pen.translate(-left, -top)
             draw(pen)
 
-        # A pressure changes slowly, so that of a dry tool is asked once a unit and read off between.
-        dry = self.how in ("dry", "lifted")
-        laid = covered(baked(moved, right - left, foot - top, 1 if dry else FINE))
+        smooth = self.how in SMOOTH
+        laid = covered(baked(moved, right - left, foot - top, 1 if smooth else FINE))
         here = np.s_[top * FINE:foot * FINE, left * FINE:right * FINE]
-        laid = read_between(laid) if dry else laid
+        laid = read_between(laid) if smooth else laid
         self.cover[here] = np.maximum(self.cover[here], laid) if self.flat else 1 - (1 - self.cover[here]) * (1 - laid)
         self.show(here)
         return self
@@ -142,13 +160,17 @@ class Sheet:
         """Works out again what a part of the sheet looks like."""
         under = self.under[here]
         ink = self.bare[here] if self.how == "lifted" else self.ink * under if self.multiply else self.ink
-        share = self.strength * MEETS[self.how](self.cover[here], self.land[here])
+        share = self.share(here)
+        if self.how == "wax":
+            self.wax[here] = np.maximum(self.wax[here], share)
         self.pixels[here] = under + share[..., None] * (ink - under)
         self.drawn[here][..., :3] = np.clip(self.pixels[here] * 255 + 0.5, 0, 255)
 
-    def share(self) -> np.ndarray:
-        """How much of each pixel this passage hides, from 0 to 1."""
-        return self.strength * MEETS[self.how](self.cover, self.land)
+    # workaround: a paint has no word for what it cannot wet, so what a wash covers is taken from it where wax lies.
+    def share(self, here=np.s_[:, :]) -> np.ndarray:
+        """How much of each pixel this passage hides, from 0 to 1. A wash runs off wax."""
+        share = self.strength * MEETS[self.how](self.cover[here], self.land[here])
+        return share * (1 - 0.95 * self.wax[here]) if self.how == "wet" else share
 
     def image(self) -> Image:
         return picture(self.drawn)
@@ -156,6 +178,16 @@ class Sheet:
     def changed(self) -> np.ndarray:
         """How far each pixel is from the bare paper, from 0 to 1."""
         return np.abs(self.pixels - self.bare).max(-1)
+
+
+def about(field: np.ndarray, reach: float) -> np.ndarray:
+    """The mean of a field over the square that reaches so many units to every side of each pixel."""
+    part = round(reach * FINE)
+    for axis in (0, 1):
+        wide = np.pad(field, [(part + 1, part) if each == axis else (0, 0) for each in (0, 1)], mode="edge").cumsum(axis, np.float64)
+        length = field.shape[axis]
+        field = (wide.take(range(2 * part + 1, 2 * part + 1 + length), axis) - wide.take(range(length), axis)) / (2 * part + 1)
+    return field
 
 
 def picture(pixels: np.ndarray) -> Image:

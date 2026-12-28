@@ -119,10 +119,11 @@ def crossing() -> Element:
         sides.append(box(text(name, classes="label"), text(called, classes="code", font_size=9), gap=2, height=HIGH, width=FIRST, padding=(2, 10, 0, 0)))
         sheets.append([])
         for column, tool in enumerate(STOCK):
-            sheet = Sheet(WIDE, HIGH, x=column * WIDE, y=row * HIGH).passage(tool.how, tool.ink, multiply=tool.multiply)
+            # As much as the tool can hide, so that a figure is of the tool and of the way it is laid and of nothing else.
+            sheet = Sheet(WIDE, HIGH, x=column * WIDE, y=row * HIGH).passage(tool.how, tool.ink, tool.strength, multiply=tool.multiply)
             made = smaller(tool)
             share = sheet.lay(lambda pen: way(pen, made)).share()
-            hidden, past = ((share * part).sum() / whole.sum() for part in (whole, 1 - whole))
+            hidden, past = (part.sum() / whole.sum() for part in (np.minimum(share, whole), np.maximum(share - whole, 0)))
             notes.append(text(f"{hidden:.0%}\n{past:.0%}", classes="caption", white_space="pre", line_height=1.15, padding=(HIGH - 32, 0, 0, 6), height=HIGH, opacity=0.85))
             sheets[-1].append(sheet)
     heads = [box(text(tool.name, classes="label"), padding=(0, 0, 6, 4)) for tool in STOCK]
@@ -143,7 +144,7 @@ def massed() -> Element:
     """Strokes that swing and are pressed by the light, no two alike, and one line laid back and forth over them."""
     crayon, ink = next(tool for tool in STOCK if tool.name == "Crayon").brush, brush.ink
     sheet, chance = Sheet(326, 280), np.random.default_rng(3)
-    sheet.passage("dry", VERMILION)
+    sheet.passage("wax", VERMILION)
     for swing in MASS:
         for number, stroke in enumerate(swing.subpaths()):
             sheet.lay(lambda pen: brush.paint(pen, stroke, crayon, color="white", size=13, pressure=chance.uniform(0.02, 0.9), seed=number), stroke_box(stroke))

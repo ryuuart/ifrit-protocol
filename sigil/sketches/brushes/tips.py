@@ -136,9 +136,9 @@ def crossing() -> Element:
     share = lambda tip: f"{covered(tip).mean():.0%} of its square"
     heads = [box(shown(tip), text(name, classes="label"), text(f"{said}, {share(tip)}", classes="caption"), gap=4, padding=(0, 10, 8, 0)) for name, (tip, _, said) in TIPS.items()]
     rows = [("No grain", "tip=TIP", strip("ink")), ("Grain on the dab", "tip=grained(TIP)", strip("ink", grained)), ("Grain in the paper", 'sheet.passage("dry")', strip("dry"))]
-    said = ["It covers what it touches.", "The dabs draw it out into threads.", "It stands still, and pressing goes down into it."]
+    said = ["It covers what it touches.", "The dabs draw it out into threads.", "It stands still, and pressing goes down into it. The paper is made here."]
     return box(
-        box(box(text("The tip", classes="label"), text("A picture, white where it covers.", classes="caption"), gap=3), *heads, display="grid", grid_template_columns=f"{WIDE}px repeat({len(TIPS)}, {WIDE}px)"),
+        box(box(text("The tip", classes="label"), text("A picture. Where it is dark here it covers.", classes="caption"), gap=3, padding=(0, 14, 0, 0)), *heads, display="grid", grid_template_columns=f"{WIDE}px repeat({len(TIPS)}, {WIDE}px)"),
         *(box(box(text(name, classes="label"), text(code, classes="code"), text(why, classes="caption"), gap=3, width=WIDE, padding=(6, 12, 0, 0)),
               image(picture, width=WIDE * len(TIPS), height=HIGH), flex_direction="row") for (name, code, picture), why in zip(rows, said)), gap=0)
 
@@ -165,9 +165,9 @@ def proof() -> list[tuple[str, str, str, Image, dict]]:
     through.show(np.s_[:, :])
     made = []
     for name, code, said, sheet in (
-            ("Through a stencil", "Brush(paper=image.pattern())", "The hollows are shut. Pressing never fills them.", through),
-            ("Over the hills", 'sheet.passage("dry")', "Light, it takes the tops. Pressed, it goes down to the pinholes.", hills),
-            ("By chance", "brush.charcoal", "Each dab may miss. No hill is asked, so no other stroke misses there.", stock)):
+            ("Through a stencil", "Brush(paper=image.pattern())", "All that a brush has of a paper: the hollows are shut, and pressing never fills them.", through),
+            ("Over the hills", 'sheet.passage("dry")', "The paper of this sheet. Light, a stick takes the tops. Pressed, it goes down to the pinholes.", hills),
+            ("By chance", "brush.charcoal", "The stock tool alone. Each dab may miss. No hill is asked, so no other stroke misses there.", stock)):
         middle = np.s_[12 * paper.FINE:(BROAD - 12) * paper.FINE]
         share, land = sheet.share()[middle], ground[middle]
         slots = np.array_split(np.arange(share.shape[1]), 24)
@@ -202,14 +202,14 @@ def stamped() -> Element:
     def draw(pen: Graphics):
         for number, card in enumerate(cards):
             with pen.state():
-                pen.translate(86 + number * 118, 72 + 6 * (number - 1) ** 2)
+                pen.translate(78 + number * 146, 72 + 7 * (number - 1) ** 2)
                 pen.rotate((number - 1) * 0.12)
                 pen.image(card, -TICKET[0] / 2, -TICKET[1] / 2, *TICKET)
-        path = shapes.curve([(470, 90), (720, 50), (1010, 98), (1310, 62)])
-        tool = Brush(size=100, tip=PRINTED, spacing=1.06, size_by=Drive("pressure"))
+        path = shapes.curve([(520, 90), (750, 50), (1020, 98), (1310, 62)])
+        tool = Brush(size=100, tip=PRINTED, spacing=1.2, size_by=Drive("pressure"))
         brush.paint(pen, path, tool, color="white", pressure=(0.62, 1.05, 0.9, 0.5))
     return kit.figure(kit.well(draw, height=150, padding=0), label="A page, placed three times and then stamped along a line",
-                      code='pen.image(card, ...)    brush.paint(pen, line, Brush(size=100, tip=card, spacing=1.06, size_by=Drive("pressure")), color="white")',
+                      code='pen.image(card, ...)    brush.paint(pen, line, Brush(size=100, tip=card, spacing=1.2, size_by=Drive("pressure")), color="white")',
                       caption="A tip keeps its colours where the stroke is white. It turns with the line and is as large as the hand is heavy.")
 
 

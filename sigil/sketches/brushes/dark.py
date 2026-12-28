@@ -9,13 +9,13 @@ from sigil import Gradient, Graphics, Path, arrange, brush, kit, shapes
 from sigil.brush import Brush, Drive
 from sigil.color import with_alpha
 from sigil.compositor import solid, stack
-from sigil.elements import Element, box, canvas, image
+from sigil.elements import Element, box, canvas, image, text
 from sigil.fills import stripes
 
 from brushes import paper
-from brushes.forms import Line
+from brushes.forms import Line, Still, pear, table_at
 from brushes.paper import NIGHT, Sheet
-from brushes.pears import EDGE, FORM, SHADOW, stalk
+from brushes.pears import stalk
 from brushes.tools import CHALK, STICK, drawn, lighter
 
 BROAD, TALL = 899, 440
@@ -25,7 +25,7 @@ SIZES = 46, 56, 66
 ENDS = 3, 5, 0, 6, 1, 4, 2                       # at which level each comes out that went in at its own, so that all of them cross
 PRESSURE = (0.015, 0.12, 0.31, 0.53, 0.81, 1, 0.82, 0.54, 0.31, 0.12, 0.02)
 
-BODY = Brush(spacing="6px", pressure=PRESSURE, size_by=Drive("pressure"))
+BODY = Brush(spacing=0.105, pressure=PRESSURE, size_by=Drive("pressure", (0.08, 1)))      # each disc by its own width from the next, however thin the ribbon runs
 HAIRS = Brush(tip=Path.rect(-0.5, -0.5, 1, 1), dab=0.3, roundness=0.25, bristles=10, spacing=0.5, density=0.95,
               streak=0.6, flow=0.07, pressure=PRESSURE, size_by=Drive("pressure"),
               roundness_by=Drive("bristle", (0.6, 1.2)), flow_by=Drive("bristle", (0.5, 1.1)), blend_mode="screen")
@@ -87,7 +87,7 @@ def liquid(time) -> Element:
         spokes = arrange.ring(*middle, (270, 146), 16, start=seconds * 0.12, offset_rotate="auto -90deg")
         brush.paint(pen, Path.lines([(*spoke[:2], *spoke.transform.apply(8, 0)) for spoke in spokes]), BLOOM, color="#ffad3d")
     return kit.figure(kit.well(draw, padding=0, height=TALL), label="Seven wet ribbons", code='pen.instances(coat, discs.position, blend_mode="screen")',
-                      caption="Thin discs of one light, screened over one another, so each ribbon is brightest where it is pressed and all of them where two cross. The gold is sprayed on, and only adds.")
+                      caption="Thin discs of one light, screened over one another. Ten of them lie at every place of a ribbon, thick or thin, so it is as bright all along, and only a crossing is brighter. The gold is sprayed on, and only adds.")
 
 
 # One crossing, asked. The same two strokes with the blend given to the stroke, and given to each dab of it.
@@ -127,29 +127,43 @@ def asked() -> Element:
                 for number, color in enumerate(colors):
                     pen.fill("#%02x%02x%02x" % tuple(color))
                     pen.rect(number * pen.width / 3, 0, pen.width / 3 + 0.5, pen.height)
-            brighter = float(both.astype(float).sum() / max(first.astype(float).sum(), second.astype(float).sum()))
+            alone, crossing = max(paper.luminance(np.array([first, second]) / 255)), float(paper.luminance(both / 255))
+            burnt = [name for name, color in (("one", first), ("the other", second), ("the crossing", both)) if color.max() == 255]
+            said = f"{alone:.2f} of white alone, {crossing:.2f} where they cross: {crossing / alone:.1f} times."
+            if (both == 255).all():
+                said += " Burnt out: nothing is left to add."
+            elif burnt:
+                said += f" A light is full in {burnt[0]}."
             figures.append(kit.figure(image(found, width="100%"), canvas(swatches, width="100%", height=12), label=f"{blend}, by the {'dab' if by_dab else 'stroke'}",
-                                      code=f"rgb({both[0]}, {both[1]}, {both[2]})", caption=f"{brighter:.2f} times as bright as the brighter alone."))
-    return kit.comparison(figures, columns=6, gap=14)
+                                      code=f"rgb({both[0]}, {both[1]}, {both[2]})", caption=said))
+    return box(kit.comparison(figures, columns=6, gap=14),
+               text("The bands are the one, the other and both. How bright is the luminance an eye would have of it, where white is 1.", classes="caption"), gap=8)
 
 
-def by_lights_alone() -> Element:
-    """A pear on black paper that is made of nothing but its lights."""
+ALONE = Still({"pear": pear(0, 0)}, table_at((-0.85, 0.95), (-1.35, 1.6)), 190, (178, 366), window=(-0.72, 0.02, 0.84))
+
+
+def by_lights_alone() -> tuple[Sheet, float]:
+    """A pear on black paper that is made of nothing but its lights, and how much of it is left to the paper."""
     wide, high = 437, 440
-    sheet, chalk = Sheet(wide, high, NIGHT), replace(STICK, size=11)
-    move = dict(x=wide * 0.45, y=high * 0.85, scale=1.75)
+    sheet, chalk = Sheet(wide, high, NIGHT), replace(STICK, size=17)
 
-    def spot(line: Line) -> Line:
-        """A line of the table with the light gone from it the farther it is from the pear."""
-        away = np.hypot((line.at[:, 0] - wide * 0.27) / 64, (line.at[:, 1] - high * 0.85) / 15)
-        return Line(line.at, line.light * np.exp(-away ** 2))
-    sheet.passage("dry", CHALK).lay(lambda pen: drawn(pen, [line.moved(**move) for line in FORM], replace(chalk, size=17), lambda light: lighter(light, 0.24, 0.9)))
-    sheet.passage("dry", CHALK, 0.8).lay(lambda pen: drawn(pen, [spot(line.moved(**move)) for line in SHADOW], chalk, lambda light: lighter(light, 0.04, 0.62)))
-    sheet.passage("dry", CHALK, 0.7).lay(lambda pen: [brush.paint(pen, line.moved(**move).path(), STICK, color="white", size=2.4, pressure=press) for line, press in ((EDGE, 0.12), (stalk(), 0.5))])
-    drawn_on = float((sheet.changed() > 0.12).mean())
-    return kit.figure(image(sheet.image(), width="100%", height=high), label="By its lights alone", code='sheet.passage("dry", CHALK)',
-                      caption=f"White chalk on black paper. {1 - drawn_on:.0%} of the sheet is bare, and that is the shadow.")
+    def farther(line: Line) -> Line:
+        """A line of the table, less lit the farther it is from the window, which is at the left."""
+        return Line(line.at, line.light * np.exp(-np.clip(line.at[:, 0] / wide, 0, None) * 1.1))
+    # The table is as light as the window makes it, and what the pear keeps from it stays paper.
+    sheet.passage("dry", CHALK, 0.8).lay(lambda pen: drawn(pen, [farther(line) for line in ALONE.lengths("table", 46)], replace(chalk, size=12), lambda light: lighter(light, 0.12, 0.72)))
+    sheet.passage("dry", CHALK).lay(lambda pen: drawn(pen, ALONE.rounds("pear", 58), chalk, lambda light: lighter(light, 0.24, 0.95)))
+    sheet.lay(lambda pen: brush.paint(pen, stalk(ALONE).path(), STICK, color="white", size=5, pressure=(0.8, 0.5)))
+    inside = paper.inside(ALONE.outline("pear"), wide, high) > 0.5
+    return sheet, float((sheet.changed()[inside] < 0.12).mean())
+
+
+def lights() -> Element:
+    sheet, bare = by_lights_alone()
+    return kit.figure(image(sheet.image(), width="100%", height=440), label="By its lights alone", code='sheet.passage("dry", CHALK)',
+                      caption=f"White chalk on black paper, and no line round anything. {bare:.0%} of the pear is bare paper, and so is the shadow that it cuts out of the lit table.")
 
 
 def part(time) -> Element:
-    return box(kit.columns(liquid(time), by_lights_alone(), spans=(8, 4)), asked(), gap=22)
+    return box(kit.columns(liquid(time), lights(), spans=(8, 4)), asked(), gap=22)

@@ -11,30 +11,22 @@ from sigil.elements import Element, box, image, text
 from brushes import paper
 from brushes.covers import fitted
 from brushes.paper import CREAM, TONED, Sheet
-from brushes.pears import EDGE, FORM, ONE, SHADOW, STEPS, UPRIGHT, darkest_below, stalk
-from brushes.tools import CHALK, OCHRE, PETROL, SOOT, STICK, VERMILION, darker, drawn, lighter
+from brushes.pears import EDGE, FORM, ONE, SHADOW, UPRIGHT, stalk, washed
+from brushes.tools import CHALK, OCHRE, PETROL, SOOT, STICK, VERMILION, darker, drawn, lighter, named
 
 WIDE, HIGH, FIRST = 150, 118, 108
 PEAR, _ = fitted(ONE.outline("pear"), HIGH - 6, HIGH - 6, 4)
 LEFT, RIGHT = PEAR.transformed((1, 0, 0, 1, -3, 3)), PEAR.transformed((1, 0, 0, 1, 40, 3))
 
 
-def rubbed(tool, ink: str) -> Callable:
+def rubbed(tool, ink: str, how: str = "dry") -> Callable:
     def lay(sheet: Sheet, region: Path) -> None:
-        sheet.passage("dry", ink).lay(lambda pen: brush.fill(pen, region, tool, color="white", angle="-35deg"))
+        sheet.passage(how, ink).lay(lambda pen: brush.fill(pen, region, tool, color="white", angle="-35deg"))
     return lay
 
 
-def crayon(sheet: Sheet, region: Path) -> None:
-    rubbed(replace(brush.crayon, size=12, flow=0.75), VERMILION)(sheet, region)
-    sheet.wax = np.maximum(getattr(sheet, "wax", 0), sheet.share())
-
-
 def wash(sheet: Sheet, region: Path) -> None:
-    """A wash, which runs off wax. A paint has no word for what it cannot wet, so the cover is taken from it here."""
     sheet.passage("wet", PETROL, multiply=True).lay(lambda pen: brush.fill(pen, region, brush.watercolor, color="white", edge=0.8))
-    sheet.cover = sheet.cover * (1 - 0.95 * getattr(sheet, "wax", 0))
-    sheet.show(np.s_[:, :])
 
 
 def ink(sheet: Sheet, region: Path) -> None:
@@ -44,7 +36,7 @@ def ink(sheet: Sheet, region: Path) -> None:
 
 COVERS = {
     "Charcoal": rubbed(replace(STICK, size=15, flow=0.35), SOOT), "White chalk": rubbed(replace(STICK, size=15, flow=0.35), CHALK),
-    "Crayon": crayon, "Wash": wash, "Ink": ink,
+    "Crayon": rubbed(replace(brush.crayon, size=12, flow=0.75), VERMILION, "wax"), "Wash": wash, "Ink": ink,
 }
 
 
@@ -87,20 +79,15 @@ def moved(line):
     return line.moved(*AT, 0.76)
 
 
-SHORT = [part for line in SHADOW for part in line.where(line.at[:, 0] < 96)]     # the shadow as far as the sheet goes
+SHORT = [part for line in SHADOW for part in line.where(line.at[:, 0] < 108)]     # the shadow as far as the sheet goes
 
 
 def first_wash(sheet: Sheet) -> None:
-    for level in STEPS[:3]:
-        region = darkest_below(FORM, level).transformed((0.76, 0, 0, 0.76, *AT))
-        sheet.passage("wet", OCHRE, 0.8, multiply=True).lay(lambda pen: brush.fill(pen, region, brush.watercolor, color="white", edge=0.6))
-        sheet.cover = sheet.cover * (1 - 0.95 * getattr(sheet, "wax", 0))
-        sheet.show(np.s_[:, :])
+    washed(sheet, replace(named("Watercolour"), ink=OCHRE), *AT, 0.76)
 
 
 def waxed(sheet: Sheet) -> None:
-    sheet.passage("dry", VERMILION).lay(lambda pen: drawn(pen, [moved(line) for line in FORM], replace(brush.crayon, size=7), lambda light: 0.6 * np.exp(-((light - 0.45) / 0.15) ** 2)))
-    sheet.wax = np.maximum(getattr(sheet, "wax", 0), sheet.share())
+    sheet.passage("wax", VERMILION).lay(lambda pen: drawn(pen, [moved(line) for line in FORM], replace(brush.crayon, size=7), lambda light: 0.7 * np.exp(-((light - 0.45) / 0.15) ** 2)))
 
 
 def darks(sheet: Sheet) -> None:
@@ -143,14 +130,11 @@ def resisted() -> Element:
     sheet = Sheet(436, 124, CREAM)
     pears = [[line.moved(x, 112, 0.62) for line in FORM[::2] + [EDGE, stalk()]] for x in (76, 200, 324)]
     for pear in pears:
-        sheet.passage("dry", "#faf6ea").lay(lambda pen: [brush.paint(pen, line.path(), brush.crayon, color="white", size=4, pressure=0.7) for line in pear])
-        sheet.wax = np.maximum(getattr(sheet, "wax", 0), sheet.share())
+        sheet.passage("wax", "#faf6ea").lay(lambda pen: [brush.paint(pen, line.path(), brush.crayon, color="white", size=4, pressure=0.8) for line in pear])
     pool = shapes.blob(3, lobes=5, amplitude=0.06, radius=1).transformed((150, 0, 0, 56, 290, 62))
     sheet.passage("wet", PETROL, multiply=True).lay(lambda pen: brush.fill(pen, pool, brush.watercolor, color="white", edge=1))
-    sheet.cover = sheet.cover * (1 - 0.95 * sheet.wax)
-    sheet.show(np.s_[:, :])
-    return kit.figure(image(sheet.image(), width="100%", height=124), label="Three pears in white wax", code="sheet.cover = sheet.cover * (1 - wax)",
-                      caption="Two of them have had a wash over them.")
+    return kit.figure(image(sheet.image(), width="100%", height=124), label="Three pears in white wax", code='sheet.passage("wax", ...)    sheet.passage("wet", ...)',
+                      caption="Two of them have had a wash over them, which runs off wax. A brush has no word for that, so the paper made here says it.")
 
 
 def part(_) -> Element:

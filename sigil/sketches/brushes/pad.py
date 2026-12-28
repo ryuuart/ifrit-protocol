@@ -14,13 +14,13 @@ from brushes.pears import EDGE, FORM, SHADOW, UPRIGHT, stalk
 from brushes.tools import CHALK, PETROL, SANGUINE, SOOT, STICK, VERMILION
 
 BROAD, TALL = 899, 400
-QUICK = 1400                                    # units a second at which a hand no longer presses at all
-DRAWN_IN = 10.4                                 # seconds that the hand of the clock is on the paper
+QUICK = 1200                                    # units a second at which a hand no longer presses at all
+STEP = 12                                       # units from one place that the clock tells to the next
 KEPT = 90                                       # how many of the last places are drawn in the chart
 
 TOOLS = {
-    "Charcoal": ("dry", replace(STICK, size=9)), "Pastel": ("dry", replace(brush.pastel, size=25, hardness=1)),
-    "Crayon": ("dry", replace(brush.crayon, size=12)), "Ink": ("ink", replace(brush.ink, size=9)), "Marker": ("ink", replace(brush.marker, size=20)),
+    "Charcoal": ("dry", replace(STICK, size=9)), "Pastel": ("powder", replace(brush.pastel, size=28, hardness=1)),
+    "Crayon": ("wax", replace(brush.crayon, size=12)), "Ink": ("ink", replace(brush.ink, size=9)), "Marker": ("ink", replace(brush.marker, size=20)),
     "Eraser": ("lifted", replace(STICK, size=22)),
 }
 INKS = {"Soot": SOOT, "Chalk": CHALK, "Red chalk": SANGUINE, "Vermilion": VERMILION, "Petrol": PETROL}
@@ -28,7 +28,7 @@ INKS = {"Soot": SOOT, "Chalk": CHALK, "Red chalk": SANGUINE, "Vermilion": VERMIL
 
 def few() -> list[tuple[str, str, Line, float]]:
     """A pear in as few strokes as it can be known by: each with its tool, its ink, its line and how hard it is pressed."""
-    move = dict(x=BROAD * 0.44, y=TALL * 0.82, scale=1.6)
+    move = dict(x=BROAD * 0.42, y=TALL * 0.89, scale=1.95)
 
     def darkest(line: Line, white: float = 0.5) -> Line:
         return max(line.where(line.light < white), key=lambda part: part.along[-1])
@@ -41,10 +41,17 @@ def few() -> list[tuple[str, str, Line, float]]:
     dark = [darkest(line, 0.46) for line in FORM if (line.light < 0.46).sum() > 6]
     dark.sort(key=lambda line: line.at[:, 1].mean())
     made = [("Charcoal", "Soot", EDGE, 0.40), ("Charcoal", "Soot", stalk(), 0.95)]
-    made += [("Pastel", "Soot", dark[at], press) for at, press in zip(np.linspace(1, len(dark) - 2, 8).astype(int), (0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.7, 0.75))]
+    made += [("Pastel", "Soot", dark[at], press) for at, press in zip(np.linspace(1, len(dark) - 2, 10).astype(int), (0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.7, 0.75, 0.8))]
     made += [("Pastel", "Chalk", lightest(pale[at]), 0.75) for at in (len(pale) // 5, len(pale) // 2)]
     made += [("Pastel", "Soot", darkest(line, 0.35), 0.7) for line in (cast[len(cast) // 3], cast[2 * len(cast) // 3])]
     return [(tool, ink, line.moved(**move), press) for tool, ink, line, press in made]
+
+
+def paced(line: Line, press: float) -> np.ndarray:
+    """When the hand of the clock is at every step of a stroke: as slow as it has to be to press as hard as is wanted, by the rule in Hand.move."""
+    at = np.append(np.arange(STEP, line.along[-1], STEP), line.along[-1])
+    wanted = press * np.sin(np.pi * np.clip(at / line.along[-1], 0.08, 0.92)) ** 0.5
+    return np.cumsum(np.diff(at, prepend=0) / (QUICK * (1 - wanted)))
 
 
 class Hand:
@@ -63,15 +70,14 @@ class Hand:
         self.sheet.passage(how, INKS[ink], multiply=self.brush.blend_mode == "multiply", flat=how == "ink")
         self.places, self.strokes = [(x, y, seconds, 0.0, 0.0)], self.strokes + 1
 
-    def move(self, x: float, y: float, seconds: float, press: float | None = None):
+    def move(self, x: float, y: float, seconds: float):
         """On to a place. A pointer tells no pressure, so a hand that goes slowly is taken to press."""
         before = self.places[-1]
         gone = float(np.hypot(x - before[0], y - before[1]))
         if gone < 2:
             return
         speed = 0.6 * before[3] + 0.4 * gone / max(seconds - before[2], 1 / 240)
-        press = max(0.12, 1 - speed / QUICK) if press is None else press
-        press = 0.5 * before[4] + 0.5 * press
+        press = 0.5 * before[4] + 0.5 * max(0.12, 1 - speed / QUICK)
         self.places.append((x, y, seconds, speed, press))
         reach = 3 * self.brush.size
         room = min(x, before[0]) - reach, min(y, before[1]) - reach, abs(x - before[0]) + 2 * reach, abs(y - before[1]) + 2 * reach
@@ -83,15 +89,14 @@ def part(time) -> Element:
     hand, script = Hand(), few()
     tool, ink, yours, changed = signal("Charcoal"), signal("Soot"), signal(False), signal(0)
     begun = signal(0.0)
-    lengths = np.array([line.along[-1] for *_, line, _ in script])
-    pace = float(lengths.sum()) / DRAWN_IN      # units a second, of the hand that the clock moves
-    starts = np.concatenate([[0], np.cumsum(lengths / pace + 0.22)])
-    at = {"stroke": -1, "gone": 0.0, "beat": 0}
+    clocks = [paced(line, press) for *_, line, press in script]
+    starts = np.concatenate([[0], np.cumsum([clock[-1] + 0.4 for clock in clocks])])
+    at = {"stroke": -1, "told": 0}              # the stroke of the script that is being made, and how many places of it are told
     sheet = {}
 
     def again():
         hand.clear()
-        at.update(stroke=-1, gone=0.0)
+        at.update(stroke=-1, told=0)
         begun.set(time())
         changed.set(changed() + 1)
 
@@ -105,24 +110,22 @@ def part(time) -> Element:
             return
         while at["stroke"] + 1 < len(script) and now >= starts[at["stroke"] + 1]:
             finish(at["stroke"], np.inf)
-            at.update(stroke=at["stroke"] + 1, gone=0.0)
+            at.update(stroke=at["stroke"] + 1, told=0)
             name, color, line, _ = script[at["stroke"]]
             tool.set(name)
             ink.set(color)
-            hand.down(name, color, *line.at[0], time())
-        finish(at["stroke"], (now - starts[max(at["stroke"], 0)]) * pace)
+            hand.down(name, color, *line.at[0], 0)
+        finish(at["stroke"], now - starts[max(at["stroke"], 0)])
 
-    def finish(stroke: int, gone: float):
-        """Moves the hand along a stroke of the script to where it is by now, a dozen units at a time."""
+    def finish(stroke: int, seconds: float):
+        """Moves the hand along a stroke of the script to where it is so many seconds into it, a step at a time, as a pointer would tell of it."""
         if stroke < 0:
             return
-        *_, line, press = script[stroke]
-        gone = min(gone, line.along[-1])
-        while at["gone"] < gone - 1e-6:
-            at["gone"] = min(at["gone"] + 12, line.along[-1])
-            place = [float(np.interp(at["gone"], line.along, line.at[:, each])) for each in (0, 1)]
-            swell = np.sin(np.pi * np.clip(at["gone"] / line.along[-1], 0.08, 0.92)) ** 0.5
-            hand.move(*place, hand.places[-1][2] + 12 / pace, press * swell)
+        line, clock = script[stroke][2], clocks[stroke]
+        while at["told"] < len(clock) and clock[at["told"]] <= seconds:
+            gone = min((at["told"] + 1) * STEP, line.along[-1])
+            hand.move(*(float(np.interp(gone, line.along, line.at[:, each])) for each in (0, 1)), float(clock[at["told"]]))
+            at["told"] += 1
         changed.set(changed() + 1)
 
     def begin(whose: str):
@@ -173,8 +176,8 @@ def part(time) -> Element:
         kit.figure(chips(["A clean sheet", "Show me again"], begin), label="On"),
         kit.meter(computed(lambda: min(last(3) / QUICK, 1)), "speed", computed(lambda: f"{last(3):,.0f} a second")),
         kit.meter(computed(lambda: last(4)), "pressure, from the speed", computed(lambda: f"{last(4):.2f}")),
-        text(computed(lambda: (changed(), f"{hand.strokes} strokes on the sheet, and {len(hand.places)} places told of the last")[1]), classes="caption"),
+        text(computed(lambda: (changed(), f"{hand.strokes} stroke{'s' * (hand.strokes != 1)} on the sheet, and {len(hand.places)} places told of the last")[1]), classes="caption"),
         kit.figure(kit.chart(computed(lambda: lately(4, 1)), marked=True, height=48, y=(0, 1), y_ticks=(0, 1), x_ticks={}),
-                   caption=f"The pressure at the last {KEPT} places. A pointer tells where it is and not how hard it is held, so here a slow hand presses."),
+                   caption=f"The pressure at the last {KEPT} places. A pointer tells where it is and not how hard it is held, so here a slow hand presses. The hand of the clock keeps to that rule: it slows down to press."),
         gap=16)
     return kit.columns(kit.well(sheet["pad"], padding=0, height=TALL), side, spans=(8, 4))

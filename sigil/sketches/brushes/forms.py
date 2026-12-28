@@ -177,9 +177,6 @@ class Still:
         along = np.linspace(*between, 170)
         return [line for turn in np.linspace(0, 1, count, endpoint=False) for line in self.line(name, along, np.full(170, turn))]
 
-    def across_table(self, count: int) -> list[Line]:
-        return self.lengths("table", count)
-
     def cast(self, at: np.ndarray) -> np.ndarray:
         """Where on the page the shadow falls of places above the table."""
         way = self.window / self.window[2]
