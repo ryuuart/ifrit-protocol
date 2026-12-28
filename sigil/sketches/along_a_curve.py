@@ -34,7 +34,7 @@ def along_a_curve():
     laying = dealt.laying(time)
     return kit.stage(
         kit.figure(hero.picture(time, distance, SHOWN),
-                   caption=f"The line is where the hearts of the riders go. Two rails, a spine, the ties, the chain, the brakes, five cars and the banner are all placed from it. On the board it is printed as seen from above, with a figure every 10 m where there is room. The model is at 1:{hero.MODEL}, beside a pencil of 175 mm."),
+                   caption=f"The line is where the riders' hearts go. Two rails, a spine, the ties, the chain, the brakes, five cars and the banner are all placed from it. On the board it is printed as seen from above, with a figure every 10 m where there is room. The model is at 1:{hero.MODEL}, beside a pencil of 175 mm."),
         kit.columns(
             kit.numeral(f"{up.in_the_round():.1f}", "g", caption=f"is what would push a rider to the side in the helix, were the track kept upright there. Leaned as it is, no more than {most_to_a_side():.1f} g does, in any car, anywhere."),
             kit.section("The train", hero.cars(distance), minor=True, code="car(position=at.position, rotation=at.rotation)"),
