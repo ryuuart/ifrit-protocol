@@ -21,18 +21,17 @@ from scene_through_a_camera.masonry import Form, along_x, arcade, block, joined,
 BAY, SPRING, RADIUS = 3.6, 2.9, 1.35            # from one arch to the next, how high it stands before it turns, and half its width
 ARCH = SPRING + RADIUS                          # how high an arch is
 NORTH, SOUTH, WEST, EAST = -16.0, 16.3, -18.0, 18.0     # where the face of each side stands
-FLOOR, EAVES, WALL, WILD, WING = 5.1, 9.4, 6.4, 5.6, 7.2     # the upper floor, the eaves, the west wall, the south one and the east wing
+FLOOR, EAVES, WALL, WILD, WING = 5.1, 9.4, 4.8, 5.2, 7.2     # the upper floor, the eaves, the west wall, the south one and the east wing
 TREE, TREE_HIGH = (-7.2, 0.0), 2.9
-TOWER, TOWER_WIDE, SHAFT, TOWER_HIGH = (4.6, -24.5), 4.4, 19.0, 28.0
-BALLS, BALL_AT, BALL = np.arange(-14.0, 15, 4), 3.5, 0.42
+TOWER, TOWER_WIDE, SHAFT, TOWER_HIGH = (-3.6, -24.5), 4.4, 19.0, 28.0
+BALLS, BALL_AT, BALL = np.arange(-14.0, 15, 4), 4.5, 0.42
 WINDOWS = [((bay + 0.5) * BAY - 0.5, (bay + 0.5) * BAY + 0.5, 6.05, 7.95) for bay in range(10)]
 DOOR = 10.0                                     # along the east wing, from its north end
-PLAQUE = (EAST - 0.03, 2.35, NORTH + DOOR + 2.6)            # the middle of the plaque, and 0.6 of a metre across
 
-LUX, WHITE, EXPOSURE = 105_000, 17_000, 0.060    # the sun on a face square to it, what the panorama's white stands for, and how it is exposed
+LUX, WHITE, EXPOSURE = 122_000, 17_000, 0.060    # the sun on a face square to it, what the panorama's white stands for, and how it is exposed
 
 # The wire hangs from seven hooks, and comes back to where it began.
-WIRE = curves.curve([(-16.9, 6, -9), (-8, 4.35, -4), (0, 5.7, -1.5), (8, 4.3, -5), (16.9, 6, -10), (6, 4.7, -13), (-6, 4.7, -13)], closed=True)
+WIRE = curves.curve([(-16.9, 4.7, -9), (-8, 4.35, -4), (0, 5.7, -1.5), (8, 4.3, -5), (16.9, 6, -10), (6, 4.7, -13), (-6, 4.7, -13)], closed=True)
 BULBS, RUN, LAP = 90, 0.28, 14.0                # how many bulbs, the share of the wire that is lit, and the seconds a run takes round it
 TAIL, HEAD = rgb("#ff8a2e") / 255, rgb("#3fc4b4") / 255
 
@@ -76,7 +75,7 @@ def forms() -> dict[str, Form]:
 
     # The west: a wall that is only arches, open both ways.
     put("rose", arcade(9, BAY, 0, WALL, SPRING, RADIUS, 0.7).drawn(along_x, 0, 9 * BAY, 0, WALL).moved(WEST, 0, 16.2, pi / 2))
-    put("stone", block(WEST - 0.35, WALL, 0, 1.0, 0.16, 32.8), *archivolts(9, 0, 0, moved=lambda form: form.moved(WEST, 0, 16.2, pi / 2)))
+    put("stone", block(WEST - 0.35, WALL, 0, 1.0, 0.16, 32.8), *archivolts(9, 0, 0, thick=0.7, moved=lambda form: form.moved(WEST, 0, 16.2, pi / 2)))
     put("tiles", roof(32.8, 0.62, 0.2).moved(0, 0, 0, pi / 2).moved(WEST + 0.2, WALL + 0.16, 0), roof(32.8, 0.62, 0.2).moved(0, 0, 0, -pi / 2).moved(WEST - 0.9, WALL + 0.16, 0))
 
     # The south: the wall that a camera may stand behind.
@@ -119,7 +118,7 @@ def forms() -> dict[str, Form]:
         put("brick", side.moved(x, 0, z, turn * pi / 2))
         belfry = arcade(1, 4.2, 0, 4.4, 2.05, 1.15, 0.55)
         put("brick", belfry.drawn(along_x, 0, 4.4, -14.6, 4.4).moved(-2.1, 19.5, 2.1).moved(x, 0, z, turn * pi / 2))
-        put("stone", *(form.moved(x, 0, z, turn * pi / 2) for form in archivolts(1, 0, 0, bay=4.2, spring=2.05, radius=1.15, moved=lambda form: form.moved(-2.1, 19.5, 2.1))))
+        put("stone", *(form.moved(x, 0, z, turn * pi / 2) for form in archivolts(1, 0, 0, bay=4.2, spring=2.05, radius=1.15, thick=0.55, moved=lambda form: form.moved(-2.1, 19.5, 2.1))))
         put("dark", *(block(at, y, TOWER_WIDE / 2 - 0.02, 0.34, 1.3, 0.1).moved(x, 0, z, turn * pi / 2) for at, y in ((0, 3.6), (0, 9.2), (0, 13.6) if turn else (0, 12.9))))
     put("stone", *(block(x, y, z, TOWER_WIDE + 0.24, high, TOWER_WIDE + 0.24) for y, high in ((6.6, 0.22), (12.4, 0.22))), block(x, SHAFT, z, 5.2, 0.22, 5.2), block(x, SHAFT + 0.22, z, 5.6, 0.28, 5.6),
         block(x, 23.9, z, 4.7, 0.2, 4.7), block(x, 24.1, z, 5.3, 0.3, 5.3), turned([(0, 0.62), (0.22, 0.44), (0.3, 0.22), (0.2, 0.04), (0.08, 0), (0.08, -0.4), (0, -0.4)], 20).moved(x, TOWER_HIGH - 0.1, z))
@@ -130,20 +129,25 @@ def forms() -> dict[str, Form]:
 
     # What stands in the middle.
     put("pots", turned([(0, 0.74), (0.45, 0.74), (0.47, 0.8), (0.56, 0.8), (0.58, 0.72), (0.56, 0.62), (0.5, 0.6), (0.47, 0.42), (0.49, 0.38), (0.46, 0.35), (0.37, 0.07), (0.4, 0), (0, 0)], 48).moved(TREE[0], 0, TREE[1]))
-    put("trunk", rod((TREE[0], 0.7, TREE[1]), (TREE[0] + 0.03, 1.3, TREE[1]), 0.05), rod((TREE[0] + 0.03, 1.3, TREE[1]), (TREE[0] - 0.02, 1.8, TREE[1] + 0.02), 0.045),
+    put("trunk", rod((TREE[0], 0.7, TREE[1]), (TREE[0] + 0.03, 1.3, TREE[1]), 0.05), rod((TREE[0] + 0.028, 1.22, TREE[1]), (TREE[0] - 0.02, 1.8, TREE[1] + 0.02), 0.045),
         *(rod((TREE[0], 1.55, TREE[1]), (TREE[0] + 0.45 * cos(turn), 2.15, TREE[1] + 0.45 * sin(turn)), 0.018) for turn in np.arange(6) * tau / 6))
     leaves, fruit = crown()
     put("leaves", leaves.moved(TREE[0], 0, TREE[1]))
+    # The leaves are apart enough to be seen through, and each would shade the next. What is dark among them, and what throws the shadow of them all, is one body.
+    put("core", turned([(0.6 * sin(turn), -0.56 * cos(turn)) for turn in np.linspace(pi, 0, 17)], 24).moved(TREE[0], (leaves.points[:, 1].max() + leaves.points[:, 1].min()) / 2, TREE[1]))
     put("lemons", fruit.moved(TREE[0], 0, TREE[1]))
+    # A few have dropped, and lie where they rolled to.
+    fallen = np.array([(1.05, 0.62), (0.42, 1.18), (1.62, 0.30), (-0.75, 1.02), (0.98, 1.72), (-1.30, -0.45), (2.35, 1.05)])
+    put("lemons", many(lemon(), np.column_stack([fallen[:, 0] + TREE[0], np.full(7, 0.055), fallen[:, 1] + TREE[1]]), np.array([(pi / 2, 0.9 * place, 0) for place in range(7)]), np.full(7, 1.2)))
     ball = turned([(BALL * sin(turn), BALL * (1 - cos(turn))) for turn in np.linspace(pi, 0, 25)], 44)
     put("balls", *(ball.moved(at, 0, BALL_AT) for at in BALLS))
-    put("iron", *(rod((px, py, pz), (px + dx, py, pz + dz), 0.02) for px, py, pz, dx, dz in ((WEST, 6.0, -9, 1.1, 0), (EAST, 6.0, -10, -1.1, 0))),
+    put("iron", *(rod((px, py, pz), (px + dx, py, pz + dz), 0.02) for px, py, pz, dx, dz in ((WEST, 4.7, -9, 1.1, 0), (EAST, 6.0, -10, -1.1, 0))),
         rod((LAMP[0], LAMP[1] + 0.32, LAMP[2]), (LAMP[0], FLOOR, LAMP[2]), 0.015), turned([(0, 0.34), (0.06, 0.3), (0.2, 0.2), (0.21, 0.18), (0, 0.18)], 6).moved(*LAMP))
     put("flame", turned([(0, 0.18), (0.13, 0.17), (0.1, -0.06), (0, -0.07)], 6).moved(*LAMP))
     return {finish: joined(each) for finish, each in made.items()}
 
 
-def archivolts(bays: int, x: float, z: float, *, bay: float = BAY, spring: float = SPRING, radius: float = RADIUS, moved=lambda form: form) -> list[Form]:
+def archivolts(bays: int, x: float, z: float, *, bay: float = BAY, spring: float = SPRING, radius: float = RADIUS, thick: float = 0.6, moved=lambda form: form) -> list[Form]:
     """The moulding round each arch, and the block on each pier that it springs from."""
     out, stand, made = 0.2, 0.05, []
     turns = np.linspace(pi, 0, 19)
@@ -158,8 +162,8 @@ def archivolts(bays: int, x: float, z: float, *, bay: float = BAY, spring: float
     for place in range(bays + 1):
         reach = bay / 2 - radius
         left, right = (max(place * bay - reach, 0), min(place * bay + reach, bays * bay))
-        made.append(block(x + (left + right) / 2, spring - 0.2, z - 0.22, right - left + 0.12, 0.2, 0.62))
-        made.append(block(x + (left + right) / 2, 0, z - 0.24, right - left + 0.1, 0.34, 0.6))
+        made.append(block(x + (left + right) / 2, spring - 0.2, z - thick / 2, right - left + 0.12, 0.2, thick + 0.16))
+        made.append(block(x + (left + right) / 2, 0, z - thick / 2, right - left + 0.1, 0.34, thick + 0.12))
     return [moved(form) for form in made]
 
 
@@ -193,17 +197,22 @@ def roof(length: float, run: float, rise: float) -> Form:
     return lying
 
 
+def lemon() -> Form:
+    return turned([(0, 0.075), (0.012, 0.068), (0.034, 0.045), (0.046, 0.01), (0.046, -0.01), (0.034, -0.045), (0.012, -0.066), (0, -0.07)], 14)
+
+
 def crown() -> tuple[Form, Form]:
     """The leaves of the lemon tree, folded along the middle and lit as the ball they make, and what hangs among them."""
-    chance, count = np.random.default_rng(2), 3000
+    chance, count = np.random.default_rng(2), 4400
     ways = chance.normal(size=(count, 3))
     ways /= np.linalg.norm(ways, axis=1)[:, None]
     lumps = 1 + 0.10 * np.sin(3.1 * ways[:, 0] + 1) * np.cos(2.7 * ways[:, 1]) + 0.07 * np.sin(5 * ways[:, 2] + 2 * ways[:, 0])
     deep = 0.66 + 0.34 * chance.random(count) ** 0.6
     places = ways * (0.70 * lumps * deep)[:, None] * (1.02, 0.96, 1.02)
-    leaf = sheets([[(0, 0, 0), (0.042, 0.065, 0.014), (0, 0.165, 0), (0, 0.08, 0)], [(0, 0, 0), (0, 0.08, 0), (0, 0.165, 0), (-0.042, 0.065, 0.014)]])
+    leaf = sheets([[(0, low, dip), (side * wide, low, dip + wide * 0.35), (side * wider, high, rise + wider * 0.35), (0, high, rise)][::side]
+                   for side in (1, -1) for low, high, wide, wider, dip, rise in ((0, 0.07, 0.006, 0.034, 0, 0.004), (0.07, 0.165, 0.034, 0.002, 0.004, -0.012))])
     turns = np.column_stack([chance.uniform(-1.3, 1.3, count), chance.uniform(0, tau, count), chance.uniform(-1.1, 1.1, count)])
-    leaves = many(leaf, places, turns, chance.uniform(0.75, 1.2, count))
+    leaves = many(leaf, places, turns, chance.uniform(0.6, 1.1, count))
     size = len(leaf.points)
     shade = np.clip(chance.random(count) * 0.55 + (deep - 0.66) * 1.35, 0, 0.98)
     out = np.repeat(ways, size, axis=0) * 0.75 + leaves.normals * 0.45
@@ -211,9 +220,8 @@ def crown() -> tuple[Form, Form]:
     leaves = leaves.moved(0, TREE_HIGH - leaves.points[:, 1].max(), 0)
     ways = chance.normal(size=(30, 3)) * (1, 0.8, 1) - (0, 0.25, 0)
     ways /= np.linalg.norm(ways, axis=1)[:, None]
-    lemon = turned([(0, 0.075), (0.012, 0.068), (0.034, 0.045), (0.046, 0.01), (0.046, -0.01), (0.034, -0.045), (0.012, -0.066), (0, -0.07)], 14)
     middle = leaves.points[:, 1].mean()
-    return leaves, many(lemon, ways * 0.74 + (0, middle - 0.02, 0), chance.uniform(-0.5, 0.5, (30, 3)), np.full(30, 1.15))
+    return leaves, many(lemon(), ways * 0.74 + (0, middle - 0.02, 0), chance.uniform(-0.5, 0.5, (30, 3)), np.full(30, 1.15))
 
 
 LAMP = (WEST + 2.5 * BAY, 3.35, NORTH - 2.6)    # the lantern that hangs in the third bay of the loggia
@@ -245,15 +253,16 @@ COLOURS = _walls() | {
     "shutters": material(color_texture=drawings.slats(), roughness=0.6), "door": material("#4c6a5e", roughness=0.5), "flame": material("#ffd9a0", unlit=True), "dark": material("#1e1714", roughness=1),
     "tiles": material(color_texture=_rows(), roughness=0.9), "roof": material("#b0603f", roughness=0.9), "bronze": material("#6b5a3a", roughness=0.4, metallic=0.8),
     "clock": material(color_texture=drawings.clock(), roughness=0.5, alpha_mode="mask"), "pots": material("#cc7c58", roughness=0.85), "trunk": material("#6d573f", roughness=0.9),
-    "leaves": material(color_texture=drawings.greens(), roughness=0.5, double_sided=True, diffuse_transmission=0.3), "lemons": material("#f4c22b", roughness=0.4), "balls": material("#e2dac9", roughness=0.75),
+    "leaves": material(color_texture=drawings.greens(), roughness=0.5, double_sided=True, diffuse_transmission=0.12), "core": material("#24401f", roughness=1, specular=0), "lemons": material("#f4c22b", roughness=0.4), "balls": material("#e2dac9", roughness=0.75),
 }
 CARD = {name: material("#fbfaf6", roughness=1, specular=0, double_sided=name == "leaves") for name in COLOURS} | {
     name: material("#2b2925", roughness=1, specular=0) for name in ("recess", "shaded", "glass", "dark")}
 
 PAVING, ROUGH, RELIEF = drawings.paving()
 GROUND = material(color_texture=PAVING, roughness_texture=ROUGH, normal_texture=RELIEF)
-SHADE_SIDE = 44.0
-SHADE = material(color_texture=drawings.shade_on_the_ground(SHADE_SIDE, [(*TREE, 0.62, 0.8), *((x, BALL_AT, BALL, 0.75) for x in BALLS)]), alpha_mode="blend", unlit=True)
+SHADE_SIDE = 40.0
+# With the south wall and without it.
+SHADE, SHADE_OPEN = (material(color_texture=drawings.shade_on_the_ground(SHADE_SIDE, [(*TREE, 0.62, 0.95), *((x, BALL_AT, BALL, 0.95) for x in BALLS)], south), alpha_mode="blend", unlit=True) for south in (SOUTH, 99.0))
 
 
 @cache
@@ -261,10 +270,13 @@ def meshes() -> dict[str, Mesh]:
     return {finish: form.mesh() for finish, form in forms().items()}
 
 
+OUT_TO_THE_FIELDS, ON_A_SLAB = (-13, 13, -13, 13), (-6, 7, -8, 5)      # squares of paving, from west to east and from north to south
+
+
 @cache
-def cells(reach: int) -> Mesh:
+def cells(west: int, east: int, north: int, south: int) -> Mesh:
     """The ground in squares of four metres, each wearing the one drawing of it whole."""
-    places = [(x * 4.0, z * 4.0) for x in range(-reach, reach) for z in range(-reach, reach)]
+    places = [(x * 4.0, z * 4.0) for x in range(west, east) for z in range(north, south)]
     return sheets([[(x, 0, z + 4), (x + 4, 0, z + 4), (x + 4, 0, z), (x, 0, z)] for x, z in places]).mesh()
 
 
@@ -288,9 +300,19 @@ def country() -> tuple[tuple[Mesh, object], ...]:
 
 # What moves.
 
-SWIFT = joined(sheets([[(0, 0, -0.09), (0.13, 0.02, -0.03), (0.34, 0.03, 0.17), (0, 0.0, 0.06)], [(0, 0, -0.09), (0, 0, 0.06), (-0.34, 0.03, 0.17), (-0.13, 0.02, -0.03)],
-                       [(0, 0, 0.02), (0.02, 0, 0.12), (0.045, 0, 0.24), (0, 0, 0.17)], [(0, 0, 0.02), (0, 0, 0.17), (-0.045, 0, 0.24), (-0.02, 0, 0.12)]]),
-               turned([(0, 0.14), (0.03, 0.1), (0.035, 0.03), (0.015, -0.1), (0, -0.14)], 8))
+def swift() -> Form:
+    """A swift with its nose to -z: a body like a spindle, two wings like sickles and a forked tail."""
+    spindle = turned([(0, 0.15), (0.018, 0.135), (0.033, 0.095), (0.037, 0.04), (0.028, -0.05), (0.012, -0.13), (0, -0.15)], 12)
+    # What is turned stands upright. Its head is laid forward.
+    laid = lambda ways: np.column_stack([ways[:, 0], ways[:, 2] * 0.85, -ways[:, 1]])
+    out = np.linspace(0, 1, 9)
+    lead, chord, high = -0.075 + 0.02 * out + 0.20 * out**2.2, 0.095 * (1 - out**2.6) + 0.004, 0.05 * np.sin(out * 2.2)
+    wings = [[(side * 0.38 * out[at], high[at], lead[at] + chord[at] * (at in back)) for at, back in ((place, ()), (place + 1, ()), (place + 1, (place + 1,)), (place, (place,)))][::side]
+             for side in (-1, 1) for place in range(8)]
+    fork = [[(0, 0, 0.09), (side * 0.022, 0, 0.12), (side * 0.05, 0, 0.23), (0, 0, 0.165)][::side] for side in (-1, 1)]
+    return joined(Form(laid(spindle.points), laid(spindle.normals), spindle.uvs, spindle.triangles), sheets(wings), sheets(fork))
+
+
 _LOT = np.random.default_rng(7)
 SWIFTS = 60
 REACH, HEIGHT_OF, STARTS = _LOT.uniform(4.0, 11.5, SWIFTS), _LOT.uniform(13.5, 27.5, SWIFTS), _LOT.uniform(0, tau, SWIFTS)
@@ -326,7 +348,7 @@ def euler_after_roll(pitch: np.ndarray, heading: np.ndarray, roll: np.ndarray) -
     return np.column_stack([np.arctan2(row[2, 1], row[2, 2]), -np.arcsin(np.clip(row[2, 0], -1, 1)), np.arctan2(row[1, 0], row[0, 0])]) + pitch[:, None] * 0
 
 
-BIRD = SWIFT.mesh()
+BIRD = swift().mesh()
 PLACES = np.array([place.position for place in curves.along(WIRE, BULBS)]) - (0, 0.17, 0)
 SHARES = np.arange(BULBS) / BULBS
 
@@ -371,12 +393,12 @@ SKY = environment(texture(drawings.sky(), 2048, 1024), intensity=WHITE, diffuse=
 AIR = dict(environment=SKY, background=SKY, tonemap="neutral", exposure=EXPOSURE)
 
 
-def standing(made: Callable = lambda mesh, worn: model(mesh, material=worn), finishes: Mapping = COLOURS, *, without: Collection[str] = (), ground: int | None = 13,
+def standing(made: Callable = lambda mesh, worn, **said: model(mesh, material=worn, **said), finishes: Mapping = COLOURS, *, without: Collection[str] = (), ground: tuple[int, int, int, int] | None = OUT_TO_THE_FIELDS,
              land: bool = True, wire: bool = True) -> list:
     """The square and all that stands still in it, each part ``made`` of its mesh and of what it wears."""
-    things = [made(mesh, finishes[finish]) for finish, mesh in meshes().items() if finish not in without]
+    things = [made(mesh, finishes[finish], **({"cast_shadow": False} if finish == "leaves" else {})) for finish, mesh in meshes().items() if finish not in without]
     if ground:
-        things += [made(cells(ground), GROUND), made(FLAT_SHADE, SHADE)]
+        things += [made(cells(*ground), GROUND), made(FLAT_SHADE, SHADE_OPEN if "wild" in without else SHADE)]
     if land:
         things += [made(mesh, worn) for mesh, worn in country()]
     if wire:
@@ -385,7 +407,7 @@ def standing(made: Callable = lambda mesh, worn: model(mesh, material=worn), fin
 
 
 FLAT_SHADE = sheets([(-SHADE_SIDE / 2, 0.012, SHADE_SIDE / 2), (SHADE_SIDE / 2, 0.012, SHADE_SIDE / 2), (SHADE_SIDE / 2, 0.012, -SHADE_SIDE / 2), (-SHADE_SIDE / 2, 0.012, -SHADE_SIDE / 2)]).mesh()
-SLAB, SLAB_STONE = block(0, -1.4, 0, 56, 1.38, 56).mesh(), material("#e9e2d2", roughness=1)       # what the square stands on where it is a model
+SLAB, SLAB_STONE = block(2, -1.4, -6, 52, 1.38, 52).mesh(), material("#e9e2d2", roughness=1)       # what the square stands on where it is a model
 WIRE_MESH = curves.tube(WIRE, 0.018, segments=14, radial_segments=6)
 
 
@@ -403,6 +425,9 @@ def alive(time: Callable[[], float], eye: Callable[[], Sequence[float]]) -> list
     return [instances(model(BIRD, material=FEATHERS), computed(lambda: birds()[0]), rotation=computed(lambda: birds()[1])),
             instances(sphere(0.075, material=WHITE_LIGHT), PLACES, color=computed(lambda: bulbs(time()))),
             instances(plane(1, 1, material=CARD_OF_LIGHT), PLACES, **{name: computed(lambda name=name: cards()[name]) for name in ("rotation", "scale", "color")})]
+
+
+SOUTH_WALL = ("wild", "wild stone")             # what the south wall is made of, for a picture that is taken without it
 
 
 # The square as it is cut at 1.2 m from the ground.

@@ -12,17 +12,21 @@ from sigil.world import camera, instances, model, scene
 from scene_through_a_camera.lens import Seen, fov
 from scene_through_a_camera.page import INK, PAPER, RED, Plan, framed, red, words
 from scene_through_a_camera.reel import LASTS, SHOTS, At
-from scene_through_a_camera.square import AIR, BIRD, FEATHERS, TREE, alive, lights, standing
+from scene_through_a_camera.square import AIR, BALL, BALL_AT, BAY, BIRD, DOOR, EAST, FEATHERS, NORTH, TREE, WEST, alive, lights, standing
 from scene_through_a_camera.stills import photographed
 
 CELL, HIGH = 172, 115
 MOMENTS = np.linspace(0, LASTS, 6)
 SAID = {
-    "Round": ("The tree stays where it is and the same size. Everything behind it goes by, the farther the faster.", lambda at: f"{degrees(np.arctan2(at.eye[0] - TREE[0], at.eye[2] - TREE[1])):.0f}°"),
-    "Along": ("Nothing turns. What is near goes by quickly and what is far hardly at all, and by that the eye measures.", lambda at: f"z {at.eye[2]:.1f}".replace("-", "\N{MINUS SIGN}")),
+    "Round": ("The look is pinned to the tree, so the tree stays. The ball before it, ticked below, goes to one side and the pier behind it, ticked above, to the other: that tells which is nearer.", lambda at: f"{degrees(np.arctan2(at.eye[0] - TREE[0], at.eye[2] - TREE[1])):.0f}°"),
+    "Along": ("The look is pinned to nothing and never turns. All goes one way: the pier it passes in a frame or two, and the lit door over the square hardly at all.", lambda at: f"z {at.eye[2]:.1f}".replace("-", "\N{MINUS SIGN}")),
     "Up": ("The horizon stays at the height of the lens. As it climbs, the ground opens from a line to a plan.", lambda at: f"y {at.eye[1]:.1f}"),
     "Carried": ("The camera is told only its place on the bird. Where it goes and how it leans is the bird's.", lambda at: f"y {at.eye[1]:.1f}"),
 }
+
+
+# A near thing and a far one that are followed through the frames, the far ticked from above.
+FOLLOWED = {"Round": [((-6.0, BALL, BALL_AT), False), ((WEST, 2.0, 16.2 - 5 * BAY), True)], "Along": [((WEST, 1.0, 16.2 - 5 * BAY), False), ((EAST, 1.4, NORTH + DOOR), True)]}
 
 
 def frames() -> list[Element]:
@@ -45,7 +49,17 @@ def frames() -> list[Element]:
         cells = []
         for moment, at in zip(MOMENTS, places):
             view = camera(tuple(at.eye), tuple(at.toward), up=tuple(at.up), fov=fov(at.millimetres))
-            cells.append(column(framed(photographed(view, CELL, HIGH, at=number * LASTS + moment), CELL, HIGH), text(figure(at), font_size=11, font_weight=700), gap=4))
+            seen = Seen(view, CELL, HIGH)
+            ticks = [(seen([point])[0][0], above) for point, above in FOLLOWED.get(name, ()) if seen.depth([point])[0] > 0]
+
+            def over(pen, ticks=ticks):
+                pen.no_stroke()
+                pen.fill(RED)
+                for x, above in ticks:
+                    if 0 < x < CELL:
+                        pen.triangle(x, *((9, x - 5, 0, x + 5, 0) if above else (HIGH - 9, x - 5, HIGH, x + 5, HIGH)))
+
+            cells.append(column(framed(photographed(view, CELL, HIGH, at=number * LASTS + moment), CELL, HIGH, drawn=over), text(figure(at), font_size=11, font_weight=700), gap=4))
         rows.append(row(column(text(name, font_weight=700, font_size=15), text(code, classes="code", color=RED, font_size=9.5), text(caption, classes="caption"), width=122, gap=4, flex_shrink=0),
                         canvas(ground, width=136, height=HIGH + 12), *cells, justify_content="space-between"))
     return rows
@@ -107,7 +121,7 @@ def the_cut(time: Readable[float]) -> Element:
         for x, _, z in flock(time())["position"]:
             pen.circle(*lay.at(x, z), 1.5)
 
-    marks = [words(name, lay.at(at.eye[0], at.eye[2])[0] + 9, lay.at(at.eye[0], at.eye[2])[1] - (12 if name == "C" else 0), font_weight=700, color=RED) for name, _, at in CAMERAS]
+    marks = [words(name, lay.at(at.eye[0], at.eye[2])[0] + 9, lay.at(at.eye[0], at.eye[2])[1] - {"A": -7, "B": 0, "C": 12}[name], font_weight=700, color=RED) for name, _, at in CAMERAS]
     now = computed(lambda: CAMERAS[place()][0])
     return row(kit.figure(box(canvas(ground, width=MAP, height=lay.unit * 34.5), *marks, width=MAP, height=TALL + 4, position="relative", overflow="hidden"), code="the line they fly along", caption="A and B stand on one side of it and C on the other.", width=MAP, flex_shrink=0), *figures,
                kit.figure(framed(live, WIDE, TALL, words(now, 10, 8, color=PAPER, font_weight=700, font_size=26)), code="camera=computed(shot)", caption="Cut together, two seconds of each. From B to C the birds seem to turn back.", width=WIDE, flex_shrink=0), justify_content="space-between", align_items="flex-start")

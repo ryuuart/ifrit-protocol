@@ -8,7 +8,7 @@ import numpy as np
 from sigil import Image, kit
 from sigil.elements import Element, box, canvas, image, text
 
-from scene_through_a_camera.square import BALL, BALL_AT, BALLS, TREE, cut
+from scene_through_a_camera.square import BALL, BALL_AT, BALLS, SOUTH, TREE, cut
 
 INK, RED, ASH, PAPER, CELL = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash, kit.PALETTE.background, kit.PALETTE.cell
 WALLS = cut()
@@ -25,6 +25,11 @@ def words(content, x: float, y: float, *, color: str = INK, align: str = "left",
     """A few small words at a place over a picture."""
     across = {"left": {"left": x}, "right": {"right": x}}[align]
     return text(content, position="absolute", top=y, **across, color=color, **{"font_size": 11, "line_height": 1.3, "white_space": "nowrap"} | style)
+
+
+def tab(content, x, y, **style) -> Element:
+    """The same in ink on a slip of paper, where the picture under them is of every colour."""
+    return words(content, x, y, background=PAPER, padding=(2, 6), font_weight=700, **style)
 
 
 def red(pen, width: float = 1.5) -> None:
@@ -49,12 +54,14 @@ class Plan:
         across, down = (z, -x) if self.lying else (x, z)
         return (across - self.left) * self.unit, (down - self.top) * self.unit
 
-    def walls(self, pen, color: str = INK) -> None:
+    def walls(self, pen, color: str = INK, *, south: bool = True) -> None:
+        """Every wall, and without ``south`` that one only as a trace of where it stands."""
         pen.no_stroke()
-        pen.fill(color)
         for x, z, right, front in WALLS:
+            pen.fill(color if south or z < SOUTH else ASH + "70")
             (one, two), (three, four) = self.at(x, z), self.at(right, front)
             pen.rect(min(one, three), min(two, four), abs(three - one), abs(four - two))
+        pen.fill(color)
         for x in BALLS:
             pen.circle(*self.at(x, BALL_AT), max(BALL * self.unit, 1))
         pen.no_fill()

@@ -11,7 +11,7 @@ from sigil import Graphics, Image
 
 Array = np.ndarray
 
-SUN_WAY = np.array([0.84, -0.375, -0.40]) / np.linalg.norm([0.84, -0.375, -0.40])     # the way the light goes
+SUN_WAY = np.array([0.84, -0.285, -0.335]) / np.linalg.norm([0.84, -0.285, -0.335])     # the way the light goes
 STREET = (1200, 640)
 
 
@@ -152,19 +152,19 @@ def slats() -> Image:
 def greens() -> Image:
     """A strip that a leaf takes its colour from, from the dark ones within to a few that are new."""
     along = np.linspace(0, 1, 256)[:, None]
-    dark, usual, new = rgb("#3d6e36"), rgb("#7fae4c"), rgb("#cdd668")
+    dark, usual, new = rgb("#477a38"), rgb("#9ccb58"), rgb("#e6ec7c")
     row = np.where(along < 0.8, dark + (usual - dark) * along / 0.8, usual + (new - usual) * (along - 0.8) / 0.2)
     return picture(np.repeat(row[None], 4, axis=0))
 
 
-def shade_on_the_ground(side: float, round_things: list[tuple[float, float, float, float]], pixels: int = 1536) -> Image:
-    """What keeps the sky from the ground: a dark ring under what stands on it, each ``(x, z, radius, how dark)``, and along the walls."""
+def shade_on_the_ground(side: float, round_things: list[tuple[float, float, float, float]], south: float = 16.3, pixels: int = 1536) -> Image:
+    """What keeps the sky from the ground: a dark ring under what stands on it, each ``(x, z, radius, how dark)``, and along the walls, the southern at ``south``."""
     z, x = (np.mgrid[0:pixels, 0:pixels] / pixels - 0.5) * side
     dark = np.zeros((pixels, pixels))
     for at_x, at_z, radius, most in round_things:
         away = np.hypot(x - at_x, z - at_z)
-        dark = np.maximum(dark, most * np.exp(-(np.maximum(away - radius * 0.45, 0) / (radius * 0.85))**2))
-    inside = np.minimum.reduce([x + 18, 18 - x, z + 16, 16.3 - z])
+        dark = np.maximum(dark, most * np.exp(-(np.maximum(away - radius * 0.35, 0) / (radius * 0.75))**2))
+    inside = np.minimum.reduce([x + 18, 18 - x, z + 16, south - z])
     dark = np.maximum(dark, 0.5 * np.exp(-np.abs(inside) / 0.5))
     dark = np.maximum(dark, np.where((z < -16) & (np.abs(x) < 18), np.clip(0.35 - (z + 16) * 0.11, 0, 0.8), 0))
     stain = np.clip(cloud(pixels, pixels, 13, 13, 41) - 0.15, 0, 1) * 0.2
@@ -176,7 +176,7 @@ def sky() -> Image:
     rows, columns = 1024, 2048
     up = (0.5 - (np.arange(rows) + 0.5) / rows)[:, None] * 180
     round_ = ((np.arange(columns) + 0.5) / columns - 0.5)[None] * 360
-    stops = [(-90, "#6d5a4c"), (-8, "#8f7a66"), (-0.5, "#b99a7c"), (0.4, "#f6cf9f"), (5, "#f4cf9d"), (13, "#e4cfae"), (26, "#b4c8cb"), (45, "#6fa3cc"), (90, "#3d74b4")]
+    stops = [(-90, "#3a3634"), (-20, "#4a4340"), (-3, "#7d6a5a"), (-0.5, "#b99a7c"), (0.4, "#f6cf9f"), (5, "#f4cf9d"), (13, "#e4cfae"), (26, "#b4c8cb"), (45, "#6fa3cc"), (90, "#3d74b4")]
     heights, colors = [at for at, _ in stops], np.array([rgb(color) for _, color in stops])
     color = np.stack([np.interp(up[:, 0], heights, colors[:, channel]) for channel in range(3)], axis=1)[:, None].repeat(columns, axis=1)
     sun = degrees(atan2(-SUN_WAY[0], SUN_WAY[2]))

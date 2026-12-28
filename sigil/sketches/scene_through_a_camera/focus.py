@@ -7,18 +7,19 @@ from math import pi, sqrt
 import numpy as np
 
 from sigil import io, kit, scales
-from sigil.elements import Element, column, text
+from sigil.elements import Element, text
 from sigil.plot import label, rules
 from sigil.world import Object, camera, material
 
 from scene_through_a_camera.lens import FILM_HIGH, axes, fov
-from scene_through_a_camera.masonry import sheets
+from scene_through_a_camera.masonry import many, sheets, turned
 from scene_through_a_camera.page import RED, framed
-from scene_through_a_camera.square import BALL, BALL_AT, EXPOSURE, NORTH, TREE, forms
+from scene_through_a_camera.square import BALL, BALL_AT, BULBS, EXPOSURE, NORTH, TREE, forms
+from scene_through_a_camera.square import PLACES as BULBS_HANG
 from scene_through_a_camera.stills import DENSITY, photographed, pixels
 
 WIDE, HIGH, LENS, OPENING = 326, 217, 50, 0.16  # the pictures, the lens, and how wide it is open in metres
-EYE, TOWARD = (-8.7, 0.95, 9.0), (-8.75, 1.32, 0.0)
+EYE, TOWARD = (-8.7, 0.95, 10.0), (-8.75, 1.32, 0.0)
 PLACES = 48                                     # how many places of the opening a picture is taken from
 HEADROOM = 6.0                                  # how many times brighter than white a light may be before it is lost
 FARTHEST = 60.0
@@ -90,15 +91,32 @@ def _ramp():
     return material(color_texture=io.image(np.repeat(np.arange(256, dtype=np.uint8)[None, :, None], 3, axis=2)), unlit=True, double_sided=True)
 
 
+# A picture tells 256 greys apart. Each of these spans is given all of them, in a picture of its own, so that a ball is round in it and not in steps.
+SPANS = [(2.0, 6.5), (6.5, 12.0), (12.0, 24.0), (24.0, FARTHEST)]
+
+
 def how_far(eye, toward, millimetres: float, width: int, height: int) -> np.ndarray:
-    """The distance of what each pixel shows. Every corner of the square is given its distance as the place it takes from a ramp of greys."""
+    """The distance of what each pixel shows. Every corner of the square is given its distance as the place it takes on a ramp of greys."""
     ahead, _, _ = axes(eye, toward)
-    things = []
-    for form in (*(form for name, form in forms().items() if name != "flame"), sheets([[(-52, 0, 52), (52, 0, 52), (52, 0, -52), (-52, 0, -52)]])):
-        far = (form.points - eye) @ ahead / FARTHEST
-        things.append(Object(replace(form, uvs=np.column_stack([(far * 255 + 0.5) / 256, np.full(len(far), 0.5)])).mesh(), _ramp()))
+    lamp = turned([(0, 0.075), (0.053, 0.053), (0.075, 0), (0.053, -0.053), (0, -0.075)], 12)
+    solids = [*forms().values(), many(lamp, BULBS_HANG, np.zeros((BULBS, 3)), np.ones(BULBS)), sheets([[(-52, 0, 52), (52, 0, 52), (52, 0, -52), (-52, 0, -52)]])]
     view = camera(tuple(eye), tuple(toward), fov=fov(millimetres))
-    return pixels(photographed(view, width, height, things, moved=False, lit=[], environment=None, background="white", tonemap="none", samples=1))[..., 0] * FARTHEST
+
+    def read(near: float, far: float) -> np.ndarray:
+        things = []
+        for form in solids:
+            # Past either end of the ramp its last grey is held, so what is nearer than the span is black and what is farther white.
+            share = ((form.points - eye) @ ahead - near) / (far - near)
+            things.append(Object(replace(form, uvs=np.column_stack([(share * 255 + 0.5) / 256, np.full(len(share), 0.5)])).mesh(), _ramp()))
+        shown = pixels(photographed(view, width, height, things, moved=False, lit=[], environment=None, background="white", tonemap="none", samples=1))[..., 0]
+        return near + shown * (far - near)
+
+    # Where the ground runs away from the eye one pixel holds more than a whole span, and only the picture of all of them can say which it is in.
+    rough = read(0, FARTHEST)
+    told = rough
+    for near, far in SPANS:
+        told = np.where((rough >= near) & (rough < far), np.clip(read(near, far), rough - 0.5, rough + 0.5), told)
+    return told
 
 
 def guessed(light: np.ndarray, far: np.ndarray, distance: float, zoom: float) -> np.ndarray:
@@ -123,27 +141,31 @@ def in_focus() -> list[Element]:
     distances = [distance for _, distance in subjects]
     zoom = HIGH * DENSITY * LENS / FILM_HIGH
     pinhole, far = light_at(EYE, TOWARD, LENS, WIDE, HIGH), how_far(EYE, TOWARD, LENS, WIDE, HIGH)
-    many = opened(EYE, TOWARD, LENS, OPENING, distances, WIDE, HIGH)
-    depth = io.image(np.repeat((255 * (1 - 0.92 * np.clip(3.5 / np.maximum(far, 3.5), 0, 1)))[..., None], 3, axis=2).astype(np.uint8))
+    many_ = opened(EYE, TOWARD, LENS, OPENING, distances, WIDE, HIGH)
+    nearest = float(far.min())
+    depth = io.image(np.repeat((255 * (1 - np.log(FARTHEST / np.maximum(far, nearest)) / np.log(FARTHEST / nearest)))[..., None], 3, axis=2).astype(np.uint8))
     first = [kit.figure(framed(developed(pinhole), WIDE, HIGH), label="Through a pinhole", caption="What a camera here sees. Everything is sharp.")]
-    second = [kit.figure(framed(depth, WIDE, HIGH), label="How far each pixel is, near in black", caption="The square once more, each corner coloured by hand by its distance, for want of a word that gives it.")]
-    for (name, distance), picture in zip(subjects, many):
+    second = [kit.figure(framed(depth, WIDE, HIGH), label="How far each pixel is, near in black", caption="The square once more, each corner given its distance by hand as a grey, for want of a word that tells it.")]
+    third = [text("One picture does not hold what is behind the edge of a near thing, and a wide lens sees round it. So the guess is wrong in rings: round the ball and the tree where they are out of focus. It is wrong round each bulb, because its glow is drawn on a card and has no distance of its own. And it is wrong a little at every fine edge, in leaves and in the joints of the brick, which forty-eight pictures smooth and one does not.", classes="caption", width=WIDE)]
+    for (name, distance), picture in zip(subjects, many_):
         one = guessed(pinhole, far, distance, zoom)
         off = np.abs(coded(neutral(one)) - pixels(picture)).max(axis=2)
         first.append(kit.figure(framed(picture, WIDE, HIGH), label=f"Focused on {name}", caption=f"{distance:.1f} m. The mean of {PLACES} pictures."))
-        second.append(kit.figure(framed(developed(one), WIDE, HIGH), label="The same from one picture", caption=f"{(off > 0.1).mean():.1%} of it is off by more than a tenth of white, by the edges of what is near."))
+        second.append(kit.figure(framed(developed(one), WIDE, HIGH), label="The same from one picture", caption="Each pixel spread by its distance."))
+        third.append(kit.figure(framed(io.image(np.repeat((255 * (1 - np.clip(off * 2.5, 0, 1)))[..., None], 3, axis=2).astype(np.uint8)), WIDE, HIGH, border=(1, "solid", kit.PALETTE.rule)), label="One less the other, in ink", caption=f"{(off > 0.1).mean():.1%} of it is off by more than a tenth of white."))
     eye, toward = (13.0, 24.0, 24.0), (-4.6, 1.0, -2.0)
     middle = float(np.linalg.norm(np.subtract(toward, eye)))
     wide, high = 672, 336
     toy, = opened(eye, toward, 40, 2.4, [middle], wide, high)
-    lines = {name: [(z, OPENING / 2 * zoom * abs(1 / distance - 1 / z)) for z in np.geomspace(3, 40, 90)] for name, distance in subjects}
-    chart = kit.chart(lines, rules(y=1, stroke=RED, stroke_dasharray=(3, 3)), label("sharp below here", 3.1, 1, text_align="left", offset=(0, -8), color=RED), x=scales.log((3, 40)), x_ticks={z: f"{z}" for z in (3, 5, 8, 12, 20, 40)}, y=(0, 26), y_ticks=(0, 10, 20), height=218,
+    # A point is spread over a disc as wide as the opening looks from there, less what it looks from where the lens is focused.
+    lines = {name: [(z, OPENING * zoom / DENSITY * abs(1 / distance - 1 / z)) for z in np.geomspace(3, 40, 90)] for name, distance in subjects}
+    chart = kit.chart(lines, rules(y=1, stroke=RED, stroke_dasharray=(3, 3)), label("sharp below here", 3.1, 1, text_align="left", offset=(0, -8), color=RED), x=scales.log((3, 40)), x_ticks={z: f"{z}" for z in (3, 5, 8, 12, 20, 40)}, y=(0, 24), y_ticks=(0, 10, 20), height=218,
                       names_at={"the ball": 24, "the tree": 34, "the arches": 4.3})
+    at_forty = OPENING * zoom / DENSITY * abs(1 / distances[0] - 1 / 40)
     return [
-        kit.comparison(*first), kit.comparison(*second),
+        kit.comparison(*first), kit.comparison(*second), kit.comparison(*third),
         kit.columns(
             kit.figure(framed(toy, wide, high), label="Open as wide as a gate", caption=f"From {eye[1]:.0f} m up, through an opening of 2.4 m, focused on the middle of the square. The eye has only met so shallow a focus close to small things, so it takes the square for a toy."),
-            column(kit.figure(chart, label="How wide a point is spread, in pixels, by how far off it stands", caption=f"In metres. The lens is open {OPENING * 1000:.0f} mm, more than any 50 mm lens is, so that it shows at this size."),
-                   text("One picture does not hold what is behind the edge of a near thing, and a lens sees round it. That is what the lower row gets wrong. The bulbs have no distance in it at all, and spread as the wall behind them does.", classes="caption"), gap=14),
+            kit.figure(chart, label="How wide a point is spread, in units of the page, by how far off it stands", caption=f"Across, in metres. A picture above is {WIDE} units wide, and the lens is open {OPENING * 1000:.0f} mm, more than any 50 mm lens is, so that it shows at this size. Focused on the ball, a bulb at 40 m is a disc {at_forty:.0f} units across."),
             spans=(6, 6)),
     ]

@@ -8,7 +8,7 @@ from sigil.elements import Element, box, canvas, column, row, text
 from sigil.world import Object, camera, material, sphere
 
 from scene_through_a_camera.lens import Seen, fov
-from scene_through_a_camera.page import INK, RED, framed, red
+from scene_through_a_camera.page import ASH, INK, RED, framed, red, words
 from scene_through_a_camera.square import BALL, BALL_AT
 from scene_through_a_camera.stills import photographed, pixels
 
@@ -59,32 +59,41 @@ def close(view, width: float, height: float, x: float, label: str, caption: str,
 
 
 def cone(width: float, height: float):
+    """The camera, its film and two balls of the row from above: the film is parallel to the row and stands between."""
+    outer = atan(3 * 4 / STANDS)
+
     def draw(pen):
-        flat, eye = 78.0, np.array([width / 2 - 96, height - 16.0])
-        film = eye[1] - flat
+        eye, film, row_at, radius = np.array([width / 2 - 92, height - 12.0]), 62.0, 128.0, 17.0
         pen.stroke(INK)
         pen.stroke_width(2)
-        pen.line(eye[0] - 26, film, eye[0] + 212, film)
-        for turn, color in ((0.0, INK), (54.0, RED)):
-            way = np.array([np.sin(turn * pi / 180), -np.cos(turn * pi / 180)])
-            middle, half = eye + way * 150, 0.115
+        pen.line(eye[0] - 26, eye[1] - film, eye[0] + 200, eye[1] - film)
+        pen.stroke(ASH)
+        pen.stroke_width(1)
+        pen.stroke_dasharray((3, 3))
+        pen.line(eye[0] - 26, eye[1] - row_at, eye[0] + 200, eye[1] - row_at)
+        pen.stroke_dasharray(None)
+        for turn, color in ((0.0, INK), (outer, RED)):
+            middle = eye + row_at * np.array([np.tan(turn), -1])
+            half = np.arcsin(radius / np.linalg.norm(middle - eye))
             pen.no_fill()
             pen.stroke(color)
             pen.stroke_width(1.5)
-            pen.circle(*middle, 150 * np.sin(half))
+            pen.circle(*middle, radius)
             reached = []
             for side in (-1, 1):
-                lean = turn * pi / 180 + side * half
-                reached.append(eye[0] + flat * np.tan(lean))
+                lean = turn + side * half
+                reached.append(eye[0] + film * np.tan(lean))
                 pen.stroke_width(1)
-                pen.line(*eye, *(eye + 172 * np.array([np.sin(lean), -np.cos(lean)])))
+                pen.line(*eye, *(eye + (row_at + 8) * np.array([np.tan(lean), -1])))
             pen.stroke_width(5)
-            pen.line(reached[0], film, reached[1], film)
+            pen.line(reached[0], eye[1] - film, reached[1], eye[1] - film)
+        red(pen, 1)
+        pen.polygon([eye + 30 * np.array([np.sin(turn), -np.cos(turn)]) for turn in np.linspace(0, outer, 20)], closed=False)
         pen.no_stroke()
         pen.fill(INK)
         pen.circle(*eye, 3)
 
-    return draw
+    return box(canvas(draw, width=width, height=height), words(f"{degrees(outer):.0f}°", width / 2 - 82, height - 60, color=RED, font_weight=700), words("film", 0, height - 81), words("row", 0, height - 147), width=width, height=height, position="relative", overflow="hidden")
 
 
 def edge() -> list[Element]:
@@ -104,5 +113,5 @@ def edge() -> list[Element]:
     tests.append(close(turned, 360, 240, outer, "53° off, looked at", "the camera turned to it, the lens the same", None))
     tests.append(close(far, 360, 240, outer, "50 mm, from 12 m", "14° off, by the edge of a longer lens", None))
     return [framed(picture, WIDE, HIGH, drawn=over),
-            row(*tests, column(canvas(cone(352, 188), width=352, height=188), text("A ball is seen as a round cone. The film is flat, and cuts the outer cone slantwise. Seen from where the lens stood, the print is right again: no lens is at fault.", classes="caption"), gap=6, width=352),
+            row(*tests, column(cone(352, 188), text("A ball is seen as a round cone. The film is flat and parallel to the row, so it cuts the outer cone slantwise, and the cut is longer than the middle one is. Seen from where the lens stood, the print is right again: no lens is at fault.", classes="caption"), gap=6, width=352),
                 gap=16, justify_content="space-between")]

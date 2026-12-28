@@ -40,7 +40,8 @@ class Form:
 
 
 def along_x(points: np.ndarray) -> np.ndarray:
-    return points[:, 0]
+    """How far along a wall, and then how far into it: the inside of an arch goes on with the drawing that its face wears."""
+    return points[:, 0] - points[:, 2]
 
 
 def joined(*forms: Form | Iterable[Form]) -> Form:

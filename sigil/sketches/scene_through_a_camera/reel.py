@@ -4,24 +4,24 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import atan2, degrees, hypot, pi
+from math import atan, atan2, degrees, hypot, pi
 
 import numpy as np
 
 from sigil import kit
 from sigil.elements import Element, box, column, row, text
 from sigil.signals import Readable, computed
-from sigil.world import camera, cylinder, group, instances, material, model, scene, sphere
+from sigil.world import Mesh, camera, cylinder, group, instances, material, model, scene, sphere
 
 from scene_through_a_camera.held import LEVEL, lens_that_holds
 from scene_through_a_camera.lens import FILM_HIGH, axes, fov, turns
-from scene_through_a_camera.masonry import block, joined, sheets
+from scene_through_a_camera.masonry import Form, block, joined, rod, sheets
 from scene_through_a_camera.page import INK, PAPER, RED, framed
-from scene_through_a_camera.square import AIR, SLAB, SLAB_STONE, TREE, alive, lights, standing, swifts
+from scene_through_a_camera.square import AIR, ON_A_SLAB, SLAB, SLAB_STONE, TREE, alive, lights, standing, swifts
 
-WIDE, HIGH, BESIDE = 904, 603, 432              # the picture, on a film three wide and two high, and the one from outside beside it
+WIDE, HIGH, BESIDE, OUT = 904, 603, 432, 394    # the picture, on a film three wide and two high, and how wide and how high the one from outside is
 LASTS, SHEET = 6.0, 1.5                         # seconds to a shot, and how many times as high as the frame the picture is taken
-STANDS = (-6.9, 1.55, 11.2)                     # where the camera of the first shot stands
+STANDS = (-3.9, 1.15, 4.4)                      # where the camera of the first shot stands
 BIRD = 0                                        # the swift that carries it
 
 
@@ -40,7 +40,7 @@ def smooth(share: float) -> float:
 
 
 def still(seconds: float) -> At:
-    return At(STANDS, (-2.9, STANDS[1], -10), 20, rise=1.0)
+    return At(STANDS, (-7.32, STANDS[1], -5.0), 17, rise=1.0)
 
 
 def round_it(seconds: float) -> At:
@@ -90,32 +90,64 @@ def struts(ends: np.ndarray, thick: float) -> dict:
     return dict(position=ends.mean(axis=1), rotation=np.column_stack([np.arcsin(np.clip(z, -1, 1)), np.zeros(len(x)), np.arctan2(-x, y)]), scale=np.column_stack([np.full(len(x), thick), long, np.full(len(x), thick)]))
 
 
-def cone(at: At, reach: float) -> np.ndarray:
-    """The eye and the four corners of what is kept, so far off."""
+def kept(at: At) -> float:
+    """The angle from the bottom of the frame to its top, which is narrower the farther the frame lies from the middle of the scene."""
+    head = 0.5 + at.rise * (SHEET - 1) / 2
+    return atan(FILM_HIGH / at.millimetres * head) + atan(FILM_HIGH / at.millimetres * (1 - head))
+
+
+def cone(at: At, reach: float) -> tuple[np.ndarray, list[tuple[np.ndarray, np.ndarray]]]:
+    """What is kept, from the eye out to ``reach``, and closed there or where it meets the ground: its faces as triangles, and its edges.
+
+    Each side of it is what lies between its upper ray and its lower one. A ray that would go under the paving ends on it, and the frame at
+    the far end stands on the paving where its foot would be below.
+    """
     ahead, right, above = axes(at.eye, at.toward, at.up)
     high = FILM_HIGH / at.millimetres * reach
-    head, half = high * (0.5 + at.rise * (SHEET - 1) / 2), high * 0.75
-    middle = np.asarray(at.eye, float) + ahead * reach
-    return np.array([at.eye, *(middle + side * half * right + level * above for side, level in ((-1, head), (1, head), (1, head - high), (-1, head - high)))])
+    head, half, eye = high * (0.5 + at.rise * (SHEET - 1) / 2), high * 0.75, np.asarray(at.eye, float)
+    middle, floor = eye + ahead * reach, 0.09
+
+    def down_to_it(start: np.ndarray, end: np.ndarray) -> np.ndarray:
+        return end if end[1] >= floor else start + (end - start) * (start[1] - floor) / (start[1] - end[1])
+
+    sides = []
+    for side in (-1, 1):
+        upper, lower = (middle + side * half * right + level * above for level in (head, head - high))
+        top, foot = down_to_it(eye, upper), down_to_it(eye, lower)
+        # Where both rays are stopped by the ground there is no upright frame, and the far end is what lies between them.
+        stands = down_to_it(upper, lower) if upper[1] > floor else foot
+        sides.append([top, stands, foot])
+    (one, one_stands, one_foot), (other, other_stands, other_foot) = sides
+    faces = [(eye, one, other), (eye, one_foot, other_foot), *((eye, top, stands) for top, stands, _ in sides), *((eye, stands, foot) for _, stands, foot in sides), (one_foot, one_stands, other_stands), (one_foot, other_stands, other_foot)]
+    edges = [(eye, one), (eye, other), (eye, one_foot), (eye, other_foot), (one, other), (one, one_stands), (other, other_stands), (one_stands, other_stands), (one_foot, one_stands), (other_foot, other_stands)]
+    return np.array(faces), edges
 
 
-def body() -> object:
-    """A camera with a bellows, its lens at the origin and looking to -z: two boards and the folds between them, on a rail."""
-    folds = []
-    for fold in range(10):
-        one, two = fold / 10, (fold + 1) / 10
-        for near, far in (((one, 0.0), ((one + two) / 2, 0.05)), (((one + two) / 2, 0.05), (two, 0.0))):
-            rings = [[(x * (0.24 + 0.16 * share + out), y * (0.24 + 0.16 * share + out), share * 0.95) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for share, out in (near, far)]
+def triangles(faces: np.ndarray) -> Mesh:
+    return Mesh.triangles(faces.reshape(-1, 3).tolist(), list(range(3 * len(faces))))
+
+
+def body() -> tuple[Form, Form, Form]:
+    """A camera with a bellows, its lens at the origin and looking to -z: its boards, the folds between them, and the edges of both as rods."""
+    folds, lines = [], []
+    square = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for fold in range(8):
+        for near, far in (((fold / 8, 0.0), ((fold + 0.5) / 8, 0.06)), (((fold + 0.5) / 8, 0.06), ((fold + 1) / 8, 0.0))):
+            rings = [[(x * (0.24 + 0.16 * share + out), y * (0.24 + 0.16 * share + out), share * 0.95) for x, y in square] for share, out in (near, far)]
             folds += [[rings[0][side], rings[0][(side + 1) % 4], rings[1][(side + 1) % 4], rings[1][side]] for side in range(4)]
-    boards = [block(0, -0.36, -0.04, 0.72, 0.72, 0.09), block(0, -0.52, 0.98, 1.04, 1.04, 0.12), block(0, -0.68, 0.42, 0.16, 0.1, 1.5), block(0, -0.14, -0.2, 0.28, 0.28, 0.3), block(0, -0.62, 0, 0.1, 0.3, 0.1), block(0, -0.62, 1.0, 0.1, 0.2, 0.1)]
-    return joined([*boards, sheets(folds)]).mesh()
+            if near[1]:
+                lines += [rod(rings[0][side], rings[0][(side + 1) % 4], 0.014, 4) for side in range(4)]
+    sizes = [(0, -0.36, -0.04, 0.72, 0.72, 0.09), (0, -0.52, 0.98, 1.04, 1.04, 0.14), (0, -0.7, 0.42, 0.18, 0.12, 1.5), (0, -0.16, -0.22, 0.32, 0.32, 0.32)]
+    for x, y, z, wide, high, deep in sizes:
+        corner = lambda a, b, c: (x + a * wide / 2, y + b * high, z + c * deep / 2)
+        lines += [rod(corner(a, b, -1), corner(a, b, 1), 0.02, 4) for a in (-1, 1) for b in (0, 1)] + [rod(corner(a, 0, c), corner(a, 1, c), 0.02, 4) for a in (-1, 1) for c in (-1, 1)] + [rod(corner(-1, b, c), corner(1, b, c), 0.02, 4) for b in (0, 1) for c in (-1, 1)]
+    return joined([block(*size) for size in sizes]), sheets(folds), joined(lines)
 
 
-CAMERA_BODY = body()
-ENAMEL = material(RED, roughness=0.55, double_sided=True)
-INK_RED, VEIL = material(RED, unlit=True), material(RED + "2a", unlit=True, alpha_mode="blend", double_sided=True)
-OUTSIDE = dict(position=(49, 88, 62), target=(-0.2, 3.2, -3.4), fov=fov(35))
-REACHES = (17, 8.5, 12, 14, 9, None)
+BODY = [(form.mesh(), worn) for form, worn in zip(body(), (material(RED, unlit=True, double_sided=True), material("#a3001f", unlit=True, double_sided=True), material(INK, unlit=True)))]
+INK_RED, FAINT, VEIL = material(RED, unlit=True), material("#e07a86", unlit=True), material(RED + "30", unlit=True, alpha_mode="blend", double_sided=True)
+OUTSIDE = dict(position=(-20.4, 111.5, 95.2), target=(4.8, 3.6, -5.9), fov="23.2deg")
+REACHES = (13, 8.5, 12, 14, 9, None)            # how far each shot's cone is drawn, and the last as far as the tree
 
 
 def reel(time: Readable[float]) -> list[Element]:
@@ -140,25 +172,17 @@ def reel(time: Readable[float]) -> list[Element]:
 
     # The same instant from outside.
     outside = camera(OUTSIDE["position"], OUTSIDE["target"], fov=OUTSIDE["fov"])
-    reach = computed(lambda: REACHES[place()] or now().eye[2] - z)
-    corners = computed(lambda: cone(now(), reach()))
-    edges = computed(lambda: struts(np.array([(corners()[0], corners()[corner]) for corner in range(1, 5)] + [(corners()[corner], corners()[corner % 4 + 1]) for corner in range(1, 5)]
-                                            + [(now().eye, (now().eye[0], 0, now().eye[2]))]), 0.07))
-    walked = computed(lambda: np.array([SHOTS[place()][2](moment).eye for moment in np.linspace(0, LASTS, 61)], float))
-    path = computed(lambda: struts(np.stack([walked()[:-1], walked()[1:]], axis=1), 0.1))
-    corner = [(-1, 1, -1), (1, 1, -1), (1, -1, -1), (-1, -1, -1)]
-    faces = sheets([[(0, 0, 0), corner[side], corner[(side + 1) % 4], (0, 0, 0)] for side in range(4)])
-
-    def veil_size() -> tuple[float, float, float]:
-        deep, high = reach(), FILM_HIGH / now().millimetres * reach()
-        return high * 0.75, high / 2, deep
-
-    turned = computed(lambda: turns(now().eye, now().toward, now().up))
-    veil = model(faces.mesh(), material=VEIL, cast_shadow=False, position=computed(lambda: tuple(now().eye)), rotation=turned, scale=computed(veil_size), visible=computed(lambda: now().rise == 0))
-    worker = model(CAMERA_BODY, material=ENAMEL, position=computed(lambda: tuple(now().eye)), rotation=turned, scale=2.6, cast_shadow=False)
-    rods = lambda ends: instances(cylinder(1, 1, material=INK_RED), computed(lambda: ends()["position"]), rotation=computed(lambda: ends()["rotation"]), scale=computed(lambda: ends()["scale"]), cast_shadow=False)
-    dots = instances(sphere(0.24, material=INK_RED), computed(lambda: walked()[::10]), cast_shadow=False)
-    set_out = scene(*standing(land=False, ground=7), model(SLAB, material=SLAB_STONE), *alive(time, lambda: OUTSIDE["position"]), *lights(), outside, rods(edges), rods(path), dots, veil, worker, width=BESIDE, height=HIGH,
+    taken_in = computed(lambda: cone(now(), REACHES[place()] or now().eye[2] - z))
+    edges = computed(lambda: struts(np.array([*taken_in()[1], (now().eye, (now().eye[0], 0, now().eye[2]))]), 0.09))
+    ways = [np.array([shot(moment).eye for moment in np.linspace(0, LASTS, 61)], float) for _, _, shot in SHOTS]
+    legs, others = ([struts(np.stack([way[:-1], way[1:]], axis=1), thick) for way in ways] for thick in (0.2, 0.1))
+    faint = {name: np.concatenate([leg[name] for leg in others[1:]]) for name in others[0]}
+    rods = lambda ends, worn=INK_RED: instances(cylinder(1, 1, material=worn), computed(lambda: ends()["position"]), rotation=computed(lambda: ends()["rotation"]), scale=computed(lambda: ends()["scale"]), cast_shadow=False)
+    at_work = computed(lambda: legs[place()])
+    dots = instances(sphere(0.34, material=INK_RED), computed(lambda: ways[place()][::10]), cast_shadow=False)
+    veil = model(computed(lambda: triangles(taken_in()[0])), material=VEIL, cast_shadow=False)
+    worker = group(*(model(mesh, material=worn, cast_shadow=False) for mesh, worn in BODY), position=computed(lambda: tuple(now().eye)), rotation=computed(lambda: turns(now().eye, now().toward, now().up)), scale=3.0)
+    set_out = scene(*standing(land=False, ground=ON_A_SLAB), model(SLAB, material=SLAB_STONE), *alive(time, lambda: OUTSIDE["position"]), *lights(), outside, rods(edges), rods(lambda: faint, FAINT), rods(at_work), dots, veil, worker, width=BESIDE, height=OUT,
                     **{**AIR, "background": PAPER})
 
     def current(number: int):
@@ -166,15 +190,16 @@ def reel(time: Readable[float]) -> list[Element]:
 
     away = computed(lambda: hypot(now().eye[0] - x, now().eye[2] - z))
     tilt = computed(lambda: degrees(atan2(now().toward[1] - now().eye[1], hypot(now().toward[0] - now().eye[0], now().toward[2] - now().eye[2]))))
-    figures = [("lens", computed(lambda: f"{now().millimetres:.0f} mm")), ("fov=", computed(lambda: f"{degrees(fov(now().millimetres)):.0f}°")), ("height", computed(lambda: f"{now().eye[1]:.1f} m")),
-               ("to the tree", computed(lambda: f"{away():.1f} m")), ("tilt", computed(lambda: f"{tilt():+.0f}°".replace("-", "\N{MINUS SIGN}").replace("+0", "0").replace("\N{MINUS SIGN}0", "0")))]
+    signed = lambda degrees_: f"{degrees_:+.0f}°".replace("+0", "0").replace("-0", "0").replace("-", "\N{MINUS SIGN}")
+    figures = [("lens", computed(lambda: f"{now().millimetres:.0f} mm")), ("fov=, bottom to top of the scene", computed(lambda: f"{degrees(fov(now().millimetres, SHEET)):.0f}°")), ("the same, of what the frame keeps", computed(lambda: f"{degrees(kept(now())):.0f}°")),
+               ("height of the lens", computed(lambda: f"{now().eye[1]:.1f} m")), ("to the tree", computed(lambda: f"{away():.1f} m")), ("tilt", computed(lambda: signed(tilt())))]
     captions = ("Level, with the lens raised, so that a tower stands up straight.", "Round the tree. What is behind it goes by.", "Outside the west wall. The piers go by fastest.", "A crane. The horizon goes up with it, and the ground opens.",
                 "On the back of a swift, leaning as it leans.", "In and out against the lens.")
     return [
         row(framed(box(picture, width=WIDE, height=HIGH, position="relative", overflow="hidden"), WIDE, HIGH),
-            column(framed(set_out, BESIDE, HIGH), width=BESIDE), gap=24),
+            column(framed(set_out, BESIDE, OUT), text(f"The red camera is as large as a hut, to be seen. It goes along the red line, a dot to each second, and the pale lines are the other shots. The scene is {SHEET:g} times as high as its frame, so that the lens can be raised in it.", classes="caption"),
+                   column(*(row(text(name, classes="note", flex_grow=1), text(value, font_weight=700, font_size=15), padding=(3, 0), border_top=(1, "solid", kit.PALETTE.rule), align_items="baseline") for name, value in figures), gap=0), width=BESIDE, justify_content="space-between"), gap=24),
         column(kit.timeline([(number / 6, "") for number in range(7)], at=computed(lambda: (time() / LASTS % 6) / 6)),
                row(*(column(text(name, font_weight=700, font_size=15, color=current(number)), text(code, classes="code", color=current(number)), text(caption, classes="caption"), gap=3, flex_grow=1, flex_basis=0, padding_right=16)
                      for number, ((name, code, _), caption) in enumerate(zip(SHOTS, captions))), gap=0), gap=6),
-        row(*(row(text(name, classes="note", flex_grow=0), text(value, font_weight=700, font_size=26, letter_spacing=-0.6), gap=8, align_items="baseline", justify_content="flex-start", width=218) for name, value in figures), text("The red camera is as large as a cart, to be seen. A dot to each second of its path.", classes="caption", flex_grow=1, flex_basis=0), gap=8, align_items="baseline"),
     ]

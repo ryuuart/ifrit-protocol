@@ -8,7 +8,7 @@ import numpy as np
 from sigil import Image
 from sigil.world import Object, Scene, World
 
-from scene_through_a_camera.square import AIR, SLAB, SLAB_STONE, lights, moving, standing
+from scene_through_a_camera.square import AIR, ON_A_SLAB, SLAB, SLAB_STONE, SOUTH_WALL, lights, moving, standing
 
 DENSITY = 2                                     # pixels to a unit of the page
 AT = 7.0                                        # the second that every still is of
@@ -19,14 +19,20 @@ def _world(width: float, height: float) -> World:
     return World(width, height)
 
 
-def still(mesh, worn) -> Object:
+def still(mesh, worn, **said) -> Object:
     """A part of the square as a value, that any number of photographs may hold."""
-    return Object(mesh, worn)
+    return Object(mesh, worn, **said)
 
 
 @cache
 def coloured() -> tuple[Object, ...]:
     return tuple(standing(still))
+
+
+@cache
+def open_to_the_south() -> tuple[Object, ...]:
+    """The square without its south wall, and so without its shadow, for a camera that stands beyond it."""
+    return tuple(standing(still, without=SOUTH_WALL))
 
 
 @cache
@@ -38,7 +44,7 @@ def alone() -> tuple[Object, ...]:
 @cache
 def modelled() -> tuple[Object, ...]:
     """The square as a model on a slab, for one who looks at it from outside."""
-    return (*standing(still, land=False, ground=7), Object(SLAB, SLAB_STONE))
+    return (*standing(still, land=False, ground=ON_A_SLAB), Object(SLAB, SLAB_STONE))
 
 
 def photographed(view, width: float, height: float, things: Sequence[Object] | None = None, *, density: float = DENSITY, moved: bool = True, lit: Sequence | None = None, also: Sequence = (), at: float = AT, **said) -> Image:

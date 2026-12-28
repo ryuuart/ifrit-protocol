@@ -14,7 +14,7 @@ from scene_through_a_camera.square import SHAFT, TOWER, TOWER_WIDE
 from scene_through_a_camera.stills import photographed
 
 WIDE, HIGH = 256, 384                           # the film stood on its short side
-EYE, LENS = (9.5, 1.55, 6.5), 24                # one standpoint and one lens for all five
+EYE, LENS = (9.9, 1.55, 7.8), 24                # one standpoint and one lens for all five
 ANGLE = 2 * atan2(18, LENS)
 AWAY = hypot(TOWER[0] - EYE[0], TOWER[1] - EYE[2])
 AHEAD = np.array([TOWER[0] - EYE[0], 0, TOWER[1] - EYE[2]]) / AWAY
@@ -87,7 +87,7 @@ def upright() -> Element:
             ("Level", "target at the height of the eye", 0, 0, 0, "The film is upright, so the edges are parallel. The horizon is in the middle, and the tower is not all there."),
             ("Tilted up", f"target {TILT:.0f}° above", TILT, 0, 0, "All of it, falling back. The film leans, so what is higher is farther along the look."),
             ("Tilted down", "target 12° below", -12, 0, 0, "The other way: the edges draw together below."),
-            ("Rolled", "up=(sin, cos, 0) of 11°", 0, ROLL, 0, "All turns by one angle. The edges are parallel still."),
+            ("Rolled", f"up= leant {ROLL:.0f}° about the look", 0, ROLL, 0, "All turns by one angle. The edges are parallel still."),
             ("Risen", "level, on a taller sheet, hung higher", 0, 0, RISE, "Level, with the lens raised before the film. All of the tower, and it stands.")):
         share = 1 + 2 * rise
         looking, tall = view(tilt, roll, share), round(HIGH * share)
