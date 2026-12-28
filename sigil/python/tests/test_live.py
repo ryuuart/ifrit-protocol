@@ -1166,6 +1166,95 @@ def test_a_sheet_too_large_for_the_device_is_drawn_once_it_is_shown_smaller(need
     assert made == [(0.001, 1)]
 
 
+#: A sheet that a device draws only where it is shown small, since at its own size no texture is as tall.
+TALL = """
+    from sigil import sketch
+    from sigil.elements import box, canvas
+    from sigil.signals import each, signal
+    @sketch(size=(10, 60000), pixel_ratio=2)
+    def page():
+        def row(name):
+            {row}
+            return box(width=10, height=60000, background="{ink}")
+        def drawing(painter):
+            {drawing}
+        return box(each(signal(["one"]), row), canvas(drawing, position="absolute", width=1, height=1))
+"""
+
+
+def tall(ink="#ff0000", row="pass", drawing="pass"):
+    return TALL.format(ink=ink, row=row, drawing=drawing)
+
+
+def ink_of(drawn):
+    # So narrow a sheet covers only a part of its one pixel across.
+    return drawn.image().pixel(0, 5)[:3]
+
+
+def test_a_refused_view_is_said_until_the_sheet_is_shown_as_before(tmp_path, needs_device):
+    reports = []
+    live = Live(write(tmp_path / "page.py", tall()), report=reports.append)
+    live.playback.playing = False
+    live.look(0.01)
+    assert live.step(0.0) is not None and live.error is None
+    live.look(2.0)
+    assert live.step(0.0) is None and "cannot be made" in live.error
+    # The same view told again asks for nothing.
+    live.look(2.0)
+    assert not live._dirty
+    live.look(0.01)
+    assert live.step(0.0) is not None and live.error is None
+    assert len(reports) == 1 and live.step(0.0) is None
+
+
+def test_a_save_is_seen_though_the_sheet_is_shown_larger_than_it_can_be_drawn(tmp_path, needs_device):
+    reports = []
+    path = write(tmp_path / "page.py", tall())
+    live = Live(path, report=reports.append)
+    live.playback.playing = False
+    live.look(0.01)
+    live.step(0.0)
+    live.look(2.0)
+    assert live.step(0.0) is None
+    write(path, tall("#00ff00"), later=2)
+    assert live.poll()
+    # It is drawn as large as the last picture was, and that it cannot be drawn larger is still said.
+    drawn = live.step(0.0)
+    assert ink_of(drawn) == (0, 255, 0)
+    assert live.status()["pixel_ratio"] == 0.01 and "cannot be made" in live.error
+    assert live.step(0.0) is None and live._outgoing is None
+    live.look(0.02)
+    assert ink_of(live.step(0.0)) == (0, 255, 0) and live.error is None
+    assert not any("began anew" in each for each in reports)
+
+
+@pytest.mark.parametrize("fails", ["row", "drawing"])
+def test_a_version_that_fails_by_itself_is_put_back_whatever_the_view(tmp_path, needs_device, fails):
+    path = write(tmp_path / "page.py", tall())
+    live = Live(path, report=lambda message: None)
+    live.playback.playing = False
+    live.look(0.01)
+    live.step(0.0)
+    live.look(2.0)
+    live.step(0.0)
+    write(path, tall("#00ff00", **{fails: "raise ValueError('its own fault')"}), later=2)
+    assert live.poll() and live.step(0.0) is None
+    assert "its own fault" in live.error
+    live.look(0.02)
+    assert ink_of(live.step(0.0)) == (255, 0, 0)
+
+
+def test_a_picture_that_cannot_be_drawn_whole_is_not_saved_smaller(tmp_path, needs_device):
+    path = write(tmp_path / "page.py", tall())
+    live = Live(path, report=lambda message: None)
+    live.playback.playing = False
+    live.look(0.01)
+    live.step(0.0)
+    write(path, tall("#00ff00"), later=2)
+    assert live.poll() and live.whole() is None and "cannot be made" in live.error
+    assert ink_of(live.step(0.0)) == (0, 255, 0) and live.error is None
+
+
 def test_a_pixel_ratio_asked_for_by_name_stands_whatever_the_view():
     live = Live(sketch=as_sketch(sketch(size=(300, 200), pixel_ratio=2)(lambda: _square())), pixel_ratio=1.25)
     live.look(0.9)

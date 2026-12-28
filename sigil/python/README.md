@@ -8331,9 +8331,15 @@ A sketch whose frames are done within their time waits for none of them. A lower
 `pixel_ratio` of 2 is 2880 by 16380 pixels, and fitted in a window it is some thousand high. So
 whoever shows it, the window or the preview's page, tells how many of the screen's pixels a unit takes there,
 `Live.look(0.12)`, and the whole sketch is composed and drawn with that many until it is told
-another number. The body does not run again for it. Zooming in, which the window does, has the frame made finer, up to
+another number. The body does not run again for it. The new picture is of a frame like any other, though,
+so the functions under `@use_frame` are called in it, with a `frame.delta` of 0 while the clock stands still, as they
+are for a move of the pointer: what moves goes by the delta and not by how often it is called. Zooming in, which the window does, has the frame made finer, up to
 the sketch's own `pixel_ratio`; past that the picture is enlarged. However small it is shown,
 its longer side has 256 pixels at least, or what its own `pixel_ratio` gives where that is fewer.
+
+A sheet that the graphics device refuses at the size it is shown keeps the last picture on show, with
+what was refused in `Live.error`, until it is shown smaller. A save meanwhile is drawn as large as that picture
+was, so the edit is seen all the same; only a version that cannot be drawn so either is given up.
 
 A frame has the sketch's own `pixel_ratio` all the same where
 

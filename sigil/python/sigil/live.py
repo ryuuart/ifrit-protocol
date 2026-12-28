@@ -87,9 +87,11 @@ class Live:
         #: The pixels a unit every frame is drawn at, whatever size it is shown at; ``None`` leaves that to the
         #: sketch's own and to :meth:`look`.
         self.pixel_ratio = pixel_ratio
-        # How many of the screen's pixels a unit takes, as was said last; and how many the last frame was drawn with.
+        # How many of the screen's pixels a unit takes, as was said last; how many the last frame was drawn with; and
+        # how many it was last tried with, which is another where that was refused.
         self._looked: float | None = None
         self._drawn_at: float | None = None
+        self._tried_at: float | None = None
         # Whether the sketch reads the frame before, as its frames have shown; and whether that is of a version before
         # the one that runs, whose next frame says it anew.
         self._reads_past = False
@@ -420,7 +422,9 @@ class Live:
         out. ``None`` says that nobody shows it at a size any more.
 
         This runs none of the sketch's body again, and where it comes to the
-        pixels the last frame has already, nothing is drawn. It changes
+        pixels the last frame has already, nothing is drawn. What is drawn is
+        a frame like every other, in which the functions under
+        :func:`~sigil.use_frame` are called. It changes
         nothing for a ``pixel_ratio`` that was asked for by name, nor for a
         sketch that reads the frame before with
         :func:`~sigil.compositor.previous`: at another size that is gone.
@@ -428,15 +432,19 @@ class Live:
         if pixel_ratio is not None and not (math.isfinite(pixel_ratio) and pixel_ratio > 0.0):
             raise ValueError(f"a unit is shown with a number of pixels above 0, not {pixel_ratio!r}")
         self._looked = pixel_ratio
-        if self._drawn_at != self._shown_ratio():
+        if self._tried_at != self._shown_ratio():
             self.touch()
 
     def _shown_ratio(self) -> float:
         """The pixels a unit the next frame is to be drawn with."""
+        return self._ratio_for(self._looked)
+
+    def _ratio_for(self, looked: float | None) -> float:
+        """The pixels a unit a frame is drawn with where the sketch is shown with so many of the screen's."""
         finest = self.finest_pixel_ratio
-        if self.pixel_ratio is not None or self._looked is None or self._reads_past:
+        if self.pixel_ratio is not None or looked is None or self._reads_past:
             return finest
-        return min(finest, max(self._looked, _FEWEST_PIXELS / max(self.session.settings.size)))
+        return min(finest, max(looked, _FEWEST_PIXELS / max(self.session.settings.size)))
 
     def whole(self) -> Image | None:
         """The pixels of the frame on show at :attr:`finest_pixel_ratio`, drawn anew where it is shown with fewer.
@@ -453,7 +461,7 @@ class Live:
         finally:
             self._looked = looked
             self.touch()
-        return None if drawn is None else drawn.image()
+        return None if drawn is None or self._drawn_at != self.finest_pixel_ratio else drawn.image()
 
     # -- frames -----------------------------------------------------------
 
@@ -478,13 +486,15 @@ class Live:
             return None
         self._dirty = False
         ratio = self._shown_ratio()
-        if ratio != self._drawn_at:
+        if ratio != self._tried_at:
             # What the device keeps for this run of frames is of the size before, and would go only frames later: a sketch
             # that stands still draws none.
             forget(self.session._stream)
         if self.session._live is not None:
             # A frame is painted for the pixels it is to have, not for those of the one before.
             self.session._live = ratio
+        self._tried_at = ratio
+        without = self._failures
         try:
             frame = self.session._next(self.playback.time, ratio, self._owed)
             added = self._take_failures()
@@ -498,12 +508,20 @@ class Live:
             self._reads_past = frame.feeds_back or self._reads_past and not self._reads_unknown
             self._reads_unknown = False
             painted, ratio = ratio, self._shown_ratio()
+            self._tried_at = ratio
             self.drawn = frame.draw(self.target, ratio)
             self._drawn_at = ratio
         except _STOPPING:
             raise
         except BaseException as problem:
             self._take_raised(drew=False, known=problem)
+            if (self._undo is not None or self._patches) and self._ratio_for(self._drawn_at) < ratio:
+                # It may be the size that is refused and not the version, which that of the last picture tells.
+                drawn = self._draw_smaller(without)
+                if drawn is not None:
+                    self._tried_at = ratio
+                    self._fail("drawing a frame")
+                return drawn
             took = self._took
             if took is not None:
                 self._put_back()
@@ -535,6 +553,21 @@ class Live:
             self.touch()
         self._is_well(drew=True)
         return self.drawn
+
+    def _draw_smaller(self, without: list[Failure]) -> Drawn | None:
+        """Draws a version that has not drawn yet with the pixels of the last picture, which are fewer than it was tried with.
+
+        One that fails then too has failed by itself, and is put back.
+        ``without`` is what kept rows out before it was tried, so that what
+        it adds to that is found again.
+        """
+        looked, self._looked = self._looked, self._drawn_at
+        self._failures = without
+        self.touch()
+        try:
+            return self.step(0.0)
+        finally:
+            self._looked = looked
 
     def _is_well(self, drew: bool) -> None:
         """Has the error be what still stands after a frame that went well, and lets go of that of a frame before.
