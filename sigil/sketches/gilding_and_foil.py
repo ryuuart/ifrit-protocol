@@ -34,7 +34,7 @@ LIMITS = (
 )
 
 
-@sketch(size=(1440, 7700), pixel_ratio=2, capture_at=SHOWN, tags=("Worlds", "Type"))
+@sketch(size=(1440, 7818), pixel_ratio=2, capture_at=SHOWN, tags=("Worlds", "Type"))
 def gilding_and_foil():
     time = use_time()
     pictures, cotton = table()

@@ -1,6 +1,7 @@
 """The picture as it is handed out, in bytes: what each format keeps of it, what that costs, and what is left after it has been saved again and again."""
 
 import tempfile
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -12,13 +13,15 @@ from float_planes.drawing import picture
 
 QUALITY = 0.24                          # what the lossy ones are asked for
 ENCODED = {"PNG": ("png", None), "WebP, whole": ("webp", 1.0), "WebP": ("webp", QUALITY), "AVIF": ("avif", QUALITY), "JPEG": ("jpeg", QUALITY)}
+BY_A_TABLE = "PNG, by a table"
 EDGE = slice(655, 687), slice(997, 1049)                    # a candle that is sharp, before stone that is not
 SMOOTH = slice(20, 118), slice(806, 966)                    # a wall out of focus, with a beam of light across it
 FOUND = {
-    "A hard edge": "JPEG rings: fainter copies of the edge stand round the flame, as far as its square of 8 pixels goes. WebP and AVIF smear the flame, and keep the stone beside it clean.",
-    "A smooth ramp": "JPEG breaks the ramp into squares of 8 pixels, each of nearly one level. WebP breaks it too, into fainter ones. AVIF keeps it nearly smooth.",
-    "What is lost": "All three let go of what is finest first: the grain of the floor, and every edge. An even grey is nothing lost.",
+    "A hard edge": "JPEG rings: fainter copies of the edge stand round the flame, as far as its square of 8 pixels goes. WebP and AVIF smear the flame, and keep the stone beside it clean. By a table the edge stays where it was, but one colour of the table does for the flames and for what the window throws on the floor, so the flame is pink.",
+    "A smooth ramp": "JPEG breaks the ramp into squares of 8 pixels, each of nearly one level. WebP breaks it too, into fainter ones. AVIF keeps it nearly smooth. By a table it goes down in steps, each with an outline.",
+    "What is lost": "WebP, AVIF and JPEG let go of what is finest first: the grain of the floor, and every edge. A table is off by whole surfaces, since every pixel is given one of its colours. An even grey is nothing lost.",
 }
+TABLED = 64                             # how many colours the table has
 STRETCH, TIMES = 6, 8
 SAVES = 12
 
@@ -37,15 +40,22 @@ def _stretched(levels: np.ndarray, about: float) -> np.ndarray:
     return np.clip((levels.mean(axis=2, keepdims=True) - about) * STRETCH + 0.5, 0, 1).repeat(3, axis=2)
 
 
+def _by_a_table(shown: Image) -> bytes:
+    """A PNG that holds a list of colours, and for each pixel a number that says which. ``io.encode`` has no word for how many: Pillow has."""
+    file = BytesIO()
+    io.to_pil(shown).convert("RGB").quantize(TABLED).save(file, "PNG", optimize=True)
+    return file.getvalue()
+
+
 def section(print_: np.ndarray) -> list[Element]:
     source = io.image(np.round(print_ * 255).astype(np.uint8))
     before = _levels(source)
     about = float(np.median(before[SMOOTH].mean(axis=2)))
     columns = [("What goes in", before, f"{before.size:,} bytes", "three to a pixel")]
-    for name, (form, quality) in ENCODED.items():
-        data = io.encode(source, form, quality=quality)
+    written = {name: (io.encode(source, form, quality=quality), "takes no quality" if quality is None else f"quality={quality:g}")
+               for name, (form, quality) in ENCODED.items()}
+    for name, (data, asked) in (written | {BY_A_TABLE: (_by_a_table(source), f"{TABLED} colours")}).items():
         after = io.image(data)
-        asked = "takes no quality" if quality is None else f"quality={quality:g}"
         columns.append((name, _levels(after), f"{len(data):,} bytes", f'{asked}, {"nothing lost" if io.difference(source, after, channels="rgb").differing == 0 else f"off by {_off(before, _levels(after)):.1f} levels"}'))
     cells = []
     for name, *_ in [("",), *columns]:
@@ -53,11 +63,11 @@ def section(print_: np.ndarray) -> list[Element]:
     for said, more, cut in (("A hard edge", "52 pixels by 32", lambda levels: levels[EDGE]), ("A smooth ramp", f"its contrast × {STRETCH}", lambda levels: _stretched(levels[SMOOTH], about)),
                             ("What is lost", f"× {TIMES}, over grey", lambda levels: np.clip((levels - before)[::2, ::2] * TIMES + 0.5, 0, 1))):
         cells.append(box(text(said, classes="at_side"), text(more, classes="at_side small"), classes="tight", align_self="center"))
-        cells += [picture(cut(levels), 122, pixelated=said != "What is lost") for _, levels, *_ in columns]
-        cells += [box(), text(FOUND[said], classes="found", grid_column="2 / 8", margin_bottom=8)]
+        cells += [picture(cut(levels), 110, pixelated=said != "What is lost") for _, levels, *_ in columns]
+        cells += [box(), text(FOUND[said], classes="found", grid_column="2 / -1", margin_bottom=8)]
     cells.append(box())
     cells += [box(text(much, classes="at_side"), text(asked, classes="at_side small"), classes="tight") for *_, much, asked in columns]
-    return [box(*cells, display="grid", grid_template_columns="118px repeat(6, 1fr)", gap=8), kit.columns(_curve(source, before), _again(before), _through_a_file(source), spans=(4, 5, 3))]
+    return [box(*cells, display="grid", grid_template_columns="100px repeat(7, minmax(0, 1fr))", gap="8px 7px"), kit.columns(_curve(source, before), _again(before), _through_a_file(source), spans=(4, 5, 3))]
 
 
 def _curve(source: Image, before: np.ndarray) -> Element:
@@ -101,6 +111,6 @@ def _through_a_file(source: Image) -> Element:
         path = Path(folder, "church.png")
         io.save(source, path)
         length, read = path.stat().st_size, io.image(path)
-        differing = io.difference(source, read).differing
+        differing, same = io.difference(source, read).differing, path.read_bytes() == source.to_png()
     return kit.figure(picture(read, 142), kit.table([("bytes in the file", f"{length:,}"), ("read again", f"{read.width} × {read.height}"), ("pixels that differ", f"{differing}")]),
-                      label="Through a file and back", code='io.save(image, "church.png")', caption="A name's ending picks the format.")
+                      label="Through a file and back", code='io.save(image, "church.png")', caption=f"A name's ending picks the format. The bytes in it are {'those' if same else 'not those'} that image.to_png() answers.")

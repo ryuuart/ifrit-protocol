@@ -14,9 +14,9 @@ light is asked what bytes would hold of it at nine exposures, and how four
 stores answer for more light and for less. The file is read a row at a time.
 Its planes are put to use as mist, as focus, as a lamp and as another glass,
 and worn by a slab of stone. A sum is done on the light and on the picture made
-of the light. Then the picture is handed out in bytes, and each format says
-what it keeps and what that costs. Last is what goes wrong with a file laid out
-as Blender lays one out, when it is taken for a picture.
+of the light. Then the picture is handed out in bytes, by six ways to write them,
+and each says what it keeps and what that costs. Last is what goes wrong with a
+file laid out as Blender lays one out, when it is taken for a picture.
 
 A world hands back bytes. So the room is lit by its lamps in four groups, each
 is photographed at five to nine exposures of its own, and those are put
@@ -62,8 +62,8 @@ def float_planes():
                     note=f"In the picture it came with, and on a slab in a studio. {given.asked_back(known)}"),
         kit.section("In light, or after", *order.section(known), index=5,
                     note=f"The same sum before the picture is made and after. Both are made {-order.BELOW:g} stops down, along the curve of sRGB."),
-        kit.section("What a picture costs", *costs.section(sharp), index=6,
-                    note="Handed out it is bytes. One picture through five formats and straight back."),
+        kit.section("What a picture costs", *costs.section(sharp), index=6, code=f'io.to_pil(image).convert("RGB").quantize({costs.TABLED})',
+                    note=f"Handed out it is bytes. One picture through five formats and straight back, and last by a table of {costs.TABLED} colours, which Pillow makes."),
         kit.section("From another program", *program.section(known), index=7,
                     note="The same file, as Blender lays out a frame with its sky left open: a layer, its passes, their channels, and a floor that lies on X and Y."),
         title="What a file of light holds",

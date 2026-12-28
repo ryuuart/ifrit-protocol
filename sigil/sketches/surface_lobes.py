@@ -5,13 +5,14 @@ way. Eight things stand under a lamp that swings, and beneath each is the lobe
 of the spot ringed on it, worked out from the numbers its material is made of.
 The rest of the page takes lobes apart: how one is read, the whole of one as a
 solid, how near the renderer comes to the formulas, what becomes of one along a
-surface and under a film, how the drawings of a record make one, what each form
-shows of one, and what water does to a stone.
+surface and under a film, how the drawings of a record make one, how one turns
+with a brush that follows an outline, what each form shows of one, and what water
+does to a stone.
 
 EDIT THESE FIRST: ``PANELS``, what there is to be mirrored, and ``LOOP``, here;
 ``UPPER`` and ``LOWER``, the things, with every material above them, in
-``things.py``; ``FINISHES`` and ``FORMS`` in ``crossing.py``; ``TIPPED`` in
-``grazing.py``; ``TILTS`` in ``films.py``.
+``things.py``; ``SAID``, the house number, in ``numeral.py``; ``FINISHES`` and
+``FORMS`` in ``crossing.py``; ``TIPPED`` in ``grazing.py``; ``TILTS`` in ``films.py``.
 """
 
 from math import atan2, cos, degrees, hypot, radians, sin, tau
@@ -29,6 +30,7 @@ from surface_lobes.crossing import FINISHES, crossing
 from surface_lobes.dial import Reading, dial, explained
 from surface_lobes.films import films
 from surface_lobes.grazing import grazing
+from surface_lobes.numeral import numerals
 from surface_lobes.optics import unit
 from surface_lobes.pressed import told
 from surface_lobes.reading import readings, white_room
@@ -83,7 +85,7 @@ def standing() -> list[tuple[Thing, float, tuple[float, float, float]]]:
             for shelf, down in zip((UPPER, LOWER), ROWS) for at, thing in enumerate(shelf)]
 
 
-@sketch(size=(1440, 5612), capture_at=1.3, pixel_ratio=2)
+@sketch(size=(1440, 6220), capture_at=1.3, pixel_ratio=2)
 def surface_lobes():
     time = use_time()
     swing = computed(lambda: 0.48 * sin(tau * time() / LOOP))      # which way the lamp's light goes, to the right
@@ -144,6 +146,8 @@ def surface_lobes():
                          "black where a film mirrors least, for what mirrors nothing head on is taken for no mirror. The bubble's crown loses its rim so."),
         kit.section("The record, told", told(ROUND, lambda: lights(swing)),
                     note="Four drawings make it. Under each is the record as it is with that one and those before it, turned to the window."),
+        kit.section("Brushed along its outline", numerals(ROUND, lambda: lights(swing)),
+                    note="A house number in steel, flat all over. Only the way of the brush differs, and with it which part the lamp finds."),
         kit.section("Every finish on every form", crossing(ROUND, lights(swing)),
                     note="Three bare surfaces, and under each what a layer makes of it, by the words beside it."),
         kit.section("Wet", wet(ROUND, lights(swing)),

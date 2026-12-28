@@ -1,7 +1,7 @@
-"""What is printed on: two sheets the library has ready, and three grains drawn here, a laid sheet, a cloth and a skin."""
+"""What is printed on: three sheets the library has ready, and three grains drawn here, a laid sheet with its chains, a cloth and a skin."""
 
 from sigil.compositor import shader
-from sigil.finishing import COTTON, SMOOTH, Stock
+from sigil.finishing import COTTON, LAID, SMOOTH, Stock
 
 CLOTH_COLOR, SKIN_COLOR = "#123a37", "#5e2417"
 
@@ -68,7 +68,8 @@ def laid(width: float, height: float, wire: float = 4.4, chain: float = 100.0) -
 STOCKS = {
     "smooth": lambda width, height: SMOOTH,
     "cotton": lambda width, height: COTTON,
-    "laid": laid,
+    "laid": lambda width, height: LAID,
+    "laid, chained": laid,
     "cloth": cloth,
     "goatskin": goatskin,
 }
