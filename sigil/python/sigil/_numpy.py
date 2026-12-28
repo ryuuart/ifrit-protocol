@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from ._extras import missing
+
 __all__ = ["numpy"]
 
 if TYPE_CHECKING:
@@ -14,7 +16,7 @@ else:
             try:
                 import numpy as imported
             except ImportError:
-                raise ImportError("meshes and points need NumPy: install it with `pip install numpy`") from None
+                raise missing("meshes and points need NumPy", "numpy") from None
             setattr(self, name, getattr(imported, name))
             return getattr(imported, name)
 

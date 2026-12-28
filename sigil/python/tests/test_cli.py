@@ -1,6 +1,11 @@
+import argparse
 import os
+import re
 import select
+import shlex
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
@@ -10,7 +15,7 @@ import pytest
 from PIL import Image as Pillow
 
 import sigil
-from sigil import _leaving, _window, cli, sketch
+from sigil import _arguments, _extras, _leaving, _window, cli, sketch
 from sigil.session import Drawn
 from sigil.video import Video
 
@@ -470,6 +475,20 @@ def watched(written, capsys, monkeypatch):
 ADDRESS = "showing Counts at http://here/"
 
 
+def test_an_option_is_offered_only_by_the_command_it_acts_on(watched, written, capsys, monkeypatch):
+    counts, opened = written(COUNTS), []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    for command, *refused in (("watch", "--size", "300x200"), ("open", "--size", "300x200"), ("open", "--open"), ("open", "--no-preview")):
+        with pytest.raises(SystemExit) as ended:
+            cli.main([command, counts, *refused])
+        assert ended.value.code == 2 and f"unrecognized arguments: {' '.join(refused)}" in capsys.readouterr().err
+    assert cli.main(["open", counts, "--target", "cpu"]) == 0 and opened == ["http://here/"]
+    # A sketch that is read from a file has a size, and only one that is typed is told it.
+    capsys.readouterr()
+    assert cli.main(["repl", counts, "--size", "300x200"]) == 2
+    assert capsys.readouterr().err == f"sigil: --size is of a sketch started at an empty prompt, and {counts} has a size of its own: give one of them\n"
+
+
 def test_where_no_window_program_is_found_the_address_is_followed_by_how_to_get_one(watched, monkeypatch):
     monkeypatch.setattr(_window, "find", lambda: None)
     monkeypatch.delenv("SIGIL_WINDOW")
@@ -516,6 +535,162 @@ def test_a_program_that_named_the_port_is_not_told_the_address(watched, monkeypa
     assert watched("--target", "cpu", "--port", "80") == [ADDRESS]
 
 
+def test_a_number_that_cannot_serve_is_refused_by_the_option_it_was_given_to(written, tmp_path, capsys):
+    counts, still = written(COUNTS), str(tmp_path / "still.png")
+    for option, *values, meant in (("--fps", "0", "-3", "nan", "a number more than 0"), ("--pixel-ratio", "0", "x", "a number more than 0"),
+                                   ("--time", "-1", "inf", "a number that is 0 or more")):
+        for value in values:
+            with pytest.raises(SystemExit) as ended:
+                cli.main(["render", counts, "-o", still, option, value])
+            assert ended.value.code == 2 and f"argument {option}: it takes {meant}, not '{value}'" in capsys.readouterr().err
+    for frames in ("0", "-3"):
+        assert cli.main(["render", counts, "-o", still, "--frames", frames]) == 2
+        assert capsys.readouterr().err == f"sigil: 'frames' is at least 1, not {frames}\n"
+    assert not os.path.exists(still)
+    for port in ("65536", "-1", "http"):
+        with pytest.raises(SystemExit):
+            cli.main(["watch", counts, "--port", port])
+        assert f"a port is a whole number from 0, for any that is free, to 65535, not '{port}'" in capsys.readouterr().err
+
+
+def test_a_port_that_another_program_has_is_told_by_its_number(written, capsys):
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        port = taken.getsockname()[1]
+        assert cli.main(["watch", written(COUNTS), "--target", "cpu", "--port", str(port), "--duration", "0.1"]) == 2
+    told = capsys.readouterr().err
+    assert told.startswith(f"sigil: no preview can be served at port {port}: ") and "give another with --port" in told
+
+
+def test_what_is_said_of_the_preview_is_refused_where_there_is_to_be_none(written, tmp_path, capsys):
+    for idle in (["--open"], ["--port", "0"]):
+        assert cli.main(["watch", written(COUNTS), "--no-preview", "--duration", "0.1", "--out", str(tmp_path / "latest.png"), *idle]) == 2
+        assert f"--no-preview serves no address for a browser, and {idle[0]} can be said only of one" in capsys.readouterr().err
+
+
+def test_a_transcript_takes_nothing_that_is_said_of_a_picture(written, tmp_path, capsys):
+    counts = written(COUNTS)
+    for said in (["-o", str(tmp_path / "still.png")], ["--frames", "3"], ["--pixel-ratio", "2"], ["--target", "cpu"],
+                 ["--duration", "2"], ["--out", str(tmp_path / "clip.webp"), "--width", "8"]):
+        assert cli.main(["render", counts, "--transcript", *said]) == 2, said
+        told = capsys.readouterr()
+        assert told.out == "" and "draws nothing, and " + " and ".join(
+            {"-o": "--out"}.get(each, each) for each in said if each.startswith("-")) + " can be said only" in told.err
+    # The frames a second of the sketch, and when, are of the frame that is printed.
+    assert cli.main(["render", counts, "--transcript", "--time", "0.5", "--fps", "20"]) == 0
+    assert "#a05000" in capsys.readouterr().out
+
+
+def test_what_is_no_size_is_told_what_a_size_looks_like(capsys):
+    for command in ("new", "repl"):
+        for size in ("800", "800x", "x600", "800,600", "wide", "0x600", "800xnan", ""):
+            with pytest.raises(SystemExit) as ended:
+                cli.main([command, "--size", size])
+            told = capsys.readouterr().err
+            assert ended.value.code == 2 and f"argument --size: a size is WIDTHxHEIGHT, two numbers more than 0 with an x between them, as in 640x420, not '{size}'" in told
+        assert _arguments.read([command, "--size", "800X450.5"]).size == (800, 450.5)
+
+
+def test_a_package_that_is_not_installed_is_named_in_one_line_with_how_to_install_it(written, tmp_path, capsys, monkeypatch):
+    counts = written(COUNTS)
+    # What stands in the place of a module so refuses its import as one that is not there does.
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    for has_pip, command in ((True, "pip install pillow"), (False, "uv pip install pillow")):
+        monkeypatch.setattr(_extras, "find_spec", lambda name: has_pip or None)
+        assert cli.main(["render", counts, "-o", str(tmp_path / "still.jpg")]) == 2
+        assert capsys.readouterr().err == f"sigil: formats other than PNG are read and written by Pillow: install it with `{command}`\n"
+    # An import that goes wrong in the package itself is no refusal, and is shown whole.
+    monkeypatch.setitem(sys.modules, "sigil._machine", None)
+    monkeypatch.delattr(sigil, "_machine", raising=False)
+    with pytest.raises(ImportError, match="_machine"):
+        cli.main(["info"])
+
+
+def test_a_refusal_names_the_option_as_the_command_line_has_it(written, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))
+    counts = written(COUNTS)
+    assert cli.main(["new", "orbit"]) == cli.main(["save", counts, "counts"]) == 0
+    for typed in (["new", "orbit"], ["save", counts, "counts"]):
+        capsys.readouterr()
+        assert cli.main(typed) == 2 and "--replace at the command line" in capsys.readouterr().err
+        assert cli.main([*typed, "--replace"]) == 0
+    blurred = written("""
+        from sigil import sketch
+        from sigil.compositor import layer
+
+        @sketch(size=(16, 12))
+        class Blurred:
+            def draw(self):
+                return layer(self.context.canvas, blur=2).node
+    """, "blurred.py")
+    assert cli.main(["render", blurred, "--target", "cpu", "-o", str(tmp_path / "blurred.png")]) == 2
+    assert "which is --target device at the command line" in capsys.readouterr().err
+
+
+def test_the_help_of_every_command_says_what_it_does_and_every_option_what_it_is(monkeypatch, capsys):
+    built = []
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", lambda parser, arguments: built.append(parser) or argparse.Namespace(command=None))
+    _arguments.read([])
+    root, = built
+    commands = next(action for action in root._actions if isinstance(action, argparse._SubParsersAction))
+    assert "sigil COMMAND --help" in root.epilog and len(commands.choices) == len(commands._choices_actions) == 9
+    for name, command in {"": root, **commands.choices}.items():
+        # Text that is a format to argparse is no longer one here.
+        assert command.description and "  sigil " in command.epilog and command.format_help(), name
+        for action in command._actions:
+            assert action.help or action is commands, f"{name} {action.option_strings or action.dest}"
+            # What each choice means is said.
+            assert all(f"{choice}: " in action.help or f"{choice}, when left out: " in action.help
+                       for choice in action.choices or () if action is not commands), f"{name} {action.option_strings}"
+
+
+def test_the_examples_of_the_help_work_as_they_are_printed(tmp_path, monkeypatch, capsys):
+    def examples(*command):
+        with pytest.raises(SystemExit):
+            cli.main([*command, "--help"])
+        # What an example is for stands two spaces and more behind it.
+        return [shlex.split(re.split("  +", line.strip())[0])[1:]
+                for line in capsys.readouterr().out.splitlines() if line.startswith("  sigil ")]
+
+    monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["new", "orbit"]) == 0
+    shutil.copy(capsys.readouterr().out.strip(), "orbit.py")
+    assert [line[0] for line in examples()] == ["info", "new", "watch"]
+    for command in ("render", "watch", "open", "repl", "new", "save", "list", "plates", "info"):
+        lines = examples(command)
+        # Those of each command begin with nothing kept.
+        shutil.rmtree(tmp_path / "book", ignore_errors=True)
+        assert command in [line[0] for line in lines]
+        for line in lines:
+            options = _arguments.read(line)
+            # A video is long to write, and what is shown stays until it is closed.
+            if options.command not in ("watch", "open", "repl") and not getattr(options, "duration", None) and not getattr(options, "max_size", None):
+                assert cli.main(line) == 0, line
+                capsys.readouterr()
+    assert {"orbit.png", "part.png", "plates", "stills"} <= set(os.listdir())
+
+
+def test_a_sketch_written_after_syphon_is_not_taken_for_a_name(written, tmp_path, capsys, monkeypatch):
+    counts = written(COUNTS)
+    monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))
+    assert cli.main(["save", counts, "orbit"]) == 0
+    for typed, taken in ((("watch", "--syphon", counts), counts), (("watch", "--syphon", "orbit"), "orbit"), (("open", "--syphon", counts), counts),
+                         (("repl", "--syphon", counts), counts), (("repl", "--syphon", "orbit"), "orbit"), (("repl", "--syphon", "gone.py"), "gone.py"),
+                         (("watch", "orbit", "--syphon", counts), counts)):
+        with pytest.raises(SystemExit) as ended:
+            cli.main([*typed])
+        told = capsys.readouterr().err
+        assert ended.value.code == 2, typed
+        assert f"'{taken}' is a sketch: write the sketch first, as in `sigil {typed[0]} {taken} --syphon`" in told, typed
+    for typed in (("watch",), ("watch", "--syphon", "mine"), ("open",)):
+        with pytest.raises(SystemExit) as ended:
+            cli.main([*typed])
+        assert ended.value.code == 2 and "the following arguments are required: SKETCH" in capsys.readouterr().err
+    # A name is one still, that of a kept sketch among them where another is published.
+    for typed, sketch_there in ((("repl", "--syphon", "mine"), None), (("watch", counts, "--syphon", "orbit"), counts), (("repl", "--syphon"), None)):
+        assert _arguments.read([*typed]).sketch == sketch_there
+
+
 @pytest.mark.parametrize("flags, told", [
     ((), True), (("--syphon",), True), (("--syphon", "mine"), False), (("--out", "frame.png"), False),
     (("--syphon", "--syphon"), False), (("--syphon", "--syphon", "mine"), False),
@@ -553,6 +728,45 @@ def test_a_view_is_passed_on_where_nobody_else_is_given_the_picture(watched, mon
     passed.clear()
     watched("--no-window", *flags)
     assert passed == ([key] if flags else [view, key])
+
+
+def test_info_says_what_is_there_and_how_what_is_not_is_to_be_had(tmp_path, monkeypatch, capsys):
+    from sigil import _extras, _machine, text
+
+    def told():
+        assert cli.main(["info"]) == 0
+        return dict(line.split(": ", 1) for line in capsys.readouterr().out.splitlines()[1:])
+
+    path = tmp_path / "path"
+    for name in ("ffmpeg", "ffprobe"):
+        program(path / name)
+    monkeypatch.setenv("PATH", str(path))
+    monkeypatch.setattr(text, "installed", lambda family: True)
+    there = told()
+    if sigil.has_page_engine():
+        assert os.path.isfile(there["page engine"].removeprefix("found, "))
+    assert there["NumPy"].startswith("found, ") and there["Pillow"].startswith("found, ")
+    assert there["FFmpeg"].startswith(f"found, {path / 'ffmpeg'}") and there["fonts of the tests"].startswith("found, all ")
+
+    monkeypatch.setattr(sigil, "has_page_engine", lambda: False)
+    monkeypatch.setattr(_machine._native, "check_declaration", lambda *_: (_ for _ in ()).throw(RuntimeError("looked for here: build it so")))
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    monkeypatch.setattr(_extras, "find_spec", lambda name: None)
+    monkeypatch.setattr(text, "installed", lambda family: family != "Sigil Instrument Han Sans")
+    os.remove(path / "ffprobe")
+    missing = told()
+    assert missing["page engine"].startswith("not found; ") and "looked for here: build it so" in missing["page engine"]
+    assert missing["Pillow"].endswith("`uv pip install pillow`") and missing["NumPy"].endswith("`uv pip install numpy`")
+    assert "1 of 7 not found, Sigil Instrument Han Sans; " in missing["fonts of the tests"]
+    # A Mac writes and reads the first two itself. Windows alone has what a program is looked for with there.
+    monkeypatch.setattr(_machine, "which", lambda name: None if name == "ffprobe" else name)
+    for system, written, mended in (("darwin", "; .webm and .gif are", "`brew install ffmpeg`"),
+                                    ("win32", "; .mp4, .mov, .webm and .gif are", "`winget install Gyan.FFmpeg`"),
+                                    ("linux", "; .mp4, .mov, .webm and .gif are", "install the package ffmpeg of this system")):
+        monkeypatch.setattr(sys, "platform", system)
+        said = _machine._ffmpeg()
+        assert said.startswith("not found, since the PATH has no ffprobe; ") and written in said and said.endswith(mended)
 
 
 def test_what_is_said_of_the_window_program_tells_none_found_from_none_wanted(tmp_path, monkeypatch, capsys):

@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import subprocess
 import sys
 
@@ -28,3 +29,9 @@ def test_the_engine_is_built_with_the_python_that_runs_the_build_unless_another_
     build.build_engine()
     assert [(program, env["PYTHON3"], env["PATH"]) for program, env in ran] == [
         ("cargo", sys.executable, "where cargo is"), ("cargo", "another", "where cargo is")]
+
+
+def test_the_tree_is_set_up_by_the_same_steps_on_windows_as_elsewhere():
+    elsewhere, on_windows = (re.findall(pattern, (ROOT / name).read_text(encoding="utf-8"), re.M) for name, pattern in (
+        ("setup.sh", r"""^ *step ["'](.+)["']$"""), ("setup.ps1", r"""^ *Write-Step ["'](.+)["']$""")))
+    assert elsewhere == on_windows and "Building the page engine" in elsewhere

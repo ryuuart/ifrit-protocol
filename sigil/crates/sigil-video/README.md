@@ -74,7 +74,8 @@ system every file goes to them.
 `ffprobe` and `ffmpeg` are run as programs and never linked, so nothing of
 FFmpeg's is needed to build this crate or to read what the system reads.
 They are looked for on `PATH`, and release 5.1 or later is needed. On a Mac
-`brew install ffmpeg` installs both. A program that is started from the
+`brew install ffmpeg` installs both, on Windows `winget install Gyan.FFmpeg`,
+and on Linux the package `ffmpeg` of the system. A program that is started from the
 Finder and not from a shell has a shorter `PATH`, on which Homebrew's
 programs are not found.
 
@@ -371,6 +372,12 @@ each other, over files both open, and ffmpeg writes what the system does.
 ## Known limits
 
 - Sound is noticed and not read, and none is written.
+- `MissingProgram` calls the file one in a format the program is used for "as
+  WebM, Matroska and GIF files are", and says how FFmpeg is installed on a Mac
+  and on Linux. On Windows and on Linux it is said of an mp4 and a mov too, and
+  Windows is not named. It was meant to be true of the system it is said on: a
+  test should assert that the message for an mp4 on Windows names mp4 and
+  `winget install Gyan.FFmpeg`.
 - Frames are written from 8 bits a value, in ProRes 4444 too, and in the
   range of sRGB.
 - A process that is ended outright while it writes leaves the hidden file

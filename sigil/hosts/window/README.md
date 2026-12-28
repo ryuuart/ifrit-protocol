@@ -39,7 +39,8 @@ that there is; an environment is looked for as uv looks for one:
 4. that of a `.venv` in the working folder, or in the nearest folder above it that has one;
 5. `python3`.
 
-An environment whose folder holds no Python is passed over. Where the
+The Python of an environment is `bin/python` in it, and on Windows
+`Scripts\python.exe`. An environment whose folder holds no Python is passed over. Where the
 Python that was run turns out to have no `sigil` package, the terminal is told which it was and
 what to pass.
 
@@ -144,14 +145,15 @@ written in the window and told to the terminal, once each time it falls and not 
 cargo build --release
 ```
 
-from `sigil/hosts/window`. The program lands at
-`target/release/sigil-window`. It is its own workspace root with its own
+from `sigil/hosts/window`, on every system. The program lands at
+`target/release/sigil-window`, on Windows `target\release\sigil-window.exe`, where
+`watch` finds it. Neither `setup.sh` nor `setup.ps1` builds it. It is its own workspace root with its own
 `Cargo.lock` and `target/`, because the window and its input are features
 of Bevy that the workspace's crates are built without, and one shared
 resolution would turn them on for the Python extension too.
 
 It needs a graphics device, which a software Vulkan such as llvmpipe is,
-and an X11 or Wayland display.
+and on Linux an X11 or Wayland display.
 
 On a Mac the program is built with `sigil-syphon`, the workspace's crate
 for a frame shared as a texture, and looks for `Syphon.framework` when

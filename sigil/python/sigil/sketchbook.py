@@ -188,7 +188,8 @@ def keep(name: str, source: str, *, beside: str | os.PathLike | None = None, rep
     kept = path(name)
     origin = kept if beside is None else os.path.abspath(os.fspath(beside))
     if os.path.exists(kept) and not (replace or (beside is not None and os.path.samefile(origin, kept))):
-        raise FileExistsError(f"a sketch named {name} is already kept at {kept}: pass replace to write over it")
+        raise FileExistsError(f"a sketch named {name} is already kept at {kept}: replace=True writes over it, "
+                              "which is --replace at the command line")
     sketch = loader.load(origin, source)
 
     folder = os.path.dirname(kept)

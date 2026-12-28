@@ -21,6 +21,7 @@ from typing import NamedTuple
 from . import _files
 from . import _stops as stops
 from ._checked import count
+from ._extras import missing
 from ._length import number
 from ._native import Image
 from .color import Color
@@ -83,8 +84,7 @@ def _pillow():
     try:
         from PIL import Image as pillow
     except ImportError:
-        raise ImportError("formats other than PNG are read and written by Pillow: "
-                          "install it with `pip install pillow`") from None
+        raise missing("formats other than PNG are read and written by Pillow", "pillow") from None
     return pillow
 
 
@@ -92,7 +92,7 @@ def _numpy():
     try:
         import numpy
     except ImportError:
-        raise ImportError("arrays need NumPy: install it with `pip install numpy`") from None
+        raise missing("arrays need NumPy", "numpy") from None
     return numpy
 
 
