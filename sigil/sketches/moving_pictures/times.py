@@ -40,10 +40,25 @@ def exposed(over: int, in_light: bool = True) -> Image:
     return picture(path)
 
 
+def speeds(over: int) -> tuple[float, float]:
+    """How fast the mark near the tip goes as a shutter opens and as it shuts, as shares of its fastest."""
+    along = np.linspace(0, 1, 961)
+    speed = np.abs(np.gradient([height(at) for at in along]))
+    return tuple(np.interp([MIDDLE - BEATS / over / 2, MIDDLE + BEATS / over / 2], along, speed) / speed.max())
+
+
+def lines(rise: float) -> float:
+    """A length in the scene, where the body is, in lines of a picture that has 720."""
+    return rise * films.HIGH / 2 / np.tan(np.radians(darter.VIEW) / 2) / np.linalg.norm(np.array(darter.EYE) - darter.TARGET)
+
+
 def shutter() -> Element:
+    opens, shuts = speeds(160)
+    sinks = lines(darter.carried(MIDDLE - BEATS / 160)[0] - darter.carried(MIDDLE + BEATS / 160)[0])
     said = {0: ("No time at all", "The wing as it is at one moment, which no camera has seen."), 960: ("1/960 s", "A twenty-fourth of a beat: this is a frame of the film, if its shutter never shut."),
-            320: ("1/320 s", "An eighth. The veins are gone and the edges are where it turned slowest."), 160: ("1/160 s", "A quarter: from its fastest nearly to rest."),
-            80: ("1/80 s", "Half a beat. The wing is a veil, and the body, which hardly moved, is sharp.")}
+            320: ("1/320 s", "An eighth, all of it near full speed. The veins are gone, and the edges are where the shutter opened and shut."),
+            160: ("1/160 s", f"A quarter, its fastest at the middle: at {opens:.0%} of that speed as it opens and {shuts:.0%} as it shuts, so no edge is sharp."),
+            80: ("1/80 s", f"Half a beat, from rest at the top to rest beneath. The wing is a veil, thickest where it stood. The body sank {sinks:.0f} of 720 lines, and is soft too.")}
     figures = [kit.figure(shown(exposed(over), 196, 147), label=name, caption=caption) for over, (name, caption) in said.items()]
     figures.append(kit.figure(shown(exposed(80, False), 196, 147), label="1/80 s, not in light",
                               caption="The mean of the numbers of a screen in place of the light they stand for. The veil is darker than any film would have it. Layers laid one on another at a share each come out so."))
@@ -125,18 +140,21 @@ def sampled(time) -> Element:
     film = Video(films.fine(), loop=True)
 
     def one(rate, caption):
-        at = lambda frame: (frame * BEATS / rate) % 1 * SECONDS
+        # The body comes round in two beats, and so does the film.
+        at = lambda frame: (frame * BEATS / rate) % 2 * SECONDS
         cells = [shown(taken(films.fine(), at(frame)), 47, 63) for frame in range(4)]
         return box(shown(computed(lambda: film.frame(at(floor(time() * 24)))), 200, 150), row(*cells, gap=4), text(f"{rate} a second", classes="label"), text(caption, classes="caption"), width=200, gap=5, flex_shrink=0)
 
-    players = [one(24, "The wing is caught at 0, ⅔ and ⅓ of a beat, and goes backward."), one(40, "Once a beat, and always in the one place. Nothing beats."),
-               one(41, "A little too soon each time: it crawls backward, one beat in 41 frames."), one(960, "Twenty-four to a beat. This is the film of this sheet, played forty times slower.")]
+    jumps = lines(darter.carried(0)[0] - darter.carried(1)[0])
+    players = [one(24, "The wing is caught at 0, ⅔ and ⅓ of a beat, and goes backward. So does the body, in six frames."),
+               one(40, f"Once a beat, so the wings stand. The body comes round in two, and jumps {jumps:.0f} of 720 lines down and up again, frame by frame."),
+               one(41, "A little too soon each time: the wings crawl backward, one beat in 41 frames, and the body jumps as at 40."), one(960, "Twenty-four to a beat. This is the film of this sheet, played forty times slower.")]
     rates = np.concatenate([np.linspace(20.01, 26.6, 60), [np.nan], np.linspace(26.7, 79.9, 200), [np.nan], np.linspace(80.1, 160, 80)])
     points = [(rate, None if np.isnan(rate) else seen_beats(rate)) for rate in rates]
     curve = kit.chart(points, rules(y=0, stroke=INK), dots([(rate, seen_beats(rate)) for rate in CAMERAS[:3]], radius=4, fill=RED),
                       label("24: −8", 24, -8, offset=(-14, 22)), label("40: none. 41: −1", 41, 0, offset=(52, -10)),
                       x=(12, 160), x_ticks={24: "24", 40: "40", 80: "80", 120: "120", 160: "160 a second"}, y_ticks=(-40, -20, 0, 20, 40), height=150)
-    return row(*players, box(row(kit.numeral("−8", font_size=112, caption="beats a second", width=150, flex_shrink=0),
+    return row(*players, box(row(kit.numeral("−8", color=kit.PALETTE.foreground, font_size=112, caption="beats a second", width=150, flex_shrink=0),
                                  text("are seen by a camera of 24 frames a second where there are 40. Beneath, the beats seen against how often a picture is taken. Under eighty a second there is not one picture for each half beat, and what is seen is not what is there. Nothing is wrong with the camera or the screen.",
                                       classes="caption", flex_grow=1, flex_basis=0), gap=16, align_items="center"),
                              curve, gap=8, flex_grow=1), gap=16)
@@ -147,7 +165,7 @@ def join(time) -> Element:
     film = Video(films.beat()[1])
     whole = Video(films.beat()[0])
     cuts = {
-        "Cut at 24": ([*range(24)], "The wings go on as they should. The body rises and sinks once in two beats, so it drops where the film joins."),
+        "Cut at 24": ([*range(24)], "The wings go on as they should. The body rises and sinks once in two beats, so it leaps up where the film joins."),
         "Cut at 48": ([*range(48)], "Everything has come round, and the last frame is one step before the first."),
         "Cut at 48, with the first again": ([*range(48), 0], "It looks right at rest: the last picture is the first. But one picture stands twice as long, once every round."),
     }
@@ -173,7 +191,7 @@ def join(time) -> Element:
                 graphics.fill(RED if place in (count - 1, count) else INK)
                 graphics.circle(across(place), up(frame), 3)
 
-        off = abs(rise(frames[-1]) - rise(frames[0])) * films.HIGH / 2 / np.tan(np.radians(darter.VIEW) / 2) / np.linalg.norm(np.array(darter.EYE) - darter.TARGET)
+        off = lines(abs(rise(frames[-1]) - rise(frames[0])))
         return kit.figure(row(pen(both, 268, 142, background=NIGHT), box(shown(computed(lambda: film.frame(frames[floor(time() * FRAMES) % len(frames)] / FRAMES)), 134, 75), pen(heights, 134, 59), gap=8), gap=8),
                           label=name, caption=f"{caption} Across the join the body goes {off:.0f} of 720 lines." if off >= 0.5 else f"{caption} Across the join the body does not move.")
 

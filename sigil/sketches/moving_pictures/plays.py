@@ -13,7 +13,7 @@ from .films import FRAMES
 from .look import ASH, HAIR, INK, RED, pen, shown
 
 LONG = 2                                        # seconds, the film
-SHOWN = 6                                       # seconds of the sketch that the lines go over
+SHOWN = 6                                       # seconds of the sketch that a line goes over: the six that hold the present
 SLOW, ROUND = 0.9, 3                            # how far the rate of the last one goes below and over 1.1, and how long before it comes back
 
 
@@ -33,10 +33,10 @@ def players(time) -> Element:
 
     wells = [
         ("As it is", "loop=True", Video(path, loop=True), lambda t: t % LONG, "One second of film in one of the sketch."),
-        ("A quarter as fast", "playback_rate=0.25", Video(path, playback_rate=0.25), lambda t: min(t / 4, LONG), "Six frames a second. Each stands for 167 ms."),
+        ("A quarter as fast", "playback_rate=0.25", Video(path, playback_rate=0.25), lambda t: min(t / 4, LONG), None),
         ("Twice as fast", "playback_rate=2\nloop=True", Video(path, loop=True, playback_rate=2), lambda t: 2 * t % LONG, "Forty-eight a second. A screen of 60 has them all."),
         ("Backward", "playback_rate=-1\nloop=True", Video(path, loop=True, playback_rate=-1), lambda t: -t % LONG, "It comes round at its beginning to its end."),
-        ("From a place in it", "current_time=0.8", Video(path, current_time=0.8), lambda t: min(0.8 + t, LONG), "It is there when the sketch begins, and has ended."),
+        ("From a place in it", "current_time=0.8", Video(path, current_time=0.8), lambda t: min(0.8 + t, LONG), None),
         ("Standing", "paused=True\ncurrent_time=0.4", Video(path, paused=True, current_time=0.4), lambda t: 0.4, "Until play() is called. Press it."),
     ]
 
@@ -49,10 +49,10 @@ def players(time) -> Element:
         graphics.no_fill()
         graphics.stroke(INK)
         graphics.stroke_width(1.3)
-        run = []
+        begun, run = time() // SHOWN * SHOWN, []
         for step in range(301):
             t = SHOWN * step / 300
-            now = place(t)
+            now = place(begun + t)
             if run and abs(now - run[-1][2]) > LONG / 2:
                 graphics.polygon([(x, y) for x, y, _ in run], closed=False)
                 run = []
@@ -60,8 +60,7 @@ def players(time) -> Element:
         graphics.polygon([(x, y) for x, y, _ in run], closed=False)
         graphics.no_stroke()
         graphics.fill(RED)
-        now = time() % SHOWN
-        graphics.circle(across(now), up(film.current_time if film else place(time())), 3)
+        graphics.circle(across(time() - begun), up(film.current_time if film else place(time())), 3)
 
     figures = []
     for name, code, film, place, caption in wells:
@@ -69,6 +68,10 @@ def players(time) -> Element:
         if film.paused:
             pressed = film                      # Its place is not known from the time once it is pressed, so it is asked.
             picture.on_click = lambda event, film=film: film.play() if film.paused else film.pause()
+        if caption is None:
+            # Asked of the time as well, for a film says nothing when it comes to its end.
+            caption = computed(lambda film=film: "It has ended, and its last frame stands." if time() and film.ended
+                               else "Six frames a second. Each stands for 167 ms." if film.playback_rate < 1 else "It begins there, and runs to its end.")
         figures.append(kit.figure(picture, pen(partial(line, place, film=pressed), 142, 52), said(code), label=name, caption=caption))
 
     whole = Video(path)

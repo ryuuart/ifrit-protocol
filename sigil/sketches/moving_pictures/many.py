@@ -5,12 +5,13 @@ from math import sin, tau
 import numpy as np
 
 from sigil import Graphics, Path, kit
-from sigil.elements import Element, box, row, text
+from sigil.elements import Element, box, image, row, text
+from sigil.io import image as picture, save as save_image
 from sigil.video import Video
 
 from . import darter, films
 from .films import FINE, FRAMES, HIGH, WIDE
-from .look import GOLD, INK, RED, pen, settled, taken, words
+from .look import GOLD, INK, RED, pen, settled, still, taken, words
 
 SECONDS = FINE / 60                             # of the fine film to a beat
 MARKED = 10                                     # the frame of the contact sheet that somebody has ringed
@@ -18,15 +19,15 @@ MARKED = 10                                     # the frame of the contact sheet
 
 # The plate at the head of the sheet.
 
-EXPOSURES, APART = 12, 4                        # how many moments are on it, and how many frames there are from one to the next
+EXPOSURES, APART = 12, 5                        # how many moments are on it, and how many frames there are from one to the next: five has no place in a beat of 24 twice
 FIRST = 2                                       # the frame of the film that the first is
 PLATE = 1280, 590
-ACROSS = 690                                    # how wide a frame of the film is laid
+ACROSS = 556                                    # how wide a frame of the film is laid
 
 
 def flown(share: float) -> tuple[float, float]:
-    """The middle of the frame, at a share of the way over the plate."""
-    return -26 + 1080 * share, 425 - 252 * share + 24 * sin(tau * share)
+    """The middle of the frame, at a share of the way over the plate: a way on which no head lies under a wing of another moment."""
+    return 52 + 1056 * share, 446 - 300 * share - 30 * sin(tau * share)
 
 
 def _beside_the_dial(left: float, top: float, wide: float, high: float) -> Path:
@@ -101,8 +102,8 @@ def contact() -> Element:
                 number, left = strip * 8 + place, 10 + place * (wide + gap)
                 graphics.image(moments[number], left, top + edge, wide, high)
                 words(graphics, 8, GOLD, 600)
-                graphics.text(f"{number + 1}", left + 2, top + 11)
-                graphics.text(f"{number + 1}A", left + wide / 2, top + 11)
+                graphics.text(f"{number}", left + 2, top + 11)
+                graphics.text(f"{number}A", left + wide / 2, top + 11)
                 graphics.text("▸", left + wide / 2 + 14, top + 11)
                 if strip == 0 and place in (1, 5):
                     graphics.text("SAFETY FILM", left + 26, top + high + 2 * edge - 4)
@@ -183,13 +184,20 @@ def slits() -> Element:
     fine, coarse = Video(films.fine(), loop=True), Video(films.beat()[0], loop=True)
     at = 0.505                                  # how far across the frame the slit stands: over the middle of the wings
 
-    def standing(film, moment, slices):
+    # Which wave is which, each named near where it is farthest from the body: the beat, and the line of 720.
+    waves = (("far fore wing", 1.0, 40, 32, "left"), ("far hind wing", 0.5, 84, 0, "center"), ("near fore wing", 0.36, 640, 0, "center"), ("near hind wing", 1.0, 676, 0, "center"))
+
+    def standing(film, moment, slices, names=()):
         def draw(graphics: Graphics):
             high = graphics.height
             wide, pitch = high * 16 / 9 * 1.0, graphics.width / slices
             for place in range(slices):
                 with graphics.layer(clip=Path.rect(place * pitch, 0, pitch + 0.4, high)):
                     graphics.image(film.frame(moment(2 * (place + 0.5) / slices)), place * pitch - at * wide, 0, wide, high)
+            words(graphics, 10.5, "#f4f2ed")
+            for name, beat, line, aside, align in names:
+                graphics.text_align(align)
+                graphics.text(name, beat / 2 * graphics.width + aside, line / HIGH * high)
         return draw
 
     def rolling(graphics: Graphics):
@@ -211,22 +219,26 @@ def slits() -> Element:
                     graphics.image(fine.frame((1.15 - share) * SECONDS), place * pitch - source, 0, wide, high)
         return draw
 
-    def taken_by(slit, width, height):
-        return settled(pen(slit, width, height, background="#000000"), width, height)
+    def taken_by(name, slit, width, height):
+        """What a slit has taken, which is read from hundreds of frames, and kept as a picture once it is there."""
+        path = films.kept(f"slit_{name}.png", "darter.py", films.shot, films.dial, films.beat, films.fine, slits)
+        if not path.exists():
+            save_image(still(pen(slit, width, height, background="#000000"), width, height, fine=3), path)
+        return image(picture(path), width=width, height=height, flex_shrink=0)
 
     def said(drawing, name, caption, width):
         return row(drawing, box(text(name, classes="label"), text(caption, classes="caption"), gap=3, flex_grow=1, flex_basis=0), gap=10, width=width, align_items="flex-start")
 
     first = row(
-        box(taken_by(standing(fine, lambda beat: beat * SECONDS, 315), 630, 214),
-            said(slit_drawing(False, False), "A slit that stands, for two beats", "Time goes from left to right. What stands still is a stripe, and what beats is a wave: the near wings below, the far ones above. 315 slices of a film that has 240 frames to a beat.", 630), gap=8),
-        box(taken_by(standing(coarse, lambda beat: beat, 315), 630, 214),
+        box(taken_by("stands", standing(fine, lambda beat: beat * SECONDS, 315, waves), 630, 214),
+            said(slit_drawing(False, False), "A slit that stands, for two beats", "Time goes from left to right. The body is a stripe, and a wing a wave. The near fore wing crosses the stripe twice in a beat. The near hind one is met below it, the far hind one above, and the far fore one only at the top of its stroke. 315 slices, of a film with 240 frames to a beat.", 630), gap=8),
+        box(taken_by("in_stairs", standing(coarse, lambda beat: beat, 315), 630, 214),
             said(slit_drawing(False, False), "The same, from the film at 24 to a beat", "There is not a moment for every slice, so it goes in stairs, thirteen slices wide. A slit needs as many frames as the picture is to have columns.", 630), gap=8), gap=20)
     # All three have one height, and are as wide as the film went while the insect passed.
     second = row(
-        box(taken_by(rolling, 305, 172), said(slit_drawing(True, True), "A slit that goes down", "One beat from top to bottom, as a telephone reads its sensor. A wing is bent like a blade of a propeller.", 305), gap=8),
-        box(taken_by(finish(0.5), 135, 172), text("The film at half", classes="label"), text("Short, and as high as it is.", classes="caption"), width=135, gap=8),
-        box(taken_by(finish(1), 270, 172), text("The film as fast as the insect", classes="label"), text("Its length is true. Its wings are of many moments.", classes="caption"), width=270, gap=8),
-        box(taken_by(finish(2), 520, 172),
+        box(taken_by("goes_down", rolling, 305, 172), said(slit_drawing(True, True), "A slit that goes down", "One beat from top to bottom, as a telephone reads its sensor. A wing is bent like a blade of a propeller.", 305), gap=8),
+        box(taken_by("at_half", finish(0.5), 135, 172), text("The film at half", classes="label"), text("Short, and as high as it is.", classes="caption"), width=135, gap=8),
+        box(taken_by("as_fast", finish(1), 270, 172), text("The film as fast as the insect", classes="label"), text("Its length is true. Its wings are of many moments.", classes="caption"), width=270, gap=8),
+        box(taken_by("at_twice", finish(2), 520, 172),
             said(slit_drawing(False, False, True), "At twice", "A photo finish: the slit stands on the line, the insect flies past, and each column is when that part of it got there. Whoever goes slower than the film is long.", 520), gap=8), gap=16)
     return box(first, second, gap=16)

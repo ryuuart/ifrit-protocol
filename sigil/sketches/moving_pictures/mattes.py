@@ -15,7 +15,7 @@ from sigil.video import Video
 from . import films, water
 from .look import numbers, shown, still
 
-CELL = 186, 104
+CELL = 228, 128
 
 # The wall is bluer than it is red or green, and nothing of the insect is: what is left of one when that is taken from it, held to 0 to 1, is the matte.
 WALL = [int(films.BLUE[at:at + 2], 16) / 255 for at in (1, 3, 5)]
@@ -33,7 +33,8 @@ def keyed(film):
 def crossing() -> Element:
     """A row for each way of shooting it, and a column for each thing it is read by, all over one picture of the pond."""
     gif, flat = films.as_others_keep_it()
-    bright = water.ground(True)
+    # A picture through a filter has no size that a mask can go by, so it is made a picture again.
+    bright = still(color_matrix(water.ground(False), (1.7, .2, 0, 0, .07, .1, 1.7, 0, 0, .07, .1, .2, 1.5, 0, .05, 0, 0, 0, 1, 0)), water.WIDTH, water.HEIGHT)
     rows = [
         ("On nothing, .mov", films.beat()[1], (0,), "It has coverage, from none to all in small steps, so a clear skin lets a little through. By light, only what is pale cuts."),
         ("On nothing, .gif", gif, (0,), "A pixel of a GIF is there or it is not. The outline is right, and the skin of a wing is all or nothing. It counts in hundredths of a second, so its frames begin a little early or late."),
@@ -48,30 +49,40 @@ def crossing() -> Element:
         cells += [box(text(name, classes="label"), text(said, classes="caption"), gap=4), shown(film, *CELL)]
         for place, made in enumerate((mask(bright, film), mask(bright, film, mode="luminance"), mask(bright, keyed(film)))):
             cells.append(shown(made, *CELL, marked=place in serves))
-    return box(*cells, display="grid", grid_template_columns=f"1fr repeat(4, {CELL[0]}px)", column_gap=14, row_gap=12, align_items="start")
+    gives = kit.table([(".mov, ProRes 4444", "yes, in small steps", "yes", "yes"), (".webm, VP9", "yes, in small steps", "yes", "yes"), (".gif", "yes, all or none", "yes", "yes"), (".mp4, H.264", "never", "yes", "yes")],
+                      heads=("What a kind of file can give", "its coverage", "its light", "its colour"), left=(1, 2, 3), grid_template_columns="3fr 3fr 2fr 2fr")
+    said = text("Every matte here is a film, and it is playing: at each moment of the sketch the pond is cut by the frame of that moment. Light and colour are in every film there is, so either can cut "
+                "with any. What a file can lack is coverage, and an .mp4 never has it.", classes="caption")
+    return box(box(*cells, display="grid", grid_template_columns=f"1fr repeat(4, {CELL[0]}px)", column_gap=14, row_gap=12, align_items="start"), kit.columns(said, gives, spans=(4, 8)), gap=22)
+
+
+WIDER = (14, 3.2), (52, 4.4)                    # how far the light of a drop is spread, in pixels of the film, and how much of it is given back: twice, for a gain on a
+                                                # layer of 256 steps shows them, and two small ones less than one large
 
 
 def lit_by_a_film() -> Element:
-    """The pond at night, and lit where the spray is, by the light of the spray."""
-    film = Video(films.spray(), loop=True)
-    pond = water.ground(False)
-    night = color_matrix(pond, (.10, .06, .02, 0, 0, .08, .10, .04, 0, .004, .10, .14, .12, 0, .02, 0, 0, 0, 1, 0))
-    day = color_matrix(pond, (1.5, .25, 0, 0, .02, .1, 1.45, 0, 0, .02, 0, .1, 1.1, 0, .02, 0, 0, 0, 1, 0))
-    # The light of a drop reaches round it: the film made soft, and as bright again as that made it dim.
-    gain = 4.2
-    def soft(wide: float):
-        """The film made soft for a room so wide: how far a blur reaches is said in units of where it is shown."""
-        return color_matrix(stack(film).blurred(30 * wide / pond.width), (gain, 0, 0, 0, 0, 0, gain, 0, 0, 0, 0, 0, gain, 0, 0, 0, 0, 0, 1, 0))
+    """The pond at night, and as it is by day where the light of the spray falls: one film of it, twice, and a second film that says where."""
+    drops, pond = Video(films.spray(), loop=True, current_time=0.4), Video(films.pond(False), loop=True)
+    night = color_matrix(pond, (.12, .08, .02, 0, 0, .09, .12, .05, 0, .004, .12, .17, .15, 0, .02, 0, 0, 0, 1, 0))
+    day = color_matrix(pond, (1.35, .10, 0, 0, .015, 0, 1.35, 0, 0, .015, 0, .1, 1.2, 0, .015, 0, 0, 0, 1, 0))
 
-    lit = mask(day, soft(pond.width), mode="luminance", size=(pond.width, pond.height))
-    fills = {"position": "absolute", "left": 0, "width": 860, "height": 484, "top": -80}
-    large = box(image(night, **fills), image(lit, **fills), image(film, mix_blend_mode="plus-lighter", **fills), position="relative", width=860, height=400, overflow="hidden", flex_shrink=0)
+    def soft(wide: float):
+        """The drops made soft for a room so wide: how far a blur reaches is said in units of where it is shown."""
+        light = drops
+        for far, gain in WIDER:
+            light = color_matrix(stack(light).blurred(far * wide / drops.width), (gain, 0, 0, 0, 0, 0, gain, 0, 0, 0, 0, 0, gain, 0, 0, 0, 0, 0, 1, 0))
+        return light
+
+    lit = mask(day, soft(drops.width), mode="luminance", size=(drops.width, drops.height))
+    whole = {"position": "absolute", "left": -92, "top": -70, "width": 1000, "height": 562}
+    large = box(image(night, **whole), image(lit, **whole), image(drops, mix_blend_mode="plus-lighter", opacity=0.5, **whole), position="relative", width=860, height=420, overflow="hidden", flex_shrink=0)
 
     def part(shown_, name, caption):
         return row(shown(shown_, 164, 92), box(text(name, classes="label"), text(caption, classes="caption"), gap=4, flex_grow=1, flex_basis=0), gap=14)
 
-    return row(large, box(part(night, "The night", "One painting of the pond, dark and turned to blue."), part(film, "The film", "Drops, on black. It is what comes last, added."), part(soft(164), "Softened", "It is made soft so that a drop lights what is round it."),
-                          part(lit, "What it cuts", "The same painting with all its light, held to where the film is light."), gap=10, flex_grow=1), gap=22)
+    return row(large, box(part(night, "The film beneath", "The pond, playing, made dark and blue."), part(drops, "The film that lights it", "Drops, shot on black. It is added last, at half its strength."),
+                          part(soft(164), "Its light, made soft", "So that a drop lights what is round it. This is the matte."),
+                          part(lit, "What it uncovers", "The pond again, by day, held to where the matte is light."), gap=17, flex_grow=1), gap=22)
 
 
 PLACE = 0.30                                    # the moment of the film whose wing is looked at
@@ -90,7 +101,7 @@ def coverages() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def a_clear_wing() -> Element:
-    """A piece of a wing at six times its size, as coverage in white: true, by colour and by light."""
+    """A piece of a wing at four times its size, as coverage in white: true, by colour and by light."""
     true, by_colour, by_light = coverages()
     x, y, wide, high = WING
     there = (true > 0.02) & (np.indices(true.shape)[1] > 130)

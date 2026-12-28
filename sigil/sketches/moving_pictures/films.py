@@ -1,7 +1,7 @@
 """Every file the sheet reads: one insect filmed once each way, and the stores its frames are put in.
 
 Each is written the first time it is asked for, into the folder this machine keeps temporary files in, under a name that is a digest of what makes it,
-so that an edit to that is another file. It takes the better part of a minute the first time, with nothing to be seen.
+so that an edit to that is another file. It takes a minute or two the first time.
 """
 
 import hashlib
@@ -32,8 +32,8 @@ WIDE, HIGH = 1280, 720
 
 
 def kept(name: str, *makers: str | Callable) -> Path:
-    """Where a file is, named for the text of what makes it: files beside this one, and functions. It may not be there yet."""
-    text = "".join((HERE / maker).read_text(encoding="utf-8") if isinstance(maker, str) else inspect.getsource(maker) for maker in makers)
+    """Where a file is, named for the text of what makes it: files beside this one, functions, and values as they are written. It may not be there yet."""
+    text = "".join(inspect.getsource(maker) if callable(maker) else (HERE / maker).read_text(encoding="utf-8") if maker.endswith((".py", ".wgsl")) else maker for maker in makers)
     stem, dot, kind = name.partition(".")
     path = Path(tempfile.gettempdir(), "sigil", "moving_pictures", f"{stem}-{hashlib.sha256(text.encode()).hexdigest()[:12]}{dot}{kind}")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -126,9 +126,12 @@ def small(path: Path, width: int = 256) -> Path:
     return copy
 
 
+OVER_THE_POND = -90, -58, 0.98                  # where the film of the insect is laid on the picture of the pond, and how large
+
+
 def pond(dusk: bool) -> Path:
     """The same two beats before a pond: the insect filmed again in the light there is, and once more in the water, soft and shaken."""
-    path = kept("dusk.mp4" if dusk else "pond.mp4", "darter.py", "water.py", shot, played, dial, pond)
+    path = kept("dusk.mp4" if dusk else "pond.mp4", "darter.py", "water.py", shot, played, dial, pond, repr(OVER_THE_POND))
     if path.exists():
         return path
     if dusk:
@@ -139,7 +142,7 @@ def pond(dusk: bool) -> Path:
     else:
         lit = Video(beat()[0])
     reed, ground = water.reed(water.DUSK if dusk else water.DAY), water.ground(dusk)
-    left, top, share, line = -90, -58, 0.98, 486
+    (left, top, share), line = OVER_THE_POND, 486
 
     def draw(beat):
         whole = {"position": "absolute", "left": 0, "top": 0, "width": WIDE, "height": HIGH}

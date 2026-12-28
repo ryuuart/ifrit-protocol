@@ -17,7 +17,7 @@ from sigil.video import Video
 
 from . import films, stored
 from .films import FRAMES
-from .look import HAIR, INK, NIGHT, RED, pen, shown, words
+from .look import HAIR, INK, NIGHT, RED, WIDTH, pen, shown, words
 from .stored import COLUMNS, ROWS
 
 MOMENTS = (0, 0.30, 0.75, (FRAMES - 1) / FRAMES, 1.0, 1.6, -0.1)
@@ -47,7 +47,7 @@ def crossing() -> Element:
     rows = [
         ("A film", "Video(path)\n  .frame(t)", film.frame, lambda time: min(max(floor(time * FRAMES + 1e-6), 0), FRAMES - 1), "By its rate, which it knows. Past an end, the picture at that end stands."),
         ("The same, looped", "Video(path, loop=True)\n  .frame(t)", round_.frame, goes_round, "Past an end it comes round, before the beginning too."),
-        ("A GIF", 'Video("held.gif",\n  loop=True).frame(t)', held.frame, held_at, "By how long each picture is held. It has nine, so most stand for two or more."),
+        ("A GIF", 'Video("held.gif",\n  loop=True).frame(t)', held.frame, held_at, "By how long each picture is held. It has nine, and each stands for two or more of the film's."),
         ("The GIF by hand", "pictures[bisect(starts,\n  t % 1) - 1]", lambda time: pictures[bisect(starts, (time + 1e-9) % 1) - 1], held_at, "The same answer. Its file has lengths and no beginnings: they are added up."),
         ("A sheet, by place", "frame(sheet, t * 24,\n  columns=6, rows=4)", lambda time: frame(sheet, time * FRAMES, columns=COLUMNS, rows=ROWS), goes_round, "By a number that the author makes of the time. It always goes round."),
         ("Packed, by name", 'packed.frame("beat",\n  t * 24)', lambda time: packed.frame("beat", time * FRAMES), goes_round, "As above, from pictures cut, turned and strewn. The dial was not filmed for it."),
@@ -88,22 +88,32 @@ def steps(place, graphics: Graphics) -> None:
 
 
 def as_the_gif_is() -> Element:
-    """The nine pictures of the GIF, each as wide as it is long in time."""
+    """The nine pictures of the GIF, whole and at one size, each over a bar as long as it is held."""
     path = stored.stores()["held.gif"]
     with Pillow.open(path) as clip:
         header = f"{clip.format}, {path.stat().st_size:,} bytes, {clip.width} × {clip.height}, {clip.n_frames} pictures, " + ("round for ever" if clip.info.get("loop") == 0 else "once")
         pictures = [picture(each.convert("RGBA")) for each in ImageSequence.Iterator(clip)]
         holds = [each.info["duration"] for each in ImageSequence.Iterator(clip)]
-    starts = stored.begins()
-    room = 1280 - 3 * (len(holds) - 1)
+    starts, many = stored.begins(), len(holds)
+    wide, gap = 136, (WIDTH - 136 * many) / (many - 1)
+    share = WIDTH / sum(holds)
 
-    def one(place):
-        wide = room * holds[place] / sum(holds)
-        return box(shown(pictures[place], wide, 104), text(f"{holds[place]:.0f} ms", classes="reading_of", color=RED if holds[place] > 100 else INK),
-                   text(f"from {starts[place]}", classes="caption"), width=wide, gap=3, flex_shrink=0)
+    def bars(graphics: Graphics):
+        """Under each picture how long it is held, and from each to its bar the way there."""
+        for place, (start, long) in enumerate(zip(starts, holds)):
+            left, right, over = start * share, (start + long) * share, place * (wide + gap)
+            graphics.no_stroke()
+            graphics.fill(kit.PALETTE.cell)
+            graphics.polygon([(over, 0), (over + wide, 0), (right - 1, 26), (left + 1, 26)])
+            graphics.fill(RED if long > 100 else INK)
+            graphics.rect(left + 1, 26, right - left - 2, 8)
+            words(graphics, 12, RED if long > 100 else INK, 600)
+            graphics.text(f"{long:.0f} ms", left + 1, 49)
+            words(graphics, 11)
+            graphics.text(f"from {start}", left + 1, 64)
 
-    return kit.section("The GIF as its file is", row(*map(one, range(len(holds))), gap=3), minor=True,
-                       note=f"Each picture as wide as it is long in time: long where a wing turns about. Read before any picture was: {header}.", code="clip.info[\"duration\"]")
+    return kit.section("The GIF as its file is", box(row(*(shown(each, wide, wide * clip.height / clip.width) for each in pictures), gap=gap), pen(bars, WIDTH, 68)), minor=True,
+                       note=f"A bar is as long as its picture is held: long where a wing turns about. Read before any picture was: {header}.", code="clip.info[\"duration\"]")
 
 
 LAID = 0.80                                     # the size the packed sheet is shown at

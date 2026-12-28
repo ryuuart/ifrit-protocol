@@ -324,9 +324,10 @@ def darter(beat, eye=EYE, effort: float = 1):
     things += [model(skin.mesh, position=(*EYE_AT, 0.165 * side), rotation=(EYE_TILT * side, 0, 0), material=of) for skin, of, side in eyes]
     for side in (1, -1):
         things.append(rod((1.10, 0.16, 0.05 * side), (1.34, 0.30, 0.12 * side), 0.007, black))
-        for x, reach in ((0.46, 0.44), (0.24, 0.56), (0.0, 0.70)):
-            knee, ankle = (x + 0.10, -0.46, 0.30 * side), (x - 0.30, -0.36 - 0.10 * reach, 0.20 * side)
-            things += [rod((x + 0.05, -0.30, 0.16 * side), knee, 0.026, black), rod(knee, ankle, 0.019, black), rod(ankle, (ankle[0] - reach * 0.55, -0.44, 0.12 * side), 0.012, black)]
+        # In flight the legs are folded: each knee is close under the chest, and what is below it lies back along the body.
+        for x, reach in ((0.42, 0.44), (0.20, 0.50), (-0.04, 0.56)):
+            knee, ankle = (x + 0.17, -0.31, 0.19 * side), (x + 0.17 - reach, -0.335, 0.13 * side)
+            things += [rod((x, -0.26, 0.13 * side), knee, 0.020, black), rod(knee, ankle, 0.014, black), rod(ankle, (ankle[0] - 0.4 * reach, -0.30, 0.07 * side), 0.009, black)]
         for hind in (False, True):
             things.append(model(said(partial(lambda hind, side: wing_mesh(hind, side, at(), effort), hind, side)), material=film_of_a_wing(hind)))
     return group(*things, position=said(lambda: (0, carried(at())[0], 0)), rotation=said(lambda: (carried(at())[2], 0, carried(at())[1])))

@@ -95,7 +95,7 @@ def ground(dusk: bool) -> Image:
         high = 5 + 15 * chance.random() ** 2 + 16 * max(0.0, sin(x / 173) * sin(x / 61 + 1))
         edge.polygon([(x, shore + 3), (x + 34, shore + 3), (x + 22, shore - high), (x + 11, shore - high * 0.8)])
         edge.polygon([(x, shore), (x + 34, shore), (x + 22, shore + high * 0.7), (x + 11, shore + high * 0.5)])
-    return still(stack(behind, _below(moved, shore), deep, stack(edge).blurred(4.5)), WIDTH, HEIGHT)
+    return still(stack(behind, _below(moved, shore), deep, stack(edge).blurred(4.5)), WIDTH, HEIGHT, ground="#000000")          # what was made soft has let go of its edges, and a painting covers all
 
 
 def _below(drawing, shore: float) -> Graphics:

@@ -8,8 +8,8 @@ from sigil.fills import region
 from sigil.signals import computed
 from sigil.video import Video
 
-from . import films
-from .films import FRAMES
+from . import films, water
+from .films import FRAMES, OVER_THE_POND
 from .look import NIGHT, RED, pen, still
 
 FITS = {
@@ -114,50 +114,66 @@ LEAF = 122, 68.6
 TOGETHER = 2                                    # rows of the wall that are all at one moment
 
 
+def on_the_insect(film, width: float, height: float, bare: float = 0, **said) -> Element:
+    """A film of the insect or of its marks laid over a picture of the pond so large, where the insect in the pond is. ``bare`` is a share left out at the left."""
+    left, top, share = OVER_THE_POND
+    scale = max(width / films.WIDE, height / films.HIGH)                        # the pond covers its room, and this goes with it
+    x, y = (width - films.WIDE * scale) / 2 + left * scale, (height - films.HIGH * scale) / 2 + top * scale
+    return box(image(film, width=films.WIDE * share * scale, height=films.HIGH * share * scale, position="absolute", left=x - bare * width, top=y),
+               position="absolute", left=bare * width, top=0, width=width * (1 - bare), height=height, overflow="hidden", **said)
+
+
 def wall(time) -> Element:
-    """Fifty pairs: a pond, and over it the insect or drops or gilded marks. Beneath, how far each of the files is."""
-    beds = [("The pond", films.small(films.pond(False)), 1.0, 0.0), ("At dusk", films.small(films.pond(True)), 0.8, 0.5)]
-    overs = [("The beat", films.beat()[1], 1.0, 0.0), ("Its tips", films.small(films.tips()), 1.0, 0.0), ("The spray", films.small(films.spray()), 0.9, 0.7)]
+    """Fifty pairs: a pond, and over it the marks of its insect, a second insect or drops. Beneath, how far each of the files is."""
+    beds = [("The pond", films.small(films.pond(False)), 1.0, 0.0), ("At dusk", films.small(films.pond(True)), 1.0, 0.0)]
+    overs = [("Its tips", films.small(films.tips()), 1.0, 0.0), ("Another", films.beat()[1], 0.8, 0.5), ("The spray", films.small(films.spray()), 0.9, 0.7)]
     files = {name: (Video(path, loop=True, playback_rate=rate, current_time=start), rate, start) for name, path, rate, start in beds + overs}
 
-    def leaf(name, place, **said):
+    def leaf(name, place):
         film, rate, start = files[name]
         # No file is asked for more than eight moments at once, which is as many as it is read at.
         behind = 0 if place // COLUMNS < TOGETHER else place // COLUMNS - TOGETHER + place % COLUMNS // 2
         # A leaf that is at its film's own place shows the film. One that is behind asks for its moment.
         maker = film if not behind else computed(lambda: film.frame(start + rate * time() - 2 * behind / FRAMES))
-        return image(maker, width=LEAF[0], height=LEAF[1], position="absolute", inset=0, object_fit="cover", **said)
+        if name == "Its tips":
+            return on_the_insect(maker, *LEAF, mix_blend_mode="plus-lighter")
+        if name == "Another":
+            return image(maker, width=LEAF[0] * 0.62, height=LEAF[1] * 0.62, position="absolute", left=LEAF[0] * 0.40, top=LEAF[1] * 0.40)
+        return image(maker, width=LEAF[0], height=LEAF[1], position="absolute", inset=0, object_fit="cover", **({"mix_blend_mode": "plus-lighter", "opacity": 0.9} if name == "The spray" else {}))
 
     pairs = []
     for place in range(COLUMNS * ROWS):
         bed, over = beds[place % 2][0], overs[place % 3][0]
-        lit = {} if over == "The beat" else {"mix_blend_mode": "plus-lighter", "opacity": 0.9 if over == "The spray" else 1}
-        pairs.append(((bed, over), box(leaf(bed, place), leaf(over, place, **lit), position="relative", width=LEAF[0], height=LEAF[1], overflow="hidden", flex_shrink=0)))
+        pairs.append(((bed, over), box(leaf(bed, place), leaf(over, place), position="relative", width=LEAF[0], height=LEAF[1], overflow="hidden", flex_shrink=0)))
     many = {name: sum(name in names for names, _ in pairs) for name in files}
-    decoded = {name: film.fps * rate for name, (film, rate, _) in files.items()}
+    due = {name: film.fps * rate for name, (film, rate, _) in files.items()}
 
     def standing(name):
         film, rate, start = files[name]
         at = computed(lambda: (start + rate * time()) % film.duration)
-        return box(kit.meter(computed(lambda: at() / film.duration), name, computed(lambda: f"{floor(at() * film.fps + 1e-6)}")), text(f"on {many[name]} leaves; {decoded[name]:.0f} frames a second", classes="caption"), gap=3)
+        return box(kit.meter(computed(lambda: at() / film.duration), name, computed(lambda: f"{floor(at() * film.fps + 1e-6)}")), text(f"on {many[name]} leaves; {due[name]:.0f} due a second", classes="caption"), gap=3)
 
-    alone = sum(many[name] * decoded[name] for name in files)
+    alone = sum(many[name] * due[name] for name in files)
     leaves = box(*(pair for _, pair in pairs), display="grid", grid_template_columns=f"repeat({COLUMNS}, 1fr)", gap=6.6)
     return box(leaves, row(*(box(standing(name), width=168, flex_shrink=0) for name in files), text(
-        f"All at one moment, the five would have {sum(decoded.values()):.0f} frames a second read for {sum(many.values())} leaves, and {alone:,.0f} if each had a file open of its own. "
-        f"Here two rows are at one. Beneath, each row and each second leaf is two frames further back: {ROWS - TOGETHER - 1 + (COLUMNS - 1) // 2 + 1} moments.", classes="caption", flex_grow=1, flex_basis=0), gap=18), gap=12)
+        f"Worked out from the rates, and not measured: at one moment all together, the five have {sum(due.values()):.0f} frames a second to be read for {sum(many.values())} leaves, and would have {alone:,.0f} with a file open for each. "
+        f"Two rows are at one moment. Beneath, each row and each second leaf is two frames further back: {ROWS - TOGETHER - 1 + (COLUMNS - 1) // 2 + 1} moments.", classes="caption", flex_grow=1, flex_basis=0), gap=18), gap=12)
 
 
 def on_what() -> Element:
-    """Two films laid on the pond as they are, and one of them added."""
-    ground = Video(films.small(films.pond(False), 480), loop=True)
+    """A painting of the pond, the insect laid on it, and over that its gilded marks, laid down and added."""
+    ground = water.ground(False)
     insect, marks = Video(films.beat()[0], loop=True), Video(films.tips(), loop=True)
+    size = 412, 228
 
-    def one(film, blend, label, code, caption):
-        size = 412, 228
-        return kit.figure(box(image(ground, width=size[0], height=size[1], object_fit="cover", position="absolute", inset=0), image(film, width=337, height=190, position="absolute", left=64, top=12, mix_blend_mode=blend, outline=(1, "dashed", "#ffffff66")),
-                              position="relative", width=size[0], height=size[1], overflow="hidden"), label=label, code=code, caption=caption)
+    def one(label, code, caption, *over):
+        return kit.figure(box(image(ground, width=size[0], height=size[1], object_fit="cover", position="absolute", inset=0), *over, position="relative", width=size[0], height=size[1], overflow="hidden"),
+                          label=label, code=code, caption=caption)
 
-    return kit.comparison(one(insect, "normal", "Filmed on nothing", "beat.mov", "The film says for each pixel how much of it there is. It is laid down as it is."),
-                          one(marks, "normal", "Filmed on black", "tips.mov", "Black is a colour like another. It lies there."),
-                          one(marks, "plus-lighter", "Filmed on black, and added", 'mix_blend_mode="plus-lighter"', "Black adds nothing. What was lit is all that comes."))
+    def flying():
+        return on_the_insect(insect, *size, bare=0.09)
+
+    return kit.comparison(
+        one("Filmed on nothing", "beat.mov", "The film says for each pixel how much of it there is, so it is laid down as it is.", flying()),
+        one("Filmed on black, laid over that", "tips.mov", "The marks of its four wings, gilded and shot alone. Black is a colour like another: it lies on all of it but the edges.", flying(), on_the_insect(marks, *size)),
+        one("Filmed on black, and added", 'mix_blend_mode="plus-lighter"', "Black adds nothing. What was lit is all that comes, and it falls on the tips.", flying(), on_the_insect(marks, *size, mix_blend_mode="plus-lighter")))
