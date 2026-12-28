@@ -47,8 +47,8 @@ that drew a stroke or a grain for the sketch is counted as the kit piece.
 
 | Of the 208 sketches | |
 | --- | ---: |
-| every word is said | 160 |
-| nothing is absent, and something is by hand | 44 |
+| every word is said | 159 |
+| nothing is absent, and something is by hand | 45 |
 | something is absent | 4 |
 
 A sketch of the catalogue whose whole subject is the point-operator network,
@@ -102,14 +102,15 @@ counted as lacking it.
 | The finished picture raised to a power, channel by channel | `ocio::exponent` | 1 | a `shader` over the picture that raises each channel to it, or that step in the program that draws the picture last |
 | A motif repeated along an outline, with a piece of its own at each corner | `brush::Pattern`, `CornerArt` | 1 | as many repeats as fit each side, worked out by the sketch from where `sigil.paths.corners` says that the corners are, and a drawing put by the pen at each place that `sigil.arrange.on_path` answers, another at the corners (`stroke_atlas`) |
 | Notes set in two small lines within a line | `warichuSplit` | 1 | an `InlineBox` keeps the room in a layout of `sigil.text`, and the note is a layout of its own, drawn where the box is, of two lines by `text_wrap="balance"`, or set at the narrowest measure at which it comes to no more lines than are asked for, which is looked for by halving (`japanese_page`); the room is one word that does not break, so a note too long for what is left of its line goes to the next whole, or is cut in two by hand, at the place where the halves come out most even (`japanese_page`) |
+| A gradient over a net of points, each with a colour of its own, laid over a word or a passage | `TextField::MeshGradient` | 1 | a `shader` of a few lines handed the points and their colours as two lists, which mixes the colours at each place by how near it is to each point, or mixes four from corner to corner; as the `filter=` of an element it is the mix times the alpha of the drawing that it is handed, `sample(input0, uv).a`, and so fits a letter, a word or a whole paragraph that is an element of its own; as the paint of a pen or of a text's `color` it is told as uniforms the corner and the size of what it covers (`text_paints`) |
 | A break forced before a given paragraph of a flow | `startInNextFrame` | 1 | the text is given as two texts, the second begun in the next element |
 | Compute passes on the device | `diligent::runtime` | 1 | places worked out as NumPy arrays by the sketch and handed to `instances` in every frame, which are there to be counted at once; or a fragment program over a picture whose columns are the places and whose rows are the numbers of each, handed what it answered last by `previous()`, each number put together from the red, the green and the blue of a pixel since a channel keeps 256 levels, so that a place is moved by all the others without leaving the device; what it comes to is read back before a body can stand there, by a sketch of its own that a `Session` runs, which is a wait, so it is done for stills and not in a frame that is watched (`compute_variant`). The word would be a compute stage over a buffer that `instances` takes for its places, after WebGPU's compute pipeline and three.js's `instancedArray`, in `sigil.compositor` |
 
-Of the 204 sketches for which nothing is absent, 160 have every word. With
-generated fills past the stock ones said there are 167; with effects that
-reach inside a glyph as well, 172; with messages sent back and served as
-well, 177; and with washes that bleed and lines bent by a field as well,
-182.
+Of the 204 sketches for which nothing is absent, 159 have every word. With
+generated fills past the stock ones said there are 166; with effects that
+reach inside a glyph as well, 171; with messages sent back and served as
+well, 176; and with washes that bleed and lines bent by a field as well,
+181.
 
 ## What is said
 
@@ -126,7 +127,7 @@ well, 177; and with washes that bleed and lines bent by a field as well,
 | Opacity and blend modes | `opacity`, `BlendMode` | 86 | `opacity` and `mix_blend_mode`, and `background_blend_mode` among an element's own fills; a layer of the pen's and of `sigil.compositor` takes a 2D canvas's compositing names besides, to erase and to mask |
 | Rounded corners, and clipping to them | `borderRadius`, `overflow` | 82 | `border_radius`, `overflow` |
 | Immediate drawing with a pen | `draw::Pen` | 69 | `sigil.draw.Graphics`, and `canvas` for a pen inside a tree, which starts in the colour and type of its element |
-| Gradient fills | `linearGradient`, `radialGradient` | 68 | `linear_gradient`, `radial_gradient`, `conic_gradient`, laid against the box, with stops before 0 or past 1 standing where they are written, one or a list with the first on top, a radial one as large as its `size=` says; a function of the box's size for any other, such as a `Gradient.radial` with its `focus` off the centre or a `Gradient.conic` from any angle to any other |
+| Gradient fills | `linearGradient`, `radialGradient` | 68 | `linear_gradient`, `radial_gradient`, `conic_gradient`, laid against the box, with stops before 0 or past 1 standing where they are written, one or a list with the first on top, a radial one as large as its `size=` says; a function of the box's size for any other, such as a `Gradient.radial` with its `focus` off the centre or a `Gradient.conic` from any angle to any other. Not said: a gradient over a net of points |
 | Fills that are generated: fields, patterns, noise, distance fields, shader programs | `field::grain`, `field::noise`, `pattern::stripes`, `checker`, `speckle`, `sdf::`, `material::shader`, `material::grained` | 66 | `sigil.fills`: `stripes`, `rings`, `rays`, `checker`, `dots`, `turbulence` with SVG's words for noise, `grain`, either of which may be drawn out along an `angle`, and the `distance` field of a path, each the paint `shader` answers, so it fills shapes, outlines, text and elements, stated in units, the same at any scale and enlarged whole by `scale`; a sketch's own program is still a `shader`, whose uniforms are numbers, colours and lists of either, whose inputs are drawings and images, and which calls `chance` and `noise` without writing them. They are drawn on a graphics device only. Not said: cellular noise, a halftone that swells along a ramp, and a stipple |
 | Strokes on an element's outline: caps, joins, dashes, a part of the way round, inside or outside the edge | `stroke(...)` in `stroke`, `foreground`, `background`; `spans::upTo`, `by::spans`, `corners`, `edges`; `StrokePosition`; `decorationOutline` | 63 | `border` by side in CSS's widths, colours and styles (`solid`, `dashed`, `dotted`, `double`), `outline` with `outline_offset`, and `stroke` or a list of `Stroke` in SVG's words (`stroke_linecap`, `stroke_linejoin`, `stroke_dasharray`, `stroke_dashoffset`), with `stroke_align` inside, on or outside the outline, `stroke_start` and `stroke_end` for a part of the way round, and `stroke_corners` for the corners alone. Not said: edges drawn with open corners |
 | An element whose outline is a shape, not its box | `shape(...)` | 57 | `border_shape` on an element: a path stretched over its box, or a function of the box's size; its background, border, shadows and what it cuts off follow it |
@@ -586,7 +587,6 @@ type and the program of their screen, and holds no sketch.
 | `python_instrument_board` |  |  |  |
 | `python_kit_pieces` |  |  |  |
 | `rich_slot_reserve` |  |  |  |
-| `text_paints` |  |  |  |
 | `text_wrap` |  |  |  |
 | `encode_write` |  |  |  |
 | `fibonacci` |  |  |  |
@@ -692,6 +692,7 @@ type and the program of their screen, and holds no sketch.
 | `world_hud` |  |  |  |
 | `path_booleans` |  |  |  |
 | `threaded_story` |  | paragraph breaks |  |
+| `text_paints` |  | gradients over points |  |
 | `shipping_forecast` |  | glyph passes |  |
 | `control_surfaces` |  | sending and serving |  |
 | `phone_sky` |  | sending and serving |  |
