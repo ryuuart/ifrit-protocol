@@ -30,8 +30,10 @@ shadow, since a pixel is in the window or cut away. All six are one program.
 Press a key in any and it goes down in all, each on the half of the picture
 that its own skin drew for it.
 
-Under the windows a skin is laid open as files, two of them side by side,
-and the same rectangles are cut from both and laid, a piece at a time. Then
+Under the windows a skin is laid open as its twelve pictures, two skins side
+by side, with every rectangle that is cut from them and where it lands on the
+bare ground. A window is put together from each, a piece at a time: what is
+laid just now is lit in its picture and in the window, in both at once. Then
 the gel, the metal and the glass are taken apart, each on a tray of its own
 stuff: a layer more on each piece, with what each layer is caused by and
 what the piece reads as once it is there. The last piece of a row is whole
@@ -49,12 +51,12 @@ or brings it back and PL puts the list away. Press a name in the list and
 the large one wears it, and whichever wore it takes the other. A press in a
 hole of the pane of every second pixel goes to what is behind it, so that
 one is best taken by its name. Nothing sounds; EQ and the other letters
-light and do nothing. Z, X, C, V and B are the five keys while a player is
+light and do nothing. D stays lit on the large one while it is doubled. Z, X, C, V and B are the five keys while a player is
 in use. Press a field and type; in the window in use Tab goes to the next
 field or button, the space bar presses it and Return presses the default.
-The close and minimise marks light and shut nothing, three of the scroll
-bars have nothing to scroll, and the rows of states are held still to be
-looked at.
+The close and minimise marks light and shut nothing. The scroll bars of the
+metal, the shell, the page and the list of the players have nothing to
+scroll, and the rows of states are held still to be looked at.
 
 While a window is in use the others sleep: gel loses its colour, plastic
 goes pale and glass its tint. The water, the lamp over the metal, the
@@ -95,7 +97,7 @@ ACTS = [
 
 # The dresses, in the order they are listed: what the large player wears, then the three under it and the two on the desktop.
 DRESSES = rolled_plate, lampshell, chequer_pane, harbour_office, sweetwater, night_watch
-BLOCK, LOOSE = (99, 1292), [(556, 908), (556, 1086)]
+BLOCK, LOOSE = (99, 1292), [(556, 922), (556, 1096)]
 PLAYERS = "player 0", "list", *(f"player {place}" for place in range(1, len(DRESSES)))
 
 

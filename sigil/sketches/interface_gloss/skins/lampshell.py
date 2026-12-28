@@ -19,7 +19,7 @@ room's lamp, and is gone when the boss leans away from it.
 
 import numpy as np
 
-from interface_gloss.letters import DRIVEN, FAT, SIGNS, SMALL, barred, spelled
+from interface_gloss.letters import DRIVEN, FAT, NARROW_SMALL, SIGNS, SMALL, barred, spelled
 from interface_gloss.skeleton import KEYS, LEVELS, ON, ON_PRESSED, PRESSED
 from interface_gloss.skin import Book, Cel, Skin, frame, handles, rounded, thumbs
 
@@ -137,12 +137,11 @@ def skin() -> Skin:
         cel = book.piece("state", form)
         cel.fill("soot")
         cel.sign(sign, "amber" if form < 2 else "ember")
-    for channel in "mono", "stereo":
+    for channel, letters in ("mono", SMALL), ("stereo", SMALL | NARROW_SMALL):
         for form, cel in book.forms(channel):
-            cel.write(channel, SMALL, int(channel == "mono"), 2, "o2" if form else "white")
-            if not form:
-                cel.stamp(spelled(channel, SMALL), int(channel == "mono"), 3, "burnt")
-                cel.write(channel, SMALL, int(channel == "mono"), 2, "white")
+            if not form:                                            # white lies on the shell, and has a shade under it
+                cel.write(channel, letters, 1, 3, "burnt")
+            cel.write(channel, letters, 1, 2, "o2" if form else "white")
 
     for level, cel in book.forms("volume"):
         sunk(cel.part(0, 3, 66, 7), 3.5)

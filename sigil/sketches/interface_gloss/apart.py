@@ -243,7 +243,7 @@ AFFORD = [
 # What answers a hand and what goes by itself, said where the sheet has room.
 ANSWERS = ("A window is held by its bar; the metal and the shell anywhere. Buttons, ticks, choices, tabs, sliders and wheels do what "
            "they say, and a field takes what is typed: Tab goes on, Return is the default. The marks in the bars light but shut nothing, and the "
-           "scroll bars of the metal, the shell and the page have nothing to scroll. The rows of states are held still.")
+           "scroll bars of the metal, the shell, the page and the players' list have nothing to scroll. The rows of states are held still.")
 
 
 def afforded(desk, top: float):
@@ -272,4 +272,4 @@ def afforded(desk, top: float):
 
 def bench(desk, time, player) -> list:
     """The five trays, each where it stands."""
-    return [filed(player, time, LEFT, 1884, WIDE), sheet_of_gel(time, 2394), plated(time, 2618), *panes(time, 2876), afforded(desk, 3120)]
+    return [filed(player, time, LEFT, 1884, WIDE), sheet_of_gel(time, 2652), plated(time, 2876), *panes(time, 3134), afforded(desk, 3378)]

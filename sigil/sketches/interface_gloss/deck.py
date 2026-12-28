@@ -191,15 +191,16 @@ def spell(pen: Graphics, skin: Skin, words: str, x: int, y: int):
         pen.image(skin.pictures["text"], x + wide * place, y, wide, high, source_rect=(*CELLS.get(letter, CELLS[" "]), wide, high), image_rendering="pixelated")
 
 
-def standing(pen: Graphics, program: Program, skin: Skin, lit: bool):
-    """All of a window that waits to be pressed."""
+def standing(pen: Graphics, program: Program, skin: Skin, lit: bool, doubled: bool):
+    """All of a window that waits to be pressed. Its D is lit for as long as it is doubled."""
     held = program.held()
     pen.image(skin.pictures["main"], 0, 0, WIDTH, HEIGHT, image_rendering="pixelated")
     lay(pen, skin, CUTS["bar"], 0 if lit else 1)
     for name in "options", "minimise", "shade", "close", *KEYS, "eject":
         lay(pen, skin, CUTS[name], int(name == held))
-    letters = list(STRIP)
-    lay(pen, skin, CUTS["strip"], 1 + letters.index(held) if held in letters else 4 if program.doubled() and held is None else 0)
+    letters = list(STRIP)                                           # there is a picture for each of them lit, and none for two at once
+    shown = held if held in letters else "D" if doubled else None
+    lay(pen, skin, CUTS["strip"], 1 + letters.index(shown) if shown else 0)
     for name, switch in program.on.items():
         lay(pen, skin, CUTS[name], 2 * switch() + (name == held))
     for name in "volume", "balance":
@@ -352,7 +353,7 @@ def player(desk: Desk, program: Program, place: int, x: float, y: float, others:
     window.zoom.set(zoom)
     desk.dresses[window.name] = Typed(program)
     scope, hold = signal(traced), {"name": None}
-    element = box(*canvases(window, lambda pen: standing(pen, program, program.wears(place), bool(window.awake())),
+    element = box(*canvases(window, lambda pen: standing(pen, program, program.wears(place), bool(window.awake()), window.zoom() == 2),
                             lambda pen: running(pen, program, program.wears(place), scope())),
                   position="absolute", left=computed(lambda: int(window.x())), top=computed(lambda: int(window.y())),
                   width=computed(lambda: int(window.width * window.zoom()) + 2), height=computed(lambda: int(window.height * window.zoom()) + 2), z_index=window.z)

@@ -26,6 +26,7 @@ COLORS = {
 }
 # What a resin is, from the row at its head down: its rim, the two tones of the panel, its depth and what gathers at the foot.
 BLUE = {"rim": "rim", "far": "lamp", "near": "pale", "deep": "deep", "body": "blue", "foot": "foot", "skirt": "skirt"}
+THIN = BLUE | {"deep": "blue", "body": "pale"}   # a switch has little of it, which takes less of the light, and so its word is seen
 CLEAR = {"rim": "grey", "far": "sheet", "near": "sheet", "deep": "clear", "body": "clearer", "foot": "sheet", "skirt": "line"}
 HELD = {"rim": "ink", "far": "pale", "near": "blue", "deep": "rim", "body": "deep", "foot": "foot", "skirt": "skirt"}
 
@@ -163,9 +164,9 @@ def skin() -> Skin:
         cel.part(0, 0, 22, 15).sign("eject", "lamp" if form else "slate")
     for switch, words in ("shuffle", "shuffle"), ("repeat", "loop"), ("equaliser", "eq"), ("list", "pl"):
         for form, cel in book.forms(switch):
-            capsule(cel.part(0, 0, cel.width - 1, cel.height), {ON: BLUE, ON_PRESSED: HELD, PRESSED: HELD}.get(form, CLEAR), 5.5)
+            capsule(cel.part(0, 0, cel.width - 1, cel.height), {ON: THIN, ON_PRESSED: HELD, PRESSED: HELD}.get(form, CLEAR), 5.5)
             letters = spelled(words, SMALL)
-            cel.stamp(letters, (cel.width - 1 - letters.shape[1]) // 2, (cel.height - 6) // 2 - (cel.height > 12), "sheet" if form else "ink")
+            cel.stamp(letters, (cel.width - 1 - letters.shape[1]) // 2, (cel.height - 6) // 2 - (cel.height > 12), "lamp" if form in (PRESSED, ON_PRESSED) else "ink")
 
     def drop(cel, down):
         """A drop of resin on the groove, on the piece of groove that it stands on."""

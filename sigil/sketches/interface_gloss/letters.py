@@ -130,6 +130,22 @@ z #### ..#. .#.. #... ####
 * .... #.#. .#.. #.#. ....
 """)
 
+# "stereo" is six letters, and its rectangle is as wide as six cells of a letter less one pixel. So that it does not run into the edge, all of
+# its letters but the last are a pixel narrower than those of its hand.
+NARROW = glyphs("""
+s .## #.. .#. ..# ##.
+t ### .#. .#. .#. .#.
+e ### #.. ##. #.. ###
+r ##. #.# ##. #.# #.#
+""")
+NARROW_SMALL = glyphs("""
+s ... .## #.. .#. ..# ##.
+t .#. .#. ### .#. .#. .##
+e ... .#. #.# ### #.. .##
+r ... ... #.# ##. #.. #..
+""")
+
+
 # Square capitals, as high as the cell is, for what is cut or drawn with one straight stroke at a time.
 SQUARE = glyphs("""
 a #### #..# #..# #### #..# #..#
@@ -195,7 +211,7 @@ def spelled(words: str, letters: dict, apart: int = 1) -> np.ndarray:
     return np.hstack(columns[:-1])
 
 
-# The digits. Round and soft, for ink that has run a little.
+# The digits. Round and soft, for ink that has run a little, or for dots that run into the next of their row.
 ROUND = """
 .+###+. +##+##+ ##+.+## ##...## ##...## ##...## ##...## ##...## ##...## ##...## ##+.+## +##+##+ .+###+.
 ...##.. ..###.. .####.. ##+##.. +..##.. ...##.. ...##.. ...##.. ...##.. ...##.. ...##.. ...##.. ...##..
@@ -236,21 +252,6 @@ STEERED = """
 ..###.. .#...#. #.....# #.....# .#...#. ..###.. .#...#. #.....# #.....# #.....# #.....# .#...#. ..###..
 ..###.. .#...#. #.....# #.....# #.....# #.....# .#...## ..###.# ......# .....#. ....#.. ...#... .##....
 """
-
-# Four dots by seven.
-DOTTED = """
-.##. #..# #..# #..# #..# #..# .##.
-..#. .##. ..#. ..#. ..#. ..#. .###
-.##. #..# ...# ..#. .#.. #... ####
-###. ...# ...# .##. ...# ...# ###.
-..## .#.# #..# #### ...# ...# ...#
-#### #... ###. ...# ...# #..# .##.
-.##. #... #... ###. #..# #..# .##.
-#### ...# ..#. ..#. .#.. .#.. .#..
-.##. #..# #..# .##. #..# #..# .##.
-.##. #..# #..# .### ...# ...# .##.
-"""
-
 
 def digits(table: str, sign: str = "#") -> list[np.ndarray]:
     return [mask(line, sign) for line in table.strip().splitlines()]

@@ -2,25 +2,28 @@
 
 Walnut is a board cut through the rings of a trunk. A ring is pale where the
 tree grew in spring and dark where it stopped in autumn, and goes from dark to
-pale at once and back slowly; a trunk is a cone and never straight, so the cut
-shows the rings as long nested tongues. The short dark marks along them are
-vessels that the saw laid open.
+pale at once and back slowly; a trunk is a cone, so the cut shows the rings as
+long tongues, one within the next, that open toward the root. A few short dark
+marks in the pale wood are vessels that the saw laid open. Grain is no ground
+for a letter of one pixel: the name is cut in a plate of brass and filled with
+black, and the plate is pinned to the rail.
 
 The face is a sheet of champagne metal, ruled so finely that a rule is a row
 of pixels. The keys are a piano's: one sees their top and, under it, their
 front, which has less of the lamp. A key that is down shows less front, and a
 wall of the key beside it.
 
-The readout is a vacuum tube behind black glass. It lights in dots, and the
-dots that are not lit are the phosphor itself, a tone off the black. Volume
-has no thumb, since its picture ends above it: the grounds are so many
+The readout is a vacuum tube behind black glass. It lights in dots, so close
+along a row that they run together, with a dark row between that takes a little
+of their light. What is not lit is the phosphor itself, a tone off the black.
+Volume has no thumb, since its picture ends above it: the grounds are so many
 pictures of one knob, and what turns on it is the line. The fan of light that
 turned metal throws stays where the lamp is.
 """
 
 import numpy as np
 
-from interface_gloss.letters import CAPITALS, DOTTED, FOOTED, SIGNS, digits, spelled
+from interface_gloss.letters import CAPITALS, FOOTED, NARROW, ROUND, SIGNS, digits, spelled
 from interface_gloss.skeleton import KEYS, LEVELS, ON, ON_PRESSED, PRESSED
 from interface_gloss.skin import Book, Cel, Skin, frame, handles, thumbs
 
@@ -31,30 +34,38 @@ COLORS = {
     "ink": "#2b2117", "black": "#050808", "phosphor": "#10201f", "glass": "#22383a",
     "tube": "#2c8d86", "lit": "#6be6d2", "hot": "#d6fff4", "amber": "#ffb347",
 }
-WOOD = "autumn", "late", "summer", "spring"
 
 
-def walnut(width: int, height: int, across: float, seed: float) -> tuple[np.ndarray, np.ndarray]:
-    """A board with its grain along it: how far each pixel is from autumn, 0, to spring, 1, and where a vessel is laid open."""
-    along, down = np.arange(width) + 0.5, np.arange(height)[:, None] + 0.5
-    # The middle of the trunk lies a little under the board and rises toward one end, and wanders as the tree leaned.
-    middle = across + 1.7 * np.sin(along / 43 + seed) + 0.5 * np.sin(along / 17 + 2 * seed)
-    ring = np.hypot(down - middle, (along - 0.62 * width) / 19) / 3.1
-    spring = 1 - (ring % 1) ** 1.6
-    # Vessels are widest in the wood of spring, and there are some in every ring, a way apart along it.
+def walnut(width: int, height: int, across: float, first: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A board with its grain along it: how far into a year's wood each pixel is, where a year ends, and where a vessel is laid open.
+
+    ``across`` is how far down the board the middle of the trunk lies, and
+    ``first`` where along it the outermost tongue has its tip.
+    """
+    along, down = np.arange(width) + 0.5, np.arange(-1, height + 1)[:, None] + 0.5
+    # The cut lies a little more than half a ring off the middle, and nearer to the root by one ring in every so many pixels.
+    ring = np.hypot((down - across - 0.6 * np.sin(along / 52)) / 3.4, 0.6) - 0.6 - (along - first) / 120
+    year = np.floor(ring)
+    # A year ends in one dark row, on the side that is away from the middle of the trunk.
+    outward = np.where(down[1:-1] > across, year[2:], year[:-2])
+    ends = year[1:-1] != outward
+    ends[:, 1:] |= (year[1:-1, 1:] != year[1:-1, :-1]) & (np.abs(down[1:-1] - across) < 1.5)
+    into = (ring - year)[1:-1]
     vessel = np.zeros((height, width), bool)
-    for row in range(height):
-        for start in range((row * 29 + 5) % 41, width - 3, 37 + (row * 7) % 13):
-            if (ring[row, start + 1] % 1) < 0.4:
-                vessel[row, start:start + 3] = True
-    return spring, vessel
+    for row in range(1, height - 1, 3):
+        for start in range((row * 37 + 11) % 83, width - 4, 83):
+            if (into[row, start:start + 4] < 0.45).all() and not ends[row, start:start + 4].any():
+                vessel[row, start:start + 4] = True
+    return into, ends, vessel
 
 
-def board(cel: Cel, across: float, seed: float, upright: bool = False):
+def board(cel: Cel, across: float, first: float, upright: bool = False):
     pixels = Cel(cel.pixels.T, cel.numbers) if upright else cel
-    spring, vessel = walnut(pixels.width, pixels.height, across, seed)
-    pixels.tones(np.round(spring * 3) / 3, *WOOD)
-    pixels.stamp(vessel, 0, 0, "pore")
+    into, ends, vessel = walnut(pixels.width, pixels.height, across, first)
+    pixels.fill("spring")
+    pixels.stamp(into > 0.5, 0, 0, "summer")
+    pixels.stamp(ends, 0, 0, "autumn")
+    pixels.stamp(vessel, 0, 0, "late")
 
 
 def ruled(cel: Cel, top: float, foot: float):
@@ -117,27 +128,22 @@ def dots(cel: Cel, x: int, y: int, wide: int, high: int, color: str):
     cel.stamp(np.add.outer(np.arange(high) % 2, np.arange(wide) % 2) == 0, x, y, color)
 
 
-def tubed(cel: Cel, shown: list, digit: int):
-    """A digit in dots, each lit one a pixel with the ones that are not lit between."""
+def tubed(cel: Cel, full: np.ndarray, half: np.ndarray):
+    """A digit in rows of dots, each row lit whole and the one between by those at both sides of it."""
     cel.fill("black")
-    dots(cel, 1, 0, 7, 13, "phosphor")
-    lit = np.zeros((13, 9), bool)
-    lit[::2, 1:8:2] = shown[digit]
-    # A lit dot lights a little of the way to the next one that is lit.
-    for across, down in (0, 1), (1, 0):
-        near = np.zeros_like(lit)
-        near[down:13 - down or None, across:9 - across or None] = (
-            lit[:13 - 2 * down or None, :9 - 2 * across or None] & lit[2 * down:, 2 * across:])
-        cel.stamp(near, 0, 0, "tube")
-    cel.stamp(lit, 0, 0, "hot")
+    row = np.arange(13)[:, None] % 2
+    cel.part(1, 0, 7, 13).stamp(np.broadcast_to(row == 0, (13, 7)), 0, 0, "phosphor")
+    cel.stamp(half, 1, 0, "tube")                                   # a dot at the end of a row, half of it lit
+    cel.stamp(full, 1, 0, "lit")
+    cel.stamp(full & (row == 0), 1, 0, "hot")
 
 
 def cabinet(cel: Cel, lit: bool, bar: int):
     """What is common to the two windows: the rail with the name let into it, the strip of brass, the cheeks and the face between."""
     wide, high = cel.width, cel.height
     ruled(cel.part(7, bar, wide - 14, high - bar), 0.95, 0.35)
-    board(cel.part(0, bar, 7, high - bar), 9.0, 0.6, upright=True)
-    board(cel.part(wide - 7, bar, 7, high - bar), -2.0, 2.1, upright=True)
+    board(cel.part(0, bar, 7, high - bar), 2.5, 12.0, upright=True)
+    board(cel.part(wide - 7, bar, 7, high - bar), 5.5, -40.0, upright=True)
     cel.rect(0, bar, 1, high - bar, "spring")                       # the round of the edge, which has a little of the lamp
     cel.rect(wide - 1, bar, 1, high - bar, "pore")
     cel.rect(6, bar, 1, high - bar, "pore")
@@ -148,21 +154,27 @@ def cabinet(cel: Cel, lit: bool, bar: int):
 
 
 def rail(cel: Cel, lit: bool):
-    board(cel, 10.0, 0.0)
+    board(cel, 7.0, 24.0)
     cel.rect(0, 0, cel.width, 1, "spring")
     if not lit:
         cel.turned({"spring": "summer", "summer": "late"})
 
 
-def name(cel: Cel, words: str, lit: bool):
-    """Brass let into the wood: a dark line over each letter, where the wood stands above it."""
-    letters = spelled(words, FOOTED, 3)
-    x = (cel.width - letters.shape[1]) // 2
-    cel.stamp(letters, x, 2, "pore")
-    cel.stamp(letters, x, 3, "bright brass" if lit else "brass")
-    if lit:
-        top = letters & ~np.pad(letters, ((1, 0), (0, 0)))[:-1]
-        cel.stamp(top, x, 3, "brass light")
+def plate(cel: Cel, letters: np.ndarray, top: int, high: int, lit: bool):
+    """A plate of brass in the middle of the rail, its words cut and filled with black. Its upper edge has the lamp, and it throws a shade under it."""
+    wide = letters.shape[1] + 22
+    x = (cel.width - wide) // 2
+    cel.rect(x, top + 1, wide, high, "pore")
+    face = cel.part(x, top, wide, high)
+    tones = ("brass light", "bright brass", "brass") if lit else ("bright brass", "brass", "tarnish")
+    face.fill(tones[1])
+    face.edge(tones[0], tones[2])
+    for pin in 4, wide - 6:
+        face.rect(pin, high // 2 - 1, 2, 2, "tarnish" if lit else "pore")
+        face.rect(pin, high // 2 - 1, 1, 1, tones[0])
+    at = 11, (high - letters.shape[0]) // 2
+    face.stamp(letters, at[0], at[1] + 1, tones[0])                 # the lower wall of a cut, which looks up at the lamp
+    face.stamp(letters, *at, "pore")
 
 
 def button(cel: Cel, sign: str, down: bool):
@@ -189,9 +201,11 @@ def skin() -> Skin:
     main.rect(21, 21, 246, 1, "glass")                              # the lamp's own image, all along the head of it
     dots(main, 24, 43, 75, 15, "phosphor")
     for x in 48, 60, 78, 90:
-        dots(main, x + 1, 26, 7, 13, "phosphor")
+        for row in range(26, 39, 2):
+            main.rect(x + 1, row, 7, 1, "phosphor")
     for y in 30, 34:
-        main.rect(73, y, 1, 1, "hot")
+        main.rect(72, y, 2, 1, "hot")
+        main.rect(72, y + 1, 2, 1, "lit")
     for words, x in ("kbps", 129), ("khz", 169):
         main.write(words, CAPITALS, x, 43, "tube")
     for place, letter in enumerate("oaidv"):
@@ -215,7 +229,7 @@ def skin() -> Skin:
 
     for form, cel in book.forms("bar"):
         rail(cel, form == 0)
-        name(cel, "harbour office", form == 0)
+        plate(cel, spelled("harbour office", FOOTED, 2), 1, 11, form == 0)
     for sign in "options", "minimise", "shade", "close":
         for form, cel in book.forms(sign):
             button(cel, sign, form == PRESSED)
@@ -225,8 +239,8 @@ def skin() -> Skin:
     for form, cel in book.forms("strip"):
         if form:
             letter, top = "oaidv"[form - 1], (2, 10, 18, 26, 34)[form - 1]
-            cel.rect(0, top - 1, 7, 8, "black")
-            cel.write(letter, CAPITALS, 2, top + 1, "amber")
+            cel.rect(0, top - 1, 7, 7, "black")
+            cel.write(letter, CAPITALS, 2, top, "amber")
     for form, sign in enumerate(("playing", "paused", "stopped")):
         cel = book.piece("state", form)
         cel.fill("black")
@@ -234,9 +248,10 @@ def skin() -> Skin:
     for channel in "mono", "stereo":
         for form, cel in book.forms(channel):
             cel.fill("black")
-            cel.write(channel, CAPITALS, 1 if channel == "mono" else 0, 2, "phosphor" if form else "lit")
+            letters = spelled(channel, CAPITALS if channel == "mono" else CAPITALS | NARROW)
+            cel.stamp(letters, 1, 2, "phosphor" if form else "lit")
             if not form:
-                cel.rect(1, 9, cel.width - 3, 1, "tube")
+                cel.rect(1, 9, letters.shape[1], 1, "tube")
 
     for level, cel in book.forms("volume"):
         turn = np.radians(-135 + 270 * level / (LEVELS - 1))
@@ -286,16 +301,16 @@ def skin() -> Skin:
         cel.rect(14, 1, 1, 8, "amber" if down else "tarnish")
     thumbs(book, "position", slide)
 
-    shown = digits(DOTTED)
+    full, half = digits(ROUND), digits(ROUND, "+")
     book.letters(CAPITALS, "lit", "black")
-    book.digits(lambda cel, digit: tubed(cel, shown, digit))
+    book.digits(lambda cel, digit: tubed(cel, full[digit], half[digit]))
     frame(book, shelf)
     handles(book, lambda cel, down: (cel.fill("face"), cel.edge("light", "ink", "light", "rule"), cel.rect(2, 8, 4, 1, "ink"), cel.rect(2, 9, 4, 1, "light")))
 
     # The tube has one colour, and every other row is dark: a bar is a stack of dots. The highest that was reached is a dot of amber.
     bars = ["hot" if row < 4 else "lit" if row < 10 else "tube" for row in range(16)]
     view = ["black", "phosphor", *(color if row % 2 else "black" for row, color in enumerate(bars)), "hot", "lit", "tube", "lit", "hot", "amber"]
-    return book.finished("Harbour Office", "walnut, brass, a tube that lights dots", view, ("lit", "hot", "black", "glass"),
+    return book.finished("Harbour Office", "walnut, brass, a tube that lights rows", view, ("lit", "hot", "black", "glass"),
                          ("Times New Roman.ttf", "Georgia.ttf", "LiberationSerif-Regular.ttf"))
 
 
@@ -308,9 +323,7 @@ def shelf(cel: Cel, lit: bool):
         for side in range(6):
             cel.rect(x + side, 20, 1, 174, ("summer", "late", "autumn", "spring", "summer", "late")[side])
     cel.part(0, 15, 275, 3).rows("brass light", "brass", "tarnish")
-    letters = spelled("skins", CAPITALS, 4)
-    cel.stamp(letters, 138 - letters.shape[1] // 2, 4, "pore")
-    cel.stamp(letters, 138 - letters.shape[1] // 2, 5, "brass light" if lit else "brass")
+    plate(cel, spelled("skins", CAPITALS, 4), 2, 11, lit)
     cel.part(7, 18, 261, 176).fill("face")
     cel.rect(10, 18, 247, 177, "ink")
     cel.rect(10, 195, 248, 1, "light")
