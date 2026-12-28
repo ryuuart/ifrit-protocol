@@ -40,8 +40,9 @@ from typing import Any
 from ._reports import ran
 from ._rests import _Says, _where
 from ._tops import _Cached, _Held, _lasts
+from .sketch import _Read
 
-__all__ = ["Importing", "going_on", "text_of"]
+__all__ = ["Importing", "brought_in", "going_on", "text_of"]
 
 
 class _Beside(SourceFileLoader):
@@ -129,6 +130,13 @@ class Importing:
         if found is None or type(found.loader) is not SourceFileLoader or found.origin != file:
             return None
         return importlib.util.spec_from_file_location(name, file, loader=_Beside(name, file, self._directory, self._modules.get(name)))
+
+
+def brought_in(read: _Read, path: str) -> dict[str, set[str]]:
+    """The names at the top of each file of a version of a sketch that it has from packages which are not beside the sketch."""
+    directory = os.path.dirname(path)
+    names = {path: "", **{module.__file__: name for name, module in read.modules.items()}}
+    return {file: _Says(text, names[file], file, directory).brought_in for file, text in read.texts.items()}
 
 
 def going_on(modules: Mapping[str, ModuleType], source: str, path: str) -> tuple[dict[str, ModuleType], list[tuple[dict, list]]]:

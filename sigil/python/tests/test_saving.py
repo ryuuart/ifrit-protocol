@@ -2075,3 +2075,51 @@ def test_what_a_version_that_fails_did_to_a_file_that_goes_on_is_put_back(tmp_pa
     page.step(2)
     assert page.live.error is not None and set(page.log) == {(0, 0, 0, 0, 0)}
     assert page.live.image.pixel(2, 2) == (255, 0, 0, 255)
+
+
+def shown_with(imports, body, ink="ink"):
+    """A sketch that imports some things beside a color, and whose body is some lines."""
+    return (f"\n{textwrap.dedent(imports)}\nfrom {ink} import RED\n@sketch(size=(20, 20), fps=10)\ndef page():\n"
+            + textwrap.indent(textwrap.dedent(body), "    "))
+
+
+RED = 'RED = "#ff0000"'
+
+
+A_FUNCTION = """
+    import wall
+    from ink import RED
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        use_frame(lambda frame: note((len(wall.KEPT), wall.COUNT)))
+        return box(width=5, height=9, background=RED)
+"""
+A_CLASS = """
+    import wall
+    from ink import RED
+    @sketch(size=(20, 20), fps=10)
+    class Page:
+        def draw(self):
+            note((len(wall.KEPT), wall.COUNT))
+            self.context.canvas.fill(RED)
+"""
+
+
+@pytest.mark.parametrize("source", [A_FUNCTION, A_CLASS], ids=["a function", "a class"])
+@pytest.mark.parametrize("does", ["wall.KEPT.append(3)", "wall.COUNT = 7", "keep = wall.KEPT; keep += [3]"])
+@pytest.mark.parametrize("file", ["ink.py", None], ids=["a file beside it", "its own"])
+def test_what_a_top_that_raises_did_to_a_file_that_goes_on_is_put_back(tmp_path, source, does, file):
+    page = Saved(tmp_path, source, ink=RED, wall="KEPT = []\nCOUNT = 0")
+    line = RED if file else "from ink import RED"
+    page.save((line, f'import wall; {does}; raise RuntimeError("no")\n{line}'), file=file)
+    assert page.live.error is not None
+    page.live.touch()
+    assert page.step().log[-1] == (0, 0)
+
+
+@pytest.mark.parametrize("does", ["wall.KEPT.append(3)", "wall.COUNT = 7"])
+def test_what_a_frame_that_fails_of_a_class_did_to_a_file_that_goes_on_is_put_back(tmp_path, does):
+    page = Saved(tmp_path, A_CLASS, ink=RED, wall="KEPT = []\nCOUNT = 0")
+    page.save(("        note(", f"        {does}; 1 / 0\n        note("))
+    page.step(2)
+    assert page.live.error is not None and page.log[-1] == (0, 0)

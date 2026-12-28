@@ -38,7 +38,7 @@ from ._handing import Handing
 from ._keeping import Kept
 from ._native import Image
 from ._reports import told
-from ._saving import Save, goes_on
+from ._saving import Save, goes_on, keeping
 from .session import Drawn, Session
 from .signals.rows import Failure, joined, newly
 from .sketch import Sketch, _from_namespace
@@ -113,7 +113,7 @@ class Live:
         # of code that versions since then gave to what goes on running.
         self._undo = None
         self._patches: list[Callable[[], None]] = []
-        # What the running function held as it was first saved since the last picture, which goes back with its code.
+        # What the running sketch held as it was first saved since the last picture, which goes back with its code.
         self._kept: Kept | None = None
         # The session that last drew, while another that takes its place has not.
         self._outgoing: Session | None = None
@@ -218,10 +218,10 @@ class Live:
         self._rejected = False
         self._dirty = self._owed = self._moved = self._reads_unknown = True
 
-    def _reload(self, sketch: Sketch) -> None:
-        """Gives the running instance a new version's code, keeping its data and its clock."""
+    def _reload(self, sketch: Sketch, kept: Kept | None) -> None:
+        """Gives the running instance a new version's code, keeping its data and its clock. ``kept`` is what it held before that was read."""
         if goes_on(self.session.sketch, sketch):
-            self._save(sketch)
+            self._save(sketch, kept)
             return
         if sketch._is_function or self.session.sketch._is_function:
             self._start(sketch)
@@ -245,13 +245,11 @@ class Live:
         self._undo = revert
         self._taken()
 
-    def _save(self, sketch: Sketch) -> None:
+    def _save(self, sketch: Sketch, kept: Kept) -> None:
         """Puts what was edited of a running function in its place, or has its body run again with the values it had."""
         save = Save(self.session, sketch)
-        kept = save.keeping()
         undo = save.in_place()
         if undo is not None:
-            self._kept = self._kept or kept
             self._patches.append(undo)
             self._taken()
             return
@@ -264,13 +262,12 @@ class Live:
             raise
         except BaseException:
             undo()
-            # Its body may have altered what it shares with the one that goes on.
-            kept.put_back()
             if not handing.handed:
                 raise
+            # Its body may have altered what it shares with the one that goes on.
+            kept.put_back()
             self._begin_anew(sketch)
         else:
-            self._kept = self._kept or kept
             self._patches.append(undo)
             self._took = sketch if handing.handed else None
 
@@ -285,7 +282,6 @@ class Live:
             self._start(sketch, save.handing(values=False))
         except BaseException:
             undo()
-            self._answer_imports()
             raise
         self._patches.append(undo)
         assert problem is not None, "it is called while what the version raised is handled"
@@ -313,16 +309,21 @@ class Live:
             self.session.sketch._read.bring_back()
 
     def _load(self) -> None:
+        kept = None if self.session is None else keeping(self.session)
         try:
             sketch = loader.load(self.path, after=None if self.session is None else self.session.sketch)
             if self.session is None:
                 self._start(sketch)
             else:
-                self._reload(sketch)
+                self._reload(sketch, kept)
+                if self._undo is not None or self._patches:
+                    self._kept = self._kept or kept
         except _STOPPING:
             raise
         except BaseException:
             self._fail("reading " + os.path.basename(self.path))
+            if kept is not None:
+                kept.put_back()
             if self.session is not None:
                 self._answer_imports()
         watched = loader.files(self.session.sketch) if self.session else {self.path}
@@ -541,6 +542,7 @@ class Live:
                     raise
                 except BaseException:
                     self._fail("starting " + took.name)
+                    self._answer_imports()
                     self._rejected = True
                 self._dirty = self._owed = True
                 return self.step(0.0)

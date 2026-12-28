@@ -8436,7 +8436,8 @@ its first frame, with values it was given begins anew without them, which is
 reported. Only one that fails then too, or is not read, or fails in its body,
 is given up: its cleanups run, and the one before it never stopped. Code that was put in
 place and fails in its first frame is put back. Either way what the failed version did to
-the variables, signals, things and lists that the one before it holds is put back
+the variables, signals, things and lists that the one before it holds, and to what the files beside
+the sketch have at their tops, is put back
 with it, so that goes on as if nothing had been saved. A function under another name is
 another sketch and begins from its start, and so does one declared at a prompt.
 
