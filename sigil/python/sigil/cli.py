@@ -22,10 +22,10 @@
 ``plates``
     Checks sketches against the stills kept beside them.
 ``info``
-    Says what this machine draws with and where its sketchbook is.
+    Says what this machine has for a sketch, and how to get what it lacks.
 
-Wherever a command takes a sketch it takes a file, a folder holding a
-file of its own name, or the name of a sketch the sketchbook keeps.
+Wherever a command but ``plates`` takes a sketch it takes a file, a folder
+holding a file of its own name, or the name of a sketch the sketchbook keeps.
 """
 
 from __future__ import annotations
