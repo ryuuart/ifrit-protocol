@@ -123,6 +123,7 @@ where a thing is seen: *What is to follow a thing*, below.
 | What | Runs |
 | --- | --- |
 | the top of the file | once, when it is opened, and once at each save |
+| the top of a file beside it that it imports | once, when the sketch is opened, and once more at a save that edited it or a file it imports |
 | the body | once, before the first frame, and once more at a save that edited what it ran |
 | the component given to `each` | once for each item, when that first appears in the list, and once more when the body it is in runs again; not where the list is put in another order |
 | the `fallback=` given to `each` | once each time the list comes to be empty, and at the start where it is |
@@ -8327,6 +8328,33 @@ shows before the refusal is drawn all the same.
 A sketch whose frames are done within their time waits for none of them. A lower
 `--pixel-ratio` has fewer pixels to draw, and so more frames a second.
 
+**A watched sketch is drawn at the size it is shown.** A sheet of 1440 by 8190 units at a
+`pixel_ratio` of 2 is 2880 by 16380 pixels, and fitted in a window it is some thousand high. So
+whoever shows it, the window or the preview's page, tells how many of the screen's pixels a unit takes there,
+`Live.look(0.12)`, and the whole sketch is composed and drawn with that many until it is told
+another number. The body does not run again for it. The new picture is of a frame like any other, though,
+so the functions under `@use_frame` are called in it, with a `frame.delta` of 0 while the clock stands still, as they
+are for a move of the pointer: what moves goes by the delta and not by how often it is called. Zooming in, which the window does, has the frame made finer, up to
+the sketch's own `pixel_ratio`; past that the picture is enlarged. However small it is shown,
+its longer side has 256 pixels at least, or what its own `pixel_ratio` gives where that is fewer.
+
+A sheet that the graphics device refuses at the size it is shown keeps the last picture on show, with
+what was refused in `Live.error`, until it is shown smaller. A save meanwhile is drawn as large as that picture
+was, so the edit is seen all the same; only a version that cannot be drawn so either is given up.
+
+A frame has the sketch's own `pixel_ratio` all the same where
+
+- it is a still, a clip or a video, whatever is watched meanwhile;
+- `--pixel-ratio` is said, which then holds at every size;
+- the frames are written with `--out` or published for other programs with `--syphon`, under a name or none,
+  which are given the whole picture, and so is `save(path)` at the prompt;
+- the sketch reads the frame before with `previous()`, in anything it shows. A history is of one
+  size, and at another it would begin anew.
+
+What a drawing means in pixels and not in units looks otherwise when there are fewer of
+them: a hairline, a grain and a screen of fine dots are coarser or fainter on a fitted sheet than in the
+still. At the sketch's own size, which Ctrl+1 or Cmd+1 shows in the window, they are as in the still.
+
 **In a sketch that is a function a save changes what was edited, and nothing
 else; a restart begins everything over.** What becomes of a save goes by what was
 edited:
@@ -8360,6 +8388,38 @@ whose call was moved into another function begins anew.
 
 `python -m sigil watch sketches/lists/inner_tower.py` is a list to try both on.
 
+**A file beside the sketch that nobody edited is not run again.** A save of one file runs
+that file, every file that imports it, directly or through others, and the sketch's
+own. Any other goes on as the module it was, with its constants and with what
+`functools.cache` keeps in it, so what is slow to work out is kept over a save by standing in a file of its own. The
+picture is the one that the sketch would have were it opened then, so a file is run again as well where that could not
+be told:
+
+- something at the top of it is no longer what it was as the file had run, such as a table that the body
+  puts things in, a counter or a name that was given another value; or the edited file says that it alters
+  something there;
+- it reads from elsewhere: a file it opens, or names in a text; the clock; the
+  modules `os`, `io`, `pathlib`, `time`, `threading`, `subprocess`, `socket`, `urllib` and those like them; or a module it
+  finds by a name made at run time, or takes from `sys.modules`;
+- it says `global`, has all the names of another file by `import *`, or imports a file only in a branch that was not taken;
+- something it holds cannot be looked into, such as an open file, an `itertools.count`, a
+  generator of numpy's or the answers of an `lru_cache` that has a size.
+
+All of them are run where any calls a `seed`, asks a class for its `__subclasses__` or calls a `register` of
+something; where a font was registered since, or a picture, a solid or a video that `io.image`, `solids.read` or
+`Video` read is another in its file; and at an edit of a file that has a setting of another package be otherwise,
+such as `decimal.getcontext().prec = 3`, or registers a font.
+
+What a cached function answered stays where nobody can have altered it: a number, a text, a
+picture, or a tuple or a frozen dataclass of those. A list, a dictionary, a `Path` or any other
+object is worked out anew at each save, and so is what has something in it, or was asked with
+something, of a file that is run again. All that a function answered is, where a function of any of the
+files alters what that one goes by, `STATE["scale"] = 3`, since it may have been so for a time only. So have a function that is slow answer with a tuple. A
+function that never answers anything is called again too.
+
+A restart, and `render`, `plates` and all else that opens a sketch, runs every file. A sketch that is a class has
+the files beside it go on likewise.
+
 **A variable begins anew where the statement that begins it was edited.** With
 `count = signal(0)` saved as `count = signal(10)` it is 10, and everything else is
 as it was. Statements in the body that fill or change it count too, with the loop
@@ -8381,7 +8441,8 @@ its first frame, with values it was given begins anew without them, which is
 reported. Only one that fails then too, or is not read, or fails in its body,
 is given up: its cleanups run, and the one before it never stopped. Code that was put in
 place and fails in its first frame is put back. Either way what the failed version did to
-the variables, signals, things and lists that the one before it holds is put back
+the variables, signals, things and lists that the one before it holds, and to what the files beside
+the sketch have at their tops, is put back
 with it, so that goes on as if nothing had been saved. A function under another name is
 another sketch and begins from its start, and so does one declared at a prompt.
 
@@ -8401,7 +8462,7 @@ shows in the next frame, and declaring a new sketch runs it in its
 place. The prompt also knows `self` (the running instance, as its own
 methods name it), `session`,
 `seek(t)`, `pause()`, `play()`, `restart()` and `save(path)`, which
-writes the frame on show as a PNG. With no sketch it starts from an empty
+writes the frame on show as a PNG at the sketch's own size. With no sketch it starts from an empty
 one. `save_sketch(name)` keeps the sketch in the sketchbook and
 `open_sketch(name)` runs a kept sketch or a sketch file in its place.
 
@@ -8440,7 +8501,10 @@ A host is anything with `show(drawn, status)`, `events()` and `closed`.
 It is shown each frame as a `Drawn` and takes from it what it shows: a
 host that shows textures takes `drawn.texture`, a host that shows pixels
 asks for `drawn.image()`, and a frame nobody asks the pixels of is never
-read back from the device. The hosts are `sigil.host.preview.Preview` (a
+read back from the device. Among what `events()` answers, `{"type": "view", "pixel_ratio": 0.25}`
+says that a unit of the sketch is shown with a quarter of a pixel of the screen, as `Live.look` takes it. The
+status says as `pixel_ratio` what the frame was drawn with, and as `finest_pixel_ratio` the most it would be. The
+hosts are `sigil.host.preview.Preview` (a
 local web page), `sigil.host.file.File` (the latest frame as a PNG,
 rewritten in place) and, on a Mac, `sigil.host.syphon.Syphon`, which
 offers each frame as the texture it is to every program on the machine
@@ -9347,7 +9411,8 @@ the sketch's own lines, and the command answers 2.
   value of something that stays, such as `os.getpid()` or a seed.
 - What a version that failed did to an object of another package that is none of
   Python's own containers, an array or a `random.Random`, stays, as does what it drew
-  on a `Graphics` or took from a generator. It was meant to be as it was before the
+  on a `Graphics` or took from a generator, and what it added to a `Path` of a file beside the sketch that it had by way of a
+  function or a list and not by its name. It was meant to be as it was before the
   save, and a test should assert that a generator the failed version took one item
   from gives that item next.
 - An edited function that only later code calls has the body run again where a
@@ -9359,6 +9424,42 @@ the sketch's own lines, and the command answers 2.
   and whose method was itself given to be called later, `canvas(chart.draw)`, begins
   anew, since that method is of the new one; one that a function reads by the name
   of its variable, has as a default argument or is bound to with `partial` goes on.
+- A file beside the sketch that is imported only as the body or a later function runs is not found, `No module
+  named 'ink'`, since the sketch's folder is looked in only while the tops of the files run. Where it is a part of
+  a package that a top has imported, `import parts.ink` in the body, it is found, but it is not watched, and neither the next
+  save nor a restart runs it again: the text it had when it was first
+  imported stays until the program ends. Both were meant to be as any other that the sketch imports. A test
+  should assert that a sketch whose body imports such a file opens, and that a save of the file changes the picture. Until
+  then import it at the top of the file.
+- A file beside the sketch goes on over a save with what it worked out from a setting of another package, where that is made otherwise
+  in a way that no edited file says: by a function that was given the package, or in a `with` such as
+  `localcontext`. So does what a cached function answered while something it goes by was otherwise for a time, where
+  a method of an object or a function of another package did that. Both were meant to be worked out anew. A test should assert
+  that a width a cached function worked out inside `with state.scaled(3)`, where `scaled` is a method that sets
+  `self.scale` and puts it back, is another once the 3 is a 6. Until then give such a function what it goes by.
+- A picture at the top of a file, `PHOTO = io.image("wall.png")`, is the one it was after a save, though another is in
+  the file of that name by then: a name at the top goes on with its value while the line that begins it
+  is the same. It was meant to be read anew. A test should assert that a save after `wall.png` was
+  written again shows what is in it. Until then read it in the body or in a cached function, or restart. A `.gltf` that a
+  cached function read stays as well where only a file that it names was written again.
+- What a body gave to a member of an enumeration, `Way.UP.used = 1`, is there after every save, though the line
+  that gave it is gone, since an enumeration that names what it did goes on as it is. It was meant to begin
+  with what its file says. A test should assert that the member has what `__init__` gave it once the line is
+  taken out. Until then keep such a thing in a dictionary by the member.
+- What an edited file no longer says of a function or a class of another file is still so: a function
+  that it gave to a `singledispatch` answers for its class after its `@wide.register` was taken out, and a class that was
+  taken out of it, or that stands in the sketch's own file and was edited, is among the `__subclasses__()` of its base as it
+  was. They were meant to be as in a sketch opened then. A test should assert that the picture is that of a fresh
+  one after each of the three. Until then restart.
+- A sketch that is watched is one picture for everyone who shows it, at the size told last. Two
+  viewers of one address that show it at two sizes both have the size of whichever changed its view last,
+  and one that has gone leaves its own behind until another tells of a view.
+- The first frame of a watched sketch is drawn at its own `pixel_ratio`, since nobody can say how
+  large it is shown before its size is known. What the device keeps by size it keeps for eight pictures more, so
+  a sketch that then stands still holds the textures of that first size for as long as it does. They
+  were meant to go with the size. A test should assert that after a change of view and one picture
+  the device has no texture of the size before but the one that is still shown. Until then give a sheet too large for the device a
+  `--pixel-ratio`.
 - The live preview sends each frame to a browser or a window through
   the CPU: it shows a sketch as it is edited, not at the pace of a
   window that shares the sketch's device.

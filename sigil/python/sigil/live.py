@@ -12,6 +12,11 @@ it ends. A version that fails to load
 or to draw never replaces one that worked: the last good code runs on,
 the last good frame stays up, and the failure is reported once.
 
+A frame is drawn at the size it is shown, where whoever shows it says what
+that is by :meth:`Live.look`: a tall sheet fitted in a window has a few of its
+pixels on the screen, and no others are made. Nobody having said, it has the
+sketch's own ``pixel_ratio``.
+
 :func:`run` is the loop a host drives: it reloads, runs what a prompt
 queued, feeds input, draws a frame and hands it to the host, all on the
 thread that called it.
@@ -20,17 +25,20 @@ thread that called it.
 from __future__ import annotations
 
 import gc
+import math
 import os
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 
 from . import guest, loader, reload
+from ._device import forget
 from ._handing import Handing
 from ._keeping import Kept
 from ._native import Image
 from ._reports import told
-from ._saving import Save, goes_on
+from ._saving import Save, goes_on, keeping
 from .session import Drawn, Session
 from .signals.rows import Failure, joined, newly
 from .sketch import Sketch, _from_namespace
@@ -42,6 +50,10 @@ __all__ = ["CATCH_UP", "Live", "Playback", "run"]
 #: missed. One whole frame of a sketch that shows fewer than four a second
 #: is longer, and is not cut short.
 CATCH_UP = 0.25
+
+# The fewest pixels the longer side of a sketch is drawn with for a viewer that shows it smaller still, as a window
+# drawn together to nearly nothing does.
+_FEWEST_PIXELS = 256.0
 
 # What asks the program to stop, which passes through. Anything else a
 # version of a sketch raises is that version's failure, which the host
@@ -73,7 +85,18 @@ class Live:
                  target: str = "live", pixel_ratio: float | None = None, report=None):
         self.path = None if path is None else os.path.abspath(os.fspath(path))
         self.target = target
+        #: The pixels a unit every frame is drawn at, whatever size it is shown at; ``None`` leaves that to the
+        #: sketch's own and to :meth:`look`.
         self.pixel_ratio = pixel_ratio
+        # How many of the screen's pixels a unit takes, as was said last; how many the last frame was drawn with; and
+        # how many it was last tried with, which is another where that was refused.
+        self._looked: float | None = None
+        self._drawn_at: float | None = None
+        self._tried_at: float | None = None
+        # Whether the sketch reads the frame before, as its frames have shown; and whether that is of a version before
+        # the one that runs, whose next frame says it anew.
+        self._reads_past = False
+        self._reads_unknown = True
         self.playback = Playback()
         #: What went wrong last, as text, or ``None`` while all is well.
         self.error: str | None = None
@@ -90,7 +113,7 @@ class Live:
         # of code that versions since then gave to what goes on running.
         self._undo = None
         self._patches: list[Callable[[], None]] = []
-        # What the running function held as it was first saved since the last picture, which goes back with its code.
+        # What the running sketch held as it was first saved since the last picture, which goes back with its code.
         self._kept: Kept | None = None
         # The session that last drew, while another that takes its place has not.
         self._outgoing: Session | None = None
@@ -193,19 +216,19 @@ class Live:
         self.generation += 1
         self.error = self._raised = None
         self._rejected = False
-        self._dirty = self._owed = self._moved = True
+        self._dirty = self._owed = self._moved = self._reads_unknown = True
 
-    def _reload(self, sketch: Sketch) -> None:
-        """Gives the running instance a new version's code, keeping its data and its clock."""
+    def _reload(self, sketch: Sketch, kept: Kept | None) -> None:
+        """Gives the running instance a new version's code, keeping its data and its clock. ``kept`` is what it held before that was read."""
         if goes_on(self.session.sketch, sketch):
-            self._save(sketch)
+            self._save(sketch, kept)
             return
         if sketch._is_function or self.session.sketch._is_function:
             self._start(sketch)
             return
         undo = reload.patch(self.session.sketch.namespace, sketch.namespace)
         # The declared class is now the running one where the two share a name.
-        sketch = _from_namespace(sketch.namespace, sketch.path)
+        sketch = replace(_from_namespace(sketch.namespace, sketch.path), _read=sketch._read)
         if not isinstance(self.session.instance, sketch.make):
             # The file now declares a different class: there is nothing to give the new code to. The session is
             # held by no name here, so that starting the other lets it go.
@@ -222,13 +245,11 @@ class Live:
         self._undo = revert
         self._taken()
 
-    def _save(self, sketch: Sketch) -> None:
+    def _save(self, sketch: Sketch, kept: Kept) -> None:
         """Puts what was edited of a running function in its place, or has its body run again with the values it had."""
         save = Save(self.session, sketch)
-        kept = save.keeping()
         undo = save.in_place()
         if undo is not None:
-            self._kept = self._kept or kept
             self._patches.append(undo)
             self._taken()
             return
@@ -241,13 +262,12 @@ class Live:
             raise
         except BaseException:
             undo()
-            # Its body may have altered what it shares with the one that goes on.
-            kept.put_back()
             if not handing.handed:
                 raise
+            # Its body may have altered what it shares with the one that goes on.
+            kept.put_back()
             self._begin_anew(sketch)
         else:
-            self._kept = self._kept or kept
             self._patches.append(undo)
             self._took = sketch if handing.handed else None
 
@@ -278,21 +298,34 @@ class Live:
             self._undo()
         if self._kept is not None:
             self._kept.put_back()
+        self._answer_imports()
         self._undo = self._took = self._kept = None
-        self._moved = True
+        self._moved = self._reads_unknown = True
         return True
 
+    def _answer_imports(self) -> None:
+        """Has the files beside the sketch be those of the version that goes on, where another was read since."""
+        if self.session.sketch._read is not None:
+            self.session.sketch._read.bring_back()
+
     def _load(self) -> None:
+        kept = None if self.session is None else keeping(self.session)
         try:
-            sketch = loader.load(self.path)
+            sketch = loader.load(self.path, after=None if self.session is None else self.session.sketch)
             if self.session is None:
                 self._start(sketch)
             else:
-                self._reload(sketch)
+                self._reload(sketch, kept)
+                if self._undo is not None or self._patches:
+                    self._kept = self._kept or kept
         except _STOPPING:
             raise
         except BaseException:
             self._fail("reading " + os.path.basename(self.path))
+            if kept is not None:
+                kept.put_back()
+            if self.session is not None:
+                self._answer_imports()
         watched = loader.files(self.session.sketch) if self.session else {self.path}
         watched.add(self.path)
         self._stamps = {file: _stamp(file) for file in watched}
@@ -374,7 +407,7 @@ class Live:
     def _read_again(self) -> Sketch | None:
         """The running function as its file was read first, with nothing at the top of it changed since, or ``None``."""
         sketch = self.session.sketch
-        return None if sketch._read is None else loader.load(sketch.path, sketch._read.texts[sketch.path])
+        return None if sketch._read is None or not sketch._is_function else loader.load(sketch.path, sketch._read.texts[sketch.path])
 
     def touch(self) -> None:
         """Says something changed that the next frame should show, though the clock did not move."""
@@ -384,6 +417,62 @@ class Live:
     def namespace(self) -> dict:
         """The namespace the running sketch's code lives in."""
         return self.session.sketch.namespace
+
+    # -- how large it is shown --------------------------------------------
+
+    @property
+    def finest_pixel_ratio(self) -> float:
+        """The most pixels a unit a frame is drawn with: the ones asked for as this was made, or else the sketch's own."""
+        return self.session.settings.pixel_ratio if self.pixel_ratio is None else self.pixel_ratio
+
+    def look(self, pixel_ratio: float | None) -> None:
+        """Says how many of the screen's pixels a unit of the sketch is shown with, which the next frames are drawn with.
+
+        They are never more than :attr:`finest_pixel_ratio`, past which a
+        viewer enlarges what it has, nor so few that nothing could be made
+        out. ``None`` says that nobody shows it at a size any more.
+
+        This runs none of the sketch's body again, and where it comes to the
+        pixels the last frame has already, nothing is drawn. What is drawn is
+        a frame like every other, in which the functions under
+        :func:`~sigil.use_frame` are called. It changes
+        nothing for a ``pixel_ratio`` that was asked for by name, nor for a
+        sketch that reads the frame before with
+        :func:`~sigil.compositor.previous`: at another size that is gone.
+        """
+        if pixel_ratio is not None and not (math.isfinite(pixel_ratio) and pixel_ratio > 0.0):
+            raise ValueError(f"a unit is shown with a number of pixels above 0, not {pixel_ratio!r}")
+        self._looked = pixel_ratio
+        if self._tried_at != self._shown_ratio():
+            self.touch()
+
+    def _shown_ratio(self) -> float:
+        """The pixels a unit the next frame is to be drawn with."""
+        return self._ratio_for(self._looked)
+
+    def _ratio_for(self, looked: float | None) -> float:
+        """The pixels a unit a frame is drawn with where the sketch is shown with so many of the screen's."""
+        finest = self.finest_pixel_ratio
+        if self.pixel_ratio is not None or looked is None or self._reads_past:
+            return finest
+        return min(finest, max(looked, _FEWEST_PIXELS / max(self.session.settings.size)))
+
+    def whole(self) -> Image | None:
+        """The pixels of the frame on show at :attr:`finest_pixel_ratio`, drawn anew where it is shown with fewer.
+
+        ``None`` where there is no frame, or it could not be drawn so,
+        which :attr:`error` then tells of.
+        """
+        if self.drawn is None or self._drawn_at == self.finest_pixel_ratio:
+            return self.image
+        looked, self._looked = self._looked, None
+        try:
+            self.touch()
+            drawn = self.step(0.0)
+        finally:
+            self._looked = looked
+            self.touch()
+        return None if drawn is None or self._drawn_at != self.finest_pixel_ratio else drawn.image()
 
     # -- frames -----------------------------------------------------------
 
@@ -407,8 +496,18 @@ class Live:
         if not (moved or self._dirty):
             return None
         self._dirty = False
+        ratio = self._shown_ratio()
+        if ratio != self._tried_at:
+            # What the device keeps for this run of frames is of the size before, and would go only frames later: a sketch
+            # that stands still draws none.
+            forget(self.session._stream)
+        if self.session._live is not None:
+            # A frame is painted for the pixels it is to have, not for those of the one before.
+            self.session._live = ratio
+        self._tried_at = ratio
+        without = self._failures
         try:
-            frame = self.session._next(self.playback.time, self.pixel_ratio, self._owed)
+            frame = self.session._next(self.playback.time, ratio, self._owed)
             added = self._take_failures()
             if added:
                 self._tell(added)
@@ -417,11 +516,23 @@ class Live:
                 # The last frame stands, and where something in that stands in for a picture on its way, it is looked for.
                 self._dirty = self.drawn is not None and self.drawn._behind
                 return None
-            self.drawn = frame.draw(self.target, self.pixel_ratio)
+            self._reads_past = frame.feeds_back or self._reads_past and not self._reads_unknown
+            self._reads_unknown = False
+            painted, ratio = ratio, self._shown_ratio()
+            self._tried_at = ratio
+            self.drawn = frame.draw(self.target, ratio)
+            self._drawn_at = ratio
         except _STOPPING:
             raise
         except BaseException as problem:
             self._take_raised(drew=False, known=problem)
+            if (self._undo is not None or self._patches) and self._ratio_for(self._drawn_at) < ratio:
+                # It may be the size that is refused and not the version, which that of the last picture tells.
+                drawn = self._draw_smaller(without)
+                if drawn is not None:
+                    self._tried_at = ratio
+                    self._fail("drawing a frame")
+                return drawn
             took = self._took
             if took is not None:
                 self._put_back()
@@ -431,6 +542,7 @@ class Live:
                     raise
                 except BaseException:
                     self._fail("starting " + took.name)
+                    self._answer_imports()
                     self._rejected = True
                 self._dirty = self._owed = True
                 return self.step(0.0)
@@ -442,14 +554,36 @@ class Live:
             self._take_failures()
             self._owed = True
             return None
+        finally:
+            # What is raised in this call holds the call, and with it every name here, for as long as it is held
+            # itself: left standing, each failure would keep all those before it.
+            without = None
         self._owed = False
         self._settle()
         # From its first frame on the sketch runs, and nothing in it is waited for.
         self.session._running = True
         if self.drawn._behind:
             self._dirty = True
+        if painted != ratio:
+            # It was painted for another size than it turned out to need, as the first that reads the frame before is.
+            self.touch()
         self._is_well(drew=True)
         return self.drawn
+
+    def _draw_smaller(self, without: list[Failure]) -> Drawn | None:
+        """Draws a version that has not drawn yet with the pixels of the last picture, which are fewer than it was tried with.
+
+        One that fails then too has failed by itself, and is put back.
+        ``without`` is what kept rows out before it was tried, so that what
+        it adds to that is found again.
+        """
+        looked, self._looked = self._looked, self._drawn_at
+        self._failures = without
+        self.touch()
+        try:
+            return self.step(0.0)
+        finally:
+            self._looked = looked
 
     def _is_well(self, drew: bool) -> None:
         """Has the error be what still stands after a frame that went well, and lets go of that of a frame before.
@@ -508,6 +642,8 @@ class Live:
             "time": round(self.playback.time, 3),
             "playing": self.playback.playing,
             "generation": self.generation,
+            "pixel_ratio": self._shown_ratio() if self._drawn_at is None else self._drawn_at,
+            "finest_pixel_ratio": self.finest_pixel_ratio,
             "error": self.error,
         }
 
@@ -581,6 +717,8 @@ def _deliver(live: Live, event: dict) -> None:
             name = str(event.get("key", ""))
             live.session.key(name, bool(event.get("pressed", True)))
             live._dirty = True
+        elif kind == "view":
+            live.look(event.get("pixel_ratio"))
         elif kind == "command":
             command = event.get("name")
             if command == "restart":

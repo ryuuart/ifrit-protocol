@@ -10,18 +10,21 @@
 //! sigil-window --connect URL
 //! ```
 //!
-//! The frame is fitted to the window with its proportions kept. The
-//! pointer and the keys go to the sketch, the pointer in the sketch's own
-//! units. Two chords are the window's own and are not passed on:
-//! Ctrl+R starts the sketch again from its setup and Ctrl+Space pauses or
-//! plays its clock. What goes wrong in the sketch is written over the
+//! The frame is fitted to the window with its proportions kept, until it is
+//! zoomed. The pointer and the keys go to the sketch, the pointer in the
+//! sketch's own units. What is the window's own is not passed on: Ctrl+R
+//! starts the sketch again from its setup and Ctrl+Space pauses or plays its
+//! clock; with Ctrl held, or Cmd on a Mac, the wheel zooms, a drag pans, 0
+//! fits the frame again and 1 shows it pixel for pixel. What goes wrong in the sketch is written over the
 //! bottom of the frame, and the last frame that drew stays up behind it.
 
 mod backend;
 mod input;
 mod link;
 mod python;
+mod ratio;
 mod shared;
+mod view;
 
 use std::process::ExitCode;
 use std::sync::Mutex;
@@ -29,6 +32,7 @@ use std::sync::Mutex;
 use bevy::app::OnAppExitSystems;
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::NonSendMarker;
+use bevy::math::DVec2;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::PrimaryWindow;
@@ -37,6 +41,7 @@ use backend::Backend;
 use input::input;
 use link::{Frame, Link, Lost, Status};
 use shared::{Shared, SharedPlugin};
+use view::{Sizes, View};
 
 const USAGE: &str = "\
 usage: sigil-window SKETCH [--python PROGRAM] [-- WATCH OPTIONS]
@@ -129,7 +134,38 @@ struct Shown {
     texture: Handle<Image>,
     /// Whether the picture shows the shared texture and not sent pixels.
     sharing: bool,
+    /// How many pixels the picture on show was made with, once there is one.
+    pixels: Option<UVec2>,
     status: Option<Status>,
+}
+
+impl Shown {
+    /// What a view is reckoned from in `window`, once the sketch has said how
+    /// large it is. Of one that does not say how fine its picture can be, that is
+    /// what the one on show is, and until there is one a pixel for each unit.
+    fn sizes(&self, window: &Window) -> Option<Sizes> {
+        let status = self.status.as_ref()?;
+        let sketch = Vec2::new(status.width, status.height);
+        let shown = || self.pixels.map_or(sketch, |pixels| pixels.as_vec2());
+        Some(Sizes {
+            window: window.size(),
+            scale_factor: window.scale_factor(),
+            sketch,
+            picture: status.finest_pixel_ratio.map_or_else(shown, |ratio| sketch * ratio),
+        })
+    }
+
+    /// The part of the picture on show that the sketch covers, in its pixels.
+    ///
+    /// A picture has whole pixels, so the last of them along a side may lie partly
+    /// beyond the sketch. `None` is all of it, for a picture whose ratio is not
+    /// known: the word of a frame and its texture come apart from one another, so
+    /// for a moment they may be of two frames.
+    fn covered(&self) -> Option<Rect> {
+        let (status, pixels) = (self.status.as_ref()?, self.pixels?);
+        let covered = DVec2::new(status.width.into(), status.height.into()) * status.pixel_ratio?;
+        (covered.ceil() == pixels.as_dvec2()).then(|| Rect::from_corners(Vec2::ZERO, covered.as_vec2()))
+    }
 }
 
 /// The sprite the frame is shown on.
@@ -188,17 +224,25 @@ fn main() -> ExitCode {
         }))
         .add_plugins(SharedPlugin)
         .insert_resource(ClearColor(Color::srgb_u8(0x0b, 0x0d, 0x10)))
-        .insert_resource(sketch)
-        .insert_resource(input::line())
-        .init_resource::<Shown>()
-        .add_systems(Startup, setup)
-        .add_systems(Update, (receive, (fit, notice, input)).chain())
         .add_systems(Update, ended)
         .add_systems(Last, leave.in_set(OnAppExitSystems));
+    show(&mut app, sketch);
     match app.run() {
         AppExit::Success => ExitCode::SUCCESS,
         AppExit::Error(code) => ExitCode::from(code.get()),
     }
+}
+
+/// Has the app show `sketch` in its window and tell it of the input there. The
+/// picture is laid after the input is read, so a view is seen in the frame it
+/// was changed in. How large that is the sketch is told then too.
+fn show(app: &mut App, sketch: Sketch) {
+    app.insert_resource(sketch)
+        .insert_resource(input::line())
+        .init_resource::<Shown>()
+        .init_resource::<View>()
+        .add_systems(Startup, setup)
+        .add_systems(Update, (receive, input, (lay, notice, ratio::tell)).chain());
 }
 
 fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut shown: ResMut<Shown>) {
@@ -251,10 +295,14 @@ fn image(width: u32, height: u32, pixels: Vec<u8>) -> Image {
 /// shares as a texture is shown in place of the pixels it sends, and
 /// while one is, no pixels are asked for. When there is no longer a
 /// texture to read, its last frame stays on show until pixels arrive.
+///
+/// The view is kept from frame to frame, and so while the sketch is edited; a
+/// sketch that comes to be another size is fitted again.
 fn receive(
     sketch: Res<Sketch>,
     shared: Res<Shared>,
     mut shown: ResMut<Shown>,
+    mut view: ResMut<View>,
     mut images: ResMut<Assets<Image>>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
     mut picture: Single<&mut Sprite, With<Picture>>,
@@ -272,6 +320,9 @@ fn receive(
         }
     }
     let sharing = shared.shown();
+    if sharing {
+        shown.pixels = shared.size().map(UVec2::from);
+    }
     if sharing != shown.sharing {
         shown.sharing = sharing;
         link.pixels(!sharing);
@@ -293,12 +344,15 @@ fn receive(
         if !pixels.is_empty() && !shown.sharing {
             // A sprite follows the asset under its handle, so the handle stays.
             let _ = images.insert(&shown.image, image(width, height, pixels));
+            shown.pixels = Some(UVec2::new(width, height));
             if picture.image != shown.image {
                 picture.image = shown.image.clone();
             }
         }
-        if shown.status.is_none() {
-            window.resolution.set(status.width, status.height);
+        match &shown.status {
+            None => window.resolution.set(status.width, status.height),
+            Some(before) if (before.width, before.height) != (status.width, status.height) => *view = View::Fitted,
+            Some(_) => {}
         }
         let title = format!(
             "{} · {:.2}s{} · sigil",
@@ -313,24 +367,30 @@ fn receive(
     }
 }
 
-/// How many window pixels a unit of the sketch takes, and where the
-/// sketch's top left corner is in the window, for a frame fitted inside
-/// the window and centred.
-fn placement(window: Vec2, sketch: Vec2) -> (f32, Vec2) {
-    let scale = (window.x / sketch.x).min(window.y / sketch.y);
-    (scale, (window - sketch * scale) / 2.0)
-}
-
-fn fit(
+/// Lays the picture where the view has it. It is laid by the sketch's units, so one
+/// made with more pixels or fewer lies in the same place, as large.
+fn lay(
     shown: Res<Shown>,
+    view: Res<View>,
     window: Single<&Window, With<PrimaryWindow>>,
-    mut picture: Single<&mut Sprite, With<Picture>>,
+    picture: Single<(&mut Sprite, &mut Transform), With<Picture>>,
 ) {
-    let Some(status) = &shown.status else { return };
-    let (scale, _) = placement(window.size(), Vec2::new(status.width, status.height));
-    let size = Some(Vec2::new(status.width, status.height) * scale);
-    if picture.custom_size != size {
-        picture.custom_size = size;
+    let Some(sizes) = shown.sizes(&window) else { return };
+    let placement = view.placement(&sizes);
+    let size = sizes.sketch * placement.scale;
+    // A sprite is placed by its middle, from the window's, with up more than 0.
+    let middle = placement.corner + size / 2.0 - sizes.window / 2.0;
+    let middle = Vec3::new(middle.x, -middle.y, 0.0);
+    let (mut sprite, mut transform) = picture.into_inner();
+    if sprite.custom_size != Some(size) {
+        sprite.custom_size = Some(size);
+    }
+    let covered = shown.covered();
+    if sprite.rect != covered {
+        sprite.rect = covered;
+    }
+    if transform.translation != middle {
+        transform.translation = middle;
     }
 }
 
@@ -442,6 +502,19 @@ mod tests {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
+    use bevy::input::gestures::PinchGesture;
+    use bevy::input::ButtonState;
+    use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
+    use bevy::input::touch::TouchPhase;
+    use bevy::time::TimeUpdateStrategy;
+    use bevy::window::{CursorMoved, WindowEvent};
+    use bevy::winit::RawWinitWindowEvent;
+    use link::Input;
+    use link::tests::Sketched;
+    use winit::event::{DeviceId, WindowEvent as Said};
+    use winit::keyboard::ModifiersState;
+    use winit::window::WindowId;
+
     use super::*;
 
     fn words(line: &str) -> Vec<String> {
@@ -490,6 +563,8 @@ mod tests {
             height: 1.0,
             time: 0.0,
             playing: true,
+            pixel_ratio: None,
+            finest_pixel_ratio: None,
             error: error.map(str::to_owned),
             syphon: None,
         };
@@ -556,12 +631,218 @@ mod tests {
         assert_eq!(ended.and_then(|status| status.code()), Some(7));
     }
 
+    /// The picture as it is on show: where its top left corner is in the window,
+    /// how large it is there, and how large the window is.
+    fn laid(app: &mut App) -> (Vec2, Vec2, Vec2) {
+        let world = app.world_mut();
+        let window = world.query::<&Window>().single(world).unwrap().size();
+        let (sprite, transform) = world.query_filtered::<(&Sprite, &Transform), With<Picture>>().single(world).unwrap();
+        let size = sprite.custom_size.unwrap();
+        let middle = transform.translation.truncate() * Vec2::new(1.0, -1.0);
+        (window / 2.0 + middle - size / 2.0, size, window)
+    }
+
+    /// An app that shows a sketch and is told of input, with no renderer and a
+    /// window that is only its numbers. It takes each of its turns to last a
+    /// millisecond.
+    fn shows() -> (App, Sketched) {
+        let (link, sketched) = Sketched::line();
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(Assets::<Image>::default())
+            .init_resource::<Shared>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(1)))
+            .add_message::<RawWinitWindowEvent>()
+            .add_message::<WindowEvent>();
+        app.world_mut().spawn((Window::default(), PrimaryWindow));
+        show(&mut app, Sketch { name: "sketch".into(), link: Mutex::new(link), backend: None });
+        (app, sketched)
+    }
+
     #[test]
-    fn a_frame_is_fitted_inside_the_window_and_centred() {
-        // A window twice as wide as the sketch needs: the height decides.
-        let (scale, corner) = placement(Vec2::new(800.0, 200.0), Vec2::new(200.0, 100.0));
-        assert_eq!((scale, corner), (2.0, Vec2::new(200.0, 0.0)));
-        let (scale, corner) = placement(Vec2::new(100.0, 300.0), Vec2::new(200.0, 100.0));
-        assert_eq!((scale, corner), (0.5, Vec2::new(0.0, 125.0)));
+    fn the_picture_lies_where_the_pointer_finds_it_from_frame_to_frame_until_the_sketch_is_another_size() {
+        let (mut app, sketched) = shows();
+
+        // The window opens at the sketch's size, with all of it on show.
+        sketched.draws(300, 200);
+        app.update();
+        let whole = (Vec2::ZERO, Vec2::new(300.0, 200.0), Vec2::new(300.0, 200.0));
+        assert_eq!(laid(&mut app), whole);
+
+        // The picture is zoomed in the frame the pinch is read in.
+        let at = Vec2::new(75.0, 150.0);
+        app.world_mut().write_message(WindowEvent::from(CursorMoved { window: Entity::PLACEHOLDER, position: at, delta: None }));
+        app.world_mut().write_message(WindowEvent::from(PinchGesture(1.0)));
+        app.update();
+        let zoomed = laid(&mut app);
+        let (corner, size, _) = zoomed;
+        assert!(size.abs_diff_eq(whole.1 * 1.0_f32.exp(), 1e-2), "{size}");
+        assert!(((at - corner) / size * whole.1).abs_diff_eq(at, 0.5), "{corner}");
+        assert_eq!(sketched.told().len(), 1);
+
+        // The next frame, as of a sketch that was edited and saved, leaves it there.
+        sketched.draws(300, 200);
+        app.update();
+        assert_eq!(laid(&mut app), zoomed);
+
+        // A press is told where the picture has it.
+        let at = Vec2::new(20.0, 30.0);
+        app.world_mut().write_message(WindowEvent::from(CursorMoved { window: Entity::PLACEHOLDER, position: at, delta: None }));
+        app.update();
+        let place = (at - corner) / size * whole.1;
+        let told = sketched.told();
+        assert!(
+            matches!(told[..], [Input::Pointer { x, y, inside: true, .. }] if Vec2::new(x, y).abs_diff_eq(place, 1e-2)),
+            "{told:?} at {place}"
+        );
+
+        // A sketch of another size is all on show again, in the window as it is.
+        sketched.draws(300, 100);
+        app.update();
+        assert_eq!(laid(&mut app), (Vec2::new(0.0, 50.0), Vec2::new(300.0, 100.0), whole.2));
+    }
+
+    #[test]
+    fn a_picture_made_with_other_pixels_lies_in_the_same_place_as_large() {
+        let (mut app, sketched) = shows();
+        sketched.draws(300, 200);
+        app.update();
+        let at = Vec2::new(75.0, 150.0);
+        app.world_mut().write_message(WindowEvent::from(CursorMoved { window: Entity::PLACEHOLDER, position: at, delta: None }));
+        app.world_mut().write_message(WindowEvent::from(PinchGesture(0.7)));
+        app.update();
+        let laid_first = laid(&mut app);
+        let covered = |app: &mut App| {
+            let world = app.world_mut();
+            world.query_filtered::<&Sprite, With<Picture>>().single(world).unwrap().rect.unwrap().max
+        };
+        assert_eq!(covered(&mut app), Vec2::new(600.0, 400.0));
+        for (ratio, pixels) in [(1.0, Vec2::new(300.0, 200.0)), (0.123, Vec2::new(36.9, 24.6)), (2.0, Vec2::new(600.0, 400.0))] {
+            sketched.draws_with(ratio, 300, 200);
+            app.update();
+            assert_eq!(laid(&mut app), laid_first, "{ratio}");
+            // Of the 37 by 25 pixels of the small one, the sketch covers a little less.
+            assert!(covered(&mut app).abs_diff_eq(pixels, 1e-3), "{ratio}");
+        }
+        // One pixel of the screen for each is what the finest picture would have, whatever is on show.
+        sketched.draws_with(0.5, 300, 200);
+        app.update();
+        let world = app.world_mut();
+        let window = world.query::<&Window>().single(world).unwrap().clone();
+        assert_eq!(world.resource::<Shown>().sizes(&window).unwrap().picture, Vec2::new(600.0, 400.0));
+        // The word of another frame than the one on show says nothing of its pixels.
+        world.resource_mut::<Shown>().pixels = Some(UVec2::new(600, 400));
+        app.update();
+        assert_eq!(app.world().resource::<Shown>().covered(), None);
+        assert_eq!(laid(&mut app), laid_first);
+    }
+
+    #[test]
+    fn the_sketch_is_told_how_large_it_is_shown_by_the_screens_pixels_and_no_larger_than_it_can_be() {
+        const NOTHING: [f32; 0] = [];
+        let (mut app, sketched) = shows();
+        let views = |app: &mut App, turns: usize| {
+            for _ in 0..turns {
+                app.update();
+            }
+            let told: Vec<f32> = sketched
+                .told()
+                .into_iter()
+                .map(|input| match input {
+                    Input::View { pixel_ratio } => pixel_ratio,
+                    other => panic!("{other:?} was told"),
+                })
+                .collect();
+            told
+        };
+        let resized = |app: &mut App, width: f32, height: f32, scale_factor: f32| {
+            let world = app.world_mut();
+            let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
+            window.resolution.set_scale_factor(scale_factor);
+            window.resolution.set(width, height);
+        };
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.draws(300, 200);
+        assert_eq!(views(&mut app, 150), NOTHING);
+        assert_eq!(views(&mut app, 150), [1.0]);
+        // On a screen with two pixels to one of the window's it is as fine as it gets, and stays so in a larger one.
+        resized(&mut app, 300.0, 200.0, 2.0);
+        assert_eq!(views(&mut app, 300), [2.0]);
+        resized(&mut app, 900.0, 600.0, 2.0);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        // A window drawn together comes past half of that at once, and is told of where it stops.
+        for step in 0..50 {
+            resized(&mut app, 150.0 - step as f32, 600.0, 2.0);
+            assert_eq!(views(&mut app, 1), if step == 1 { vec![298.0 / 300.0] } else { NOTHING.to_vec() }, "{step}");
+        }
+        let rest = 2.0 * 101.0 / 300.0;
+        assert!(matches!(views(&mut app, 300)[..], [told] if (told - rest).abs() < 1e-5));
+        // What comes made for it asks for nothing more.
+        sketched.draws_with(f64::from(rest), 300, 200);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        // A sketch that was started again knows nothing of it.
+        sketched.is_away();
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.draws(300, 200);
+        assert!(matches!(views(&mut app, 2)[..], [told] if (told - rest).abs() < 1e-5));
+        // Nor does one that was ended and started again between two turns of the window.
+        sketched.draws_with(f64::from(rest), 300, 200);
+        assert_eq!(views(&mut app, 300), NOTHING);
+        sketched.is_away();
+        sketched.draws(300, 200);
+        assert!(matches!(views(&mut app, 300)[..], [told] if (told - rest).abs() < 1e-5));
+        assert_eq!(views(&mut app, 300), NOTHING);
+    }
+
+    #[test]
+    fn a_key_that_was_never_seen_to_go_down_in_the_window_is_held_as_the_system_says_it_is() {
+        let (mut app, sketched) = shows();
+        let device_id = DeviceId::dummy();
+        let held = if cfg!(target_os = "macos") { ModifiersState::SUPER } else { ModifiersState::CONTROL };
+        let holds = |held: ModifiersState| Said::ModifiersChanged(held.into());
+        let turned = || Said::MouseWheel {
+            device_id,
+            delta: winit::event::MouseScrollDelta::LineDelta(0.0, 1.0),
+            phase: winit::event::TouchPhase::Moved,
+        };
+        let clicked = |state| Said::MouseInput { device_id, state, button: winit::event::MouseButton::Left };
+        let window = Entity::PLACEHOLDER;
+        let wheel = || WindowEvent::from(MouseWheel { unit: MouseScrollUnit::Line, x: 0.0, y: 1.0, window, phase: TouchPhase::Moved });
+        let button = |state| WindowEvent::from(MouseButtonInput { button: MouseButton::Left, state, window });
+        let moved = |x: f32| WindowEvent::from(CursorMoved { window, position: Vec2::new(x, 50.0), delta: None });
+        let mut happens = |said: Vec<Said>, events: Vec<WindowEvent>| {
+            for event in said {
+                app.world_mut().write_message(RawWinitWindowEvent { window_id: WindowId::dummy(), event });
+            }
+            for event in events {
+                app.world_mut().write_message(event);
+            }
+            app.update();
+            (sketched.told(), laid(&mut app))
+        };
+        sketched.draws(300, 200);
+        happens(vec![], vec![moved(60.0)]);
+
+        // Of three turns read in one frame the key is held in the second alone.
+        let said = vec![turned(), holds(held), turned(), holds(ModifiersState::empty()), turned()];
+        let (told, (corner, size, window)) = happens(said, vec![wheel(), wheel(), wheel()]);
+        assert!(matches!(told[..], [Input::Wheel { .. }, Input::Wheel { .. }]), "{told:?}");
+        assert!((size.x / window.x).ln() > 0.05 && (size.x / window.x).ln() < 0.25, "{size}");
+
+        // Held since a frame in which nothing else was said, it makes the next press the view's.
+        happens(vec![holds(held)], vec![]);
+        let said = vec![
+            clicked(winit::event::ElementState::Pressed),
+            holds(ModifiersState::empty()),
+            clicked(winit::event::ElementState::Released),
+            clicked(winit::event::ElementState::Pressed),
+        ];
+        let events = vec![button(ButtonState::Pressed), moved(100.0), button(ButtonState::Released), button(ButtonState::Pressed)];
+        let (told, (dragged, ..)) = happens(said, events);
+        assert_eq!(dragged, corner + Vec2::new(40.0, 0.0));
+        assert!(
+            matches!(told[..], [Input::Pointer { pressed: None, .. }, Input::Pointer { pressed: Some(true), .. }]),
+            "{told:?}"
+        );
     }
 }

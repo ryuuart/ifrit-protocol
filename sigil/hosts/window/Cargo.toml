@@ -40,6 +40,10 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "x11",
     "wayland",
 ] }
+# Which of Ctrl, Cmd and the like are held is read from what winit says of
+# the window, which Bevy passes on in winit's own types without exporting
+# them. It is the release Bevy is built on, with the features Bevy asks for.
+winit = { version = "0.30.13", default-features = false }
 # The sketch is reached over HTTP on this machine, one blocking request at
 # a time on threads of their own.
 ureq = { version = "3", default-features = false }

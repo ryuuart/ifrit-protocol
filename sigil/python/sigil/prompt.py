@@ -137,12 +137,13 @@ class Prompt:
             live.playback.playing = True
 
         def save(path: str = "frame.png") -> str:
-            """Writes the frame on show to a file."""
+            """Writes the frame on show to a file, at the sketch's own pixel ratio however small it is shown."""
             from . import io
 
-            if live.image is None:
-                raise RuntimeError("no frame has been drawn yet")
-            io.save(live.image, path)
+            image = live.whole()
+            if image is None:
+                raise RuntimeError(live.error or "no frame has been drawn yet")
+            io.save(image, path)
             return path
 
         def save_sketch(name: str | None = None, replace: bool = False) -> str:
