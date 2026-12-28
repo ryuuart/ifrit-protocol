@@ -678,6 +678,12 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   test should assert that a picture with another colour in each quarter, worn unlit, shows the
   same four colours in the same corners from the front of a cylinder and from that of the same
   cylinder turned on a lathe. Until then make either with `lathe`.
+- With `Samples::Sixteen` a picture that a body wears one pixel to one is softened: it is looked up at
+  places that lie between its pixels, four to each, and their mean is handed on, where with one and
+  with four samples it comes out as it went in. It was meant to be as sharp as with four, and only
+  the edge of the body finer. A test should assert that a square as large as the frame, worn unlit by
+  a picture with one pixel to each of the frame's, is that picture with `Samples::Sixteen`. Until then
+  draw what is worn one to one with `Samples::Four`.
 - The shadows of a sun are shared out over the whole depth of the scene
   before the camera, so in a deep one those far off are coarser than those
   as near as what the camera looks at.
@@ -766,6 +772,13 @@ roughness and metal made from drawings are Python's (`sigil.world`).
   in what it mirrors of the surroundings. A test should assert that the spot of a sun in a metal
   ball of 0.03 is smaller than in one of 0.089. Until then what is to be smoother is lit by
   rectangles and surroundings.
+- A matte surface goes by two laws. What it sends back of a sun, a lamp or a spot follows its
+  `roughness`, by Bevy's Burley term, so that one seen from low down is brighter at 1 and darker at
+  0.5, while of a rectangle, a disc and the light from all round it sends back the same at every
+  roughness and toward every side. Two lights that bring as much to a wall so leave it unlike. All
+  were meant to go by one law, the even one of glTF. A test should assert that a white surface with
+  no `specular`, seen from low down, is of one brightness under as much light from a sun, a lamp, a
+  rectangle and all round, at a `roughness` of 1 and of 0.5.
 - A sheen smoother than 0.1 is drawn as one of 0.1, since under that the lobe
   is a line at the edge of a body thinner than a pixel. It was meant to be as
   smooth as it is stated. A test should assert that a sheen of 0.02, seen
