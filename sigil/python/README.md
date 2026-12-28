@@ -8690,6 +8690,14 @@ the sketch's own lines, and the command answers 2.
   answers pairs that name places past the fiftieth. Rows that are not `(x, y)` were meant to
   be refused. A test should assert that both raise and name the width they were given. Until
   then hand over `places[:, :2]`.
+- What is tied is slowed by the step, though no `drag` is given: a speed is worked out anew from where a link leaves a point.
+  A `rope` of two points let swing keeps two thirds of its swing after twelve seconds in steps of 1/120, and
+  a fifth in steps of 1/30, so a rope or a cloth is heavier in the hand at another `time_step`. It was meant to swing on until a
+  `drag` slows it. A test should assert that it comes as high after twelve seconds as at first, at either step, within a tenth.
+  Until then choose the `time_step` before the `drag`, and keep it.
+- A range of an `Emitter` whose first end is above its second is taken as the numbers between them, so
+  `angle=("350deg", "10deg")` throws every way but the narrow one that was meant, over the right. It was meant to be read as the
+  short way round, or refused. A test should assert the one or the other. Until then write `("-10deg", "10deg")`.
 - `sigil.world.instances` takes a list where it reads one word for all of its places, and a row
   of numbers for one a place where there are as many places. `visible=[True, False]`, and
   `[False, False]` too, shows every one of them, and `scale=(0.3, 1, 0.3)` of three places
@@ -8791,6 +8799,9 @@ the sketch's own lines, and the command answers 2.
   the chart grows by some units when it is `None` and shrinks again after. It was meant to keep one
   size. A test should assert that the axis ends in one place with `at=None` and with `at=1`. Until then
   let `at` stay at an end, and not at `None`.
+- `kit.chart` writes the name of a series only where its line comes to the right edge: `kit.chart({"near": [(0, 0), (14, 0.5)]},
+  x=(0, 20))` keeps the room for the name and leaves it bare. The name was meant to stand past the end of the line, wherever that
+  is. A test should assert that `near` is written. Until then say where it stands, `names_at=14`.
 - `sigil.kit.studio` shows the shine of each panel twice in what is smooth: the lamp is mirrored
   as a rectangle, and so is the panel in the surroundings, one over the other, so a black
   varnish has the two added up. It was meant to be mirrored once. A test should assert that the
@@ -8936,6 +8947,10 @@ the sketch's own lines, and the command answers 2.
   leaves its top left corner bare. It was meant to cover the region. A test
   should assert that every pixel of a region more than one unit inside its
   outline is painted, by `nib` at each `angle` and several sizes.
+- `brush.fill` stands its strokes apart by the `size` it is given and not by what is left of it where a drive makes the brush
+  narrower, so with `size_by=Drive("pressure", (1, 0.4))` a third of a square comes out bare in stripes. It was meant to cover the
+  region. A test should assert that every pixel well inside a square is painted by a brush of 30 with that drive. Until then
+  fill with a brush whose size no drive changes, or twice, the second time at another `angle`.
 - The `period` of `sigil.kit.orbit_camera` is a number of seconds alone, and
   `"2s"` is Python's own `TypeError`. It was meant to be a length of time as
   the durations of `sigil.motion` are. A test should assert that
@@ -8992,6 +9007,19 @@ the sketch's own lines, and the command answers 2.
   under black at 0.3 a red one has the whole of it red. It was meant to be a line round the edge. A test should assert that the
   middle of a square of `rgba(0, 0, 0, 0.3)` is the same with the filter as without. Until then outline an
   opaque drawing, and lay the clear one over it.
+- Light that covers nothing, a colour whose alpha is 0, is added to what lies beneath where a program makes it, and is lost
+  as soon as a mask or a filter by colour takes it: a shader that answers `(0.5, 0.25, 0, 0)` lights a grey through `stack` and
+  `filters.blur`, and not at all through `masks.mask(light, solid("white"))` or `filters.css(light, "brightness(1)")`. Both
+  were meant to give back what they were given. A test should assert that each of the two draws the picture that the light alone
+  does. Until then mask what the light is made from, or multiply it in a program of the sketch's own.
+- `filters.displacement_map` takes the place outside its map as a map of 0, which reads half the `scale` back. So as the
+  `filter` of an element, which is made larger than the box, a map as large as the box and grey all over draws the box again past
+  its right and bottom edges, by 8 for a `scale` of 16. A place with no map was meant to stay where it is. A test should assert that
+  such a map changes nothing of a black box. Until then make the map larger than the box, or call the filter on a drawing.
+- A composition that reads `previous()` keeps nothing as the `filter` of an element with no `background`: a trail
+  through `filter=lambda drawing: stack(layer(previous(), opacity=0.9), drawing)` is the drawing alone. It was meant to be kept, as it
+  is with a `background`, `"transparent"` among them. A test should assert that the two draw one picture. Until then state
+  `background="transparent"`.
 - `shapes.inset` and `shapes.xywh` raise a `TypeError` about a complex number for some values of `corner_shape` near 0 that are not 0,
   0.016 and 0.068 among them, so a corner that is moved through the bevel stops the sketch now and then. Every
   number was meant to be a corner. A test should assert that each thousandth from -0.5 to 0.5 answers a path.
@@ -9086,6 +9114,10 @@ the sketch's own lines, and the command answers 2.
   not there, since the word is of a text that is broken to a `width`. It was meant to end at
   `x`, as after `graphics.text_align("right")`, or to be refused where no `width` is given. A
   test should assert the one or the other. Until then say `graphics.text_align(...)` first.
+- `graphics.text_align("right")` and `"center"` place a string and not a layout: `graphics.text(graphics.text_layout("words"),
+  x, y)` starts at `x` after either, where the word itself ends or is centred there. Both were meant to stand alike, a
+  layout being set once so as to be drawn many times. A test should assert that the two draw one picture. Until then take the
+  layout's `width`, or half of it, from `x`.
 - Half of a surrogate pair, which is a `str` to Python and which JSON may write as
   `"\ud83d"`, stops the picture when a text is given it: every frame it stands in raises a
   `UnicodeEncodeError`, inside an `error_boundary` too, which does not show its fallback.
@@ -9123,6 +9155,13 @@ the sketch's own lines, and the command answers 2.
   any run of two or of four numbers was meant to be one, as the points of
   `graphics.polygon` are. A test should assert that the path is the one of
   `route.through([(0, 0), (10, 10)])`. Until then give `stops.tolist()`.
+- `sigil.route.through` raises `ZeroDivisionError` where two stops lie in one direction from `around` and all but as far, as those
+  `arrange.on_ring` answers at `"3deg"` on rings of 20 and 20.8 do: it goes round by an angle that is nothing but rounding. It was
+  meant to go straight from one to the other, as it does where the distances differ by more. A test should assert that it does
+  for those two. Until then leave out one of them.
+- `sigil.route.wire` refuses an element as `tree.find("mic")` answers it, though the text of the module says that
+  it takes one and reads it where it stands. The two were meant to agree. A test should assert that such a
+  wire is the one between their `tree.bounds`. Until then give it `tree.bounds("mic")`, or `thing.bounds` of what a component holds.
 - `motion.loop` does not allow for rounding where a period begins, as
   `hold` and `step_index` do: `loop(0.6, 0.2)` is a hair below 1 where
   `step_index(0.6, period=0.2)` is 3 already, so the two disagree for a
