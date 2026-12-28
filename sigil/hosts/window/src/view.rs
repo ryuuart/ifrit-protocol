@@ -28,7 +28,8 @@ pub(crate) struct Sizes {
     pub(crate) scale_factor: f32,
     /// The sketch, in its units.
     pub(crate) sketch: Vec2,
-    /// The picture on show, in the pixels it was made with.
+    /// The picture with the most pixels the sketch draws it with, which the one
+    /// on show may have fewer than.
     pub(crate) picture: Vec2,
 }
 
@@ -67,23 +68,15 @@ impl View {
         }
     }
 
-    /// Where the frame stands in the window. A zoomed one begins on a whole
-    /// pixel of the screen, so that a picture shown pixel for pixel is not
+    /// Where the frame stands in the window. It begins on a whole pixel of the
+    /// screen, so that a picture made with the pixels it is shown with is not
     /// blurred by lying between them.
     pub(crate) fn placement(&self, sizes: &Sizes) -> Placement {
-        let (scale, corner) = match *self {
-            Self::Fitted => {
-                let scale = sizes.fitted();
-                (scale, (sizes.window - sizes.sketch * scale) / 2.0)
-            }
-            Self::Zoomed { scale, middle } => {
-                let corner = sizes.window / 2.0 - middle * scale;
-                (scale, (corner * sizes.scale_factor).round() / sizes.scale_factor)
-            }
-        };
+        let (scale, middle) = self.scale_and_middle(sizes);
+        let corner = sizes.window / 2.0 - middle * scale;
         Placement {
             scale,
-            corner,
+            corner: (corner * sizes.scale_factor).round() / sizes.scale_factor,
             size: sizes.sketch,
             window: sizes.window,
         }
@@ -93,8 +86,8 @@ impl View {
     /// ends allow, with the point of it that is at `about` in the window kept
     /// there.
     ///
-    /// The ends are the whole sketch or its picture pixel for pixel, whichever
-    /// is smaller, and [`MOST_PIXELS`]. A view that a resized window left beyond
+    /// The ends are the whole sketch or its picture at its finest pixel for
+    /// pixel, whichever is smaller, and [`MOST_PIXELS`]. A view that a resized window left beyond
     /// one of them is not brought back by a turn, only kept from going further.
     ///
     /// On the way down the fitted size is come to as [`View::Fitted`], and gone
@@ -134,7 +127,7 @@ impl View {
         }
     }
 
-    /// Shows each pixel of the picture as one of the screen's, with what is at
+    /// Shows each pixel of the picture at its finest as one of the screen's, with what is at
     /// the middle of the window kept there.
     pub(crate) fn show_pixel_for_pixel(&mut self, sizes: &Sizes) {
         let (_, middle) = self.scale_and_middle(sizes);
@@ -206,7 +199,7 @@ mod tests {
             ((100.0, 300.0), (200.0, 100.0), 0.5, (0.0, 125.0)),
             ((200.0, 100.0), (200.0, 100.0), 1.0, (0.0, 0.0)),
             ((1280.0, 721.0), (1920.0, 1080.0), 1280.0 / 1920.0, (0.0, 0.5)),
-            ((333.0, 777.0), (1000.0, 4000.0), 777.0 / 4000.0, (69.375, 0.0)),
+            ((333.0, 777.0), (1000.0, 4000.0), 777.0 / 4000.0, (69.5, 0.0)),
         ] {
             let sizes = Sizes {
                 window: window.into(),
@@ -351,6 +344,8 @@ mod tests {
     #[test]
     fn a_picture_shown_pixel_for_pixel_lies_on_the_screens_pixels() {
         for window in [(400.0, 300.0), (400.5, 299.5), (101.0, 1000.5)] {
+            let fitted = View::Fitted.placement(&in_a_window(window.0, window.1));
+            assert_eq!((fitted.corner * SIZES.scale_factor).fract(), Vec2::ZERO);
             for picture in [SIZES.picture, SIZES.sketch * 3.0] {
                 let sizes = Sizes {
                     picture,
@@ -379,7 +374,7 @@ mod tests {
             assert_eq!(placement.scale, scale);
             assert!(seen(&placement, middle).abs_diff_eq(sizes.window / 2.0, a_pixel(&sizes)));
             let fitted = View::Fitted.placement(&sizes);
-            assert!(seen(&fitted, sizes.sketch / 2.0).abs_diff_eq(sizes.window / 2.0, 1e-3));
+            assert!(seen(&fitted, sizes.sketch / 2.0).abs_diff_eq(sizes.window / 2.0, a_pixel(&sizes)));
         }
     }
 

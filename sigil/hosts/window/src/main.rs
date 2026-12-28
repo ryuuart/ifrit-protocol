@@ -31,6 +31,7 @@ use std::sync::Mutex;
 use bevy::app::OnAppExitSystems;
 use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::NonSendMarker;
+use bevy::math::DVec2;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::PrimaryWindow;
@@ -139,17 +140,30 @@ struct Shown {
 
 impl Shown {
     /// What a view is reckoned from in `window`, once the sketch has said how
-    /// large it is. Until there is a picture it is taken to have a pixel for
-    /// each unit.
+    /// large it is. Of one that does not say how fine its picture can be, that is
+    /// what the one on show is, and until there is one a pixel for each unit.
     fn sizes(&self, window: &Window) -> Option<Sizes> {
         let status = self.status.as_ref()?;
         let sketch = Vec2::new(status.width, status.height);
+        let shown = || self.pixels.map_or(sketch, |pixels| pixels.as_vec2());
         Some(Sizes {
             window: window.size(),
             scale_factor: window.scale_factor(),
             sketch,
-            picture: self.pixels.map_or(sketch, |pixels| pixels.as_vec2()),
+            picture: status.finest_pixel_ratio.map_or_else(shown, |ratio| sketch * ratio),
         })
+    }
+
+    /// The part of the picture on show that the sketch covers, in its pixels.
+    ///
+    /// A picture has whole pixels, so the last of them along a side may lie partly
+    /// beyond the sketch. `None` is all of it, for a picture whose ratio is not
+    /// known: the word of a frame and its texture come apart from one another, so
+    /// for a moment they may be of two frames.
+    fn covered(&self) -> Option<Rect> {
+        let (status, pixels) = (self.status.as_ref()?, self.pixels?);
+        let covered = DVec2::new(status.width.into(), status.height.into()) * status.pixel_ratio?;
+        (covered.ceil() == pixels.as_dvec2()).then(|| Rect::from_corners(Vec2::ZERO, covered.as_vec2()))
     }
 }
 
@@ -352,7 +366,8 @@ fn receive(
     }
 }
 
-/// Lays the picture where the view has it.
+/// Lays the picture where the view has it. It is laid by the sketch's units, so one
+/// made with more pixels or fewer lies in the same place, as large.
 fn lay(
     shown: Res<Shown>,
     view: Res<View>,
@@ -368,6 +383,10 @@ fn lay(
     let (mut sprite, mut transform) = picture.into_inner();
     if sprite.custom_size != Some(size) {
         sprite.custom_size = Some(size);
+    }
+    let covered = shown.covered();
+    if sprite.rect != covered {
+        sprite.rect = covered;
     }
     if transform.translation != middle {
         transform.translation = middle;
@@ -542,6 +561,8 @@ mod tests {
             height: 1.0,
             time: 0.0,
             playing: true,
+            pixel_ratio: None,
+            finest_pixel_ratio: None,
             error: error.map(str::to_owned),
             syphon: None,
         };
@@ -675,6 +696,41 @@ mod tests {
         sketched.draws(300, 100);
         app.update();
         assert_eq!(laid(&mut app), (Vec2::new(0.0, 50.0), Vec2::new(300.0, 100.0), whole.2));
+    }
+
+    #[test]
+    fn a_picture_made_with_other_pixels_lies_in_the_same_place_as_large() {
+        let (mut app, sketched) = shows();
+        sketched.draws(300, 200);
+        app.update();
+        let at = Vec2::new(75.0, 150.0);
+        app.world_mut().write_message(WindowEvent::from(CursorMoved { window: Entity::PLACEHOLDER, position: at, delta: None }));
+        app.world_mut().write_message(WindowEvent::from(PinchGesture(0.7)));
+        app.update();
+        let laid_first = laid(&mut app);
+        let covered = |app: &mut App| {
+            let world = app.world_mut();
+            world.query_filtered::<&Sprite, With<Picture>>().single(world).unwrap().rect.unwrap().max
+        };
+        assert_eq!(covered(&mut app), Vec2::new(600.0, 400.0));
+        for (ratio, pixels) in [(1.0, Vec2::new(300.0, 200.0)), (0.123, Vec2::new(36.9, 24.6)), (2.0, Vec2::new(600.0, 400.0))] {
+            sketched.draws_with(ratio, 300, 200);
+            app.update();
+            assert_eq!(laid(&mut app), laid_first, "{ratio}");
+            // Of the 37 by 25 pixels of the small one, the sketch covers a little less.
+            assert!(covered(&mut app).abs_diff_eq(pixels, 1e-3), "{ratio}");
+        }
+        // One pixel of the screen for each is what the finest picture would have, whatever is on show.
+        sketched.draws_with(0.5, 300, 200);
+        app.update();
+        let world = app.world_mut();
+        let window = world.query::<&Window>().single(world).unwrap().clone();
+        assert_eq!(world.resource::<Shown>().sizes(&window).unwrap().picture, Vec2::new(600.0, 400.0));
+        // The word of another frame than the one on show says nothing of its pixels.
+        world.resource_mut::<Shown>().pixels = Some(UVec2::new(600, 400));
+        app.update();
+        assert_eq!(app.world().resource::<Shown>().covered(), None);
+        assert_eq!(laid(&mut app), laid_first);
     }
 
     #[test]

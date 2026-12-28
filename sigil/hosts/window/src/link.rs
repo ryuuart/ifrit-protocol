@@ -46,6 +46,12 @@ pub struct Status {
     pub time: f64,
     #[serde(default)]
     pub playing: bool,
+    /// How many pixels to a unit the frame was drawn with.
+    #[serde(default)]
+    pub pixel_ratio: Option<f64>,
+    /// The most the sketch would be drawn with, however large it is shown.
+    #[serde(default)]
+    pub finest_pixel_ratio: Option<f32>,
     /// What went wrong last, or `None` while all is well.
     #[serde(default)]
     pub error: Option<String>,
@@ -382,10 +388,18 @@ pub(crate) mod tests {
             (link, Self { arrived, told })
         }
 
-        /// A frame of a sketch of `width` by `height` units, with two pixels to each.
+        /// A frame of a sketch of `width` by `height` units, with the two pixels to each that are the most it has.
         pub(crate) fn draws(&self, width: u16, height: u16) {
-            let (across, down) = (2 * u32::from(width), 2 * u32::from(height));
+            self.draws_with(2.0, width, height);
+        }
+
+        /// The same of a frame with `ratio` pixels to a unit.
+        pub(crate) fn draws_with(&self, ratio: f64, width: u16, height: u16) {
+            let pixels = |units: u16| (f64::from(units) * ratio).ceil() as u32;
+            let (across, down) = (pixels(width), pixels(height));
             let status = Status {
+                pixel_ratio: Some(ratio),
+                finest_pixel_ratio: Some(2.0),
                 name: "sketch".into(),
                 width: width.into(),
                 height: height.into(),
