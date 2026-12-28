@@ -676,6 +676,45 @@ def test_a_view_is_passed_on_where_nobody_else_is_given_the_picture(watched, mon
     assert passed == ([key] if flags else [view, key])
 
 
+def test_info_says_what_is_there_and_how_what_is_not_is_to_be_had(tmp_path, monkeypatch, capsys):
+    from sigil import _extras, _machine, text
+
+    def told():
+        assert cli.main(["info"]) == 0
+        return dict(line.split(": ", 1) for line in capsys.readouterr().out.splitlines()[1:])
+
+    path = tmp_path / "path"
+    for name in ("ffmpeg", "ffprobe"):
+        program(path / name)
+    monkeypatch.setenv("PATH", str(path))
+    monkeypatch.setattr(text, "installed", lambda family: True)
+    there = told()
+    if sigil.has_page_engine():
+        assert os.path.isfile(there["page engine"].removeprefix("found, "))
+    assert there["NumPy"].startswith("found, ") and there["Pillow"].startswith("found, ")
+    assert there["FFmpeg"].startswith(f"found, {path / 'ffmpeg'}") and there["fonts of the tests"].startswith("found, all ")
+
+    monkeypatch.setattr(sigil, "has_page_engine", lambda: False)
+    monkeypatch.setattr(_machine._native, "check_declaration", lambda *_: (_ for _ in ()).throw(RuntimeError("looked for here: build it so")))
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    monkeypatch.setattr(_extras, "find_spec", lambda name: None)
+    monkeypatch.setattr(text, "installed", lambda family: family != "Sigil Instrument Han Sans")
+    os.remove(path / "ffprobe")
+    missing = told()
+    assert missing["page engine"].startswith("not found; ") and "looked for here: build it so" in missing["page engine"]
+    assert missing["Pillow"].endswith("`uv pip install pillow`") and missing["NumPy"].endswith("`uv pip install numpy`")
+    assert "1 of 7 not found, Sigil Instrument Han Sans; " in missing["fonts of the tests"]
+    # A Mac writes and reads the first two itself. Windows alone has what a program is looked for with there.
+    monkeypatch.setattr(_machine, "which", lambda name: None if name == "ffprobe" else name)
+    for system, written, mended in (("darwin", "; .webm and .gif are", "`brew install ffmpeg`"),
+                                    ("win32", "; .mp4, .mov, .webm and .gif are", "`winget install Gyan.FFmpeg`"),
+                                    ("linux", "; .mp4, .mov, .webm and .gif are", "install the package ffmpeg of this system")):
+        monkeypatch.setattr(sys, "platform", system)
+        said = _machine._ffmpeg()
+        assert said.startswith("not found, since the PATH has no ffprobe; ") and written in said and said.endswith(mended)
+
+
 def test_what_is_said_of_the_window_program_tells_none_found_from_none_wanted(tmp_path, monkeypatch, capsys):
     def told():
         assert cli.main(["info"]) == 0

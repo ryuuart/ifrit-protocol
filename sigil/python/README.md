@@ -8710,10 +8710,15 @@ a clip it says on standard error what it came to: its pixels, its length, its
 frames, its quality and its bytes. `SKETCH` is a file, a folder holding a file
 of its own name, or the name of a sketch the sketchbook keeps. `new` with no
 name makes one from today's date, and `list` gives each sketch's name, when it
-last changed and the first line of its docstring. `info` also says whether the page
-engine was found, where the sketchbook is, and whether Syphon was found,
-with what is published on the machine now, and which window program was found or that none is wanted. A mistake in a sketch is printed by
+last changed and the first line of its docstring. A mistake in a sketch is printed by
 the sketch's own lines, and the command answers 2.
+
+`info` says what the machine has for a sketch, a line for each, and answers 0 whatever
+is missing: the graphics device, the page engine and the file it is in, Syphon with what
+is published now, the window program, Pillow, NumPy, FFmpeg with what it writes and reads
+on this system, the fonts that the tests name where the package runs from its source, and
+the sketchbook. What is not there it says with what is lost by it and, where one
+command mends that, the command.
 
 ## Known limits
 
