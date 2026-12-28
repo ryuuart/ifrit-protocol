@@ -30,6 +30,7 @@ import os
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 
 from . import guest, loader, reload
 from ._device import forget
@@ -227,7 +228,7 @@ class Live:
             return
         undo = reload.patch(self.session.sketch.namespace, sketch.namespace)
         # The declared class is now the running one where the two share a name.
-        sketch = _from_namespace(sketch.namespace, sketch.path)
+        sketch = replace(_from_namespace(sketch.namespace, sketch.path), _read=sketch._read)
         if not isinstance(self.session.instance, sketch.make):
             # The file now declares a different class: there is nothing to give the new code to. The session is
             # held by no name here, so that starting the other lets it go.
@@ -284,6 +285,7 @@ class Live:
             self._start(sketch, save.handing(values=False))
         except BaseException:
             undo()
+            self._answer_imports()
             raise
         self._patches.append(undo)
         assert problem is not None, "it is called while what the version raised is handled"
@@ -300,13 +302,19 @@ class Live:
             self._undo()
         if self._kept is not None:
             self._kept.put_back()
+        self._answer_imports()
         self._undo = self._took = self._kept = None
         self._moved = self._reads_unknown = True
         return True
 
+    def _answer_imports(self) -> None:
+        """Has the files beside the sketch be those of the version that goes on, where another was read since."""
+        if self.session.sketch._read is not None:
+            self.session.sketch._read.bring_back()
+
     def _load(self) -> None:
         try:
-            sketch = loader.load(self.path)
+            sketch = loader.load(self.path, after=None if self.session is None else self.session.sketch)
             if self.session is None:
                 self._start(sketch)
             else:
@@ -315,6 +323,8 @@ class Live:
             raise
         except BaseException:
             self._fail("reading " + os.path.basename(self.path))
+            if self.session is not None:
+                self._answer_imports()
         watched = loader.files(self.session.sketch) if self.session else {self.path}
         watched.add(self.path)
         self._stamps = {file: _stamp(file) for file in watched}
@@ -396,7 +406,7 @@ class Live:
     def _read_again(self) -> Sketch | None:
         """The running function as its file was read first, with nothing at the top of it changed since, or ``None``."""
         sketch = self.session.sketch
-        return None if sketch._read is None else loader.load(sketch.path, sketch._read.texts[sketch.path])
+        return None if sketch._read is None or not sketch._is_function else loader.load(sketch.path, sketch._read.texts[sketch.path])
 
     def touch(self) -> None:
         """Says something changed that the next frame should show, though the clock did not move."""

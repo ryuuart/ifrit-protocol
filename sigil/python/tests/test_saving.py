@@ -20,6 +20,7 @@ class Saved:
         self.source = HEAD + textwrap.dedent(source)
         self.reports, self._later = [], 0
         for name, text in beside.items():
+            (folder / name).parent.mkdir(exist_ok=True)
             (folder / f"{name}.py").write_text(textwrap.dedent(text), encoding="utf-8")
         self.path.write_text(self.source, encoding="utf-8")
         self.live = Live(self.path, target=target, report=self.reports.append)
@@ -44,6 +45,14 @@ class Saved:
         for _ in range(times):
             self.live.step(0.1)
         return self
+
+    def is_as_opened(self):
+        """Whether it shows what a sketch does that is opened on the same files now. What that notes is let go."""
+        noted = [*NOTED]
+        fresh = Live(self.path, target="cpu")
+        fresh.step(0.0)
+        NOTED[:] = noted
+        return self.live.error is None and self.live.image == fresh.image
 
     @property
     def log(self):
@@ -1686,3 +1695,383 @@ def test_a_save_is_taken_where_the_top_of_the_file_makes_an_object_that_is_froze
     page.step()
     assert page.live.error is None
     assert page.live.image.pixel(5, 5)[0] == (0 if "Ink(0)" in edit[1] else 255)
+
+
+# -- the files beside a sketch --------------------------------------------------------
+
+WALL = """
+    from ink import RED
+    from tiles import side
+    @sketch(size=(20, 20), fps=10)
+    def page():
+        note("body")
+        return box(width=side(3), height=10, background=RED)
+"""
+INK = """
+    from test_saving import NOTED
+    NOTED.append("ink")
+    RED = "#ff0000"
+"""
+TILES = """
+    from functools import cache
+    from test_saving import NOTED
+    NOTED.append("tiles")
+    TIMES = 2
+    @cache
+    def side(count):
+        NOTED.append("side")
+        return count * TIMES
+"""
+
+
+def test_a_file_that_nobody_edited_is_not_run_again_and_has_the_answers_it_had(tmp_path):
+    page = Saved(tmp_path, WALL, ink=INK, tiles=TILES)
+    assert page.log == ["ink", "tiles", "body", "side"]
+    page.save(("#ff0000", "#0000ff"), file="ink.py")
+    page.step()
+    assert page.log == ["ink", "body"] and page.is_as_opened()
+    page.save(("height=10", "height=12"))
+    page.step()
+    assert page.log == ["body"] and page.is_as_opened()
+    page.save(("TIMES = 2", "TIMES = 4"), file="tiles.py")
+    page.step()
+    assert page.log == ["tiles", "body", "side"] and page.is_as_opened() and page.reports == []
+
+
+@pytest.mark.parametrize("imports, wall, package", [
+    ("from parts import wall", "from .ink import RED", ""),
+    ("from parts import wall", "from . import ink\nRED = ink.RED", ""),
+    ("from parts import wall", "from parts import ink\nRED = ink.RED", ""),
+    ("import parts.wall as wall", "import parts.ink\nRED = parts.ink.RED", ""),
+    ("from parts import wall", "from . import RED", "from .ink import RED"),
+    ("from parts import wall", "from parts import RED", "from .ink import *"),
+    ("from parts import wall", "def late():\n    from .ink import RED\n    return RED\nRED = late()", ""),
+], ids=["a name", "a part", "a part by its full name", "the package itself", "what the package has", "with a star", "inside a function"])
+def test_a_file_is_run_again_with_those_that_reach_an_edited_one_through_a_package(tmp_path, imports, wall, package):
+    noting = "from test_saving import NOTED\nNOTED.append(__name__)\n"
+    page = Saved(tmp_path, f"""
+        {imports}
+        from parts.plain import SIDE
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            return box(width=SIDE, height=10, background=wall.RED)
+    """, **{"parts/__init__": package, "parts/ink": noting + 'RED = "#ff0000"', "parts/wall": noting + wall, "parts/plain": noting + "SIDE = 5"})
+    assert sorted(page.log) == ["parts.ink", "parts.plain", "parts.wall"]
+    page.save(("#ff0000", "#0000ff"), file="parts/ink.py")
+    page.step()
+    assert sorted(page.log) == ["parts.ink", "parts.wall"] and page.is_as_opened()
+    assert page.live.image.pixel(2, 2) == (0, 0, 255, 255)
+
+
+def test_a_package_that_goes_on_has_the_part_that_was_run_again(tmp_path):
+    page = Saved(tmp_path, """
+        import parts.ink, parts.plain
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            return box(width=parts.plain.SIDE, height=10, background=parts.ink.RED)
+    """, **{"parts/__init__": 'from test_saving import NOTED\nNOTED.append("parts")', "parts/ink": 'RED = "#ff0000"', "parts/plain": "SIDE = 5"})
+    page.save(('"#ff0000"', "nonsense("), file="parts/ink.py")
+    page.save(("height=10", "height=12"))
+    assert "parts/ink.py" in page.live.error
+    page.save(("nonsense(", '"#0000ff"'), file="parts/ink.py")
+    page.step()
+    assert page.log == ["parts"] and page.is_as_opened() and page.live.image.pixel(2, 11) == (0, 0, 255, 255)
+
+
+@pytest.mark.parametrize("held, fill", [
+    ("KEPT = []", "KEPT.append(3)"),
+    ("KEPT = {}", "KEPT[len(KEPT)] = 3"),
+    ("KEPT = []\nclass Table:\n    rows = KEPT", "Table.rows.append(3)"),
+    ("KEPT = []\nALL = [KEPT]", "import wall; wall.KEPT = wall.KEPT + [3]"),
+    ("from array import array\nKEPT = array('d')", "KEPT.append(3)"),
+    ("def keep(rows=[]):\n    return rows\nKEPT = keep()", "keep().append(3)"),
+    ("from functools import cache\n@cache\ndef keep():\n    return []\nclass Kept:\n    def __len__(self): return len(keep())\nKEPT = Kept()",
+     "keep().append(3)"),
+], ids=["a list", "a dictionary", "a class", "a name", "an array", "a default", "an answer"])
+def test_what_a_body_puts_in_a_file_beside_the_sketch_is_there_once_after_each_save(tmp_path, held, fill):
+    page = Saved(tmp_path, f"""
+        from wall import *
+        from ink import RED
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            {fill}
+            import wall
+            note(len(wall.KEPT))
+            return box(width=5 * len(wall.KEPT), height=10, background=RED)
+    """, wall=held, ink='RED = "#ff0000"')
+    for color, height in (("#0000ff", 11), ("#00ff00", 12)):
+        page.save(("#ff0000" if height == 11 else "#0000ff", color), file="ink.py")
+        page.step()
+        assert page.log[-1] == 1 and page.is_as_opened()
+        page.save((f"height={height - 1}", f"height={height}"))
+        page.step()
+        assert page.log[-1] == 1 and page.is_as_opened()
+
+
+def test_what_a_file_answered_about_a_class_of_an_edited_one_is_asked_anew(tmp_path):
+    page = Saved(tmp_path, """
+        from tiles import wide
+        from forms import Square
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            return box(width=wide(Square) + wide(Square()), height=10, background="#ff0000")
+    """, forms="""
+        from dataclasses import dataclass
+        @dataclass(frozen=True)
+        class Square:
+            def side(self=None): return 3
+    """, tiles="""
+        from functools import cache
+        @cache
+        def wide(form): return form.side()
+    """)
+    page.save(("return 3", "return 7"), file="forms.py")
+    page.step()
+    assert page.is_as_opened() and page.live.image.pixel(13, 5) == (255, 0, 0, 255)
+
+
+@pytest.mark.parametrize("wrong, turned", [("RED = ", 5), ('RED = "#0000ff"\nraise RuntimeError("no")', 5), ('RED = "nonsense"', 4)],
+                         ids=["not compiled", "raising at its top", "failing in its first frame"])
+@pytest.mark.parametrize("state", ["""
+    from functools import cache
+    @cache
+    def state(): return {}
+""", """
+    KEPT = {}
+    def state(): return KEPT
+"""], ids=["an answer", "a table"])
+def test_a_save_that_fails_leaves_the_files_beside_the_sketch_as_they_were(tmp_path, state, wrong, turned):
+    page = Saved(tmp_path, """
+        from ink import RED
+        from counts import state
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            state()["turns"] = 0
+            @use_frame
+            def turn(frame):
+                import counts, ink
+                counts.state()["turns"] += 1
+                note((state()["turns"], ink.RED))
+            return canvas(lambda pen: (pen.no_stroke(), pen.fill(RED), pen.rect(0, 0, 20, 10)), height=10)
+    """, ink='RED = "#ff0000"', counts=state).step(2)
+    assert page.log[-1] == (3, "#ff0000")
+    page.save(('RED = "#ff0000"', wrong), file="ink.py")
+    # A version that fails in its first frame takes that frame from the one before it.
+    assert page.step(2).log[-1] == (turned, "#ff0000")
+    assert page.live.error is not None and page.live.image.pixel(2, 2) == (255, 0, 0, 255)
+    page.save((wrong, 'RED = "#00ff00"'), file="ink.py")
+    page.step()
+    # What stands at the top of a file goes on over a save, and what a function answered begins anew.
+    assert page.log[-1] == (turned + 1 if "KEPT" in state else 1, "#00ff00") and page.is_as_opened()
+    assert page.live.image.pixel(2, 2) == (0, 255, 0, 255)
+
+
+def test_a_file_that_was_given_its_old_text_again_after_a_failure_goes_on(tmp_path):
+    page = Saved(tmp_path, WALL, ink=INK, tiles=TILES)
+    page.log
+    page.save(('RED = "#ff0000"', "RED ="), file="ink.py")
+    assert page.live.error is not None
+    page.save(("RED =", 'RED = "#ff0000"'), file="ink.py")
+    page.step()
+    assert page.log == [] and page.is_as_opened()
+    # One that ran with the other text has it no more.
+    for old, new in (("#ff0000", "#0000ff"), ("#0000ff", "#ff0000")):
+        page.save((old, new), file="ink.py")
+        page.step()
+        assert page.log == ["ink", "body"] and page.is_as_opened()
+
+
+def test_a_file_that_comes_or_goes_beside_the_sketch_is_seen_by_the_next_save(tmp_path):
+    page = Saved(tmp_path, """
+        from tiles import SIDE
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            return box(width=SIDE, height=10, background="#ff0000")
+    """, tiles="""
+        try:
+            from sizes import SIDE
+        except ImportError:
+            SIDE = 5
+    """)
+    (tmp_path / "sizes.py").write_text("SIDE = 9", encoding="utf-8")
+    page.save(("height=10", "height=11"))
+    page.step()
+    assert page.is_as_opened() and page.live.image.pixel(8, 5) == (255, 0, 0, 255)
+    (tmp_path / "sizes.py").unlink()
+    page.save(("height=11", "height=12"))
+    page.step()
+    assert page.is_as_opened() and page.live.image.pixel(8, 5)[:3] != (255, 0, 0)
+    (tmp_path / "tiles.py").rename(tmp_path / "stones.py")
+    page.save(("height=12", "height=13"))
+    assert "tiles" in page.live.error
+    page.save(("from tiles", "from stones"))
+    page.step()
+    assert page.is_as_opened()
+
+
+def test_two_sketches_that_have_a_file_in_common_both_take_a_save_of_it(tmp_path):
+    first = Saved(tmp_path, WALL, ink=INK, tiles=TILES)
+    (tmp_path / "other.py").write_text(first.path.read_text(encoding="utf-8").replace("height=10", "height=15"), encoding="utf-8")
+    other = Live(tmp_path / "other.py", target="cpu")
+    other.step(0.0)
+    for old, new in (("#ff0000", "#0000ff"), ("#0000ff", "#00ff00")):
+        first.save((old, new), file="ink.py")
+        first.step()
+        assert other.poll()
+        other.step(1.0)
+        assert first.is_as_opened() and first.live.image.pixel(2, 2) == other.image.pixel(2, 12)
+
+
+def test_what_a_body_only_reads_goes_on(tmp_path):
+    page = Saved(tmp_path, """
+        from ink import RED
+        from wall import *
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            return box(box(classes="part", background=RED), *(box(width=way.wide, height=2) for way in WAYS), stylesheet=SHEET)
+    """, ink='RED = "#ff0000"', wall="""
+        from collections import namedtuple
+        from typing import Callable, NamedTuple
+        from sigil.elements import linear_gradient, rule, Stylesheet
+        from sigil.shapes import circle
+        from test_saving import NOTED
+        NOTED.append("wall")
+        class Way(NamedTuple):
+            wide: int
+            of: Callable = lambda: 3
+        Pair = namedtuple("Pair", "one other")
+        WAYS = [Way(3), Way(4)]
+        PAIR, DOT = Pair([1], {2: 3}), circle()
+        SHEET = Stylesheet(rule(".part", width=5, height=10), rule(".part:hover", background=linear_gradient("#ff0000", "#0000ff")))
+    """)
+    page.save(('"#ff0000"', '"#0000ff"'), file="ink.py")
+    page.step()
+    assert page.log == ["wall"] and page.is_as_opened()
+
+
+def test_two_sketches_with_files_of_one_name_each_go_on_with_their_own(tmp_path):
+    pages = []
+    for name, times in (("one", 2), ("other", 3)):
+        (tmp_path / name).mkdir()
+        pages.append(Saved(tmp_path / name, WALL, ink=INK, tiles=TILES.replace("TIMES = 2", f"TIMES = {times}")))
+    for color in ("#0000ff", "#00ff00"):
+        for page in pages:
+            page.log
+            page.save(("#ff0000" if color == "#0000ff" else "#0000ff", color), file="ink.py")
+            page.step()
+            assert page.log == ["ink", "body"] and page.is_as_opened()
+
+
+@pytest.mark.parametrize("tiles", [
+    "import json, pathlib\nSIDE = json.loads((pathlib.Path(__file__).parent / 'side.json').read_text(encoding='utf-8'))",
+    "import json\nfrom sigil.elements import box\nSIDE = json.load(open(FOLDER + '/side.json', encoding='utf-8'))",
+    "import random\nrandom.random()\nSIDE = 10 * random.random()",
+], ids=["read by its path", "opened", "by chance"])
+def test_a_file_whose_top_asks_something_of_elsewhere_is_run_again_at_each_save(tmp_path, tiles):
+    (tmp_path / "side.json").write_text("5", encoding="utf-8")
+    page = Saved(tmp_path, """
+        random.seed(4)
+        from tiles import SIDE
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            return box(width=SIDE, height=10 + 5 * random.random(), background="#ff0000")
+    """, tiles=tiles.replace("FOLDER", repr(str(tmp_path))))
+    (tmp_path / "side.json").write_text("9", encoding="utf-8")
+    page.save(("height=10", "height=12"))
+    page.step()
+    assert page.is_as_opened()
+
+
+def test_objects_of_the_classes_of_every_file_go_on_over_saves_of_each(tmp_path):
+    page = Saved(tmp_path, """
+        from dials import Dial, Way
+        from ink import RED
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            dial, way = Dial(), Way.UP
+            @use_frame
+            def turn(frame):
+                dial.turn()
+                note((dial.turned, type(dial) is Dial, way is Way.UP))
+            return box(width=5, height=10, background=RED)
+    """, ink='RED = "#ff0000"', dials="""
+        from enum import Enum
+        class Way(Enum):
+            UP = 1
+        class Dial:
+            def __init__(self): self.turned = 0
+            def turn(self): self.turned += 1
+    """)
+    page.save(("#ff0000", "#0000ff"), file="ink.py")
+    page.step()
+    page.save(("+= 1", "+= 10"), file="dials.py")
+    page.step()
+    page.save(("#0000ff", "#00ff00"), file="ink.py")
+    page.step()
+    page.save(("height=10", "height=12"))
+    page.step()
+    assert page.log == [(1, True, True), (2, True, True), (12, True, True), (22, True, True), (32, True, True)]
+
+
+def test_a_file_that_was_edited_goes_on_too_once_it_is_another_that_is(tmp_path):
+    page = Saved(tmp_path, WALL, ink=INK + "    SHADES = [RED, [1, 2]]\n    class Shade:\n        def of(self): return 1\n    ONE = Shade()\n",
+                 tiles=TILES)
+    page.save(("#ff0000", "#0000ff"), ("return 1", "return 2"), file="ink.py")
+    page.step()
+    page.log
+    page.save(("TIMES = 2", "TIMES = 3"), file="tiles.py")
+    page.step()
+    assert page.log == ["tiles", "body", "side"] and page.is_as_opened()
+
+
+def test_a_restart_runs_every_file_from_its_top(tmp_path):
+    page = Saved(tmp_path, WALL, ink=INK, tiles=TILES)
+    page.log
+    page.live.restart()
+    page.step()
+    assert page.log == ["ink", "tiles", "body", "side"]
+
+
+def test_a_sketch_that_is_a_class_has_only_the_edited_file_beside_it_run_again(tmp_path):
+    page = Saved(tmp_path, """
+        from ink import RED
+        from tiles import side
+        @sketch(size=(20, 20), fps=10)
+        class Page:
+            def draw(self):
+                pen = self.context.canvas
+                pen.no_stroke(); pen.fill(RED); pen.rect(0, 0, side(3), 10)
+    """, ink=INK, tiles=TILES)
+    page.log
+    page.save(("#ff0000", "#0000ff"), file="ink.py")
+    page.step()
+    assert page.log == ["ink"] and page.is_as_opened()
+
+
+@pytest.mark.parametrize("wrong", ['raise RuntimeError("no")', 'use_frame(lambda frame: 1 / 0)'],
+                         ids=["in its body", "in its first frame"])
+@pytest.mark.parametrize("does", ["wall.KEPT.append(3)", "wall.COUNT = 7", "wall.Table.rows = 7", "wall.keep().append(3)", "wall.Table.of['a'] = 7"])
+def test_what_a_version_that_fails_did_to_a_file_that_goes_on_is_put_back(tmp_path, does, wrong):
+    page = Saved(tmp_path, """
+        import wall
+        @sketch(size=(20, 20), fps=10)
+        def page():
+            wall.keep()
+            @use_frame
+            def turn(frame):
+                note((len(wall.KEPT), wall.COUNT, wall.Table.rows, len(wall.keep()), len(wall.Table.of)))
+            return box(width=5, height=10, background="#ff0000")
+    """, wall="""
+        from functools import cache
+        KEPT = []
+        COUNT = 0
+        class Table:
+            rows = 0
+            of = {}
+        @cache
+        def keep(): return []
+    """).step()
+    page.save(("    wall.keep()\n", f"    wall.keep()\n    {does}\n    {wrong}\n"))
+    page.step(2)
+    assert page.live.error is not None and set(page.log) == {(0, 0, 0, 0, 0)}
+    assert page.live.image.pixel(2, 2) == (255, 0, 0, 255)

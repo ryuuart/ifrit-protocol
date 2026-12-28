@@ -127,10 +127,22 @@ class _Read:
     code: CodeType
     #: The modules those beside it are, by the names they are imported under.
     modules: dict[str, ModuleType]
+    #: Every answer that a function of those had kept, by the table it has them in, as a later reading of the file let go of some.
+    answers: list[tuple[dict, dict]] = field(default_factory=list)
 
     def bring_back(self) -> None:
-        """Has the modules answer an import again, where a later reading of the file put others in their place."""
+        """Has the modules answer an import again, with what they had, where a later reading of the file put others in their place."""
         sys.modules.update(self.modules)
+        for name, module in self.modules.items():
+            package, _, part = name.rpartition(".")
+            holder = vars(sys.modules[package]) if package in sys.modules else {}
+            # A package may give the name of a part of it to something else.
+            if package and isinstance(holder.get(part, module), ModuleType):
+                setattr(sys.modules[package], part, module)
+        for table, before in self.answers:
+            table.clear()
+            table.update(before)
+        self.answers.clear()
 
 
 @dataclass

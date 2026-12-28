@@ -123,6 +123,7 @@ where a thing is seen: *What is to follow a thing*, below.
 | What | Runs |
 | --- | --- |
 | the top of the file | once, when it is opened, and once at each save |
+| the top of a file beside it that it imports | once, when the sketch is opened, and once more at a save that edited it or a file it imports |
 | the body | once, before the first frame, and once more at a save that edited what it ran |
 | the component given to `each` | once for each item, when that first appears in the list, and once more when the body it is in runs again; not where the list is put in another order |
 | the `fallback=` given to `each` | once each time the list comes to be empty, and at the start where it is |
@@ -8387,6 +8388,33 @@ whose call was moved into another function begins anew.
 
 `python -m sigil watch sketches/lists/inner_tower.py` is a list to try both on.
 
+**A file beside the sketch that nobody edited is not run again.** A save of one file runs
+that file, every file that imports it, directly or through others, and the sketch's
+own. Any other goes on as the module it was, with its constants and with what
+`functools.cache` keeps in it, so what is slow to work out is kept over a save by standing in a file of its own. The
+picture is the one that the sketch would have were it opened then, so a file is run again as well where that could not
+be told:
+
+- something at the top of it is no longer what it was as the file had run, such as a table that the body
+  puts things in, a counter or a name that was given another value;
+- it reads from elsewhere: a file it opens, or names in a text; the clock; the
+  modules `os`, `io`, `pathlib`, `time`, `threading`, `subprocess`, `socket`, `urllib` and those like them; or a module it
+  finds by a name made at run time;
+- it says `global`, has all the names of another file by `import *`, or imports a file only in a branch that was not taken;
+- something it holds cannot be looked into, such as an open file, an `itertools.count`, a
+  generator of numpy's or the answers of an `lru_cache` that has a size.
+
+Where any of the files calls a `seed`, all of them are run.
+
+What a cached function answered stays where nobody can have altered it: a number, a text, a
+picture, or a tuple or a frozen dataclass of those. A list, a dictionary, a `Path` or any other
+object is worked out anew at each save, and so is what has something in it, or was asked with
+something, of a file that is run again. So have a function that is slow answer with a tuple. A
+function that never answers anything is called again too.
+
+A restart, and `render`, `plates` and all else that opens a sketch, runs every file. A sketch that is a class has
+the files beside it go on likewise.
+
 **A variable begins anew where the statement that begins it was edited.** With
 `count = signal(0)` saved as `count = signal(10)` it is 10, and everything else is
 as it was. Statements in the body that fill or change it count too, with the loop
@@ -9389,6 +9417,10 @@ the sketch's own lines, and the command answers 2.
   and whose method was itself given to be called later, `canvas(chart.draw)`, begins
   anew, since that method is of the new one; one that a function reads by the name
   of its variable, has as a default argument or is bound to with `partial` goes on.
+- A file beside the sketch that is imported only as the body or a later function runs, `import parts.ink` in
+  the body, is not watched, and neither the next save nor a restart runs it again: the text it had when it was first
+  imported stays until the program ends. It was meant to be as any other that the sketch imports. A test
+  should assert that a save of such a file changes the picture. Until then import it at the top of the file.
 - A sketch that is watched is one picture for everyone who shows it, at the size told last. Two
   viewers of one address that show it at two sizes both have the size of whichever changed its view last,
   and one that has gone leaves its own behind until another tells of a view.
