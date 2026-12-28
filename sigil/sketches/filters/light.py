@@ -6,66 +6,98 @@ from math import asin, tan
 import numpy as np
 
 from sigil import Graphics, Path, kit, motion
-from sigil.compositor import Drawing, layer, stack
+from sigil.compositor import Drawing, layer, shader, solid, stack
 from sigil.elements import box, image, rule, text
-from sigil.filters import blur, bloom, bright_pass, color_matrix, drop_shadow, glow, outline, saturate
+from sigil.filters import blur, bloom, bright_pass, drop_shadow, glow, saturate
 from sigil.plot import dimension, label, path, plot
 
+from filters.lens import CODES
 from filters.showing import cutout, piece, plate, read
-from filters.street import NEON, Part, clock_drawing, open_drawing, tubes
+from filters.street import BILL_AT, GLOBE, GLOBE_LEFT, GLOBE_RIGHT, NEON, OPEN_AT, SHORT, Part, clock_drawing, decoded, encoded, open_drawing, tubes
 
 INK, RED, ASH = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash
 
 # What is bright.
 
 CORNER = Part(842, 84, 352, 340, room=70)       # the globe, the sign, the clock, the bill and the café's board
-corner, short = CORNER.taken(), CORNER.taken(-4)
+corner, short = CORNER.taken(), CORNER.taken(-SHORT)
 THRESHOLDS, KNEES = (0.3, 0.6, 0.9), (0.0, 0.2, 0.4)
 
 
 def gates():
-    """Every threshold by every knee: what is taken for light, and beside it the picture under that light."""
-    wide = 143
-    cells = []
-    for threshold in THRESHOLDS:
-        for knee in KNEES:
-            gate = dict(threshold=threshold, knee=knee)
-            cells.append(plate(
-                box(piece(bright_pass(corner, **gate), CORNER, wide), piece(bloom(corner, radius=70, **gate), CORNER, wide), flex_direction="row", gap=4),
-                code=f"threshold={threshold}, knee={knee}"))
-    return kit.comparison(*cells, columns=3)
+    """Every threshold by every knee: what is taken for light, and beside it what a bloom adds, with how much that is on the whole."""
+    cells = [dict(threshold=threshold, knee=knee) for threshold in THRESHOLDS for knee in KNEES]
+    size = round(CORNER.width + 2 * CORNER.room), round(CORNER.height + 2 * CORNER.room)
+    plain, *lit = read([corner, *(bloom(corner, radius=70, **gate) for gate in cells)], *size)
+    room = round(CORNER.room)
+    added = [float((each - plain)[room:-room, room:-room].mean()) for each in lit]
+    return kit.comparison(*(plate(
+        box(piece(bright_pass(corner, **gate), CORNER, 218), piece(blur(bright_pass(corner, **gate), 35), CORNER, 218), flex_direction="row", gap=4),
+        code=f"bright_pass(street, threshold={gate['threshold']}, knee={gate['knee']})", caption=f"It adds {more:.0f} of 255, taken over the whole.") for gate, more in zip(cells, added)), columns=3)
 
 
 def gate_chart():
     def gate(knee):
         return lambda bright: motion.smoothstep(0.6, 0.6 + knee, bright) if knee else float(bright >= 0.6)
     return kit.chart({f"knee {knee}": gate(knee) for knee in KNEES}, x=(0, 1), y=(0, 1), y_ticks=(0, 0.5, 1), x_ticks=(0, 0.3, 0.6, 1),
-                     names_at={"knee 0.0": 0.3, "knee 0.2": 0.77, "knee 0.4": 0.93}, height=112)
+                     names_at={"knee 0.0": 0.3, "knee 0.2": 0.66, "knee 0.4": 0.93}, height=112)
 
 
 # Light from the picture, and light from the lamps.
 
-LAMPS = dict(threshold=0.36, knee=0.14)         # in the short take white is a quarter, and only what gives light is over this
+LAMPS = dict(threshold=0.19, knee=0.1)          # in the short take paper is under this, and only what gives light is over it
+
+# One direction of a Gaussian over light, not over the numbers for it, whose sum is written as a number again.
+ACROSS = CODES + """
+fn spread(uv: vec2<f32>, toward: vec2<f32>) -> vec3<f32> {
+    let deviation = params.radius * 0.5 * frame.pixel_ratio;
+    let stride = max(deviation * 3.0 / 64.0, 1.0);
+    var total = vec3<f32>(0.0);
+    var weight = 0.0;
+    for (var reading = -64; reading <= 64; reading++) {
+        let away = f32(reading) * stride;
+        let share = exp(-0.5 * away * away / (deviation * deviation));
+        total += linear(sample(input0, uv + toward * away / frame.resolution).rgb) * share;
+        weight += share;
+    }
+    return total / weight;
+}
+"""
+SPREAD_ACROSS = ACROSS + "fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4<f32>(coded(spread(uv, vec2<f32>(1.0, 0.0))), 1.0); }"
+# The other direction, and the light added to the picture as light. A grain finer than one number keeps the far slope from steps.
+SPREAD_DOWN = ACROSS + """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let light = linear(sample(input1, uv).rgb) + spread(uv, vec2<f32>(0.0, 1.0)) * params.times * params.strength;
+    return vec4<f32>(coded(light) + (chance(uv * frame.resolution) - 0.5) / 255.0, 1.0);
+}
+"""
 
 
-def from_the_lamps(long: Drawing, short: Drawing, near: float = 6, broad: float = 32, strength: float = 1.0):
-    """A bloom whose light comes from another picture than the one it falls on, which ``bloom`` has no word for."""
-    light = bright_pass(short, **LAMPS)
-    return stack(long, layer(blur(light, broad), opacity=0.7 * strength, blend_mode="screen"), layer(blur(light, near), opacity=0.5 * strength, blend_mode="screen"))
+def scattered(drawing: Drawing, short: Drawing, *, radius: float, strength: float, threshold: float = LAMPS["threshold"], knee: float = LAMPS["knee"]):
+    """A drawing under a share of the light of its lamps, thrown about as far as ``radius``.
+
+    ``bloom`` takes its light from the picture it falls on, where a lamp and paper are one white. Here the light is that of a take
+    so much shorter that the lamps are told from the paper, and each counts for as much as it gives. ``strength`` is the share of it.
+    """
+    light = shader(SPREAD_ACROSS, bright_pass(short, threshold=threshold, knee=knee), radius=radius)
+    return shader(SPREAD_DOWN, light, drawing, radius=radius, times=2.0 ** SHORT, strength=strength)
 
 
 def bill_and_lamp():
-    both = [bloom(corner, radius=64, threshold=0.8, knee=0.1), from_the_lamps(corner, short)]
+    street = corner
+    calls = [lambda: bloom(street, radius=64, threshold=0.8), lambda: scattered(street, short, radius=64, strength=0.09)]
     size = round(CORNER.width + 140), round(CORNER.height + 140)
-    plain, picture, lamps = read([corner, *both], *size).max(-1)
-    places = {"beside the globe": (876 - 34, 199), "over the bill": (1039, 284 - 22), "beside the bill": (1039 - 62, 350)}
+    plain, picture, lamps = read([corner, *(call() for call in calls)], *size).max(-1)
+    x, y = CORNER.of_a_place(GLOBE_RIGHT)
+    across, down = CORNER.of_a_place(BILL_AT)
+    board, high = CORNER.of_a_place(OPEN_AT)
+    places = {"beside the globe": (x - 34, y), "over the café's board": (board, high - 34), "over the bill": (across, down - 84), "beside the bill": (across - 62, down)}
 
     def risen(shown, place):
-        x, y = round(place[0] - CORNER.x + 70), round(place[1] - CORNER.y + 70)
-        near = slice(y - 3, y + 4), slice(x - 3, x + 4)
+        near = slice(place[1] - 3, place[1] + 4), slice(place[0] - 3, place[0] + 4)
         return f"{shown[near].mean() - plain[near].mean():+.0f}"
 
-    return both, [(name, risen(picture, place), risen(lamps, place)) for name, place in places.items()]
+    return [(kit.source(call), piece(call(), CORNER, 440)) for call in calls], [(name, risen(picture, place), risen(lamps, place)) for name, place in places.items()]
 
 
 # Near and broad apart.
@@ -108,10 +140,9 @@ def halves():
             pictures.append(cutout(drawing if said is None else spread(drawing, **said), CELL, *CELL, ground="#0d0f13"))
             for word in ("near", "broad"):
                 value = "" if said is None else f"{said[word]:g} at {said[word + '_opacity']:.0%}"
-                new = said is not None and before.get((subject, word)) not in (None, value)
+                new = said is not None and before[subject, word] != value
                 rows.append((f"{subject}, {word}", text(value or "none", color=RED if new else INK, font_weight=700 if new else 400)))
-                if said is not None:
-                    before[subject, word] = value
+                before[subject, word] = value
         figures.append(kit.figure(box(*pictures, gap=4), kit.table(rows), label=name))
     return kit.comparison(*figures)
 
@@ -172,14 +203,14 @@ WORDS = [                                       # the eleven settings of a bloom
 def neon():
     """The word three ways: in the colour of its light, in the colour a burnt-out tube has, and with the light apart from both."""
     red, pale = (tubes("HOTEL", 58, 14, color=color, width=5, room=34, down=False) for color in (NEON, "#ffe3d6"))
-    size = red.width, red.height
-    light = saturate(blur(tubes("HOTEL", 58, 14, color="#ff2412", width=9, room=34, down=False), 7), 1.6)
+    near = saturate(blur(tubes("HOTEL", 58, 14, color="#ff2412", width=9, room=34, down=False), 7), 1.6)
     broad = blur(tubes("HOTEL", 58, 14, color="#ff1a08", width=9, room=34, down=False), 20)
-    return size, [
-        ("A red letter in a red fog", "glow(red, radius=26)", glow(red, radius=26)),
-        ("A pale tube, a red light", "glow(pale, radius=26, color=RED)", glow(pale, radius=26, color="#ff2412")),
-        ("Two lights, and the tube last", "stack(broad, near, pale)", stack(layer(broad, blend_mode="plus-lighter"), layer(light, blend_mode="plus-lighter"), pale)),
-    ]
+    ways = {
+        "A red letter in a red fog": lambda: glow(red, radius=26),
+        "A pale tube, a red light": lambda: glow(pale, radius=26, color="#ff2412"),
+        "Two lights, and the tube last": lambda: stack(broad, layer(near, blend_mode="plus-lighter"), pale),
+    }
+    return (red.width, red.height), [(name, kit.source(way), way()) for name, way in ways.items()]
 
 
 # Under the letters, or over them.
@@ -223,36 +254,85 @@ def inside(way: str) -> int:
 # Halation: light that goes through the film and comes back.
 
 BASE = 9.0                                      # how thick the film's base is, in units of the picture
-OFF = 2 * tan(asin(1 / 1.5))                    # how many times that the ring stands off: light that meets the far face at less of a slant leaves the film
-FILM = Part(292, 38, 150, 150, room=70)
-film, film_short = FILM.taken(-2), FILM.taken(-4)
-RED_ONLY = [0, 0, 0, 1.0, 0,
-            0, 0, 0, 0.20, 0,
-            0, 0, 0, 0.05, 0,
-            0, 0, 0, 1, 0]
+OFF = 2 * tan(asin(1 / 1.5))                    # how many times that the light lands off: what meets the far face at less of a slant leaves the film
+FILM = Part(GLOBE_LEFT.seen[0] - 75, GLOBE_LEFT.seen[1] - 75, 150, 150, room=90)
+HOLE = Part(0, 0, 90, 90, room=90)
+FILM_SPEED = (1.0, 0.16, 0.03)                  # what each layer has of the light that comes back: the red one lies lowest
+
+# Every point of light comes back over a flat ring: nothing nearer than ``inner``, and past it less by the fourth power. The places read
+# stand as thick as the light there is strong, so each of them counts for as much as any other.
+THROWN_BACK = CODES + """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    var total = 0.0;
+    for (var index = 0; index < 2400; index++) {
+        let away = params.inner / sqrt(1.0 - 0.97 * (f32(index) + 0.5) / 2400.0);
+        let angle = f32(index) * 2.399963;
+        let there = linear(sample(input0, uv + away * vec2<f32>(cos(angle), sin(angle)) * frame.pixel_ratio / frame.resolution).rgb);
+        total += max(there.r, max(there.g, there.b));
+    }
+    let light = linear(sample(input1, uv).rgb) + params.layers * total / 2400.0 * params.times * params.strength;
+    return vec4<f32>(coded(light), 1.0);
+}
+"""
 
 
-def ring(short: Drawing, base: float = BASE):
-    """The light that was thrown back: none until as far out as the base is thick, and from there on less and less.
+def thrown_back(drawing: Drawing, short: Drawing, *, base: float = BASE, strength: float):
+    """A drawing with a share of the light of its lamps thrown back by a film whose base is so thick."""
+    lamps = blur(bright_pass(short, **LAMPS), 1.6)
+    return shader(THROWN_BACK, lamps, drawing, inner=OFF * base, times=2.0 ** SHORT, strength=strength, layers=FILM_SPEED)
 
-    It is what the light covers when it is swollen that far and blurred, with the swollen light itself cut out of it.
-    """
-    light = bright_pass(short, **LAMPS)
-    swollen = outline(light, "#ffffff", width=OFF * base)
-    back = stack(blur(outline(light, "#ffffff", width=OFF * base + 7), base * 0.7), layer(blur(swollen, 1.2), blend_mode="destination-out"))
-    return color_matrix(back, RED_ONLY)
+
+def pinhole(light: float) -> Graphics:
+    """A black card with a hole in it, four units in radius, before a lamp that is so many times as bright as white."""
+    pen = Graphics(HOLE.width + 2 * HOLE.room, HOLE.height + 2 * HOLE.room)
+    pen.no_stroke()
+    pen.fill("#000000")
+    pen.rect(0, 0, pen.width, pen.height)
+    level = round(255 * float(encoded(np.array(min(light, 1.0)))))
+    pen.fill(f"rgb({level},{level},{level})")
+    pen.circle(pen.width / 2, pen.height / 2, 4)
+    return pen
+
+
+def on_film():
+    """What is put before the film: a pinhole and the near globe, each as it is taken and by the shorter take."""
+    return [(HOLE, pinhole(GLOBE), pinhole(GLOBE * 2.0 ** -SHORT)), (FILM, FILM.taken(), FILM.taken(-SHORT))]
 
 
 def halation():
-    halo = layer(blur(bright_pass(film_short, **LAMPS), 14), opacity=0.55, blend_mode="screen")
-    back = layer(ring(film_short), opacity=0.95, blend_mode="screen")
-    return [
-        ("As it fell on the film", "the street, two stops under", film), ("Spread in the lens", "layer(blur(light, 14))", stack(film, halo)),
-        ("Thrown back by the base", f"layer(ring(short, base={BASE:g}))", stack(film, back)), ("Both, as film has it", "stack(street, halo, back)", stack(film, halo, back)),
-    ]
+    """A point of light and a globe, each as it fell, spread by the lens, thrown back by the film, and with both."""
+    ways = {
+        "As it fell on the film": lambda street, short: street,
+        "Spread in the lens": lambda street, short: scattered(street, short, radius=26, strength=0.05),
+        "Thrown back by the base": lambda street, short: thrown_back(street, short, base=9, strength=0.16),
+        "Both, as film has it": lambda street, short: thrown_back(scattered(street, short, radius=26, strength=0.05), short, base=9, strength=0.16),
+    }
+    parts = on_film()
+    return [(name, kit.source(way), [piece(way(street, short), part, 210) for part, street, short in parts]) for name, way in ways.items()]
 
 
-def section_of_film(width: float = 440, height: float = 232):
+def rings():
+    """The red light that comes back so far from the middle of a point and of the globe, as a share of the most of it.
+
+    It is read off a picture of that light alone, taken so weak that none of it is at white.
+    """
+    found = {}
+    for name, strength, (part, _, short) in zip(("a point", "the globe"), (0.4, 0.05), on_film()):
+        size = round(part.width + 2 * part.room), round(part.height + 2 * part.room)
+        [lit] = read([thrown_back(solid("#000000"), short, strength=strength)], *size)
+        x, y = size[0] // 2, size[1] // 2
+        # Down from the middle, where the globe has no arm.
+        red = [(away, float(decoded(lit[y + away - 1:y + away + 2, x - 2:x + 3, 0] / 255).mean())) for away in range(0, 71, 2)]
+        most = max(amount for _, amount in red)
+        found[name] = [(away, amount / most) for away, amount in red]
+    return found
+
+
+def ring_chart(found: dict):
+    return kit.chart(found, x=(0, 70), y=(0, 1), x_ticks=(0, round(OFF * BASE), 24, 48, 64), y_ticks=(0, 0.5, 1), marked="the globe", names_at={"a point": 21, "the globe": 40}, height=170)
+
+
+def section_of_film(width: float = 440, height: float = 196):
     """A cut through film under one ray: where it goes in, where it is thrown back, and how far off it lands."""
     unit = 5.0
     emulsion, base = 3.2, 15.0
@@ -268,11 +348,11 @@ def section_of_film(width: float = 440, height: float = 232):
         *(line(ray((0, emulsion), (side * lands, down), (side * 2 * lands, emulsion / 2)), stroke=RED, stroke_width=1.6) for side in (-1, 1)),
         *(line(ray((0, emulsion), (side * slant, down)), stroke=ASH, stroke_width=0.8) for side in (-1, 1) for slant in (3, 7)),
         *(path(Path.circle(side * 2 * lands, emulsion / 2, 1.3), fill=RED) for side in (-1, 1)),
-        dimension("the ring", (0, -4), (2 * lands, -4), offset=2, color=RED, font_weight=700),
+        dimension("so far off, or farther", (0, -4), (2 * lands, -4), offset=2, color=RED, font_weight=700),
         dimension("base", (-36, emulsion), (-36, down), anchor="left", offset=4),
         label("emulsion", -36, emulsion / 2, text_align="right", offset=(-8, 4)),
         label("a back painted black takes it here", 0, down + 1, offset=(0, 18)),
-        origin=(width / 2 + 24, 74), unit=unit, width=width, height=height, font_size=11, color=INK)
+        origin=(width / 2 + 24, 66), unit=unit, width=width, height=height, font_size=11, color=INK)
 
 
 # Out of the frame.
@@ -281,8 +361,13 @@ PAST = Part(398, 66, 180, 94, room=70)          # the nearest globe stands just 
 
 
 def cropped():
-    """A bloom of a crop, and a crop of a bloom, with how bright the wall is at the edge that the lamp stands behind."""
-    whole = bloom(PAST.taken(), radius=64, threshold=0.8)
+    """A bloom of a part, and a part of a bloom, each with how bright it is along the edge that the lamp stands behind."""
     alone = Part(PAST.x, PAST.y, PAST.width, PAST.height, room=0)
-    part = bloom(alone.taken(), radius=64, threshold=0.8)
-    return alone, part, whole
+    part, street = alone.taken(), PAST.taken()
+    ways = [("Cut, then lit", alone, lambda: bloom(part, radius=64, threshold=0.8)), ("Lit, then cut", PAST, lambda: bloom(street, radius=64, threshold=0.8))]
+    edge = []
+    for _, taken, way in ways:
+        room = round(taken.room)
+        [lit] = read([way()], round(taken.width + 2 * room), round(taken.height + 2 * room))
+        edge.append(int(lit[room:room + round(PAST.height), room:room + 4].max(-1).mean()))
+    return [(name, kit.source(way), piece(way(), taken, 210), number) for (name, taken, way), number in zip(ways, edge)]

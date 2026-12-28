@@ -22,13 +22,14 @@ WIDTH, HEIGHT, DENSITY = 1360, 640, 2           # the picture in units, and how 
 EYE, TOWARD, LENS = (0.35, 1.55, 2.2), (-0.1, 1.9, -12.0), 34.0
 UNIT = 998                                      # the exposure at which light is stated so that white is 1
 NEAREST = 3.0                                   # how far off is as near as the map of nearness goes: white there, and grey as 1 / distance
-SHORT = 4                                       # the shorter take, in stops under the first
+SHORT = 6                                       # the shorter take, in stops under the first: at so few a globe is no longer white
 
 WARM, SODIUM, NEON, CYAN = "#ffdba6", "#ffc583", "#ff4a30", "#7fe9ff"
 IRON = dict(roughness=0.38, metallic=0.7)
 # Where the globes hang along the street, and how many times as bright as white each thing is that gives light.
 LAMPS = [(-3.1, -6), (-3.1, -16), (-3.1, -26), (-3.1, -36), (3.1, -11), (3.1, -21), (3.1, -31)]
 GLOBE, TUBE, DIGITS, BOARD, PANES = 26.0, 7.0, 2.4, 3.0, 1.15
+GLOBE_RADIUS = 0.19                             # of the ball itself, in metres
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,8 @@ BILL_AT = Place("the bill", (3.55, 1.52, -8.2))
 OPEN_AT = Place("the café", (3.82, 2.75, -6.4))
 BOLLARD = Place("the bollard", (-1.5, 0.75, -1.4))
 WINDOW_AT = Place("the far window", (0.35, 5.0, -52))
+GLOBE_LEFT = Place("the near globe", (-2.4, 3.4, -6))
+GLOBE_FAR = Place("a far globe", (2.4, 3.4, -31))
 
 
 def looking() -> np.ndarray:
@@ -409,7 +412,7 @@ def post(wear: Wearing, x: float, z: float) -> list:
         cylinder(0.022, 0.72, position=(x + side * 0.35, 3.62, z), rotation=(0, 0, pi / 2), material=iron),
         rod((x, 3.3, z), (x + side * 0.42, 3.62, z), 0.014, iron),
         cylinder(0.05, 0.06, position=(hang, 3.6, z), material=iron),
-        sphere(0.19, position=(hang, 3.4, z), material=wear(z, "#fff3dc", emissive=WARM, emissive_strength=GLOBE / UNIT, roughness=0.4)),
+        sphere(GLOBE_RADIUS, position=(hang, 3.4, z), material=wear(z, "#fff3dc", emissive=WARM, emissive_strength=GLOBE / UNIT, roughness=0.4)),
     ]
 
 
@@ -424,8 +427,8 @@ def rod(start, end, radius: float, wearing):
 
 
 def bollards(wear: Wearing) -> list:
-    turned = [(0, 0), (0.13, 0), (0.13, 0.1), (0.1, 0.14), (0.082, 0.2), (0.07, 0.86), (0.095, 0.9), (0.095, 0.94), (0.06, 0.98), (0.09, 1.06), (0.1, 1.13),
-              (0.085, 1.2), (0.045, 1.25), (0, 1.26)]
+    turned = [(0, 0), (0.13, 0), (0.13, 0.1), (0.1, 0.14), (0.082, 0.2), (0.07, 0.86), (0.095, 0.9), (0.095, 0.94), (0.06, 0.975),
+              *((0.1 * sin(turn), 1.12 - 0.14 * cos(turn)) for turn in np.linspace(0.65, pi, 18))]
     deep = [BOLLARD.at[2] - 2.1 * step for step in range(5)]
     made = [lathe(turned, segments=56, position=(BOLLARD.at[0], 0, z), material=wear(z, "#101316", **IRON)) for z in deep]
     for near, far in zip(deep, deep[1:]):
@@ -508,7 +511,7 @@ def lights() -> list:
     lamps = []
     for x, z in LAMPS:
         hang = x + (0.7 if x < 0 else -0.7)
-        lamps.append(point_light((hang, 3.4, z), intensity=150, color=SODIUM, radius=0.19, shadows=z > -17))
+        lamps.append(point_light((hang, 3.4, z), intensity=150, color=SODIUM, radius=GLOBE_RADIUS, shadows=z > -17))
     x, y, z = SIGN_AT.at
     lamps.append(rect_light((x + 0.34, y, z - 0.1), (4.6, y - 0.5, z - 0.1), width=0.1, height=2.7, intensity=95, color="#ff3a22"))
     x, y, z = OPEN_AT.at
@@ -527,6 +530,15 @@ def view(under: bool = False):
     return camera((EYE[0], turn * EYE[1], EYE[2]), (TOWARD[0], turn * TOWARD[1], TOWARD[2]), fov=f"{LENS}deg")
 
 
+def beside_the_wall():
+    """A camera as far back as the other, close to the left wall and lower, so that the nearest bollard stands before the bill.
+
+    It looks straight down the street, so what is as far off by it is as far off by the other, and one map of nearness serves both.
+    """
+    x, y = -4.17, 1.12
+    return camera((x, y, EYE[2]), (x, y, -12), fov=2 * atan2(HEIGHT, WIDTH))
+
+
 def shot(made: Callable) -> np.ndarray:
     """A scene drawn once by a renderer of its own that is then let go: rows of pixels of red, green and blue, from 0 to 1."""
     @sketch(size=(WIDTH, HEIGHT))
@@ -540,14 +552,14 @@ def shot(made: Callable) -> np.ndarray:
     return pixels.astype(np.float32)
 
 
-def seen(bodies: Callable, *lamps, under: bool = False, exposure: float = 1, **said):
-    return scene(*bodies(), *lamps, view(under), exposure=UNIT * exposure, tonemap="none", background="#000000", samples=4,
+def seen(bodies: Callable, *lamps, under: bool = False, through=None, exposure: float = 1, **said):
+    return scene(*bodies(), *lamps, through() if through else view(under), exposure=UNIT * exposure, tonemap="none", background="#000000", samples=4,
                  **{"ambient_intensity": 0.02, "ambient_color": "#8fa8d8"} | said)
 
 
-def metered(under: bool) -> np.ndarray:
+def metered(under: bool = False, through=None) -> np.ndarray:
     """The light of the street, by two exposures: what is burnt out in the longer is read from the other."""
-    long, short = (decoded(shot(lambda: seen(lambda: street(ground=not under), *lights(), under=under, exposure=exposure))) for exposure in (1, 1 / 32))
+    long, short = (decoded(shot(lambda: seen(lambda: street(ground=not under), *lights(), under=under, through=through, exposure=exposure))) for exposure in (1, 1 / 32))
     return np.where(long.max(-1, keepdims=True) < 0.9, long, short * 32).astype(np.float32)
 
 
@@ -588,7 +600,7 @@ def blackened(thing):
 
 
 LIGHT, NEARNESS_OF, WATER_AT = photographed()
-#: What a screen can show of it, and the same at a sixteenth of the exposure, where a lamp is not yet white.
+#: What a screen can show of it, and the same at a sixty-fourth of the exposure, where a lamp is not yet white.
 LONG_TAKE, SHORT_TAKE = developed(LIGHT), developed(LIGHT, -SHORT)
 NEAR_MAP, WATER_MAP = picture(NEARNESS_OF), picture(np.repeat(WATER_AT, 3, axis=2))
 
@@ -611,3 +623,17 @@ class Part:
 
     def taken(self, stops: float = 0) -> Image:
         return developed(self.of(LIGHT), stops)
+
+    def of_a_place(self, place: Place) -> tuple[int, int]:
+        """The pixel of what this part takes, at one to a unit, that a place of the street is seen at."""
+        x, y = place.seen
+        return round(x - self.x + self.room), round(y - self.y + self.room)
+
+
+def past_the_bollard():
+    """The near bollard before the lit bill, from beside the wall: the picture, its shorter take, how near each part is, and its size."""
+    x, y, across, down = 1047, 118, 236, 262
+    cut = lambda rows: rows[y * DENSITY:(y + down) * DENSITY, x * DENSITY:(x + across) * DENSITY]
+    light = cut(metered(through=beside_the_wall))
+    near = cut(shot(lambda: seen(lambda: street(near=True), through=beside_the_wall, ambient_intensity=0)))
+    return developed(light), developed(light, -SHORT), picture(near), (across, down)
