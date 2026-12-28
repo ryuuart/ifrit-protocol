@@ -117,7 +117,7 @@ is part of the body, and may use whatever the body may.
 sketch's clock as a live value: `time()` is another in every frame. It goes
 wherever a signal goes, `box(rotate=time)`, and is read in the function of a
 canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
-*Values that change* tells of. `sigil.use_bounds(card)` is asked likewise, for
+*Values that change* tells of. It is the very same live value each time a save has the body run again. `sigil.use_bounds(card)` is asked likewise, for
 where a thing is seen: *What is to follow a thing*, below.
 
 | What | Runs |
@@ -8373,11 +8373,29 @@ edited:
   called, or a name at the top of the file that it read, such as the stylesheet
   it gave or a table that `@kind` puts functions in, has the body run again, with the clock going on, so that the edit
   shows. Things are made anew then, and what was assigned to them is not, so they
-  start as the body has them and come in as they did at first. A signal
+  start as the body has them. A signal
   takes up the value it had, and so does a plain variable that a later function
   holds, by its name, as a default argument or bound with `partial`, and a name at
   the top of the file. The rows of a list are run for the list as it had become,
   and each goes on with what it had. The steps of a `time_step` are counted on.
+
+**Where the body runs again, the page it shows stays the one it is.** What the new run
+answered is matched with what is shown, in the order it stands in or by its `key`, as the
+rows of a list are, and only what is another is laid out and painted. The time, the pointer and the
+keys go on, and so does what the graphics device keeps from frame to frame. What follows from it:
+
+- A thing with a `transition` moves to the value that a save gave it, as it does to
+  one it is assigned, and one that was on its way goes on. What is as it was does not come in again:
+  a `starting_style` plays for what the save put on the page.
+- What was on its way out, by an `ending_style`, is gone at once, and so is what the save took off the
+  page: the run that it was of, and whatever moved it, has ended.
+- What follows a live value of the body is painted once more, since that is another value by then, and so is
+  what shows a function or an object of a class of the sketch's own files.
+- A composition that reads the frame before with `previous()` begins as at first, with nothing before it.
+- The first frame waits for the videos in it, as the first of all does.
+
+The page, the time and all else begin anew where the settings in `@sketch(...)` were edited together with the body,
+at a restart, and for a function under another name, of another file or declared at a prompt.
 
 What was one object before a save is one after it, in the list a frame function goes
 through, in a signal, in the rows that show it and wherever else it is held; and a row whose item
@@ -8439,7 +8457,10 @@ The version before goes on until the new one has drawn a frame, and its cleanups
 run then, once, after the new body has. A new version that raises, in a row or in
 its first frame, with values it was given begins anew without them, which is
 reported. Only one that fails then too, or is not read, or fails in its body,
-is given up: its cleanups run, and the one before it never stopped. Code that was put in
+is given up: its cleanups run, and the one before it goes on, showing what it showed. After
+one that failed in its body the page was never another. After one that failed in its first frame, which had
+the page by then, the page is put back as it was, but for what was under way: a `transition` has
+arrived, and what was on its way out is gone. Code that was put in
 place and fails in its first frame is put back. Either way what the failed version did to
 the variables, signals, things and lists that the one before it holds, and to what the files beside
 the sketch have at their tops, is put back
