@@ -11,7 +11,7 @@
 # filled by uv where uv is on the PATH, which finds a Python by itself, and
 # by the venv and pip of python3 where it is not. PYTHON names another
 # Python either way. Every step is safe to repeat, so running it again after
-# a pull rebuilds only what changed.
+# a pull rebuilds only what changed. On Windows setup.ps1 does the same.
 #
 # Nothing here asks for root. A missing compiler or toolchain stops the
 # script with what to install; a missing graphics driver or `fc-cache` is

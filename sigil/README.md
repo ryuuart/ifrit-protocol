@@ -80,14 +80,22 @@ uv pip install "sigil-sketch @ git+https://github.com/ryuuart/ifrit-protocol#sub
 `packaging/sigil_build.py`: it builds `engines/blitz`, stands the library
 beside the extension and hands the rest to maturin.
 
-To work on the tree, run `./setup.sh`, on a new clone and again after a pull.
-It needs Rust, a C compiler and either `uv`, which finds a Python by itself, or
-a `python3` new enough; what is missing it names, with how to get it.
-`./setup.sh --help` says what it takes. It makes `.venv` with `uv` where that is on the
-`PATH` and with Python's own `venv` where it is not, and does the same with either:
-it installs what the build and the tests need, builds the extension and the page
-engine, installs the tests' fonts and ends with `sigil info`. The window it leaves
-out. By hand, from this directory:
+To work on the tree, run `./setup.sh`, on a new clone and again after a pull,
+or on Windows
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+Either script needs Rust, a C compiler, which on Windows is that of Visual
+Studio's C++ build tools, and `uv`, which finds a Python by itself, or in place of
+`uv` a Python new enough. What is missing it names, with how to get it;
+`./setup.sh --help` and `Get-Help .\setup.ps1 -Detailed` say what it takes. It
+makes `.venv` with `uv` where that is on the `PATH` and with Python's own `venv`
+where it is not, and does the same with either: it installs what the build and the
+tests need, builds the extension and the page engine, installs the tests' fonts,
+except on Windows, and ends with `sigil info`. The window it leaves out. By hand,
+from this directory:
 
 ```sh
 uv venv --python '>=3.11' .venv      # or: python3 -m venv .venv
@@ -101,6 +109,19 @@ VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop --release  # the same, optimise
 cargo test --workspace               # the primitives' tests
 .venv/bin/python python/benches/elements.py   # what a frame of sigil.elements costs, stage by stage; needs the release build
 .venv/bin/python -m sigil info       # what this machine draws with
+```
+
+On Windows the programs of the environment are in `.venv\Scripts` and not in `.venv/bin`,
+and a variable is set on a line of its own:
+
+```powershell
+uv venv --python '>=3.11' .venv
+uv pip install 'maturin~=1.9' pytest pyright numpy pillow
+$env:VIRTUAL_ENV = "$PWD\.venv"; .venv\Scripts\maturin.exe develop
+$env:PYTHON3 = "$PWD\.venv\Scripts\python.exe"          # what the build of the page engine runs, where python is not on the PATH
+Push-Location engines\blitz; cargo build --release; Pop-Location
+Push-Location hosts\window; cargo build --release; Pop-Location
+.venv\Scripts\python.exe -m sigil info
 ```
 
 `maturin develop` installs the package in place, so editing a `.py` file
@@ -133,7 +154,9 @@ A test that reads exact advances names an instrument family, a font in
 `assets/fonts` made to have one known property, and fails with the
 command to run when the machine does not have it.
 `assets/fonts/install.py` copies those fonts into the current user's font
-directory on Linux and macOS, and `--remove` deletes them again.
+directory on Linux and macOS, and `--remove` deletes them again. On Windows
+they are installed by hand: select the files in the Explorer and choose
+Install.
 
 ## The rules new work follows
 
@@ -629,5 +652,15 @@ and drops their machinery:
   `guest.publishing`, `guest.publication`, `guest.width` and `guest.height` are found and that
   `guest.wide` is not. Until then print the name of the attribute alone, as
   `sketches/import_native.py` does.
+- `setup.ps1` and the lines for Windows above are written from what the build and
+  `setup.sh` do, and have been run on no Windows machine.
+- `assets/fonts/install.py` refuses to run on Windows, so the tests that name an
+  instrument family fail there until the fonts are installed by hand. It was meant to
+  install them as it does elsewhere: a copy in `%LOCALAPPDATA%\Microsoft\Windows\Fonts`,
+  a value of the registry for each under
+  `HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\Fonts` that holds its path,
+  and word to the session that there is a new font. A test should assert that a program
+  started afterwards answers true to `sigil.text.installed("Sigil Instrument Sans")`, and
+  false after `--remove`.
 - Audio and capture devices are not adapted yet, and a video written of a
   sketch has no sound.

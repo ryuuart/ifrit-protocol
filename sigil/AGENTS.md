@@ -12,7 +12,7 @@ the rules and does not extend a departure.
 From `sigil/`. Run the narrowest one that covers the change.
 
 ```sh
-./setup.sh                                                        # makes .venv and builds everything: on a new clone, and after a pull
+./setup.sh                                                        # makes .venv and builds everything: on a new clone, and after a pull; setup.ps1 on Windows
 .venv/bin/python -m pytest python/tests/test_shapes.py            # one module's tests
 .venv/bin/python -m pytest python/tests/test_shapes.py -k star    # one test
 cargo test -p sigil-layout                                        # one crate
@@ -25,6 +25,10 @@ VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop                  # rebuild the 
 (cd engines/blitz && cargo test)                                  # the page engine, a workspace of its own
 (cd hosts/window && cargo test)                                   # the window host, a workspace of its own
 ```
+
+On Windows the programs of `.venv` are in `.venv\Scripts`, as in
+`.venv\Scripts\python.exe -m pytest`, and `README.md` has the lines that set a
+variable as PowerShell takes them.
 
 Once, before a push: `.venv/bin/python -m pytest python/tests -q` and
 `cargo test --workspace`.
