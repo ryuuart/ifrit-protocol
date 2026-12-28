@@ -1,4 +1,4 @@
-"""Ten finishes on five stocks, and under each the twelve amounts it is made of, read from the finish."""
+"""Ten finishes on six stocks, and under each the twelve amounts it is made of, read from the finish."""
 
 from dataclasses import replace
 
@@ -20,7 +20,8 @@ FINISHES: dict[str, Finish] = {
     "Ink": INK, "Metallic ink": METALLIC_INK, "Foil": FOIL, "Foil, raised": RAISED_FOIL, "Leaf, matt": MATT_LEAF, "Leaf, burnished": BURNISHED_LEAF,
     "Varnish": VARNISH, "Blind emboss": BLIND_EMBOSS, "Deboss": DEBOSS, "Foil with a film": FILMED_FOIL,
 }
-SAID = {"smooth": "calendered between rolls: no grain to speak of", "cotton": "dried on a felt, and keeps its grain", "laid": "lifted on wires, with chains across them",
+SAID = {"smooth": "calendered between rolls: no grain to speak of", "cotton": "dried on a felt, and keeps its grain", "laid": "ribbed by the wires it was lifted on: foil parts down the lines between them",
+        "laid, chained": "wires across, sewn to chains that run down: foil bridges them",
         "cloth": "threads: foil sits on their crowns, with a hole where four of them meet", "goatskin": "pebbles, and foil parts at each crease"}
 
 
@@ -29,7 +30,7 @@ def strip(stock: str):
     stamps, wide = [], CELL * len(FINISHES)
     for place, finish in enumerate(FINISHES.values()):
         x, y = CELL * (place + 0.5), 0.50 * TALL
-        if finish.clearcoat and stock in ("smooth", "cotton", "laid"):       # a gloss is hardly seen on a pale sheet, so half of it lies over ink
+        if finish.clearcoat and stock in ("smooth", "cotton", "laid", "laid, chained"):       # a gloss is hardly seen on a pale sheet, so half of it lies over ink
             stamps.append((Path.rect(x, 5, 0.5 * CELL - 5, TALL - 10), replace(INK, color=NIGHT)))
         # Leaf comes in squares, so it is given squares that a die of this size can show.
         stamps.append((pomegranate(x, y, REACH, solid=True), replace(finish, leaf=22, seed=place) if finish.leaf else finish))
