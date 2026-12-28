@@ -21,7 +21,7 @@ FINISHES: dict[str, Finish] = {
     "Varnish": VARNISH, "Blind emboss": BLIND_EMBOSS, "Deboss": DEBOSS, "Foil with a film": FILMED_FOIL,
 }
 SAID = {"smooth": "calendered between rolls: no grain to speak of", "cotton": "dried on a felt, and keeps its grain", "laid": "lifted on wires, with chains across them",
-        "cloth": "threads: foil sits on their crowns", "goatskin": "pebbles, and foil parts at each crease"}
+        "cloth": "threads: foil sits on their crowns, with a hole where four of them meet", "goatskin": "pebbles, and foil parts at each crease"}
 
 
 def strip(stock: str):

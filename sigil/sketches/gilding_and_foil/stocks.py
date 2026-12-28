@@ -50,7 +50,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 # A grain of one's own is stretched over the whole sheet, so each is told how large that is to be drawn in its units.
 
-def cloth(width: float, height: float, thread: float = 2.4, tooth: float = 0.5) -> Stock:
+def cloth(width: float, height: float, thread: float = 3.2, tooth: float = 0.95) -> Stock:
     """Book cloth, a thread so many units wide."""
     return Stock(CLOTH_COLOR, roughness=0.9, tooth=tooth, fibres=0, grain=shader(WEAVE, size=(width, height), thread=thread))
 

@@ -11,8 +11,8 @@ from sigil.elements import Tree, box, canvas, rule, text
 from sigil.finishing import (BLIND_EMBOSS, BURNISHED_LEAF, DEBOSS, FILMED_FOIL, FOIL, INK, METALLIC_INK, RAISED_FOIL, VARNISH)
 from sigil.text import hyphenate
 
-from gilding_and_foil.die import net, pomegranate
-from gilding_and_foil.shape import BOARD, CASE, FLAP, HIGH, PAGE, SPINE, UNIT, WRAPPER
+from gilding_and_foil.die import net, pointed, pomegranate, turned
+from gilding_and_foil.shape import BOARD, CASE, FLAP, HIGH, PAGE, SPINE, TURN, UNIT, WRAPPER
 
 ROMAN, HAIRLINED = "Iowan Old Style, Charter, Georgia, serif", "Didot, Bodoni 72, serif"
 
@@ -23,14 +23,14 @@ BLACK, RED, NIGHT, PAPER = "#1c1b18", "#b3261e", "#161a2c", "#efe7d6"
 GRAINS = fills.turbulence(("#303030", 0.3), ("#d0d0d0", 0.7), type="fractalNoise", base_frequency=0.4, num_octaves=2, seed=5)
 #: What each colour of the three sheets is printed in: said once, and handed to every one of them.
 FINISHES = {
-    GILT: replace(FOIL, roughness=0.2, struck=-1.0, reach=0.24),
+    GILT: replace(FOIL, roughness=0.12, struck=-1.0, reach=0.15, pressed=0.93, bowed=0),
     RAISED: replace(RAISED_FOIL, reach=0.25),
     FILMED: replace(FILMED_FOIL, film=(170, 290)),
     LEAF: replace(BURNISHED_LEAF, leaf=70, seed=5),
     SHELL: replace(METALLIC_INK, color="#b98a35", metallic=1, roughness=0.36, skin=GRAINS),
     GLOSS: replace(VARNISH, bowed=0),
     PRESSED: replace(DEBOSS, raised=-3),
-    PUSHED: replace(BLIND_EMBOSS, raised=3),
+    PUSHED: BLIND_EMBOSS,
     BLACK: replace(INK, struck=-0.8, pressed=0.5),
     RED: replace(INK, color=RED, struck=-0.8, pressed=0.5),
     NIGHT: replace(INK, color=NIGHT),
@@ -55,36 +55,51 @@ def drawn(draw, width: float, height: float) -> Tree:
     return tree
 
 
+def lettered(pen: Graphics, said: str, left: float, width: float, line: float, size: float, spaced: float) -> None:
+    pen.text(said, left, line, font_family=HAIRLINED, font_size=size, font_weight=700, letter_spacing=spaced, text_align="center", width=width)
+
+
+def backed(pen: Graphics, color: str, left: float, across: float, high: float) -> None:
+    """What is stamped on the spine: a name, four fruits, and bands of gold that go all the way over, for there the light runs along them."""
+    middle = left + across / 2
+    pen.no_stroke()
+    pen.fill(color)
+    for line, thick in ((24, 14), (40, 2), (150, 2), (162, 12), (174, 2), (high - 60, 2), (high - 48, 12), (high - 36, 2), (high - 16, 14)):
+        pen.rect(left + 2, line - thick / 2, across - 4, thick)
+    step = (high - 60 - 174) / 4
+    for place in range(4):
+        y = 174 + step * (place + 0.5)
+        pen.path(pomegranate(middle, y, 54))
+        if place:
+            pen.path(turned(pointed(across / 2 - 12, 11), middle, y - step / 2, 90))
+            pen.path(turned(pointed(across / 2 - 12, 11), middle, y - step / 2, -90))
+            pen.circle(middle, y - step / 2, 5)
+    lettered(pen, "CENNINO", left, across, 88, 20, 1)
+    lettered(pen, "CENNINI", left, across, 119, 20, 1)
+
+
 def case() -> Tree:
-    """The case before it is folded round its book: a turn-in, the back board, a joint, the spine, a joint, the front board, a turn-in."""
-    wide, high = CASE["long"] * UNIT, HIGH * UNIT
+    """The case before it is folded round its book: a turn-in, the back board, a joint, the spine, a joint, the front board, a turn-in, and one more at head and at tail."""
+    wide, high, over = CASE["long"] * UNIT, HIGH * UNIT, TURN * UNIT
     front, back, spine = (CASE[name] * UNIT for name in ("front", "back", "spine"))
     board, across = BOARD * UNIT, SPINE * UNIT
 
     def draw(pen: Graphics) -> None:
-        def lettered(said: str, left: float, width: float, line: float, size: float, spaced: float) -> None:
-            pen.text(said, left, line, font_family=HAIRLINED, font_size=size, font_weight=700, letter_spacing=spaced, text_align="center", width=width)
-
+        pen.translate(0, over)
         frame(pen, GILT, front, 0, board, high, (30, 5), (40, 1.4))
         inner, top = 49, 252
         net(pen, GILT, front + inner, top, board - 2 * inner, high - top - inner, 3, 3, fruit=0.385)
         frame(pen, GILT, front + inner, top, board - 2 * inner, high - top - inner, (0, 1.4))
         for line, thick in ((242, 3.4),):
             pen.rect(front + inner, line - thick / 2, board - 2 * inner, thick)
-        lettered("THE BOOK", front, board, 126, 68, 6)
-        lettered("OF THE ART", front, board, 198, 55, 5)
-        # On the spine rules go all the way over, for there the light runs along them.
-        for line, thick in ((26, 5), (36, 1.4), (150, 1.4), (158, 4), (high - 158, 4), (high - 150, 1.4), (high - 36, 1.4), (high - 26, 5)):
-            pen.rect(spine + 3, line - thick / 2, across - 6, thick)
-        for place in range(4):
-            pen.path(pomegranate(spine + across / 2, 228 + place * (high - 2 * 228) / 3, 58))
-        lettered("CENNINO", spine, across, 88, 23, 1)
-        lettered("CENNINI", spine, across, 120, 23, 1)
+        lettered(pen, "THE BOOK", front, board, 126, 68, 6)
+        lettered(pen, "OF THE ART", front, board, 198, 55, 5)
+        backed(pen, GILT, spine, across, high)
         frame(pen, PRESSED, front, 0, board, high, (13, 8))
         frame(pen, PRESSED, back, 0, board, high, (13, 8), (30, 3))
         pen.path(pomegranate(back + board / 2, high / 2, 210))
 
-    return drawn(draw, wide, high)
+    return drawn(draw, wide, high + 2 * over)
 
 
 def wrapper() -> Tree:
@@ -99,7 +114,7 @@ def wrapper() -> Tree:
         pen.fill(NIGHT)
         pen.rect(0, 0, wide, high)
         # Nothing is laid on a fold, where varnish would crack.
-        rest = paths.union(Path.rect(narrow, 0, spine - narrow - 14, high), Path.rect(spine + 14, 0, across - 28, high))
+        rest = paths.union(Path.rect(narrow + 14, 0, spine - narrow - 28, high), Path.rect(spine + 14, 0, across - 28, high))
         with pen.layer(clip=rest):
             net(pen, GLOSS, spine + across / 2 - 6 * 150, 0, 12 * 150, high, 12, 4, fruit=0.385)
         # A die that covers another shows both, so the great fruit and the letters have a field of their own.
@@ -121,10 +136,9 @@ def wrapper() -> Tree:
         canvas(ground, position="absolute", inset=0), *title, along,
         box(text("Of the laying of gold", font_size=25, font_style="italic", color=GILT, line_height=1.15),
             text(hyphenate("How a ground is built up of gesso and clay, how leaf is laid on it, and with what stone, and on what sort of day, it is rubbed until it can hold a window."), text_align="justify"),
-            classes="flap", left=flap + 26),
-        box(text("Of this wrapper", font_size=25, font_style="italic", color=GILT, line_height=1.15),
+            text("Of this wrapper", font_size=25, font_style="italic", color=GILT, line_height=1.15, margin_top=16),
             text(hyphenate("One solid of night blue, a net in clear varnish over it, a title in raised foil, and one fruit in silver foil under a clear film."), text_align="justify"),
-            classes="flap", left=30),
+            classes="flap", left=flap + 26),
     ])
     return tree
 

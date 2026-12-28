@@ -1,7 +1,9 @@
 """What is said before the sections: the three sheets flat in their colours, the shortest sketch there is, and where gold looks."""
 
 from dataclasses import fields
-from math import atan, atan2, cos, degrees, sin
+from math import atan, atan2, cos, degrees, pi, sin
+
+import numpy as np
 
 from sigil import Graphics, finishing, kit
 from sigil.elements import box, canvas, grid, image, text
@@ -11,9 +13,9 @@ from sigil.world import camera, lumens, plane, rect_light
 
 from gilding_and_foil import hero
 from gilding_and_foil.artwork import (BLACK, FILMED, FINISHES, GILT, GLOSS, GRAINS, LEAF, NIGHT, PAPER, PRESSED, PUSHED, RAISED, RED, SHELL, case, spread, wrapper)
-from gilding_and_foil.look import ASH, INKED, filled, stroked, words
+from gilding_and_foil.look import ASH, CREAM, INKED, filled, stroked, words
 from gilding_and_foil.look import RED as ACCENT
-from gilding_and_foil.shape import BOARD, CASE, FLAP, HIGH, PAGE, SPINE, WRAPPER
+from gilding_and_foil.shape import BOARD, CASE, FLAP, HIGH, PAGE, SPINE, THICK, TURN, WRAPPER
 from gilding_and_foil.stocks import CLOTH_COLOR
 
 NAMES = {
@@ -33,15 +35,15 @@ def as_written(name: str, made: Finish) -> str:
 
 def artwork():
     """The three sheets at one scale, each on its stock, with the lines they are folded along and how long each part is."""
-    sheets = [("The case, on cloth", case(), CLOTH_COLOR, HIGH, [("turn-in", CASE["back"]), ("back board", BOARD), ("", CASE["spine"] - CASE["back"] - BOARD), ("spine", SPINE),
-                                                                 ("", CASE["front"] - CASE["spine"] - SPINE), ("front board", BOARD), ("turn-in", CASE["back"])]),
+    sheets = [("The case, on cloth", case(), CLOTH_COLOR, CASE["high"], [("turn-in", CASE["back"]), ("back board", BOARD), ("joint", CASE["spine"] - CASE["back"] - BOARD), ("spine", SPINE),
+                                                                        ("joint", CASE["front"] - CASE["spine"] - SPINE), ("front board", BOARD), ("turn-in", CASE["back"])]),
               ("The title, on a laid sheet", spread(), "#efe7d6", PAGE[1], [("plate", PAGE[0]), ("title", PAGE[0])]),
               ("The wrapper, on a smooth sheet", wrapper(), "#f1eadc", HIGH, [("flap", FLAP), ("back", BOARD), ("spine", SPINE), ("front", BOARD), ("flap", FLAP)])]
     long = CASE["long"] + 2 * PAGE[0] + WRAPPER["long"]
     gap = 22
     scale = (1360 - 2 * gap) / long                 # units of the page to one of the scene
 
-    def folded(parts, high: float):
+    def folded(parts, high: float, over: float):
         def lines(pen: Graphics) -> None:
             at = 0.0
             for name, wide in parts:
@@ -50,19 +52,42 @@ def artwork():
                 if at:
                     stroked(pen, ACCENT, 0.7, (3, 3))
                     pen.line(at, 0, at, high)
-                if name and wide * scale > 26:
-                    words(pen, name, at + wide * scale / 2, high + 12, 10, INKED, 500, "center")
-                    words(pen, f"{100 * wide:.0f}", at + wide * scale / 2, high + 24, 9.5, ASH, align="center")
+                # A part too narrow for its name has it a line lower.
+                lower, middle = (0 if wide * scale > 26 else 25), at + wide * scale / 2
+                if lower:
+                    stroked(pen, ACCENT, 0.7)
+                    pen.line(middle, high + 4, middle, high + 26)
+                words(pen, name, middle, high + 12 + lower, 10, INKED, 500, "center")
+                words(pen, f"{100 * wide:.0f}", middle, high + 24 + lower, 9.5, ASH, align="center")
                 at += wide * scale
             stroked(pen, ACCENT, 0.7)
             pen.line(at, high, at, high + 16)
+            if over:
+                # What is turned in at head and tail, with the corners cut off so that no more than two lie on one another.
+                side, long = parts[0][1] * scale, at
+                filled(pen, kit.PALETTE.background)
+                for x, way in ((0, 1), (long, -1)):
+                    for y, down in ((0, 1), (high, -1)):
+                        pen.polygon([(x - way, y - down), (x + way * (side - 3), y - down), (x - way, y + down * (over - 3))])
+                stroked(pen, ACCENT, 0.7, (3, 3))
+                for y in (over, high - over):
+                    pen.line(0, y, long, y)
+                for y in (over / 2, high - over / 2):
+                    words(pen, f"turn-in, {100 * over / scale:.0f}", side + 5, y + 3.2, 9, CREAM)
+                # How high a board is stands beside it, along the fold of the turn-in.
+                filled(pen, CREAM)
+                pen.push()
+                pen.translate(side / 2 + 3.2, high / 2)
+                pen.rotate(-pi / 2)
+                words(pen, f"{100 * (high - 2 * over) / scale:.0f} high", 0, 0, 9, CREAM, align="center")
+                pen.pop()
         return lines
 
     shown = []
     for name, tree, stock, high, parts in sheets:
-        wide, tall = sum(each for _, each in parts) * scale, high * scale
-        shown.append(box(text(name, classes="small"), box(image(tree, width=wide, height=tall, background=stock), canvas(folded(parts, tall), position="absolute", left=0, top=0, width=wide + 1, height=tall + 28),
-                                                         position="relative", width=wide, height=tall + 28), gap=6))
+        wide, tall, over = sum(each for _, each in parts) * scale, high * scale, TURN * scale if stock == CLOTH_COLOR else 0
+        shown.append(box(text(name, classes="small"), box(image(tree, width=wide, height=tall, background=stock), canvas(folded(parts, tall, over), position="absolute", left=0, top=0, width=wide + 1, height=tall + 52),
+                                                         position="relative", width=wide, height=tall + 52), gap=6))
     entries = grid(*(box(box(background=color, width=26, height=26, flex_shrink=0),
                          box(text(NAMES[color][0], classes="small"), text(as_written(NAMES[color][1], finish), classes="code", font_size=9.4, line_height=1.3), gap=1),
                          flex_direction="row", gap=9) for color, finish in FINISHES.items()),
@@ -94,59 +119,62 @@ def gilt(time):
 def fewest(time):
     # The listing is whole: what is above the function and what hands it the clock stand with it.
     written = kit.source(gilt).replace("def gilt(time):", "@sketch(size=(1100, 275))\ndef gilt():\n    time = use_time()")
-    return kit.listing(IMPORTS + "\n" + written, font_size=9.6, line_height=1.45, marked=("FOIL", "sheet", "rect_light")), box(gilt(time), height=167)
+    return kit.listing(IMPORTS + "\n" + written, font_size=9.6, line_height=1.45, marked=("FOIL", "sheet", "rect_light")), box(
+        box(gilt(time), height=167),
+        grid(*(box(box(gilt(lambda at=at: at), height=53), text(f"at {at:g} s", classes="tiny"), gap=2) for at in (0, 2, 4)), grid_template_columns="repeat(3, 1fr)", gap=8), gap=8)
 
 
 def where_it_looks(time):
-    """The book from above, as it stands in the picture: the eye, where its board sends the line of sight, and the lamp."""
-    lamp = hero.PANELS["Lamp"]
-    at = (hero.STOOD[0] + 0.6, hero.STOOD[2] + 0.5)
-    spread_of = atan(lamp.width / 2 / lamp.distance)
+    """The book from above, as it stands in the picture and to scale: the eye, where three places of the board send the line of sight, and the lamp."""
+    lamp = hero.LAMPS["Lamp"]
+    spread_of = atan(lamp.width / 2 / lamp.away)
+    places = 0.10, BOARD / 2, BOARD - 0.10
 
-    def now() -> tuple[float, float, float]:
-        """How far round the board faces, where it sends the line of sight, and where the lamp stands."""
+    def now():
+        """How far round the board faces, where the lamp is, and from each of the three places where it sends the line of sight and how far aside of the lamp."""
         sway = hero.sway(time())
-        faces = hero.TURNED + sway
-        toward = atan2(hero.EYE[0] - at[0], hero.EYE[2] - at[1])
-        return faces, 2 * faces - toward, lamp.azimuth + hero.PANELS_TURN * sway
+        faces, stands, rays = hero.TURNED + sway, lamp.stands(hero.LAMP_TURN * sway), []
+        for across in places:
+            at = hero.stood((across, HIGH / 2, THICK / 2), hero.STOOD, faces)
+            sent = hero.mirrored(hero.EYE, at, faces)[0]
+            rays.append((at, sent, sent - atan2(stands[0] - at[0], stands[2] - at[2])))
+        return faces, stands, rays
 
     def apart() -> str:
-        _, sent, stands = now()
-        return f"{abs(degrees(sent - stands)):.0f}°"
+        return f"{abs(degrees(now()[2][1][2])):.0f}°"
 
     def plan(pen: Graphics) -> None:
-        faces, sent, stands = now()
-        toward = 2 * faces - sent
-        x, y, long = 86, 34, 210
-        meets = abs(sent - stands) < spread_of
+        faces, stands, rays = now()
+        scale = (pen.width - 40) / 9.2
+        left, top = 46 - scale * hero.STOOD[0], 50 - scale * hero.STOOD[2]
 
-        def place(turned: float, far: float) -> tuple[float, float]:
-            return x + far * sin(turned), y + far * cos(turned)
+        def on(x: float, _, z: float) -> tuple[float, float]:
+            return left + scale * x, top + scale * z
 
-        filled(pen, kit.PALETTE.cell)
-        pen.polygon([(x, y), place(stands - spread_of, long), place(stands + spread_of, long)])
-        stroked(pen, INKED, 1)
-        pen.line(x, y, *place(toward, long))
-        stroked(pen, ACCENT if meets else INKED, 2 if meets else 1)
-        pen.line(x, y, *place(sent, long - 6))
-        stroked(pen, ASH, 0.8, (3, 3))
-        pen.line(x, y, *place(faces, 176))
+        for at, sent, aside in rays:
+            meets = abs(aside) < spread_of
+            # As far as the lamp, or to the edge of the drawing where that is nearer.
+            far = min(np.hypot(stands[0] - at[0], stands[2] - at[2]), ((pen.width - left) / scale - at[0]) / sin(sent))
+            stroked(pen, ASH, 0.8)
+            pen.line(*on(*hero.EYE), *on(*at))
+            stroked(pen, ACCENT if meets else INKED, 2 if meets else 1)
+            pen.line(*on(*at), *on(at[0] + far * sin(sent), 0, at[2] + far * cos(sent)))
         filled(pen, CLOTH_COLOR)
-        half, thick = 44, 21
-        ends = [(-half, 0), (half, 0), (half, -thick), (-half, -thick)]
-        pen.polygon([(x + along * cos(faces) + out * sin(faces), y - along * sin(faces) + out * cos(faces)) for along, out in ends])
-        stroked(pen, "#d9a520", 2)
-        pen.line(x - half * cos(faces), y + half * sin(faces), x + half * cos(faces), y - half * sin(faces))
+        corners = [(0, THICK / 2), (BOARD, THICK / 2), (BOARD, -THICK / 2), (0, -THICK / 2), (-0.17, 0)]
+        pen.polygon([on(*hero.stood((x, 0, z), hero.STOOD, faces)) for x, z in corners])
+        stroked(pen, "#d9a520", 2.5)
+        pen.line(*on(*hero.stood((0, 0, THICK / 2), hero.STOOD, faces)), *on(*hero.stood((BOARD, 0, THICK / 2), hero.STOOD, faces)))
+        middle = lamp.at
+        toward = atan2(middle[0] - stands[0], middle[2] - stands[2])
+        half = lamp.width / 2
         stroked(pen, ACCENT, 6)
-        pen.line(*place(stands - spread_of, long), *place(stands + spread_of, long))
+        pen.line(*on(stands[0] - half * cos(toward), 0, stands[2] + half * sin(toward)), *on(stands[0] + half * cos(toward), 0, stands[2] - half * sin(toward)))
         filled(pen, INKED)
-        pen.circle(*place(toward, long + 8), 4)
-        words(pen, "eye", place(toward, long)[0] + 12, place(toward, long)[1] + 12, 11, INKED, 500)
-        words(pen, "lamp", place(stands, long)[0] - 4, place(stands, long)[1] + 24, 11, ACCENT, 500)
-        words(pen, "the board", place(faces, 176)[0], place(faces, 176)[1] + 13, 10.5, ASH, align="center")
-        words(pen, "faces here", place(faces, 176)[0], place(faces, 176)[1] + 26, 10.5, ASH, align="center")
+        pen.circle(*on(*hero.EYE), 4)
+        words(pen, "eye", on(*hero.EYE)[0] + 10, on(*hero.EYE)[1] + 4, 11, INKED, 500)
+        words(pen, "lamp", on(*stands)[0] + 4, on(*stands)[1] + scale * half + 20, 11, ACCENT, 500, "right")
 
     return (kit.numeral(computed(apart), font_size=92), text("between the lamp and where the front board sends the line of sight, at its middle", classes="caption"),
-            canvas(plan, height=262),
-            text(f"Seen from above. The lamp is {2 * degrees(spread_of):.0f} degrees wide in it, so the board burns where the two are closer than half of that. "
-                 "Ink sends the same to every eye; gold sends each eye what stands there.", classes="caption"))
+            canvas(plan, height=376),
+            text(f"From above, to scale. The lamp is {2 * degrees(spread_of):.0f} degrees wide seen from the board, so a place of it burns where the two are closer than half of that, in red. "
+                 "The rest is brown, for there the gold has only a dark room to show.", classes="caption"))

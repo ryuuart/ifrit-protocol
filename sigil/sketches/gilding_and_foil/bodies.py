@@ -11,9 +11,8 @@ from sigil.compositor import shader
 from sigil.finishing import SMOOTH, sheet
 from sigil.world import cuboid, cylinder, group, material, parametric, plane, polyhedron, texture
 
-from gilding_and_foil.artwork import FINISHES, case, spread, wrapper
-from gilding_and_foil.die import pomegranate
-from gilding_and_foil.shape import BACK_ARC, BOARD, CASE, HIGH, PAGE, STIFF, THICK, UNIT, along, case_at, screen_at
+from gilding_and_foil.artwork import FINISHES, backed, case, spread, wrapper
+from gilding_and_foil.shape import BACK_ARC, BOARD, CASE, HIGH, PAGE, SPINE, STIFF, THICK, UNIT, along, cased, screen_at
 from gilding_and_foil.stocks import CLOTH_COLOR, cloth, laid
 
 CLOTH = material(CLOTH_COLOR, roughness=0.9)
@@ -44,8 +43,10 @@ def leaves(gilt: bool = False):
 
 def closed():
     """The book: its cloth is one sheet that was stamped flat, round boards, a block of leaves and the bands at its ends."""
-    wide, high = CASE["long"] * UNIT, HIGH * UNIT
+    wide, high = CASE["long"] * UNIT, CASE["high"] * UNIT
     made = sheet((case(), FINISHES), stock=cloth(wide, high), density=1.6)
+    # A line of its mesh lies along each edge it is folded over.
+    folded = parametric(cased, width_segments=420, height_segments=round(CASE["high"] / STIFF), material=made)
     boards = [cuboid(BOARD - 0.012, HIGH - 0.002, STIFF - 0.004, radius=0.006, position=(BOARD / 2, HIGH / 2, side * (THICK - STIFF) / 2), material=CLOTH) for side in (-1, 1)]
     inside = THICK - 2 * STIFF - 0.004
     block = cuboid(BOARD - 0.05, HIGH - 0.07, inside, position=(BOARD / 2 - 0.045, HIGH / 2, 0), material=material("#e6dcc4", roughness=0.85))
@@ -59,7 +60,7 @@ def closed():
 
         return parametric(point, width_segments=40, height_segments=10, material=material(color_texture=striped(), roughness=0.6))
 
-    return group(bent(case_at, HIGH, made, 420), *boards, block, top, band(HIGH - 0.020), band(0.03))
+    return group(folded, *boards, block, top, band(HIGH - 0.020), band(0.03))
 
 
 @lru_cache(maxsize=1)
@@ -128,7 +129,7 @@ def wound():
     return material(color_texture=texture(pen, 200, 200, density=3), metallic=0.5, roughness=0.55, alpha_mode="mask")
 
 
-WEB = 0.56                              # how wide the web is
+WEB, CLEAN = SPINE + 0.10, 0.62          # how wide the web is, and how much of it was not used
 ROLL = 0.15
 
 
@@ -149,16 +150,17 @@ def _web_line():
 
 
 def web():
-    """What is left of the foil once the die has been through it: gold, but for the fruits."""
+    """What is left of the foil once the die of the spine has been through it: gold, but for what is on the book."""
     at, far = _web_line()
     wide, high = far[-1] * UNIT, WEB * UNIT
     whole, gone = Graphics(wide, high), Graphics(wide, high)
     whole.clear(GOLD)
     gone.no_stroke()
     gone.fill("black")
-    step = 200
-    for place in range(int(wide / step) + 1):
-        gone.path(pomegranate(172 + step * place, high / 2, 90))
+    # The spine lies along the web, its head toward the roll.
+    gone.translate(CLEAN * UNIT, (WEB + SPINE) / 2 * UNIT)
+    gone.rotate(-pi / 2)
+    backed(gone, "black", 0, SPINE * UNIT, HIGH * UNIT)
     cut = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return sample(input0, uv) * (1.0 - sample(input1, uv).a); }", whole, gone)
     made = material(color_texture=texture(cut, wide, high, density=2), metallic=1, roughness=0.13, alpha_mode="mask", double_sided=True)
 

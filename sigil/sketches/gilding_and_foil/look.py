@@ -36,7 +36,6 @@ STYLESHEET = [
     kit.STYLESHEET,
     rule(".title", font_size=72),
     rule(".picture", position="relative", overflow="hidden", flex_shrink=0),
-    rule(".on_picture", position="absolute", color=CREAM, font_size=11.5, line_height=1.35),
     rule(".tiny", font_size=10.5, color=ASH, line_height=1.3),
     rule(".small", font_size=12.5, font_weight=500),
     rule(".finishes", display="grid", grid_template_columns="150px repeat(10, 121px)", font_size=11.5, font_variant_numeric="tabular-nums"),

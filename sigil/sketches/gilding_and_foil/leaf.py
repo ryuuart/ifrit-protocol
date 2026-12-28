@@ -1,4 +1,4 @@
-"""An initial gilded by hand, in the five stages it goes through, each the one before with one thing more."""
+"""A gilded ground for an initial, in the five stages it goes through, each the one before with one thing more."""
 
 from dataclasses import replace
 from math import pi, radians

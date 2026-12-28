@@ -7,7 +7,7 @@ import numpy as np
 
 UNIT = 400                              # units of a printed sheet to one of the scene
 BOARD, HIGH, THICK, STIFF = 1.42, 2.16, 0.34, 0.03     # a board across, down, the book through, and a board through
-JOINT, TURN = 0.09, 0.14                # the hinge between a board and the spine, and what is turned in over the edge
+JOINT, TURN = 0.09, 0.15                # the hinge between a board and the spine, and what is turned in over every edge
 PAGE = 1.38, 2.10
 FLAP = 0.62
 
@@ -27,13 +27,13 @@ def along(points) -> tuple[Callable[[float], tuple[float, float]], np.ndarray]:
 def _case_line() -> tuple[list[tuple[float, float]], dict[str, int]]:
     """The cloth seen from above the book: from the turn-in of the back board, round the spine, to that of the front."""
     half, round_by = THICK / 2, 0.010
-    back: list[tuple[float, float]] = [(BOARD - TURN, -half + STIFF), (BOARD - round_by, -half + STIFF)]
+    back: list[tuple[float, float]] = [(BOARD - TURN + 0.029, -half + STIFF), (BOARD - round_by, -half + STIFF)]
     back += [(BOARD - round_by + round_by * sin(turn), -half + STIFF / 2 + (STIFF / 2) * cos(turn)) for turn in np.linspace(0.3, pi - 0.3, 7)]
     marks = {"back": len(back)}
     back += [(BOARD - round_by, -half), (0.0, -half)]
     back += [(-JOINT * step / 14, -half + 0.034 * sin(pi * step / 14) ** 2) for step in range(1, 15)]
     marks["spine"] = len(back) - 1
-    arc = [(-JOINT - 0.115 * sin(pi * step / 40) ** 0.9, -half * cos(pi * step / 40)) for step in range(1, 40)]
+    arc = [(-JOINT - 0.075 * sin(pi * step / 40) ** 0.8, -half * cos(pi * step / 40)) for step in range(1, 40)]
     line = back + arc
     marks["over"] = len(line)
     line += [(-JOINT + JOINT * step / 14, half - 0.034 * sin(pi * step / 14) ** 2) for step in range(15)]
@@ -45,9 +45,26 @@ def _case_line() -> tuple[list[tuple[float, float]], dict[str, int]]:
 _line, _marks = _case_line()
 case_at, _far = along(_line)
 SPINE = float(_far[_marks["over"]] - _far[_marks["spine"]])
-#: Where the parts of the case begin along its cloth, laid flat.
-CASE = {"back": float(_far[_marks["back"]]), "spine": float(_far[_marks["spine"]]), "front": float(_far[_marks["front"]]), "long": float(_far[-1])}
+#: Where the parts of the case begin along its cloth, laid flat. A board begins at its edge, half way round which the cloth is.
+CASE = {"back": float(_far[_marks["back"]]) - 0.010, "spine": float(_far[_marks["spine"]]), "front": float(_far[_marks["front"]]), "long": float(_far[-1]), "high": HIGH + 2 * TURN}
 BACK_ARC = _line[_marks["spine"]:_marks["over"] + 1]
+
+def cased(u: float, v: float) -> tuple[float, float, float]:
+    """Where a place of the flat case comes to lie: round the book by how far along it is, and over the edge of the boards by how high."""
+    x, z = case_at(u)
+    down = v * CASE["high"] - TURN
+    past = max(-down, down - HIGH, 0)
+    # The corners are cut away, so what is turned in at the side does not go over the top as well.
+    if past and CASE["back"] < u * CASE["long"] < CASE["long"] - CASE["back"]:
+        (ax, az), (bx, bz) = case_at(u - 0.002), case_at(u + 0.002)
+        long = max(np.hypot(bx - ax, bz - az), 1e-9)
+        inward = min(past, STIFF)
+        x, z = x + inward * (bz - az) / long, z - inward * (bx - ax) / long
+        down = max(past - STIFF, 0) if down < 0 else HIGH - max(past - STIFF, 0)
+    else:
+        down = min(max(down, 0), HIGH)
+    return x, HIGH - down, z
+
 
 #: The panels of the wrapper from its left, and how each stands when it is set up as a screen.
 PANELS = (FLAP, BOARD, SPINE, BOARD, FLAP)

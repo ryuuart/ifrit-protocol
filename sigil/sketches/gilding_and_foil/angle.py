@@ -20,9 +20,9 @@ from gilding_and_foil.look import ASH, INKED, RED, filled, stroked, words
 # A lamp that goes round, and one plain patch of each finish that looks straight at the eye.
 
 PATCH, FAR = 40, 60
-PATCHES = {"foil": FOIL, "burnished leaf": replace(BURNISHED_LEAF, leaf=None, raised=0), "shell gold": FINISHES[SHELL], "varnish on ink": VARNISH, "metallic ink": METALLIC_INK}
+PATCHES = {"foil": FOIL, "burnished leaf": replace(BURNISHED_LEAF, leaf=None, raised=0), "shell gold": FINISHES[SHELL], "varnish on ink": VARNISH, "metallic ink": METALLIC_INK, "plain ink": None}
 LAMPS = 24, 480                         # lux: foil is brighter by far than a picture can hold beside ink, so each is looked at twice
-ANGLES = np.concatenate([np.arange(-60, -20, 10), np.arange(-20, -10, 3), np.arange(-10, 10.1, 1), np.arange(13, 21, 3), np.arange(30, 61, 10)])
+ANGLES = np.concatenate([np.arange(-70, -20, 10), np.arange(-20, -10, 3), np.arange(-10, 10.1, 1), np.arange(13, 21, 3), np.arange(30, 71, 10)])
 
 
 @lru_cache(maxsize=1)
@@ -31,9 +31,10 @@ def sent_back() -> dict[str, list[tuple[float, float]]]:
 
     Nothing else is lit, and each number is the mean over the patch in a picture of it."""
     whole = Path.rect(0, 0, PATCH, PATCH)
-    # Each patch is a sheet of its own, for a sheet leans a little to its sides, and is read only about its middle, where it is level.
-    made = [sheet(*(((whole, replace(INK, color=NIGHT)),) if finish.clearcoat else ()), (whole, replace(finish, bowed=0)), stock=SMOOTH, width=PATCH, height=PATCH, density=2)
-            for finish in PATCHES.values()]
+    # Each patch is a sheet of its own, so that all of them lean alike, and is read about its middle.
+    ink = whole, replace(INK, color=NIGHT)
+    made = [sheet(*((ink,) if finish is None else (ink, (whole, replace(finish, bowed=0))) if finish.clearcoat else ((whole, replace(finish, bowed=0)),)),
+                  stock=SMOOTH, width=PATCH, height=PATCH, density=2) for finish in PATCHES.values()]
     made.append(sheet(stock=replace(SMOOTH, color="#ffffff"), width=PATCH, height=PATCH, density=2))
     wide = PATCH * len(made)
     places = [(PATCH * (place + 0.5) - wide / 2) / 100 for place in range(len(made))]
@@ -52,17 +53,21 @@ def sent_back() -> dict[str, list[tuple[float, float]]]:
     # The colour of gold is white first in its red, so what is near white under the strong lamp is taken from under the weak one.
     found = np.where(bright < 0.35, bright, dim * LAMPS[1] / LAMPS[0])
     found /= found[:, -1].max()
-    # A patch that lies aside of the middle has the lamp a little further round.
-    aside = [np.degrees(np.arctan(x / FAR)) for x in places]
-    return {name: [(angle - aside[place], share) for angle, share in zip(ANGLES.tolist(), found[:, place].tolist()) if share > 0.003 and abs(angle - aside[place]) <= 60]
-            for place, name in enumerate(PATCHES)}
+    # A patch that lies aside of the middle has the lamp a little further round, so each is read between its angles at those of the middle.
+    asked = ANGLES[np.abs(ANGLES) <= 60]
+    return {name: list(zip(asked.tolist(), np.exp(np.interp(asked, ANGLES - np.degrees(np.arctan(x / FAR)), np.log(np.maximum(found[:, place], 1e-6)))).tolist()))
+            for place, (name, x) in enumerate(zip(PATCHES, places))}
+
+
+FAINTEST = 0.001
 
 
 def by_angle():
-    found = sent_back()
-    return kit.chart(found, x=(-60, 60), x_ticks={angle: f"{angle}°".replace("-", "−") for angle in (-60, -40, -20, 0, 20, 40, 60)}, y=log((0.003, 100)),
-                     y_ticks={0.01: "1/100", 0.1: "1/10", 1: "paper", 10: "10 times", 100: "100"}, marked="foil", height=386,
-                     names_at={"foil": 7, "burnished leaf": 19, "shell gold": -37, "metallic ink": 42, "varnish on ink": -46})
+    # Rubbed leaf sends nearly nothing aside, less than the foot of the chart.
+    found = {name: [(angle, share) for angle, share in each if share >= FAINTEST] for name, each in sent_back().items()}
+    return kit.chart(found, x=(-60, 60), x_ticks={angle: f"{angle}°".replace("-", "−") for angle in (-60, -40, -20, 0, 20, 40, 60)}, y=log((FAINTEST, 100)),
+                     y_ticks={0.001: "1/1000", 0.01: "1/100", 0.1: "1/10", 1: "paper", 10: "10 times", 100: "100"}, marked="foil", height=386,
+                     names_at={"foil": 7, "burnished leaf": 19, "shell gold": -40, "metallic ink": 42, "varnish on ink": 50, "plain ink": -46})
 
 
 # The same three finishes, before four different things.
@@ -75,6 +80,7 @@ BEFORE = {
 }
 SHOWN = {"Foil": FOIL, "Metallic ink": METALLIC_INK, "Varnish": replace(VARNISH, bowed=0.09)}
 CELL, TALL = 143, 122
+BRIGHTER = 6                            # a varnish sends back a twentieth of what a metal does, so its row is shown with a longer exposure
 
 
 def answered():
@@ -83,7 +89,8 @@ def answered():
     for name, finish in SHOWN.items():
         stamps = [(Path.rect(0, 0, CELL, TALL), replace(INK, color=NIGHT)), (pomegranate(CELL / 2, TALL / 2, 53, solid=True), replace(finish, bowed=0.10))]
         made = sheet(*stamps, stock=SMOOTH, width=CELL, height=TALL, density=3)
-        cells += [box(text(name, classes="small"), padding_top=50), *(lit(made, CELL, TALL, lamps=(low(1500),), around=around) for around in BEFORE.values())]
+        cells += [box(text(name, classes="small"), *([text(f"seen {BRIGHTER} times as bright", classes="tiny")] if finish.clearcoat else []), padding_top=44, gap=1),
+                  *(lit(made, CELL, TALL, lamps=(low(1500),), around=around, exposure=BRIGHTER if finish.clearcoat else 1) for around in BEFORE.values())]
     return grid(text(""), *(text(name, classes="small") for name in BEFORE), *cells, grid_template_columns=f"82px repeat({len(BEFORE)}, {CELL}px)", gap=(5, 4))
 
 

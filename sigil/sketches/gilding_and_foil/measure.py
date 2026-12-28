@@ -2,20 +2,19 @@
 
 from dataclasses import replace
 from functools import lru_cache
+from math import ceil, sqrt
 
 import numpy as np
 
-from sigil import Graphics, render
-from sigil import sketch
-from sigil.elements import Tree, canvas
+from sigil import Graphics, Path, render, sketch
+from sigil.elements import canvas
 from sigil.finishing import COTTON, FOIL, SMOOTH, sheet
-
-from gilding_and_foil.artwork import GILT
+from sigil.text import layout
 
 POINT = 25.4 / 72 * 4                   # units in a point, a unit being a quarter of a millimetre
 ROUGH = replace(COTTON, tooth=0.9)      # a sheet that was dried on a coarse felt
 FOILED = replace(FOIL, reach=0.24, struck=-0.35)       # small work is pressed harder than a solid is, and not so deep
-FINE = 24                               # pixels to a unit where a sheet is measured: with fewer, a stroke and a hole share one
+FINE = 48                               # pixels to a unit where small type is measured: with fewer, the soft edge of the film heals what is broken
 
 
 def pixels(drawing, wide: float, high: float, fine: float) -> np.ndarray:
@@ -30,55 +29,49 @@ def pixels(drawing, wide: float, high: float, fine: float) -> np.ndarray:
     return np.frombuffer(drawn.rgba8(), np.uint8).reshape(drawn.height, drawn.width, 4)[..., 0] / 255
 
 
-def pieces(on: np.ndarray) -> np.ndarray:
-    """A number for each place of a plan, the same for all that hang together and 0 where there is nothing."""
-    runs, owner, before = [], [], []
-
-    def head(run: int) -> int:
-        while owner[run] != run:
-            owner[run] = owner[owner[run]]
-            run = owner[run]
-        return run
-
-    for row, line in enumerate(on):
-        turns = np.flatnonzero(np.diff(np.concatenate([[False], line, [False]]).astype(np.int8)))
-        now = []
-        for start, end in zip(turns[::2], turns[1::2]):
-            place = len(runs)
-            runs.append((row, start, end))
-            owner.append(place)
-            for other in before:
-                if runs[other][1] < end and runs[other][2] > start:
-                    owner[head(place)] = head(other)
-            now.append(place)
-        before = now
-    marked = np.zeros(on.shape, dtype=np.int32)
-    for place, (row, start, end) in enumerate(runs):
-        marked[row, start:end] = head(place) + 1
-    return marked
+TURNS = 180                             # how many ways one looks out of the eye of a letter, and so how fine a share of the way round is
+PLACES = ((0, 0), (0.7, 0.4), (1.3, 2.1), (2.2, 1.1))  # where on the grain each count lies, in units
 
 
-@lru_cache(maxsize=64)
-def closed(face: str, size: float, rough: bool) -> float:
-    """Of a few dozen letters e, the share whose eye is still shut. One cut anywhere round it lets the sheet outside in, and the letter is a c."""
+@lru_cache(maxsize=4)
+def ring(face: str) -> tuple[Path, np.ndarray]:
+    """The letter e of a face, 100 units large, and for every way out of its eye twelve places across the stroke that shuts it there."""
+    letter = layout("e", font_family=face, font_size=100).outline()
+    left, top, wide, high = min(letter.subpaths(), key=lambda part: abs(part.area())).bounds()
+    x, y, reach, across = left + wide / 2, top + high / 2, np.arange(0.3, 60, 0.3), []
+    for way in np.linspace(0, 2 * np.pi, TURNS, endpoint=False):
+        inside = np.array([letter.contains(x + far * np.cos(way), y + far * np.sin(way)) for far in reach])
+        begins = int(np.argmax(inside))
+        ends = begins + max(int(np.argmin(inside[begins:])), 1)
+        # What is seen at the very edge is part foil and part sheet, so neither is asked.
+        far = np.linspace(reach[begins], reach[ends - 1], 14)[1:-1]
+        across.append(np.column_stack([x + far * np.cos(way), y + far * np.sin(way)]))
+    return letter, np.array(across)
+
+
+@lru_cache(maxsize=128)
+def broken(face: str, size: float, rough: bool, place: tuple[float, float], count: int = 240) -> np.ndarray:
+    """The longest break round the eye of each of some hundreds of letters e in foil, as a share of the way round it.
+
+    It is broken in a direction where no foil is left across the whole stroke there. A letter with none has a ring of metal round its eye."""
+    letter, across = ring(face)
     em = size * POINT
-    across, down = (12, 6) if size < 24 else (8, 4)
-    step, line = 0.66 * em + 2, 0.80 * em + 2
-    wide, high = across * step, down * line
-    page = Tree(wide, high)
-
-    def draw(pen: Graphics) -> None:
-        pen.fill(GILT)
-        for place in range(across * down):
-            pen.text("e", (place % across) * step + 1 + 0.06 * em, (place // across + 1) * line - 1 - 0.12 * em, font_family=face, font_size=em)
-
-    page.render([canvas(draw, width=wide, height=high)])
-    fine = max(4, min(FINE, 480 / em))
-    metal, intact = (pixels(sheet((page, {GILT: finish}), stock=ROUGH if rough else SMOOTH).metallic_texture, wide, high, fine) > 0.5
-                     for finish in (FOILED, replace(FOILED, reach=None)))
-    fields, now = pieces(~intact), pieces(~metal)
-    sizes = np.bincount(fields.ravel())
-    outside = fields[0, 0]
-    eyes = [field for field in np.flatnonzero(sizes) if field not in (0, outside) and sizes[field] > (0.05 * em * fine) ** 2]
-    out = now[0, 0]
-    return sum(not np.any(now[fields == eye] == out) for eye in eyes) / len(eyes)
+    left, top, wide, high = (em * each / 100 for each in letter.bounds())
+    step, line = wide + 2, high + 2
+    columns = ceil(sqrt(count * line / step))
+    rows = ceil(count / columns)
+    whole, stands = Path(), []
+    for number in range(columns * rows):
+        x, y = 1 + (number % columns) * step + place[0] - left, 1 + (number // columns) * line + place[1] - top
+        stands.append((x, y))
+        whole.extend(letter.transformed((em / 100, 0, 0, em / 100, x, y)))
+    width, height = ceil(columns * step + 4), ceil(rows * line + 4)
+    fine = min(FINE, max(4, 480 / em))
+    metal = pixels(sheet((whole, FOILED), stock=ROUGH if rough else SMOOTH, width=width, height=height).metallic_texture, width, height, fine)
+    at = ((np.array(stands)[:, None, None] + across[None] * em / 100) * fine).astype(int)
+    bare = ~(metal[at[..., 1], at[..., 0]] > 0.5).any(axis=-1)
+    run, longest = np.zeros(len(bare), dtype=int), np.zeros(len(bare), dtype=int)
+    for way in range(2 * TURNS):        # twice round, for a break may lie where the count began
+        run = np.where(bare[:, way % TURNS], run + 1, 0)
+        longest = np.maximum(longest, run)
+    return np.minimum(longest, TURNS) / TURNS

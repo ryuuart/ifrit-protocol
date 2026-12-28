@@ -61,11 +61,6 @@ def pomegranate(x: float, y: float, radius: float, solid: bool = False) -> Path:
     return cut(solid).transformed((radius, 0, 0, radius, x, y))
 
 
-def heart(x: float, y: float, radius: float) -> Path:
-    """The solid in the middle of the die by itself."""
-    return Path.ellipse(x, y + 0.04 * radius, 0.165 * radius, 0.19 * radius)
-
-
 def bough(x: float, y: float, to_x: float, to_y: float, aside: float = 0.0) -> Path:
     """One side of an ogee, upright where it leaves and where it arrives, bowed aside by so much between."""
     path = Path()
@@ -74,9 +69,8 @@ def bough(x: float, y: float, to_x: float, to_y: float, aside: float = 0.0) -> P
     return path
 
 
-def net(pen: Graphics, color: str, left: float, top: float, width: float, height: float, columns: int, rows: int, fruit: float = 0.355,
-        clear=lambda x, y: False) -> None:
-    """Ogees by the half drop over a rectangle, each round a fruit, in the color of one finish. ``clear`` says which fruits are left out."""
+def net(pen: Graphics, color: str, left: float, top: float, width: float, height: float, columns: int, rows: int, fruit: float = 0.355) -> None:
+    """Ogees by the half drop over a rectangle, each round a fruit, in the color of one finish."""
     wide, high = width / columns, height / rows
     fine = wide / 165                       # what a line of one unit is where a cell is 165 wide
     with pen.layer(clip=Path.rect(left, top, width, height)):
@@ -92,5 +86,4 @@ def net(pen: Graphics, color: str, left: float, top: float, width: float, height
                 pen.no_stroke()
                 pen.fill(color)
                 pen.path(turned(pointed(26 * fine, 13 * fine), x, y - high / 2 + 13 * fine, 0))
-                if not clear(x, y):
-                    pen.path(pomegranate(x, y - 0.012 * high, fruit * wide))
+                pen.path(pomegranate(x, y - 0.012 * high, fruit * wide))

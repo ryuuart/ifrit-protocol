@@ -48,11 +48,11 @@ def low(light: float = 2900, soft: str = "5deg"):
     return directional_light((1, -0.72, -0.60), intensity=light, angular_size=soft)
 
 
-def lit(made, wide: float, high: float, close: float = 1.0, turned=STILL, lamps=None, around=ROOM, over: float = 1.012):
+def lit(made, wide: float, high: float, close: float = 1.0, turned=STILL, lamps=None, around=ROOM, over: float = 1.012, exposure: float = 1):
     """A piece of a sheet so many units large, shown so many times as large as that. It is made ``over`` that size, and what is over is not seen."""
     angle = turned if callable(turned) else None
     return scene(
         # A sheet that is turned is seen narrower, so it is a little larger than what is seen of it.
         plane(wide / 100, high / 100, material=made, scale=over, rotation=computed(lambda: (0, angle(), 0)) if angle else (0, turned, 0)),
         *(lamps if lamps is not None else (lamp(radians(24)), low())),
-        camera((0, 0, 20), orthographic=high / 100), environment=around, tonemap="neutral", width=wide * close, height=high * close)
+        camera((0, 0, 20), orthographic=high / 100), environment=around, exposure=exposure, tonemap="neutral", width=wide * close, height=high * close)
