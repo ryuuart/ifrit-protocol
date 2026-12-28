@@ -92,7 +92,7 @@ def test_a_class_of_the_native_module_is_a_class_in_its_stub():
 def reported(tmp_path_factory):
     """What a type checker finds wrong with the guide's programs it is to read and with ``typed.py``, a list for each file.
 
-    The guide's are its first sketch and every program that takes a name from ``sigil.signals``.
+    The guide's are its first sketch, that of the README and that of the page of sketches, and every program that takes a name from ``sigil.signals``.
     """
     scripts = os.pathsep.join([sysconfig.get_path("scripts"), os.environ.get("PATH", "")])
     pyright = shutil.which("pyright", path=scripts)
@@ -103,9 +103,9 @@ def reported(tmp_path_factory):
     (folder / "pyrightconfig.json").write_text(json.dumps({"extraPaths": [str(PACKAGE.parent)]}), encoding="utf-8")
     shutil.copy(TYPED, folder)
     guide = [(where, source) for where, source in programs() if where.startswith("python/")]
-    first = next(each for each in guide if each[0].startswith("python/docs/sketch/sketch.md:"))
+    first = [next(each for each in guide if each[0].startswith(page)) for page in ("python/README.md:", "python/docs/sketch/sketch.md:")]
     found = {"typed.py": []}
-    for where, source in [first, *(each for each in guide if each != first and "from sigil.signals import" in each[1])]:
+    for where, source in [*first, *(each for each in guide if each not in first and "from sigil.signals import" in each[1])]:
         # Named for its page and its line, as "guide_scenes_120.py".
         name = f"guide_{re.sub(r'[^a-z0-9]+', '_', where.removeprefix('python/').removeprefix('docs/').replace('.md', '').lower())}.py"
         (folder / name).write_text(source, encoding="utf-8")
