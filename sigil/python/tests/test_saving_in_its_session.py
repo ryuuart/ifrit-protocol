@@ -242,6 +242,27 @@ def test_a_setting_of_a_version_that_never_drew_goes_with_the_next_that_fails(tm
     assert page.live.error is None and page.live.image.width == 50 and page.picture == page.fresh()
 
 
+def test_a_cleanup_asks_where_a_thing_was_by_what_follows_it_since_another_stands_there_by_then(tmp_path):
+    page = Page(tmp_path, """
+        from sigil import use_bounds
+
+        @sketch(size=(80, 80), fps=10)
+        def page():
+            card = box(width=20, height=6)
+            at = use_bounds(card)
+            on_cleanup(lambda: note("last"))
+            on_cleanup(lambda: note(card.bounds.width))
+            on_cleanup(lambda: note(at().width))
+            return box(card)
+    """).step()
+    page.save(("width=20", "width=30"))
+    page.step()
+    assert page.log == [20, "last"] and "stands nowhere" in page.reports[0] and len(page.reports) == 1
+    assert page.live.error is None and page.picture == page.fresh()
+    page.live.session.finish()
+    assert page.log == [30, 30, "last"]
+
+
 def held_by(page):
     """How many elements, owners, functions of a frame and rows there are of a page, and what is kept beside them."""
     gc.collect()
@@ -375,6 +396,59 @@ def test_what_the_pointer_was_over_is_as_it_is_with_no_pointer_over_it_once_a_sa
     page.save(("margin_left=18", "margin_left=1"))
     page.step(2)
     assert page.live.image.pixel(10, 10)[:3] == (0, 255, 0)
+
+
+HEARING = """
+    @sketch(size=(40, 40), fps=10)
+    def page():
+        quiet = 1
+        held = box(width=20, height=20, on_pointer_down=lambda event: note("down"), on_pointer_up=lambda event: note("up"),
+                   on_click=lambda event: note("click"), on_pointer_leave=lambda event: note("leave"),
+                   on_wheel=lambda event: note(event.delta_y), on_key_up=lambda event: note(event.key))
+        return box(held)
+"""
+
+
+@pytest.mark.parametrize("settings", [(), [("fps=10", "fps=20")]], ids=["in its session", "in another"])
+def test_what_happened_as_a_version_that_fails_waited_is_handed_on_to_the_one_that_goes_on(tmp_path, settings):
+    page = Page(tmp_path, HEARING)
+    session = page.live.session
+    session.pointer(5, 5, True)
+    session.key("a")
+    page.step()
+    assert page.log == ["down"]
+    page.save(("quiet = 1", "quiet = 2; use_frame(lambda frame: nope)"), *settings)
+    # One more that has not drawn changes nothing of it.
+    page.save(("quiet = 2", "quiet = 3"))
+    page.log
+    page.live.session.wheel(0, 3)
+    page.live.session.pointer(5, 5, False)
+    page.live.session.key("a", False)
+    page.step()
+    assert "nope" in page.live.error and page.live.session is session
+    page.log
+    page.step()
+    assert page.log == [3, "up", "click", "a"]
+    session.pointer(5, 5, True)
+    session.pointer(5, 5, False)
+    session.pointer(30, 30)
+    page.step()
+    assert page.log == ["down", "up", "click", "leave"]
+
+
+def test_what_happened_as_a_version_that_draws_waited_is_heard_by_that_alone(tmp_path):
+    page = Page(tmp_path, HEARING)
+    page.live.session.pointer(5, 5, True)
+    page.step()
+    page.save(("quiet = 1", "quiet = 2"))
+    page.log
+    page.live.session.pointer(5, 5, False)
+    page.step(2)
+    assert page.log == ["up"]
+    page.live.session.pointer(5, 5, True)
+    page.live.session.pointer(5, 5, False)
+    page.step()
+    assert page.log == ["down", "up", "click"]
 
 
 # -- what changes over time -----------------------------------------------------

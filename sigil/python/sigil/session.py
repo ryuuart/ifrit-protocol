@@ -356,7 +356,7 @@ class Session:
         self.sketch: Sketch = as_sketch(sketch)
         self.settings = self.sketch.settings
         self.context = self._context()
-        #: The instance of the sketch's class, once :meth:`start` made it; of a function, the one run of it.
+        #: The instance of the sketch's class, once :meth:`start` made it; of a function, what goes on over every run of it.
         self.instance = None
         # The description ``setup`` returned, for a sketch with no ``draw`` to be shown again
         # where a description that was refused has left its tree with none; until the first
@@ -368,6 +368,8 @@ class Session:
         # the run of frames that one drew, where the other draws another.
         self._aside: list[Sketch] = []
         self._stream_before: int | None = None
+        # The session this one is tried in the place of, until it has drawn, which goes on where this fails.
+        self._replaced: Session | None = None
         self._stream = next(_streams)
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
@@ -818,12 +820,12 @@ class Session:
         ``context.pointer`` and the pointer of a frame, knows of the main one.
         """
         self.context.pointer.move(x, y, pressed if button == 0 else None, inside)
-        if (events := self._events()) is not None:
+        for events in self._listening():
             events.pointer(x, y, None if pressed is None else bool(pressed), bool(inside), button)
 
     def wheel(self, delta_x: float, delta_y: float) -> None:
         """Tells the sketch that the wheel was turned where the pointer is, in pixels: more than 0 to the right, and down."""
-        if (events := self._events()) is not None:
+        for events in self._listening():
             events.wheel(delta_x, delta_y)
 
     def key(self, name: str, pressed: bool = True) -> None:
@@ -834,12 +836,20 @@ class Session:
             keys.press(name)
         else:
             keys.release(name)
-        if changed and (events := self._events()) is not None:
+        for events in self._listening() if changed else ():
             events.key(name, pressed)
 
     def _events(self) -> Delivery | None:
         """What hands on what happens to the things of a sketch that is a function, once that runs."""
         return self.instance.events if self.sketch._is_function and self.instance is not None else None
+
+    def _listening(self) -> list[Delivery]:
+        """What notes all that a host says: that of the version there is, and of each that is to go on where this one fails.
+
+        Such a one hands it on only then, and so knows of a button that came up while it rested.
+        """
+        own = self.instance.listening() if self.sketch._is_function and self.instance is not None else []
+        return own if self._replaced is None else [*own, *self._replaced._listening()]
 
     def _forget(self) -> None:
         """Lets go of what was pressed for the version before this one and is not handed on yet."""

@@ -137,6 +137,10 @@ class Component:
                 tree._catch_up()
             tree._advance(None)
 
+    def listening(self) -> list[Delivery]:
+        """What notes what a host says, of the run there is and of each that was set aside, which hands it on should it go on."""
+        return [self.events, *(run.events for run in self._aside)]
+
     # -- one run --------------------------------------------------------------------
 
     def setup(self) -> Element:

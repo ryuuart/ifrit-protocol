@@ -181,6 +181,8 @@ class Live:
             session._take_lines(undrawn)
             self._end(undrawn.finish)
 
+        session._replaced = self._outgoing
+
         def revert() -> None:
             self.session, self._outgoing = self._outgoing, None
             self._end(session.finish)
@@ -204,7 +206,7 @@ class Live:
             self._end(self.session._end_before)
             gc.collect()
         if self._outgoing is not None:
-            outgoing, self._outgoing = self._outgoing, None
+            outgoing, self._outgoing, self.session._replaced = self._outgoing, None, None
             self.session._take_lines(outgoing)
             self._end(outgoing.finish)
             del outgoing
