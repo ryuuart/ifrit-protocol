@@ -353,7 +353,7 @@ def test_a_window_program_is_the_one_that_is_named_then_the_one_built_here_then_
     assert _window.find() == on_the_path
     built = program(tmp_path / "source" / "target" / "release" / "sigil-window")
     assert _window.find() == built
-    assert "run `cargo build --release` in " + str(tmp_path / "source") in _window.how_to_get_one()
+    assert f"run `cargo build --release --manifest-path \"{tmp_path / 'source' / 'Cargo.toml'}\"`" in _window.how_to_get_one()
     # One that is named is the only one looked for, by its path or by its name on the PATH.
     other = program(tmp_path / "path" / "other")
     for named in (other, "other"):
