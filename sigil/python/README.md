@@ -8984,6 +8984,13 @@ the sketch's own lines, and the command answers 2.
   `border="none"` and one of `border_top=(2, "none", "red")` mount under
   such a layout and paint no border. Until then write `border_style="none"`,
   which is taken.
+- A `Picture` does not say how large what painted it was. `Tree(120, 144).picture(card)` answers one, and it is refused by
+  `Brush(tip=picture)`, as the tree is by `Brush(tip=tree)`, and by `graphics.image(picture, 0, 0, 60, 72)`; `graphics.draw` puts it
+  down by its corner, and to stand it by its middle the `120` and the `144` are written again. A drawing was meant to be a drawing
+  wherever one is taken, at the size that it was made at. A test should assert that a picture of such a tree has a `width` of 120 and
+  a `height` of 144, that a brush takes the tree and its picture as a `tip` and lays each as it does a graphics of that size with
+  the picture drawn on it, and that `graphics.image` draws the picture over 60 by 72. Until then draw it on a graphics:
+  `held = Graphics(120, 144)`, `held.draw(picture)`, which both take.
 - `graphics.glyphs` and `graphics.text_on_path` fill their letters and pass
   over the pen's stroke, so with `no_fill` they are in the layout's own
   colour. They were meant to be drawn in outline then, as `text` is. A test
