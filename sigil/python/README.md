@@ -9248,6 +9248,9 @@ the sketch's own lines, and the command answers 2.
   test should assert that with `column_count=2` and no `height` all three lines stand in
   the first column. Until then give the text a `height` that holds them and
   `column_fill="auto"`.
+- An `InlineBox` given to `text` as one of its children is written out as words: `text("a ", InlineBox(10, 10), " b")` says
+  `a 1010baseline b`, since a tuple is taken for a list of children. It was meant to be refused, by a message that names
+  `sigil.text.layout`. A test should assert that. Until then see the next.
 - A text of `sigil.elements` keeps no room for an `InlineBox`; a layout of
   `sigil.text` does. A `canvas` or a paint step can draw such a layout.
 - `sigil.route.through` refuses a stop that is a row of a NumPy array, or an
