@@ -93,8 +93,9 @@ def test_the_programs_of_the_environment_are_where_windows_keeps_them(set_up):
         return {pathlib.Path(word).relative_to(ROOT).parts for step in steps for word in [*step.command, *step.environment.values()]
                 if word.startswith(str(ROOT / ".venv") + os.sep)}
 
-    assert inside(planned(set_up, "win32", uv=None)) == {(".venv", "Scripts", "python.exe"), (".venv", "Scripts", "maturin.exe")}
-    assert inside(planned(set_up, "linux", uv=None)) == {(".venv", "bin", "python"), (".venv", "bin", "maturin")}
+    # The Python that makes `.venv` is named: the one that runs these tests may itself be in a `.venv` of this tree.
+    assert inside(planned(set_up, "win32", uv=None, python="python")) == {(".venv", "Scripts", "python.exe"), (".venv", "Scripts", "maturin.exe")}
+    assert inside(planned(set_up, "linux", uv=None, python="python3")) == {(".venv", "bin", "python"), (".venv", "bin", "maturin")}
 
 
 def test_the_fonts_are_installed_unless_they_are_left_out_or_the_system_is_windows(set_up):
