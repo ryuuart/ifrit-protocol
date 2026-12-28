@@ -41,7 +41,7 @@ __all__ = ["Kept"]
 class Kept:
     """What a running sketch holds now."""
 
-    def __init__(self, outermost: Owner | None, files: Iterable[tuple[dict[str, Any], set[str]]]) -> None:
+    def __init__(self, body: Owner | None, files: Iterable[tuple[dict[str, Any], set[str]]]) -> None:
         """``files`` are the namespace of each file of the sketch, with the names in it that are of other packages."""
         files = [*files]
         self._globals = {id(namespace) for namespace, _ in files}
@@ -53,8 +53,8 @@ class Kept:
         for namespace, brought_in in files:
             self._back.append(partial(_fill, namespace, [*namespace.items()]))
             self._waiting += [value for name, value in namespace.items() if name not in brought_in]
-        if outermost is not None:
-            self._own(outermost)
+        if body is not None:
+            self._own(body)
         # Held, so that no other object is taken for one of them.
         self._seen: dict[int, Any] = {}
         while self._waiting:
@@ -72,9 +72,9 @@ class Kept:
         for each in (*self._back, *self._tell):
             each()
 
-    def _own(self, outermost: Owner) -> None:
+    def _own(self, body: Owner) -> None:
         """Keeps what the bodies of a sketch gave, and how far each function that is called in every frame has come."""
-        owners = [outermost]
+        owners = [body]
         # The list grows as it is walked.
         for owner in owners:
             self._waiting += [function for function, _ in owner.given]

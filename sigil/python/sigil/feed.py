@@ -805,13 +805,13 @@ class Feed:
         self._letting_go.detach()
         self._line, self._letting_go = line, weakref.finalize(self, line.close)
 
-    def _take_line(self, work: owners.Work) -> None:
-        """Takes the line that it awaits over from the feed of the version of a sketch before, if ``work`` is of that.
+    def _take_line(self, body: owners.Owner) -> None:
+        """Takes the line that it awaits over from the feed of the version of a sketch before, if that is of the run of ``body``.
 
         What nobody has heard or read there is heard and read here.
         """
         awaited = self._line
-        if not isinstance(awaited, _Awaited) or awaited.feed._heard is None or awaited.feed._heard.owner.work is not work:
+        if not isinstance(awaited, _Awaited) or awaited.feed._heard is None or awaited.feed._heard.owner.body is not body:
             return
         before = awaited.feed
         if isinstance(before._line, _Awaited):

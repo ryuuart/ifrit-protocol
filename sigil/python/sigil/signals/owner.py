@@ -170,7 +170,8 @@ def give(*functions: Any) -> None:
 class Work:
     """What is kept for the whole of one sketch, by all its owners together.
 
-    ``turn`` counts the frames, whether or not a picture came of one.
+    ``turn`` counts the frames, whether or not a picture came of one, and
+    ``began`` is what it was as the body last began to run.
     ``calls`` are the functions called in every frame, in the order they
     were given, as :mod:`sigil.frame` keeps them. ``told`` are the lists and
     conditions that may have changed since their rows were last made, and
@@ -183,10 +184,11 @@ class Work:
     once. ``shows`` are what holds the things rows answered and is no tree,
     as a scene does, each with a ``catch_up`` that lets go of what has left.
     ``begin`` is called with each row as it is made, once its body has
-    run, or is ``None``. ``check`` is called before that with what the body
-    answered, and raises where nothing can show it, or is ``None``. ``stand``
-    has each element that a signal written since brought or took be mounted or
-    let go, for one to be asked where it
+    run, and answers the row of a version before in whose place it goes on,
+    if there is one, or is ``None``. ``check`` is called before that with
+    what the body answered, and raises where nothing can show it, or is
+    ``None``. ``stand`` has each element that a signal written since brought
+    or took be mounted or let go, for one to be asked where it
     is, or is ``None`` where nothing is mounted for the sketch, and
     ``trees`` are those the bodies made themselves. ``observed``
     are the live values of where things are, as :mod:`sigil.elements.observed`
@@ -209,37 +211,76 @@ class Work:
     ``feed_before``, while the bodies are run in the place of those of a
     version before, for the feed whose line one of these is to take over, and
     is ``None`` otherwise. ``thread`` is the one that runs the sketch.
+
+    Where the body runs again the sketch goes on, and all that is of one run
+    of it begins with nothing: :meth:`set_aside` answers what there was, and
+    :meth:`take_back` has it be there again where the new run is not to go on.
     """
 
-    __slots__ = ("turn", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
+    __slots__ = ("turn", "began", "calls", "told", "leaving", "failing", "awaiting", "warned", "shows", "begin", "check",
                  "stand", "trees", "observed", "cut_off", "rows", "heard", "acting", "has_effects",
                  "has_boundaries", "caught", "has_returned", "is_painting", "settle", "feeds", "handing",
                  "thread")
 
+    began: int
+    calls: dict[Any, None]
+    told: dict[Any, None]
+    leaving: dict[Any, None]
+    failing: dict[Any, None]
+    awaiting: dict[Any, list[ref[Owner]]]
+    warned: set[tuple[type[Warning], str, int]]
+    shows: dict[Any, None]
+    trees: WeakSet[Any]
+    observed: dict[Any, None]
+    heard: set[str]
+    acting: dict[Any, None]
+    has_effects: bool
+    has_boundaries: bool
+    has_returned: bool
+    caught: list[Any]
+    feeds: dict[Any, None]
+
     def __init__(self) -> None:
-        self.turn = 0
-        self.calls: dict[Any, None] = {}
-        self.told: dict[Any, None] = {}
-        self.leaving: dict[Any, None] = {}
-        self.failing: dict[Any, None] = {}
-        self.awaiting: dict[Any, list[ref[Owner]]] = {}
-        self.warned: set[tuple[type[Warning], str, int]] = set()
-        self.shows: dict[Any, None] = {}
-        self.begin: Callable[[Any], object] | None = None
+        self.turn = self.cut_off = 0
+        self.begin: Callable[[Any], Any] | None = None
         self.check: Callable[[Any], object] | None = None
         self.stand: Callable[[], object] | None = None
-        self.trees: WeakSet[Any] = WeakSet()
-        self.observed: dict[Any, None] = {}
-        self.cut_off = 0
         self.rows: Callable[[], object] | None = None
-        self.heard: set[str] = set()
-        self.acting: dict[Any, None] = {}
-        self.has_effects = self.has_boundaries = self.has_returned = self.is_painting = False
-        self.caught: list[Any] = []
+        self.is_painting = False
         self.settle: Callable[[], object] | None = None
-        self.feeds: dict[Any, None] = {}
         self.handing: Any = None
         self.thread = get_ident()
+        self._begin_run()
+
+    def _begin_run(self) -> None:
+        self.began = self.turn
+        for name, made in _OF_A_RUN.items():
+            setattr(self, name, made())
+
+    def set_aside(self) -> dict[str, Any]:
+        """Has nothing be there yet of the run of the body that is to begin, and answers what there is of the one until now."""
+        aside = {name: getattr(self, name) for name in ("began", *_OF_A_RUN)}
+        self._begin_run()
+        return aside
+
+    def take_back(self, aside: dict[str, Any]) -> None:
+        """Has what was set aside be there again, once the run that began then has ended.
+
+        What was told of a change meanwhile, by what both runs read, is still
+        to be brought up to it.
+        """
+        meanwhile = {name: getattr(self, name) for name in ("told", "acting")}
+        for name, value in aside.items():
+            setattr(self, name, value)
+        self.told.update(meanwhile["told"])
+        self.acting.update(meanwhile["acting"])
+
+
+# What is of one run of a body, each by what makes it as there is nothing yet.
+_OF_A_RUN: dict[str, Callable[[], Any]] = {
+    **dict.fromkeys(("calls", "told", "leaving", "failing", "awaiting", "shows", "observed", "acting", "feeds"), dict),
+    **dict.fromkeys(("warned", "heard"), set), "trees": WeakSet, "caught": list,
+    **dict.fromkeys(("has_effects", "has_boundaries", "has_returned"), bool)}
 
 
 class BrokenOff(BaseException):
@@ -263,17 +304,23 @@ class Owner:
     among them, in the order it did, but for the components of its lists,
     each with the calls that led to it.
 
-    The owner of a sketch has no other round it. That of a ``row`` is within
+    The owner of a sketch has no other round it, and stays for as long as
+    the sketch goes on. Within it is that of its ``body``, which is of no row: one ends and
+    another comes as the body runs again. That of a ``row`` is within
     ``outer``, that of the component whose body made the list, and is
-    ``depth`` owners deep. ``called`` are the calls that led to that list.
+    ``depth`` owners deep; its ``body`` is the run of the sketch's it is part
+    of. ``called`` are the calls that led to that list.
     ``boundary`` is what takes what is raised in the component, or ``None``.
+    ``is_aside`` says of the owner of a body that another run of it is tried
+    in its place, and all it owns rests until that one ends or this does.
     """
 
-    __slots__ = ("name", "time", "outer", "row", "called", "depth", "work", "cleanups", "frames", "lists", "given", "has_ended",
-                 "boundary", "_reads", "__weakref__")
+    __slots__ = ("name", "time", "outer", "row", "body", "called", "depth", "work", "cleanups", "frames", "lists", "given",
+                 "has_ended", "is_aside", "boundary", "_reads", "__weakref__")
 
     def __init__(self, name: str, time: Any, outer: Owner | None = None, row: Any = None) -> None:
         self.name, self.time, self.outer, self.row = name, time, outer, row
+        self.body: Owner = self if row is None or outer is None else outer.body
         # The calls that led to the list or the condition it is a row of, as many as are noted.
         self.called: Site = () if row is None or outer is None else (*outer.called, *row.rows.site)[-MOST:]
         self.depth: int = 0 if outer is None else outer.depth + 1
@@ -282,7 +329,7 @@ class Owner:
         self.frames: list[Any] = []
         self.lists: list[Any] = []
         self.given: list[Given] = []
-        self.has_ended = False
+        self.has_ended = self.is_aside = False
         self.boundary: Any = None
         # What the body read itself, by the code that did and the signal, each with its lines and the calls that led to
         # the first reading there. Those that were read in order to write are let go of as the signal is written.
@@ -319,9 +366,11 @@ class Owner:
             raise BrokenOff
 
     def rests(self) -> bool:
-        """Whether the row it is of, or one round it, is on its way out, or is left out."""
+        """Whether the row it is of, or one round it, is on its way out, or is left out, or the run it is part of set aside."""
         # The outermost is asked first, since what an inner list reads may be gone with the row that is round it.
-        return self.outer is not None and (self.outer.rests() or self.row.out or self.row.is_leaving())
+        if self.outer is None or self.row is None:
+            return self.is_aside
+        return self.outer.rests() or self.row.out or self.row.is_leaving()
 
     def ended_on_its_way_out(self) -> bool:
         """Whether it has ended by itself, as a part that failed does, while a row that it is in is on its way out."""
@@ -329,7 +378,7 @@ class Owner:
 
     def has_left(self) -> bool:
         """Whether the row it is of, or one round it, is shown nowhere any more and ends with this frame."""
-        return self.outer is not None and (self.outer.has_left() or self.row.has_left())
+        return self.outer is not None and self.row is not None and (self.outer.has_left() or self.row.has_left())
 
     def end(self) -> None:
         """Ends the component: the rows of its lists, then its cleanups, the last one given first.
@@ -346,8 +395,9 @@ class Owner:
         self.frames.clear()
         self.given.clear()
         self.has_ended = True
-        if self.outer is None:
-            self.work.observed.clear()
+        if self.row is None:
+            for each in [each for each in self.work.observed if each.owner.body is self]:
+                del self.work.observed[each]
         while self.lists:
             errors += self.lists.pop().ended()
         with At(CLEANUP, self):

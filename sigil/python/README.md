@@ -117,7 +117,8 @@ is part of the body, and may use whatever the body may.
 sketch's clock as a live value: `time()` is another in every frame. It goes
 wherever a signal goes, `box(rotate=time)`, and is read in the function of a
 canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
-*Values that change* tells of. `sigil.use_bounds(card)` is asked likewise, for
+*Values that change* tells of. It is the very same live value each time a save has the body run again, but where that
+edited the settings in `@sketch(...)` too. `sigil.use_bounds(card)` is asked likewise, for
 where a thing is seen: *What is to follow a thing*, below.
 
 | What | Runs |
@@ -789,7 +790,11 @@ of no arguments called once when its component ends. The body of the sketch ends
 when that is closed or started again, when a save has had it run again and that
 new run has drawn, and also when it raises after that line. A row ends when it is
 gone, and before the body it is in does. The last one given is called first, and
-one that raises stops none of the others.
+one that raises stops none of the others. By then the things that ended stand nowhere, those of a
+row that is gone and those of a run whose place a new one has taken, so `card.bounds` is
+refused in such a function, though not in one that is called as the sketch is closed. Ask in the body for
+`at = use_bounds(card)` and read `at().width` there: over a save that is where the card was seen last, and in a row that is
+gone it is zeros.
 
 ```python
 from sigil import on_cleanup, sketch
@@ -1298,7 +1303,8 @@ the thing was made. That is so too where a function of the frame raises the same
 Several that raise in one frame are one report. What was pressed, clicked or typed before a save and
 was not handed on yet reaches nothing of the new version. Where the pointer is does: as
 the body is about to run again what the pointer is over is told that it is left, and in the new version
-that it is come over, where it still is.
+that it is come over, where it still is. Should the new version fail, the one that goes on is handed all that
+happened since, as if nothing had been saved, so a button that came up meanwhile is up there too.
 
 This is React Three Fiber's way for a scene, and here it is a page's too, where it goes beyond
 the web's: a browser tells the front element and what holds it, and nothing that lies
@@ -8373,11 +8379,31 @@ edited:
   called, or a name at the top of the file that it read, such as the stylesheet
   it gave or a table that `@kind` puts functions in, has the body run again, with the clock going on, so that the edit
   shows. Things are made anew then, and what was assigned to them is not, so they
-  start as the body has them and come in as they did at first. A signal
+  start as the body has them. A signal
   takes up the value it had, and so does a plain variable that a later function
   holds, by its name, as a default argument or bound with `partial`, and a name at
   the top of the file. The rows of a list are run for the list as it had become,
   and each goes on with what it had. The steps of a `time_step` are counted on.
+
+**Where the body runs again, the page it shows stays the one it is.** What the new run
+answered is matched with what is shown, in the order it stands in or by its `key`, as the
+rows of a list are, and only what is another is laid out and painted. The time, the pointer and the
+keys go on, and so does what the graphics device keeps from frame to frame. What follows from it:
+
+- A thing with a `transition` moves to the value that a save gave it, as it does to
+  one it is assigned, and one that was on its way goes on. What is as it was does not come in again:
+  a `starting_style` plays for what the save put on the page.
+- What was on its way out, by an `ending_style`, is gone at once, and so is what the save took off the
+  page: the run that it was of, and whatever moved it, has ended.
+- What follows a live value of the body is painted once more, since that is another value by then, and so is
+  what shows a function or an object of a class of the sketch's own files.
+- A composition that reads the frame before with `previous()` begins as at first, with nothing before it.
+- The first frame waits for the videos in it, as the first of all does.
+
+Where the settings in `@sketch(...)` were edited together with the body, the page is made anew, with what the
+device keeps of it, and so is the live value that `use_time()` answers. The clock goes on all the same, and so do the
+pointer, the keys and the values handed on. A function under another name or declared at a prompt begins with
+no value handed on, on the clock there is; and at a restart, and where another file is opened, that begins at zero too.
 
 What was one object before a save is one after it, in the list a frame function goes
 through, in a signal, in the rows that show it and wherever else it is held; and a row whose item
@@ -8439,7 +8465,10 @@ The version before goes on until the new one has drawn a frame, and its cleanups
 run then, once, after the new body has. A new version that raises, in a row or in
 its first frame, with values it was given begins anew without them, which is
 reported. Only one that fails then too, or is not read, or fails in its body,
-is given up: its cleanups run, and the one before it never stopped. Code that was put in
+is given up: its cleanups run, and the one before it goes on, showing what it showed. After
+one that failed in its body the page was never another. After one that failed in its first frame, which had
+the page by then, the page is put back as it was, but for what was under way: a `transition` has
+arrived, and what was on its way out is gone. Code that was put in
 place and fails in its first frame is put back. Either way what the failed version did to
 the variables, signals, things and lists that the one before it holds, and to what the files beside
 the sketch have at their tops, is put back
@@ -8741,6 +8770,18 @@ the sketch's own lines, and the command answers 2.
   body again, and where it is `from parts.tower import tower` and `tower(board)` it goes on. It was meant to go on both ways, since
   nothing that begins it was edited. A test should assert that a list that a frame function appends to, given to a component by
   the first way, is no shorter after such a save. Until then import a component by its own name.
+- What the body puts in a list, a table or an array at the top of a file goes on as it was after a save that edited what it puts
+  there. With `INKS = []` at the top, of the sketch's file or of one beside it, a body that says `INKS[:] = ["red"]` and a
+  drawing that goes through `INKS`, `"blue"` in place of `"red"` leaves the picture red. It was meant to
+  begin anew, as a variable of the body does where a statement that fills it is edited or reads what is: only the
+  statements at the top of a file are looked at for a name there, and those of the body are not. A test should assert that the
+  picture is that of a sketch opened then, for a list, a dictionary and an array, in the file itself and in one beside it, and where the
+  body puts a name there that was edited in another file. Until then have the body make the list and hand it on, or restart.
+- Shown live on the graphics device, a page that was put back after a version failed in its first frame, or that a save was
+  made over, may have a pixel that is one step of 255 off in a channel from what it was or what a sketch opened then shows. Its
+  transcript is the same, and so are its pixels on the CPU and painted as vectors on the device: what is another is which
+  parts are shown from textures. It was meant to be the same to the pixel. A test should assert that of a page with a
+  blurred part under an `opacity` and a turned one, shown live for a second before the version that fails.
 - An object of the body begins anew after a save of something else where one of its methods answers a computed that is shown: of
   `record = Record()` and `text(record.shown(), color=INK)` another `INK` begins the `record` again, and where the text is
   `text(computed(lambda: record.seen()), color=INK)` it goes on. It was meant to go on, since the line only reads it. A test

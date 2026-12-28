@@ -6,9 +6,9 @@ not start it again: the running instance keeps its data and its clock and
 takes the new code, and ``setup`` does not run; only :meth:`Live.restart`
 finishes the instance and starts a new one. A sketch that is a function goes
 on in the same way where only code that runs later was edited. Where
-something its body ran was, the body runs again, on the same clock and with
-the values that the variables had, and once that has drawn the version before
-it ends. A version that fails to load
+something its body ran was, the body runs again in the same session, on the
+same clock and page and with the values that the variables had, and once that
+has drawn the version before it ends. A version that fails to load
 or to draw never replaces one that worked: the last good code runs on,
 the last good frame stays up, and the failure is reported once.
 
@@ -172,10 +172,16 @@ class Live:
         """Has a session that started draw from now on, and ends the one before it once it has."""
         undrawn, self.session = self.session, session
         if self._outgoing is None:
+            if undrawn._aside:
+                # What runs there has not drawn either, and the version that did goes on for as long as this has not.
+                session._take_lines(undrawn)
+                self._end(undrawn._go_back)
             self._outgoing = undrawn
         else:
             session._take_lines(undrawn)
             self._end(undrawn.finish)
+
+        session._replaced = self._outgoing
 
         def revert() -> None:
             self.session, self._outgoing = self._outgoing, None
@@ -195,8 +201,12 @@ class Live:
         """
         self._undo = self._took = self._kept = None
         self._patches.clear()
+        self.session._is_first = False
+        if self.session._aside:
+            self._end(self.session._end_before)
+            gc.collect()
         if self._outgoing is not None:
-            outgoing, self._outgoing = self._outgoing, None
+            outgoing, self._outgoing, self.session._replaced = self._outgoing, None, None
             self.session._take_lines(outgoing)
             self._end(outgoing.finish)
             del outgoing
@@ -245,6 +255,24 @@ class Live:
         self._undo = revert
         self._taken()
 
+    def _run_again(self, sketch: Sketch, handing: Handing) -> None:
+        """Has the body of the running function, edited, run again in its session, and the version before end once it has drawn.
+
+        Where its settings were edited, and where the version before it is
+        of another session, it is started in one of its own.
+        """
+        session = self.session
+        if self._outgoing is not None or sketch.settings != session.settings:
+            self._start(sketch, handing)
+            return
+        session._begin_again(sketch, handing, self.playback.time, self._reads_past)
+        if len(session._aside) > 1:
+            self._end(lambda: session._end_before(1))
+        self._undo = lambda: self._end(session._go_back)
+        self._taken()
+        # What it started without, the one before was without as well, and it was told of there.
+        self._take_failures()
+
     def _save(self, sketch: Sketch, kept: Kept) -> None:
         """Puts what was edited of a running function in its place, or has its body run again with the values it had."""
         save = Save(self.session, sketch)
@@ -257,7 +285,7 @@ class Live:
         undo = save.patch()
         handing = save.handing()
         try:
-            self._start(sketch, handing)
+            self._run_again(sketch, handing)
         except _STOPPING:
             raise
         except BaseException:
@@ -279,7 +307,7 @@ class Live:
         save = Save(self.session, sketch)
         undo = save.patch()
         try:
-            self._start(sketch, save.handing(values=False))
+            self._run_again(sketch, save.handing(values=False))
         except BaseException:
             undo()
             raise

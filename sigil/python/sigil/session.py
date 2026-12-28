@@ -356,7 +356,7 @@ class Session:
         self.sketch: Sketch = as_sketch(sketch)
         self.settings = self.sketch.settings
         self.context = self._context()
-        #: The instance of the sketch's class, once :meth:`start` made it; of a function, the one run of it.
+        #: The instance of the sketch's class, once :meth:`start` made it; of a function, what goes on over every run of it.
         self.instance = None
         # The description ``setup`` returned, for a sketch with no ``draw`` to be shown again
         # where a description that was refused has left its tree with none; until the first
@@ -364,6 +364,12 @@ class Session:
         self._set_up: Element | None = None
         # What hands on the values of a version before to a function, until it is started.
         self._handing: Handing | None = None
+        # The versions of a function that rest while another is tried in their place, the one that last drew first; and
+        # the run of frames that one drew, where the other draws another.
+        self._aside: list[Sketch] = []
+        self._stream_before: int | None = None
+        # The session this one is tried in the place of, until it has drawn, which goes on where this fails.
+        self._replaced: Session | None = None
         self._stream = next(_streams)
         self._names = Names()
         self._forgetting = weakref.finalize(self, forget, self._stream)
@@ -377,6 +383,8 @@ class Session:
         self._running = False
         # Whether they wait all the same, each to show exactly what is of its time, as the frames of a test do.
         self._exact = False
+        # Whether the next is the first of a version, which waits as the first of a session does.
+        self._is_first = False
         self._fewer_collections = fewer_collections
         # Lets the collector's threshold go, once, when called or when the session is no more.
         self._release: weakref.finalize | None = None
@@ -461,7 +469,66 @@ class Session:
     def _take_lines(self, before: Session) -> None:
         """Has the feeds of a function take over the lines that those of the version before listen on, which is to end."""
         if self.sketch._is_function and before.sketch._is_function and None not in (self.instance, before.instance):
-            self.instance.take_lines(before.instance)
+            self.instance.take_lines(before.instance.owner)
+
+    def _begin_again(self, sketch: Sketch, handing: Handing, time: float, reads_before: bool) -> None:
+        """Runs the body of another version of a function in the place of the one before, which rests until this has drawn.
+
+        The clock, the tree, the pointer and the keys go on, and what the
+        graphics device keeps of the frames. Where the version before
+        ``reads_before``, the frame before it, this one begins with none, in a
+        run of frames of its own. One that raises has ended all it had made, and the
+        version before goes on.
+        """
+        if reads_before and not self._aside:
+            self._stream_before = self._stream
+            self._draw_in(next(_streams))
+        self._aside.append(self.sketch)
+        self.sketch = sketch
+        if time != self.context.clock.time:
+            self.context.clock.jump(time)
+        self.instance.begin_again(sketch.make, handing)
+        self._is_first = True
+        try:
+            with self._at_work(), _files.Within(sketch.path):
+                self._set_out()
+                self.context.tree._begin_version(handing.may_be_another)
+        except BaseException as error:
+            try:
+                self._go_back()
+            except Exception as problem:
+                error.add_note(f"ending what it had made, {type(problem).__name__}: {problem}")
+            raise
+
+    def _go_back(self) -> None:
+        """Ends a version that is not to go on, and has the one before it do."""
+        try:
+            with self._at_work(), _files.Within(self.sketch.path):
+                self.instance.go_back()
+        finally:
+            # With its settings, which those of what fails may be others than where they were edited alone.
+            self.take_settings(self._aside.pop())
+            self._set_up = None
+            self._is_first = bool(self._aside)
+            forget(self._stream)
+            if self._stream_before is not None and not self._aside:
+                self._draw_in(self._stream_before)
+                self._stream_before = None
+
+    def _end_before(self, which: int = 0) -> None:
+        """Ends a version before that rests, the one that last drew, whose feeds hand their lines on first."""
+        sketch = self._aside.pop(which)
+        if self._stream_before is not None and not self._aside:
+            forget(self._stream_before)
+            self._stream_before = None
+        with self._at_work(), _files.Within(sketch.path):
+            self.instance.end_before(which)
+
+    def _draw_in(self, stream: int) -> None:
+        """Has the frames from now on be of a run of frames, which the device keeps what it does for until this is no more."""
+        self._forgetting.detach()
+        self._stream = stream
+        self._forgetting = weakref.finalize(self, forget, stream)
 
     def restart(self, sketch: Sketch | None = None) -> None:
         """Finishes the instance and starts a new one, of ``sketch`` if given, on a clock at zero.
@@ -496,6 +563,16 @@ class Session:
         if Size(width, height) != self.context.size:
             self.context._resize(Size(width, height))
         self.context.clock.restep(self.settings.update_time_step)
+
+    def _take_back(self, taken: Sketch, before: Sketch) -> None:
+        """Has a version be the one ``before`` again that was ``taken`` in its place while it ran, whether it runs still or rests.
+
+        It is neither where another has ended it since, and then there is nothing to be taken back.
+        """
+        if self.sketch is taken:
+            self.take_settings(before)
+        else:
+            self._aside = [before if each is taken else each for each in self._aside]
 
     def _call(self, name: str):
         method = getattr(self.instance, name, None)
@@ -563,7 +640,7 @@ class Session:
 
     def _waits(self) -> bool:
         """Whether the next frame waits for what is still on its way: none does of a sketch whose frames are shown as they come."""
-        return self._exact or self._live is None and not self._running
+        return self._exact or self._is_first or self._live is None and not self._running
 
     def _composed(self, time: float | None, live: float | None, pixel_ratio: float | None, waits: bool) -> ComposedFrame:
         try:
@@ -743,12 +820,12 @@ class Session:
         ``context.pointer`` and the pointer of a frame, knows of the main one.
         """
         self.context.pointer.move(x, y, pressed if button == 0 else None, inside)
-        if (events := self._events()) is not None:
+        for events in self._listening():
             events.pointer(x, y, None if pressed is None else bool(pressed), bool(inside), button)
 
     def wheel(self, delta_x: float, delta_y: float) -> None:
         """Tells the sketch that the wheel was turned where the pointer is, in pixels: more than 0 to the right, and down."""
-        if (events := self._events()) is not None:
+        for events in self._listening():
             events.wheel(delta_x, delta_y)
 
     def key(self, name: str, pressed: bool = True) -> None:
@@ -759,12 +836,20 @@ class Session:
             keys.press(name)
         else:
             keys.release(name)
-        if changed and (events := self._events()) is not None:
+        for events in self._listening() if changed else ():
             events.key(name, pressed)
 
     def _events(self) -> Delivery | None:
         """What hands on what happens to the things of a sketch that is a function, once that runs."""
         return self.instance.events if self.sketch._is_function and self.instance is not None else None
+
+    def _listening(self) -> list[Delivery]:
+        """What notes all that a host says: that of the version there is, and of each that is to go on where this one fails.
+
+        Such a one hands it on only then, and so knows of a button that came up while it rested.
+        """
+        own = self.instance.listening() if self.sketch._is_function and self.instance is not None else []
+        return own if self._replaced is None else [*own, *self._replaced._listening()]
 
     def _forget(self) -> None:
         """Lets go of what was pressed for the version before this one and is not handed on yet."""
@@ -775,5 +860,6 @@ class Session:
         """Tells what the pointer is over that it is left, before another version takes over the values this one holds."""
         if (events := self._events()) is not None:
             with self._at_work(), _files.Within(self.sketch.path):
+                self.instance.show_again()
                 events.leave()
             self._tell()

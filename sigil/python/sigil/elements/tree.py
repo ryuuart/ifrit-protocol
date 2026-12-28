@@ -1205,6 +1205,30 @@ class Tree:
         self._drawing.renew()
         self._stale = True
 
+    def _begin_version(self, may_be_another: Callable[[object], bool]) -> None:
+        """Has what was described last stand as it would where nothing had stood before it, though it goes on from that.
+
+        It is asked once another version of a sketch is described in the
+        place of the one before. What only that one held, and was on its way
+        out, is gone at once, since nothing it is drawn by goes on. What a
+        thing of it stood in is in the states the new thing is in. And
+        an element that states or shows a value which ``may_be_another``,
+        though it is equal or the very same, is measured and drawn anew: code
+        of the sketch may do otherwise by now.
+        """
+        leaving = [placed for placed in self._moving if placed._leaving]
+        if leaving:
+            self._take_out(leaving)
+        for placed in self._mounted.values():
+            if placed._thing is not None:
+                self._put_in_state(placed._thing, placed._thing._states)
+            styled = placed._styled
+            if any(map(may_be_another, (placed.element.kind, placed.shows, placed.element.options, styled.painters, styled._asked,
+                                        placed.own, placed.settings, placed.inherited))):
+                self._remeasure(placed)
+                # Where such a value places what is in the element it is asked again as all is laid out.
+                self._stale = True
+
     def _remeasure(self, placed: Placed) -> None:
         """Marks an element whose content is to be measured anew before the tree next lays out, and runs nothing."""
         self._marked[placed] = None

@@ -1,8 +1,10 @@
 """A sketch that is a function, being run.
 
 The function under ``@sketch`` is a component: its body runs once, and
-returns the one element that fills the frame. A :class:`Component` is one
-run of it. It has the methods a session calls of a sketch that is a class,
+returns the one element that fills the frame. A :class:`Component` is what
+goes on of it, however often a save has the body run again: the live value
+of the time, the tree that shows it, and the count of its frames. It has
+the methods a session calls of a sketch that is a class,
 so either is run by one session: its ``setup`` runs the body, its ``turn``
 hands on what the pointer and the keys did, tells the time, calls what the
 components gave to be called in a frame,
@@ -10,6 +12,12 @@ brings the rows of lists and conditions up to them and has the effects act, its 
 the body returned, and its ``finish`` ends all that was made. ``wants`` says
 whether a picture would show anything new, and ``let_go``, called once that is
 settled, ends the rows of which nothing is shown any more.
+
+A body that is to run again does so beside the run before, which is set
+aside and rests: :meth:`Component.begin_again`. That one is ended once the new
+one has drawn, by :meth:`Component.end_before`, or goes on where the new one
+fails, by :meth:`Component.go_back`. Both are shown by the one tree, each
+in the place of the other.
 
 :func:`use_time` is what a body asks for to have something follow the time, and
 :func:`use_bounds` to have something follow where a thing is.
@@ -19,6 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import suppress
+from typing import Any, NamedTuple
 
 from sigil.arrange import Rectangle
 from sigil.elements.element import Element, check_answer
@@ -37,8 +46,18 @@ from .context import Context
 __all__ = ["Component", "use_bounds", "use_time"]
 
 
+class _Run(NamedTuple):
+    """One run of the body, as it is set aside: what it was made by, holds and answered, and what was kept of it."""
+
+    function: Callable[[], Element]
+    owner: owners.Owner
+    events: Delivery
+    shown: Element | None
+    work: dict[str, Any]
+
+
 class Component:
-    """One run of the function of a sketch, from its body to its end."""
+    """The function of a sketch, being run, from the first run of its body to the end of the last."""
 
     #: What the session lends, there before the body runs.
     context: Context
@@ -48,26 +67,87 @@ class Component:
     def __init__(self, function: Callable[[], Element]):
         self._function = function
         self._time = Signal(0.0)
+        # What goes on over every run of the body, each of which is within it.
+        self._outermost = owners.Owner(function.__name__, self._time)
         #: What the body made, and what it gave to be called later.
-        self.owner = owners.Owner(function.__name__, self._time)
-        self.owner.work.stand, self.owner.work.rows = self._stand, self._bring_rows
-        self.owner.work.check = check_answer
+        self.owner = self._owner()
+        self._work = work = self._outermost.work
+        work.stand, work.rows, work.check = self._stand, self._bring_rows, check_answer
         #: What hands on the values of a version before, where there was one, once the body has run.
         self.handing: Handing | None = None
         # That again, until what the body returned stands.
         self._before: Handing | None = None
         # What the body returned, once it has.
         self._shown: Element | None = None
+        # The runs that were set aside, the one that last drew first, and whether what the body returned is still to be
+        # put in the place of what another run showed since.
+        self._aside: list[_Run] = []
+        self._is_to_show_again = False
+
+    def _owner(self) -> owners.Owner:
+        return owners.Owner(self._function.__name__, self._time, self._outermost)
 
     def at_work(self) -> owners.At:
         """What is open while the package works for this sketch, so that its code is known for a function's."""
-        return owners.At(None, self.owner)
+        return owners.At(None, self._outermost)
+
+    # -- running the body again ---------------------------------------------------
+
+    def begin_again(self, function: Callable[[], Element], handing: Handing) -> None:
+        """Sets the run there is aside, for ``setup`` to run the body of another version, which ``handing`` hands values on to."""
+        self.owner.is_aside = True
+        self._aside.append(_Run(self._function, self.owner, self.events, self._shown, self._work.set_aside()))
+        self._function, self.handing, self._shown = function, handing, None
+        self.owner = self._owner()
+
+    def go_back(self) -> None:
+        """Ends the run there is, and has the one that was set aside for it go on."""
+        try:
+            self.owner.end()
+        finally:
+            # Until it was answered what the body made was shown nowhere.
+            self._is_to_show_again = self._is_to_show_again or self._shown is not None
+            before = self._aside.pop()
+            self._function, self.owner, self.events, self._shown, work = before
+            self._work.take_back(work)
+            self.owner.is_aside = False
+            self.handing = self._before = self._work.handing = None
+
+    def end_before(self, which: int) -> None:
+        """Ends a run that was set aside, now that this one goes on in its place, whose feeds take over its lines first."""
+        before = self._aside.pop(which)
+        self.take_lines(before.owner)
+        before.owner.end()
+
+    def show_again(self) -> None:
+        """Has what the body returned stand once more where another run that failed was shown in its place.
+
+        It is there at once as it is to be, with nothing on its way there,
+        so what was on its way as that began has arrived.
+        """
+        if not self._is_to_show_again:
+            return
+        self._is_to_show_again = False
+        tree = self.context.tree
+        tree.render(self._shown)
+        tree._begin_version(lambda value: True)
+        if not self._aside:
+            # What something is still refused was told of as it was refused first.
+            with suppress(Exception):
+                tree._catch_up()
+            tree._advance(None)
+
+    def listening(self) -> list[Delivery]:
+        """What notes what a host says, of the run there is and of each that was set aside, which hands it on should it go on."""
+        return [self.events, *(run.events for run in self._aside)]
+
+    # -- one run --------------------------------------------------------------------
 
     def setup(self) -> Element:
         """Runs the body, and the components of the rows its lists have from the start, and answers the element it returned."""
         self._time.set(self.context.clock.time)
         self.events = Delivery(self.context, self.owner)
-        self.owner.work.handing = self.handing
+        self._work.handing = self.handing
         shown = self.owner.run(self._function)
         if not isinstance(shown, Element):
             problem = TypeError(f"{self._function.__name__}() returns the one element that fills the frame, such as "
@@ -77,7 +157,7 @@ class Component:
         self._bring_up_first()
         self._shown = shown
         self.context.tree._follows_drawings = True
-        self.context.tree._work, self.owner.work.settle = self.owner.work, self._settle
+        self.context.tree._work, self._work.settle = self._work, self._settle
         return shown
 
     def stood(self) -> None:
@@ -89,11 +169,11 @@ class Component:
         if failed:
             raise rows.joined(failed)
         if self._shown is not None:
-            self._before = None
+            self._before, self._is_to_show_again = None, False
 
     def _bring_up_first(self) -> None:
         """Runs the components of the rows there are from the start, with every value handed on before one is run."""
-        work, handing, self.handing = self.owner.work, self.handing, None
+        work, handing, self.handing = self._work, self.handing, None
         if handing is not None and handing.hands_values:
             handing.body(self.owner, self._function)
             work.begin, self._before = handing.row, handing
@@ -103,10 +183,10 @@ class Component:
             work.begin = work.handing = None
         self.stood()
 
-    def take_lines(self, before: Component) -> None:
-        """Has the feeds take over the lines of a version before, now that this one goes on in the place of that."""
-        for each in self.owner.work.feeds:
-            each.feed._take_line(before.owner.work)
+    def take_lines(self, before: owners.Owner) -> None:
+        """Has the feeds take over the lines of the run of a body ``before``, now that this one goes on in the place of that."""
+        for each in self._work.feeds:
+            each.feed._take_line(before)
 
     def turn(self) -> None:
         """Hands on what happened, tells what follows the time what it is, has messages heard, calls what is to be called in a
@@ -116,7 +196,8 @@ class Component:
         called, so that whatever asks where it is is answered as the picture
         of this frame shows it.
         """
-        tries = boundary.begin_frame(self.owner.work)
+        self.show_again()
+        tries = boundary.begin_frame(self._work)
         # First, so that what was pressed is looked for where it was last seen.
         self.events.hand_on()
         for try_again in tries:
@@ -126,16 +207,16 @@ class Component:
         if described is not None:
             described._advance(self.context.clock.time, before_the_picture=True)
             # What has gone by this time is shown nowhere, so its row is not there to come back.
-            rows.let_go(self.owner.work)
+            rows.let_go(self._work)
         else:
             # Where the tree let go of everything, as when a value was refused, it is described again. What refuses it
             # still may be what is changed now, and is raised as the picture is drawn if it is not.
             with suppress(Exception):
                 self.context.tree.render(self._shown)
         # Before what is called in a frame, for that to act on what arrived.
-        for each in [*self.owner.work.feeds]:
+        for each in [*self._work.feeds]:
             self.events.add(each.hear())
-        frame.run(self.owner.work, self.context)
+        frame.run(self._work, self.context)
         self._bring_rows()
         self._act()
 
@@ -145,7 +226,7 @@ class Component:
         What they write is brought up after each round: rows come and go,
         and the page is laid out again before the next.
         """
-        work = self.owner.work
+        work = self._work
         # A row that is left out may be shown now, and what it gave is then to be called as that of a new one is.
         if (work.has_effects or work.has_boundaries or work.failing or work.has_returned) and self.context._described() is not None:
             effects.act(work, self._stand_before, self._bring_rows)
@@ -156,7 +237,7 @@ class Component:
         A part that failed as it was brought to stand gives way to its fallback, which is to stand too, and so is what a
         row holds that was left out until now.
         """
-        work = self.owner.work
+        work = self._work
         for _ in range(rows.MOST):
             described = self.context._described()
             assert described is not None, "what is described stays so until something of it is refused, which is raised"
@@ -176,28 +257,28 @@ class Component:
 
     def _bring_rows(self) -> None:
         """Has rows come and go as what their lists and conditions follow was written, and calls what the new ones gave to be called."""
-        rows.bring_up(self.owner.work, self._begin)
+        rows.bring_up(self._work, self._begin)
 
     def _begin(self) -> None:
         """Has the rows just made stand in the tree, where they may be asked where they are, and calls what they gave to be called."""
         self._stand()
-        frame.call(self.owner.work, self.context)
+        frame.call(self._work, self.context)
 
     def failures(self) -> list[rows.Failure]:
         """What keeps rows out that are listed now, while all the others go on, or a list from being shown as it is now."""
-        return rows.failures(self.owner.work)
+        return rows.failures(self._work)
 
     def _stand(self) -> None:
         """Has every element there is to be stand in its tree, and what is not to be let go, but in the middle of its work."""
-        for tree in (self.context._described(), *self.owner.work.trees):
+        for tree in (self.context._described(), *self._work.trees):
             if tree is not None and tree._busy is None:
                 tree._catch_up_children()
 
     def let_go(self) -> None:
         """Ends each row that has left the picture."""
-        for each in [*self.owner.work.shows]:
+        for each in [*self._work.shows]:
             each.catch_up()
-        rows.let_go(self.owner.work)
+        rows.let_go(self._work)
 
     def wants(self) -> bool:
         """Whether a picture of the present time may show anything that the last one did not."""
@@ -213,7 +294,10 @@ class Component:
     def finish(self) -> None:
         """Ends all that the body made: runs its cleanups, and lets go of its elements and of what they follow."""
         try:
-            self.owner.end()
+            errors = self.owner.ended()
+            while self._aside:
+                errors += self._aside.pop().owner.ended()
+            owners.raise_all(errors, f"several cleanups of {self.owner.name} raised as it ended")
         finally:
             self._shown = None
             if self.context._described() is not None:
