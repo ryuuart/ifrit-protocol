@@ -9342,6 +9342,9 @@ the sketch's own lines, and the command answers 2.
   own, or are made at the frame's, so a layer whose `transform` enlarges one
   enlarges its pixels. A graphics, a page and a tree are drawn at the size
   they are shown at.
+- A uniform of a `shader` that is one of NumPy's numbers is refused, `numpy.float32(0.5)` and `numpy.int64(1)`, as is an item of an
+  array of either, though `numpy.float64(0.5)` is taken. Any number was meant to be. A test should assert that the three draw what `0.5` and `1`
+  do. Until then write `float(value)`.
 - The stock programs of `sigil.fills`, `sigil.filters`, `sigil.masks`,
   `sigil.surface` and `sigil.finishing` are drawn on a graphics device; a mask by alpha
   and a region of an image are the ones that need none.
