@@ -10,7 +10,8 @@ from sigil.elements import Element
 from sigil.plot import label, rules
 from sigil.signals import signal
 
-from .survey import eye
+from .survey import eye, high_water
+from .symbols import ON
 from .field import HEIGHT, HOURS, MILE, WIDTH
 from .headings import HIGH, MARGIN, WAYS, WIDE
 from .pen import ASH, CELL, DOT, FAINT, INK, PAPER, RED, broken, filled, lines, pictured, stroked, words
@@ -59,9 +60,11 @@ def two_at_once() -> Element:
 
     def draw(pen: Graphics) -> None:
         pen.scale(pen.width / WIDTH)
-        filled(pen, "#cdc7b8")
-        lines(pen, sea().islands, closed=True)
+        filled(pen, "#cdc7b8", "evenodd")
+        lines(pen, high_water(), closed=True)
         stroked(pen, INK, 1.6)
+        lines(pen, high_water(), closed=True)
+        stroked(pen, INK, 2.0, (ON, 5))
         lines(pen, sea().islands, closed=True)
         for name, (went, _) in kept.items():
             for one in (0, 1):
@@ -74,7 +77,7 @@ def two_at_once() -> Element:
             pen.fill(PAPER)
             pen.circle(*went[0, 0], 8)
     return kit.figure(pictured(draw, 560 * HEIGHT / WIDTH), label="Two at once, a hand's breadth apart", code="followed(sea.velocity, places, 0, hours)",
-                      caption="Three pairs on the chart, each let go at a ring and followed for twelve tides. At this size each pair is one line. How far the two of it are apart is told beside it.")
+                      caption="Three pairs on the chart, each let go at a ring and followed for twelve tides. At this size each pair is one line. How far the two of it are apart is told beside it. The land has a dotted line where it ends at low water.")
 
 
 def how_far_apart() -> Element:

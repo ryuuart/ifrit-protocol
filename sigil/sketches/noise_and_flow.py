@@ -34,7 +34,7 @@ STYLESHEET = [kit.STYLESHEET, rule(".title", font_size=72), rule(".content", gap
 
 
 # A page is 16,384 pixels at the most down a side, so a sheet this long has fewer to a unit than its small figures would like.
-@sketch(size=(1440, 11392), capture_at=14, fps=30, pixel_ratio=1.4375)
+@sketch(size=(1440, 11480), capture_at=14, fps=30, pixel_ratio=1.425)
 def noise_and_flow():
     time = use_time()
     hour = computed(lambda: time() * HOURS / chart.TURN)
@@ -61,6 +61,6 @@ def noise_and_flow():
         title="Noise and flow",
         subtitle="One number at every place. Read as a height a coast, as a heading a stream.",
         footer="The chart is a model of how a chart looks and not of a sea. The stream is made from a number: it goes round the land as that stands at low water and brings out what it brings in, but the water has no weight, does not rub on the bed and is not driven by the tide it bears. "
-               "Not shown on the chart: wrecks, cables, limits and the colours of buoys at night, for the number has no history; its lines are not drawn thicker with a pattern in them, for a pen has one width. "
+               "Not shown on the chart: wrecks, cables, boundaries and the lights of buoys, for the number has no history; its lines are not drawn thicker with a pattern in them, for a pen has one width. "
                "Not shown at all: a stream that is solved for, waves, and noise in three dimensions.",
         stylesheet=STYLESHEET)

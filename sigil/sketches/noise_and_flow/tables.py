@@ -5,7 +5,7 @@ from math import floor
 import numpy as np
 
 from sigil import Graphics, kit
-from sigil.elements import Element
+from sigil.elements import Element, text
 from sigil.signals import Readable, computed
 
 from .field import FLOW, HOURS, MILE
@@ -13,7 +13,7 @@ from .pen import DOT, FAINT, INK, RED, filled, pictured, stroked
 from .plan import called
 from .sea import sea
 from .survey import diamonds, lettered, straits
-from .tides import HIGH_WATER, from_high_water, set_and_rate, told
+from .tides import HIGH_WATER, SLACK, bearing, from_high_water, is_another, knots, set_and_rate, told
 
 
 def in_the_narrows(hour: float) -> float:
@@ -65,25 +65,29 @@ def round_of(place: tuple[float, float], hour: Readable[float]) -> Element:
 
 
 def tide_table(hour: Readable[float]) -> Element:
-    """What each diamond stands for: where the stream goes and how fast, hour by hour from high water, with the row of this hour in red."""
+    """What each diamond stands for: where the stream goes and how fast, at springs and at neaps, hour by hour from high water, with the row of this hour in red."""
+    def set_of(way: np.ndarray, weight: int) -> tuple[object, str]:
+        fast = float(np.hypot(*way))
+        return ("slack", "") if fast < SLACK else (text(f"{round(float(bearing(way))) % 360:03d}°", font_weight=weight), knots(fast))
+
     known = [set_and_rate(place) for place in diamonds()]
     rows = []
     for index, after in enumerate(range(-6, 7)):
         cells = [f"{after:+d}".replace("-", "\u2212") if after else "HW"]
         for each in known:
-            _, true, springs, neaps = each[index]
-            cells += ["slack" if springs < 0.05 else f"{true:03.0f}°", f"{springs:.1f}", f"{neaps:.1f}"]
+            _, springs, neaps = each[index]
+            cells += [*set_of(springs, 400), *set_of(neaps, 800 if is_another(springs, neaps) else 400)]
         rows.append(tuple(cells))
-    return kit.figure(kit.table(rows, heads=("hour", *(word for name in "ABCD" for word in (f"{name}  sets", "springs", "neaps"))), marked=computed(lambda: round(from_high_water(hour())) + 6),
-                                grid_template_columns="1fr repeat(12, auto)", font_size=10.5, line_height="8px"),
+    return kit.figure(kit.table(rows, heads=("hour", *(word for name in "ABCD" for word in (f"{name} springs", "kn", "neaps", "kn"))), marked=computed(lambda: round(from_high_water(hour())) + 6),
+                                grid_template_columns="1fr repeat(16, auto)", font_size=10.5, line_height="8px"),
                       label="What the four diamonds stand for", code="set_and_rate(place)",
-                      caption="Where the stream goes, by the compass, and how fast in knots, for each hour from high water. Neaps have half of the tide in them and all of the steady stream, so between the two a rate is read by eye. The row of this hour is red.")
+                      caption="Where the stream sets, by true north, and its rate in knots, never rounded down. Neaps have half of the tide in them and all of the steady stream, so where that is the stronger half it goes on when the tide has turned. Such a set is heavy, and nothing between it and springs may be told by eye: only where the two sets agree is a rate between them read off. The row of this hour is red.")
 
 
 def rounds(hour: Readable[float]) -> Element:
     """The round of the tide at each diamond."""
-    names = (("A", "In the narrows"), ("B", "In the stream"), ("C", "In an eddy"), ("D", "At slack"))
-    said = ("Along the strait or not at all. A ring is two knots.", "It never turns back. A ring is a tenth.", "The eddy is still in its middle, so the tide is most of it.", "No stream but the tide's: its round is about nothing.")
+    names = (("A", "In the narrows"), ("B", "In the stream"), ("C", "In an eddy"), ("D", "Streams part"))
+    said = ("Along the strait or not at all. A ring is two knots.", "It never turns back. A ring is a tenth.", "The eddy is still in its middle, so the tide is most of it.", "There is no steady stream, only the tide's: its round is about nothing.")
     return kit.comparison(*(kit.figure(round_of(place, hour), index=number, label=name, caption=words_of) for place, (number, name), words_of in zip(diamonds(), names, said)), gap=12)
 
 
@@ -95,8 +99,8 @@ def readings(hour: Readable[float]) -> Element:
     steady = float(np.hypot(*sea().grid.at(sea().ways[0], sea().across(straits()[0])[0]).T).max()) / MILE
     one, other = (called()[island].title() for island in straits()[0].islands)
     return kit.columns(
-        kit.numeral(computed(lambda: f"{in_the_narrows(quarter()):.1f}"), unit="kn",
-                    caption=computed(lambda: f"is the fastest water between {one} and {other}, by diamond A, {told(quarter())}. The steady stream alone goes at {steady:.1f} there. With the tide it goes from {least:.1f} to {peak:.1f}.")),
+        kit.numeral(computed(lambda: knots(in_the_narrows(quarter()))), unit="kn",
+                    caption=computed(lambda: f"is the fastest water between {one} and {other}, by diamond A, {told(quarter())}. The steady stream alone goes at {knots(steady)} there. With the tide it goes from {knots(least)} to {knots(peak)}.")),
         kit.figure(kit.table(computed(lambda: through_the_straits(quarter())), heads=("strait", "miles", "one has", "other has", "difference", "measured", "bowed", "other way"),
                              grid_template_columns="1fr repeat(7, auto)"),
                    label="What an island's number is for",

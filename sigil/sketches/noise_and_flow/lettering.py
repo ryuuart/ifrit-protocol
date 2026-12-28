@@ -4,8 +4,9 @@ Nothing in the library knows what of a page is taken, so the room is kept here: 
 part of in turn, and that whatever comes later is asked against.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from math import cos, sin, tau
+from math import cos, pi, sin, tau
 
 import numpy as np
 
@@ -32,6 +33,20 @@ def made_up(at: tuple[float, float], kind: str = "place") -> str:
     address = round(at[0]), round(at[1])
     parts = (("opening", OPENINGS), ("middle", MIDDLES), ("closing", CLOSINGS), (kind, ENDINGS[kind]))
     return "".join(motion.random_item(address, items, seed=f"{SEED} {part}") for part, items in parts)
+
+
+@dataclass(frozen=True)
+class Figure:
+    """A short figure that lies along something: its middle, how it is turned, and how large it is."""
+
+    said: str
+    at: tuple[float, float]
+    turned: float
+    size: float = 7.0
+
+    @property
+    def box(self) -> Box:
+        return (*self.at, 0.46 * self.size * len(self.said) + 3, self.size + 0.5, self.turned)
 
 
 class Room:
@@ -64,6 +79,14 @@ class Room:
         if boxes:
             self.taken[self.under(boxes)] = True
 
+    def first(self, figures: Iterable[Figure], low: float = -np.inf, top: float = np.inf) -> Figure | None:
+        """The first of some places for a figure that is free, and taken."""
+        for figure in figures:
+            if self.is_free([figure.box], low, top):
+                self.take([figure.box])
+                return figure
+        return None
+
     def beside(self, at: tuple[float, float], wide: float, high: float, nearest: float, low: float = -np.inf, top: float = np.inf, farthest: float = 26.0) -> Box | None:
         """The free place for a label that is nearest to something, tried to the right of it first and then round it, and taken."""
         for reach in np.arange(nearest, farthest, 3.0):
@@ -76,6 +99,11 @@ class Room:
                     return box
         self.refused += 1
         return None
+
+
+def readable(turn: float) -> float:
+    """A turn as it is, or half round where words would stand on their heads."""
+    return (turn + pi / 2) % pi - pi / 2
 
 
 @dataclass(frozen=True)

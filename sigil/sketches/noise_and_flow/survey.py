@@ -9,7 +9,7 @@ import numpy as np
 
 from .contour import along, area, contours
 from .field import HEIGHT, HOURS, ISLANDS, MILE, RANGE, RELIEF, WIDTH, Grid, number, patches
-from .sea import Gap, gap, sea
+from .sea import Gap, gap, sea, uncut_bed
 from .streams import streamlines
 from .tides import bearing, stream
 
@@ -17,6 +17,7 @@ FRAME = 30.0                                    # units: the border of the chart
 STRAITS = ((2, 0), (4, 3), (6, 7), (1, 7))      # pairs of islands, the largest being 0
 STANDS = 0.8                                    # metres that a rock stands over the bed round it, at the least
 SHOAL = 6.0                                     # metres under the datum: a rock with more water than this on it is left to the soundings
+SEEN = 10.0                                     # miles: how far off two beacons can be told apart by day
 BOTTOMS = ((0.25, "M"), (0.6, "fS"), (1.2, "S"), (2.2, "G"), (np.inf, "R"))    # knots, and what the fastest water of a tide leaves lying where it is no faster
 
 
@@ -115,25 +116,58 @@ class Rock:
 
 @cache
 def rocks() -> list[Rock]:
-    """Where the number with eight octaves stands over the bed that is drawn with five, near enough to the surface to matter: what smoothing the bed has lost."""
+    """What smoothing the bed has lost: where the number with eight octaves stands over the bed that is drawn with five, near enough to the surface to matter, and every islet too small to draw."""
     here = sea()
     x, y = here.grid.places
     finer = (number(x, y, octaves=8) - ISLANDS) * RELIEF
     is_rock = peaks_of(finer, 1) & (here.height < -1.0) & (finer - here.height > STANDS) & (finer > -SHOAL) & (from_land() > 8) & within(x, y, 12)
+    rough = uncut_bed(here.grid)
+    for patch in patches((rough > 0) & (here.height < 0) & within(x, y, 12)):
+        top = np.unravel_index(int(np.where(patch, rough, -99).argmax()), patch.shape)
+        is_rock[top], finer[top] = True, rough[top]
     places, high = np.column_stack([x[is_rock], y[is_rock]]), finer[is_rock]
     order = np.argsort(-high)
     kept = far_enough(places[order], 9)
     return [Rock(tuple(places[order][index].tolist()), float(high[order][index])) for index in kept]
 
 
+@dataclass(frozen=True)
+class Shoal:
+    """Ground in open water that the tide covers and leaves: every place of it, the highest and how high that is, and whether ships go by on all sides."""
+
+    places: np.ndarray
+    top: tuple[float, float]
+    height: float
+    is_alone: bool
+
+
+@cache
+def shoals() -> list[Shoal]:
+    """The parts of the bed over the datum with nothing in them that high water leaves dry. One is alone where a mile and a half off there are five metres on every side."""
+    here = sea()
+    x, y = here.grid.places
+    turns = np.linspace(0, tau, 60)
+    found = []
+    for patch in patches(here.height > 0):
+        places, high = np.column_stack([x[patch], y[patch]]), here.height[patch]
+        top = places[int(high.argmax())]
+        if high.max() <= RANGE and within(*top, 12):
+            ring = top + 1.5 * MILE * np.column_stack([np.cos(turns), np.sin(turns)])
+            found.append(Shoal(places, tuple(top.tolist()), float(high.max()), bool(here.depth(ring).min() > 5)))
+    return found
+
+
 @cache
 def danger_lines() -> list[np.ndarray]:
-    """A line round every rock, one line round those that stand near each other."""
+    """A line round every rock and every shoal that dries, one line round those that stand near each other."""
     fine = Grid(cell=2.0)
     x, y = fine.places
     away = np.full(x.shape, 99.0)
     for rock in rocks():
         away = np.minimum(away, np.hypot(x - rock.at[0], y - rock.at[1]))
+    for shoal in shoals():
+        for place in shoal.places:
+            away = np.minimum(away, np.hypot(x - place[0], y - place[1]))
     return contours(fine, -away, -7.0, least=20)
 
 
@@ -193,7 +227,7 @@ def dead_points() -> list[tuple[float, float]]:
 
 
 @cache
-def slack() -> tuple[float, float]:
+def parting() -> tuple[float, float]:
     """The dead point nearest the middle of the north of the chart."""
     return min(dead_points(), key=lambda at: np.hypot(at[0] - 660, at[1] - 190))
 
@@ -212,16 +246,78 @@ def eddies() -> list[tuple[float, float, float]]:
 
 @dataclass(frozen=True)
 class Turning:
-    """A stretch of a stream that a tide turns about: its line, the way the flood goes, and the rate of the flood and of the ebb at springs."""
+    """A stretch of a stream that a tide turns about: its line, the way the flood goes, and the most that the flood and the ebb come to at springs."""
 
     line: np.ndarray
     flood: float
     ebb: float
 
 
+def greatest(places: np.ndarray, way: np.ndarray) -> float:
+    """The fastest that the water goes at any of some places in a round of the tide at springs, in the hours in which it goes that way and not back."""
+    most = 0.0
+    for hour in np.linspace(0, HOURS, 49):
+        went = stream(places, hour)
+        most = max(most, float(np.where(went @ way > 0, np.hypot(*went.T), 0).max()))
+    return most
+
+
+def carried_line(place: np.ndarray, half: int = 8) -> np.ndarray:
+    """A line of the flood through a place, two units to a step."""
+    line = [place]
+    for way in (1, -1):
+        at = place
+        for _ in range(half):
+            step = stream(at[None], 0.0)[0]
+            at = at + way * 2.0 * step / max(float(np.hypot(*step)), 1e-6)
+            line.insert(0, at) if way == -1 else line.append(at)
+    return np.array(line)
+
+
+@dataclass(frozen=True)
+class Passage:
+    """What a ship has to know of a strait: how fast it runs at the most and which way, on lines that might bear the arrow, and the least water on the deepest way through."""
+
+    lines: list[np.ndarray]
+    flood: float
+    ebb: float                                  # nothing where the stream never turns back
+    at: tuple[float, float]
+    depth: float
+
+
+@cache
+def passages() -> list[Passage]:
+    here, found = sea(), []
+    x, y = here.grid.places
+    crossings = np.stack([x, y], axis=-1)
+    for each in straits():
+        middle, over = each.ends.mean(0), each.ends[1] - each.ends[0]
+        wide = float(np.hypot(*over))
+        over = over / wide
+        through = np.array([-over[1], over[0]])
+        line = here.across(each)[0]
+        flood = stream(line, 0.0)
+        fast = line[int(np.where(here.depth(line) > 1.5, np.hypot(*flood.T), 0).argmax())]
+        way = stream(fast[None], 0.0)[0]
+        lines = [carried_line(start + move * through, 6) for move in (0, 16, -16, 20, -20, 24, -24, 28, -28, 32, -32, 38, -38, 44, -44, 50, -50, 56, -56, 62, -62) for aside in (0, 5, -5, 10, -10) for start in (fast + aside * over, middle + aside * over)]
+
+        # How deep a ship may be: the most that a level can be with the water under it still in one piece from this side to that.
+        far = (crossings - middle) @ through
+        near = (np.abs(far) < 46) & (np.abs((crossings - middle) @ over) < 0.5 * wide + 26)
+        low, high = 0.0, 60.0
+        while high - low > 0.05:
+            least = (low + high) / 2
+            joined = any((far[part] > 38).any() and (far[part] < -38).any() for part in patches(near & (here.height < -least)))
+            low, high = (least, high) if joined else (low, least)
+        tight = near & (np.abs(-here.height - low) < 0.3)
+        at = crossings[tight][np.hypot(*(crossings[tight] - middle).T).argmin()] if tight.any() else middle
+        found.append(Passage(lines, greatest(line, way), greatest(line, -way), tuple(at.tolist()), low))
+    return found
+
+
 @cache
 def turnings() -> list[Turning]:
-    """Where the flood and the ebb go against each other and neither is less than a tenth of a knot. The steady stream has not the strength to hold its way there."""
+    """Where the flood and the ebb go against each other and neither is less than a tenth of a knot, the fastest first: more places than there will be room for. The steady stream has not the strength to hold its way there."""
     here = sea()
     x, y = here.grid.places
     crossings = np.stack([x, y], axis=-1)
@@ -231,15 +327,9 @@ def turnings() -> list[Turning]:
     is_turned = (against < -0.75) & (fast > 0.1) & (here.height < -5) & within(x, y, 30)
     places = crossings[is_turned][np.argsort(-fast[is_turned])]
     found = []
-    for index in far_enough(places, 74, 14):
-        line = [places[index]]
-        for way in (1, -1):
-            at = places[index]
-            for _ in range(8):
-                step = stream(at[None], 0.0)[0]
-                at = at + way * 2.0 * step / max(float(np.hypot(*step)), 1e-6)
-                line.insert(0, at) if way == -1 else line.append(at)
-        found.append(Turning(np.array(line), float(np.hypot(*stream(places[index][None], 0.0)[0])), float(np.hypot(*stream(places[index][None], HOURS / 2)[0]))))
+    for index in far_enough(places, 12, 160):
+        here, way = places[index][None], stream(places[index][None], 0.0)[0]
+        found.append(Turning(carried_line(places[index]), greatest(here, way), greatest(here, -way)))
     return found
 
 
@@ -251,27 +341,27 @@ def diamonds() -> list[tuple[float, float]]:
     steady = np.where((here.height < -20) & (from_land() > 45) & within(x, y, 120), np.hypot(*np.moveaxis(here.ways[0], -1, 0)), 0)
     row, column = np.unravel_index(int(steady.argmax()), steady.shape)
     ring = min((each for each in eddies() if within(each[0], each[1], 60)), key=lambda each: np.hypot(each[0] - 330, each[1] - 640))
-    return [tuple(straits()[0].ends.mean(0).tolist()), (float(x[row, column]), float(y[row, column])), (ring[0], ring[1]), slack()]
+    return [tuple(straits()[0].ends.mean(0).tolist()), (float(x[row, column]), float(y[row, column])), (ring[0], ring[1]), parting()]
 
 
 # Where a ship is, and how she goes.
 
 
 @cache
-def way_through() -> tuple[np.ndarray, float]:
-    """The deepest way from the west of the chart to the east, as the corners of a line, and the least depth on it.
+def way_through() -> tuple[np.ndarray, tuple[float, float], float]:
+    """The deepest way from the west of the chart to the east, as the corners of a line, and the place on it with the least depth, which is that.
 
     How deep it can be is found first: the most that a level can be with the water under it still in one piece from side to side.
-    The way is then the shortest there is in water nearly so deep, less crowded where it is deeper, with every corner cut that can be.
+    The way is then the shortest there is with nowhere less than that under it, and a corner is cut only where that still holds.
     """
     here, side = sea(), int(FRAME / 4) + 3
     depth = -here.height[side:-side, side:-side]
     low, high = 5.0, 80.0
-    while high - low > 0.2:
+    while high - low > 0.02:
         level = (low + high) / 2
         low, high = (level, high) if any(part[:, 0].any() and part[:, -1].any() for part in patches(depth >= level)) else (low, level)
     rows, columns = depth.shape
-    is_open, cost = depth >= 0.8 * low, (1 + (0.9 * low / np.maximum(depth, 1)) ** 3).tolist()
+    is_open, cost = depth >= low, (1 + (0.9 * low / np.maximum(depth, 1)) ** 3).tolist()
     best, came = {}, {}
     ahead = [(0.0, row, 0, -1, -1) for row in range(rows) if is_open[row, 0]]
     while ahead:
@@ -297,12 +387,14 @@ def way_through() -> tuple[np.ndarray, float]:
     while start < len(line) - 1:
         for end in range(len(line) - 1, start, -1):
             straight = line[start] + np.linspace(0, 1, 80)[:, None] * (line[end] - line[start])
-            if end == start + 1 or here.depth(straight).min() > 0.8 * low and np.hypot(*(line[end] - line[start])) < 420:
+            if end == start + 1 or here.depth(straight).min() > low - 0.1 and np.hypot(*(line[end] - line[start])) < 420:
                 break
         corners.append(end)
         start = end
     line = line[corners]
-    return line, float(here.depth(along(line, 2, closed=False)).min())
+    closely = along(line, 2, closed=False)
+    under = here.depth(closely)
+    return line, tuple(closely[int(under.argmin())].tolist()), float(under.min())
 
 
 @dataclass(frozen=True)
@@ -346,14 +438,10 @@ class Light:
     height: float
     miles: float
     seen: np.ndarray                            # for each degree: "W", "R" where there is a rock that way, or "" where land hides it
-
-    @property
-    def faces(self) -> float:
-        """Which way it looks on the page, in radians: out over the middle of what it is seen from."""
-        seen = np.radians(np.flatnonzero(self.seen != ""))
-        return atan2(-np.cos(seen).sum(), np.sin(seen).sum())
+    faces: float                                # which way it looks on the page, in radians: over the widest open water
 
 
+NARROWEST = 8                                   # degrees: a white sector is no narrower
 CHARACTERS = ((2, 10.0), (1, 5.0), (3, 15.0), (1, 10.0), (4, 20.0))
 
 
@@ -362,7 +450,8 @@ def lights(count: int = 5) -> list[Light]:
     """On each island, the place on its coast that sees the most water, and of the islands those that see the most.
 
     A sight goes out from the lantern to as far as it is seen, and is stopped where the land stands over it. A sector is red where
-    there is a rock in it within six miles.
+    there is a rock in it within six miles. A sector too narrow to be told from its neighbours is given to them, to the red one or
+    the dark one before the white.
     """
     here, found, lit = sea(), [], set()
     turns = np.radians(np.arange(360))
@@ -384,13 +473,15 @@ def lights(count: int = 5) -> list[Light]:
             ground_there = here.grid.at(here.height, place + rays)
             stopped = ground_there - RANGE > high * (1 - out / (9 * MILE))
             on_water = np.where(stopped.any(1), out[stopped.argmax(1)], out[-1])
+            ashore = (ground_there > 0) & (out > 14)
+            open_to = np.where(ashore.any(1), out[ashore.argmax(1)], out[-1])
             share = float((on_water > 70).mean())
             if best is None or share > best[0]:
-                best = share, place, high, on_water
+                best = share, place, high, on_water, open_to
         found.append((best, island))
     found = sorted(found, key=lambda each: -each[0][0])[:count]
     answer = []
-    for (share, place, high, reach), island in found:
+    for (share, place, high, reach, open_to), island in found:
         seen = np.where(reach > 70, "W", "").astype("<U1")
         for rock in rocks():
             off = np.array(rock.at) - place
@@ -399,13 +490,21 @@ def lights(count: int = 5) -> list[Light]:
                 half = degrees(np.arcsin(min(1, 8 / far)))
                 turned = (np.arange(360) - float(bearing(off)) + 180) % 360 - 180
                 seen[(np.abs(turned) <= max(half, 4)) & (seen == "W")] = "R"
-        answer.append(Light(tuple(place.tolist()), island, CHARACTERS[len(answer) % len(CHARACTERS)], float(high), 2.08 * (sqrt(high) + sqrt(5)), seen))
+        for colour, start, end in runs_of(seen):
+            if colour == "W" and end - start < NARROWEST:
+                seen[np.arange(start, end) % 360] = "R" if "R" in (seen[start - 1], seen[end % 360]) else ""
+        wide = np.convolve(np.tile(open_to, 3), np.ones(91) / 91, "same")[360:720]
+        faces = atan2(-cos(turns[wide.argmax()]), sin(turns[wide.argmax()]))
+        answer.append(Light(tuple(place.tolist()), island, CHARACTERS[len(answer) % len(CHARACTERS)], float(high), 2.08 * (sqrt(high) + sqrt(5)), seen, faces))
     return answer
 
 
 def sectors(light: Light) -> list[tuple[str, int, int]]:
     """The runs of one colour round a light, clockwise, each from one degree to another."""
-    turned = light.seen
+    return runs_of(light.seen)
+
+
+def runs_of(turned: np.ndarray) -> list[tuple[str, int, int]]:
     starts = [each for each in range(360) if turned[each] != turned[each - 1]]
     if not starts:
         return [(str(turned[0]), 0, 360)]
@@ -414,41 +513,50 @@ def sectors(light: Light) -> list[tuple[str, int, int]]:
 
 @dataclass(frozen=True)
 class Lead:
-    """Two marks ashore that stand in one line from the sea: the nearer, the farther, and where the line first comes into deep water from outside."""
+    """Two marks ashore that stand in one line from the sea: the nearer, the farther, the anchorage that the line leads to, and where it is taken up from seaward."""
 
     front: np.ndarray
     rear: np.ndarray
+    anchorage: np.ndarray
     sea_end: np.ndarray
-    least: float
+    danger: float                               # miles of it with five metres or less, or a rock, within a mile
 
 
 @cache
 def lead() -> Lead:
-    """The longest straight way in to an anchorage that keeps five metres of water, with land behind it for two marks, the farther on higher ground."""
+    """The straight way in to an anchorage that leads past most danger, with land behind it for two marks, the farther on higher ground.
+
+    It keeps five metres of water and is clear of every rock, and it begins a mile outside the last danger, while the marks can still be told apart.
+    """
     here, best = sea(), None
+    dangers = np.array([rock.at for rock in rocks()])
+    from_rock = lambda places: np.hypot(places[:, None, 0] - dangers[None, :, 0], places[:, None, 1] - dangers[None, :, 1]).min(1)
     for anchorage in anchorages():
         at = np.array(anchorage.at)
-        for turn in np.radians(np.arange(0, 360, 1.5)):
+        for turn in np.radians(np.arange(0, 360, 1.0)):
             way = np.array([cos(turn), sin(turn)])
-            out = at + np.arange(0, 420, 3.0)[:, None] * way
-            is_deep = (here.depth(out) > 5) & within(*out.T, 14)
-            seaward = len(out) if is_deep.all() else int(is_deep.argmin())
+            out = at + np.arange(0, SEEN * MILE, 2.0)[:, None] * way
+            is_deep = (here.depth(out) > 5) & within(*out.T, 14) & (from_rock(out) > 10)
+            clear = len(out) if is_deep.all() else int(is_deep.argmin())
             back = at - np.arange(0, 130, 2.0)[:, None] * way
             ground = np.where(within(*back.T, 8), here.grid.at(here.height, back), -99)
             ashore = np.flatnonzero(ground > RANGE + 0.5)
-            if not len(ashore) or seaward < 20:
+            if not len(ashore):
                 continue
             front = int(ashore[0])
             behind = ground[front + 9:front + 24]
             if not len(behind) or behind.min() < RANGE or behind.max() < ground[front] + 6:
                 continue
-            rear = front + 9 + int(behind.argmax())
-            line = out[:seaward]
-            if any(np.hypot(*(line - rock.at).T).min() < 9 for rock in rocks()):
+            is_near = from_rock(out) < MILE
+            for off in (-1, -0.6, 0.6, 1):
+                is_near |= here.depth(out + off * MILE * np.array([-way[1], way[0]])) < 5
+            passed = np.flatnonzero(is_near[:clear])
+            if not len(passed) or passed[-1] + MILE / 2 >= clear or front * 2 + passed[-1] * 2 + MILE > SEEN * MILE:
                 continue
-            if best is None or seaward > best[0]:
-                best = seaward, Lead(back[front], back[rear], line[-1], float(here.depth(line).min()))
-    return best[1]
+            danger = len(passed) * 2 / MILE
+            if best is None or danger > best.danger:
+                best = Lead(back[front], back[front + 9 + int(behind.argmax())], at, out[passed[-1] + int(MILE / 2)], danger)
+    return best
 
 
 @cache

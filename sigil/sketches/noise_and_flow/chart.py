@@ -5,7 +5,7 @@ from math import floor
 
 import numpy as np
 
-from sigil import Frame, Graphics, Path, use_frame, use_time
+from sigil import Frame, Graphics, Path, color, use_frame, use_time
 from sigil.elements import Element, box, canvas
 from sigil.events import PointerEvent
 from sigil.signals import Readable, signal
@@ -21,8 +21,8 @@ from .relief import hachures
 from .sea import sea
 from .streams import followed
 from .survey import FRAME, lettered
-from .symbols import LAND, LAND_INK, MAGENTA, PAPER, SHORE, STREAM, TINTS, UNDER, WATER_INK, DRIES
-from .tides import from_high_water, rise, told
+from .symbols import COVERED, DRIES, LAND, LAND_INK, MAGENTA, PAPER, SHORE, STREAM, TINTS, WATER_INK
+from .tides import from_high_water, rise, safe, told
 
 TURN = 14.0                                     # seconds that a tide takes to go round
 FLOATS = 24
@@ -80,6 +80,8 @@ def streamed(pen: Graphics, wider: float = 1.0) -> None:
             is_closed = len(part) == len(line) and np.hypot(*(part[0] - part[-1])) < 4
             ends = 1 if is_closed else np.minimum(1, np.minimum(gone, gone[-1] - gone) / 46 + 0.1)
             pen.path(symbols.ribbon(part, wider * symbols.wide(fast) * ends))
+    x, y, turned, fast = np.array(plan().heads).T
+    pen.instances(symbols.HEAD, np.column_stack([x, y]), rotate=turned, scale=np.clip(0.75 + 0.45 * np.sqrt(fast), 0.8, 1.5))
 
 
 def cut(pen: Graphics, boxes: list[Box], corner: float = 2.5) -> None:
@@ -95,23 +97,23 @@ def cut(pen: Graphics, boxes: list[Box], corner: float = 2.5) -> None:
 def figures(made: Plan) -> list[Box]:
     """The room that every figure in the water takes from the lines under it."""
     found = []
-    for each in made.soundings:
-        wide = 5.2 * len(str(each.whole)) + (4.2 if each.tenth is not None else 0) + 2.4
+    for each in (*made.soundings, *made.passages, *made.shoals):
+        wide = 5.2 * len(str(each.whole)) + (4.2 if each.tenth is not None else 0) + (9.0 if each.is_aside else 2.4)
         found.append((*each.at, wide, 9.5, 0.0))
         if each.bottom:
             found.append((each.at[0], each.at[1] + 9.2, 5.2 * len(each.bottom) + 1.5, 6.5, 0.0))
     found += [(*at, 5.2 * len(name) + 3, 8.0, angle) for at, angle, name in made.numbers]
-    found += [(*each.at, 15.0, 15.0, 0.0) for each in survey.rocks()]
-    found += [(*each.line[8] + np.array([0.0, 0.0]), 9.0, 9.0, 0.0) for each in made.turnings]
+    found += [made.parting] if made.parting else []
+    found += [each.box for each in (*made.limits, *made.reds, *(rate for _, rate in made.currents), *(rate for _, *rates in made.turnings for rate in rates))]
     found += [box for _, _, box in made.lights if box]
     for line, _ in made.currents:
         found += [(*place, 9.0, 9.0, 0.0) for place in line[::2]]
-    for each in made.turnings:
-        found += [(*place, 9.0, 9.0, 0.0) for place in each.line[::2]]
+    for each, _, _ in made.turnings:
+        found += [(*place, 11.0, 11.0, 0.0) for place in each.line[::2]]
     found += [(x, y, 13.0, 13.0, 0.0) for x, y, _ in made.eddies]
     found += [(x, y, 9.0, 7.0, 0.0) for each in made.overfalls for x, y, _, _ in each]
     found += [(*each.at, 15.0, 17.0, 0.0) for each in survey.anchorages()]
-    found += [(each.at[0], each.at[1] - 7, 9.0, 20.0, 0.0) for each in made.buoys]
+    found += [(each.at[0], each.at[1] - 9, 9.0, 23.0, 0.0) for each in made.buoys]
     return found
 
 
@@ -123,6 +125,8 @@ def the_land(pen: Graphics, made: Plan) -> None:
     with pen.state(), pen.layer():
         filled(pen, LAND_INK)
         pen.path(Path.polygons(hachures(here.grid, here.height)))
+        for each, _, _ in made.lights:
+            symbols.sector_arcs(pen, each, True)
         with pen.layer(blend_mode="destination-out"):
             halo(pen, made.names, 4.5)
             cut(pen, [box for *_, box in made.summits if box] + [(*at, 13.0, 13.0, 0.0) for _, at in made.letters])
@@ -148,76 +152,62 @@ def the_land(pen: Graphics, made: Plan) -> None:
 def marked(pen: Graphics, made: Plan) -> None:
     """Every sign and every figure that stands in the water."""
     start, end, _, _ = survey.clearing()
-    way, _ = survey.way_through()
-    lead = survey.lead()
-    x, y = survey.slack()
-    here = sea()
-    near = [line[np.hypot(*(line - (x, y)).T) < 96] for line in open_lines(contours(here.grid, here.steps[0], float(here.grid.at(here.steps[0], np.array([[x, y]]))[0]), least=0), (x, y), 96)]
-    symbols.parting(pen, [line for line in near if len(line) > 6])
+    way, _, _ = survey.way_through()
+    symbols.parting(pen, made.partings)
     symbols.track(pen, way)
-    symbols.leading_line(pen, lead.front, lead.rear, lead.sea_end)
+    symbols.leading_line(pen, survey.lead())
     symbols.clearing_line(pen, start, end)
     symbols.danger(pen, survey.danger_lines())
     for each in survey.rocks():
         symbols.rock(pen, each)
+    for each in survey.shoals():
+        if each.is_alone:
+            symbols.danger_mark(pen, *each.top)
     for each in made.overfalls:
         symbols.overfalls(pen, each)
     for each in made.eddies:
         symbols.eddy(pen, *each)
-    for each in made.turnings:
-        turning(pen, each)
-    for line, fast in made.currents:
+    for each, *rates in made.turnings:
+        turning(pen, each.line)
+        for rate in rates:
+            symbols.figure(pen, rate)
+    for line, rate in made.currents:
         symbols.current_arrow(pen, line)
-        symbols.rate_beside(pen, line[7], line[8] - line[6], fast, 7.5, 7.5)
+        symbols.figure(pen, rate)
     for at, angle, name in made.numbers:
         with pen.state():
             pen.translate(*at)
             pen.rotate(angle)
             words(pen, name, 0, 2.9, 8, symbols.LINE, 600, "center", ENGRAVED)
-    for each in (*made.soundings, *made.drying):
+    for each in (*made.soundings, *made.drying, *made.passages):
         symbols.sounding(pen, each)
+    for each in made.shoals:
+        symbols.sounding(pen, each, 11.0, SHORE)
     for each in survey.anchorages():
         symbols.anchor(pen, *each.at)
     for each in made.buoys:
         symbols.buoy(pen, each)
     for index, (x, y) in enumerate(survey.diamonds()):
         symbols.diamond(pen, x, y, "ABCD"[index])
-    if made.slack:
-        words(pen, "slack", made.slack[0], made.slack[1] + 2.6, 9.5, WATER_INK, 400, "center", ENGRAVED, font_style="italic")
+    if made.parting:
+        words(pen, "streams part", made.parting[0], made.parting[1] + 2.6, 9.5, WATER_INK, 400, "center", ENGRAVED, font_style="italic")
     for each, said, box in made.lights:
-        symbols.sector_arcs(pen, each)
+        symbols.sector_arcs(pen, each, False)
         symbols.light(pen, *each.at, each.faces)
         if box:
             words(pen, said, box[0], box[1] + 2.6, 7.8, SHORE, 600, "center", ENGRAVED)
+    for each in made.limits:
+        symbols.figure(pen, each, SHORE, "normal")
+    for each in made.reds:
+        symbols.figure(pen, each, symbols.RED_SECTOR, "normal")
 
 
-def turning(pen: Graphics, each: survey.Turning) -> None:
-    """The flood and the ebb of one place side by side, each with its rate at springs."""
-    line = each.line
-    side = symbols.ways(line)[8]
+def turning(pen: Graphics, line: np.ndarray) -> None:
+    """The flood and the ebb of one place side by side."""
+    side = symbols.ways(line)[len(line) // 2]
     off = np.array([-side[1], side[0]]) * 3.4
     symbols.tidal_arrow(pen, line - off, True)
     symbols.tidal_arrow(pen, line[::-1] + off, False)
-    # Each rate stands on its own side of the two, where there is water under it and no rock.
-    across, rocks = off / 3.4, np.array([rock.at for rock in survey.rocks()])
-    for hand, rate in ((-1, each.flood), (1, each.ebb)):
-        places = [line[index] + hand * far * across for far in (9.5, 12.0) for index in (8, 4, 12, 0, 16)]
-        fits = [place for place in places if sea().depth(place + np.outer((-10, 0, 10), side)).min() > 0 and np.hypot(*(rocks - place).T).min() > 14]
-        symbols.rate_beside(pen, fits[0] if fits else places[0], side, rate, 7.0, 0.8)
-
-
-def open_lines(outlines: list[np.ndarray], middle: tuple[float, float], reach: float) -> list[np.ndarray]:
-    """The parts of closed lines that lie within a round, each whole and by itself."""
-    found = []
-    for line in outlines:
-        inside = np.hypot(*(line - middle).T) < reach
-        if not inside.any():
-            continue
-        if not inside.all():
-            line, inside = np.roll(line, -int(np.argmin(inside)), 0), np.roll(inside, -int(np.argmin(inside)))
-        at = np.flatnonzero(inside)
-        found += [line[run] for run in np.split(at, np.flatnonzero(np.diff(at) > 1) + 1)]
-    return found
 
 
 @cache
@@ -242,6 +232,7 @@ def engraved() -> Graphics:
                 cut(pen, figures(made))
                 halo(pen, [*made.names, *made.courses])
                 filled(pen, "black")
+                lines(pen, survey.danger_lines(), closed=True)
                 pen.circle(x_rose, y_rose, ROSE + 14)
                 cut(pen, title_lines(), 5)
         with pen.state():
@@ -341,6 +332,20 @@ def edges() -> list[Path]:
     return [Path.polygons([*low, *contours(here.grid, here.height, RANGE * step / COVERS, least=60)]) for step in range(COVERS + 1)]
 
 
+@cache
+def covered(step: int) -> Graphics:
+    """What the water has come over of the ground that dries, at one of so many heights of the tide: ruled, so that the ground is seen to be ground."""
+    pen, rows = Graphics(WIDTH, HEIGHT), np.arange(FRAME, HEIGHT - FRAME, 2.6)
+    with pen.layer(clip=edges()[step], fill_rule="evenodd"):
+        filled(pen, color.with_alpha(COVERED, 0.16))
+        pen.rect(0, 0, WIDTH, HEIGHT)
+        stroked(pen, COVERED, 0.75, cap="butt")
+        pen.lines(np.column_stack([np.zeros(len(rows)), rows, np.full(len(rows), WIDTH), rows]))
+        with pen.layer(blend_mode="destination-out"):
+            pen.draw(kept_clear())
+    return pen
+
+
 def is_lit(light: survey.Light, seconds: float) -> bool:
     """Whether a light shows at a moment: so many flashes of half a second, two seconds apart, and then dark until its round is over."""
     count, period = light.flashes
@@ -362,8 +367,7 @@ def chart(hour: Readable[float]) -> Element:
 
     def risen(pen: Graphics) -> None:
         with pen.layer(clip=WINDOW):
-            filled(pen, UNDER, "evenodd")
-            pen.path(edges()[round(rise(hour()) / RANGE * COVERS)])
+            pen.draw(covered(round(rise(hour()) / RANGE * COVERS)))
 
     def moving(pen: Graphics) -> None:
         shown()
@@ -391,7 +395,7 @@ def chart(hour: Readable[float]) -> Element:
         filled(pen, RED)
         pen.circle(x, y, 3)
         left, top, wide, high = GAUGE
-        words(pen, f"{told(now)}, {rise(now):.1f} m", left + 10, top + high - 8, 8.5, RED, 600, "left", ENGRAVED, font_style="italic")
+        words(pen, f"{told(now)}, {safe(rise(now), 'depth', 0.1):.1f} m", left + 10, top + high - 8, 8.5, RED, 600, "left", ENGRAVED, font_style="italic")
 
     def drop(event: PointerEvent) -> None:
         place = np.array(field.to_local(event.x, event.y), dtype=float)

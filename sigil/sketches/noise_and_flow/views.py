@@ -21,10 +21,11 @@ from .symbols import DRIES, LAND, LAND_INK, PAPER, SHORE, TINTS, WATER_INK
 
 TIMES, WIDE, HIGH = 4.0, 552.0, 316.0           # how much larger the plan is, and its size in units of the page
 MARGIN = 14.0
-OFF = 4.5                                       # miles from the front beacon that the ship is, on the leading line
-LOOKS, SKY = 84.0, 150.0                       # degrees that she looks over, and how high the picture is
+OFF = 6.0                                       # miles from the front beacon that the ship is, on the leading line
+LOOKS, SKY = 66.0, 158.0                       # degrees that she looks over, and how high the picture is
 EYE = 5.0                                       # metres: how high she looks from
-LIFTED = 48.0                                   # how much higher than it is wide everything is drawn
+POLE = 6.0                                      # metres: how high a beacon stands over its ground
+LIFTED = 100.0                                  # how much higher than it is wide everything is drawn
 
 
 @cache
@@ -172,6 +173,23 @@ def skyline() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return np.degrees(turns), out, np.where(ground > 0, np.degrees(np.arctan((ground - sunk) / (miles * 1852))), 0).clip(0)
 
 
+@cache
+def skyline_islands() -> np.ndarray:
+    """Which island is the highest thing seen each way, or -1 where it is the sea."""
+    turns, out, over = skyline()
+    standing, _ = ship()
+    top = over.argmax(1)
+    places = standing + out[top, None] * np.stack([np.sin(np.radians(turns)), -np.cos(np.radians(turns))], axis=-1)
+    away = np.stack([np.hypot(places[:, None, 0] - outline[None, :, 0], places[:, None, 1] - outline[None, :, 1]).min(1) for _, outline, _ in islands()])
+    return np.where(over.max(1) > 0.001, np.array([island for island, _, _ in islands()])[away.argmin(0)], -1)
+
+
+def seen_over(high: float, far: float) -> float:
+    """How many degrees over the horizon something stands that is so high, so far off."""
+    miles = far / MILE
+    return float(np.degrees(np.arctan((high - max(miles / 2.08 - EYE ** 0.5, 0) ** 2) / (miles * 1852))))
+
+
 def from_seaward() -> Element:
     turns, out, over = skyline()
     standing, middle = ship()
@@ -198,16 +216,19 @@ def from_seaward() -> Element:
                 if not seen[run[0]] or len(run) < 4:
                     continue
                 line = np.column_stack([across[run], horizon - high[run]])
-                # Strokes fall from the crest, longer where it is higher and leaning down the slope of it.
-                slope = np.gradient(high[run], across[run])
-                at = np.arange(0, len(run), 2)
-                down = np.minimum(high[run][at] * 0.75, 7 + 16 * np.abs(slope[at])) * (0.8 + 0.4 * np.sin(at * 12.9898) ** 2)
-                foot = line[at] + np.column_stack([-np.sign(slope[at]) * np.minimum(np.abs(slope[at]), 0.8) * down * 0.8, down])
-                half = np.column_stack([0.25 + 0.55 * np.clip(-slope[at] + 0.3, 0, 1), 0 * down])
-                filled(pen, LAND_INK)
-                pen.path(Path.polygons(np.stack([line[at] - half, line[at] + half, foot], axis=1)))
                 stroked(pen, SHORE, 0.8)
                 pen.polygon(line, closed=False)
+        # Strokes fall down the hills in rows, each leaning the way the ground falls and thicker where that is out of the light, which comes from the left.
+        slope, rows = np.gradient(np.convolve(np.pad(whole, 6, "edge"), np.ones(13) / 13, "valid"), across), 6
+        filled(pen, LAND_INK)
+        for row in range(rows):
+            at = np.arange(row % 2 * 2, len(turns), 4)
+            at = at[whole[at] > 1.4 * rows]
+            long, lean = whole[at] / rows, np.clip(slope[at], -1.6, 1.6)
+            top = np.column_stack([across[at] - lean * long * row * 0.45, horizon - whole[at] + long * row])
+            foot = top + np.column_stack([-lean * long * 0.4, long * 0.84])
+            half = np.column_stack([0.1 + 0.5 * np.clip(0.6 - 0.55 * slope[at], 0.25, 1), 0 * long])
+            pen.path(Path.polygons(np.stack([top - half, top + half, foot], axis=1)))
         stroked(pen, SHORE, 1.2)
         for run in np.split(np.arange(len(turns)), np.flatnonzero(np.diff(whole > 0.4)) + 1):
             if whole[run[0]] > 0.4 and len(run) > 2:
@@ -230,16 +251,40 @@ def from_seaward() -> Element:
             way = np.asarray(place) - standing
             true = (float(survey.bearing(way)) - turns[0]) % 360
             return true * step, min(int(true / LOOKS * len(turns)), len(turns) - 1), float(np.hypot(*way))
-        taken: list[float] = []
-        for island, _, (x, y, _) in sorted(islands(), key=lambda each: at_sight(each[2][:2])[2]):
-            x, index, _ = at_sight((x, y))
-            high = float(crests[:, max(0, index - 20):index + 20].max()) if x < wide else 0
-            if high > 3 and 30 < x < wide - 30 and all(abs(x - other) > 70 for other in taken):
-                taken.append(x)
-                words(pen, called()[island], x, horizon - high - 8, 11, SHORE, 600, "center", ENGRAVED)
+        # Each stretch of the skyline has the name of the island it belongs to, over the highest of it.
+        owners, named = skyline_islands(), set()
+        for run in sorted(np.split(np.arange(len(turns)), np.flatnonzero(np.diff(owners)) + 1), key=lambda run: -float(whole[run].max())):
+            island, top = int(owners[run[0]]), int(run[whole[run].argmax()])
+            if island >= 0 and island not in named and whole[top] > 3 and len(run) > 24:
+                named.add(island)
+                half = 4.4 * len(called()[island]) + 4
+                words(pen, called()[island], min(max(across[top], half), wide - half), horizon - whole[max(0, top - 60):top + 60].max() - 7, 11, SHORE, 600, "center", ENGRAVED)
+        for each in survey.lights():
+            x, index, far = at_sight(each.at)
+            up = seen_over(each.height, far) * tall
+            if 6 < x < wide - 6 and up > 0 and up >= float(crests[[near < far - 8 for near, _ in ranges], index].max(initial=0)):
+                filled(pen, SHORE)
+                foot = max(0.0, seen_over(max(0.0, float(sea().grid.at(sea().height, np.asarray(each.at)[None])[0]) - RANGE), far)) * tall
+                pen.polygon([(x - 1.7, horizon - foot), (x + 1.7, horizon - foot), (x + 0.9, horizon - up), (x - 0.9, horizon - up)])
+                filled(pen, symbols.MAGENTA)
+                pen.polygon([(x + 1.5, horizon - up - 1), (x + 9, horizon - up - 7.5), (x + 11, horizon - up - 3)])
+
+        # The two marks, one over the other as they are on the line.
+        lead = survey.lead()
+        for at in (lead.rear, lead.front):
+            x, _, far = at_sight(at)
+            ground = float(sea().grid.at(sea().height, np.asarray(at)[None])[0]) - RANGE
+            foot, top = (horizon - max(0.0, seen_over(high, far)) * tall for high in (max(0.0, ground), ground + POLE))
+            stroked(pen, SHORE, 1.4, cap="butt")
+            pen.line(x, foot, x, top)
+            filled(pen, PAPER)
+            pen.circle(x, top, 3.4)
+            stroked(pen, SHORE, 1.2)
+            pen.circle(x, top, 3.4)
+            words(pen, f"{ground + POLE:.0f} m", x + 7, top + 3, 9, SHORE, 400, "left", ENGRAVED)
         x = LOOKS / 2 * step
         stroked(pen, symbols.MAGENTA, 0.8, (3, 2), "butt")
-        pen.line(x, 14, x, horizon)
-        words(pen, f"beacons in line, {middle:03.0f}°", x + 5, 20, 9.5, symbols.MAGENTA, 400, "left", ENGRAVED, font_style="italic")
+        pen.line(x, 14, x, top - 6)
+        words(pen, f"beacons in line, {round(middle):03d}°", x + 5, 20, 9.5, symbols.MAGENTA, 400, "left", ENGRAVED, font_style="italic")
     return kit.figure(pictured(draw, SKY, background=PAPER), label="The land as it opens from seaward, on the leading line", code="arctan((height - sunk) / distance)",
-                      caption=f"The skyline by bearing at high water, from an eye {EYE:.0f} metres over the sea and {OFF:.1f} miles off. A nearer crest hides a farther one, and what is far has sunk under the round of the sea. Heights are drawn {LIFTED:.0f} times what they are.")
+                      caption=f"The skyline by bearing at high water, from an eye {EYE:.0f} metres over the sea and {OFF:.0f} miles from the front beacon. The two marks are one over the other, with what each stands over the water. A nearer crest hides a farther one, and what is far has sunk under the round of the sea. Heights are drawn {LIFTED:.0f} times what they are.")

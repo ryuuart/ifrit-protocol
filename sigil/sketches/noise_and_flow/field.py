@@ -35,6 +35,7 @@ RANGE = 3.6                                     # metres: how far the water rise
 NEAPS = 0.5                                     # how much of a tide at springs there is at neaps, in rise and in stream
 LATITUDE = 44.0                                 # degrees north, of the middle of the sheet: how much shorter a minute of longitude is hangs on it
 VARIATION, YEARLY = -7.0, 9.0                   # degrees that a magnet points east of north, and minutes that it goes on east in a year
+SURVEYED = 2026                                 # the year that the variation is told for
 
 #: Thousands of cubic metres a second that one step of the stream's number stands for: a knot through the layer, over one unit.
 FLOW = 1852 / 3600 * LAYER * 1852 / MILE / 1000

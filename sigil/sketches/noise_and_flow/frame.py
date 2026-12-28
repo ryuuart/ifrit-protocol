@@ -7,14 +7,13 @@ import numpy as np
 
 from sigil import Graphics, Path, text
 
-from .field import HEIGHT, HOURS, LATITUDE, MILE, RANGE, SEED, VARIATION, WIDTH, YEARLY
+from .field import HEIGHT, HOURS, LATITUDE, MILE, RANGE, SEED, SURVEYED, VARIATION, WIDTH, YEARLY
 from .lettering import Box
 from .pen import ENGRAVED, INK, filled, stroked, words
 from .plan import GAUGE, ROSE, TITLE, called
-from .survey import FRAME, fastest, straits
+from .survey import FRAME, passages, straits
 from .symbols import MAGENTA, PAPER, WATER_INK
-from .sea import sea
-from .tides import LEVELS, from_high_water, rise
+from .tides import LEVELS, from_high_water, rise, safe
 
 MINUTE = MILE * cos(radians(LATITUDE))          # units to a minute of longitude: the meridians draw together as they go north
 MIDDLE = HEIGHT / 2                             # where the latitude of the sheet runs
@@ -116,7 +115,7 @@ def rose(pen: Graphics, x: float, y: float) -> None:
                         pen.polygon([(0, 0), (waist, hand * waist), (long * ROSE, 0)])
         filled(pen, INK)
         pen.polygon([(-4, -ROSE - 3), (0, -ROSE - 12), (4, -ROSE - 3), (0, -ROSE - 5)])
-        said = text.layout(f"Magnetic north {abs(VARIATION):.0f}° {'west' if VARIATION < 0 else 'east'}, going east {YEARLY:.0f}′ a year", font_family=ENGRAVED, font_size=7.5, font_style="italic")
+        said = text.layout(f"Magnetic north {abs(VARIATION):.0f}° {'west' if VARIATION < 0 else 'east'} in {SURVEYED}, going east {YEARLY:.0f}′ a year", font_family=ENGRAVED, font_size=7.5, font_style="italic")
         filled(pen, MAGENTA)
         pen.text_on_path(said, Path.circle(0, 0, ROSE + 9.5), "25%", text_anchor="middle", side="auto")
 
@@ -124,17 +123,16 @@ def rose(pen: Graphics, x: float, y: float) -> None:
 @cache
 def said() -> list[tuple]:
     """The lines of the title: the words, the height of the letter and its weight, how it stands, how far apart, and how far down the page."""
-    here, names, narrow = sea(), called(), straits()[0]
-    line = here.across(narrow)[0]
-    quick, least = float(here.grid.at(fastest(), line).max()), float(here.depth(line).max())
-    one, other = (names[each].title() for each in narrow.islands)
+    narrow = passages()[0]
+    one, other = (called()[each].title() for each in straits()[0].islands)
     lines = [("THE ARCHIPELAGO OF", 8.5, 400, "normal", 2.2, 14), ("ONE NUMBER", 27, 600, "normal", 4.4, 26),
-             (f"surveyed from the one number, seed {SEED}, in five octaves", 9.5, 400, "italic", 0.2, 17), (None, 0, 0, "", 0, 9),
-             ("SOUNDINGS IN METRES", 9, 600, "normal", 1.4, 16), ("under low water at springs, the tenths small and lowered, none rounded up", 8.5, 400, "italic", 0.1, 11.5),
+             (f"surveyed in {SURVEYED} from the one number, seed {SEED}, in five octaves", 9.5, 400, "italic", 0.2, 17), (None, 0, 0, "", 0, 9),
+             ("SOUNDINGS IN METRES", 9, 600, "normal", 1.4, 16), ("under low water at springs, the tenths small and lowered. A figure in brackets stands beside its place", 8.5, 400, "italic", 0.1, 11.5),
              ("Heights in metres over high water at springs. A figure with a line under it dries by so much", 8.5, 400, "italic", 0.0, 11.5),
+             ("Every figure is cut to its safe side: a depth down, a height that dries up, a rate up, a bearing off the danger", 8.5, 400, "italic", 0.0, 11.5),
              ("M mud   fS fine sand   S sand   G gravel   R rock.   All bearings are true and from seaward", 8.5, 400, "italic", 0.0, 11.5),
              (f"A plane chart, true at {LATITUDE:.0f}° N: a mile is a minute of the side scales, and not of the head or the foot", 8.5, 400, "italic", 0.0, 11.5),
-             (f"CAUTION.  Between {one} and {other} the stream runs at {quick:.0f} knots over {int(least)} metres at the most. The way", 8.5, 400, "normal", 0.0, 17),
+             (f"CAUTION.  Between {one} and {other} the stream runs at {safe(narrow.flood, 'rate'):.0f} knots over {safe(narrow.depth, 'depth'):.0f} metres at the most. The way", 8.5, 400, "normal", 0.0, 17),
              ("through goes round by the north.  No stream is given over ground that dries.", 8.5, 400, "normal", 0.0, 11)]
     foot, found = TITLE[1], []
     for *each, down in lines:
@@ -199,6 +197,8 @@ def gauge(pen: Graphics) -> None:
         stroked(pen, WATER_INK, 1.1 if not dash else 0.8, dash)
         line = sorted((from_high_water(each), rise(each, share)) for each in hours)
         pen.polygon([on_gauge(*each) for each in line], closed=False)
+    for name, after, level, align in (("springs", 1.9, 3.05, "left"), ("neaps", 4.6, 1.38, "left")):
+        words(pen, name, *on_gauge(after, level), 7.5, WATER_INK, 400, align, ENGRAVED, font_style="italic")
     for after in range(-6, 7, 3):
         x, y = on_gauge(after, 0)
         stroked(pen, INK, 0.6)

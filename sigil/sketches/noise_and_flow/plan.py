@@ -9,17 +9,17 @@ import numpy as np
 from . import survey
 from .contour import along, area, contours, ways
 from .field import HOURS, MILE, RANGE
-from .lettering import Box, Name, Room, eased, level, made_up, named, rightward
+from .lettering import Box, Figure, Name, Room, eased, level, made_up, named, readable, rightward
 from .sea import sea
 from .survey import FRAME, Light, Rock, Turning, within
-from .tides import bearing, stream
+from .tides import SLACK, bearing, knots, safe, stream
 
 ARC = 30.0                                      # units: how far out the sectors of a light are drawn
-ROSE = 58.0                                     # units: how far the compass reaches
-TITLE = (438.0, 40.0, 344.0, 196.0)             # the open water that the title is set in
+ROSE = 50.0                                     # units: how far the compass reaches
+TITLE = (424.0, 40.0, 372.0, 208.0)             # the open water that the title is set in
 GAUGE = (1150.0, 176.0, 160.0, 118.0)           # and that of the tide's table
 LEVELS = (-2.0, -5.0, -10.0, -20.0, -50.0, -100.0)      # metres: the depths that have a line
-FIGURES = {-10.0: 3, -20.0: 4, -50.0: 5, -100.0: 2}     # those whose line is broken for its own figure, and how often at the most
+FIGURES = {-2.0: 1, -5.0: 1, -10.0: 3, -20.0: 4, -50.0: 5, -100.0: 2}     # those whose line is broken for its own figure, and how often at the most
 
 
 @dataclass(frozen=True)
@@ -27,15 +27,21 @@ class Sounding:
     at: tuple[float, float]
     depth: float                                # below nothing where the ground dries
     bottom: str = ""
+    is_aside: bool = False                      # whether it stands beside the place it is of
+
+    @property
+    def tenths(self) -> int:
+        """The measure cut to a tenth: a depth down and a height that dries up, for the other way would promise water."""
+        return round(10 * safe(abs(self.depth), "dries" if self.depth < 0 else "depth", 0.1))
 
     @property
     def whole(self) -> int:
-        return int(abs(self.depth))
+        return self.tenths // 10
 
     @property
     def tenth(self) -> int | None:
-        """The small lowered figure, which is left off past 21 metres. What is over is cut away and never rounded up, for that would promise water."""
-        return int(abs(self.depth) * 10) % 10 if abs(self.depth) < 21 else None
+        """The small lowered figure, which is left off past 21 metres."""
+        return self.tenths % 10 if self.tenths < 210 else None
 
 
 @dataclass(frozen=True)
@@ -55,14 +61,20 @@ class Plan:
     lights: list[tuple[Light, str, Box | None]] = field(default_factory=list)
     rocks: list[tuple[Rock, Box | None]] = field(default_factory=list)
     summits: list[tuple[float, float, int, Box | None]] = field(default_factory=list)
-    turnings: list[Turning] = field(default_factory=list)
-    currents: list[tuple[np.ndarray, float]] = field(default_factory=list)
+    shoals: list[Sounding] = field(default_factory=list)
+    passages: list[Sounding] = field(default_factory=list)
+    turnings: list[tuple[Turning, Figure, Figure]] = field(default_factory=list)
+    currents: list[tuple[np.ndarray, Figure]] = field(default_factory=list)
+    heads: list[tuple[float, float, float, float]] = field(default_factory=list)        # on lines of the stream: where, which way and how fast
+    limits: list[Figure] = field(default_factory=list)
+    reds: list[Figure] = field(default_factory=list)
+    partings: list[np.ndarray] = field(default_factory=list)
     overfalls: list[np.ndarray] = field(default_factory=list)
     eddies: list[tuple[float, float, float]] = field(default_factory=list)
     buoys: list[Buoy] = field(default_factory=list)
     letters: list[tuple[int, tuple[float, float]]] = field(default_factory=list)
     courses: list[Name] = field(default_factory=list)       # what is written along the lines that a ship goes by
-    slack: Box | None = None
+    parting: Box | None = None
     refused: int = 0
 
 
@@ -151,40 +163,114 @@ def numbers_on(line: np.ndarray, room: Room, name: str, most: int) -> list[tuple
     return found
 
 
-def currents(room: Room) -> list[tuple[np.ndarray, float]]:
-    """Stretches of the streams that are to bear an arrow, where the water never turns back: the fastest first, and no two near each other."""
-    found = []
-    tried = []
+def told(line: np.ndarray, rate: float, far: tuple[float, ...], places: tuple[int, ...], room: Room, top: float = -0.3) -> Figure | None:
+    """The room for a rate along a line, so far to one side of it or the other, at one of some places on it."""
+    way = ways(line)
+    side, said = np.column_stack([-way[:, 1], way[:, 0]]), f"{knots(rate)} kn"
+    return room.first((Figure(said, tuple((line[index] + off * side[index]).tolist()), readable(atan2(way[index, 1], way[index, 0])))
+                       for off in far for index in np.clip(places, 0, len(line) - 1)), top=top)
+
+
+def pair(each: Turning, room: Room, top: float = -0.3) -> tuple[Turning, Figure, Figure] | None:
+    """The room for the arrows of a flood and an ebb side by side, with a rate on the outer side of each: all of it, or none."""
+    line, way = each.line, ways(each.line)
+    side = np.column_stack([-way[:, 1], way[:, 0]])
+    arrows = [(*place, 5.0, 5.0, 0.0) for hand in (-3.4, 3.4) for place in (line + hand * side)[::2]] + [(*place, 6.0, 6.0, 0.0) for place in (line - 6 * side)[:5:2]]
+    if not room.is_free(arrows, high=-1):
+        return None
+    before, middle = room.taken.copy(), len(line) // 2
+    room.take(arrows)
+    # The feathers are at the tail of the flood, so its rate stands nearer the head.
+    flood = told(line, each.flood, (-9.8, -12.0, -14.5), (middle + 2, middle + 4, middle, middle + 7), room, top)
+    ebb = flood and told(line, each.ebb, (9.8, 12.0, 14.5), (middle, middle + 3, middle - 3, middle + 6, middle - 6), room, top)
+    if flood is None or ebb is None:
+        room.taken = before
+        return None
+    return each, flood, ebb
+
+
+def currents(room: Room) -> list[tuple[np.ndarray, Figure]]:
+    """Stretches of the streams that are to bear an arrow, where the water never turns back in the whole round of the tide: the fastest first, and no two near each other."""
+    tried, hours = [], np.linspace(0, HOURS, 25)
     for line in survey.streams():
         if len(line) > 24:
-            straight = (ways(line)[14:] * ways(line)[:-14]).sum(1)
-            fast = np.hypot(*stream(line[7:-7], HOURS / 2).T)
-            forward = (stream(line[7:-7], HOURS / 2) * ways(line)[7:-7]).sum(1) > 0
-            score = np.where((straight > 0.93) & forward, np.minimum(fast, 1.5), 0)
+            way = ways(line)
+            least = np.min([(stream(line, hour) * way).sum(1) for hour in hours], axis=0)
+            least = np.lib.stride_tricks.sliding_window_view(least, 15).min(1)
+            straight = (way[14:] * way[:-14]).sum(1)
+            score = np.where((straight > 0.93) & (least > SLACK), np.minimum(np.hypot(*sea().grid.at(sea().ways[0], line[7:-7]).T) / MILE, 1.5), 0)
             best = int(score.argmax())
             tried.append((float(score[best]), line[best:best + 15]))
+    found = []
     for score, line in sorted(tried, key=lambda each: -each[0]):
-        middle = line[7]
-        boxes = [(*place, 8.0, 8.0, 0.0) for place in line[::2]] + [(middle[0], middle[1] - 7, 18.0, 9.0, 0.0)]
-        if score > 0.12 and all(np.hypot(*(middle - other[7])) > 150 for other, _ in found) and room.is_free(boxes, high=-6):
+        boxes, middle = [(*place, 8.0, 8.0, 0.0) for place in line[::2]], line[7]
+        if score > 0 and all(np.hypot(*(middle - other[7])) > 150 for other, _ in found) and room.is_free(boxes, high=-6):
+            before = room.taken.copy()
             room.take(boxes)
-            found.append((line, float(np.hypot(*(sea().grid.at(sea().ways[0], middle[None])[0] / MILE)))))
+            rate = told(line, survey.greatest(line[7:8], ways(line)[7]), (-9.0, 9.0, -11.0, 11.0), (7, 4, 10), room)
+            if rate is None:
+                room.taken = before
+            else:
+                found.append((line, rate))
+    return found
+
+
+def heads(room: Room) -> list[tuple[float, float, float, float]]:
+    """Places on the lines of the stream for a small head that says which way it goes, where nothing is taken, none within four miles of another."""
+    tried = np.vstack([np.column_stack([line, ways(line)])[8:-8:4] for line in survey.streams()])
+    tried = tried[sea().depth(tried[:, :2]) > 4]
+    tried = np.random.default_rng(6).permutation(tried)
+    tried = np.array([each for each in tried if room.is_free([(each[0], each[1], 9.0, 9.0, 0.0)])])
+    kept = tried[survey.far_enough(tried[:, :2], 4 * MILE)]
+    room.take([(x, y, 9.0, 9.0, 0.0) for x, y in kept[:, :2]])
+    fast = np.hypot(*sea().grid.at(sea().ways[0], kept[:, :2]).T) / MILE
+    return [(x, y, atan2(down, across), speed) for (x, y, across, down), speed in zip(kept.tolist(), fast.tolist())]
+
+
+def limits(room: Room) -> tuple[list[Figure], list[Figure]]:
+    """The bearing of a light at each end of its sectors, from seaward, along the line where one gives way to the next, wherever there is water and room, and the letter of every red one."""
+    found, reds = [], []
+    for each in survey.lights():
+        runs = survey.sectors(each)
+        for colour, start, end in runs if len(runs) > 1 else ():
+            turn, middle = radians(start), radians((start + end) / 2)
+            out = lambda turn, far: tuple((np.array(each.at) + (ARC + far) * np.array([sin(turn), -cos(turn)])).tolist())
+            reds += filter(None, [room.first((Figure("R", out(middle, far), 0.0, 6.5) for far in (6.5, -7.0)), top=-0.3)] if colour == "R" else [])
+            found += filter(None, [room.first((Figure(f"{(start + 180) % 360:03d}°", out(turn, far), readable(turn - pi / 2), 6.5) for far in (11.5, 14.0, 17.0)), top=-0.3)])
+    return found, reds
+
+
+def open_lines(outlines: list[np.ndarray], middle: tuple[float, float], reach: float) -> list[np.ndarray]:
+    """The parts of closed lines that lie within a round, each whole and by itself."""
+    found = []
+    for line in outlines:
+        inside = np.hypot(*(line - middle).T) < reach
+        if not inside.any():
+            continue
+        if not inside.all():
+            line, inside = np.roll(line, -int(np.argmin(inside)), 0), np.roll(inside, -int(np.argmin(inside)))
+        at = np.flatnonzero(inside)
+        found += [line[run] for run in np.split(at, np.flatnonzero(np.diff(at) > 1) + 1) if len(run) > 6]
     return found
 
 
 def buoys(room: Room) -> list[Buoy]:
     """Where the way through goes within two miles of less than ten metres of water: a mark at the edge of that, on the side of the way."""
-    line, _ = survey.way_through()
+    line, _, _ = survey.way_through()
     path, here, found = along(line, 3, closed=False), sea(), []
     for outline in contours(here.grid, here.height, -10.0, least=60):
         away = np.hypot(outline[:, None, 0] - path[None, :, 0], outline[:, None, 1] - path[None, :, 1])
         edge, near = np.unravel_index(int(away.argmin()), away.shape)
         if not 4 < away[edge, near] < 2.2 * MILE:
             continue
-        way = (path[near] - outline[edge]) / away[edge, near]
-        at = outline[edge] + 5 * way
-        found.append(Buoy(tuple(at.tolist()), "NESW"[round(float(bearing(way)) / 90) % 4]))
-        room.take([(at[0], at[1] - 5, 11.0, 20.0, 0.0)])
+        for edge in np.argsort(away[:, near]):
+            way = (path[near] - outline[edge]) / away[edge, near]
+            at = outline[edge] + 5 * way
+            box = (at[0], at[1] - 8, 9.0, 23.0, 0.0)
+            if room.is_free([box]):
+                found.append(Buoy(tuple(at.tolist()), "NESW"[round(float(bearing(way)) / 90) % 4]))
+                room.take([box])
+                break
     return found
 
 
@@ -320,7 +406,7 @@ def character(light: Light) -> str:
     """What a chart says of a light: its flashes, its colours, its round, how high it stands and how far it is seen."""
     count, period = light.flashes
     colours = "".join(each for each in "WR" if each in light.seen)
-    return f"Fl{f'({count})' if count > 1 else ''} {colours} {period:.0f}s {int(light.height)}m {int(light.miles)}M"
+    return f"Fl{f'({count})' if count > 1 else ''} {colours} {period:.0f}s {int(light.height)}m {safe(light.miles, 'range'):.0f}M"
 
 
 @cache
@@ -333,7 +419,14 @@ def plan() -> Plan:
     x, y = survey.eye()
     room.taken[np.hypot(*(np.indices(room.taken.shape)[::-1] * 2.0 + 1 - np.array([x, y])[:, None, None])) < ROSE + 15] = True
 
-    # What a ship must not miss.
+    # What a ship must not miss: ground that dries in open water before all else.
+    for each in survey.shoals():
+        x, y = each.top
+        room.take([(*place, 17.0, 17.0, 0.0) for place in each.places.tolist()] + ([(x, y - 10, 11.0, 22.0, 0.0)] if each.is_alone else []))
+        box = room.beside(each.top, 17.0, 10.0, 12.0, top=-1.0)
+        if box:
+            room.take([(box[0], box[1] + 2, 19.0, 16.0, 0.0)])
+        made.shoals.append(Sounding(box[:2] if box else each.top, -each.height, is_aside=box is not None))
     for rock in survey.rocks():
         room.take([(*rock.at, 15.0, 15.0, 0.0)] + ([(rock.at[0] + 12, rock.at[1] + 2, 12.0, 10.0, 0.0)] if rock.height > 0 else []))
     for x, y in survey.diamonds():
@@ -342,16 +435,40 @@ def plan() -> Plan:
         arc = [(each.at[0] + ARC * sin(turn), each.at[1] - ARC * cos(turn)) for turn in np.radians(np.arange(0, 360, 3)) if each.seen[round(degrees(turn)) % 360]]
         flare = np.array(each.at) + 11 * np.array([cos(each.faces), sin(each.faces)])
         room.take([(*each.at, 13.0, 13.0, 0.0), (*flare, 13.0, 9.0, 0.0)] + [(*place, 3.0, 3.0, 0.0) for place in arc if sea().depth(np.array([place]))[0] > -RANGE])
+    made.limits, made.reds = limits(room)
     for each in survey.anchorages():
         room.take([(*each.at, 13.0, 16.0, 0.0)])
+
+    # The lines that a ship goes by, and those where the streams part.
+    line, narrowest, least = survey.way_through()
+    lead = survey.lead()
+    start, end, true, is_least = survey.clearing()
+    for one, other in [*zip(line, line[1:]), (lead.front, lead.sea_end), (start, end)]:
+        long = float(np.hypot(*(other - one)))
+        room.take([(*((one + other) / 2), long, 4.0, atan2(*(other - one)[::-1]))])
+    middle = survey.parting()
+    pass_height = float(sea().grid.at(sea().steps[0], np.array([middle]))[0])
+    made.partings = open_lines(contours(sea().grid, sea().steps[0], pass_height, least=0), middle, 96)
+    room.take([(*place, 4.0, 4.0, 0.0) for each in made.partings for place in along(each, 3, closed=False)])
+    made.parting = room.beside(middle, 46.0, 9.0, 10.0, top=0.0)
+
+    # Of a strait its arrows, for they are of the fastest water, and the least depth of the way through it, which stands where it is found, or else in the nearest room.
+    # Where the water has no room for a figure it stands on the land beside it.
+    for each in survey.passages():
+        own = (*each.at, 11.0, 10.0, 0.0)
+        is_own = room.is_free([own])
+        room.take([own] if is_own else [])
+        fits = next(filter(None, (pair(Turning(line, each.flood, each.ebb), room, top) for top in (-0.3, np.inf) for line in each.lines)), None)
+        made.turnings += [fits] if fits else []
+        box = own if is_own else next(filter(None, (room.beside(each.at, 17.0, 10.0, 4.0, low, top, 40.0) for low, top in ((-np.inf, -0.5), (0.5, np.inf)))), None)
+        if box:
+            made.passages.append(Sounding(box[:2], each.depth, is_aside=not is_own))
+        room.refused += (box is None) + (fits is None)
     for each in survey.turnings():
-        boxes = [(*place, 7.0, 7.0, 0.0) for place in each.line[1:-1:3]]
-        if room.is_free(boxes, high=-2):
-            room.take(boxes)
-            room.take([(*each.line[8], 27.0, 27.0, 0.0)])
-            made.turnings.append(each)
-        else:
-            room.refused += 1
+        middle = each.line[len(each.line) // 2]
+        if all(np.hypot(*(middle - other.line[len(other.line) // 2])) > 74 for other, _, _ in made.turnings):
+            fits = pair(each, room)
+            made.turnings += [fits] if fits else []
     for each in survey.eddies():
         if room.is_free([(each[0], each[1], 14.0, 14.0, 0.0)]):
             room.take([(each[0], each[1], 14.0, 14.0, 0.0)])
@@ -364,21 +481,17 @@ def plan() -> Plan:
             room.take([(x, y, 8.0, 6.0, 0.0) for x, y, _, _ in crests])
             made.overfalls.append(np.array(crests))
     made.buoys = buoys(room)
-    line, least = survey.way_through()
-    lead = survey.lead()
-    start, end, true, is_least = survey.clearing()
-    for one, other in [*zip(line, line[1:]), (lead.front, lead.sea_end), (start, end)]:
-        long = float(np.hypot(*(other - one)))
-        room.take([(*((one + other) / 2), long, 4.0, atan2(*(other - one)[::-1]))])
-
-    made.slack = room.beside(survey.slack(), 22.0, 9.0, 10.0, top=0.0)
     said = [(one, other, f"{float(bearing(other - one)):03.0f}°—{float(bearing(one - other)):03.0f}°", False) for one, other in zip(line, line[1:]) if np.hypot(*(other - one)) > 120]
-    said += [(lead.front, lead.sea_end, f"Beacons in line {float(bearing(lead.front - lead.sea_end)):03.0f}°", True), (start, end, f"not {'less' if is_least else 'more'} than {true:03.0f}°", True)]
+    said += [(lead.anchorage, lead.sea_end, f"Beacons in line {float(bearing(lead.front - lead.sea_end)):03.0f}°", True),
+             (start, end, f"not less than {safe(true, 'no less'):03.0f}°" if is_least else f"not more than {safe(true, 'no more'):03.0f}°", True)]
+    leg = next((one, other) for one, other in zip(line, line[1:]) if np.hypot(*(np.array(narrowest) - one)) + np.hypot(*(np.array(narrowest) - other)) < np.hypot(*(other - one)) + 0.1)
+    way = (leg[1] - leg[0]) / np.hypot(*(leg[1] - leg[0]))
+    said.insert(0, (np.array(narrowest) - 40 * way, np.array(narrowest) + 40 * way, f"least {safe(least, 'depth'):.0f} m", False))
     for one, other, name, slopes in said:
         way = (other - one) / np.hypot(*(other - one))
         turned = (atan2(way[1], way[0]) + pi / 2) % pi - pi / 2
         up = np.array([sin(turned), -cos(turned)])
-        for share, off in ((share, off) for off in (9.0, -9.0, 12.0, -12.0) for share in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8)):
+        for share, off in ((share, off) for off in ((-9.0, 9.0, -12.0, 12.0) if name.startswith("least") else (9.0, -9.0, 12.0, -12.0)) for share in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8)):
             course = level(name, one + share * (other - one) + off * up, 8.5, turned, spacing=0.3, is_water=slopes)
             if room.is_free(course.boxes, high=0):
                 room.take(course.boxes)
@@ -391,6 +504,7 @@ def plan() -> Plan:
         said = character(each)
         made.lights.append((each, said, room.beside(each.at, 4.0 * len(said), 9.0, ARC + 3, top=0.0, farthest=74)))
     made.currents = currents(room)
+    made.heads = heads(room)
     for each, many in FIGURES.items():
         for outline in contours(sea().grid, sea().height, each, least=700):
             made.numbers += numbers_on(outline, room, f"{-each:.0f}", many)

@@ -1,7 +1,7 @@
 """The same sea as other offices draw it: hour by hour for a pilot, by what floats have told, by how much goes through, and the land by itself."""
 
 from functools import cache
-from math import atan2, cos, pi, sin, tau
+from math import atan2, cos, sin, tau
 
 import numpy as np
 
@@ -12,13 +12,14 @@ from . import survey
 from .contour import along, contours, ways
 from .field import FLOW, HEIGHT, MILE, NEAPS, RANGE, WIDTH
 from .pen import CELL, ENGRAVED, INK, filled, lines, pictured, stroked, words
+from .lettering import Figure, Room, readable
 from .plan import called, islands
 from .relief import hachures
 from .sea import sea
 from .streams import followed
 from .survey import FRAME, lettered, within
 from .symbols import LAND, LAND_INK, PAPER, SHORE, WATER_INK, point
-from .tides import HIGH_WATER, bearing, stream
+from .tides import HIGH_WATER, SLACK, bearing, is_another, safe, stream
 
 DEEP_LAND = "#d9d2bd"
 
@@ -41,64 +42,99 @@ def shores(pen: Graphics, ground: object, width: float) -> None:
 # A tidal atlas: the stream at an hour, as heavy as it is fast.
 
 
+REDUCED = 5.1                                   # how many units of the chart go to one of the page in a picture of the atlas
+Told = tuple[np.ndarray, np.ndarray | None, float, np.ndarray | None, Figure]       # the place, the arrow of springs, how fast that is, the arrow of neaps where it is another, and the figures of both
+
+
 @cache
 def stations() -> np.ndarray:
-    """Places in the water for arrows, as near each other as there is room, those of the straits before the others."""
+    """Places in the water where an arrow would do, those of the straits before the others."""
     chance = np.random.default_rng(3)
-    middles = [gap.ends.mean(0) for gap in survey.straits()]
-    tried = np.vstack([middles, chance.uniform((FRAME + 20, FRAME + 20), (WIDTH - FRAME - 20, HEIGHT - FRAME - 20), (4000, 2))])
-    tried = tried[(sea().depth(tried) > 4) & (np.arange(len(tried)) < 4) | (sea().depth(tried) > 8)]
-    return tried[survey.far_enough(tried, 96)]
+    tried = np.vstack([[each.at for each in survey.passages()], chance.uniform((FRAME + 40, FRAME + 40), (WIDTH - FRAME - 40, HEIGHT - FRAME - 40), (4000, 2))])
+    tried = tried[(np.arange(len(tried)) < len(survey.passages())) | (sea().depth(tried) > 8)]
+    return tried[survey.far_enough(tried, 116)]
+
+
+def carried(place: np.ndarray, hour: float, share: float, half: int = 9) -> np.ndarray:
+    """A short stretch of the stream of an hour through a place, the way the water goes."""
+    line = [place]
+    for way in (-1, 1):
+        at = place
+        for _ in range(half):
+            step = stream(at[None], hour, share)[0]
+            at = at + way * 0.63 * REDUCED * step / max(float(np.hypot(*step)), 1e-6)
+            line.insert(0, at) if way == -1 else line.append(at)
+    return np.array(line)
+
+
+def told_at(hour: float) -> list[Told | Figure]:
+    """What an hour's picture has room for: an arrow is there with its figures or it is not there."""
+    room, found, size = Room(), [], 7.5 * REDUCED
+    for index, place in enumerate(stations()):
+        springs, neaps = (stream(place[None], hour, share)[0] for share in (1.0, NEAPS))
+        fast, slow = float(np.hypot(*springs)), float(np.hypot(*neaps))
+        if fast < SLACK and slow < SLACK:
+            found += filter(None, [room.first([Figure("slack", tuple(place.tolist()), 0.0, size)], top=0)])
+            continue
+        before, line, other = room.taken.copy(), carried(place, hour, 1.0), None
+        side = ways(line)[len(line) // 2]
+        side = np.array([-side[1], side[0]])
+        if is_another(springs, neaps) or fast < SLACK:
+            other = carried(place + 5.0 * REDUCED * side * (fast >= SLACK), hour, NEAPS)
+        line = line if fast >= SLACK else None
+        arrows = [(*at, 3.6 * REDUCED, 3.6 * REDUCED, 0.0) for each in (line, other) if each is not None for at in each[::3]]
+        if index >= len(survey.straits()) and not room.is_free(arrows, high=0):
+            continue
+        room.take(arrows)
+        said = ",".join("00" if each < SLACK else f"{safe(each, 'rate', 0.1) * 10:02.0f}" for each in (slow, fast))
+        # A figure is wide, so it stands farther off from an arrow that goes up or down. That of a strait may stand on the land beside it.
+        spots = [Figure(said, tuple((place + hand * (far + 7 * abs(side[0])) * REDUCED * side).tolist()), 0.0, size) for far in (7, 10, 13) for hand in (-1, 1)]
+        figure = room.first(spots, top=0)
+        if index < len(survey.straits()) and not figure:
+            round_it = sorted(((across, down) for across in range(-40, 41, 4) for down in range(-36, 37, 4)), key=lambda off: np.hypot(*off))
+            figure = room.first((Figure(said, tuple((place + REDUCED * np.array(off)).tolist()), 0.0, size) for off in round_it), low=RANGE)
+        if figure:
+            found.append((place, line, fast, other, figure))
+        else:
+            room.taken = before
+    return found
 
 
 def at_hour(after: int) -> Element:
+    found = told_at(HIGH_WATER + after)
+
     def draw(pen: Graphics) -> None:
         larger = 1 / whole_sea(pen)
-        hour = HIGH_WATER + after
         shores(pen, DEEP_LAND, 1.0 * larger)
-        told: list[np.ndarray] = []
-        for index, place in enumerate(stations()):
-            springs, neaps = (float(np.hypot(*stream(place[None], hour, share)[0])) for share in (1.0, NEAPS))
-            if springs < 0.05:
-                told.append(place)
-                words(pen, "slack", *place, 7.5 * larger, WATER_INK, 400, "center", ENGRAVED, font_style="italic")
+        for each in found:
+            if isinstance(each, Figure):
+                words(pen, each.said, each.at[0], each.at[1] + 0.3 * each.size, each.size, WATER_INK, 400, "center", ENGRAVED, font_style="italic")
                 continue
-            line = [place]
-            for way in (-1, 1):
-                at = place
-                for _ in range(9):
-                    step = stream(at[None], hour)[0]
-                    at = at + way * 3.2 * step / max(float(np.hypot(*step)), 1e-6)
-                    line.insert(0, at) if way == -1 else line.append(at)
-            line = np.array(line)
-            heavy = 0.55 + 1.5 * np.sqrt(springs / 2)
-            stroked(pen, WATER_INK, heavy * larger, cap="butt")
-            lines(pen, [line[:-1]])
-            point(pen, line[-1], ways(line)[-1], (0.42 + 0.32 * heavy) * larger)
-            side = ways(line)[9]
-            beside = np.array([-side[1], side[0]]) * (0.9 + 1.3 * abs(side[1])) * larger       # a figure is wide, so it stands farther off from an arrow that goes up or down
-            others = np.delete(stations(), index, 0)
-            for off in (-8 * beside, 8 * beside, -12 * beside, 12 * beside):
-                spot = place + off
-                round_it = spot + np.array([(across, down) for across in (-13, -6, 0, 6, 13) for down in (-5, 0, 5)]) * larger
-                away = np.abs(others - spot) / larger
-                is_open = sea().depth(round_it).min() > -RANGE and within(*round_it.T).all()
-                if is_open and not ((away[:, 0] < 17) & (away[:, 1] < 8)).any() and all(np.hypot(*(spot - other)) > 34 * larger for other in told):
-                    break
-            else:
-                # The narrows have no room for a figure, so theirs is on the land beside them.
-                if index:
-                    continue
-                spot = place + np.array([12, 26]) * larger
-            told.append(spot)
-            words(pen, f"{int(neaps * 10):02d},{int(springs * 10):02d}", *(spot + (0, 2.4 * larger)), 7.5 * larger, WATER_INK, 600, "center", ENGRAVED)
+            place, line, fast, other, figure = each
+            heavy = 0.55 + 1.5 * np.sqrt(fast / 2)
+            if line is not None:
+                stroked(pen, WATER_INK, heavy * larger, cap="butt")
+                lines(pen, [line[:-1]])
+                point(pen, line[-1], ways(line)[-1], (0.42 + 0.32 * heavy) * larger)
+            if other is not None:
+                stroked(pen, WATER_INK, 0.7 * larger, (2.2 * larger, 1.4 * larger), "butt")
+                lines(pen, [other[:-1]])
+                point(pen, other[-1], ways(other)[-1], 0.6 * larger)
+            way = place - figure.at
+            far = float(np.hypot(*way)) / REDUCED
+            if far > 18:
+                stroked(pen, WATER_INK, 0.6 * larger)
+                pen.line(*(figure.at + way * 7 / far * max(1.0, 1.5 * abs(way[0]) / np.hypot(*way))), *(place - way * 3.5 / far))
+            words(pen, figure.said, figure.at[0], figure.at[1] + 0.3 * figure.size, figure.size, WATER_INK, 600, "center", ENGRAVED)
     name = f"{abs(after)} h {'before' if after < 0 else 'after'} high water"
-    return kit.figure(pictured(draw, 156, background=PAPER, overflow="hidden"), label=name, gap=4)
+    return kit.figure(pictured(draw, 157, background=PAPER, overflow="hidden"), label=name, gap=4)
 
 
 def atlas() -> Element:
     return kit.figure(kit.comparison(*(at_hour(after) for after in (-5, -3, -1)), gap=10), kit.comparison(*(at_hour(after) for after in (1, 3, 5)), gap=10),
-                      label="A tidal atlas", code="stream(places, hour)", caption="One picture to an hour. An arrow is as heavy as the water is fast. The figures are tenths of a knot, at neaps and at springs: 02,03 is two tenths and three.")
+                      label="A tidal atlas", code="stream(places, hour)",
+                      caption="One picture to an hour. An arrow is as heavy as the water is fast. The figures are tenths of a knot, at neaps and at springs: 02,03 is two tenths and three. "
+                              "Where neaps go another way they have a broken arrow of their own, and nothing between the two can be told. Slack, or 00, is no stream at that hour.")
 
 
 # A pilot chart: what floats have told of each square.
@@ -173,65 +209,107 @@ def pilot_chart() -> Element:
 # A map of how much flows.
 
 
-BANDS = ("#7ba0a6", "#c4a97a", "#5d8a93", "#a9b9a7", "#b58a68", "#8d877a", "#6e99a0", "#c9b98f", "#93a89a", "#76858a", "#a7a08e")
+BAND, FINE = "#6f9aa3", "#a9bfc0"
+CHEVRON = Path.polygon([(-0.34, -0.36), (-0.02, -0.36), (0.34, 0), (-0.02, 0.36), (-0.34, 0.36), (0.02, 0)])
+
+
+def smoothed(line: np.ndarray) -> np.ndarray:
+    line = along(line, 8, closed=False)
+    return np.column_stack([np.convolve(np.pad(line[:, each], 4, "edge"), np.ones(9) / 9, "valid") for each in (0, 1)])
 
 
 def flowing() -> Element:
     here = sea()
     number = here.steps[0]
-    shown = [gap for gap in survey.straits()]
-    known = sorted({round(here.numbers[0][island], 4) for island, _, _ in islands()})
+    of = {island: here.numbers[0][island] for island, _, _ in islands()}
+    known = sorted({round(each, 4) for each in of.values()})
     inner = number[int(FRAME / 4):-int(FRAME / 4), int(FRAME / 4):-int(FRAME / 4)]
     edges = [float(inner.min()), *known, float(inner.max())]
     # The scale is the greatest that lets every strait hold what goes through it.
-    room = min(float(np.hypot(*(gap.ends[1] - gap.ends[0]))) / abs(here.numbers[0][gap.islands[0]] - here.numbers[0][gap.islands[1]]) for gap in shown)
-    scale = 0.86 * room
+    scale = 0.86 * min(float(np.hypot(*(gap.ends[1] - gap.ends[0]))) / abs(of[gap.islands[0]] - of[gap.islands[1]]) for gap in survey.straits())
+    bands: list[tuple[np.ndarray, float, float, bool]] = []
+    for index, (low, high) in enumerate(zip(edges, edges[1:])):
+        for outline in contours(here.grid, number, (low + high) / 2, least=0, rounded=1) if (high - low) * FLOW >= 1 else ():
+            inside = within(*outline.T, -14)
+            if inside.all() or not inside.any():
+                continue
+            turned = -int(np.argmin(inside))
+            outline, inside = np.roll(outline, turned, 0), np.roll(inside, turned)
+            at = np.flatnonzero(inside)
+            for run in np.split(at, np.flatnonzero(np.diff(at) > 1) + 1):
+                if len(run) >= 30:
+                    line = smoothed(outline[run])
+                    middle = len(line) // 2
+                    with_it = float(here.grid.at(here.ways[0], line[middle:middle + 1])[0] @ ways(line)[middle]) > 0
+                    bands.append((line if with_it else line[::-1], (high - low) * scale, (high - low) * FLOW, 0 < index < len(edges) - 2))
+    gap = survey.straits()[0]
+    one, other = sorted(gap.islands, key=of.get)
+    passing = sorted(round((high - low) * FLOW) for low, high in zip(known, known[1:]) if of[one] - 1e-3 <= low and high <= of[other] + 1e-3)
 
     def draw(pen: Graphics) -> None:
-        larger = 1 / whole_sea(pen)
-        labels = []
-        for index, (low, high) in enumerate(zip(edges, edges[1:])):
-            wide = (high - low) * scale
-            if (high - low) * FLOW < 1:
-                continue
-            for outline in contours(here.grid, number, (low + high) / 2, least=0, rounded=1):
-                inside = within(*outline.T, -14)
-                if inside.all() or not inside.any():
-                    continue
-                turned = -int(np.argmin(inside))
-                outline, inside = np.roll(outline, turned, 0), np.roll(inside, turned)
-                at = np.flatnonzero(inside)
-                for run in np.split(at, np.flatnonzero(np.diff(at) > 1) + 1):
-                    if len(run) < 30:
-                        continue
-                    line = along(outline[run], 8, closed=False)
-                    line = np.column_stack([np.convolve(np.pad(line[:, each], 4, "edge"), np.ones(9) / 9, "valid") for each in (0, 1)])
-                    filled(pen, BANDS[index % len(BANDS)])
-                    pen.path(brush.ribbon(Path.polygon(line, closed=False), wide))
-                    labels.append((line, wide, (high - low) * FLOW))
-        shores(pen, LAND, 1.0 * larger)
-        for island, _, (x, y, reach) in islands():
-            if reach > 18:
-                words(pen, lettered(island), x, y + 3 * larger, 9 * larger, SHORE, 600, "center", ENGRAVED)
-        for line, wide, much in labels:
-            size = float(np.clip(0.72 * wide, 7.5 * larger, 13 * larger))
-            clear = here.depth(line) > 6
-            clear &= within(*line.T, 40)
-            if not clear.any():
-                continue
-            place = np.flatnonzero(clear)[int(clear.sum() * 0.3)]
-            way = ways(line)[place]
-            turn = (atan2(way[1], way[0]) + pi / 2) % pi - pi / 2
-            with pen.state():
-                pen.translate(*line[place])
-                pen.rotate(turn)
-                if size > wide:
+        foot = 20.0
+        with pen.state(), pen.layer(clip=Path.rect(0, 0, pen.width, pen.height - foot)):
+            larger = 1 / whole_sea(pen)
+            stroked(pen, FINE, 0.45 * larger)
+            for level in np.arange(-120, 125, 5):
+                lines(pen, contours(here.grid, number, level / FLOW, least=20), closed=True)
+            for line, wide, _, is_between in bands:
+                shape = brush.ribbon(Path.polygon(line, closed=False), wide)
+                if is_between:
+                    filled(pen, BAND)
+                    pen.path(shape)
+                else:
                     filled(pen, PAPER)
-                    pen.rect(-0.36 * size * len(f"{much:.0f}"), -0.55 * size, 0.72 * size * len(f"{much:.0f}"), 1.1 * size, 2)
-                words(pen, f"{much:.0f}", 0, 0.34 * size, size, INK, 700, "center")
-    return kit.figure(pictured(draw, 322, background=PAPER, overflow="hidden"), label="A map of how much goes by", code="ribbon(level line, difference)",
-                      caption="Between two islands next to each other in number goes one band, as wide as what flows in it: the figure is thousands of cubic metres a second. It is the steady stream alone. "
-                              "As wide as they may be with every strait still open, and none is wider at one end.")
+                    pen.path(shape)
+                    stroked(pen, BAND, 1.1 * larger, (3 * larger, 2 * larger), "butt")
+                    pen.path(shape)
+                at = np.arange(9, len(line) - 4, 17)
+                filled(pen, PAPER if is_between and wide > 2.4 * larger else INK)
+                pen.instances(CHEVRON, line[at], rotate=np.arctan2(*ways(line)[at].T[::-1]), scale=max(0.8 * wide, 4.6 * larger))
+            shores(pen, LAND, 1.0 * larger)
+            for line, wide, much, is_between in bands:
+                size = float(np.clip(0.72 * wide, 7.5 * larger, 13 * larger))
+                clear = (here.depth(line) > 6) & within(*line.T, 40)
+                clear &= np.abs((np.arange(len(line)) - 9) % 17 - 8.5) < 3
+                if not clear.any():
+                    continue
+                place = np.flatnonzero(clear)[int(clear.sum() * 0.3)]
+                way = ways(line)[place]
+                with pen.state():
+                    pen.translate(*line[place])
+                    pen.rotate(readable(atan2(way[1], way[0])))
+                    said = f"{much:.0f}"
+                    filled(pen, BAND if size < wide and is_between else PAPER)
+                    pen.rect(-0.34 * size * len(said) - 3, -0.5 * min(size, wide) if size < wide else -0.55 * size, 0.68 * size * len(said) + 6, min(size, wide) if size < wide else 1.1 * size, 2)
+                    words(pen, said, 0, 0.34 * size, size, INK, 700, "center")
+            for island, _, (x, y, reach) in islands():
+                if reach > 18:
+                    words(pen, lettered(island), x, y - 1 * larger, 9 * larger, SHORE, 700, "center", ENGRAVED)
+                    words(pen, f"{of[island] * FLOW:.0f}".replace("-", "\u2212"), x, y + 7.5 * larger, 7.5 * larger, SHORE, 400, "center")
+            middle, spot = gap.ends.mean(0), np.array([690.0, 742.0])
+            stroked(pen, INK, 0.7 * larger)
+            pen.line(*(spot + (0, -8 * larger)), *(middle - (8, -4)))
+            said = f"{' + '.join(map(str, passing))} = {round((of[other] - of[one]) * FLOW)}"
+            filled(pen, PAPER)
+            pen.rect(spot[0] - 33 * larger, spot[1] - 9 * larger, 66 * larger, 12.5 * larger, 2 * larger)
+            words(pen, said, *spot, 9.5 * larger, INK, 700, "center")
+
+        # What a width is, on the scale of the map.
+        at, down = 8.0, pen.height - foot / 2
+        for much in (5, 25, 50):
+            wide = much / FLOW * scale * pen.width / (WIDTH - 2 * FRAME)
+            filled(pen, BAND)
+            pen.rect(at, down - wide / 2, 26, wide)
+            at += 30 + words(pen, much, at + 30, down + 3.2, 9, INK) + 12
+        words(pen, "thousand cubic metres a second", at - 4, down + 3.2, 9, INK)
+        shape = Path.rect(pen.width - 218, down - 4, 26, 8)
+        stroked(pen, BAND, 1.1, (3, 2), "butt")
+        pen.path(shape)
+        words(pen, "goes round, and between no two islands", pen.width - 187, down + 3.2, 9, INK)
+    names = f"{lettered(one)} and {lettered(other)}"
+    return kit.figure(pictured(draw, 360, background=PAPER, overflow="hidden"), label="A map of how much goes by", code="ribbon(level line, difference)",
+                      caption=f"The steady stream alone. Each island has its number under its letter, and between two next to each other in number goes one filled band, as wide as their difference. Two go through the strait between {names}, and make up the difference of its islands. "
+                              "The broken band, the great eddy, lies past the last island's number: it goes round and never through. A fine line stands at every fifth thousand.")
 
 
 # The land by itself.

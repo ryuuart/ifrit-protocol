@@ -18,6 +18,8 @@ from .field import HEIGHT, MILE, WIDTH, Grid
 from .pen import CELL, DART, INK, PAPER, RED, filled, lines, pictured, stroked
 from .sea import sea
 from .streams import streamlines, swelling
+from .survey import high_water
+from .symbols import ON
 
 TOP, HIGH = 254, 368                            # units: the strip of the chart that is filled
 DARTS = 10_000
@@ -42,7 +44,7 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
 
 @cache
 def shores() -> list[np.ndarray]:
-    """Every line between land and water, those of ponds among them."""
+    """Every line between land and water when that is low, those of ponds among them."""
     return contours(sea().grid, sea().height, 0, least=150)
 
 
@@ -86,15 +88,17 @@ def ten_thousand(hour: Readable[float]) -> Element:
         coasts(pen, TOP)
         pen.no_stroke()
         pen.instances(DART, places - (0, TOP), rotate=np.arctan2(y, x), scale=sized(fast), fill=shades)
-    return kit.figure(pictured(draw, HIGH, background=PAPER), label=f"{DARTS:,} darts, and one call", caption="A strip of the chart. Each dart lies along the stream and is red where the water is shoal. It is as long as the root of the speed, so one that is twice as long lies in water four times as fast. All of them turn with the tide.")
+    return kit.figure(pictured(draw, HIGH, background=PAPER), label=f"{DARTS:,} darts, and one call", caption="A strip of the chart. Each dart lies along the stream and is red where the water is shoal. It is as long as the root of the speed, so one that is twice as long lies in water four times as fast. All of them turn with the tide. The dotted line is where the land ends at low water.")
 
 
 def coasts(pen: Graphics, top: float) -> None:
     with pen.state():
         pen.translate(0, -top)
         filled(pen, CELL, "evenodd")
-        lines(pen, shores(), closed=True)
+        lines(pen, high_water(), closed=True)
         stroked(pen, INK, 1.4)
+        lines(pen, high_water(), closed=True)
+        stroked(pen, INK, 1.2, (ON, 3))
         lines(pen, shores(), closed=True)
 
 
@@ -176,7 +180,7 @@ def sea_fire(time: Readable[float]) -> Element:
                     lines(pen, shores(), closed=True)
     return kit.figure(pictured(draw, DARK_HIGH, background=DARK), label="By night", code='pen.instances(glow, places, tint=light, blend_mode="plus-lighter")',
                       caption=f"The north of the chart when the water is alight. It is brightest where it is torn, which is where a fast stream lies beside a slow one: {len(sparks):,} sparks of one soft white mark, each with a tint of its own, added to the light under them. "
-                              "The streams are one fill, a shader whose colours are moved by a noise and by the clock, and every eighth ends in a lamp. The surf along the land is a stroke of the same shader.")
+                              "The streams are one fill, a shader whose colours are moved by a noise and by the clock, and every eighth ends in a lamp. The surf is a stroke of the same shader, along the land as it stands at low water.")
 
 
 # In a world.
@@ -240,9 +244,9 @@ def model_of_the_bed(hour: Readable[float]) -> Element:
     stems = instances(cylinder(0.006, 1.0, material=material("#1b1a17", roughness=0.4)), on_board(places, level - 0.5))
     wood = material("#2a2622", roughness=0.45, clearcoat=0.4)
     scene = kit.studio(pins, sleeves, heads, needles, stems, cuboid(BOARD[0] + 0.36, 0.5, BOARD[1] + 0.36, radius=0.05, position=(0, -0.27, 0), material=wood),
-                       camera((-3.0, 5.7, 9.5), (-0.04, -0.12, 0.3), fov="25.5deg"), reach=3.4, floor=-0.52, ground="#cfcabd", background="#cfcabd", height=536)
+                       camera((-3.0, 5.7, 9.5), (-0.04, -0.12, 0.3), fov="25.5deg"), reach=3.4, floor=-0.52, ground="#cfcabd", background="#cfcabd", height=500)
     return kit.figure(scene, label="In a world", code="world.instances(vane, places, rotation=headings, scale=sizes)   world.instances(pin, places, color=colours)",
-                      caption=f"The bed as a harbour office might keep it: {len(on_chart):,} brass pins, each pushed up through the board as far as the ground stands there, and in a red sleeve where that is over the water. "
+                      caption=f"The bed as a harbour office might keep it: {len(on_chart):,} brass pins, each pushed up through the board as far as the ground stands there, and in a red sleeve where that is over the water when it is low. "
                               f"A little over the water stand {len(places)} vanes of white enamel, one shape in one object, each turned to the stream, as long as the root of its speed, and turning with the tide. "
                               "The sketch compute_variant has sets whose bodies are each moved by a rule as well.")
 

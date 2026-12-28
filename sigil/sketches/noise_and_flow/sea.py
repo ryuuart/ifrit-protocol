@@ -60,9 +60,14 @@ class Sea:
         return float((fast * over).sum(1) @ self.grid.at(self.layer, line)) * FLOW / LAYER
 
 
+def uncut_bed(grid: Grid, seed: object = SEED) -> np.ndarray:
+    """How high the ground stands over the water, in metres, with every islet of it."""
+    return smoothed((number(*grid.places, seed=seed) - ISLANDS) * RELIEF, 2)
+
+
 def bed(grid: Grid, seed: object = SEED) -> np.ndarray:
-    """How high the ground stands over the water, in metres, with no islet and no pond too small to draw."""
-    height = smoothed((number(*grid.places, seed=seed) - ISLANDS) * RELIEF, 2)
+    """The same with no islet and no pond too small to draw."""
+    height = uncut_bed(grid, seed)
     for sign in (1, -1):
         for part in patches(sign * height > 0):
             if part.sum() * grid.cell ** 2 < SMALLEST:
