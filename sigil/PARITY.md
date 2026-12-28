@@ -198,7 +198,8 @@ draws none of the catalogue's, which [the whole](#the-whole) does not count.
 A word that is added takes its row away.
 
 A fault of a library is no missing word and stands under the limits of the
-README beside its code.
+README beside its code or, for the Python package, of the page of its subject
+under `python/docs/`.
 
 | What is missing | The word an author would expect, and where | Wanted by |
 | --- | --- | --- |

@@ -1,7 +1,6 @@
 """Where a thing is seen, asked of the thing: its shape on the page, a point in it and back, what it touches, and what is at a point."""
 
 import math
-import pathlib
 import random
 import re
 from itertools import combinations
@@ -14,6 +13,8 @@ from sigil.arrange import Rectangle
 from sigil.elements import Element, Kind, Place, Stylesheet, Tree, box, canvas, image, measuring, rule, text
 from sigil.signals import computed, each, signal, untrack, when
 from sigil.testing import mount
+
+from test_readme import guide
 
 SIZE = (200, 120)
 
@@ -554,8 +555,7 @@ def test_a_place_asked_by_untrack_is_the_answer_of_that_moment_and_is_not_warned
 
 def test_a_place_asked_by_untrack_as_the_guide_writes_it_is_answered_from_the_first_picture_on():
     """In a drawing of the thing itself, and in a computed of what ``use_bounds`` answers, which is zeros before anything stands."""
-    guide = pathlib.Path(__file__).resolve().parents[1].joinpath("README.md").read_text(encoding="utf-8")
-    told, = (each for each in guide.split("\n\n") if each.startswith("**It is asked in a function under `@use_frame`,**"))
+    told, = (each for each in guide().split("\n\n") if each.startswith("**It is asked in a function under `@use_frame`,**"))
     forms = [form for form in re.findall(r"`([^`]+)`", told) if "untrack(" in form]
     assert [form.partition("(")[0] for form in forms] == ["canvas", "text"]
     count, drawn = signal(0), []

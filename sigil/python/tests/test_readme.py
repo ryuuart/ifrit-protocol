@@ -6,6 +6,12 @@ import shutil
 import pytest
 
 README = pathlib.Path(__file__).resolve().parents[1] / "README.md"
+DOCS = README.parent / "docs"
+
+
+def guide() -> str:
+    """All that the README and its pages say, the README first."""
+    return "\n".join(page.read_text(encoding="utf-8") for page in (README, *sorted(DOCS.glob("**/*.md"))))
 
 
 def resolve(name: str):
@@ -23,7 +29,7 @@ def resolve(name: str):
 
 
 def test_every_name_the_guide_spells_exists():
-    text = README.read_text(encoding="utf-8")
+    text = guide()
     names = sorted(set(re.findall(r"`(sigil(?:\.\w+)+)", text)))
     assert len(names) > 30
     missing = []
@@ -43,21 +49,50 @@ def test_every_name_the_guide_spells_exists():
         assert f"`{method}(self)`" in text, method
     for setting in sigil.Settings.__dataclass_fields__:
         assert f"`{setting}`" in text, setting
-    drawing = text.split("## Drawing")[1].split("## Text")[0]
+    drawing = (DOCS / "drawing.md").read_text(encoding="utf-8").partition("\n## Known limits\n")[0]
     for verb in re.findall(r"`(\w+)`", drawing):
         if verb not in ("Graphics", "Picture", "Gradient", "Image", "translate", "scale", "rotate", "skew",
                         "inverse", "apply"):
             assert hasattr(sigil.Graphics, verb), verb
-    worlds = text.split("## Worlds")[1].split("## Composition")[0]
+    worlds = (DOCS / "worlds.md").read_text(encoding="utf-8")
     for shape in re.findall(r"- shapes: (.*?)\n- ", worlds, re.S)[0].split("`")[1::2]:
         assert hasattr(sigil.world, shape.split(".")[-1]), shape
+
+
+def prose(page: pathlib.Path) -> str:
+    """A page without its blocks of code."""
+    return re.sub(r"^ *```.*?^ *```$", "", page.read_text(encoding="utf-8"), flags=re.S | re.M)
+
+
+def anchors(page: pathlib.Path) -> set[str]:
+    """What a code host calls each heading of a page in an address: its words in small letters, joined by hyphens."""
+    return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+            for heading in re.findall(r"^#+ (.+)$", prose(page), re.M)}
+
+
+def test_every_link_between_the_readme_and_its_pages_leads_somewhere():
+    faults = []
+    for page in (README, *sorted(DOCS.glob("**/*.md"))):
+        for link in re.findall(r"\]\(([^)\s]+)\)", re.sub(r"`[^`]*`", "", prose(page))):
+            if "://" in link:
+                continue
+            path, _, anchor = link.partition("#")
+            target = (page.parent / path).resolve() if path else page
+            if not target.exists():
+                wrong = f"there is no {path}: write the path to the page from the folder {page.name} is in"
+            elif anchor and anchor not in anchors(target):
+                wrong = f"{target.name} has no heading #{anchor}: write one of {sorted(anchors(target))}"
+            else:
+                continue
+            faults.append(f"{page.relative_to(README.parent)} links to {link}, but {wrong}")
+    assert not faults, "\n".join(faults)
 
 
 SIGIL = README.parents[1]
 
 
 def programs():
-    """Every Python block of every README here that is a whole program, with where it starts.
+    """Every Python block of every README here, and of the pages of the guide, that is a whole program, with where it starts.
 
     A block that begins with its imports and goes on at the margin is a
     program. One that goes on indented below its imports is part of a
@@ -65,7 +100,7 @@ def programs():
     one with no imports is an excerpt.
     """
     found = []
-    for readme in sorted(SIGIL.glob("**/README.md")):
+    for readme in [*sorted(SIGIL.glob("**/README.md")), *sorted(DOCS.glob("**/*.md"))]:
         if any(part.startswith(".") or part == "target" for part in readme.relative_to(SIGIL).parts):
             continue
         text = readme.read_text(encoding="utf-8")
