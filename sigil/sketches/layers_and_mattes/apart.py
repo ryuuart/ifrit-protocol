@@ -12,8 +12,8 @@ from .shot import HEIGHT, MOMENT, WIDTH, alone, matte_of, place_of, strips
 
 SMALL = 0.38                                    # of the size of the shot
 STEP = 151                                      # from one sheet to the next
-WITHOUT = {"street": "a window on nothing", "rain": "a dry night", "drops": "no rain on the pane", "glass": "the room is not in the pane",
-           "room": "a street with a woman in it", "figure": "a lamp left on", "light": "a lamp that lights nothing", "shade": "as bright in the corners"}
+WITHOUT = {"night": "a lantern on nothing", "water": "it hangs in the air", "spray": "a lantern that grew on no stem", "net": "its cage throws nothing on the leaves",
+           "dew": "a dry night", "lantern": "lit leaves, and no cause", "sparks": "a lamp, and not a fire", "glow": "a flame that lights no air"}
 
 
 def ground_of(strip: Layer):
@@ -42,8 +42,8 @@ def read(out: Signal[frozenset], toggle: Callable[[str], Callable]) -> Element:
     """Every cell is read from the layer it speaks of, but for the last, and but for one word: a layer that says no matte and covers in part is its own."""
     def line(index: int, name: str, strip: Layer) -> Element:
         place, matte = place_of(strip), matte_of(strip)
-        across, _, _, down, x, y = place.coefficients
-        where = "as it was drawn" if across == down == 1 else f"scale {across:g} about {x / (1 - across):.0f}, {y / (1 - down):.0f}"
+        across, _, _, down, _, y = place.coefficients
+        where = "as it was drawn" if across == down == 1 else f"scale {across:g}, {down:g} about y {y / (1 - down):.0f}"
         cells = str(index + 1), name, strip.blend_mode, f"{strip.opacity:g}", where, *(matte or ("its own coverage" if strip.blend_mode == "normal" and index else "none", "", "")), WITHOUT[name]
         return box(*(text(cell, classes=f"cell_{place}") for place, cell in enumerate(cells)), classes=["strip_row", {"out": computed(lambda: name in out())}],
                    grid_template_columns=COLUMNS, on_click=toggle(name))

@@ -1,18 +1,18 @@
-"""The shot with its street taken away: what the frame then carries, and what becomes of it over pictures that another program made."""
+"""The shot with its night taken away: what the frame then carries, and what becomes of it over pictures that another program made."""
 
 from functools import cache
 from random import Random
 
-from sigil import Gradient, Graphics, Image, Path, kit
+from sigil import Gradient, Graphics, Image, kit
 from sigil.compositor import Node, layer, shader, solid, stack
 from sigil.elements import Element, image
 from sigil.signals import computed
 from sigil.surface import amount
 
 from .look import reduced, still
-from .shot import GIVEN_BACK, HEIGHT, MOMENT, WIDTH, drops, framed, glow, her, in_the_glass, pen, rain, room, shade, street, strips
+from .shot import HEIGHT, MOMENT, SIZE as FRAME, WIDTH, glow, net_thrown, pen, spray, strips
 
-GLOWS = 0.35                                    # how strongly the glow is laid, as light or as a covering
+GLOWS = 0.8                                     # how strongly the glow is laid, as light or as a covering
 SIZE = 413, 194
 
 # Colour that covers nothing: whatever it is laid over is seen whole, and brighter by this much.
@@ -21,7 +21,14 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(sample(input0, uv).rgb * params.strength, 0.0);
 }
 """
-# A multiply asks for what is beneath, and that is elsewhere. Here it darkens the strips that are left, and nothing else.
+# The same light as a covering: it hides as much of what is beneath as it is bright.
+AS_COVERING = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let light = sample(input0, uv).rgb * params.strength;
+    return vec4<f32>(light, max(light.r, max(light.g, light.b)));
+}
+"""
+# A multiply asks for what is beneath. The shadow of the net falls on the spray and on nothing else, so it is multiplied into that before it leaves.
 DARKENED = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let seen = sample(input0, uv);
@@ -34,69 +41,45 @@ def as_light(strip, strength: float) -> Node:
     return shader(AS_LIGHT, strip, size=(WIDTH, HEIGHT), strength=strength)
 
 
+@cache
+def in_its_shadow() -> Node:
+    """The spray with the shadow of the net on it."""
+    return shader(DARKENED, spray(), net_thrown(), size=FRAME, strength=1.0)
+
+
 def frame(time: float, light: bool = True) -> Node:
-    """The shot less its street, over nothing. The glow is carried as light, or as a covering of the same strength."""
+    """The shot less its night, over nothing. The glow is carried as light, or as a covering of the same strength."""
     held = strips(time)
-    shining = as_light(framed(glow), GLOWS) if light else layer(framed(glow), opacity=GLOWS)
-    left = stack(as_light(rain(time), held["rain"].opacity), drops(time, street(time)), as_light(in_the_glass(), GIVEN_BACK), room(), framed(her), shining)
-    return shader(DARKENED, left, shade(), size=(WIDTH, HEIGHT), strength=held["shade"].opacity)
+    shining = shader(AS_LIGHT if light else AS_COVERING, glow(), size=FRAME, strength=GLOWS)
+    return stack(as_light(held["water"].node, 1), in_its_shadow(), held["dew"], held["lantern"], as_light(held["sparks"].node, 1), shining)
 
 
 @cache
 def covering() -> Image:
-    """What of the frame covers, as pixels that a program could be handed: the room, her and the drops."""
-    return still(stack(drops(MOMENT, street(MOMENT)), room(), framed(her)), WIDTH, HEIGHT)
+    """What of the frame covers, as pixels that a program could be handed: the spray, the dew and the lantern."""
+    held = strips(MOMENT)
+    return still(stack(in_its_shadow(), held["dew"], held["lantern"]), WIDTH, HEIGHT)
 
 
 @cache
-def harbour() -> Image:
-    """A bright picture that is none of this sketch's shot: a harbour, in the place of one that another program sends."""
-    chance, drawing = Random(7), pen()
-    # Turned left for right, so that the dark hull lies in the panes beside the lamp.
-    drawing.translate(WIDTH, 0)
-    drawing.scale(-1, 1)
-    drawing.fill(Gradient.linear(0, 0, 0, 330, [("#5fa3d0", 0), ("#d5e8ee", 1)]))
-    drawing.rect(0, 0, WIDTH, 330)
-    with drawing.layer(blur=14, opacity=0.9):
-        drawing.fill("#ffffff")
-        for x, y, wide in ((180, 90, 120), (300, 110, 90), (880, 60, 150), (1010, 84, 110), (620, 150, 90)):
-            drawing.ellipse(x, y, wide, 20)
-    drawing.fill("#7f9aa6")
-    drawing.polygon([(0, 330), (0, 292), (180, 262), (360, 300), (560, 280), (760, 306), (980, 270), (1280, 300), (1280, 330)])
-    drawing.fill(Gradient.linear(0, 330, 0, 600, [("#7fb4c0", 0), ("#2f6d80", 1)]))
-    drawing.rect(0, 330, WIDTH, 270)
-    for _ in range(420):
-        y = 334 + 266 * chance.random() ** 1.6
-        drawing.fill((1, 1, 1, chance.uniform(0.1, 0.5)))
-        drawing.rect(chance.uniform(0, WIDTH), y, (y - 320) * chance.uniform(0.05, 0.25), 1 + (y - 330) / 90)
-    # A quay with two cranes, and a ship at it.
-    drawing.fill("#a8a294")
-    drawing.rect(0, 352, 860, 22)
-    drawing.fill("#6f6a60")
-    drawing.rect(0, 374, 860, 12)
-    drawing.stroke("#c2502c")
-    drawing.no_fill()
-    drawing.stroke_width(7)
-    for x in (470, 700):
-        for ends in ((x, 352, x + 26, 190), (x + 62, 352, x + 36, 190), (x - 70, 190, x + 190, 160), (x + 31, 190, x + 31, 130), (x + 31, 130, x + 170, 162), (x + 31, 130, x - 62, 190), (x + 8, 300, x + 54, 300)):
-            drawing.line(*ends)
-    drawing.no_stroke()
-    drawing.fill("#f4f1ea")
-    drawing.rect(700, 268, 150, 60)
-    drawing.rect(724, 236, 90, 34)
-    drawing.fill("#24303a")
-    for x in range(710, 840, 18):
-        drawing.rect(x, 284, 9, 9)
-    drawing.fill("#c2502c")
-    drawing.rect(752, 204, 26, 34)
-    drawing.fill("#1f3b4d")
-    drawing.path(Path.from_svg("M 596 322 L 1180 322 L 1204 300 L 1236 300 C 1230 350 1212 400 1192 430 L 640 430 C 616 404 602 364 596 322 Z"))
-    drawing.fill("#b4432a")
-    drawing.path(Path.from_svg("M 624 410 L 1202 410 C 1200 416 1196 424 1192 430 L 640 430 C 634 424 628 418 624 410 Z"))
-    for place in range(14):
-        drawing.fill(("#c2502c", "#3f7f8e", "#d9a441", "#e4e0d6")[place * 7 % 4])
-        drawing.rect(866 + place % 7 * 44, 278 - 22 * (place // 7) + 22, 42, 20)
-    return still(drawing, WIDTH, HEIGHT)
+def snow() -> Image:
+    """A bright picture that is none of this sketch's shot: a wood under snow at noon, in the place of one that another program sends."""
+    chance, drawing, trunks = Random(5), pen(), pen()
+    drawing.fill(Gradient.linear(0, 0, 0, HEIGHT, [("#cfe0ea", 0), ("#eef3f5", 0.52), ("#ffffff", 0.60), ("#eaf1f6", 1)]))
+    drawing.rect(0, 0, WIDTH, HEIGHT)
+    # The farther a trunk the paler and the higher its foot, for the ground goes up to them.
+    for depth, (color, many, wide, foot) in enumerate((("#c3d0d8", 46, 7, 322), ("#93a1aa", 24, 13, 356), ("#4b4f52", 11, 25, 432), ("#2a2624", 5, 52, 528))):
+        for place in range(many):
+            x, broad = WIDTH * (place + chance.uniform(0.15, 0.85)) / many, wide * chance.uniform(0.7, 1.3)
+            down = foot + chance.uniform(-8, 14)
+            # A long blue shadow, and the snow that lies against the foot.
+            trunks.fill((0.52, 0.66, 0.82, 0.16 + 0.07 * depth))
+            trunks.polygon([(x - broad / 2, down), (x + broad / 2, down), (x + broad / 2 + 90 + 60 * depth, down + 26 + 26 * depth), (x - broad / 2 + 100 + 66 * depth, down + 30 + 26 * depth)])
+            trunks.fill(Gradient.linear(x - broad / 2, 0, x + broad / 2, 0, [(color, 0), (color, 0.55), ("#f4f7f9", 0.9 if depth > 1 else 1.0), ("#ffffff", 1)]))
+            trunks.polygon([(x - broad * 0.42, -10), (x + broad * 0.38, -10), (x + broad / 2, down), (x - broad / 2, down)])
+            trunks.fill("#ffffff")
+            trunks.ellipse(x, down + 2, broad * 1.1, broad * 0.22)
+    return still(stack(drawing, layer(trunks, blur=1.6)), WIDTH, HEIGHT)
 
 
 @cache
@@ -116,9 +99,9 @@ def carried(time) -> Element:
         return reduced(computed(lambda: make(time())), SIZE[0], (WIDTH, HEIGHT))
 
     return kit.comparison(
-        kit.figure(seen(frame), label="The frame", code="stack(rain, drops, glass, room, her, glow)", caption="Nothing lies beneath, and this page is seen through the panes. The shade is multiplied into the six."),
+        kit.figure(seen(frame), label="The frame", code="stack(water, spray, dew, lantern, sparks, glow)", caption="Nothing lies beneath, and this page is seen between the leaves and through the net. The shadow of the net is in the spray already."),
         kit.figure(seen(lambda at: amount(frame(at))), label="Its coverage", code="surface.amount(frame)",
-                   caption="White covers and black does not. No rain, no glow and nobody in the glass: they are light, and cover nothing."),
+                   caption="White covers and black does not. No sparks, no glow and nothing in the water: they are light, and cover nothing."),
         kit.figure(seen(lambda at: stack(solid("black"), frame(at))), label="Its colour, as it is carried", code='stack(solid("black"), frame)',
                    caption="Here they are. Colour is carried already multiplied by the coverage, so an edge that half covers is half as bright."))
 
@@ -127,14 +110,14 @@ def over_others(time) -> Element:
     def over(picture: Image) -> Element:
         return reduced(computed(lambda: stack(picture, frame(time()))), SIZE[0], (WIDTH, HEIGHT))
 
-    leaves = kit.listing("$ python -m sigil render window.py -o window.png", "$ python -m sigil watch window.py --syphon", marked=("render", "--syphon"), font_size=11.5)
+    leaves = kit.listing("$ python -m sigil render cherry.py -o cherry.png", "$ python -m sigil watch cherry.py --syphon", marked=("render", "--syphon"), font_size=11.5)
     table = kit.table([("a still, as a PNG", "yes", "lost when laid", "no"), ("Syphon, the texture itself", "yes", "yes, by the guide", "no")],
                       heads=("what carries it", "coverage", "light", "blend"), left=[1, 2, 3])
     return kit.comparison(
-        kit.figure(over(harbour()), label="Over a harbour at noon", caption="Another view. But the drops still hold the street: they were made over it."),
+        kit.figure(over(snow()), label="Over snow at noon", caption="Another hour. White takes no more light, so the glow is seen on the trunks. The drops still hold the night: they were made over it."),
         kit.figure(over(bars()), label="Over bars", caption="The same frame. Both grounds are drawn in this sketch, and stand for what other programs show."),
         kit.figure(leaves, table, label="How it leaves", caption="The PNG keeps the numbers of the light, but whoever lays it down multiplies them by a coverage of 0. No blend leaves: the glow was screened "
-                   "and is added here, and the shade darkens the strips and not the view. Syphon was not tried here."))
+                   "and is added here, and a multiply that would darken the view has nothing to ask. Syphon was not tried here."))
 
 
 # What goes wrong on the way.
@@ -153,16 +136,16 @@ def part(of: Node, left: float, top: float, width: float, height: float) -> Imag
 
 def wrong() -> Element:
     size = 236, 136
-    ground, whole = harbour(), covering()
-    nose, beside_the_lamp = (810, 158), (286, 236)
+    ground, whole = snow(), covering()
+    teeth, beside_the_berry = (646, 214), (700, 226)
 
     def near(made: Node, at: tuple[int, int], times: float = TIMES) -> Element:
         return image(part(made, *at, size[0] / times, size[1] / times), width=size[0], height=size[1], image_rendering="pixelated")
 
     return kit.comparison(
-        kit.figure(near(stack(ground, whole), nose), label="Read as it is", caption="Colour that is multiplied by its coverage, once."),
-        kit.figure(near(stack(ground, shader(AGAIN, whole)), nose), label="Multiplied again", caption="Half of a half: a dark line round everything."),
-        kit.figure(near(stack(ground, shader(NEVER, whole)), nose), label="Taken as never multiplied", caption="Laid in full where it covers half: ragged and too bright."),
-        kit.figure(near(stack(ground, frame(MOMENT)), beside_the_lamp, 1), label="The glow, as light", caption="Added, and it covers nothing: white stays white beside the lamp."),
-        kit.figure(near(stack(ground, frame(MOMENT, light=False)), beside_the_lamp, 1), label="The glow, as a covering", caption="As strong, and laid over. It is a veil: white goes yellow, and the shade is dulled."),
+        kit.figure(near(stack(ground, whole), teeth), label="Read as it is", caption="Colour that is multiplied by its coverage, once."),
+        kit.figure(near(stack(ground, shader(AGAIN, whole)), teeth), label="Multiplied again", caption="Half of a half: a dark line round everything."),
+        kit.figure(near(stack(ground, shader(NEVER, whole)), teeth), label="Taken as never multiplied", caption="Laid in full where it covers half: ragged and too bright."),
+        kit.figure(near(stack(ground, frame(MOMENT)), beside_the_berry, 1), label="The glow, as light", caption="Added, and it covers nothing: white stays white, and a trunk goes warm."),
+        kit.figure(near(stack(ground, frame(MOMENT, light=False)), beside_the_berry, 1), label="The glow, as a covering", caption="As strong, and laid over. It is a veil: white goes brown, and a trunk is dulled."),
         grid_auto_columns=f"{size[0]}px", justify_content="space-between", gap=None)

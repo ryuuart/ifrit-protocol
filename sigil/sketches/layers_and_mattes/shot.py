@@ -1,31 +1,53 @@
-"""The shot: a woman at a window in the rain, with a lamp and its reflection, as eight strips laid one on another.
+"""The shot: a winter cherry over still water by night, whose berry burns in what the winter has left of its husk, as eight strips laid one on another.
 
 A strip is a layer of ``sigil.compositor``. What it is drawn with, how it meets what is beneath it, how strongly, from where it is
 seen and what holds it out are all in that one value, and whoever tells of a strip on the sheet reads them there.
+
+There is one light, and it is the berry. Every leaf and vein is as bright as its distance from there makes it.
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Collection
 from functools import cache
 from random import Random
+from typing import NamedTuple
 
-from sigil import Gradient, Graphics, Image, Path, Transform
+import numpy as np
+
+from sigil import Gradient, Graphics, Image, Path, Transform, filters
 from sigil.compositor import Layer, Node, Stack, layer, shader, solid, stack
-from sigil.fills import tile
+from sigil.color import rgba as parse
 from sigil.masks import Masked, mask
 
-from .figure import SIZE as DRAWN, woman
+from .form import FINE, LAMP, MOON, Cast, laid, numbers, over, picture, shown, smooth, tube
+from .husk import BERRY, Husk, by_a_light, by_its_own_light, left_over, whole
+from .leaf import THROUGH, Leaf
 from .look import still
 
 WIDTH, HEIGHT = 1280, 600
-TALL = 860                                      # how far down the things in the room are drawn, for a reflection that shows more of them
-EYE = 560, 250                                  # where the camera looks straight through the glass
-AWAY = 0.6                                      # how large a thing is in the glass: it stands as far behind the pane as it does before it
-GIVEN_BACK = 0.32                               # plain glass gives back 8 parts in 100 of the light, which is this share of a colour's number
-PANES = [(160 + column * 370, top, 350, high) for top, high in ((36, 276), (328, 206)) for column in range(3)]
-SHE = 806, 44                                   # where the drawing of her begins
-HEAD = 900, 190, 170, 170                       # about where her head is, and how wide and high
-LAMP = 262                                      # how far across the lamp stands
-CAR = 8.0                                       # seconds from one car to the next
+SIZE = WIDTH, HEIGHT
+WATER = 412                                     # how far down the far edge of the water is
+BURNS = 11.0                                    # how strongly the berry lights a thing 100 units off
+LANTERN = Husk((812, 100, 0), 104, tilt=5, turn=14)
+UNLIT = Husk((1172, 214, 46), 54, tilt=-7, turn=40)
+AT = LANTERN.berry()                            # where the light is
+
+# The stem and its stalks, each a run of places with a width at each, and the leaves, from the farthest to the nearest. A z is toward the viewer.
+STEM = [(-30, 178, 10), (120, 104, 14), (300, 52, 18), (520, 24, 14), (700, 20, 4), (846, 34, -4), (980, 66, 6), (1100, 118, 22), (1168, 172, 40)], (9, 8, 7, 6, 5.2, 4.6, 3.8, 3, 2.4)
+STALKS = [
+    ([(824, 31, 0), (829, 52, 0), (824, 82, 0), (813, 113, 0)], (3.8, 2.8, 2.6, 3.6)),
+    ([(1140, 146, 34), (1160, 168, 40), (1170, 194, 45), (1172, 220, 46)], (2.8, 2.0, 1.9, 2.4)),
+]
+LEAVES = {
+    "behind": Leaf((902, 42, -84), 58, 290, pitch=-6, roll=-8, droop=26, curl=10, seed=5),
+    "far": Leaf((1000, 74, 10), -16, 250, pitch=14, roll=30, droop=62, curl=30, seed=3),
+    "last": Leaf((1188, 169, 40), 18, 118, pitch=10, roll=-30, droop=30, curl=26, seed=8),
+    "back": Leaf((498, 25, 40), 36, 300, pitch=4, roll=-20, droop=24, curl=14, seed=2),
+    "lit": Leaf((538, 23, 74), 66, 318, pitch=10, roll=10, droop=-20, curl=16, seed=1),
+    "left": Leaf((300, 52, 30), 74, 270, pitch=-4, roll=34, droop=26, curl=30, seed=6),
+    "outer": Leaf((96, 116, 20), 150, 250, pitch=26, roll=-34, droop=-46, curl=34, seed=4),
+}
+NEAR = Leaf((60, 330, 240), -20, 540, pitch=6, roll=30, droop=34, curl=10, seed=7)
+NEAR_FRAME = 700, 420                           # what it is drawn in: past the frame of the shot on two sides, so that no edge of it is blurred there
 
 
 def pen(width: float = WIDTH, height: float = HEIGHT) -> Graphics:
@@ -34,324 +56,396 @@ def pen(width: float = WIDTH, height: float = HEIGHT) -> Graphics:
     return drawing
 
 
-# What is outside.
+# What is far off.
 
-@cache
-def towers() -> Image:
-    """A wet street by night and out of focus: towers, windows, lamps, and the lamps again on the road."""
-    chance, far, lamps = Random(4), pen(), pen()
-    far.fill(Gradient.linear(0, 0, 0, HEIGHT, [("#1a2644", 0), ("#38456a", 0.52), ("#1a2036", 0.72), ("#151827", 1)]))
-    far.rect(0, 0, WIDTH, HEIGHT)
-    left = -20
-    while left < WIDTH:
-        wide, high = chance.randint(70, 150), chance.randint(170, 380)
-        far.fill(chance.choice(["#0f1628", "#141d33", "#0c1220"]))
-        far.rect(left, 430 - high, wide, high)
-        for across in range(wide // 20):
-            for down in range(high // 26):
-                if chance.random() < 0.3:
-                    far.fill(chance.choice(["#ffcf8a", "#ffe2b0", "#f0a850", "#9fc4ff"]))
-                    far.rect(left + 8 + across * 20, 440 - high + down * 26, 10, 14)
-        left += wide + chance.randint(0, 12)
-    for _ in range(30):
-        color = chance.choice(["#ff9b3d", "#ffb35c", "#ffd9a0", "#ff3b30", "#48d18a", "#8fb8ff"])
-        x, y = chance.uniform(0, WIDTH), chance.uniform(320, 432)
-        lamps.fill(color)
-        lamps.circle(x, y, chance.uniform(6, 19))
-        lamps.fill(Gradient.linear(0, 442, 0, 600, [(color, 0), ("transparent", 1)]))
-        lamps.rect(x - 3, 442, 6, 150)
-    return still(stack(layer(far, blur=5), layer(lamps, blur=1.6, opacity=0.5, blend_mode="plus-lighter"),
-                       layer(lamps, blur=16, opacity=0.8, blend_mode="plus-lighter")), WIDTH, HEIGHT)
+class Hour(NamedTuple):
+    """What the far side of the pond is painted with at one hour."""
+    sky: tuple[str, str, str, str]              # from the top down to the water
+    trees: tuple[str, str, str]                 # the farthest first
+    mist: tuple[float, float, float, float]
+    pond: tuple[str, str, str, str]             # from the far edge to the near one
+    glints: bool
+
+
+NIGHT = Hour(("#06121a", "#0b2029", "#173c44", "#1f4a50"), ("#0f2c34", "#0a2027", "#06151b"), (0.30, 0.52, 0.54, 0.34), ("#12333a", "#0a1f26", "#050f14", "#02070a"), True)
+NOON = Hour(("#a9cbd8", "#c4dde2", "#e2ecea", "#edf1ea"), ("#a9c2b4", "#7fa28c", "#567c62"), (0.95, 0.97, 0.94, 0.55), ("#c9dcdc", "#9fbfc4", "#7ba2aa", "#5f8893"), False)
 
 
 @cache
-def car() -> Image:
-    """The two lights of a car and what the road gives back of them."""
-    lights = pen(300, 220)
-    for x in (120, 172):
-        lights.fill("#fff3d8")
-        lights.circle(x, 62, 9)
-        lights.fill(Gradient.linear(0, 76, 0, 210, [("#ffe2b0", 0), ("transparent", 1)]))
-        lights.rect(x - 4, 76, 8, 130)
-    return still(stack(layer(lights, blur=2.5), layer(lights, blur=16, blend_mode="plus-lighter")), 300, 220)
+def pond(hour: Hour, blur: float = 9) -> Image:
+    """The other side of the water, out of focus: trees against the sky, mist at their feet, and the pond, which gives back the sky."""
+    chance, trees, glints, sky, mist, water = Random(11), pen(), pen(), pen(), pen(), pen()
+    sky.fill(Gradient.linear(0, 0, 0, WATER, list(zip(hour.sky, (0, 0.45, 0.86, 1)))))
+    sky.rect(0, 0, WIDTH, WATER)
+    # Each tree is a heap of leaves, darker the nearer it stands.
+    for color, tall in zip(hour.trees, (210, 170, 120)):
+        x = -80.0
+        while x < WIDTH + 80:
+            high = tall * chance.uniform(0.45, 1.15)
+            trees.fill(color)
+            for _ in range(26):
+                up = chance.random()
+                trees.ellipse(x + chance.gauss(0, 34) * (1.2 - up), WATER - high * up, chance.uniform(14, 34), chance.uniform(10, 26))
+            trees.rect(x - 60, WATER - high * 0.3, 120, high * 0.3 + 4)
+            x += chance.uniform(50, 130)
+    for _ in range(17 if hour.glints else 0):
+        # Wet leaves that catch the sky, on the one side where the trees are open.
+        x, y, wide = 150 + chance.gauss(0, 95), 250 + chance.gauss(0, 50), chance.uniform(5, 15)
+        glints.fill((0.45, 0.72, 0.72, chance.uniform(0.05, 0.22)))
+        glints.circle(x, y, wide)
+    mist.fill(Gradient.linear(0, WATER - 74, 0, WATER, [((*hour.mist[:3], 0), 0), (hour.mist, 1)]))
+    mist.rect(0, WATER - 74, WIDTH, 74)
+    water.fill(Gradient.linear(0, WATER, 0, HEIGHT, list(zip(hour.pond, (0, 0.22, 0.6, 1)))))
+    water.rect(0, WATER, WIDTH, HEIGHT - WATER)
+    edge = pen()
+    edge.fill((*hour.mist[:3], 0.4))
+    edge.rect(0, WATER - 0.6, WIDTH, 1.2)
+    return still(stack(sky, layer(trees, blur=blur), layer(glints, blur=1.2, blend_mode="plus-lighter"), layer(mist, blur=5), water, layer(edge, blur=0.8)), WIDTH, HEIGHT, fine=FINE)
 
 
-def street(time: float) -> Node:
-    passing = pen()
-    passing.image(car(), WIDTH + 300 - (time % CAR) * (WIDTH + 600) / 5, 356, 300, 220)
-    return stack(towers(), layer(passing, blend_mode="plus-lighter"))
+def night() -> Image:
+    return pond(NIGHT)
+
+
+# What grows.
+
+def bark(places, facing):
+    toward = AT - places
+    far = np.linalg.norm(toward, axis=-1)
+    slant = np.clip(np.sum(facing * toward, axis=-1) / far, 0, 1)
+    down = np.clip(facing @ np.array([-0.35, -0.75, 0.55]), 0, 1)
+    return (BURNS * (100 / np.maximum(far, 40)) ** 2 * slant)[..., None] * LAMP * np.array([0.20, 0.17, 0.07]) + (0.55 * down)[..., None] * MOON * np.array([0.10, 0.17, 0.08])
+
+
+class Veil:
+    """What a leaf leaves of the lamp's light to whatever is behind it as the lamp sees it: the leaf drawn from where the lamp is."""
+
+    def __init__(self, leaf: Leaf) -> None:
+        places, across, along = leaf.places()
+        way = places - AT
+        self.from_x, self.from_y = way[..., 0] / way[..., 2], way[..., 1] / way[..., 2]
+        self.low = np.array([self.from_x.min(), self.from_y.min()]) - 0.1
+        self.scale = 300 / max(np.ptp(self.from_x), np.ptp(self.from_y))
+        seen = np.dstack([(self.from_x - self.low[0]) * self.scale, (self.from_y - self.low[1]) * self.scale, np.zeros_like(self.from_x)])
+        down, over_it = np.gradient(seen, axis=0), np.gradient(seen, axis=1)
+        area = np.abs(down[..., 0] * over_it[..., 1] - down[..., 1] * over_it[..., 0])
+        self.cover = laid(seen, area, np.zeros_like(seen), np.zeros_like(seen), (340, 340)).cover
+
+    def __call__(self, places: np.ndarray) -> np.ndarray:
+        way = places - AT
+        ahead = way[..., 2] > 1
+        depth = np.where(ahead, way[..., 2], 1.0)
+        x, y = ((way[..., 0] / depth - self.low[0]) * self.scale * FINE).astype(int), ((way[..., 1] / depth - self.low[1]) * self.scale * FINE).astype(int)
+        inside = ahead & (x >= 0) & (y >= 0) & (x < self.cover.shape[1]) & (y < self.cover.shape[0])
+        held = np.where(inside, self.cover[np.clip(y, 0, self.cover.shape[0] - 1), np.clip(x, 0, self.cover.shape[1] - 1)], 0)[..., None]
+        return 1 - held + held * THROUGH
+
+
+def shadow_of_the_net(places: np.ndarray) -> np.ndarray:
+    return LANTERN.let_through(places, skin=left_over)
 
 
 @cache
-def rainfall(near: bool) -> Image:
-    """One sheet of rain, 640 by 700, that goes on into itself at every side."""
-    chance, sheet = Random(9 + near), Graphics(640, 700)
-    sheet.no_fill()
-    for _ in range(70 if near else 190):
-        x, y = chance.uniform(0, 640), chance.uniform(0, 700)
-        long = chance.uniform(64, 110) if near else chance.uniform(20, 46)
-        sheet.stroke((0.78, 0.86, 1, chance.uniform(0.3, 0.55) if near else chance.uniform(0.12, 0.3)))
-        sheet.stroke_width(1.7 if near else 0.8)
-        for along in (0, -640):
-            for down in (0, -700):
-                sheet.line(x + along, y + down, x + along + long * 0.12, y + down + long)
-    return still(sheet, 640, 700, fine=1.5)
+def growth() -> dict[str, Cast]:
+    """Each thing on the stem by itself, lit, from the farthest to the nearest."""
+    moonlit = {"sky_strength": 0.20, "lamp": AT, "strength": BURNS, "shadows": shadow_of_the_net}
+    casts = {name: leaf.cast(SIZE, before=Veil(LEAVES["back"]) if name == "lit" else None, **moonlit) for name, leaf in LEAVES.items()}
+    # Each leaf has a stalk that goes a little way into its midrib.
+    midribs = [places[places.shape[0] // 2] for places in (leaf.places()[0] for leaf in LEAVES.values())]
+    stalks = [([leaf.base, midrib[4], midrib[30]], (3.4, 2.6, 0.6)) for leaf, midrib in zip(LEAVES.values(), midribs)]
+    stems = [tube(*each, SIZE, bark) for each in (STEM, *STALKS, *stalks)]
+    unlit, _ = UNLIT.half_of_it(False, SIZE, by_a_light(AT, BURNS * 1.5, 0.05), whole)
+    return {"behind": casts["behind"], "far": casts["far"], "stem": over(stems), "last": casts["last"], "back": casts["back"], "left": casts["left"], "outer": casts["outer"], "lit": casts["lit"], "unlit": unlit}
 
 
-def rain(time: float) -> Node:
-    """Two sheets of it, each one tile laid over and over and let down by the clock: the near one falls faster."""
-    fallen = ((False, 620), (True, 1350))
-    return stack(*(tile(rainfall(near), size=(640, 700), position=(0.12 * speed * time % 640, speed * time % 700)) for near, speed in fallen))
+@cache
+def spray_cast() -> Cast:
+    return over(growth().values())
 
 
-DROPS = """
-fn nearest(p: vec2<f32>, cell: f32, seed: f32, share: f32, thinned: f32) -> vec4<f32> {
-    let here = floor(p / cell);
-    var best = vec4<f32>(0.0);
-    for (var down = -1; down <= 1; down++) { for (var across = -1; across <= 1; across++) {
-        let square = here + vec2<f32>(f32(across), f32(down));
-        let middle = (square + 0.2 + 0.6 * vec2<f32>(chance(square + seed + 31.0), chance(square + seed + 67.0))) * cell;
-        // There are few about her head, so that nothing is seen before it is.
-        let clear = smoothstep(0.75, 1.5, length((middle - params.head.xy) / params.head.zw));
-        if (chance(square + seed + 9.0) > share * mix(1.0, 0.12 + 0.88 * clear, thinned)) { continue; }
-        let size = chance(square + seed);
-        let radius = cell * (0.10 + 0.24 * size * size);
-        // Gravity draws a large one out, and its lower half is the fuller.
-        let off = (p - middle) / vec2<f32>(radius * (1.0 - 0.07 * clamp((middle.y - p.y) / radius, -1.0, 1.0)), radius * (1.05 + 0.3 * size));
-        let cover = 1.0 - smoothstep(1.0 - 1.5 / radius, 1.0, length(off));
-        if (cover > best.z) { best = vec4<f32>(off, cover, radius); }
-    } }
-    return best;
-}
+@cache
+def near_leaf() -> Node:
+    """A leaf so near that it is a dark shape with no edge."""
+    drawing = pen()
+    x, y = -100, HEIGHT + 100 - NEAR_FRAME[1]
+    drawing.image(still(stack(layer(shown(NEAR.cast(NEAR_FRAME, lamp=AT - (x, y, 0), strength=BURNS * 0.35, sky_strength=0.05)), blur=9)), *NEAR_FRAME, fine=FINE), x, y, *NEAR_FRAME)
+    return stack(drawing)
+
+
+# The burning husk.
+
+@cache
+def half_casts() -> list:
+    return [LANTERN.half_of_it(far, SIZE, by_its_own_light(LANTERN, 2.1, 0.25), left_over) for far in (True, False)]
+
+
+@cache
+def halves(exposure: float = 1.0) -> list[tuple[Image, Image]]:
+    """The far half and the near one, each as the whole skin and as its gaps."""
+    return [(shown(cast, exposure), picture(np.zeros((*gap.shape, 3)), gap * cast.cover)) for cast, gap in half_casts()]
+
+
+@cache
+def berry(exposure: float = 1.0) -> Image:
+    """A ball that gives light of its own: white in its middle, where it is seen deepest into, and red at its limb."""
+    radius = BERRY[1] * LANTERN.half
+    y, x = (np.mgrid[0:HEIGHT * FINE, 0:WIDTH * FINE] + 0.5) / FINE
+    away = np.hypot(x - AT[0], y - AT[1]) / radius
+    deep = np.sqrt(np.clip(1 - away ** 2, 0, 1))[..., None]
+    light = exposure * (np.array([7.4, 2.9, 0.80]) * deep ** 1.7 + np.array([2.2, 0.42, 0.03]))
+    return picture(numbers(light), np.clip((1 - away) * radius * FINE + 0.5, 0, 1))
+
+
+@cache
+def lantern(exposure: float = 1.0) -> Node:
+    """The husk as one group: a whole one is drawn, and the gaps are rubbed out of it, on the far side and on the near one, with the berry between."""
+    (far, far_gaps), (near, near_gaps) = halves(exposure)
+    return stack(stack(far, layer(far_gaps, blend_mode="destination-out")), berry(exposure), stack(near, layer(near_gaps, blend_mode="destination-out")))
+
+
+@cache
+def shine() -> Image:
+    """The light that the husk gives to the air: the berry and the inside of the net, blurred near, farther and far."""
+    source = stack(berry(), layer(halves()[0][0], opacity=0.55, blend_mode="plus-lighter"))
+    return still(stack(solid("black"), layer(source, blur=14, opacity=0.22, blend_mode="plus-lighter"), layer(source, blur=54, opacity=0.30, blend_mode="plus-lighter"),
+                       layer(source, blur=140, opacity=0.60, blend_mode="plus-lighter")), WIDTH, HEIGHT)
+
+
+# Sparks.
+
+SPARKS, SHUTTER = 84, 0.075                     # how many there are, and how long each is seen for, in seconds
+
+
+@cache
+def sparks_thrown() -> np.ndarray:
+    chance = np.random.default_rng(8)
+    return np.stack([chance.uniform(0, 1, SPARKS), chance.uniform(2.6, 5.2, SPARKS), chance.normal(0, 40, SPARKS), chance.uniform(22, 74, SPARKS), chance.uniform(0.55, 1.35, SPARKS) ** 1.6,
+                     chance.uniform(0, 6.28, SPARKS), chance.normal(0.35, 0.9, SPARKS)], -1)
+
+
+def sparks(time: float) -> Node:
+    """Embers on black film. Each rises on the warm air, turns with it, slows, cools and goes out, and draws a short line while the shutter is open."""
+    phase, lasts, across, rises, large, turn, drift = sparks_thrown().T[..., None]
+    ago = np.linspace(0, 1, 26)[None]
+    age = (np.mod(phase + time / lasts, 1) * lasts - ago * SHUTTER * (0.7 + large)).clip(0)
+    share = age / lasts
+    x = AT[0] + 4 + across * (1 + 1.1 * share) + 26 * share * np.sin(age * 2.3 + turn) + 150 * drift * share ** 1.9
+    y = AT[1] - 96 - 40 * np.sin(turn) - rises * age * (1 - 0.35 * share) + 10 * np.cos(age * 3.1 + turn)
+    heat = np.clip(1.15 - share, 0, 1) * (1 - 0.75 * ago)
+    fade = smooth(0, 0.06, share) * (1 - smooth(0.72, 1.0, share))
+    light = np.stack([3.6 * heat ** 1.2, 2.3 * heat ** 2.6, 0.95 * heat ** 5], -1) * fade[..., None]
+    colors = numbers(light)
+    drawing = pen()
+    drawing.fill("black")
+    drawing.rect(0, 0, WIDTH, HEIGHT)
+    places = np.stack([x, y], -1).reshape(-1, 2)
+    size = ((1.25 - 0.75 * share) * large * (1 - 0.62 * ago)).ravel()
+    drawing.instances(Path.circle(0, 0, 1), places, scale=size, fill=colors.reshape(-1, 3), blend_mode="lighten")
+    return stack(drawing, layer(drawing, blur=4, blend_mode="plus-lighter"))
+
+
+# Dew.
+
+DEW = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * params.size;
-    var drop = nearest(p, 21.0, 90.0, 0.36, 1.0);
-    // Some run. One that does takes up the small ones in its way, and leaves a clear track with a few beads in it.
-    for (var index = 0u; index < params.running_count; index++) {
-        let run = params.running[index];
-        let bend = run.x + 7.0 * sin(p.y / 41.0 + run.x) + 3.0 * sin(p.y / 13.0 + run.z);
-        if (p.y < run.y && p.y > run.y - run.w) {
-            if (abs(p.x - drop.x * drop.w - bend) < run.z + 4.0) { drop = vec4<f32>(0.0); }
-            if (abs(p.x - bend) < run.z) { drop = nearest(vec2<f32>(p.x - bend, p.y) + 40.0, 13.0, run.x, 0.3, 0.0); }
-        }
+    var drop = vec4<f32>(0.0);
+    for (var index = 0u; index < params.drops_count; index++) {
+        let at = params.drops[index];
+        // Its foot is the fuller, where it hangs.
+        let off = (p - at.xy) / vec2<f32>(at.z * (1.0 + 0.10 * clamp((p.y - at.y) / at.z, -1.0, 1.0) * at.w), at.z * (1.0 + 0.22 * at.w));
+        let cover = clamp((1.0 - length(off)) * at.z * 1.6 + 0.5, 0.0, 1.0);
+        if (cover > drop.z) { drop = vec4<f32>(off, cover, at.z); }
     }
-    let large = nearest(p, 86.0, 3.0, 0.42, 1.0);
-    if (large.z > drop.z) { drop = large; }
-    for (var index = 0u; index < params.running_count; index++) {
-        let run = params.running[index];
-        let at = run.x + 7.0 * sin(run.y / 41.0 + run.x) + 3.0 * sin(run.y / 13.0 + run.z);
-        let above = max(0.0, run.y - p.y) / run.z;
-        let off = vec2<f32>((p.x - at) / (run.z * (1.0 - 0.28 * min(above, 1.6))), (p.y - run.y) / (run.z * select(1.05, 1.9, p.y < run.y)));
-        let cover = 1.0 - smoothstep(1.0 - 1.5 / run.z, 1.0, length(off));
-        if (cover > drop.z) { drop = vec4<f32>(off, cover, run.z); }
-    }
-    // A drop is a lens: it shows the street upside down, and bent the more the nearer its rim. A small one has room for less of it.
-    let room = smoothstep(3.0, 24.0, drop.w);
-    let bent = vec2<f32>(0.5, 0.60) + (uv - 0.5) * vec2<f32>(0.86, 0.3) - drop.xy * vec2<f32>(0.05, 0.27) * mix(0.3, 1.0, room) * (1.0 + dot(drop.xy, drop.xy));
     let far = length(drop.xy);
-    let glint = smoothstep(0.26, 0.0, length(drop.xy - vec2<f32>(-0.36, 0.44))) + 0.5 * smoothstep(0.16, 0.0, length(drop.xy - vec2<f32>(0.1, -0.55)));
-    let seen = sample(input0, clamp(bent, vec2<f32>(0.0), vec2<f32>(1.0))).rgb * 1.25 * (1.0 - 0.34 * smoothstep(0.7, 1.0, far));
-    return vec4<f32>(min(seen + vec3<f32>(1.0, 0.8, 0.52) * glint * mix(0.3, 0.6, room), vec3<f32>(1.0)) * drop.z, drop.z);
+    // A drop is a lens: what is behind it is upside down in it, and bent the more the nearer its rim.
+    let bent = p - drop.xy * drop.w * (3.2 + 7.0 * far * far);
+    let behind = sample(input0, clamp(bent / params.size, vec2<f32>(0.0), vec2<f32>(1.0))).rgb;
+    let to_lamp = normalize(params.lamp.xy - p);
+    // The lamp is seen in it twice: small where its face mirrors it, and spread along the rim that is away from it.
+    let glint = smoothstep(0.24, 0.0, length(drop.xy - to_lamp * 0.55));
+    let through = smoothstep(0.55, 1.0, far) * pow(max(0.0, dot(drop.xy / max(far, 0.01), -to_lamp)), 2.0);
+    let near = clamp(170.0 / length(params.lamp.xy - p), 0.12, 1.0);
+    let seen = behind * (1.0 - 0.45 * smoothstep(0.6, 1.0, far)) + vec3<f32>(1.0, 0.86, 0.55) * glint * near + vec3<f32>(1.0, 0.62, 0.22) * through * near * 0.9;
+    return vec4<f32>(min(seen, vec3<f32>(1.0)) * drop.z, drop.z);
 }
 """
 
 
-def running(time: float) -> list[tuple[float, float, float, float]]:
-    """The drops that run: how far across each is, how far down, how wide, and how long a track is still clear behind it."""
-    return [(x, (start + speed * time) % 900 - 60, wide, 420) for x, start, speed, wide in
-            ((214, 260, 26, 7), (468, 120, 17, 6), (596, 470, 31, 8), (716, 300, 22, 6), (930, 180, 28, 7), (1166, 430, 19, 8), (1086, 90, 24, 6))]
+@cache
+def tip_of(name: str) -> tuple[float, float]:
+    places, _, _ = LEAVES[name].places()
+    return tuple(places[places.shape[0] // 2, -1, :2])
 
-
-def drops(time: float, behind: Node) -> Node:
-    return shader(DROPS, behind, size=(WIDTH, HEIGHT), running=running(time), head=HEAD)
-
-
-# What is in the room.
 
 @cache
-def panes() -> Graphics:
-    drawing = pen(WIDTH, TALL)
-    for pane in PANES:
-        drawing.rect(*pane)
+def dew() -> Image:
+    """One large drop at the tip of the lit leaf, and small ones along its margin and its fellows'. Each is over what lies beneath it."""
+    chance, drops = np.random.default_rng(3), []
+    for name, many in (("lit", 11), ("back", 7), ("far", 6), ("behind", 5), ("left", 5)):
+        places, _, _ = LEAVES[name].places()
+        rows, columns = places.shape[:2]
+        for _ in range(many):
+            row = (0.055 if chance.random() < 0.5 else 0.945) if chance.random() < 0.55 else chance.uniform(0.15, 0.85)
+            x, y, _ = places[int(row * rows), int(chance.uniform(0.2, 0.9) * columns)]
+            drops.append((x, y, chance.uniform(1.6, 4.2), 0.3))
+    x, y = tip_of("lit")
+    drops.append((x - 1, y + 7, 11, 1))
+    return still(shader(DEW, stack(night(), shown(spray_cast())), size=SIZE, drops=drops, lamp=tuple(AT[:2])), WIDTH, HEIGHT, fine=FINE)
+
+
+# Before a blue wall.
+
+BLUE = "#1629cb"
+
+
+@cache
+def plate() -> Image:
+    """The stem and its leaves as they were shot: before a wall of blue that is lit a little less at its ends."""
+    wall = pen()
+    wall.fill(Gradient.radial(700, 220, 900, [("#1a2fd6", 0), (BLUE, 0.7), ("#1426bf", 1)]))
+    wall.rect(0, 0, WIDTH, HEIGHT)
+    return still(stack(wall, shown(spray_cast()), near_leaf()), WIDTH, HEIGHT, fine=FINE)
+
+
+def keyed(drawing, wall: str = BLUE) -> Node:
+    """A plate that is clear where it has the colour of the wall.
+
+    Whichever of red, green and blue the wall has most of, the last row takes from the coverage as much as that is more than the middle of the
+    other two, so many times that at the wall itself a little more than all of it goes.
+    """
+    colors = parse(wall)[:3]
+    most = max(range(3), key=lambda channel: colors[channel])
+    more = colors[most] - (sum(colors) - colors[most]) / 2
+    take = [-1.05 / more if channel == most else 0.525 / more for channel in range(3)]
+    return filters.color_matrix(drawing, (1, 0, 0, 0, 0,
+                                          0, 1, 0, 0, 0,
+                                          0, 0, 1, 0, 0,
+                                          *take, 1, 0))
+
+
+SPILL = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let seen = sample(input0, uv);
+    return vec4<f32>(seen.rg, min(seen.b, 0.5 * (seen.r + seen.g)), seen.a);
+}
+"""
+
+
+def unspilled(drawing, size=SIZE) -> Node:
+    """A picture with blue let go wherever it is more than the middle of red and green: what an edge and a thin stalk have of the wall."""
+    return shader(SPILL, drawing, size=size)
+
+
+@cache
+def plate_less_blue() -> Node:
+    return keyed(plate())
+
+
+# Water.
+
+RIPPLE = """
+fn waves(p: vec2<f32>, down: f32) -> vec2<f32> {
+    // Long flat ones, that are seen closer together the farther off they are.
+    let away = log(0.05 + down);
+    let slow = noise(vec2<f32>(p.x / 210.0 + 3.0, away * 15.0 + params.time * 0.5)) - 0.5;
+    let quick = noise(vec2<f32>(p.x / 74.0 + 11.0, away * 34.0 - params.time * 0.8)) - 0.5;
+    return vec2<f32>(slow * 16.0 + quick * 9.0, slow * 60.0 + quick * 54.0) * (0.08 + down);
+}
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let p = uv * params.size;
+    let down = (params.water - p.y) / 190.0;
+    if (down < 0.0) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
+    var sum = vec3<f32>(0.0);
+    // Each place of the water is a little rough, so it gives back a short upright line of what is over it.
+    for (var tap = -3; tap <= 3; tap++) {
+        let at = p + waves(p, down) + vec2<f32>(0.0, f32(tap) * (0.4 + 3.4 * down));
+        let seen = sample(input0, at / params.size).rgb;
+        // The middle of several is taken of them as light, and is then a number again.
+        sum += seen * seen;
+    }
+    return vec4<f32>(sqrt(sum / 7.0), 1.0);
+}
+"""
+LOOKS_DOWN = 5.0, 34.0                          # how steeply the far edge of the water is looked down at, and the near one, in degrees
+KEPT = 0.11                                     # the most of the light that the water gives back anywhere
+TURNED_OVER = Transform.scale(1, -1, origin=(0, WATER))
+
+
+def given_back(degrees: float) -> float:
+    """The share of light that still water gives back, looked at so steeply: Fresnel's law, for the two ways that light swings."""
+    before = np.radians(90 - degrees)
+    after = np.arcsin(np.sin(before) / 1.333)
+    across = (np.cos(before) - 1.333 * np.cos(after)) / (np.cos(before) + 1.333 * np.cos(after))
+    along = (np.cos(after) - 1.333 * np.cos(before)) / (np.cos(after) + 1.333 * np.cos(before))
+    return float((across ** 2 + along ** 2) / 2)
+
+
+@cache
+def gives_back() -> Graphics:
+    """The water as greys: at each place as light as what it gives back, and black where there is none."""
+    drawing = pen()
+    drawing.fill("black")
+    drawing.rect(0, 0, WIDTH, HEIGHT)
+    far, near = LOOKS_DOWN
+    stops = [((min(1.0, (given_back(far + (near - far) * place / 12) / KEPT) ** (1 / 2.2)),) * 3, place / 12) for place in range(13)]
+    drawing.fill(Gradient.linear(0, WATER, 0, HEIGHT, stops))
+    drawing.rect(0, WATER, WIDTH, HEIGHT - WATER)
     return drawing
 
 
-SHADE = "M -50 226 C -30 222 30 222 50 226 L 96 356 C 40 366 -40 366 -96 356 Z"
-STEM = ("M -5 356 L 5 356 L 5 384 C 12 388 12 396 6 400 C 6 414 17 420 17 440 C 17 462 7 472 6 488 C 12 492 13 498 8 502 "
-        "C 30 508 62 514 66 526 C 40 534 -40 534 -66 526 C -62 514 -30 508 -8 502 C -13 498 -12 492 -6 488 C -7 472 -17 462 -17 440 "
-        "C -17 420 -6 414 -6 400 C -12 396 -12 388 -5 384 Z")
-
-
 @cache
-def lamp() -> Image:
-    drawing = pen(WIDTH, TALL)
-    drawing.translate(LAMP, 42)
-    drawing.fill(Gradient.linear(-18, 0, 18, 0, [("#5c3414", 0), ("#f0b868", 0.3), ("#fff0c0", 0.42), ("#9a6224", 0.66), ("#2a1608", 1)]))
-    drawing.path(Path.from_svg(STEM))
-    with drawing.layer(clip=Path.from_svg(STEM)):
-        drawing.fill(Gradient.linear(0, 356, 0, 412, [("#fff0c0", 0), ((1, 0.8, 0.5, 0), 1)]))
-        drawing.rect(-70, 356, 140, 56)
-        drawing.fill(Gradient.linear(-66, 0, 66, 0, [("#4a2a10", 0), ("#c88a44", 0.35), ("#ffe0a0", 0.5), ("#6a3f18", 0.7), ("#1c0e06", 1)]))
-        drawing.rect(-70, 503, 140, 40)
-    cloth = Path.from_svg(SHADE)
-    with drawing.layer(clip=cloth):
-        drawing.fill(Gradient.linear(0, 222, 0, 366, [("#f2b268", 0), ("#fff2d2", 0.62), ("#ffd691", 1)]))
-        drawing.rect(-100, 220, 200, 150)
-        # The pleats run from the small ring to the large one.
-        for index in range(33):
-            share = index / 16 - 1
-            top, foot = 50 * share, 96 * share
-            drawing.fill((0.55, 0.28, 0.08, 0.10 + 0.24 * abs(share) ** 2))
-            drawing.quad(top, 220, top + 1.6, 220, foot + 3, 368, foot, 368)
-        drawing.fill(Gradient.linear(-96, 0, 96, 0, [((0.5, 0.2, 0.05, 0.45), 0), ((1, 1, 1, 0), 0.3), ((1, 1, 1, 0), 0.7), ((0.5, 0.2, 0.05, 0.45), 1)]))
-        drawing.rect(-100, 220, 200, 150)
-    drawing.no_fill()
-    drawing.stroke("#a86a30")
-    drawing.stroke_width(2)
-    drawing.path(Path.from_svg("M -50 226 C -30 222 30 222 50 226"))
-    drawing.path(Path.from_svg("M -96 356 C -40 366 40 366 96 356"))
-    return still(drawing, WIDTH, TALL, fine=2)
+def over_the_water() -> Image:
+    """What hangs over the water with only so much of its light, so that what is too bright for its colour in the shot has it in the water."""
+    hung = stack(shown(spray_cast(), 1.6 * KEPT), lantern(KEPT))
+    return still(stack(solid("black"), layer(hung, blur=1.3), layer(shine(), blend_mode="screen", opacity=0.5)), WIDTH, HEIGHT, fine=FINE)
 
 
-@cache
-def glow() -> Image:
-    """The light that the lamp gives to the air round it: the lamp, blurred near and far."""
-    return still(stack(layer(lamp(), blur=22), layer(lamp(), blur=80, blend_mode="plus-lighter")), WIDTH, TALL)
-
-
-def cup(drawing: Graphics) -> None:
-    drawing.fill(Gradient.linear(452, 0, 512, 0, [("#ffe7c4", 0), ("#d8a272", 0.3), ("#4b3434", 0.75), ("#1f1a20", 1)]))
-    drawing.path(Path.from_svg("M 452 544 L 512 544 C 511 570 502 588 494 590 L 470 590 C 462 588 453 570 452 544 Z"))
-    drawing.fill("#3a2018")
-    drawing.ellipse(482, 544, 30, 5)
-    drawing.no_fill()
-    drawing.stroke(Gradient.linear(510, 0, 530, 0, [("#5a4038", 0), ("#241c20", 1)]))
-    drawing.stroke_width(4)
-    drawing.path(Path.from_svg("M 510 552 C 528 548 530 574 503 576"))
-    drawing.no_stroke()
-
-
-def letter(drawing: Graphics) -> None:
-    """It lies open, one half to the lamp and one away from it."""
-    drawing.fill(Gradient.linear(590, 0, 770, 0, [("#f6cf9c", 0), ("#8a6450", 1)]))
-    drawing.polygon([(596, 574), (676, 570), (684, 590), (592, 595)])
-    drawing.fill(Gradient.linear(676, 0, 770, 0, [("#a87c5c", 0), ("#5a4038", 1)]))
-    drawing.polygon([(676, 570), (752, 575), (768, 594), (684, 590)])
-
-
-@cache
-def wall() -> Image:
-    """The room round the window, lit by the one lamp: a curtain, the bars with their edges toward it, the sill and what stands there."""
-    drawing = pen()
-    drawing.fill("#1b1311")
-    drawing.rect(0, 0, WIDTH, HEIGHT)
-    drawing.fill(Gradient.radial(LAMP, 356, 700, [((0.98, 0.6, 0.3, 0.72), 0), ((0.85, 0.42, 0.2, 0.32), 0.34), ((0.6, 0.25, 0.12, 0), 1)]))
-    drawing.rect(0, 0, WIDTH, HEIGHT)
-
-    # The frame of the window stands out from the wall, and the glass lies deep in it.
-    outer = PANES[0][0] - 22, PANES[0][1] - 22, 370 * 3 + 24, 206 + 292 + 42
-    shines = Gradient.radial(LAMP, 356, 1000, [("#b67a4a", 0), ("#6b432c", 0.3), ("#2b1d1a", 0.75), ("#191315", 1)])
-    drawing.fill(shines)
-    drawing.rect(*outer)
-    for x, y, wide, high in PANES:
-        for deep, dark in ((9, 0.42), (5, 0.62)):
-            drawing.fill((0.03, 0.02, 0.03, dark))
-            drawing.rect(x - deep, y - deep, wide + 2 * deep, high + 2 * deep)
-        lit = max(0.12, 0.95 - abs(x + (0 if x > LAMP else wide) - LAMP) / 1000)
-        drawing.fill((1, 0.76, 0.46, 0.62 * lit))
-        drawing.rect(x - 9 if x > LAMP else x + wide + 7, y - 9, 2, high + 18)
-        drawing.rect(x - 9, y + high + 7 if y < 300 else y - 9, wide + 18, 1.6)
-    drawing.fill((1, 0.76, 0.46, 0.35))
-    drawing.rect(outer[0], outer[1], outer[2] * 0.7, 1.5)
-
-    # The curtain hangs in folds, each bright on the side that faces the lamp.
-    chance, x = Random(3), -6.0
-    while x < 126:
-        wide = chance.uniform(13, 25)
-        drawing.fill(Gradient.linear(x, 0, x + wide, 0, [("#2c1610", 0), ("#8a4a2c", 0.5), ("#e0925a", 0.86), ("#3a1c12", 1)]))
-        drawing.polygon([(x, 0), (x + wide, 0), (x + wide * 1.05 - 3, HEIGHT), (x - 3, HEIGHT)])
-        x += wide
-    drawing.fill(Gradient.linear(0, 0, 0, HEIGHT, [((0.05, 0.02, 0.02, 0.72), 0), ((0.05, 0.02, 0.02, 0), 0.5), ((0.05, 0.02, 0.02, 0.5), 1)]))
-    drawing.rect(-6, 0, 140, HEIGHT)
-
-    # The sill, with the pool of the lamp on it.
-    drawing.fill("#33211a")
-    drawing.rect(110, 556, WIDTH, 60)
-    drawing.fill(Gradient.radial(LAMP + 10, 560, 560, [((1, 0.72, 0.42, 0.75), 0), ((0.9, 0.5, 0.25, 0.3), 0.4), ((0.8, 0.4, 0.2, 0), 1)]))
-    drawing.rect(110, 556, WIDTH, 60)
-    drawing.fill(Gradient.linear(110, 0, 1100, 0, [((1, 0.82, 0.58, 0.9), 0), ((1, 0.7, 0.45, 0.15), 1)]))
-    drawing.rect(110, 555, WIDTH, 1.6)
-    with drawing.layer(blur=5):
-        drawing.fill((0.03, 0.01, 0.01, 0.7))
-        drawing.ellipse(LAMP + 8, 573, 84, 9)
-        drawing.quad(470, 588, 540, 588, 700, 594, 560, 598)
-        drawing.ellipse(700, 590, 90, 6)
-    cup(drawing)
-    letter(drawing)
-    return still(drawing, WIDTH, HEIGHT, fine=2)
-
-
-@cache
-def her() -> Image:
-    drawing = pen(WIDTH, TALL)
-    drawing.image(woman(), *SHE, *DRAWN)
-    return still(drawing, WIDTH, TALL, fine=2)
-
-
-@cache
-def framed(tall: Callable[[], Image]) -> Image:
-    """What was drawn past the foot of the frame, cut at the frame."""
-    drawing = pen()
-    drawing.image(tall(), 0, 0, WIDTH, TALL)
-    return still(drawing, WIDTH, HEIGHT, fine=2)
-
-
-@cache
-def shade() -> Graphics:
-    drawing = pen()
-    drawing.fill(Gradient.radial(560, 310, 900, [("#ffffff", 0), ("#dcdcec", 0.45), ("#3a3d66", 1)]))
-    drawing.rect(0, 0, WIDTH, HEIGHT)
-    return drawing
+def mirrored(time: float) -> Node:
+    """What hangs over the water, shaken as the water is and turned over about its far edge."""
+    above = stack(over_the_water(), layer(sparks(time), blend_mode="plus-lighter"))
+    return stack(layer(shader(RIPPLE, above, size=SIZE, water=float(WATER), time=float(time)), transform=TURNED_OVER))
 
 
 # The strips.
 
-FROM_THE_GLASS = Transform.scale(AWAY, AWAY, origin=EYE)
+@cache
+def net_thrown() -> Image:
+    """The shadow of the net as a print: white where the lamp's light comes by, dark behind a vein, and orange behind what is left of the skin."""
+    cast = spray_cast()
+    # A share of the light, as the share of a number that comes to it.
+    color = np.power(np.clip(cast.passed / np.maximum(cast.cover, 1e-4)[..., None], 0, 1), 1 / 2.2)
+    return picture(color * cast.cover[..., None] + 1 - cast.cover[..., None], np.ones_like(cast.cover))
 
 
 @cache
-def reflected() -> Node:
-    """The figure and the lamp again, not turned left for right: a flat pane behind them shows the same two, smaller about the eye."""
-    return stack(layer(stack(her(), lamp(), layer(glow(), blend_mode="plus-lighter", opacity=0.55)), transform=FROM_THE_GLASS))
+def spray() -> Masked:
+    return mask(unspilled(plate()), plate_less_blue(), size=SIZE)
 
 
 @cache
-def but_for_the_lamp() -> Node:
-    """The panes less the lamp that stands before them: what the room is kept out of."""
-    return stack(panes(), layer(framed(lamp), blend_mode="destination-out"))
+def shadow() -> Masked:
+    return mask(net_thrown(), spray(), size=SIZE)
 
 
 @cache
-def in_the_glass() -> Masked:
-    return mask(reflected(), panes(), size=(WIDTH, TALL))
+def glow() -> Masked:
+    return mask(shine(), near_leaf(), invert=True, size=SIZE)
 
 
-@cache
-def room() -> Masked:
-    return mask(stack(wall(), framed(lamp)), but_for_the_lamp(), invert=True, size=(WIDTH, HEIGHT))
-
-
-#: What a matte is called on the sheet, by the drawing that is one.
-MATTES = {panes: "the panes", but_for_the_lamp: "the panes less the lamp"}
+#: What a matte is called on the sheet and what of it is read, by the drawing that is one.
+MATTES = {gives_back: ("what the water gives back", "light"), plate_less_blue: ("its plate less blue", "colour"), spray: ("the spray", "coverage"), near_leaf: ("the near leaf", "coverage")}
 
 
 def matte_of(strip: Layer) -> tuple[str, str, str] | None:
-    """What holds a strip out: what it is called, how it is read and which side of it is kept. It is found in what the strip shows."""
+    """What holds a strip out: what it is called, what of it is read and which side of it is kept. It is found in what the strip shows."""
     masked = getattr(strip.node, "maker", None)
     if not isinstance(masked, Masked):
         return None
-    called = next(name for made, name in MATTES.items() if made() is masked.by)
-    return called, {"alpha": "coverage", "luminance": "light"}[masked.mode], "removed" if masked.invert else "kept"
+    called, by = next(named for made, named in MATTES.items() if made() is masked.by)
+    # A key is a plate made clear by its colour, so the mask reads its coverage.
+    assert masked.mode == ("luminance" if by == "light" else "alpha")
+    return called, by, "removed" if masked.invert else "kept"
 
 
 def place_of(strip: Layer) -> Transform:
@@ -362,16 +456,15 @@ def place_of(strip: Layer) -> Transform:
 
 def strips(time: float) -> dict[str, Layer]:
     """The eight, from the bottom up."""
-    outside = street(time)
     return {
-        "street": layer(outside),
-        "rain": layer(rain(time), blend_mode="plus-lighter", opacity=0.7),
-        "drops": layer(drops(time, outside)),
-        "glass": layer(in_the_glass(), blend_mode="plus-lighter", opacity=GIVEN_BACK),
-        "room": layer(room()),
-        "figure": layer(framed(her)),
-        "light": layer(framed(glow), blend_mode="screen", opacity=0.75),
-        "shade": layer(shade(), blend_mode="multiply", opacity=0.85),
+        "night": layer(night()),
+        "water": layer(mask(mirrored(time), gives_back(), mode="luminance", size=SIZE), blend_mode="plus-lighter"),
+        "spray": layer(spray()),
+        "net": layer(shadow(), blend_mode="multiply"),
+        "dew": layer(dew()),
+        "lantern": layer(lantern()),
+        "sparks": layer(mask(sparks(time), near_leaf(), invert=True, size=SIZE), blend_mode="plus-lighter"),
+        "glow": layer(glow(), blend_mode="screen", opacity=0.8),
     }
 
 
@@ -396,40 +489,8 @@ def alone(name: str) -> Image:
     return still(stack(strips(MOMENT)[name].node), WIDTH, HEIGHT)
 
 
-def of_her(left: float, top: float, width: float, height: float, fine: float = 1) -> Image:
-    """A part of her as she stands in the frame, on nothing."""
-    return cut(her(), left, top, width, height, fine, tall=TALL)
-
-
-def cut(picture: Image, left: float, top: float, width: float, height: float, fine: float = 1, tall: float = HEIGHT) -> Image:
+def cut(picture: Image, left: float, top: float, width: float, height: float, fine: float = 1) -> Image:
     """A part of a picture of the whole frame, so many units wide and high."""
     drawing = pen(width, height)
-    drawing.image(picture, -left, -top, WIDTH, tall)
+    drawing.image(picture, -left, -top, WIDTH, HEIGHT)
     return still(drawing, width, height, fine=fine)
-
-
-@cache
-def by_day() -> Image:
-    """The same street at noon, for a ground that is bright."""
-    chance, drawing = Random(4), pen()
-    drawing.fill(Gradient.linear(0, 0, 0, HEIGHT, [("#9fc3dc", 0), ("#e6eef0", 0.66), ("#b9bdb8", 0.74), ("#8f948f", 1)]))
-    drawing.rect(0, 0, WIDTH, HEIGHT)
-    left = -20
-    while left < WIDTH:
-        wide, high = chance.randint(70, 150), chance.randint(170, 380)
-        face = chance.choice(["#b98f72", "#c9b79a", "#8f9aa0"])
-        drawing.fill(face)
-        drawing.rect(left, 430 - high, wide, high)
-        for across in range(wide // 20):
-            for down in range(high // 26):
-                # What is thrown here for a lit window is thrown and not used, so that the next house is as wide as it is at night.
-                if chance.random() < 0.3:
-                    chance.choice("abcd")
-                drawing.fill("#5d6d78")
-                drawing.rect(left + 8 + across * 20, 440 - high + down * 26, 10, 14)
-        left += wide + chance.randint(0, 12)
-    drawing.fill("#7d837f")
-    drawing.rect(0, 430, WIDTH, 200)
-    drawing.fill(Gradient.linear(0, 430, 0, 600, [((1, 1, 1, 0.35), 0), ((1, 1, 1, 0), 1)]))
-    drawing.rect(0, 430, WIDTH, 170)
-    return still(stack(layer(drawing, blur=2.5)), WIDTH, HEIGHT)

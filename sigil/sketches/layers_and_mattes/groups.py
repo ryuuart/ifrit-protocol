@@ -2,44 +2,39 @@
 
 from functools import cache
 
-from sigil import Image, filters, kit
+from sigil import Image, kit
 from sigil.compositor import layer, stack
 from sigil.elements import Element, box, image, linear_gradient, paint, text
 from sigil.signals import computed
 
+from .daylight import berry, by_day, gaps, husk, leaf
+from .husk import Husk
+from .leaf import Leaf
 from .look import INK, RED, pixel, shown, still
-from .shot import TALL, by_day, cut, lamp, of_her, pen, towers
+from .shot import NOON, cut, moment, pond
 
 PAIR = 166, 128
-DRAWN = 194, 150                                # the size the two are placed on
-OVERLAP = 60, 50                                # her forehead, where the lamp is behind her
+OVERLAP = 70, 74                                # a place of the leaf, with the husk behind it
 
 
 @cache
-def her_part() -> Image:
-    drawing = pen(*PAIR)
-    drawing.scale(PAIR[0] / DRAWN[0])
-    drawing.image(of_her(796, 36, 300, 240, fine=2), 34, 14, 170, 136)
-    return still(drawing, *PAIR, fine=2)
+def husk_part() -> Image:
+    return husk(PAIR, Husk((104, 12, 0), 43, tilt=8, turn=22))
 
 
 @cache
-def lamp_part() -> Image:
-    drawing = pen(*PAIR)
-    drawing.scale(PAIR[0] / DRAWN[0])
-    # It is out, so that its cloth has a colour of its own.
-    drawing.image(filters.css(cut(lamp(), 150, 250, 230, 340, 2, tall=TALL), "brightness(0.72) saturate(1.5)"), 6, 6, 108, 160)
-    return still(drawing, *PAIR, fine=2)
+def leaf_part() -> Image:
+    return leaf(PAIR, Leaf((10, 104, 0), -24, 122, pitch=6, roll=14, droop=30, curl=8, seed=1))
 
 
 def pair(together: dict, each: dict) -> Element:
-    """The lamp and her before it, on paper with a line across it, with something said of the box that holds the two or of each of them."""
+    """The husk and a leaf before it, on paper with a line across it, with something said of the box that holds the two or of each of them."""
     def part(picture: Image) -> Element:
         return image(picture, width=PAIR[0], height=PAIR[1], position="absolute", inset=0, **each)
 
     # The paper is a thing in the box and not the box's own background, for what is cut at a box's edge is blended before it meets that.
     paper = box(position="absolute", inset=0, background=linear_gradient("to right", ("#cfe0e6", 0.5), ("#e8c9a0", 0.5)))
-    return box(paper, box(part(lamp_part()), part(her_part()), width=PAIR[0], height=PAIR[1], position="relative", **together),
+    return box(paper, box(part(husk_part()), part(leaf_part()), width=PAIR[0], height=PAIR[1], position="relative", **together),
                width=PAIR[0], height=PAIR[1], overflow="hidden", position="relative", flex_shrink=0)
 
 
@@ -52,13 +47,13 @@ def as_one() -> Element:
 
     shadow = {"filter": "drop-shadow(-9px 6px 4px #000000c0)"}
     return kit.comparison(
-        one("Whole", "box(lamp, her)", "She hides the lamp.", {}, {}),
+        one("Whole", "box(husk, leaf)", "The leaf hides the husk.", {}, {}),
         one("Faded as one", "opacity=0.5", "One picture, seen through.", {"opacity": 0.5}, {}),
-        one("Each faded", "on each", "The lamp shows through her.", {}, {"opacity": 0.5}),
+        one("Each faded", "on each", "The husk shows through the leaf.", {}, {"opacity": 0.5}),
         one("Multiplied as one", 'mix_blend_mode="multiply"', "They meet the paper once.", {"mix_blend_mode": "multiply"}, {}),
         one("Each multiplied", "on each", "And each other.", {}, {"mix_blend_mode": "multiply"}),
         one("Shadowed as one", 'filter="drop-shadow(…)"', "One outline, one shadow.", shadow, {}, False),
-        one("Each shadowed", "on each", "Hers falls on the lamp, which is behind her.", {}, shadow, False), gap=19)
+        one("Each shadowed", "on each", "The leaf's falls on the husk, for that is behind it.", {}, shadow, False), gap=19)
 
 
 # From noon to night.
@@ -66,9 +61,12 @@ def as_one() -> Element:
 STEPS = 5
 
 
+VIEW = 528, 252                                 # how much of the shot the two are of
+
+
 @cache
 def noon_and_night() -> tuple[Image, Image]:
-    return tuple(cut(picture, 250, 60, 2.4 * 176, 2.4 * 84) for picture in (by_day(), towers()))
+    return tuple(cut(picture, 548, 112, *VIEW) for picture in (by_day(), moment()))
 
 
 def dissolved(share, added: bool):
@@ -81,7 +79,7 @@ def dissolve(time) -> Element:
 
     def row_of(added: bool) -> list[Element]:
         shares = [place / (STEPS - 1) for place in range(STEPS)]
-        whole = [pixel(still(dissolved(share, added), 422, 202), 200, 100)[3] / 255 for share in shares]
+        whole = [pixel(still(dissolved(share, added), *VIEW), 200, 100)[3] / 255 for share in shares]
         return [*(box(shown(dissolved(share, added), *size), text(f"{amount:.0%}", classes="caption", color=RED if amount < 0.99 else None), gap=3) for share, amount in zip(shares, whole)),
                 box(shown(computed(lambda: dissolved(0.5 - 0.5 * abs(2 - time() % 4) + 0.5, added)), *size), text("by the clock", classes="caption"), gap=3)]
 
@@ -92,29 +90,26 @@ def dissolve(time) -> Element:
 
 # What rubs out.
 
-WIPED = 350, 176
+WORN = 350, 176
+HUNG = Husk((150, 5, 0), 64, tilt=-6, turn=14)
 
 
 @cache
-def hand() -> Image:
-    """Where a hand went over the pane, three times from left to right."""
-    drawing = pen(*WIPED)
-    drawing.no_fill()
-    drawing.stroke("black")
-    drawing.stroke_linecap("round")
-    for finger, (down, wide) in enumerate(((58, 26), (82, 30), (106, 28), (127, 20))):
-        drawing.stroke_width(wide)
-        drawing.bezier(62 + 7 * finger, down + 14, 130, down - 26, 220, down - 22, 288 - 6 * finger, down + 6)
-    return still(stack(drawing).blurred(2.2), *WIPED)
+def behind_the_skin() -> Image:
+    """The pond, and before it the berry that the husk is round."""
+    x, y, _ = HUNG.berry()
+    return still(stack(cut(pond(NOON), 300, 236, *WORN), berry(WORN, x, y, 0.30 * HUNG.half)), *WORN, fine=2)
 
 
-def misted(held: bool) -> Element:
-    """A street behind a misted pane, and a hand that takes the mist away."""
-    window = image(cut(towers(), 330, 200, 1.5 * WIPED[0], 1.5 * WIPED[1]), width=WIPED[0], height=WIPED[1], position="absolute", inset=0)
+def worn(held: bool) -> Element:
+    """A husk before the pond, and what the winter takes from its skin."""
+    def whole(picture: Image, **declared) -> Element:
+        return image(picture, width=WORN[0], height=WORN[1], position="absolute", inset=0, **declared)
+
     # A paint that is a layer of the box and what it holds, which makes a group of them and nothing else.
-    mist = box(image(hand(), width=WIPED[0], height=WIPED[1], mix_blend_mode="destination-out"), position="absolute", inset=0, background="#aebccbd0",
+    skin = box(whole(husk(WORN, HUNG)), whole(gaps(WORN, HUNG), mix_blend_mode="destination-out"), position="absolute", inset=0,
                **({"paint": [paint.layer(paint.box, paint.children)]} if held else {}))
-    return box(box(window, mist, width=WIPED[0], height=WIPED[1], position="relative"), width=WIPED[0], height=WIPED[1])
+    return box(box(whole(behind_the_skin()), skin, width=WORN[0], height=WORN[1], position="relative"), width=WORN[0], height=WORN[1])
 
 
 def on_checker(element: Element, width: float, height: float) -> Element:
@@ -124,8 +119,8 @@ def on_checker(element: Element, width: float, height: float) -> Element:
 
 def rubbed() -> Element:
     return kit.comparison(
-        kit.figure(on_checker(misted(True), *WIPED), label="Held", code="paint=[paint.layer(paint.box, paint.children)]", caption="The mist is a group. The hand takes from it what it covers, and the street is seen."),
-        kit.figure(on_checker(misted(False), *WIPED), label="Not held", code='mix_blend_mode="destination-out"', caption="The same hand goes through the mist, the street and the page."))
+        kit.figure(on_checker(worn(True), *WORN), label="Held", code="paint=[paint.layer(paint.box, paint.children)]", caption="The skin is a group. Its gaps are taken from it alone, and the berry and the pond are seen."),
+        kit.figure(on_checker(worn(False), *WORN), label="Not held", code='mix_blend_mode="destination-out"', caption="The same gaps go through the skin, the berry, the pond and the page."))
 
 
 # What is past the edge of a box.
@@ -134,17 +129,17 @@ SPILL = 240, 156
 
 
 def spilled(overflow: str) -> Element:
-    width, height = 112, 128
-    view = cut(towers(), 330, 200, 1.5 * 200, 1.5 * height)
-    arch = {"width": width, "height": height, "border_radius": (56, 56, 0, 0)}
-    return box(box(image(view, width=200, height=height, flex_shrink=0, margin_left=-44), **arch, overflow=overflow),
-               box(**arch, position="absolute", left=64, top=14, border=(2, "solid", "#ffffff")),
-               width=SPILL[0], height=SPILL[1], padding=(14, 64), flex_shrink=0, position="relative")
+    width, height = 124, 124
+    view = cut(moment(), 640, 88, 1.45 * 204, 1.45 * height)
+    blade = {"width": width, "height": height, "border_radius": (0, 110, 0, 110)}
+    return box(box(image(view, width=204, height=height, flex_shrink=0, margin_left=-40), **blade, overflow=overflow),
+               box(**blade, position="absolute", left=58, top=16, border=(2, "solid", "#ffffff")),
+               width=SPILL[0], height=SPILL[1], padding=(16, 58), flex_shrink=0, position="relative")
 
 
 def cut_off() -> Element:
     return kit.comparison(*(kit.figure(on_checker(spilled(word), *SPILL), label=name, code=f'overflow="{word}"', caption=said) for word, name, said in (
-        ("visible", "Past the pane", "The street is wider than the arch it is held in."), ("hidden", "Cut", "By the arch, for its corners are round."))))
+        ("visible", "Past the edge", "The night is wider than the leaf it is held in."), ("hidden", "Cut", "By the leaf: a box with two of its corners round."))))
 
 
 # What makes a group.

@@ -1,13 +1,13 @@
 """Layers and mattes: a shot is strips laid one on another, and each says how it meets what is beneath it and what holds it out.
 
-One shot runs through the whole sheet: a woman at a window on a night of rain, in eight strips. It is laid whole, then taken apart, cut, blended,
-grouped, put in another order, and at last carried out with nothing beneath it. Press a strip or its row and it leaves the shot. Pull at the red
-square under the edge. Press a name in the last of section 7 and it goes up by one.
+One shot runs through the whole sheet: a winter cherry over still water by night, whose berry burns in what the winter has left of its husk, in eight
+strips. It is laid whole, then taken apart, cut, blended, grouped, put in another order, and at last carried out with nothing beneath it. Press a strip
+or its row and it leaves the shot. Pull at the red square under the edge. Press a name in the last of section 7 and it goes up by one.
 
-EDIT THESE FIRST: HAIR, here, is how far a matte is from fitting. In the modules beside this file, ``shot.strips`` is the shot from the street up, and
-``shot.EYE``, ``AWAY`` and ``GIVEN_BACK`` say where the room stands in the glass and how bright. ``cuts.PLATES`` are what a matte is read from,
-``blends.GROUPS`` the blends, ``groups.SAID`` what is tried for a group, ``order.ORDERS`` the orders of the strips, and ``bare.GLOWS`` how strongly
-the glow is laid where there is no ground.
+EDIT THESE FIRST: TOOTH, here, is how far a matte is from fitting. In the modules beside this file, ``shot.strips`` is the shot from the night up,
+``shot.BURNS`` how strongly the berry lights what is round it and ``shot.LEAVES`` where each leaf is, and ``husk.left_over`` says where skin is still on
+the net. ``cuts.PLATES`` are what a matte is read from, ``blends.GROUPS`` the blends, ``groups.SAID`` what is tried for a group, ``order.ORDERS`` the
+orders of the strips, and ``bare.GLOWS`` how strongly the glow is laid where there is no ground.
 """
 
 from sigil import kit, sketch, use_time
@@ -16,7 +16,7 @@ from sigil.signals import computed, signal
 
 from layers_and_mattes import apart, bare, blends, cuts, edge, groups, order, shot, titles
 
-HAIR = 1.5                                      # units that a matte is too large or too small by
+TOOTH = 1.5                                     # units that a matte is too large or too small by
 
 STYLESHEET = [
     kit.STYLESHEET,
@@ -31,7 +31,7 @@ STYLESHEET = [
 ]
 
 
-@sketch(size=(1360, 8190), pixel_ratio=2, capture_at=2.5, tags=("Compositing",))
+@sketch(size=(1360, 8890), pixel_ratio=1.8, capture_at=2.5, tags=("Compositing",))
 def layers_and_mattes():
     time = use_time()
     out = signal(frozenset())
@@ -45,15 +45,16 @@ def layers_and_mattes():
 
     return kit.stage(
         kit.figure(image(computed(lambda: shot.shot(time(), out())), width=shot.WIDTH, height=shot.HEIGHT),
-                   caption=f"The light along her face is made by a matte: she is cut out of herself, moved away and blurred. The glass gives back 8 parts in 100 of the light, which as a colour's number is {shot.GIVEN_BACK:g}."),
+                   caption=f"The one lamp is the berry. The veins before it are dark, for what is seen of them is the side away from it. The shadow of the net lies on the leaves, orange where "
+                           f"a little of the skin is left. The water gives back {shot.given_back(shot.LOOKS_DOWN[0]):.0%} of the light at its far edge and {shot.given_back(shot.LOOKS_DOWN[1]):.0%} at its near one."),
         kit.section("The same eight, standing apart", apart.standing(out, toggle), apart.read(out, toggle), index=1,
                     note="A strip that is light is judged on black, one that is pigment on white, and one that covers on a checkerboard, each at full strength. Press one, and it leaves the shot."),
         kit.section("What cuts it", cuts.crossing(), index=2, note="A matte is a number from 0 to 1 at every place, and three things can give it. In red, the one that serves."),
-        kit.section("From a green wall to a window", cuts.from_the_wall(), minor=True, note="What is drawn loose is a garbage matte, for it throws away what nobody wants. A holdout keeps the ground from being printed where she will go. Beneath, one hair at 8 times."),
+        kit.section("From a blue wall to the night", cuts.from_the_wall(), minor=True, note="What is drawn loose is a garbage matte, for it throws away what nobody wants. A holdout keeps the night from being printed where the spray will go. Beneath, a piece of one stalk at 8 times."),
         kit.section("What may be a matte", cuts.may_be_one(time), minor=True, note="Whatever has an edge, hard or soft, or is lighter in one place than in another."),
         kit.columns(kit.section("The same, declared of an element", cuts.declared(), minor=True),
                     kit.section("How light a colour is", cuts.weights(), minor=True), spans=(8, 4)),
-        kit.section("The edge, sixteen times as large", edge.seven(HAIR), index=3, note=f"{HAIR:g} units too large or too small. The row at the red mark is measured beneath: how much of each pixel is the ground, and how much is she."),
+        kit.section("The edge, sixteen times as large", edge.seven(TOOTH), index=3, note=f"{TOOTH:g} units too large or too small. The row at the red mark is measured beneath: how much of each pixel is the pond, and how much is the leaf."),
         kit.columns(kit.numeral(f"{edge.dip():.0%}", caption="of what is under everything shows at each pixel that is half covered, where two mattes fit and the second strip is laid over and not added"),
                     edge.halves(), edge.by_hand(), spans=(4, 3, 5)),
         kit.section("Light is added, pigment multiplied", blends.crossing(), blends.true_uses(), index=4, note="Every blend on three grounds. A red line marks the black, the grey or the white that a blend leaves alone."),
@@ -63,12 +64,12 @@ def layers_and_mattes():
         kit.columns(kit.section("Which lies on top", order.lies(), index=6), kit.section("What spills", groups.cut_off()), spans=(7, 5)),
         kit.section("Put about a point that holds still", order.put(), minor=True, note="The grey line is where it was, and the cross the point. The red line is the same said by the compositor, as Transform.rotate(…, origin=…)."),
         kit.columns(kit.section("Not to be seen", order.absent(), minor=True), kit.section("Along a path", order.runs(time), minor=True), spans=(6, 6)),
-        kit.section("Five strips in another order", order.seven(), index=7, note="Only the one in red has moved. Under each is one place of it, closer. She is brought to the lamp for this and the rain made heavier. The drops, the glass and the shade are left out."),
-        kit.section("The street taken away", bare.carried(time), bare.over_others(time), index=8, note="Seven strips are left, with nothing beneath them. They cover in some places, and in others only add light."),
+        kit.section("Five strips in another order", order.seven(), index=7, note="Only the one in red has moved. Under each is one place of it, closer. The water, the shadow of the net and the dew are left out."),
+        kit.section("The night taken away", bare.carried(time), bare.over_others(time), index=8, note="Seven strips are left, with nothing beneath them. They cover in some places, and in others only add light."),
         kit.section("What whoever lays it down must know", bare.wrong(), minor=True, note="One thing: that its colour is already multiplied by its coverage. The edges are shown at 4 times, and the glow at the size of the shot."),
         kit.section("Words over a lit scene", titles.one_stack(), index=9),
         title="Layers and mattes",
-        footer="Not shown: a feather or a choke given to a matte by name, a matte that is a text or is placed within its box, and a blend made in light rather than in the numbers of a screen.",
+        footer="Not shown: a key, a feather or a choke given to a matte by name, a matte that is a text or is placed within its box, light that covers nothing by name, and a blend made in light rather than in the numbers of a screen.",
         subtitle="A shot is strips laid one on another. Each says how it meets what is beneath it, and what holds it out.",
         stylesheet=STYLESHEET,
     )
