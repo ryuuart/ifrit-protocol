@@ -10,9 +10,14 @@ that nobody edited goes on, with its constants and with what
   find another file now, or that was not made as the files were read; and
   anything at its top that is no longer what it was as that had run, such as a
   table that the body of the sketch fills. What cannot be told of is stale
-  as well: a top that holds something nobody can look into, and a text that
+  as well: a top that holds something nobody can look into, a text that
   imports by a name made at run time, binds a name of its top anew with
-  ``global``, or asks the disk, the clock or another program for something.
+  ``global``, or asks the disk, the clock or another program for something,
+  and a top that an edited file, by its text, will alter something of. A font
+  registered since makes each stale, and so do another picture, solid or video in a
+  file that this package read, and an edit of a file that has
+  a setting of another package be otherwise. Where a file goes by what all the others
+  did, as chance from a common seed and the subclasses of a class do, none goes on.
 - *How long it lives*: as long as the version of the sketch it is in, and from
   that into the next one that imports it. Whoever reads the file outright, as
   a restart does, has every file run.
@@ -22,7 +27,8 @@ neither it nor what it was asked with can have been altered: a number, a
 text, a picture, a tuple or a frozen object of those. A list may have been
 added to by whoever was given it, and a function or a class of a file that is run
 again answers otherwise under the same name, so such an answer is
-worked out anew. The version before has its answers again if it is to go on.
+worked out anew. So is each of a file that has to do with something which a function
+alters, since that may have been otherwise for a time. The version before has its answers again if it is to go on.
 """
 
 from __future__ import annotations
@@ -32,17 +38,19 @@ import importlib
 import importlib.util
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from importlib.machinery import ModuleSpec, PathFinder, SourceFileLoader
 from types import ModuleType
 from typing import Any
 
+from . import _files
 from ._reports import ran
 from ._rests import _Says, _where
 from ._tops import _Cached, _Held, _lasts
 from .sketch import _Read
+from .text import _revision
 
-__all__ = ["Importing", "brought_in", "going_on", "text_of"]
+__all__ = ["Importing", "brought_in", "going_on", "loader_of", "outside", "text_of"]
 
 
 class _Beside(SourceFileLoader):
@@ -60,6 +68,7 @@ class _Beside(SourceFileLoader):
         self.text: str = "" if before is None else before.text
         self.says: _Says | None = None if before is None else before.says
         self._held: _Held | None = None if before is None else before._held
+        self._outside: tuple[int, int] = (0, 0) if before is None else before._outside
 
     def create_module(self, spec: ModuleSpec) -> ModuleType | None:
         return self._goes_on
@@ -74,7 +83,7 @@ class _Beside(SourceFileLoader):
             # A package may give a name of its own to what stands in the place of a part of it.
             vars(module).update(present)
             return
-        self.read = self.get_data(self.path)
+        self.read, self._outside = self.get_data(self.path), outside()
         self.text = importlib.util.decode_source(self.read)
         code = compile(self.text, self.path, "exec", dont_inherit=True)
         ran(self.text, [code])
@@ -82,18 +91,28 @@ class _Beside(SourceFileLoader):
         self.says = _Says(self.text, self.name, self.path, self._directory)
         self._held = _Held.of(module, self.says, self._directory, sys.modules)
 
+    def edited(self) -> str | None:
+        """The text its file has now, where that is another than was run; one that cannot be read has none."""
+        try:
+            read = self.get_data(self.path)
+            return None if read == self.read else importlib.util.decode_source(read)
+        except (OSError, SyntaxError, UnicodeError):
+            return ""
+
     def held_as_before(self, module: ModuleType, modules: Mapping[str, ModuleType]) -> _Held | None:
         """What the module holds, where that is what running its file would make of it if every module it imports is, those
         being among ``modules``; or ``None``."""
         if self.says is None or self._held is None or not self.says.is_told or not self.says.finds_the_same():
             return None
-        try:
-            if self.get_data(self.path) != self.read or _where(self.name, self._directory) != self.path:
-                return None
-        except OSError:
+        if self._outside != outside() or _where(self.name, self._directory) != self.path:
             return None
         held = _Held.of(module, self.says, self._directory, modules)
         return held if held is not None and held.is_like(self._held) else None
+
+
+def outside() -> tuple[int, int]:
+    """What says that a text may be measured otherwise now, as another font has it, or a picture be another in its file."""
+    return _revision(), _files.revision(look=False)
 
 
 def loader_of(module: ModuleType) -> _Beside | None:
@@ -139,29 +158,34 @@ def brought_in(read: _Read, path: str) -> dict[str, set[str]]:
     return {file: _Says(text, names[file], file, directory).brought_in for file, text in read.texts.items()}
 
 
-def going_on(modules: Mapping[str, ModuleType], source: str, path: str) -> tuple[dict[str, ModuleType], list[tuple[dict, list]]]:
+def going_on(running: _Read, source: str, path: str) -> tuple[dict[str, ModuleType], list[tuple[dict, list]]]:
     """Which modules of a version of a sketch go on in the next, whose own file at ``path`` says ``source``; and their answers.
 
     Those are what each function that keeps its answers is to have of them,
     as the table it has them in and the pairs that stay.
     """
-    directory = os.path.dirname(path)
+    directory, modules = os.path.dirname(path), running.modules
     loaders = {name: loader for name, module in modules.items() if (loader := loader_of(module)) is not None}
-    said = [loader.says for loader in loaders.values() if loader.says is not None]
-    # Where all draw from one row of numbers, what each has goes by what the others took before it.
-    if _Says(source, "", path, directory).seeds or any(each.seeds for each in said):
+    says = {name: loader.says for name, loader in loaders.items() if loader.says is not None}
+    before = {"": _Says(running.texts[path], "", path, directory), **says}
+    texts = {name: text for name in says if (text := loaders[name].edited()) is not None}
+    saved = {} if source == running.texts[path] else {"": _Says(source, "", path, directory)}
+    for name, text in texts.items():
+        try:
+            saved[name] = _Says(text, name, loaders[name].path, directory)
+        except (SyntaxError, ValueError):
+            # Nothing of it is run, and importing it says what is wrong with it.
+            saved[name] = _Says("", name, loaders[name].path, directory)
+    if any(each.gathers for each in (*before.values(), *saved.values())) or any(saved[name].sets or before[name].sets for name in saved):
         return {}, []
+    _files.revision()
     # A file that was imported only later, as a function ran, is known to nobody, and so is whether it was edited.
-    held = {name: loader.held_as_before(modules[name], modules) for name, loader in loaders.items()
-            if loader.says is not None and all(file is None or each in modules for each, file in loader.says.imports.items())}
-    again = {name for name in modules if held.get(name) is None}
+    held = {name: loaders[name].held_as_before(modules[name], modules) for name in says.keys() - texts.keys()
+            if all(file is None or each in modules for each, file in says[name].imports.items())}
+    again = {name for name in modules if held.get(name) is None} | _altered(saved, says)
+    otherwise = _resting_on(_altered(before, says), says)
     while True:
-        waiting = [*again]
-        while waiting:
-            edited = waiting.pop()
-            further = {name for name in modules.keys() - again if loaders[name].says.rests_on(edited)}
-            again |= further
-            waiting += further
+        again = _resting_on(again, says)
         going, answers = modules.keys() - again, []
         for name in sorted(going):
             for cached in held[name].caches:
@@ -169,11 +193,36 @@ def going_on(modules: Mapping[str, ModuleType], source: str, path: str) -> tuple
                 if table is None:
                     again.add(name)
                     break
-                staying = [(asked, answer) for asked, answer in table.items() if _lasts((asked, answer), again)]
+                staying = [] if name in otherwise else [pair for pair in table.items() if _lasts(pair, again)]
                 # One that never answers anything is called for what it does.
                 answers.append((table, staying if any(answer is not None for _, answer in staying) else []))
-        if len(modules) - len(again) == len(going):
+        if going.isdisjoint(again):
             return {name: module for name, module in modules.items() if name in going}, answers
+
+
+def _resting_on(names: set[str], says: Mapping[str, _Says]) -> set[str]:
+    """Some modules, with every one that imports one of them, directly or through others."""
+    found, waiting = {*names}, [*names]
+    while waiting:
+        name = waiting.pop()
+        further = {each for each in says.keys() - found if says[each].rests_on(name)}
+        found |= further
+        waiting += further
+    return found
+
+
+def _altered(altering: Mapping[str, _Says], says: Mapping[str, _Says]) -> set[str]:
+    """The modules that some files alter something of, by their texts."""
+    return {module for each in altering.values() for there in each.alters for module in _homes(*there, says)}
+
+
+def _homes(module: str, name: str | None, says: Mapping[str, _Says]) -> Iterator[str]:
+    """The modules that have what is under a name in one, as each has it from the next, up to the one that made it."""
+    passed: set[tuple[str, str | None]] = set()
+    while module in says and (module, name) not in passed:
+        yield module
+        passed.add((module, name))
+        module, name = says[module].shared.get(name, (module, name))
 
 
 def _table(cached: _Cached) -> dict | None:

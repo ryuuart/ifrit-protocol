@@ -2086,6 +2086,38 @@ def shown_with(imports, body, ink="ink"):
 RED = 'RED = "#ff0000"'
 
 
+@pytest.mark.parametrize("wall", [
+    "class Palette(dict):\n    items = ['a', 'b']\nHELD = Palette(a=1)",
+    "class Quiet(dict):\n    def __len__(self): raise RuntimeError('walked')\nHELD = Quiet(a=1)",
+    "class Rows(list):\n    def __iter__(self): raise RuntimeError('walked')\nHELD = Rows([1])",
+    "class Turned(list):\n    turns = 0\n    def __iter__(self):\n        self.turns += 1\n        return iter([1])\nHELD = Turned([1])",
+    "from types import SimpleNamespace\nHELD = SimpleNamespace(a=1)\nHELD.__dict__[3] = 4\nglobals()[3] = 4",
+], ids=["items is a list", "no length", "nothing to go through", "counting", "a number for a name"])
+def test_a_sketch_opens_and_is_saved_whatever_a_file_beside_it_holds(tmp_path, wall):
+    page = Saved(tmp_path, shown_with("import wall", "return box(width=5 + getattr(wall.HELD, 'turns', 0), height=9, background=RED)"),
+                 ink=RED, wall=wall)
+    assert page.live.image.pixel(4, 4) == (255, 0, 0, 255) and page.live.image.pixel(5, 4) != (255, 0, 0, 255)
+    page.save(("#ff0000", "#0000ff"), file="ink.py")
+    page.step()
+    assert page.live.error is None and page.is_as_opened()
+
+
+@pytest.mark.parametrize("wrong", ["use_frame(lambda frame: 1 / 0)", 'raise RuntimeError("no")'], ids=["in its first frame", "in its body"])
+def test_a_file_that_a_version_which_failed_did_not_import_is_read_again_and_watched_once_it_is_imported(tmp_path, wrong):
+    page = Saved(tmp_path, shown_with("from slabs import SIDE", "return box(width=SIDE, height=9, background=RED)"), ink=RED, slabs="SIDE = 5")
+    page.save(("from slabs import SIDE", "SIDE = 6"), ("    return box", f"    {wrong}\n    return box"))
+    page.step(2)
+    assert page.live.error is not None
+    slabs = tmp_path / "slabs.py"
+    slabs.write_text("SIDE = 15", encoding="utf-8")
+    page.save(("SIDE = 6", "from slabs import SIDE"), (f"    {wrong}\n", ""))
+    page.step(2)
+    assert page.is_as_opened() and page.live.image.pixel(12, 3) == (255, 0, 0, 255)
+    page.save(("SIDE = 15", "SIDE = 9"), file="slabs.py")
+    page.step()
+    assert page.is_as_opened()
+
+
 A_FUNCTION = """
     import wall
     from ink import RED
@@ -2123,3 +2155,179 @@ def test_what_a_frame_that_fails_of_a_class_did_to_a_file_that_goes_on_is_put_ba
     page.save(("        note(", f"        {does}; 1 / 0\n        note("))
     page.step(2)
     assert page.live.error is not None and page.log[-1] == (0, 0)
+
+
+@pytest.mark.parametrize("does", ["wall.DOT.line_to(9, 9)", "DOT.close()", "wall.Way.UP.used = 4"])
+def test_what_a_body_that_fails_did_to_a_path_or_a_member_of_an_enumeration_is_not_there(tmp_path, does):
+    page = Saved(tmp_path, shown_with("import wall\nfrom wall import DOT", """
+        use_frame(lambda frame: note((len(DOT.segments()), wall.Way.UP.used)))
+        return box(width=5, height=9, background=RED)
+    """), ink=RED, wall="""
+        from enum import Enum
+        from sigil import Path
+        DOT = Path.rect(0, 0, 3, 3)
+        class Way(Enum):
+            UP = 1
+            def __init__(self, number): self.used = 0
+    """).step()
+    was = page.log[-1]
+    page.save(("    use_frame", f"    {does}\n    raise RuntimeError('no')\n    use_frame"))
+    assert page.live.error is not None and page.step().log[-1] == was
+
+
+WIDE = "from sigil.text import layout\ndef measured(): return layout('MIW', font_family='{family}', font_size=5).width\n"
+
+
+@pytest.mark.parametrize("wall", ["WIDE = measured()\ndef wide(): return WIDE", "from functools import cache\nwide = cache(measured)"],
+                         ids=["at its top", "by a function"])
+@pytest.mark.parametrize("where", ["the top", "the body"])
+def test_a_text_that_was_measured_is_measured_anew_in_a_font_that_a_save_registers(tmp_path, wall, where):
+    family = f"Saved {tmp_path.name}"
+    page = Saved(tmp_path, shown_with("from sigil.text import register_font\nimport wall", """
+        pass
+        return box(width=wall.wide(), height=9, background=RED)
+    """), ink=RED, wall=WIDE.format(family=family) + wall)
+    register = f"register_font({str(SKETCHES / 'twoadvanced_v4' / 'stage-wide.ttf')!r}, family={family!r})"
+    page.save(("import wall", f"{register}\nimport wall") if where == "the top" else ("pass", register))
+    page.step()
+    # One that is opened now finds the font there from the start, which the top of a file is run too early for where a body registers it.
+    if where == "the body":
+        page.save(("#ff0000", "#0000ff"), file="ink.py")
+        page.step()
+    assert page.is_as_opened()
+
+
+def test_a_text_is_measured_anew_where_the_font_that_is_registered_comes_from_an_edited_file(tmp_path):
+    family = f"Saved {tmp_path.name}"
+    page = Saved(tmp_path, shown_with(f"from sigil.text import register_font\nfrom faces import FACE\nregister_font(FACE, family={family!r})\nimport wall",
+                                      "return box(width=wall.WIDE, height=9, background=RED)"),
+                 ink=RED, faces=f"FACE = {str(SKETCHES / "twoadvanced_v4/stage-wide.ttf")!r}", wall=WIDE.format(family=family) + "WIDE = measured()")
+    before = page.live.image
+    page.save(("twoadvanced_v4/stage-wide", "rota_draconis/UnifrakturMaguntia-Book"), file="faces.py")
+    page.step()
+    assert page.is_as_opened() and page.live.image != before
+
+
+def test_what_goes_by_a_setting_of_another_package_is_worked_out_anew_where_that_is_edited(tmp_path):
+    import decimal
+    page = Saved(tmp_path, shown_with("import decimal\ndecimal.getcontext().prec = 1\nimport tiles", """
+        return box(width=tiles.WIDE, height=9, background=RED)
+    """), ink=RED, tiles="from decimal import Decimal\nWIDE = float(Decimal(25) / 2)")
+    try:
+        page.save(("prec = 1", "prec = 3"))
+        page.step()
+        assert page.is_as_opened()
+    finally:
+        decimal.setcontext(decimal.Context())
+
+
+@pytest.mark.parametrize("shapes, squares, edit", [
+    ("class Shape: pass\ndef widths(): return [kind.side for kind in Shape.__subclasses__()]", "side = 3", ("side = 3", "side = 4")),
+    ("from abc import ABC\nclass Shape(ABC): pass\ndef widths(): return [3 if issubclass(Other, Shape) else 6]\nclass Other: pass",
+     "side = 3\nimport shapes\nShape.register(shapes.Other)", ("Shape.register(shapes.Other)", "")),
+], ids=["the classes made of it", "a class said to be of it"])
+def test_what_a_class_of_a_file_that_was_not_edited_has_to_do_with_is_there_once(tmp_path, shapes, squares, edit):
+    page = Saved(tmp_path, shown_with("import shapes, squares", """
+        note(len(shapes.widths()))
+        return box(*(box(width=side, height=3, background=RED) for side in shapes.widths()))
+    """), ink=RED, shapes=shapes, squares=f"from shapes import Shape\nclass Square(Shape):\n    {squares}")
+    page.save(edit, file="squares.py")
+    page.step()
+    assert set(page.log) == {1} and page.is_as_opened()
+    page.save(("#ff0000", "#0000ff"), file="ink.py")
+    page.step()
+    assert set(page.log) == {1} and page.is_as_opened()
+
+
+@pytest.mark.parametrize("held, does", [
+    ("from operator import itemgetter\nPICK = itemgetter(0)\ndef side(): return PICK((4, 9))", "import operator; wall.PICK = operator.itemgetter(1)"),
+    ("from decimal import Context, Decimal\nHOW = Context(prec=1)\ndef side(): return float(HOW.divide(Decimal(25), Decimal(2)))", "wall.HOW.prec = 3"),
+    ("from xml.etree import ElementTree\nTREE = ElementTree.fromstring('<g/>')\ndef side(): return 3 + 3 * len(TREE)",
+     "wall.ElementTree.SubElement(wall.TREE, 'a')"),
+    ("class Tag(str): pass\nTAG = Tag('a')\nTAG.hits = 0\ndef side(): return 3 + 3 * TAG.hits", "wall.TAG.hits += 1"),
+    ("from types import new_class\nTable = new_class('Table')\nTable.rows = 0\ndef side(): return 3 + 3 * Table.rows", "wall.Table.rows += 1"),
+    ("from functools import partial\nCALLED = partial(print)\ndef side(): return 3 + 3 * vars(CALLED).get('times', 0)", "wall.CALLED.times = 1"),
+    ("SIZE = (1, 0)\ndef side(): return 9 if SIZE[0] is True else 3", "wall.SIZE = (True, 0)"),
+    ("__all__ = ['side']\ndef side(): return 3 + 3 * len(__all__)", "wall.__all__.append('page')"),
+    ("from collections import deque\nLAST = deque([1])\ndef side(): return 3 + (LAST.maxlen or 0)", "wall.LAST = wall.deque([1], maxlen=2)"),
+    ("from collections import defaultdict\nFOUND = defaultdict(int)\ndef side(): return 3 + FOUND.default_factory()",
+     "wall.FOUND.default_factory = lambda: 4"),
+], ids=["what picks an item", "a context", "a tree of XML", "a text of its own class", "a class made by a call", "a partial", "a truth for a number",
+        "the names it gives", "how many it holds", "what it holds first"])
+def test_what_a_body_did_to_what_shows_little_of_itself_is_gone_with_the_line_that_did_it(tmp_path, held, does):
+    page = Saved(tmp_path, shown_with("import wall", f"def alter(wall): {does}\n"
+                                      "alter(wall)\nreturn box(width=wall.side(), height=9, background=RED)"), ink=RED, wall=held)
+    page.save(("#ff0000", "#0000ff"), file="ink.py")
+    page.step()
+    assert page.is_as_opened()
+    page.save(("alter(wall)\n", "pass\n"))
+    page.step()
+    assert page.is_as_opened()
+
+
+def test_a_picture_that_a_file_read_by_a_name_it_put_together_is_read_anew_once_it_is_another(tmp_path):
+    from sigil import Image, io
+
+    def paint(red):
+        io.save(Image.from_rgba8(2, 2, bytes([red, 0, 0, 255] * 4)), tmp_path / "wall.png")
+        os.utime(tmp_path / "wall.png", (red, red))
+
+    paint(255)
+    page = Saved(tmp_path, shown_with("import wall", "return canvas(lambda pen: pen.image(wall.photo('wall'), 0, 0, 20, 10), height=10)"),
+                 ink=RED, wall="""
+        from functools import cache
+        from sigil import io
+        from test_saving import NOTED
+        NOTED.append("wall")
+        @cache
+        def photo(name): return io.image(f"{name}.png")
+    """)
+    page.save(("#ff0000", "#0000ff"), file="ink.py")
+    page.step()
+    assert page.log == ["wall"]
+    paint(90)
+    page.save(("#0000ff", "#00ff00"), file="ink.py")
+    page.step()
+    assert page.log == ["wall"] and page.is_as_opened() and page.live.image.pixel(5, 5) == (90, 0, 0, 255)
+
+
+@pytest.mark.parametrize("scaled", ["with wall.scaled(3): wide = wall.side(2)", "wall.STATE['by'] = 3; wide = wall.side(2); wall.STATE['by'] = 1",
+                                    "STATE.update(by=3); wide = wall.side(2); STATE.update(by=1)"],
+                         ids=["by a function of the file", "by the body", "by a name the body imported"])
+def test_what_a_function_answered_while_something_was_otherwise_for_a_time_is_worked_out_anew(tmp_path, scaled):
+    page = Saved(tmp_path, shown_with("import wall\nfrom wall import STATE", f"{scaled}\nreturn box(width=wide, height=9, background=RED)"),
+                 ink=RED, state='STATE = {"by": 1}', wall="""
+        from contextlib import contextmanager
+        from functools import cache
+        from state import STATE
+        @contextmanager
+        def scaled(by):
+            before, STATE["by"] = STATE["by"], by
+            try: yield
+            finally: STATE["by"] = before
+        @cache
+        def side(count): return count * STATE["by"]
+    """)
+    page.save((scaled, scaled.replace("3", "6", 1)))
+    page.step()
+    assert page.is_as_opened() and page.live.image.pixel(11, 3) == (255, 0, 0, 255)
+
+
+def test_a_file_that_has_another_without_importing_it_is_run_again_with_that(tmp_path):
+    page = Saved(tmp_path, shown_with("import ink, tiles", "return box(width=5, height=9, background=tiles.red())"), ink=RED,
+                 tiles="import sys\nINK = sys.modules['ink']\ndef red(): return INK.RED")
+    page.save(("#ff0000", "#0000ff"), file="ink.py")
+    page.step()
+    assert page.is_as_opened() and page.live.image.pixel(2, 2) == (0, 0, 255, 255)
+
+
+def test_a_folder_that_is_no_package_by_a_file_has_the_parts_of_the_sketch_that_is_read(tmp_path):
+    pages = []
+    for name, color in (("one", "#ff0000"), ("other", "#00ff00")):
+        (tmp_path / name).mkdir()
+        pages.append(Saved(tmp_path / name, shown_with("", "return box(width=9, height=9, background=RED)", ink="pieces.ink")
+                           .replace("from pieces.ink import RED", "from pieces import ink\nRED = ink.RED"), **{"pieces/ink": f"RED = '{color}'"}))
+    assert [page.live.image.pixel(2, 2) for page in pages] == [(255, 0, 0, 255), (0, 255, 0, 255)]
+    (tmp_path / "one" / "pieces" / "ink.py").write_text("RED = '#0000ff'", encoding="utf-8")
+    pages[0].live.restart()
+    assert pages[0].step().live.image.pixel(2, 2) == (0, 0, 255, 255)

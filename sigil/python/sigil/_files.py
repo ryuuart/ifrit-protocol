@@ -5,6 +5,8 @@ document starts from the document: while the code of a sketch runs, its
 folder is known here. Where the folder has no such file, and where no sketch
 runs, the path starts from the working folder, as it does everywhere else
 in Python.
+
+What was made of a file is stale once that is another, which :func:`revision` tells.
 """
 
 from __future__ import annotations
@@ -15,13 +17,17 @@ from collections import OrderedDict
 from collections.abc import Callable, Hashable
 from typing import Any, Generic, TypeVar
 
-__all__ = ["Kept", "Within", "find"]
+__all__ = ["Kept", "Within", "find", "revision"]
 
 Read = TypeVar("Read")
 
 # The folder of the sketch whose code is running, or ``None`` where none that was read from a file is. Like the
 # reading of signals it is of the one thread that runs sketches.
 _folder: str | None = None
+# When each file that was looked for was written and how large it was, or ``None`` where there was none; and how many
+# times one of them was found to be another since. A file stays known for as long as the program runs.
+_stamps: dict[str, tuple[int, int] | None] = {}
+_changes = 0
 
 
 class Within:
@@ -44,6 +50,32 @@ class Within:
         _folder = self._outer
 
 
+def revision(look: bool = True) -> int:
+    """A number that is another once a file that :func:`find` was asked for is another, or is there or not where it was not or was.
+
+    With ``look`` each of them is looked at. Without, it is the number that was found last.
+    """
+    if look:
+        for path in _stamps:
+            _is_there(path)
+    return _changes
+
+
+def _is_there(path: str) -> bool:
+    """Whether a file is there, and has it noted whether that is the one it was."""
+    global _changes
+    path = os.path.abspath(path)
+    try:
+        status = os.stat(path)
+        stamp = status.st_mtime_ns, status.st_size
+    except (OSError, ValueError):
+        stamp = None
+    if _stamps.setdefault(path, stamp) != stamp:
+        _stamps[path] = stamp
+        _changes += 1
+    return stamp is not None
+
+
 def find(path: str | os.PathLike[str]) -> str:
     """The file a path names: beside the sketch that is running where it has one there, and else as it is written.
 
@@ -52,11 +84,13 @@ def find(path: str | os.PathLike[str]) -> str:
     """
     path = os.fspath(path)
     if _folder is None or os.path.isabs(path):
+        # Whoever reads it says so where it is not there.
+        _is_there(path)
         return path
     beside = os.path.join(_folder, path)
-    if os.path.exists(beside):
+    if _is_there(beside):
         return beside
-    if not os.path.exists(path):
+    if not _is_there(path):
         raise FileNotFoundError(errno.ENOENT, f"No such file beside the sketch, in {_folder}, nor in the working folder", path)
     return path
 

@@ -15,7 +15,7 @@ import os
 import sys
 import traceback
 import types
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 
 from sigil.signals import owner as owners
@@ -60,10 +60,15 @@ def load(path: str | os.PathLike, source: str | None = None, *, after: Sketch | 
     stem = os.path.splitext(os.path.basename(path))[0]
     known = _brought.get(path, {})
     running = None if after is None or after.path != path else after._read
-    going = {} if running is None else _going_on(running, source, path)
-    # A module that another sketch brought in would answer for one of the same name beside this one.
-    for name in {*known, *going, *set().union(*_brought.values())}:
-        sys.modules.pop(name, None)
+    going = {}
+    if running is not None:
+        # A package of it that goes on is to let go of its parts too, and another sketch may have been read since.
+        running.bring_back()
+        going = _going_on(running, source, path)
+    # A module that any sketch brought in would answer for one of the same name beside this one. Those of a version
+    # that was put back are there again, whatever was read since.
+    _let_go({*known, *set().union(*_brought.values()), *(() if running is None else running.modules),
+             *(name for name, module in [*sys.modules.items()] if _beside.loader_of(module) is not None)})
 
     module = types.ModuleType(f"sigil_sketch_{stem}_{next(_generation)}")
     module.__file__ = path
@@ -74,7 +79,7 @@ def load(path: str | os.PathLike, source: str | None = None, *, after: Sketch | 
     added = directory not in sys.path
     if added:
         sys.path.insert(0, directory)
-    top = owners.TopOfFile()
+    top, outside = owners.TopOfFile(), _beside.outside()
     try:
         with owners.At(top, None), _files.Within(path), _beside.Importing(directory, going):
             exec(code, module.__dict__)
@@ -89,6 +94,10 @@ def load(path: str | os.PathLike, source: str | None = None, *, after: Sketch | 
             sys.path.remove(directory)
         del sys.modules[module.__name__]
     _brought[path] = _from_beside(before, directory)
+    if going and _beside.outside() != outside:
+        # What goes on was measured before the font was there that this version registers.
+        running.bring_back()
+        return load(path, source)
     sketch = replace(declaring._from_namespace(module.__dict__, path), _read=_read(path, source, code))
     if sketch._is_function:
         top.refuse()
@@ -97,18 +106,24 @@ def load(path: str | os.PathLike, source: str | None = None, *, after: Sketch | 
 
 def _going_on(running: declaring._Read, source: str, path: str) -> dict[str, types.ModuleType]:
     """The modules of the running version that the next one goes on with, ready for that to import."""
-    going, answers = _beside.going_on(running.modules, source, path)
-    for name, module in running.modules.items():
-        # A package that goes on would answer with the part that it had.
-        package, _, part = name.rpartition(".")
-        holder = going.get(package) or (sys.modules.get(package) if package not in running.modules else None)
-        if holder is not None and vars(holder).get(part) is module:
-            delattr(holder, part)
+    going, answers = _beside.going_on(running, source, path)
     for table, staying in answers:
         running.answers.append((table, dict(table)))
         table.clear()
         table.update(staying)
     return going
+
+
+def _let_go(names: Iterable[str]) -> None:
+    """Has no import answered by the modules of some names, nor by the packages they are parts of."""
+    modules = {name: module for name in names if (module := sys.modules.get(name)) is not None}
+    for name, module in modules.items():
+        package, _, part = name.rpartition(".")
+        holder = sys.modules.get(package)
+        if holder is not None and vars(holder).get(part) is module:
+            delattr(holder, part)
+    for name in modules:
+        del sys.modules[name]
 
 
 def _from_beside(before: set[str], directory: str) -> dict[str, str]:
