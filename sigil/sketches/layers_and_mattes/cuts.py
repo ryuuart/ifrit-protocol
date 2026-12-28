@@ -5,12 +5,12 @@ from functools import cache
 from sigil import Gradient, Graphics, Image, Path, kit
 from sigil.compositor import layer, solid, stack
 from sigil.elements import Element, box, canvas, image, linear_gradient, radial_gradient, text
-from sigil.fills import frame
+from sigil.fills import frame, region
 from sigil.masks import mask
 from sigil.signals import Readable, computed
 
 from .look import CHECKER, INK, RED, pixel, shown, still
-from .plates import LOOSE, SIZE, card, flame, garbage, keyed, shot_on_green
+from .plates import LOOSE, SIZE, card, flame, garbage, keyed, shot_on_green, unspilled
 from .shot import TALL, WIDTH, cut, her, moment, pen, towers
 
 CELL = 150, 112
@@ -27,9 +27,9 @@ def readings(picture, plate) -> list:
 
 
 PLATES = (
-    ("A chart", card, scene_for_the_card, 0, "Greys that are opaque, beside white that goes clear. Coverage sees the right half alone, and light sees no difference."),
+    ("A chart", card, scene_for_the_card, 0, "Greys that are opaque, beside white that goes clear. Coverage sees the right half alone, and light sees no difference. There is no green in it, so by colour it comes out as by coverage."),
     ("A match on black", flame, flame, 1, "The black is as opaque as the fire. It has no outline, only light."),
-    ("Her, on green", shot_on_green, shot_on_green, 2, "As opaque as the wall, and no brighter. She differs from it in colour alone."),
+    ("Her, on green", shot_on_green, shot_on_green, 2, "Brighter than the wall in the face and darker in the hair, so no one level of light parts them. Only colour does."),
 )
 WAYS = (("by coverage", "mask(picture, plate)"), ("by light", 'mask(…, mode="luminance")'), ("by colour", "mask(picture, keyed(plate))"))
 
@@ -59,28 +59,38 @@ def loose_line(graphics: Graphics) -> None:
 
 @cache
 def night() -> Image:
-    return cut(towers(), 742, 60, *SIZE)
+    return cut(towers(), 576, 206, *SIZE)
+
+
+HAIR = 257, 175, 24, 12                         # where a loose hair leaves the pins, and how many pixels of the plate are shown of it
+TIMES = 8
 
 
 def from_the_wall() -> Element:
-    """A loose matte and an exact one, and then what is not her held out of the ground."""
-    size = 198, 148
+    """A loose matte and an exact one, then what is not her held out of the ground, and at last the light of the wall taken out of her.
+
+    Under each picture stands one loose hair of it, larger.
+    """
+    size = 24 * TIMES, 144
     plate = shot_on_green()
     exact = mask(plate, keyed(plate))
     clean = mask(exact, garbage())
     held = mask(night(), clean, invert=True)
-    printed = still(stack(held, layer(clean, blend_mode="plus-lighter")), *SIZE)
+    printed, mended = (still(stack(held, layer(strip, blend_mode="plus-lighter")), *SIZE) for strip in (clean, unspilled(clean)))
+
+    def step(whole, picture, name: str, code: str, said: str) -> Element:
+        near = box(image(region(picture if isinstance(picture, Image) else still(picture, *SIZE), *HAIR), width=HAIR[2] * TIMES, height=HAIR[3] * TIMES, image_rendering="pixelated"),
+                   background=CHECKER, width=HAIR[2] * TIMES, height=HAIR[3] * TIMES)
+        return kit.figure(box(whole, near, gap=6), label=name, code=code, caption=said)
+
+    steps = ((exact, "By colour alone", "mask(plate, keyed(plate))", "The stand and the end of the wall are not green, so they stay."),
+             (clean, "Both", "mask(mask(…), garbage)", "Two mattes, one within the other."),
+             (held, "The holdout", "mask(…, invert=True)", "The same matte, turned round. No ground is laid where she will be."),
+             (printed, "Printed", "plus-lighter", "Two parts of one frame, each printed once. But the wall came with thin hair and every edge, in green: its spill."),
+             (mended, "The spill taken out", "green ≤ (red + blue) / 2", "Green is held to the middle of the other two, and the hair is brown. The matte is as it was."))
     return kit.comparison(
-        kit.figure(canvas(loose_line, width=size[0], height=size[1]), label="Drawn loose", code="garbage = pen.path(…)", caption="It may be rough, so long as it touches nothing of her."),
-        kit.figure(shown(exact, *size), label="By colour alone", code="mask(plate, keyed(plate))", caption="The stand and the end of the wall are not green, so they stay."),
-        kit.figure(shown(clean, *size), label="Both", code="mask(mask(…), garbage)", caption="Two mattes, one within the other."),
-        kit.figure(shown(held, *size), label="The holdout", code="mask(…, invert=True)", caption="The same matte removed. No ground is laid where she will be."),
-        kit.figure(shown(printed, *size), label="Printed", code="plus-lighter",
-                   caption="The two parts of one frame, each printed once."),
-        kit.figure(box(text("Two words of the trade", classes="label"),
-                       text("A garbage matte throws away what nobody wants. A holdout keeps the ground from being printed where something else will go. "
-                            "The first is loose and the second exact, and the second is no new drawing: it is the matte of the subject, turned round.", classes="caption"), gap=6)),
-        grid_auto_columns=None, grid_template_columns=f"repeat(5, {size[0]}px) 1fr", grid_auto_flow="row")
+        step(canvas(loose_line, width=size[0], height=size[1]), plate, "Drawn loose", "garbage = pen.path(…)", "It may be rough, so long as it touches nothing of her."),
+        *(step(shown(picture, *size), picture, *said) for picture, *said in steps), grid_auto_columns=f"{size[0]}px", justify_content="space-between", gap=None)
 
 
 # What may be one.
@@ -108,12 +118,13 @@ def splash() -> Image:
     drawing.path(falling(24, 15))
     drawing.ellipse(72, 26, 13, 3)
     for lean, high in ((-9, 9), (0, 15), (9, 10)):
-        drawing.triangle(72 + lean - 3, 26, 72 + lean + 3, 26, 72 + 1.5 * lean, 26 - high)
+        drawing.triangle(72 + lean - 2.6, 26, 72 + lean + 2.6, 26, 72 + 1.5 * lean, 27 - high)
+        drawing.circle(72 + 1.7 * lean, 23.5 - high, 1.2)
     drawing.ellipse(120, 27, 18, 3)
     for x, y, radius in ((103, 14, 2), (112, 7, 1.7), (121, 4, 2.2), (131, 9, 1.6), (138, 16, 2)):
         drawing.circle(x, y, radius)
     drawing.no_fill()
-    drawing.stroke("black")
+    drawing.stroke("white")
     drawing.stroke_width(1.6)
     drawing.ellipse(168, 27, 21, 3)
     return still(drawing, 192, 32, fine=6)
@@ -138,15 +149,23 @@ def may_be_one(time) -> Element:
     def there_and_back() -> float:
         return 0.5 - 0.5 * abs(1 - time() / 2 % 2) * 2 + 0.5
 
+    def turn() -> float:
+        return time() * 6 + 2
+
+    def strip() -> Element:
+        wide = MATTE[0] / 4
+        return box(image(drops, width=MATTE[0], height=MATTE[0] / 6), box(position="absolute", top=0, width=wide, height=MATTE[0] / 6, left=computed(lambda: wide * (int(turn()) % 4)), border=(1.5, "solid", RED)),
+                   width=MATTE[0], height=MATTE[0] / 6, background=INK, position="relative")
+
     figures = (
         ("A word", lambda: mask(picture, word(), size=MATTE), "mask(picture, word)", "Its letters are drawn by a pen, since a text is refused as a matte."),
         ("A soft edge", lambda: mask(picture, stack(word()).blurred(4), size=MATTE), "stack(word).blurred(4)", "The same word, blurred. An edge is as soft as its matte."),
         ("A wipe", computed(lambda: mask(picture, wipe(0.15 + 0.7 * there_and_back()))), "linear_gradient(…, t, t)", "Two stops at one place, moved by the clock."),
         ("Blinds, in rings", computed(lambda: mask(picture, iris(0.25 + 0.6 * there_and_back()))), 'spread_method="repeat"', "The same two stops, again and again from the middle."),
         ("A figure", lambda: mask(picture, small_her, size=MATTE), "mask(picture, her)", "Whatever covers. She is a window on the street."),
-        ("Drawn frame by frame", computed(lambda: mask(picture, frame(drops, time() * 6 + 2, columns=4), size=MATTE)), "frame(strip, t * 6)", "Four drawings on one strip, shown in turn."),
+        ("Drawn frame by frame", computed(lambda: mask(picture, frame(drops, turn(), columns=4), size=MATTE)), "frame(strip, t * 6)", None),
     )
-    return kit.comparison(kit.figure(shown(made if isinstance(made, Readable) else made(), *MATTE), label=name, code=code, caption=said)
+    return kit.comparison(kit.figure(shown(made if isinstance(made, Readable) else made(), *MATTE), strip() if code.startswith("frame") else None, label=name, code=code, caption=said)
                           for name, made, code, said in figures)
 
 

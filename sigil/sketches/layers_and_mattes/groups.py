@@ -10,13 +10,15 @@ from sigil.signals import computed
 from .look import INK, RED, pixel, shown, still
 from .shot import TALL, by_day, cut, lamp, of_her, pen, towers
 
-PAIR = 194, 150
-OVERLAP = 82, 66                                # a place where the lamp is behind her
+PAIR = 166, 128
+DRAWN = 194, 150                                # the size the two are placed on
+OVERLAP = 60, 50                                # her forehead, where the lamp is behind her
 
 
 @cache
 def her_part() -> Image:
     drawing = pen(*PAIR)
+    drawing.scale(PAIR[0] / DRAWN[0])
     drawing.image(of_her(796, 36, 300, 240, fine=2), 34, 14, 170, 136)
     return still(drawing, *PAIR, fine=2)
 
@@ -24,6 +26,7 @@ def her_part() -> Image:
 @cache
 def lamp_part() -> Image:
     drawing = pen(*PAIR)
+    drawing.scale(PAIR[0] / DRAWN[0])
     # It is out, so that its cloth has a colour of its own.
     drawing.image(filters.css(cut(lamp(), 150, 250, 230, 340, 2, tall=TALL), "brightness(0.72) saturate(1.5)"), 6, 6, 108, 160)
     return still(drawing, *PAIR, fine=2)
@@ -34,23 +37,28 @@ def pair(together: dict, each: dict) -> Element:
     def part(picture: Image) -> Element:
         return image(picture, width=PAIR[0], height=PAIR[1], position="absolute", inset=0, **each)
 
-    return box(box(part(lamp_part()), part(her_part()), width=PAIR[0], height=PAIR[1], position="relative", **together),
-               width=PAIR[0], height=PAIR[1], background=linear_gradient("to right", ("#cfe0e6", 0.5), ("#e8c9a0", 0.5)), flex_shrink=0)
+    # The paper is a thing in the box and not the box's own background, for what is cut at a box's edge is blended before it meets that.
+    paper = box(position="absolute", inset=0, background=linear_gradient("to right", ("#cfe0e6", 0.5), ("#e8c9a0", 0.5)))
+    return box(paper, box(part(lamp_part()), part(her_part()), width=PAIR[0], height=PAIR[1], position="relative", **together),
+               width=PAIR[0], height=PAIR[1], overflow="hidden", position="relative", flex_shrink=0)
 
 
 def as_one() -> Element:
-    def one(name: str, code: str, said: str, together: dict, each: dict) -> Element:
+    def one(name: str, code: str, said: str, together: dict, each: dict, measured: bool = True) -> Element:
         *seen, _ = pixel(still(pair(together, each), *PAIR), *OVERLAP)
-        tick = box(position="absolute", left=OVERLAP[0] - 5, top=OVERLAP[1] - 5, width=11, height=11, border=(1.5, "solid", RED))
-        return kit.figure(box(pair(together, each), tick, position="relative", width=PAIR[0], height=PAIR[1]), label=name, code=code, caption=said + f" At the mark {', '.join(map(str, seen))}.")
+        tick = box(position="absolute", left=OVERLAP[0] - 5, top=OVERLAP[1] - 5, width=11, height=11, border=(1.5, "solid", RED)) if measured else None
+        return kit.figure(box(pair(together, each), tick, position="relative", width=PAIR[0], height=PAIR[1]), label=name, code=code,
+                          caption=said + (f" At the mark {', '.join(map(str, seen))}." if measured else ""))
 
+    shadow = {"filter": "drop-shadow(-9px 6px 4px #000000c0)"}
     return kit.comparison(
         one("Whole", "box(lamp, her)", "She hides the lamp.", {}, {}),
-        one("Faded as one", "box(lamp, her, opacity=0.5)", "One picture, seen through.", {"opacity": 0.5}, {}),
-        one("Each faded", "opacity=0.5 on each", "The lamp shows through her.", {}, {"opacity": 0.5}),
-        one("Multiplied as one", 'mix_blend_mode="multiply"', "Said of the box. They meet the paper once.", {"mix_blend_mode": "multiply"}, {}),
+        one("Faded as one", "opacity=0.5", "One picture, seen through.", {"opacity": 0.5}, {}),
+        one("Each faded", "on each", "The lamp shows through her.", {}, {"opacity": 0.5}),
+        one("Multiplied as one", 'mix_blend_mode="multiply"', "They meet the paper once.", {"mix_blend_mode": "multiply"}, {}),
         one("Each multiplied", "on each", "And each other.", {}, {"mix_blend_mode": "multiply"}),
-        one("Graded as one", 'filter="hue-rotate(170deg)"', "Every hue goes round, and hers with the lamp's.", {"filter": "hue-rotate(170deg)"}, {}))
+        one("Shadowed as one", 'filter="drop-shadow(…)"', "One outline, one shadow.", shadow, {}, False),
+        one("Each shadowed", "on each", "Hers falls on the lamp, which is behind her.", {}, shadow, False), gap=19)
 
 
 # From noon to night.
@@ -160,5 +168,6 @@ def who_parts() -> Element:
         color = RED if parted != in_css else INK
         rows.append((text(code, font_family=kit.MONO, font_size=11, color=color), box(width=40, height=15, background="rgb({}, {}, {})".format(*seen)),
                      text("stops at the box" if parted else "meets the page", color=color), text("stops" if in_css else "meets", color=color)))
-    return kit.table(rows, heads=("said of the box", "", "the multiply in it", "in a browser"), left=[2, 3], grid_template_columns="1fr 54px 120px 90px")
+    return box(kit.table(rows, heads=("said of the box", "", "the multiply in it", "in a browser"), left=[2, 3], grid_template_columns="1fr 54px 120px 90px"),
+               text("What is cut at the edge of a box is one picture before it meets even the background of that box.", classes="caption"), gap=8)
 

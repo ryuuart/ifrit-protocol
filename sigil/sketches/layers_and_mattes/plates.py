@@ -3,7 +3,7 @@
 from functools import cache
 
 from sigil import Gradient, Graphics, Image, Path, filters
-from sigil.compositor import layer, stack
+from sigil.compositor import Node, layer, shader, stack
 
 from .look import still
 from .shot import of_her, pen
@@ -80,6 +80,19 @@ def keyed(plate):
                                         0, 1, 0, 0, 0,
                                         0, 0, 1, 0, 0,
                                         1.7, -3.4, 1.7, 1, 0))
+
+
+SPILL = """
+fn shade(uv: vec2<f32>) -> vec4<f32> {
+    let seen = sample(input0, uv);
+    return vec4<f32>(seen.r, min(seen.g, 0.5 * (seen.r + seen.b)), seen.b, seen.a);
+}
+"""
+
+
+def unspilled(picture) -> Node:
+    """A picture with green let go wherever it is more than the middle of red and blue: what thin hair and an edge have of the wall."""
+    return shader(SPILL, picture, size=SIZE)
 
 
 # A line drawn by hand round what is wanted, well clear of her.

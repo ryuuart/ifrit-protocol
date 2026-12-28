@@ -23,6 +23,7 @@ AWAY = 0.6                                      # how large a thing is in the gl
 GIVEN_BACK = 0.32                               # plain glass gives back 8 parts in 100 of the light, which is this share of a colour's number
 PANES = [(160 + column * 370, top, 350, high) for top, high in ((36, 276), (328, 206)) for column in range(3)]
 SHE = 806, 44                                   # where the drawing of her begins
+HEAD = 900, 190, 170, 170                       # about where her head is, and how wide and high
 LAMP = 262                                      # how far across the lamp stands
 CAR = 8.0                                       # seconds from one car to the next
 
@@ -104,14 +105,16 @@ def rain(time: float) -> Node:
 
 
 DROPS = """
-fn nearest(p: vec2<f32>, cell: f32, seed: f32, share: f32) -> vec4<f32> {
+fn nearest(p: vec2<f32>, cell: f32, seed: f32, share: f32, thinned: f32) -> vec4<f32> {
     let here = floor(p / cell);
     var best = vec4<f32>(0.0);
     for (var down = -1; down <= 1; down++) { for (var across = -1; across <= 1; across++) {
         let square = here + vec2<f32>(f32(across), f32(down));
-        if (chance(square + seed + 9.0) > share) { continue; }
-        let size = chance(square + seed);
         let middle = (square + 0.2 + 0.6 * vec2<f32>(chance(square + seed + 31.0), chance(square + seed + 67.0))) * cell;
+        // There are few about her head, so that nothing is seen before it is.
+        let clear = smoothstep(0.75, 1.5, length((middle - params.head.xy) / params.head.zw));
+        if (chance(square + seed + 9.0) > share * mix(1.0, 0.12 + 0.88 * clear, thinned)) { continue; }
+        let size = chance(square + seed);
         let radius = cell * (0.10 + 0.24 * size * size);
         // Gravity draws a large one out, and its lower half is the fuller.
         let off = (p - middle) / vec2<f32>(radius * (1.0 - 0.07 * clamp((middle.y - p.y) / radius, -1.0, 1.0)), radius * (1.05 + 0.3 * size));
@@ -122,17 +125,17 @@ fn nearest(p: vec2<f32>, cell: f32, seed: f32, share: f32) -> vec4<f32> {
 }
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = uv * params.size;
-    var drop = nearest(p, 21.0, 90.0, 0.42);
+    var drop = nearest(p, 21.0, 90.0, 0.36, 1.0);
     // Some run. One that does takes up the small ones in its way, and leaves a clear track with a few beads in it.
     for (var index = 0u; index < params.running_count; index++) {
         let run = params.running[index];
         let bend = run.x + 7.0 * sin(p.y / 41.0 + run.x) + 3.0 * sin(p.y / 13.0 + run.z);
         if (p.y < run.y && p.y > run.y - run.w) {
             if (abs(p.x - drop.x * drop.w - bend) < run.z + 4.0) { drop = vec4<f32>(0.0); }
-            if (abs(p.x - bend) < run.z) { drop = nearest(vec2<f32>(p.x - bend, p.y) + 40.0, 13.0, run.x, 0.3); }
+            if (abs(p.x - bend) < run.z) { drop = nearest(vec2<f32>(p.x - bend, p.y) + 40.0, 13.0, run.x, 0.3, 0.0); }
         }
     }
-    let large = nearest(p, 86.0, 3.0, 0.42);
+    let large = nearest(p, 86.0, 3.0, 0.42, 1.0);
     if (large.z > drop.z) { drop = large; }
     for (var index = 0u; index < params.running_count; index++) {
         let run = params.running[index];
@@ -142,12 +145,13 @@ fn shade(uv: vec2<f32>) -> vec4<f32> {
         let cover = 1.0 - smoothstep(1.0 - 1.5 / run.z, 1.0, length(off));
         if (cover > drop.z) { drop = vec4<f32>(off, cover, run.z); }
     }
-    // A drop is a lens: it shows the street upside down, and bent the more the nearer its rim.
-    let bent = vec2<f32>(0.5, 0.60) + (uv - 0.5) * vec2<f32>(0.86, 0.3) - drop.xy * vec2<f32>(0.05, 0.27) * (1.0 + dot(drop.xy, drop.xy));
+    // A drop is a lens: it shows the street upside down, and bent the more the nearer its rim. A small one has room for less of it.
+    let room = smoothstep(3.0, 24.0, drop.w);
+    let bent = vec2<f32>(0.5, 0.60) + (uv - 0.5) * vec2<f32>(0.86, 0.3) - drop.xy * vec2<f32>(0.05, 0.27) * mix(0.3, 1.0, room) * (1.0 + dot(drop.xy, drop.xy));
     let far = length(drop.xy);
     let glint = smoothstep(0.26, 0.0, length(drop.xy - vec2<f32>(-0.36, 0.44))) + 0.5 * smoothstep(0.16, 0.0, length(drop.xy - vec2<f32>(0.1, -0.55)));
-    let seen = sample(input0, clamp(bent, vec2<f32>(0.0), vec2<f32>(1.0))).rgb * 1.25 * (1.0 - 0.7 * smoothstep(0.62, 1.0, far));
-    return vec4<f32>(min(seen + vec3<f32>(1.0, 0.8, 0.52) * glint * 0.7, vec3<f32>(1.0)) * drop.z, drop.z);
+    let seen = sample(input0, clamp(bent, vec2<f32>(0.0), vec2<f32>(1.0))).rgb * 1.25 * (1.0 - 0.34 * smoothstep(0.7, 1.0, far));
+    return vec4<f32>(min(seen + vec3<f32>(1.0, 0.8, 0.52) * glint * mix(0.3, 0.6, room), vec3<f32>(1.0)) * drop.z, drop.z);
 }
 """
 
@@ -159,7 +163,7 @@ def running(time: float) -> list[tuple[float, float, float, float]]:
 
 
 def drops(time: float, behind: Node) -> Node:
-    return shader(DROPS, behind, size=(WIDTH, HEIGHT), running=running(time))
+    return shader(DROPS, behind, size=(WIDTH, HEIGHT), running=running(time), head=HEAD)
 
 
 # What is in the room.
@@ -215,6 +219,26 @@ def glow() -> Image:
     return still(stack(layer(lamp(), blur=22), layer(lamp(), blur=80, blend_mode="plus-lighter")), WIDTH, TALL)
 
 
+def cup(drawing: Graphics) -> None:
+    drawing.fill(Gradient.linear(452, 0, 512, 0, [("#ffe7c4", 0), ("#d8a272", 0.3), ("#4b3434", 0.75), ("#1f1a20", 1)]))
+    drawing.path(Path.from_svg("M 452 544 L 512 544 C 511 570 502 588 494 590 L 470 590 C 462 588 453 570 452 544 Z"))
+    drawing.fill("#3a2018")
+    drawing.ellipse(482, 544, 30, 5)
+    drawing.no_fill()
+    drawing.stroke(Gradient.linear(510, 0, 530, 0, [("#5a4038", 0), ("#241c20", 1)]))
+    drawing.stroke_width(4)
+    drawing.path(Path.from_svg("M 510 552 C 528 548 530 574 503 576"))
+    drawing.no_stroke()
+
+
+def letter(drawing: Graphics) -> None:
+    """It lies open, one half to the lamp and one away from it."""
+    drawing.fill(Gradient.linear(590, 0, 770, 0, [("#f6cf9c", 0), ("#8a6450", 1)]))
+    drawing.polygon([(596, 574), (676, 570), (684, 590), (592, 595)])
+    drawing.fill(Gradient.linear(676, 0, 770, 0, [("#a87c5c", 0), ("#5a4038", 1)]))
+    drawing.polygon([(676, 570), (752, 575), (768, 594), (684, 590)])
+
+
 @cache
 def wall() -> Image:
     """The room round the window, lit by the one lamp: a curtain, the bars with their edges toward it, the sill and what stands there."""
@@ -262,20 +286,8 @@ def wall() -> Image:
         drawing.ellipse(LAMP + 8, 573, 84, 9)
         drawing.quad(470, 588, 540, 588, 700, 594, 560, 598)
         drawing.ellipse(700, 590, 90, 6)
-    # A cup, and a letter that lies open.
-    drawing.fill(Gradient.linear(452, 0, 512, 0, [("#ffe7c4", 0), ("#d8a272", 0.3), ("#4b3434", 0.75), ("#1f1a20", 1)]))
-    drawing.path(Path.from_svg("M 452 544 L 512 544 C 511 570 502 588 494 590 L 470 590 C 462 588 453 570 452 544 Z"))
-    drawing.fill("#3a2018")
-    drawing.ellipse(482, 544, 30, 5)
-    drawing.no_fill()
-    drawing.stroke(Gradient.linear(510, 0, 530, 0, [("#5a4038", 0), ("#241c20", 1)]))
-    drawing.stroke_width(4)
-    drawing.path(Path.from_svg("M 510 552 C 528 548 530 574 503 576"))
-    drawing.no_stroke()
-    drawing.fill(Gradient.linear(590, 0, 770, 0, [("#f6cf9c", 0), ("#8a6450", 1)]))
-    drawing.polygon([(596, 574), (676, 570), (684, 590), (592, 595)])
-    drawing.fill(Gradient.linear(676, 0, 770, 0, [("#a87c5c", 0), ("#5a4038", 1)]))
-    drawing.polygon([(676, 570), (752, 575), (768, 594), (684, 590)])
+    cup(drawing)
+    letter(drawing)
     return still(drawing, WIDTH, HEIGHT, fine=2)
 
 

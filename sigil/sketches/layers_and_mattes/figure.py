@@ -31,12 +31,17 @@ GOWN = Path.from_svg(
     "M 76 258 C 68 274 50 286 38 308 C 24 334 8 360 8 392 C 8 420 24 444 28 480 C 32 550 14 680 4 940 L 316 940 C 316 700 316 560 306 470 "
     "C 300 410 292 366 268 338 C 246 314 194 296 170 264 Z")
 COLLAR = Path.from_svg("M 82 238 C 80 250 72 260 66 272 C 86 292 106 300 126 304 C 148 300 170 292 186 278 C 174 264 166 252 162 236 C 140 258 106 258 82 238 Z")
-SLEEVE = Path.from_svg(
-    "M 158 322 C 124 330 104 366 100 412 C 98 452 90 482 94 522 C 96 612 92 712 98 940 L 268 940 C 268 712 276 572 268 472 C 264 402 244 312 158 322 Z")
-# Where the cloth of the sleeve is pulled, each fold as a sliver from one end of its ridge to the other.
-FOLDS = ["M 156 326 C 132 352 120 392 124 448 C 130 396 140 358 156 326 Z", "M 186 328 C 170 366 162 412 172 470 C 172 416 176 370 186 328 Z",
-         "M 212 340 C 212 380 206 420 214 462 C 216 420 218 380 212 340 Z", "M 98 468 C 130 490 176 494 222 474 C 176 486 134 482 98 468 Z",
-         "M 96 510 C 130 536 190 536 252 506 C 192 526 136 526 96 510 Z", "M 104 540 C 142 584 200 580 262 538 C 202 568 148 570 104 540 Z"]
+# Her sleeve is full to a band above the elbow, and close from there: the arm bends and goes forward, out of the frame.
+PUFF = Path.from_svg(
+    "M 178 302 C 138 304 110 340 104 378 C 98 410 106 430 126 440 C 156 450 196 450 226 440 C 250 430 260 402 254 370 C 246 334 218 302 178 302 Z")
+BAND = Path.from_svg("M 122 436 C 156 448 198 448 230 436 L 231 452 C 198 464 156 464 121 452 Z")
+ARM = Path.from_svg(
+    "M 124 446 C 121 470 116 486 106 502 C 88 522 62 542 38 568 C 26 584 34 606 58 608 C 112 606 164 598 200 574 C 230 550 238 502 229 446 Z")
+# Where the cloth is pulled, each fold as a sliver from one end of its ridge to the other: down from the shoulder to the band, and across at the elbow.
+GATHERS = ["M 152 312 C 126 342 114 392 126 438 C 130 392 138 350 152 312 Z", "M 170 306 C 152 344 146 396 153 443 C 159 396 164 348 170 306 Z",
+           "M 190 306 C 184 348 181 400 184 445 C 191 398 195 350 190 306 Z", "M 210 314 C 214 354 213 400 212 442 C 221 400 222 354 210 314 Z"]
+BENDS = ["M 118 470 C 146 482 188 480 228 464 C 190 492 148 494 118 470 Z", "M 108 500 C 140 512 184 506 226 484 C 188 522 142 528 108 500 Z",
+         "M 84 526 C 122 548 172 544 216 518 C 178 560 124 564 84 526 Z"]
 
 
 def part(fill, *outlines: Path, dx: float = 0, dy: float = 0) -> Graphics:
@@ -112,12 +117,12 @@ def chance(place: int) -> float:
     return Random(place).random()
 
 
-def cloth() -> Graphics:
+def cloth(ridges: list[str]) -> Graphics:
     pen = Graphics(*SIZE)
     pen.no_fill()
     pen.stroke_linecap("round")
     pen.no_stroke()
-    for ridge in FOLDS:
+    for ridge in ridges:
         fold = Path.from_svg(ridge)
         with pen.layer(blur=5):
             pen.fill("#04050a")
@@ -149,7 +154,9 @@ def woman() -> Image:
         lit(FACE, "#2a150f", (LAMP, 46, 17, 0.95), ("#ffd9a8", 12, 6, 0.7), held=None),
         mask(features(), part("white", FACE)),
         lit(COLLAR, "#2b2a35", ("#d9a172", 34, 15, 0.9), ("#ffe0b8", 6, 3, 0.7)),
-        lit(SLEEVE, "#0e1120", ("#a8683c", 20, 12, 0.8), held=cloth()),
+        lit(ARM, "#0c0f1b", ("#a8683c", 14, 8, 0.75), held=cloth(BENDS)),
+        lit(PUFF, "#10131f", ("#a8683c", 24, 13, 0.8), ("#ffc489", 5, 3, 0.35), held=cloth(GATHERS)),
+        lit(BAND, "#171a29", ("#d9a172", 26, 12, 0.7)),
         ear,
         lit(HAIR, "#120b0a", ("#8a4f28", 26, 13, 0.6), ("#ffb870", 5, 2.5, 0.6), held=combed()),
         strands(),

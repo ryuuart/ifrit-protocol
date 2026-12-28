@@ -64,8 +64,8 @@ def cases(hair: float) -> list[tuple]:
         ("Laid over", clean, by(0), by(0), "normal", "The mattes fit as before. What is laid over covers the half beneath it once more."),
         ("Holdout too large", clean, by(0), by(hair), "plus-lighter", "A line that neither strip reached. It is black, for nothing was printed."),
         ("Holdout too small", clean, by(0), by(-hair), "plus-lighter", "A line that both reached. It is brighter than either."),
-        ("Matte too large", green, by(hair), by(hair), "plus-lighter", "The wall that she was shot before comes with her."),
-        ("Matte too small", green, by(-hair), by(-hair), "plus-lighter", "The wall is gone, and with it the thin parts: a lash, a lock."),
+        ("Matte too large", green, by(hair), by(hair), "plus-lighter", "The shares fit, so the line under it is flat. The fault is in what the strip carries: the wall that she was shot before."),
+        ("Matte too small", green, by(-hair), by(-hair), "plus-lighter", "The wall is gone, and with it the outline of her nose and lips. The shares fit here too."),
         ("Softened", clean, soft, soft, "plus-lighter", "Added, a soft matte fits as a sharp one does. The street comes a little way into her."),
     ]
 
@@ -103,8 +103,8 @@ def life_size(picture: Image, width: float) -> Element:
                position="relative", width=width, height=SIZE[1] * share)
 
 
-def profile(measured, width: float) -> Element:
-    """The shares along the row: the ground in grey, her in ink, and the two together in red. One is a line across."""
+def profile(measured, width: float, named: bool) -> Element:
+    """The shares along the row: the ground in grey, her in ink, and the two together in red. One is a line across. The first of them says so."""
     def draw(graphics: Graphics) -> None:
         step, one = graphics.width / CELLS, graphics.height - 52
         foot = graphics.height - 4
@@ -118,6 +118,13 @@ def profile(measured, width: float) -> Element:
             graphics.stroke_width(weight)
             places = [(end * step, foot - one * share[which]) for at, share in enumerate(measured) for end in (at, at + 1)]
             graphics.polygon(places, closed=False)
+        graphics.no_stroke()
+        for level, amount in ((foot, "0"), (foot - one, "1")):
+            graphics.fill(kit.PALETTE.ash)
+            graphics.text(amount, graphics.width - 7, level - 4, font_family=kit.SANS, font_size=9.5)
+        for word, color, x, y in (("the ground", kit.PALETTE.ash, 2, foot - one + 14), ("she", INK, 96, foot - 16), ("the two together", RED, 2, foot - one - 6)) if named else ():
+            graphics.fill(color)
+            graphics.text(word, x, y, font_family=kit.SANS, font_size=10.5)
     return canvas(draw, width=width, height=100)
 
 
@@ -126,7 +133,7 @@ def seven(hair: float) -> Element:
     figures = []
     for index, (name, strip, matte, holdout, blend_mode, said) in enumerate(cases(hair)):
         picture = still(printed(strip, matte, holdout, blend_mode), *SIZE)
-        figures.append(kit.figure(box(life_size(picture, width), enlarged(picture), profile(shares(matte, holdout, blend_mode), width), gap=8),
+        figures.append(kit.figure(box(life_size(picture, width), enlarged(picture), profile(shares(matte, holdout, blend_mode), width, index == 0), gap=8),
                                   index=str(index + 1), label=name, caption=said))
     return kit.comparison(*figures, grid_auto_columns=f"{width}px", justify_content="space-between", gap=None)
 

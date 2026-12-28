@@ -85,10 +85,16 @@ def as_light(one: int, other: int) -> int:
 def true_uses() -> Element:
     size = 236, 150
     window = 560, 60, 2 * size[0], 2 * size[1]
-    room = still(stack(*(strip for name, strip in strips(MOMENT).items() if name not in ("rain", "shade"))), WIDTH, HEIGHT)
+    held = strips(MOMENT)
+    room = still(stack(*(strip for name, strip in held.items() if name not in ("rain", "shade"))), WIDTH, HEIGHT)
 
     def through(*layers) -> Image:
         return cut(still(stack(room, *layers), WIDTH, HEIGHT), *window)
+
+    def rained(**how) -> Image:
+        """The rain in its own place, outside, laid another way."""
+        laid = {**held, "rain": layer(wet, **how)}
+        return cut(still(stack(*(strip for name, strip in laid.items() if name != "shade")), WIDTH, HEIGHT), *window)
 
     # Rain on black film, and the shade as it is drawn, on white.
     wet = still(stack(solid("black"), layer(alone("rain"), blend_mode="plus-lighter")), WIDTH, HEIGHT)
@@ -101,8 +107,8 @@ def true_uses() -> Element:
                    flex_direction="row", width="100%", height=size[1] / 2 - 14)
 
     return kit.comparison(
-        kit.figure(shown(through(layer(wet, blend_mode="plus-lighter", opacity=0.9)), *size), label="Rain, added", code='blend_mode="plus-lighter"', caption="Shot on black, and the black adds nothing."),
-        kit.figure(shown(through(layer(wet, opacity=0.9)), *size), label="Laid over", code='blend_mode="normal"', caption="The black is as opaque as the rain, and puts the room out."),
+        kit.figure(shown(rained(blend_mode="plus-lighter"), *size), label="Rain, added", code='blend_mode="plus-lighter"', caption="Shot on black, and the black adds nothing."),
+        kit.figure(shown(rained(), *size), label="Laid over", code='blend_mode="normal"', caption="The black is as opaque as the rain, and puts the street out."),
         kit.figure(shown(through(layer(corner, blend_mode="multiply")), *size), label="Shade, multiplied", code='blend_mode="multiply"', caption="White lets all through and grey a share, each colour its own."),
         kit.figure(shown(through(layer(corner, opacity=0.6)), *size), label="Laid over", code='blend_mode="normal", opacity=0.6', caption="A fog, that lightens the darks as well."),
         kit.figure(box(greys(summed), text(f"128 + 128 = {summed}, as plus-lighter has it", classes="caption"), greys(as_light(128, 128)),
