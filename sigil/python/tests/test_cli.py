@@ -540,6 +540,27 @@ def test_what_is_no_size_is_told_what_a_size_looks_like(capsys):
         assert _arguments.read([command, "--size", "800X450.5"]).size == (800, 450.5)
 
 
+def test_a_refusal_names_the_option_as_the_command_line_has_it(written, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))
+    counts = written(COUNTS)
+    assert cli.main(["new", "orbit"]) == cli.main(["save", counts, "counts"]) == 0
+    for typed in (["new", "orbit"], ["save", counts, "counts"]):
+        capsys.readouterr()
+        assert cli.main(typed) == 2 and "--replace at the command line" in capsys.readouterr().err
+        assert cli.main([*typed, "--replace"]) == 0
+    blurred = written("""
+        from sigil import sketch
+        from sigil.compositor import layer
+
+        @sketch(size=(16, 12))
+        class Blurred:
+            def draw(self):
+                return layer(self.context.canvas, blur=2).node
+    """, "blurred.py")
+    assert cli.main(["render", blurred, "--target", "cpu", "-o", str(tmp_path / "blurred.png")]) == 2
+    assert "which is --target device at the command line" in capsys.readouterr().err
+
+
 def test_a_sketch_written_after_syphon_is_not_taken_for_a_name(written, tmp_path, capsys, monkeypatch):
     counts = written(COUNTS)
     monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))

@@ -298,7 +298,7 @@ class ComposedFrame:
         if target == "cpu" and self.needs_device:
             raise ValueError("this frame has a shader, a blur, feedback, a composition shown in a drawing, "
                              "a texture on the device or a world in it, which only a graphics device draws: "
-                             "render it with target='device'")
+                             "render it with target='device', which is --target device at the command line")
         part = None if region is None else self._rectangle(region)
         live = target == "live"
         if live:
