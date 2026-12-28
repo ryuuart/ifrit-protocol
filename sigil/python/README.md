@@ -8777,6 +8777,11 @@ the sketch's own lines, and the command answers 2.
   statements at the top of a file are looked at for a name there, and those of the body are not. A test should assert that the
   picture is that of a sketch opened then, for a list, a dictionary and an array, in the file itself and in one beside it, and where the
   body puts a name there that was edited in another file. Until then have the body make the list and hand it on, or restart.
+- Shown live on the graphics device, a page that was put back after a version failed in its first frame, or that a save was
+  made over, may have a pixel that is one step of 255 off in a channel from what it was or what a sketch opened then shows. Its
+  transcript is the same, and so are its pixels on the CPU and painted as vectors on the device: what is another is which
+  parts are shown from textures. It was meant to be the same to the pixel. A test should assert that of a page with a
+  blurred part under an `opacity` and a turned one, shown live for a second before the version that fails.
 - An object of the body begins anew after a save of something else where one of its methods answers a computed that is shown: of
   `record = Record()` and `text(record.shown(), color=INK)` another `INK` begins the `record` again, and where the text is
   `text(computed(lambda: record.seen()), color=INK)` it goes on. It was meant to go on, since the line only reads it. A test
