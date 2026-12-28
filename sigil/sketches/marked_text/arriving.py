@@ -8,13 +8,14 @@ from sigil import Frame, Graphics, glyphs, kit, motion, use_frame
 from sigil.elements import Element, box, paint, row, text
 
 from marked_text import marks
-from marked_text.marks import INK, PAPER, RED, ROSE
+from marked_text.marks import INK, PAPER, RED, RULE
 from marked_text.passage import FACE, LAST, place
 
 LINE = "endless forms most beautiful and most wonderful"
 START, EACH, LASTS, AGAIN = 0.2, 0.32, 0.75, 4.6        # when the first word sets out, how long after it the next, and how long each takes
 SHARES = (0.35, 0.9, 1.45, 2.0, 2.9)                    # the moments of the strip
 EXCERPT = LAST[LAST.index("having been"):]
+CARD = 542                                              # how wide a card is
 CARDS = [
     ("breathed", "Put in from 1860", "“by the Creator”, and never taken out."),
     ("into one", "Page 484 has", "“some one primordial form”."),
@@ -35,7 +36,7 @@ def arriving(time: Callable[[], float], size: float) -> Element:
         for word in glyphs.split(placed.text, "words"):
             line = placed.text.lines[word.glyphs[0].line]
             foot, wide = line.baseline + 0.5 * size, word.bounds.width - 0.2 * size
-            for share, tint in ((1, ROSE), (come(word.index, time()), RED)):
+            for share, tint in ((1, RULE), (come(word.index, time()), RED)):
                 pen.fill(tint)
                 pen.rect(word.bounds.x, foot, wide * share, 0.07 * size)
 
@@ -70,20 +71,20 @@ def opening() -> Element:
         shown = tall * motion.clamp(0.5 + 0.62 * sin((frame.time + 3.2) * tau / 9))
         lid.height = 8 + shown
         said.content = f"open to {shown:.0f} of {tall:.0f} units"
-    return box(lid, said, gap=8, height=196, width="100%")
+    return box(lid, said, gap=8, height=188, width="100%")
 
 
 def passing() -> tuple[Element, Element]:
     """The cards beside the words, one of them lit. The ring in the text is the colour its card has come to at that moment."""
     names = [(text(name, font_weight=700, font_size=13), text(told, font_size=12, line_height=1.4)) for _, name, told in CARDS]
-    cards = [box(*said, classes="card", width=370) for said in names]
+    cards = [box(*said, classes="card", width=CARD) for said in names]
     rings = [box(text(f"{number}", font_size=11, font_weight=700), classes="ring") for number, _ in enumerate(CARDS, 1)]
     colors = [RED] * len(CARDS)
 
     def leaders(pen: Graphics, placed) -> None:
         for (phrase, *_), card, color in zip(CARDS, cards, colors):
             y = field.to_local(card.place.x, card.place.y)[1] - field.to_local(words.place.x, words.place.y)[1]
-            marks.leader(pen, placed.text, *place(phrase, EXCERPT), 314, (394, y + 18), 1.6, color=color)
+            marks.lead(pen, marks.leader(placed.text, *place(phrase, EXCERPT), 314, (394, y + 18)), 1.6, color=color)
     words = text(EXCERPT, classes="body", width=310, line_height=1.75, paint=[leaders, paint.content])
     field = box(words, rings, box(cards, position="absolute", left=424, top=0, gap=12), classes="field", padding_left=30, height=196)
     said = text("", classes="caption")
@@ -110,7 +111,7 @@ def section() -> list[Element]:
     return [
         running(),
         kit.comparison((kit.figure(arriving(lambda moment=moment: moment, 19), label=f"{moment:.2f} seconds") for moment in SHARES), column_gap=22),
-        row(kit.figure(opening(), label="As tall as its words", code="inside.measure(width)", width=430, flex_shrink=0,
+        row(kit.figure(opening(), label="As tall as its words", code="inside.measure(width)", width=334, flex_shrink=0,
                        caption="The words are asked how tall they would be, and the box is opened to that."),
-            kit.figure(field, said, label="A card and its number", code="ring.border_color = card.computed_style.background", flex_grow=1), gap=60),
+            kit.figure(field, said, label="A card and its number", code="ring.border_color = card.computed_style.background", flex_grow=1), gap=60, align_items="flex-start"),
     ]

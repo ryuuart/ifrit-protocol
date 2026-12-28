@@ -25,17 +25,17 @@ def key(pen: Graphics, made: TextLayout, start: int, end: int) -> None:
 
 
 def insertion(pen: Graphics, made: TextLayout, start: int, end: int) -> None:
-    marks.insertion(pen, made, start + len("endless "), "new", 11.5, 1.7)
+    marks.insertion(pen, made, start + len("endless "), "new", 11.5, 1.9)
 
 
 def note(pen: Graphics, made: TextLayout, start: int, end: int) -> None:
-    """A note beside the phrase in white the cell has: at its foot, led to from the last piece."""
-    last = marks.reached(made, start, end)[-1]
+    """A note at the foot of the words, led to from the last piece by the white under its line and down the piece's own side of
+    what stands in the way."""
+    edge = marks.beside(made, marks.reached(made, start, end)[-1]) + 4
     said = marks.hand("the same in six editions", 12)
-    edge = marks.edges(made, last.column)[1] + 4
     foot = max(line.bottom for line in made.lines) + 3
-    marks.leader(pen, made, start, end, edge, (min(edge + 6, WIDE - 2), foot + 3), width=0.7)
-    marks.write(pen, said, min(edge + 6, WIDE) - said.width, foot + 13)
+    marks.lead(pen, marks.leader(made, start, end, edge, (min(edge + 5, WIDE - 2), foot + 3), over=False), 0.7)
+    marks.write(pen, said, max(0, min(edge + 5, WIDE) - said.width), foot + 13)
 
 
 def beneath(pen: Graphics, made: TextLayout, start: int, end: int) -> None:
@@ -61,7 +61,7 @@ MARKS: dict[str, tuple[Callable, bool, str]] = {
     "Brace": (braces, False, "whole, one for each column"),
     "Number": (key, False, "whole, at the last letter"),
     "Insertion": (insertion, False, "whole, between two letters"),
-    "Note": (note, False, "whole, from the last piece"),
+    "Note": (note, False, "whole, from the last piece, down that piece’s side of the coil"),
 }
 
 
@@ -84,7 +84,7 @@ def cell(name: str, **set_) -> tuple[Element, Element]:
 BREAKS = {
     "not broken": dict(width=WIDE),
     "over a line": dict(width=238),
-    "over a column": dict(width=WIDE, column_count=2, column_gap=36),
+    "over a column": dict(width=WIDE, column_count=2, column_gap=28, column_fill="auto", height=6 * SIZE * LEADING + 1),
     "round a coil": dict(width=WIDE, coil=147),
 }
 

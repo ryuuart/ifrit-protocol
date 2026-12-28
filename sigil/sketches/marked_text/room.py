@@ -1,4 +1,5 @@
-"""What takes no room in a text and what makes it: three notes put five ways, and a box in the line by its height and its drop.
+"""What takes no room in a text and what makes it: three notes put five ways, a block three ways, and a box in the line by its
+height and its drop.
 
 Every depth here is read from the text once it is set. Rose is the room that was made in it.
 """
@@ -69,7 +70,7 @@ def in_the_margin() -> Setting:
     def draw(pen: Graphics) -> None:
         for phrase, said in noted(11.5):
             last = marks.reached(made, *place(phrase, WORDS))[-1]
-            marks.leader(pen, made, *place(phrase, WORDS), MEASURE - 4, (MEASURE + 8, last.baseline - 3), width=0.7)
+            marks.lead(pen, marks.leader(made, *place(phrase, WORDS), MEASURE - 4, (MEASURE + 8, last.baseline - 3)), 0.7)
             marks.write(pen, said, MEASURE + 11, last.baseline)
     return Setting(made, [], draw)
 
@@ -151,12 +152,12 @@ WAYS = [
 ]
 BLOCKS = [
     ("Its own line", "InlineBox(40, 36)", "The line it stands in is opened, and the rest are as they were.", with_the_block(*CUT)),
-    ("Every line", f'line_height="{DEEP:.0f}px"', "What a height stated for the text does. The line of the block is deeper still, by the leading under its letters.", with_the_block(*CUT, line_height=f"{DEEP:.0f}px")),
     ("Whole lines", f'line_height_step="{ASK:.1f}px"', "Its line is as deep as two, so all after it stand level with the next column’s.", with_the_block(*CUT, line_height_step=f"{ASK}px")),
+    ("Every line", f'line_height="{DEEP:.0f}px"', "What a height stated for the text does. The line of the block is deeper still, by the leading under its letters.", with_the_block(*CUT, line_height=f"{DEEP:.0f}px")),
 ]
 
 
-def drawn(setting: Setting, tall: float, ruled: bool) -> Element:
+def drawn(setting: Setting, ruled: bool, under: float) -> Element:
     def draw(pen: Graphics) -> None:
         pen.no_stroke()
         pen.fill(ROSE)
@@ -172,15 +173,15 @@ def drawn(setting: Setting, tall: float, ruled: bool) -> Element:
         pen.no_stroke()
         pen.fill(INK)
         pen.rect(MEASURE - 22, setting.made.height + 3, 22, 1.5)
-    return canvas(draw, width=256, height=tall + 8)
+    return canvas(draw, width=256, height=setting.made.height + under)
 
 
-def figures(first: int, ways: list[tuple], **declared) -> Element:
-    tall = max(setting.made.height for *_, setting in ways)
-    return kit.comparison((
-        kit.figure(kit.figure(drawn(setting, tall, name == "Whole lines"), index=f"{index}", label=name),
-                   box(kit.numeral(f"{setting.made.height:.1f}", "deep", minor=True, font_size=26), text(code, classes="code"), gap=4), caption=said)
-        for index, (name, code, said, setting) in enumerate(ways, first)), **declared)
+def shown(index: int) -> Element:
+    """One of the eight, with how deep it is close under it, so that the end of each is where its depth is read."""
+    name, code, said, setting = (WAYS + BLOCKS)[index]
+    return kit.figure(drawn(setting, name == "Whole lines", 16 if name == "A band after" else 6),
+                      box(kit.numeral(f"{setting.made.height:.1f}", "deep", minor=True, font_size=26), text(code, classes="code"), gap=4),
+                      index=f"{index + 1}", label=name, caption=said)
 
 
 def sums() -> Element:
@@ -205,7 +206,7 @@ ASCENT, DESCENT = PLAIN.baseline, PLAIN.height - PLAIN.baseline
 def enlarged() -> Element:
     """Two lines, one with the block in it and one without, and what the depth of either is made of."""
     width, height, drop = CUT
-    size, left, top = 6.55, 118, 30
+    size, left, top = 4.9, 118, 26
     made = layout(f"originally breathed {SLOT}\ninto a few forms or into", inline_boxes=[InlineBox(width, height, vertical_align=-drop)], **NATURAL)
     [slot] = made.inline_boxes
     first, second = made.lines
@@ -237,7 +238,20 @@ def enlarged() -> Element:
     for (start, deep), name in zip(room, ("room over the type", "room under it")):
         marks_ += [dimension(f"{deep:.1f}", (wide, start), (wide, start + deep), anchor="right", offset=12, color=RED, **said),
                    label(name, wide, start + deep / 2, text_align="left", offset=(58, 2), color=RED, font_size=11)]
-    return kit.well(plot(lines, marks_, origin=(left + 20, top), unit=size), height=made.height * size + 2 * top, place="stretch", padding=0)
+    return kit.well(plot(lines, marks_, origin=(left + 20, top), unit=size), height=made.height * size + 2 * top, place="stretch", padding=0, flex_grow=1)
+
+
+def summed() -> Element:
+    """The rule both depths come from, with the numbers of the two lines in it."""
+    width, height, drop = CUT
+    def one(deep: float, name: str, *parts: tuple[str, float, float]) -> Element:
+        return box(kit.numeral(f"{deep:.1f}", name, minor=True, font_size=30),
+                   [row(text(f"max({asked}, {type_:.1f})", classes="code"), text(f"{max(value, type_):.1f}", font_size=13, font_weight=700, color=RED if value > type_ else INK),
+                        justify_content="space-between") for asked, value, type_ in parts], gap=5)
+    return box(one(height, "with the block", (f"{height} − {drop}", height - drop, ASCENT), (f"{drop}", drop, DESCENT)),
+               one(ASCENT + DESCENT, "without", ("0", 0, ASCENT), ("0", 0, DESCENT)),
+               text("A line is as deep as the farthest that anything in it reaches over the baseline, and the farthest that anything reaches under it. "
+                    "The two are found apart, so a block no taller than the line can still open it.", classes="caption"), gap=22, width=262, flex_shrink=0)
 
 
 # -- Height by drop ----------------------------------------------------
@@ -284,13 +298,14 @@ def by_drop() -> Element:
 
 
 def section() -> list[Element]:
+    column = lambda *children: box(*children, gap=26, flex_basis=0, flex_grow=1)
     return [
-        figures(1, WAYS),
-        row(figures(len(WAYS) + 1, BLOCKS, width=776, flex_shrink=0),
-            box(kit.section("What each comes to", sums(), note="Its type in ink, the room made in red.", minor=True),
-                kit.section("The depth of a line by the drop of its block", by_drop(), minor=True, note=f"More is asked under it only past {UNDER:.1f}."), gap=26, flex_grow=1),
-            gap=30, align_items="flex-start"),
-        kit.section("A block in the line, large", enlarged(), minor=True,
+        row(box(row(column(shown(0)), column(shown(1)), gap=20, align_items="flex-start"),
+                kit.section("What each comes to", sums(), note="Its type in ink, the room made in red.", minor=True),
+                kit.section("The depth of a line by the drop of its block", by_drop(), minor=True, note=f"More is asked under it only past {UNDER:.1f}."),
+                gap=26, width=532, flex_shrink=0),
+            column(shown(2), shown(5)), column(shown(3), shown(6)), column(shown(4), shown(7)), gap=20, align_items="flex-start"),
+        kit.section("A block in the line, large", row(enlarged(), summed(), gap=30), minor=True,
                     note="The first line holds a block 40 wide and 36 high, let down by 8. The second holds none, and is as deep as its letters.", code="InlineBox(40, 36, vertical_align=-8)"),
         kit.section("Its height by its drop", grid(), minor=True, code="InlineBox(24, height, vertical_align=-drop)",
                     note=f"Beside each, how deep its line is: in ink where the block costs nothing over the {ASK:.1f} of the type and its leading. The hairline is the baseline."),

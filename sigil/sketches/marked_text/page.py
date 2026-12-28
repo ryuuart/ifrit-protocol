@@ -12,33 +12,38 @@ from marked_text import frond, marks
 from marked_text.marks import ASH, INK, RED
 from marked_text.passage import FACE, LAWS, TERMS, TEXT, place
 
-WIDE, HIGH = 1360, 1150
-LEFT, TOP = 322, 92                             # where the text begins on its page
-NARROW, BROAD = 560, 676                        # the measures it goes between
-SIZE, LEADING = 22, 1.66
+WIDE, HIGH = 1360, 1180
+LEFT, TOP = 322, 96                             # where the text begins on its page
+NARROW, BROAD = 590, 690                        # the measures it goes between, by the clock and by the knob alike
+SIZE, LEADING = 21, 1.76
 TURN = 16.0                                     # seconds for the measure to be drawn in and out once
 NOTES, NOTE_WIDE = 726, 308                     # how far from the text's left edge the notes begin, and how wide they are
-LEAST = 112                                     # the narrowest room beside the frond that words are set in
+LEAST = 130                                     # the narrowest room beside the frond that words are set in
 
 
 class Note(NamedTuple):
-    """What is said of a phrase in the margin."""
+    """What is said of a phrase in the margin, and what is written over the line there, if anything is."""
 
     phrase: str
     words: str
+    inserted: str = ""
+    after: bool = False                         # whether that belongs to the word before the place
 
 
 NOTES_RIGHT = [
     Note("entangled", "a tangled bank, from the fifth edition, 1869. The same bank stands on page 74."),
-    Note("on each", "upon, in the sixth, 1872"),
+    Note("on each", "upon, in the sixth, 1872", "up"),
     Note("Inheritance", "misprinted Inheritrnce in 1860"),
     Note("Variability", "its capital left off in 1866, put back in 1869"),
     Note("disuse;", "a colon, 1872"),
     Note("war of nature", "Page 79 consoles: “the war of nature is not incessant.”"),
-    Note("breathed", "From the second edition, 1860, and in every one after it. So too on page 484."),
+    Note("into a few", "From the second edition, 1860, and in every one after it. So too on page 484.", "by the Creator", after=True),
     Note("most wonderful", "Not a letter of this was changed in six editions."),
     Note("evolved", "The last word, and the only time the book of 1859 has it."),
 ]
+
+
+KEYED = {term.words for term in TERMS}
 
 
 def swing(time: float) -> float:
@@ -56,10 +61,9 @@ def over(pen: Graphics, placed) -> None:
     edge = placed.inner.width + 6
     at = lambda phrase: place(phrase)
 
-    marks.strike(pen, made, TEXT.index("n entangled"), TEXT.index("n entangled") + 1, 3)
-    marks.strike(pen, made, TEXT.index("entangled"), TEXT.index("entangled") + 2, 3)
-    marks.insertion(pen, made, TEXT.index("on each other"), "up", 17)
-    marks.insertion(pen, made, TEXT.index("into a few"), "by the Creator", 16.5)
+    for struck in ("n entangled", "entangled"):
+        start = TEXT.index(struck)
+        marks.strike(pen, made, start, start + (1 if struck[0] == "n" else 2), 3)
     for phrase in ("Inheritance", "Variability", "disuse;", "war of nature"):
         marks.underline(pen, made, *at(phrase))
     marks.ring(pen, made, *at("evolved"))
@@ -67,17 +71,34 @@ def over(pen: Graphics, placed) -> None:
         marks.key(pen, made, *at(term.words), number)
     page_ends(pen, made)
 
-    rows: dict[int, int] = {}                   # how many leaders set out from each row by now, so that no two lie on one another
-    said = [marks.hand(note.words, 17, NOTE_WIDE) for note in NOTES_RIGHT]
-    wanted = [marks.reached(made, *at(note.phrase))[-1].baseline - words.baseline for note, words in zip(NOTES_RIGHT, said)]
-    for note, words, top in zip(NOTES_RIGHT, said, marks.apart(wanted, [words.height for words in said], 9)):
+    said = [marks.hand(note.words, 17, NOTE_WIDE, indent=19 if note is NOTES_RIGHT[0] else 0) for note in NOTES_RIGHT]
+    ends = [stands(made, note) for note in NOTES_RIGHT]
+    tops = marks.apart([end.baseline - words.baseline for end, words in zip(ends, said)], [words.height for words in said], 9)
+    rows = [round(end.baseline) for end in ends]
+    for index, (note, words, end, top) in enumerate(zip(NOTES_RIGHT, said, ends, tops)):
+        to = (NOTES - 8, top + words.baseline - 5)
         marks.write(pen, words, NOTES, top + words.baseline)
-        row = round(marks.reached(made, *at(note.phrase))[-1].baseline)
-        marks.leader(pen, made, *at(note.phrase), edge, (NOTES - 8, top + words.baseline - 5), drop=2.5 * rows.get(row, 0))
-        rows[row] = rows.get(row, 0) + 1
+        # The first to leave a line runs the highest over it.
+        level = 3.2 * rows[index + 1:].count(rows[index])
+        if note.inserted:
+            x, y = marks.insertion(pen, made, at(note.phrase)[0], note.inserted, 16.5, after=note.after)
+            marks.lead(pen, marks.led([(x + 3, y)], edge, to))
+        else:
+            marks.lead(pen, marks.leader(made, *at(note.phrase), edge, to, level + 1, clear=7 if note.phrase in KEYED else 0))
+    with pen.state():
+        pen.translate(NOTES + 1, tops[0] + said[0].baseline)
+        marks.pencil(pen, marks.DELETE, 2, lead=marks.FIRM)
 
     point, middle = marks.brace(pen, marks.reached(made, *at(LAWS)))
     laws(pen, point - 10, middle)
+
+
+def stands(made: TextLayout, note: Note) -> marks.Reach:
+    """The piece whose line a note stands at: that of what is written over the line, or the last of its phrase."""
+    start, end = place(note.phrase)
+    if note.after:
+        return marks.reached(made, start - 2, start)[0]
+    return marks.reached(made, start, end)[0 if note.inserted else -1]
 
 
 def page_ends(pen: Graphics, made: TextLayout) -> None:
@@ -86,7 +107,7 @@ def page_ends(pen: Graphics, made: TextLayout) -> None:
     pen.no_stroke()
     pen.fill(RED)
     pen.rect(here.left - 0.5, here.top + 1, 1, here.foot - here.top)
-    pen.text(layout("490", font_family=kit.SANS, font_size=9, font_weight=700), here.left - 1, here.top - 2)
+    pen.text(layout("490", font_family=kit.SANS, font_size=10.5, font_weight=700), here.left - 1, here.top - 6)
 
 
 def laws(pen: Graphics, right: float, middle: float) -> None:
@@ -110,7 +131,8 @@ def laws(pen: Graphics, right: float, middle: float) -> None:
         pen.fill(RED)
         pen.text(number, right - number.width, top)
     pen.fill(ASH)
-    pen.text(layout("as the index of 1859 has them, and the page", font_family=kit.SANS, font_size=10), right - layout("as the index of 1859 has them, and the page", font_family=kit.SANS, font_size=10).width, top + 20)
+    source = layout("as the index of 1859 has them, by page", font_family=kit.SANS, font_size=11)
+    pen.text(source, right - source.width, top + 21)
 
 
 def page() -> tuple[Element, Element]:
@@ -124,9 +146,11 @@ def page() -> tuple[Element, Element]:
 
     @use_frame
     def drawn_in_and_out(frame: Frame) -> None:
-        share = swing(frame.time)
-        words.width = round(NARROW + (BROAD - NARROW) * share if held() is None else held(), 2)
-        shown = frond.frond((66 - 12 * share, HIGH + 40), 1180 + 60 * share, 0.44 + 0.06 * share, 0.98 + 0.12 * share, bend=-1.35, reach=0.115)
+        measured = NARROW + (BROAD - NARROW) * swing(frame.time) if held() is None else held()
+        words.width = round(measured, 2)
+        # The frond winds and loosens by the measure, whether the clock or a hand draws that.
+        share = (measured - NARROW) / (BROAD - NARROW)
+        shown = frond.frond((200, HIGH + 60), 1090 + 215 * share, 0.35 + 0.26 * share, 1.2, bend=-2.0, reach=0.118)
         outline = frond.outline(shown, 13, LEFT, LEAST)
         way.shape_outside = lambda width, height: outline
         grown.set(shown)
@@ -137,7 +161,7 @@ def page() -> tuple[Element, Element]:
 
     def drag(event) -> None:
         if held.peek() is not None:
-            held.set(min(BROAD + 24, max(420, event.x - page.bounds.x - LEFT)))
+            held.set(min(BROAD, max(NARROW, event.x - page.bounds.x - LEFT)))
 
     def take(event) -> None:
         event.set_pointer_capture()

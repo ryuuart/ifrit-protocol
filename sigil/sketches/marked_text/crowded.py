@@ -1,15 +1,15 @@
-"""Eight notes on six lines: where each wants to stand, and three ways to keep them off one another."""
+"""Eight notes on six lines: where each wants to stand, three ways to keep them off one another, and whether their leaders cross."""
 
 from itertools import pairwise
 from typing import NamedTuple
 
-from sigil import Graphics, kit
+from sigil import Graphics, Path, brush, kit, paths, shapes
 from sigil.elements import Element, box, canvas, row
 from sigil.text import layout
 
 from marked_text import marks
 from marked_text.asked import small
-from marked_text.marks import ASH, INK, RED, ROSE
+from marked_text.marks import ASH, INK, PAPER, RED
 from marked_text.passage import FACE, LAWS, TERMS, place
 
 MEASURE, LEFT, BESIDE = 284, 152, 134           # the words, where they begin in a figure, and how wide a margin's notes are
@@ -18,10 +18,10 @@ MADE = layout(LAWS, width=MEASURE, **TYPE)
 SAID = [
     "Its rate, from page 63 on.", "Its laws, page 12. Misprinted in the second edition.", "Its laws, page 131. No capital in 1866.",
     "Page 63. A colon before it from 1872.", "The third chapter has “for Existence”.", "The fourth chapter, from page 80.",
-    "Page 111, with the one diagram in the book.", "Page 109, and again on page 317.",
+    "Page 111. The one diagram in the book is drawn for it.", "Page 109, and again on page 317.",
 ]
 GAP = 5
-TALL = 308
+TALL = 308                                      # room for where they stand by the three ways, side by side
 HEAD = 24                                       # room over the words for the notes that are pushed up
 
 
@@ -46,9 +46,9 @@ def pushed(wanted: list[float], tall: list[float], gap: float) -> list[float]:
     return tops
 
 
-def both(gap: float) -> Placing:
-    """The first four, which are the laws, before the words, and what follows from them after."""
-    side = [number > 4 for number in range(1, 9)]
+def nearer(gap: float) -> Placing:
+    """Each on the side it has the shorter way to: from its first letter to the left edge, or from its last to the right."""
+    side = [min(piece.left for piece in marks.reached(MADE, *place(term.words, LAWS))) > MEASURE - end.right for term, end in zip(TERMS, ENDS)]
     tops = [0.0] * 8
     for each in (False, True):
         here = [index for index in range(8) if side[index] is each]
@@ -62,7 +62,7 @@ WAYS = {
     "Where each wants to be": ("top = its line", Placing(WANTED, ALL_RIGHT)),
     "Pushed down in turn": ("top = max(its line, the foot of the last)", Placing(pushed(WANTED, HIGH, GAP), ALL_RIGHT)),
     "Moved the least": ("top = apart(wanted, tall)", Placing(marks.apart(WANTED, HIGH, GAP), ALL_RIGHT)),
-    "In both margins": ("apart(laws), apart(what follows)", both(GAP)),
+    "In the nearer margin": ("apart(those at the left), apart(those at the right)", nearer(GAP)),
 }
 
 
@@ -76,42 +76,60 @@ def covering(placing: Placing) -> int:
                for (top, tall), (after, _) in pairwise([(top, tall) for top, tall, right in zip(placing.tops, HIGH, placing.right) if right is side]))
 
 
+def shifts(placing: Placing) -> list[float]:
+    """How far to the right each note is put, so that the number of one that is covered by the next is still seen."""
+    return [12.0 if number and covering(placing) and abs(top - placing.tops[number - 1]) < 1 else 0.0 for number, top in enumerate(placing.tops)]
+
+
+def leaders(placing: Placing, over: bool = True) -> list[marks.Leader]:
+    """The way from every phrase to its note where it stands, by the white over the lines or by that under them."""
+    ways = []
+    for index, (term, end, note, top, right, shift) in enumerate(zip(TERMS, ENDS, NOTES, placing.tops, placing.right, shifts(placing))):
+        phrase, y = place(term.words, LAWS), top + note.baseline - 3
+        on_line = [other for other in range(8) if ENDS[other].line == end.line and placing.right[other]]
+        # Of those that leave one line the first runs highest over it, or nearest to it under it.
+        level = 2.2 * (sum(other > index for other in on_line) if over else sum(other < index for other in on_line))
+        ways.append(marks.leader(MADE, *phrase, MEASURE + 2, (MEASURE + 17, y), level, over, clear=5) if right
+                    else marks.leader_back(MADE, *phrase, (-LEFT + note.lines[0].width + 3, y)))
+    return ways
+
+
 def figure(name: str) -> Element:
     code, placing = WAYS[name]
+    two = not all(placing.right)
+    tall = HEAD + max(MADE.height, *(top + note.height for top, note in zip(placing.tops, NOTES))) + 4
 
     def draw(pen: Graphics) -> None:
-        pen.translate(LEFT if name == "In both margins" else 0, HEAD)
-        if covering(placing):
-            pen.no_stroke()
-            pen.fill(ROSE)
-            with pen.layer(blend_mode="multiply"):
-                for top, note in zip(placing.tops, NOTES):
-                    with pen.layer(blend_mode="multiply"):
-                        pen.rect(MEASURE + 18, top, note.width + 4, note.height)
+        pen.translate(LEFT if two else 0, HEAD)
         pen.no_stroke()
         pen.fill(INK)
         pen.text(MADE, 0, MADE.baseline)
-        rows: dict[int, int] = {}
-        for number, (term, end, note, top, right) in enumerate(zip(TERMS, ENDS, NOTES, placing.tops, placing.right), 1):
-            start, stop = place(term.words, LAWS)
-            marks.key(pen, MADE, start, stop, number, 8.5)
-            drop = 2 * rows.get(end.line, 0)
-            rows[end.line] = rows.get(end.line, 0) + 1
-            if right:
-                marks.leader(pen, MADE, start, stop, MEASURE + 2, (MEASURE + 17, top + note.baseline - 3), 0.7, drop)
-                marks.write(pen, note, MEASURE + 20, top + note.baseline)
-            else:
-                marks.write(pen, note, -LEFT, top + note.baseline)
-                back(pen, end, -LEFT + note.lines[0].width + 3, top + note.baseline - 3, drop)
-    return kit.figure(canvas(draw, width=MEASURE + 20 + BESIDE + (LEFT if name == "In both margins" else 0), height=TALL), label=name, code=code)
+        for number, term in enumerate(TERMS, 1):
+            marks.key(pen, MADE, *place(term.words, LAWS), number, 8.5)
+        for way in leaders(placing):
+            marks.lead(pen, way, 0.7)
+        slips = [shapes.xywh(MEASURE + 18 + shift, top, note.width + 4, note.height) for top, note, shift in zip(placing.tops, NOTES, shifts(placing))]
+        for index, (note, top, right, shift) in enumerate(zip(NOTES, placing.tops, placing.right, shifts(placing))):
+            if covering(placing):
+                slip(pen, slips[index], slips[:index])
+            marks.write(pen, note, MEASURE + 20 + shift if right else -LEFT, top + note.baseline)
+    return kit.figure(canvas(draw, width=MEASURE + 20 + BESIDE + (LEFT if two else 0), height=tall), label=name, code=code)
 
 
-def back(pen: Graphics, end: marks.Reach, x: float, y: float, drop: float) -> None:
-    """A leader to the other margin, which goes back along the white under the line."""
+def slip(pen: Graphics, here: Path, under: list[Path]) -> None:
+    """A note as a slip of paper laid on those before it, hatched where it covers one."""
+    pen.no_stroke()
+    pen.fill(PAPER)
+    pen.path(here)
     pen.no_fill()
-    pen.stroke(RED)
+    pen.stroke(kit.PALETTE.rule)
+    pen.stroke_width(0.8)
+    for other in under:
+        if (covered := paths.intersect(here, other)).segments():
+            pen.path(brush.hatch(covered, 3.6))
+    pen.stroke(ASH)
     pen.stroke_width(0.7)
-    pen.path(marks.led([(end.right - 1, end.foot + 1.5 + drop), (-3 + drop, end.foot + 1.5 + drop)], (x, y)))
+    pen.path(here)
 
 
 def slopes() -> Element:
@@ -144,20 +162,21 @@ def counted() -> Element:
     rows = []
     for name, (_, placing) in WAYS.items():
         moved = far(placing)
-        rows.append((name, f"{covering(placing)}", f"{max(moved):.0f}", f"{sum(moved):.0f}",
+        rows.append((name, f"{covering(placing)}", *(f"{marks.crossed(leaders(placing, over))}" for over in (True, False)), f"{max(moved):.0f}", f"{sum(moved):.0f}",
                      kit.meter((sum(moved) / sum(far(WAYS["Pushed down in turn"][1])),), bar=RED, track=False, width="100%")))
-    return kit.table(rows, heads=("", "covered", "farthest", "together", ""), grid_template_columns="minmax(0px, 1fr) 62px 62px 62px 170px")
+    return kit.table(rows, heads=("", "covered", "crossed", "if led under", "farthest", "together", ""), grid_template_columns="minmax(0px, 1fr) 54px 54px 74px 56px 58px 110px")
 
 
 def section() -> list[Element]:
     crowd, down, least, two = WAYS
-    wide = dict(width=LEFT + MEASURE + 20 + BESIDE, flex_shrink=0)
     return [
         kit.comparison(figure(name) for name in (crowd, down, least)),
-        row(box(figure(two), **wide),
-            kit.figure(slopes(), label="Eight notes, wanted and given",
-                       caption="Each dot is where a note wants to begin, and each bar the note where it stands. Notes that press on one another go as one."), gap=30),
-        row(kit.section("What each comes to", counted(), minor=True, note="How far the notes stand from their lines, in red. All keep their order, so no leader crosses another.", **wide),
-            kit.section("How they are moved apart", kit.listing(kit.source(marks.apart), marked=("mean",)), minor=True,
-                        note="Two that press become one block, at the mean of what they want.", flex_grow=1), gap=30, align_items="flex-start"),
+        row(box(figure(two),
+                kit.section("What each comes to", counted(), minor=True,
+                            note="Of two that leave one line, the first runs the higher over it and is clear of the second. Led under the line, the second would come down through it."),
+                gap=26, width=LEFT + MEASURE + 20 + BESIDE, flex_shrink=0),
+            box(kit.figure(slopes(), label="Eight notes, wanted and given",
+                           caption="Each dot is where a note wants to begin, and each bar the note where it stands. Notes that press on one another go as one."),
+                kit.section("How they are moved apart", kit.listing(kit.source(marks.apart), marked=("mean",)), minor=True,
+                            note="Two that press become one block, at the mean of what they want."), gap=26, flex_grow=1), gap=30, align_items="flex-start"),
     ]

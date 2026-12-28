@@ -7,11 +7,12 @@ baseline and how far it reaches, and not the height of the line, which may be op
 
 from bisect import bisect_left
 from collections.abc import Sequence
+from dataclasses import replace
 from functools import cache
 from itertools import accumulate, groupby, pairwise
 from typing import Any, NamedTuple
 
-from sigil import Graphics, Path, brush, glyphs, kit, shapes
+from sigil import Graphics, Path, brush, glyphs, kit, paths, shapes
 from sigil.text import TextLayout, layout
 
 from marked_text.passage import FACE
@@ -66,6 +67,12 @@ def edges(made: TextLayout, column: int) -> tuple[float, float]:
     return min(line.left for line in lines), max(line.left + line.width for line in lines)
 
 
+def beside(made: TextLayout, last: Reach) -> float:
+    """How far to the right the words reach on a piece's own side of what stands in the way, from its line down."""
+    return max(line.left + line.width for line, column in zip(made.lines, columns(made))
+               if column == last.column and line.baseline > last.baseline - 0.01 and line.left < last.right)
+
+
 def caret(made: TextLayout, at: int) -> Reach:
     """The place before a letter, which has no width. It is on the line of that letter and not at the end of the one before."""
     return (lambda place: place._replace(right=place.left))(reached(made, at, at + 1)[0])
@@ -74,15 +81,20 @@ def caret(made: TextLayout, at: int) -> Reach:
 # -- The hand ----------------------------------------------------------
 
 
-def pencil(pen: Graphics, path: Path, size: float = 2.4, seed: int | str = 0, color: str = RED, end: float = 1) -> None:
+#: The same pencil pressed hard, for a mark so short that a light one is lost among the letters.
+FIRM = replace(brush.pencil, density=1, flow=1, pressure=(0.75, 1, 1, 0.8))
+
+
+def pencil(pen: Graphics, path: Path, size: float = 2.4, seed: int | str = 0, color: str = RED, end: float = 1, lead: brush.Brush = brush.pencil) -> None:
     if end > 0:
-        brush.paint(pen, path, brush.pencil, color=color, size=size, seed=seed, end=end)
+        brush.paint(pen, path, lead, color=color, size=size, seed=seed, end=end)
 
 
 @cache
-def hand(words: str, size: float, width: float | None = None, line_height: float = 1.2) -> TextLayout:
+def hand(words: str, size: float, width: float | None = None, line_height: float = 1.2, indent: float = 0) -> TextLayout:
     """What the editor writes: the italic of the passage's own face."""
-    return layout(words, font_family=FACE, font_style="italic", font_size=size, width=width, line_height=line_height, text_wrap="pretty" if width else "wrap")
+    return layout(words, font_family=FACE, font_style="italic", font_size=size, width=width, line_height=line_height, text_indent=indent,
+                  text_wrap="pretty" if width else "wrap")
 
 
 def write(pen: Graphics, words: TextLayout, x: float, baseline: float, color: str = RED) -> None:
@@ -118,8 +130,13 @@ def strike(pen: Graphics, made: TextLayout, start: int, end: int, size: float = 
         over = piece.baseline - piece.top
         y = piece.baseline - 0.27 * over
         # A letter or two are struck out with a slash, since a level stroke so short is lost in them.
-        lean = 1.5 if piece.width > 2 * over else 0.4 * over
-        pencil(pen, Path.line(piece.left - 2, y + lean, piece.right + 2, y - lean), size, number)
+        few = piece.width < 2 * over
+        lean = 0.5 * over if few else 1.5
+        pencil(pen, Path.line(piece.left - 1, y + lean, piece.right + 1, y - lean), 1.2 * size if few else size, number, lead=FIRM if few else brush.pencil)
+
+
+#: The proofreader's sign for what is to be taken out: a loop, and a tail that comes back through it.
+DELETE = Path.from_svg("M9.6,-12.4 C7.4,-14.6 3.6,-13 4,-9.8 C4.3,-7.4 9.4,-7 8.8,-2.6 C8.3,1.2 1.6,1.6 1,-2.2 C0.5,-5.6 5.6,-6.6 8.2,-4 C10.4,-1.8 9.8,2.4 6.6,4.6")
 
 
 def ring(pen: Graphics, made: TextLayout, start: int, end: int, size: float = 2.0) -> None:
@@ -175,53 +192,110 @@ def brace(pen: Graphics, pieces: Sequence[Reach], x: float = -16, wide: float = 
 
 def key(pen: Graphics, made: TextLayout, start: int, end: int, number: int, size: float = 10.5) -> None:
     """A small figure raised at the end of the phrase and of the stop after it. It has no room of its own but the white of a space."""
-    end += made.text[end:end + 1] in tuple(",;:.")
-    last = reached(made, start, end)[-1]
+    last = keyed(made, start, end)
     pen.no_stroke()
     pen.fill(RED)
-    pen.text(layout(f"{number}", font_family=kit.SANS, font_size=size, font_weight=700), last.right + 0.4, last.baseline - 0.66 * (last.baseline - last.top))
+    pen.text(figure(number, size), last.right + 0.4, last.baseline - 0.6 * (last.baseline - last.top))
 
 
-def insertion(pen: Graphics, made: TextLayout, at: int, words: str, size: float = 17, stroke: float = 2.2) -> None:
-    """A caret at a place between two letters, and over the line what goes in there."""
-    place = caret(made, at)
-    down = 1.15 * (place.foot - place.baseline)
-    # The place is before a letter: the white it stands in is on its left.
-    x, y = place.left - 0.13 * (place.baseline - place.top), place.baseline + 1
-    path = Path()
-    path.move_to(x - 0.75 * down, y + down)
-    path.line_to(x, y)
-    path.line_to(x + 0.75 * down, y + down)
-    pencil(pen, path, stroke)
-    said = hand(words, size)
-    write(pen, said, max(x - 0.35 * said.width, made.lines[place.line].left), place.top - 0.01 * (place.baseline - place.top))
+@cache
+def figure(number: int, size: float) -> TextLayout:
+    return layout(f"{number}", font_family=kit.SANS, font_size=size, font_weight=700)
 
 
-def led(level: Sequence[tuple[float, float]], to: tuple[float, float]) -> Path:
-    """Along a level run to the edge of the words, and from there in one turn to the note."""
-    path = Path()
-    path.move_to(*level[0])
-    path.line_to(*level[1])
-    edge, y = level[1]
-    path.bezier_curve_to(edge + 0.5 * (to[0] - edge), y, edge + 0.45 * (to[0] - edge), to[1], *to)
-    return path
+def keyed(made: TextLayout, start: int, end: int) -> Reach:
+    """The last piece of a phrase with the stop after it, which its figure stands behind."""
+    return reached(made, start, end + (made.text[end:end + 1] in tuple(",;:.")))[-1]
 
 
-def leader(pen: Graphics, made: TextLayout, start: int, end: int, edge: float, to: tuple[float, float], width: float = 0.8, drop: float = 0, color: Any = RED) -> None:
-    """From the foot of the phrase's last piece along the white under its line, and only past the edge of the text to its note.
+def insertion(pen: Graphics, made: TextLayout, at: int, words: str, size: float = 17, stroke: float = 2.6, after: bool = False) -> tuple[float, float]:
+    """A caret at a place between two letters, and over the line what goes in there. Answers where the written words end.
 
-    It is a hair beside the strokes of the pencil, so that the words it runs under are not taken to be underlined.
+    Where a line ends at the place it is two, and the caret goes before the letter that follows or, told so, after the word that leads.
     """
-    last = reached(made, start, end)[-1]
-    y = last.foot + 1.5 + drop
+    place = reached(made, at - 2, at - 1)[0] if after else caret(made, at)
+    down = 1.8 * (place.foot - place.baseline)
+    # The white it stands in is on the left of the letter that follows and on the right of the one that leads.
+    x, y = (place.right if after else place.left) + 0.13 * (place.baseline - place.top) * (1 if after else -1), place.baseline + 1.5
     path = Path()
-    path.move_to(last.right + 1, last.baseline + 3)
-    path.quadratic_curve_to(last.right + 1, y, last.right + 1 + y - last.baseline - 3, y)
-    path.extend(led([(last.right + 1 + y - last.baseline - 3, y), (edge, y)], to))
+    path.move_to(x - 0.62 * down, y + down)
+    path.line_to(x, y)
+    path.line_to(x + 0.62 * down, y + down)
+    pencil(pen, path, stroke, lead=FIRM)
+    said = hand(words, size)
+    left = max(min(x - 0.35 * said.width, edges(made, place.column)[1] - said.width), made.lines[place.line].left)
+    # Its tails, where it has any, end over the tallest letters of the line.
+    foot = place.top - (0.24 * size if set(words) & set("gjpqy") else 0.05 * size)
+    write(pen, said, left, foot)
+    return left + said.width, foot - 0.22 * size
+
+
+# -- Leaders -----------------------------------------------------------
+
+
+class Leader(NamedTuple):
+    """The way from a phrase to its note: as far as it runs by the words, and from their edge on."""
+
+    by: Path
+    past: Path
+
+    @property
+    def whole(self) -> Path:
+        points = self.by.points() + self.past.points()[1:]
+        return Path.polygon(points, closed=False)
+
+
+def led(begins: Sequence[tuple[float, float]], edge: float, to: tuple[float, float]) -> Leader:
+    """From where it begins to the level of its last place, along that to the edge of the words, and in one turn to the note."""
+    (x, y), (along, level) = begins[0], begins[-1]
+    by, past = Path(), Path()
+    by.move_to(x, y)
+    if y != level:
+        by.quadratic_curve_to(x, level, along, level)
+    by.line_to(edge, level)
+    past.move_to(edge, level)
+    past.bezier_curve_to(edge + 0.5 * (to[0] - edge), level, edge + 0.45 * (to[0] - edge), to[1], *to)
+    return Leader(by, past)
+
+
+def leader(made: TextLayout, start: int, end: int, edge: float, to: tuple[float, float], level: float = 0, over: bool = True, clear: float = 0) -> Leader:
+    """From the end of a phrase to a note at its right, by the white over its line or by the white under it.
+
+    Where two leave one line for notes in the order of their phrases, over it the first runs the higher and they never meet. Under
+    it they always do, since the second comes down through the first. ``level`` is how much farther from the letters it runs, and
+    ``clear`` how far after the phrase it begins, where a figure stands there.
+    """
+    last = keyed(made, start, end)
+    x = last.right + 1 + clear
+    foot, y = (last.top + 4, last.top - 2.5 - level) if over else (last.baseline + 3, last.foot + 1.5 + level)
+    return led([(x, foot), (x + abs(foot - y), y)], edge, to)
+
+
+def leader_back(made: TextLayout, start: int, end: int, to: tuple[float, float]) -> Leader:
+    """From the first letter of the piece nearest to the left edge to a note at the left."""
+    first = min(reached(made, start, end), key=lambda piece: piece.left)
+    if first.left < 4:
+        return led([(-3, first.baseline - 0.3 * (first.baseline - first.top))], -3, to)
+    y = first.top - 2.5
+    return led([(first.left + 1, first.top + 4), (first.left - 5, y)], -3, to)
+
+
+def lead(pen: Graphics, way: Leader, width: float = 0.8, color: Any = RED) -> None:
+    """In dots by the words, so that none of them is taken to be underlined, and as a hair from their edge to the note."""
     pen.no_fill()
     pen.stroke(color)
+    pen.stroke_width(1.25 * width)
+    pen.stroke_linecap("round")
+    pen.stroke_dasharray((0.01, 4 * width))
+    pen.path(way.by)
+    pen.stroke_dasharray(None)
     pen.stroke_width(width)
-    pen.path(path)
+    pen.path(way.past)
+
+
+def crossed(ways: Sequence[Leader]) -> int:
+    """How many times leaders cross one another, counted from the paths that are drawn."""
+    return len(paths.crossings(*(way.whole for way in ways), width=0.5))
 
 
 # -- Notes that would stand on one another -----------------------------

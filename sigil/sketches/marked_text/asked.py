@@ -77,8 +77,8 @@ def panels() -> tuple[Element, list[Element]]:
         kit.figure(box(stopped, position="relative", height=TALL), label="Where it stopped", code="words.text.overflow_start",
                    caption=f"There is room for {SET} lines. The character it answers is the first that has none, and all from there on is grey."),
     ), [
-        kit.chart({"how deep": {width: words.measure(width)[1] for width in range(110, 901, 2)}}, x=(110, 900), at=measure, marked="how deep", curve="step-after", names_at=700, height=190,
-                  x_ticks=(110, 200, 300, 400, 500, 600, 700, 800, 900)),
+        kit.chart({"how deep": {width: words.measure(width)[1] for width in range(120, 901, 2)}}, x=(120, 900), at=measure, marked="how deep", curve="step-after", names_at=700, height=190,
+                  x_ticks=(120, 200, 300, 400, 500, 600, 700, 800, 900)),
         kit.table([(f"{width}", f"{len(words.layout(width).lines)}", f"{words.measure(width)[1]:.1f}", f"{words.measure(width)[0]:.1f}") for width in (120, LEAST, MOST, 400, 640, 900)],
                   heads=("in a room so wide", "lines", "deep", "the longest"), grid_template_columns="minmax(0px, 1fr) 60px 70px 90px"),
     ]
@@ -101,9 +101,9 @@ def outlined(pen: Graphics, boxes: list[tuple[float, float, float, float]]) -> N
 
 
 def numbers(pen: Graphics, placed) -> None:
-    """A number under each of the first words, a tick at each word's start, and the characters it is made of."""
+    """A number over each of the first words, a tick at each word's start, and the characters it is made of."""
     made = placed.text
-    foot = made.height + 18
+    foot = made.height + 16
     for word in glyphs.split(made, "words"):
         line = made.lines[word.glyphs[0].line]
         y = line.baseline + line.descent
@@ -113,7 +113,7 @@ def numbers(pen: Graphics, placed) -> None:
         if word.index < FIRST:
             start = word.glyphs[0].character
             end = word.glyphs[-1].character + 1
-            small(pen, f"{word.index + 1}", word.bounds.x, y + 7.4, size=7.5)
+            small(pen, f"{word.index + 1}", word.bounds.x, line.baseline - line.ascent - 1.5, size=10)
             x, down = 92 * (word.index % 3), 14 * (word.index // 3)
             small(pen, f"{word.index + 1}", x, foot + down)
             small(pen, f"{start} to {end}", x + 12, foot + down, INK, weight=400)
@@ -140,5 +140,5 @@ def section() -> list[Element]:
     figures, (chart, table) = panels()
     return [figures, kit.columns(
         kit.figure(chart, label="How tall it would be", code="words.measure(width)",
-                   caption="Asked for every second unit from 110 to 900, with nothing set for it. The dot is the measure of the four above. A line more or less is one step."),
+                   caption="Asked for every second unit from 120 to 900, with nothing set for it. The dot is the measure of the four above. A line more or less is one step."),
         kit.figure(table, label="The same, by its numbers", code="Paragraph(LAST).measure(width)"), spans=(8, 4))]

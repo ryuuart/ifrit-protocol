@@ -52,6 +52,6 @@ def section(page: Element) -> list[Element]:
                       grid_template_columns="34px 1.1fr 1.75fr 0.95fr 0.95fr 1.05fr 1.15fr", column_gap=20)
     new = {edition: changed(edition, False) for edition in EDITIONS[1:]}
     return [row(box(table, width=1010, flex_shrink=0),
-                kit.numeral(sum(new.values()), caption="readings changed in one paragraph, over five editions",
-                            aside=kit.table([(f"{edition}", f"{count}", f"{changed(edition, True)}") for edition, count in new.items()], heads=("edition", "changed", "put back")),
-                            flex_grow=1), gap=44)]
+                box(kit.numeral(sum(new.values()), caption="readings changed in one paragraph, over five editions"),
+                    kit.table([(f"{edition}", f"{count}", f"{changed(edition, True)}") for edition, count in new.items()], heads=("edition", "changed", "put back")),
+                    gap=20, flex_grow=1), gap=44)]
