@@ -12,6 +12,7 @@ the rules and does not extend a departure.
 From `sigil/`. Run the narrowest one that covers the change.
 
 ```sh
+./setup.sh                                                        # makes .venv and builds everything: on a new clone, and after a pull
 .venv/bin/python -m pytest python/tests/test_shapes.py            # one module's tests
 .venv/bin/python -m pytest python/tests/test_shapes.py -k star    # one test
 cargo test -p sigil-layout                                        # one crate
@@ -20,7 +21,7 @@ cargo test -p sigil-picture --features gpu                        # the tests th
 cargo clippy -p sigil-layout --all-targets                        # one crate's lints
 VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop                  # rebuild the extension
 .venv/bin/python -m sigil render sketches/plots.py -o plots.png   # draw one sketch
-.venv/bin/python -m sigil plates --help                           # check sketches against their stills; also watch, repl, info
+.venv/bin/python -m sigil plates --help                           # check sketches against their stills; sigil --help names the other commands
 (cd engines/blitz && cargo test)                                  # the page engine, a workspace of its own
 (cd hosts/window && cargo test)                                   # the window host, a workspace of its own
 ```

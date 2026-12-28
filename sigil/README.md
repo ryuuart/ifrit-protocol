@@ -80,14 +80,20 @@ uv pip install "sigil-sketch @ git+https://github.com/ryuuart/ifrit-protocol#sub
 `packaging/sigil_build.py`: it builds `engines/blitz`, stands the library
 beside the extension and hands the rest to maturin.
 
-To work on the tree, `./setup.sh` does the steps below in one run and
-`./setup.sh --help` says what it takes. By hand, from this directory:
+To work on the tree, run `./setup.sh`, on a new clone and again after a pull.
+It needs Rust, a C compiler and either `uv`, which finds a Python by itself, or
+a `python3` new enough; what is missing it names, with how to get it.
+`./setup.sh --help` says what it takes. It makes `.venv` with `uv` where that is on the
+`PATH` and with Python's own `venv` where it is not, and does the same with either:
+it installs what the build and the tests need, builds the extension and the page
+engine, installs the tests' fonts and ends with `sigil info`. The window it leaves
+out. By hand, from this directory:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/pip install maturin pytest pyright numpy pillow
-.venv/bin/maturin develop            # builds crates/sigil-python into the venv, for everyday work
-.venv/bin/maturin develop --release  # the same, optimised: build this before measuring speed
+uv venv --python '>=3.11' .venv      # or: python3 -m venv .venv
+uv pip install 'maturin>=1.9,<2' pytest pyright numpy pillow   # or: .venv/bin/pip install, and the same; an environment that uv made has no pip
+VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop            # builds crates/sigil-python into the venv, for everyday work
+VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop --release  # the same, optimised: build this before measuring speed
 (cd engines/blitz && cargo build --release)   # the page engine, built apart
 (cd hosts/window && cargo build --release)    # the window that `watch` opens, built apart; optional
 .venv/bin/python assets/fonts/install.py   # installs the tests' fonts for this user
@@ -98,9 +104,13 @@ cargo test --workspace               # the primitives' tests
 ```
 
 `maturin develop` installs the package in place, so editing a `.py` file
-needs no rebuild; editing a crate does. Tests that need a graphics device
-skip themselves on a machine without one (Python) or when `SIGIL_NO_GPU`
-is set (Rust). A software Vulkan such as llvmpipe is a device.
+needs no rebuild; editing a crate does.
+
+NumPy and Pillow are the extra `io` of the package, and it draws without them. Where
+something needs one that is not there it says how to install it.
+
+Tests that need a graphics device skip themselves on a machine without one
+(Python) or when `SIGIL_NO_GPU` is set (Rust). A software Vulkan such as llvmpipe is a device.
 
 Two tests read the package as an editor does and need pyright; they skip
 themselves where it is not installed. `python/tests/test_typing.py` has it
