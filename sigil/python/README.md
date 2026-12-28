@@ -8967,6 +8967,13 @@ the sketch's own lines, and the command answers 2.
 - A transition that names `variables`, `transition="variables 1s"`, is taken and moves nothing: what
   wears the variable has the new value at once. It was meant to be refused, as `"--ink 1s"` is, or to move them. A test
   should assert the one or the other. Until then name the declarations that wear it, on each thing that does.
+- Text keeps clear of the box of an image, or of an outline that is stated, and nothing takes the image's own coverage for that
+  outline: `shape_outside=` refuses an `Image` with a `TypeError`. So a photograph that is clear round a leaf is wrapped as
+  the rectangle it came in, unless the outline of the leaf is written down beside it. It was meant to be what CSS has, a
+  `shape-outside` that is an image, with a `shape-image-threshold` for how much covers. A test should assert that beside an image 60
+  square that floats left, clear but for its left 10, with `shape_outside` the same image, the lines begin at 10 and not at 60, and
+  that with a threshold above what covers there they begin at 0. Until then state it as a function of the box or as text:
+  `shape_outside=lambda width, height: Path.rect(0, 0, 10, height)`.
 - Beside an element that states `wrap_flow="start"` or `"end"` a text follows the `shape_outside`, but its
   `shape_margin` reaches no further than the element's own margin, as a float's does, where that of `"both"` goes
   as far as it says. So one box with a `shape_margin` of 30 and no `margin` keeps the text 30 away on both sides or
