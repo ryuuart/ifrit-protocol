@@ -65,28 +65,30 @@ def gives() -> list[Element]:
     alike = [f"1/{1 / step:.0f} s, {rounds} rounds: {over:.2%}" for columns, rounds, step, over in found if (columns, rounds, round(1 / step)) in ((17, 8, 120), (17, 32, 60), (17, 2, 240))]
     return [
         kit.figure(crossed, caption="One cloth of one size and one weight, held along the top, at rest. The line is as far as it was woven, and what is under it is stretched. The longest thread is red, and the figure is how much too long it is."),
-        kit.figure(well(lambda pen: on_a_line(pen, found), "auto", 300, background="transparent"), label="Four numbers, one property",
-                   caption="How far a thread gives goes with the columns times the step, squared, over the iterations. So a finer weave is rubber, and these three are one cloth: " + "; ".join(sorted(alike)) + ". There is no word that says how far a thread gives."),
+        kit.figure(well(lambda pen: on_a_line(pen, found), "auto", 372, background="transparent"), label="Four numbers, one property",
+                   caption="How far a thread gives goes with the columns times the step, squared, over the iterations. So a finer weave is rubber, and these three are nearly one cloth: " + "; ".join(sorted(alike)) + ". There is no word that says how far a thread gives."),
     ]
 
 
 def on_a_line(pen: Graphics, found: list[tuple]) -> None:
     """Every cloth by the one number the four make, both ways by tens."""
-    wide, high = pen.width - 44, pen.height - 34
+    wide, high = pen.width - 44, pen.height - 62
     x = lambda value: (log10(value) + 4.4) / 3.4 * wide
-    y = lambda value: high - (log10(value) + 3.7) / 3.2 * high
-    for share, said in ((0.001, "0.1%"), (0.01, "1%"), (0.1, "10%")):
+    y = lambda value: high - (log10(value) + 3.5) / 3.5 * high
+    for share, said in ((0.001, "0.1%"), (0.01, "1%"), (0.1, "10%"), (1, "100%")):
         stroked(pen, FAINT, 1)
         pen.line(0, y(share), wide, y(share))
-        words(pen, said, pen.width, y(share) + 4, 10.5, ASH, align="right")
+        words(pen, said, pen.width, max(y(share) + 4, 9), 10.5, ASH, align="right")
     stroked(pen, INK, 1.2)
     pen.line(0, high, wide, high)
     for tens in (-4, -3, -2, -1):
+        stroked(pen, INK, 1.2)
         pen.line(x(10.0 ** tens), high, x(10.0 ** tens), high + 5)
-    words(pen, "(columns * time_step) ** 2 / iterations", 0, high + 22, 10.5, ASH, face=kit.MONO)
+        words(pen, f"{10.0 ** tens:g}" if tens > -4 else "0.0001", x(10.0 ** tens), high + 18, 10.5, ASH, align="right" if tens == -1 else "center")
+    words(pen, "(columns * time_step) ** 2 / iterations", 0, high + 38, 10.5, ASH, face=kit.MONO)
     points = np.array([((columns * step) ** 2 / rounds, over) for columns, rounds, step, over in found])
     level = float(np.median(points[:, 1] / points[:, 0]))
-    ends = np.array([10 ** -4.2, 10 ** -1.2])
+    ends = np.array([10 ** -4.2, 10 ** -1.05])
     stroked(pen, RED, 1.6)
     through(pen, [(x(end), y(end * level)) for end in ends])
     for (columns, _, step, _), (at, over) in zip(found, points):
@@ -95,7 +97,7 @@ def on_a_line(pen: Graphics, found: list[tuple]) -> None:
         pen.stroke_width(1.4)
         pen.stroke_dasharray([])
         pen.circle(x(at), y(over), {9: 3.4, 17: 5, 33: 7}[columns])
-    words(pen, "the size is the columns; hollow: another step", 0, 10, 10.5, ASH)
+    words(pen, "the size is the columns; hollow: another step", 0, high + 54, 10.5, ASH)
 
 
 # What it is held by.
@@ -165,7 +167,28 @@ def slit(body: Points, columns: int, at: int, below: int) -> None:
     body.disconnect((second - first == 1) & (first % columns == at) & (first // columns >= below))
 
 
-TORN_AT, TORN_TO, TORN_WIDE = (96.0, 96.0), (34.0, 90.0), 28.0      # where a hand takes hold of a sheet, how fast it goes and how wide it reaches
+RIPS, DRAWN, SNIP = 1.12, 50.0, 6                # how far a thread across can be drawn out, how fast each hand goes, and how many rows a snip is
+MOMENTS, SEVEN = (0.0, 0.6, 0.9, 1.2), (0, 4, 8, 11, 15, 19, 23)
+
+
+def ripped(columns: int, rows: int, at: int) -> list[tuple]:
+    """A sheet snipped at the hem and drawn apart by two hands: how it lies, its whole cells, the hands and what is gone, at some moments."""
+    body = threads(columns, rows, SEVEN, 0.9, iterations=30)
+    body.step(1.5, physics.gravity(PULL), physics.drag(2.4))
+    slit(body, columns, at, rows - SNIP)
+    foot = np.arange(columns * rows).reshape(rows, columns)[-2:]
+    left, right = foot[:, at - 2:at + 1].ravel(), foot[:, at + 1:at + 4].ravel()
+    hands, ways = np.r_[left, right], np.r_[np.full(len(left), -DRAWN), np.full(len(right), DRAWN)]
+    body.pinned[hands] = True                   # a hand is points that stay where they are put, and are put farther on at every step
+    start, held, woven, found = body.time, body.positions[hands, 0].copy(), len(body.links), []
+    for moment in MOMENTS:
+        while body.time < start + moment - 1e-9:
+            body.positions[hands, 0] = held + ways * (body.time - start)
+            body.step(body.time_step, physics.gravity(PULL), physics.drag(2.4))
+            is_across = np.abs(body.links[:, 1] - body.links[:, 0]) == 1
+            body.disconnect(is_across & (stretch(body) > RIPS))
+        found.append((body.positions.reshape(-1, columns, 2).copy(), whole_cells(body, columns, rows), hands, woven - len(body.links)))
+    return found
 
 
 def cut() -> Element:
@@ -177,25 +200,17 @@ def cut() -> Element:
             slit(body, columns, 11, 6)
         grid = hangs(body, columns, across=150.0)
         made.append(kit.figure(shown(grid, list(pins), columns, whole=whole_cells(body, columns, rows), left=24), code=said, caption=caption))
-    # Whatever is drawn out by more than an eighth goes, and what it held goes to the threads beside it in the next step.
-    body, stages, broken = threads(columns, rows, pins, 0.8), {}, []
-    body.step(1.5, physics.gravity(PULL), physics.drag(2.4))
-    start, threads_woven, hand = body.time, len(body.links), np.array(TORN_AT)
-    for moment in (0.0, 0.1, 0.18, 0.3):
-        while body.time < start + moment - 1e-9:
-            hand = np.array(TORN_AT) + np.array(TORN_TO) * (body.time - start)
-            body.step(body.time_step, physics.gravity(PULL), physics.drag(2.4), physics.attract(*hand, 30000, radius=TORN_WIDE))
-            body.disconnect(stretch(body) > 1.125)
-        stages[moment] = body.positions.reshape(-1, columns, 2).copy(), whole_cells(body, columns, rows), hand.copy(), threads_woven - len(body.links)
-    for moment, (grid, whole, at, gone) in stages.items():
-        def paint(pen: Graphics, grid=grid, whole=whole, at=at) -> None:
-            pen.translate(24, 22)
+    said = ("A snip at the hem, and a hand on either side of it that draws away.", "A thread across that is an eighth too long goes, and its load is the next one's.",
+            "So the rip runs up along one thread, faster as it goes.", "At the top it takes a pin out of the cloth.")
+    for moment, (grid, whole, hands, gone), caption in zip(MOMENTS, ripped(columns, rows, 11), said):
+        def paint(pen: Graphics, grid=grid, whole=whole, hands=hands) -> None:
+            pen.translate((pen.width - 145) / 2, 22)
             pens.cloth(pen, grid, CELLS, whole=whole)
             filled(pen, INK)
-            pen.instances(BALL, grid[0, list(pins)], scale=3.6)
-            stroked(pen, RED, 1.4, (4, 3))
-            pen.circle(*at, TORN_WIDE)
-        made.append(kit.figure(well(paint, "auto", 236), code=f"{moment:.2f} s, {gone} gone", caption="A hand takes hold and draws. What is an eighth too long is cut at every step, and its load is the next thread's." if not moment else ""))
+            pen.instances(BALL, grid[0, list(SEVEN)], scale=3.2)
+            filled(pen, RED)
+            pen.instances(BALL, grid.reshape(-1, 2)[hands], scale=2.6)
+        made.append(kit.figure(well(paint, "auto", 236), code=f"{moment:g} s, {gone} gone", caption=caption))
     return kit.comparison(*made)
 
 

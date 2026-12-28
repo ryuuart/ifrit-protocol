@@ -10,17 +10,24 @@ from sigil.physics import Emitter, Points
 from sigil.signals import computed, signal
 
 from .air import GRAVITY, METRE
-from .pen import ASH, BALL, FAINT, INK, RED, SKY, filled, stroked, well, words
+from .pen import ASH, BALL, FAINT, INK, RED, filled, stroked, well, words
 
 WIDE, HIGH, BASIN = 556, 640, 610.0
-MOUTH = Emitter(position=((WIDE / 2 - 6, WIDE / 2 + 6), BASIN), rate=500, angle=(-1.75, -1.39), speed=(540, 930), lifetime=(1, 2))
+MOUTH = Emitter(position=((WIDE / 2 - 6, WIDE / 2 + 6), BASIN), rate=900, angle=(-1.73, -1.41), speed=(560, 930), lifetime=2.7)
 FALLS = physics.gravity(620), physics.drag(0.3)
-AGES = (RED, INK, SKY)                          # the first third of a life, the second and the last
+AGES = (RED, INK, "#7d776a")                    # the first third of a life, the second and the last
 
 
-def basin(places: np.ndarray) -> np.ndarray:
-    """Where a drop may be: not under the water of the basin. It lies there until its time is over."""
-    return np.minimum(places, (np.inf, BASIN))
+def aloft() -> float:
+    """For how many seconds a drop is in the air, the mean of four hundred that set off at once."""
+    drops, times = Points(), []
+    drops.emit(MOUTH, 400)
+    while len(drops):
+        drops.step(drops.time_step, *FALLS)
+        is_down = drops.positions[:, 1] > BASIN
+        times += drops.ages[is_down].tolist()
+        drops.keep(~is_down)
+    return float(np.mean(times))
 
 
 def by_age(pen: Graphics, drops: Points, width: float = 2.4) -> None:
@@ -35,11 +42,18 @@ def by_age(pen: Graphics, drops: Points, width: float = 2.4) -> None:
 
 def fountain() -> Element:
     drops, drawn = Points(), signal(0)
-    drops.step(2.0, *FALLS, emitters=[MOUTH], constraints=[basin])
+
+    def on(delta: float) -> None:
+        """What comes down in the basin is gone: a body is told what to keep, by any rule."""
+        drops.step(delta, *FALLS, emitters=[MOUTH])
+        drops.keep(drops.positions[:, 1] <= BASIN)
+
+    for _ in range(180):
+        on(1 / 60)
 
     @use_frame
     def step(frame: Frame) -> None:
-        drops.step(frame.delta, *FALLS, emitters=[MOUTH], constraints=[basin])
+        on(frame.delta)
         drawn.set(drawn.peek() + 1)
 
     def paint(pen: Graphics) -> None:
@@ -51,25 +65,26 @@ def fountain() -> Element:
 
     def ages(pen: Graphics) -> None:
         drawn()
-        bins = np.bincount((drops.ages / 2 * 40).astype(int).clip(0, 39), minlength=40)
+        bins = np.bincount((drops.ages / MOUTH.lifetime * 40).astype(int).clip(0, 39), minlength=40)
         # So many are born in a bin's time, and that is as high as a bin can be.
-        full, step_across = MOUTH.rate * 2 / 40, pen.width / 40
+        full, step_across = MOUTH.rate * MOUTH.lifetime / 40, pen.width / 40
         stroked(pen, FAINT, 1)
         pen.line(0, 8, pen.width, 8)
-        filled(pen, INK)
         for place, count in enumerate(bins):
+            filled(pen, AGES[3 * place // 40])
             high = 48 * count / full
             pen.rect(place * step_across, 56 - high, step_across - 1.5, high)
-        for age, align in ((0, "left"), (1, "center"), (2, "right")):
-            words(pen, f"{age} s old" if not age else f"{age} s", age / 2 * pen.width, 71, 10.5, ASH, align=align)
+        for age, align in ((0, "left"), (0.9, "center"), (1.8, "center"), (2.7, "right")):
+            words(pen, f"{age} s old" if not age else f"{age} s", age / 2.7 * pen.width, 71, 10.5, ASH, align=align)
 
     alive = computed(lambda: f"{drawn() and len(drops) or len(drops)}")
+    long = aloft()
     return kit.figure(
         well(paint, "auto", HIGH), well(ages, "auto", 76, background="transparent"),
         kit.columns(kit.numeral(alive, caption="are alive", minor=True),
-                    kit.numeral(f"{MOUTH.rate * 1.5:.0f}", caption="is 500 a second for a second and a half each", minor=True), spans=(4, 8)),
-        code="Emitter(rate=500, angle=(-1.75, -1.39), speed=(540, 930), lifetime=(1, 2))",
-        caption="Red is the first third of a life, ink the second. The bars are how many there are of every age: all are there until they are a second old, and from then on fewer and fewer.")
+                    kit.numeral(f"{MOUTH.rate * long:.0f}", caption=f"is 900 a second for the {long:.2f} s that each is in the air", minor=True), spans=(4, 8)),
+        code="Emitter(rate=900, angle=(-1.73, -1.41), speed=(560, 930), lifetime=2.7)",
+        caption="Red goes up, ink goes over the top and starts down, and grey is the rest of the fall: the three thirds of a life that is longer than any flight. The bars are how many there are of every age. All are there until the lowest thrown are down, and from then on fewer and fewer.")
 
 
 # One word changed.
@@ -105,45 +120,42 @@ def changed() -> Element:
 # Sorted by size.
 
 def sorted_by_wind() -> Element:
-    """Drops of four sizes thrown alike into one steady air, and where each comes down."""
-    sizes, floor, left, wide = (0.6, 1.2, 2.4, 4.8), 178.0, 36.0, 600
-    drops = Points([(left, floor)] * 0)
+    """Drops of many sizes thrown alike into one steady air, and where they come down."""
+    sizes, floor, left, wide = (0.6, 1.2, 2.4, 3.6, 4.8), 178.0, 36.0, 600
+    drops = Points()
     drops.add((), size=())
-    mouth = Emitter(position=(left, floor - 1), rate=520, angle=(-1.72, -1.42), speed=(400, 520), lifetime=9, values={"size": (0, 4)})
+    mouth = Emitter(position=(left, floor - 1), rate=520, angle=(-1.72, -1.42), speed=(400, 520), lifetime=9, values={"size": (0.6, 4.8)})
     air = np.array([7.0 * METRE, 0])
-    landed = [[] for _ in sizes]
+    landed: list[tuple[float, float]] = []
 
     def taken(places: np.ndarray, speeds: np.ndarray) -> np.ndarray:
-        size = np.array(sizes)[drops.values["size"].astype(int).clip(0, 3)]
-        return (2.2 / size)[:, None] * (air - speeds)
+        return (2.2 / drops.values["size"])[:, None] * (air - speeds)
 
     while drops.time < 3.0:
         drops.step(drops.time_step, physics.gravity(GRAVITY), taken, emitters=[mouth])
         down = drops.positions[:, 1] > floor
-        for x, size in zip(drops.positions[down, 0], drops.values["size"][down]):
-            landed[min(int(size), 3)].append(x)
+        landed += zip(drops.values["size"][down], drops.positions[down, 0])
         drops.keep(~down)
 
     def paint(pen: Graphics) -> None:
         pen.scale(pen.width / wide, pen.width / wide)
-        which = drops.values["size"].astype(int)
-        for place, size in enumerate(sizes):
-            filled(pen, INK)
-            pen.instances(BALL, drops.positions[which == place], scale=0.55 + 0.5 * size)
+        filled(pen, INK)
+        pen.instances(BALL, drops.positions, scale=0.4 + 0.55 * drops.values["size"])
         pen.rect(0, floor, wide, 1.6)
-        for place, size in enumerate(sizes):
-            at = np.array(landed[place])
+        size_of, came = np.array(landed).T
+        for place, (least, most) in enumerate(zip(sizes, sizes[1:])):
+            at = came[(size_of >= least) & (size_of < most)]
             low, high = np.percentile(at, (5, 95))
             y = floor + 13 + 13 * place
             stroked(pen, INK, 1.4)
             pen.line(low, y, high, y)
             filled(pen, INK)
-            pen.circle(at.mean(), y, 0.9 + 0.75 * size)
-            words(pen, f"size {size:g}, to {at.mean() / METRE - left / METRE:.1f} m", high + 10, y + 3, 8.4, ASH)
+            pen.circle(at.mean(), y, 0.4 + 0.55 * (least + most) / 2)
+            words(pen, f"{least:g} to {most:g}: at {at.mean() / METRE - left / METRE:.1f} m", high + 10, y + 3, 8.4, ASH)
 
-    return kit.figure(well(paint, "auto", 318), label="Sorted by the wind", code='values={"size": (0, 4)}',
-                      caption="Four sizes thrown alike into air that goes seven metres a second. The smaller a drop, the sooner it has the speed of the air: the finest go the farthest inland. "
-                              "The lines on the ground are where nine in ten of each came down.")
+    return kit.figure(well(paint, "auto", 318), label="Sorted by the wind", code='values={"size": (0.6, 4.8)}, and hold = 2.2 / size',
+                      caption="Drops of every size from 0.6 to 4.8, thrown alike into air that goes seven metres a second. The smaller a drop, the sooner it has the speed of the air: the finest go the farthest inland. "
+                              "The lines on the ground are where nine in ten of a quarter of the sizes came down.")
 
 
 def fountains() -> list[Element]:

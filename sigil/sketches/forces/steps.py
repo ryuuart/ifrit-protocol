@@ -86,7 +86,7 @@ def written_after() -> Element:
 
 def longer_steps() -> Element:
     made, larger = [], 1.12
-    for step in (1 / 240, 1 / 60, 1 / 30, 1 / 15):
+    for step in (1 / 240, 1 / 120, 1 / 60, 1 / 30, 1 / 15):
         body = threads(17, 15, (0, 8, 16), 0.8, iterations=8)
         body = remade(body, step)
         body.step(3.0, physics.gravity(500), physics.drag(1.2), gust(body))
@@ -102,7 +102,7 @@ def longer_steps() -> Element:
             pen.lines(body.positions[body.links[stretch(body) > 1.1]])
 
         made.append(kit.figure(well(paint, "auto", 210), code=f"time_step=1 / {1 / step:.0f}"))
-    return kit.figure(kit.comparison(*made), label="The length of a step does", caption="The same cloth, wind and seconds. Red is every thread that is more than a tenth too long. A longer step is a softer cloth, though nobody said a word about the cloth.")
+    return kit.figure(kit.comparison(*made), label="The length of a step does", caption="The same cloth, wind and seconds; a 120th is what a body has until it is told. Red is every thread that is more than a tenth too long. A longer step is a softer cloth, though nobody said a word about the cloth.")
 
 
 def remade(body: Points, time_step: float) -> Points:

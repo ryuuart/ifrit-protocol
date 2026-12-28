@@ -11,13 +11,15 @@ what the three weights of a flock make, how far a cloth gives, what a fountain
 is, what is carried and what is pushed, what the step does and what a ground
 that is not cleared keeps. In the box of balls a pull throws one more.
 
-The harbour, the box, the fountain, the carried balls and the grounds go on
-as they are looked at. All else is run once, as the sheet is made.
+The harbour, the box, the fountain, the carried balls, a flock and the grounds
+go on as they are looked at. The rest is run once, as the sheet is made, which
+takes it half a minute or more to open. How late each thing is behind the wind
+is read off a longer run, kept in forces/delays.json.
 
 EDIT THESE FIRST
-  BREEZE, GUSTS, PACE    forces/air.py: how hard it blows, how many gusts to a metre, and how fast they go by
+  BREEZE, GUSTS, PACE    forces/air.py: how hard it blows, how many gusts to a metre, and how fast they go by (then run forces/delays.py again)
   SHEETS                 forces/washing.py: what hangs on the line, by how many pegs and how large
-  EVERY, RATE            forces/sea.py: the seconds from wave to wave, and the drops a second
+  EVERY, RATE, JETS      forces/sea.py: the seconds from wave to wave, the drops a second, and how many fingers it breaks into
   SCRIPT                 forces/harbour.py: when and where the hand of nobody pushes
   ADDED, BODIES          forces/crossing.py: the forces and the bodies that are crossed
   BESIDE, ALIGNMENTS     forces/flocks.py: the balances of a flock
@@ -38,7 +40,7 @@ from forces.steps import steps
 from forces.winds import winds
 
 
-@sketch(size=(1440, 8220), capture_at=7.95, fps=30)
+@sketch(size=(1440, 8370), capture_at=7.8, fps=30)
 def forces() -> Element:
     harbour = Stage()
     return kit.stage(
@@ -47,10 +49,10 @@ def forces() -> Element:
         kit.section("One force more, any body", crossing(), bounce(), index=1,
                     note="A column has all the forces of the one before it and one more, in red. The call is the same in every row: body.step(delta, *forces)."),
         kit.section("What a wind is", *winds(), index=2,
-                    note="The same nine things let go in four winds, for five seconds, with a dot at every second. The red line is the speed that each wind is meant to bring them to."),
+                    note="The same nine things let go in four winds, for five seconds, with a dot at every second, and under each how fast they go. The red line is there where there is one speed that they come to."),
         kit.section("A flock is three weights", *flocks(), index=3,
                     note="A hundred and ten birds from the same places, eight seconds on. The page goes round, and the flock is told so by hand, since no force sees over its edge."),
-        kit.section("A cloth is threads", *cloths(), index=4, note="A cell that covers less than it was woven at has turned away from the eye, and is as dark as it has turned."),
+        kit.section("A cloth is threads", *cloths(), index=4, note="A cell that covers less than it was woven at has turned away from the eye, and is as dark as it has turned. The light comes from the left."),
         kit.section("A fountain is ages", *fountains(), index=5, note="What stands there is not a thing but how long ago each drop was born. The pairs differ in one word."),
         kit.section("Carried, or pushed", drift(), index=6, note="Twenty-four balls that a noise places, and a ring for each that a force draws after it."),
         kit.section("What the step does", *steps(), index=7, note="A body is moved on by whole steps of one length, a 120th of a second until it is told, and what is left over waits."),

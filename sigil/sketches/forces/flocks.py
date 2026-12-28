@@ -4,7 +4,7 @@ from math import inf
 
 import numpy as np
 
-from sigil import Frame, Graphics, kit, physics, use_frame
+from sigil import Frame, Graphics, kit, physics, plot, use_frame
 from sigil.elements import Element, box, row, text
 from sigil.physics import Array, Force, Points
 from sigil.signals import signal
@@ -13,25 +13,25 @@ from . import pen as pens
 from .pen import ASH, CELL, FAINT, INK, RED, arrow, filled, stroked, well, words
 
 PAGE = np.array([320.0, 240.0])                 # the page the birds of the crossing fly over, out at one side and in at the other
-BIRDS, SECONDS, REACH, NEAR = 110, 8.0, 45.0, 22.0
+BIRDS, SECONDS, REACH, NEAR, FLIGHTS = 110, 8.0, 45.0, 22.0, 8
 ALIGNMENTS = (0, 0.3, 1)
 BESIDE = ((0.5, 0.3), (0.5, 8), (4, 0.3), (4, 8))       # separation and cohesion
 
 
-def goes_round(force: Force, page: Array, reach: float) -> Force:
+def goes_round(force: Force, page: Array, reach: float, away: Array) -> Force:
     """A force between points of a page that goes round: it is given those that are near a side a second time, past the other side.
 
     The points themselves are brought back by a remainder, which no force and no neighbors() knows of: two birds on either
-    side of the seam are a page apart to them.
+    side of the seam are a page apart to them. ``away`` is how far off each bird's own page lies when the force is asked.
     """
     def push(places: Array, speeds: Array) -> Array:
-        said, moves = [places], [speeds]
+        said, moves = [places + away], [speeds]
         for across in (-1, 0, 1):
             for down in (-1, 0, 1):
                 beside = places + (across, down) * page
                 near = ((beside > -reach) & (beside < page + reach)).all(axis=1)
                 if (across or down) and near.any():
-                    said.append(beside[near])
+                    said.append((beside + away)[near])
                     moves.append(speeds[near])
         return np.asarray(force(np.concatenate(said), np.concatenate(moves)))[:len(places)]
     return push
@@ -51,19 +51,24 @@ def nearest(places: Array) -> float:
     return float(np.median(far.min(axis=1)))
 
 
-def flown(separation: float, alignment: float, cohesion: float, seed: int = 0) -> tuple[Points, float, float]:
-    """The same birds from the same places after eight seconds, how alike they head and how near they are over the last two."""
-    birds = Points(time_step=1 / 60)
-    birds.emit(physics.Emitter(position=((0, PAGE[0]), (0, PAGE[1])), speed=100, lifetime=inf, seed=seed), BIRDS)
-    steering = goes_round(physics.flock(separation=separation, alignment=alignment, cohesion=cohesion, radius=REACH, separation_radius=NEAR, max_speed=100), PAGE, REACH)
+def flown(separation: float, alignment: float, cohesion: float, seeds: tuple[int, ...] = (0,)) -> tuple[Points, Array, float]:
+    """Birds from the places a seed gives them after eight seconds, how alike they head and how near they are over the last two.
+
+    Several seeds are as many flights in one body, each over a page of its own that lies far from the others, so that
+    no bird knows of another flight.
+    """
+    birds, flights, away = Points(time_step=1 / 60), len(seeds), np.repeat(np.arange(len(seeds)), BIRDS)[:, None] * (9 * PAGE[0], 0)
+    for seed in seeds:
+        birds.emit(physics.Emitter(position=((0, PAGE[0]), (0, PAGE[1])), speed=100, lifetime=inf, seed=seed), BIRDS)
+    steering = goes_round(physics.flock(separation=separation, alignment=alignment, cohesion=cohesion, radius=REACH, separation_radius=NEAR, max_speed=100), PAGE, REACH, away)
     alikes, nears = [], []
     for step in range(round(SECONDS * 60)):
         birds.step(1 / 60, steering)
         birds.positions %= PAGE
         if step >= (SECONDS - 2) * 60 and step % 12 == 0:
-            alikes.append(np.hypot(*alike(birds.velocities)))
-            nears.append(nearest(birds.positions))
-    return birds, float(np.mean(alikes)), float(np.mean(nears))
+            alikes.append(np.hypot(*unit(birds.velocities).reshape(flights, BIRDS, 2).mean(axis=1).T))
+            nears.append(nearest(birds.positions[:BIRDS]))
+    return birds, np.mean(alikes, axis=0), float(np.mean(nears))
 
 
 def crossing() -> Element:
@@ -74,7 +79,7 @@ def crossing() -> Element:
     for alignment in ALIGNMENTS:
         cells.append(text(f"alignment={alignment:g}", font_family=kit.MONO, font_size=10.5, font_weight=700, letter_spacing=-0.35, color=RED, padding_top=2))
         for separation, cohesion in BESIDE:
-            birds, one_way, near = flown(separation, alignment, cohesion)
+            birds, (one_way,), near = flown(separation, alignment, cohesion)
 
             def paint(pen: Graphics, birds=birds) -> None:
                 pen.scale(scale, scale)
@@ -95,13 +100,16 @@ def crossing() -> Element:
 
 
 def turning_point() -> Element:
-    """How alike the birds head, over the weight of heading alike, for three flights each."""
-    weights = (0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1)
-    found = {weight: [flown(1.5, weight, 1, seed)[1] for seed in range(2)] for weight in weights}
+    """How alike the birds head, over the weight of heading alike: every flight, and the mean of them."""
+    weights = (0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1)
+    found = [(weight, flown(1.5, weight, 1, tuple(range(FLIGHTS)))[1]) for weight in weights]
+    widest = max(found, key=lambda each: np.ptp(each[1]))
     return kit.figure(
-        kit.chart([(weight, float(np.mean(each))) for weight, each in found.items()], x=(0, 1), y=(0, 1), marked=True, height=170, x_ticks=(0, 0.2, 0.4, 0.6, 0.8, 1), y_ticks=(0, 0.5, 1)),
-        label="All at once", code="alignment, from 0 to 1",
-        caption="How alike they head, the mean of two flights for each weight, with a separation of 1.5 and a cohesion of 1. Below a tenth or two nothing comes of it, and past a half all of them agree: a flock is not a little of one.")
+        kit.chart([(weight, float(each.mean())) for weight, each in found], plot.dots([(weight, float(one)) for weight, each in found for one in each], radius=2.2, fill=INK),
+                  x=(0, 1), y=(0, 1), marked=True, height=206, x_ticks=(0, 0.2, 0.4, 0.6, 0.8, 1), y_ticks=(0, 0.5, 1)),
+        label="Where a flock begins", code="alignment, from 0 to 1",
+        caption=f"How alike they head: {FLIGHTS} flights from {FLIGHTS} starts for each weight, and their mean in red. Up to 0.2 none of them flies as one and from 0.8 all do. Between, it goes by the start: "
+                f"at {widest[0]:g} one flight comes to {widest[1].min():.2f} and another to {widest[1].max():.2f}.")
 
 
 # One bird.
@@ -190,12 +198,15 @@ def enlarged(birds: Points) -> Element:
         arrow(pen, middle, start - middle, RED, 4, 15)
         for said, (x, y), align in said_at:
             words(pen, said, x, y + 4, 12, INK, 700, align)
+        flight = CRUISE / 260 * unit(speeds)[chosen] * long
+        arrow(pen, middle, flight, "#a49e8d", 4, 15)
+        words(pen, "its own flight", middle[0] + flight[0] + 8, middle[1] + flight[1] + 5, 12, ASH, 700, ground=CELL)
         dart(pen, *middle, turned[chosen], RED, 2.3)
-        words(pen, "LOOKS", middle[0], middle[1] - LOOKS * scale + 14, 11, ASH, 400, "center", ground=CELL)
-        words(pen, "KEEPS_OFF", middle[0], middle[1] - KEEPS_OFF * scale - 6, 11, ASH, 400, "center", ground=CELL)
+        for radius, said in ((LOOKS, "within reach"), (KEEPS_OFF, "too near")):
+            words(pen, f"{said}, {radius:g}", middle[0], middle[1] - radius * scale + (16 if radius == LOOKS else -7), 11.5, INK, 500, "center", ground=CELL)
 
     return kit.figure(well(paint, "auto", high), label="One bird, and what it goes by",
-                      caption=f"It has {len(seen)} others within reach, of which {len(near)} are too near. The three black arrows are laid end to end and the red one is their sum, which is all that it does.")
+                      caption=f"It has {len(seen)} others within reach, of which {len(near)} are too near. The three black arrows are laid end to end, and the red one is their sum: what the others make it do. The pale one is what it does by itself, against a drag.")
 
 
 # Whom a bird heeds.
@@ -237,8 +248,8 @@ def heeded(birds: Points) -> Element:
     within = {each: other[bird == each] for each in (middle, edge)}
     return kit.figure(
         kit.comparison(
-            kit.figure(well(shown(within, True), "auto", 262), code="neighbors(places, 44)", caption=f"All that are within a distance. In the middle that is {len(within[middle])} and at the edge {len(within[edge])}."),
-            kit.figure(well(shown({each: by_number[each] for each in (middle, edge)}, False), "auto", 262), code="seven(places)",
+            kit.figure(well(shown(within, True), "auto", 336), code="neighbors(places, 44)", caption=f"All that are within a distance. In the middle that is {len(within[middle])} and at the edge {len(within[edge])}."),
+            kit.figure(well(shown({each: by_number[each] for each in (middle, edge)}, False), "auto", 336), code="seven(places)",
                        caption="The nearest seven, wherever they are, as starlings are found to do. There is no word for this, so it is measured between every two.")),
         label="Whom a bird heeds")
 
@@ -278,7 +289,7 @@ def followed(birds: Points) -> Element:
                 pen.rect(x - 0.7, y - 0.7, 1.4, 1.4)
         pens.birds(pen, flock.positions - middle + (pen.width / 2, 96), flock.velocities, INK, 1.25)
 
-    return well(paint, "auto", 192)
+    return well(paint, "auto", 210)
 
 
 def flocks() -> list[Element]:
@@ -288,5 +299,5 @@ def flocks() -> list[Element]:
         kit.columns(enlarged(birds), heeded(birds), spans=(6, 6)),
         kit.columns(kit.figure(kit.listing(kit.source(three_ways), marked=("neighbors", "off", "along", "mean"), font_size=11.5), label="A rule of one's own", caption="The three black arrows, for every bird at once. neighbors() answers each pair both ways round, and bincount adds up over a bird's own."),
                     kit.figure(kit.listing(kit.source(own), "", "birds.step(delta, own, drag(1.2))", marked=("three_ways", "own", "CRUISE"), font_size=11.5), followed(birds),
-                               caption="Three means and none longer than 1, so that the weights say a balance. In flock() alignment is always as long as 1, cohesion a share of the reach, and separation a sum that grows with how many are near."), spans=(7, 5)),
+                               caption="Three means and none longer than 1, so that the weights say a balance. In flock() alignment is always as long as 1, cohesion a share of the reach, and separation a sum that grows with how many are near."), spans=(6, 6)),
     ]

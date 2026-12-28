@@ -79,10 +79,15 @@ def drift() -> Element:
 
 # The same birds over five grounds.
 
-FADE = """
+#: What was drawn is read from a little up the wind and from five places round that one, so it drifts, spreads and thins.
+SMOKE = """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let last = sample(input0, uv);
-    return min(max(mix(last, params.ground, params.wash), last + 1.0 / 255.0), params.ground);
+    let from_there = uv - vec2<f32>(params.across, params.down);
+    let wide = params.wide;
+    let last = 0.4 * sample(input0, from_there) + 0.15 * (
+        sample(input0, from_there + vec2<f32>(wide, 0.0)) + sample(input0, from_there - vec2<f32>(wide, 0.0))
+        + sample(input0, from_there + vec2<f32>(0.0, wide)) + sample(input0, from_there - vec2<f32>(0.0, wide)));
+    return mix(last, params.ground, params.wash);
 }
 """
 TICK = [1 / 60]
@@ -102,7 +107,8 @@ GROUNDS = [
     ("solid(ground)", "Cleared", lambda: None, "Where they are."),
     ("previous().faded(0.03, ground)", "Washed a little", lambda: previous().faded(washed(0.03), CELL), "Where they were. {:.2f} s until a tenth of a mark is left."),
     ("previous().faded(0.15, ground)", "Washed more", lambda: previous().faded(washed(0.15), CELL), "{:.2f} s until a tenth is left."),
-    ("shader(FADE, previous(), wash=0.03)", "Washed by a program", lambda: shader(FADE, previous(), ground=CELL, wash=washed(0.03)), "As the second, and by one step of its colour at least, so that nothing stays behind for good."),
+    ("shader(SMOKE, previous(), across=..., wash=0.03)", "Washed by a program", lambda: shader(SMOKE, previous(), ground=CELL, across=0.35 * TICK[0], down=-0.06 * TICK[0], wide=0.006, wash=washed(0.03)),
+     "faded() says how much is left and no more. A program that reads the ground a little up the wind, and from five places, has the trails drift off as smoke."),
     ("faded(0.03), as it is", "Washed by the frame", lambda: previous().faded(0.03, CELL), "The same share and nothing said of the length of a frame: twice as long at 30 frames a second as at 60."),
 ]
 

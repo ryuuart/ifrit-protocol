@@ -41,5 +41,3 @@ def blown(body: physics.Points, hold: float, metre: float = METRE) -> tuple[Forc
 def smooth(low: float, high: float, value: object) -> np.ndarray:
     share = np.clip((np.asarray(value, dtype=float) - low) / (high - low), 0, 1)
     return share * share * (3 - 2 * share)
-
-

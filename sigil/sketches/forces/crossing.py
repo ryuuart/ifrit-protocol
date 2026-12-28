@@ -13,7 +13,7 @@ from . import pen as pens
 from .ball import turned_back
 from .pen import BALL, CELL, FAINT, INK, RED, filled, stroked, through, well
 
-WIDE, HIGH, FLOOR, PLACE = 192, 166, 122.0, (92.0, 84.0)
+WIDE, HIGH, FLOOR, PLACE = 192, 166, 104.0, (92.0, 80.0)
 FLOCK = physics.flock(separation=1.5, alignment=1, cohesion=0.9, radius=40, separation_radius=14, max_speed=70, max_force=200)
 
 ADDED: list[tuple[str, str, Callable[[], Force] | None]] = [
@@ -21,22 +21,22 @@ ADDED: list[tuple[str, str, Callable[[], Force] | None]] = [
     ("gravity(130)", "faster by as much each second", lambda: physics.gravity(130)),
     ("drag(0.6)", "loses the same share each second", lambda: physics.drag(0.6)),
     ("wind(50)", "another push at each place", lambda: physics.wind(50, frequency=0.009, seed=44)),
-    ("attract(92, 84, -520)", "pushed from one place", lambda: physics.attract(*PLACE, -520, radius=54)),
+    ("attract(92, 80, -520)", "pushed from one place", lambda: physics.attract(*PLACE, -520, radius=54)),
     ("turned_back(...)", "a floor and two walls", None),
 ]
 
 
 def ball() -> Points:
-    return Points([(16, 110)], (62, -125))
+    return Points([(16, 94)], (62, -116))
 
 
 def rope() -> Points:
-    return physics.rope(34, 26, 164, 26, 18, iterations=16)
+    return physics.rope(20, 22, 184, 22, 18, iterations=16)
 
 
 def cloth() -> Points:
     """A cloth held at two corners that are nearer to each other than it is wide."""
-    body = physics.cloth(40, 24, 128, 112, columns=17, rows=15, pins=(0, 16), iterations=16)
+    body = physics.cloth(40, 18, 128, 120, columns=17, rows=16, pins=(0, 16), iterations=16)
     body.lengths[:, 0] = 0                      # a thread pulls and does not push
     body.positions[:, 0] = 52 + (body.positions[:, 0] - 40) * 0.78
     return body
@@ -68,8 +68,8 @@ def draw_rope(pen: Graphics, states: list[tuple]) -> None:
 def draw_cloth(pen: Graphics, states: list[tuple]) -> None:
     for places, _ in states[:-1]:
         stroked(pen, "#a9a392", 0.9)
-        pen.polygon(pens.edge(places.reshape(15, 17, 2)))
-    last = states[-1][0].reshape(15, 17, 2)
+        pen.polygon(pens.edge(places.reshape(16, 17, 2)))
+    last = states[-1][0].reshape(16, 17, 2)
     pens.cloth(pen, last, 8)
     filled(pen, INK)
     pen.circle(*last[0, 0], 3)
@@ -84,8 +84,8 @@ def draw_flock(pen: Graphics, states: list[tuple]) -> None:
 #: A body, how it is drawn, the seconds at which it is, and what of its own it is always pushed by.
 BODIES = [
     ("a ball", "one point, seen ten times a second", ball, draw_ball, [each / 10 for each in range(40)], ()),
-    ("a rope", "18 points, 17 rods, held at one end", rope, draw_rope, [0.4, 0.8, 1.7], ()),
-    ("a cloth", "255 points, 478 threads, two corners held", cloth, draw_cloth, [0.15, 0.35, 2.4], ()),
+    ("a rope", "18 points, 17 rods, held at one end", rope, draw_rope, [0.4, 0.8, 1.5], ()),
+    ("a cloth", "272 points, 511 threads, two corners held", cloth, draw_cloth, [0.15, 0.35, 1.35], ()),
     ("a flock", "34 points and what they do to each other", flock, draw_flock, [0.4, 0.9, 1.4], (FLOCK,)),
 ]
 
@@ -119,8 +119,12 @@ def crossing() -> Element:
                     stroked(pen, RED if column == 4 else "#c98a94", 1, (3, 3))
                     pen.circle(*PLACE, 54)
                 if is_boxed:
-                    stroked(pen, INK, 1.6)
-                    pen.line(0, FLOOR + 3, WIDE, FLOOR + 3)
+                    filled(pen, "#cdc7b7")
+                    pen.rect(0, FLOOR + 3, pen.width, HIGH)
+                    pen.rect(WIDE - 3, 0, pen.width, HIGH)
+                    pen.rect(0, 0, 3, HIGH)
+                    stroked(pen, RED, 1.8)
+                    through(pen, [(3, 0), (3, FLOOR + 3), (WIDE - 3, FLOOR + 3), (WIDE - 3, 0)])
                 draw(pen, states)
 
             cells.append(well(paint, "auto", HIGH))

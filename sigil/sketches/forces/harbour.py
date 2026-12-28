@@ -2,7 +2,8 @@
 
 The cut face of the quay is a record. Across is the quay, down is the time
 gone by, and the darker it is the faster the air went. A line runs down from
-each thing, as far to the side as the thing leans.
+each thing, as far to the side as the thing leans. The town stands beyond
+the water, nine times as far off as the washing.
 """
 
 from collections import deque
@@ -11,12 +12,14 @@ import numpy as np
 
 from sigil import Frame, Gradient, Graphics, Image, Path, kit, physics, use_frame
 from sigil.elements import Element, box, canvas, text
+from sigil.motion import random
 from sigil.signals import computed, signal
 
-from .air import FAR, METRE, blown, breeze
-from .pen import INK, RED, WHITE, arrow, filled, stroked, through, words
-from .roofs import Roofs
-from .sea import LEVEL, WALL, Spray, swell
+from .air import FAR, METRE, breeze
+from .delays import WINDOW, behind, measured
+from .pen import INK, RED, arrow, filled, stroked, through, words
+from .roofs import SHORE, Roofs
+from .sea import WALL, Spray
 from .washing import HOLD, ROPE_HOLD, SHEETS, STONE, Rope, Washing
 
 WIDE, HIGH = 1360, 800
@@ -24,8 +27,9 @@ AHEAD = 9.0                                     # the seconds that are run befor
 KEPT = 8.0                                      # the seconds the quay keeps
 TOP, FOOT = STONE + 26, HIGH - 14               # where now is on the cut face, and where the oldest is
 REACH, PRESS = 150.0, 2600.0                    # how far the hand reaches, and how hard it draws or pushes
-SCRIPT = [(1.2, 2.6, (742, 470)), (4.6, 5.8, (1108, 150)), (7.6, 9.0, (906, 388))]     # from when until when the hand of nobody pushes, and where
-NOTED = 1 / 30
+HORIZON = 420.0                                 # as high as the eye is, a metre and a half over the stone
+SCRIPT = [(1.2, 2.4, (1236, 76)), (4.4, 5.6, (1096, 72)), (7.6, 8.8, (1070, 100))]   # from when until when the hand of nobody pushes, and where: over the roofs, clear of the washing
+NOTED, ALIKE = 1 / 30, 0.8                      # how often a lean is noted, and how like the wind it has to be for a delay to be said
 NAMES = ["the sheet", "the towel", "the large sheet", "the rope", "the starlings"]
 
 
@@ -35,8 +39,8 @@ class Harbour:
     def __init__(self):
         self.washing, self.rope, self.spray, self.roofs = Washing(), Rope(), Spray(), Roofs()
         self.time = 0.0
-        self.notes: deque[tuple] = deque(maxlen=round(14 / NOTED))
-        self.hand, self.pushed = None, -9.0
+        self.notes: deque[tuple] = deque(maxlen=round(WINDOW / NOTED))
+        self.hand, self.touched = None, -9.0
         for _ in range(round(AHEAD / NOTED)):
             self.step(NOTED)
 
@@ -48,26 +52,15 @@ class Harbour:
         for thing in (self.washing, self.rope, self.spray, self.roofs):
             thing.step(delta, *pushed)
         self.time += delta
-        if pushed:
-            self.pushed = self.time
-        self.notes.append((self.time, *(self.washing.lean(place) for place in range(len(SHEETS))), self.rope.lean(), self.roofs.lean(), self.time - self.pushed > 1.5))
+        if pushed and min(np.hypot(*(thing.body.positions - (x, y)).T).min() for thing in (self.washing, self.rope)) < REACH:
+            self.touched = self.time
+        self.notes.append((self.time, *(self.washing.lean(place) for place in range(len(SHEETS))), self.rope.lean(), self.roofs.lean(), self.time - self.touched > 4))
 
     def late(self, column: int) -> tuple[float, float]:
-        """How many seconds a thing is behind the wind at its own place, and how like the two are when it is moved back by that.
-
-        The two are laid over each other at every delay up to a second and a half, and the one at which they agree best is it.
-        What was just pushed by a hand is left out.
-        """
+        """How many seconds a thing is behind the wind of the last moments, and how like the two are. What a hand has just touched is left out."""
         times = np.array([note[0] for note in self.notes])
-        leans = np.array([note[column + 1] for note in self.notes])
-        blows, still = breeze(leans[:, 0] / METRE, times), np.array([note[-1] for note in self.notes]) & (times > 2)
-        step, best = float(np.median(np.diff(times))), (0.0, -1.0)
-        for late in range(round(1.5 / step)):
-            which = still[late:]
-            agree = float(np.corrcoef(blows[:len(blows) - late][which], leans[late:, 1][which])[0, 1])
-            if agree > best[1]:
-                best = late * step, agree
-        return best
+        places, leans = np.array([note[column + 1][:2] for note in self.notes]).T
+        return behind(times, places, leans, np.array([note[-1] for note in self.notes]) & (times > 2))
 
 
 class Stage:
@@ -83,7 +76,7 @@ class Stage:
             text(computed(lambda: "Nobody is here, so a hand pushes by a script. Come over the picture and it is yours." if self.alone() else
                           "What is near the hand is drawn to it, and pushed away while it is held down."),
                  position="absolute", left=16, top=14, font_size=12, color=INK, pointer_events="none"),
-            position="relative", width=WIDE, height=HIGH, overflow="hidden", background="#c9c3b5")
+            position="relative", width=WIDE, height=HIGH, flex_shrink=0, overflow="hidden", background="#c9c3b5")
         self.kept = np.zeros((1, 1))
         use_frame(self.go)
 
@@ -106,11 +99,12 @@ class Stage:
     def paint(self, pen: Graphics) -> None:
         self.told()
         harbour, time = self.harbour, self.harbour.time
-        filled(pen, Gradient.linear(0, 0, 0, STONE, [("#aaa496", 0), ("#c3bdaf", 0.55), ("#dad5c8", 1)]))
-        pen.rect(0, 0, WIDE, HIGH)
+        filled(pen, Gradient.linear(0, 0, 0, HORIZON, [("#a8a294", 0), ("#c6c0b2", 0.6), ("#dcd7ca", 1)]))
+        pen.rect(0, 0, WIDE, HORIZON)
+        self.beyond(pen, time)
         harbour.roofs.draw_town(pen)
         harbour.roofs.draw_air(pen, time)
-        self.sea(pen, time)
+        harbour.spray.draw_water(pen, time, HIGH)
         harbour.spray.draw(pen)
         self.quay(pen, time)
         harbour.spray.draw_wet(pen)
@@ -125,39 +119,39 @@ class Stage:
             pen.circle(x, y, 4)
             words(pen, "draws" if draws else "pushes", x + 9, y + 4, 12, RED, 700)
 
-    def sea(self, pen: Graphics, time: float) -> None:
-        across = np.arange(0, WALL[1] + 4, 4.0)
-        high = swell(across, time)
-        filled(pen, "#2b2a26")
-        pen.polygon(np.concatenate([np.column_stack([across, high]), [(WALL[1], HIGH), (0, HIGH)]]))
-        # Lines of the same water lower down, where it moves less.
-        for deep in range(1, 9):
-            stroked(pen, "#6e6a5f", 1.1 - 0.07 * deep)
-            calm = np.exp(-deep / 3.2)
-            through(pen, np.column_stack([across, LEVEL + 21 * deep + (high - LEVEL) * calm]))
-        crest = np.column_stack([across, high])
-        stroked(pen, WHITE, 2.2, cap="round")
-        through(pen, crest[across > 110] if high.min() < LEVEL - 26 else crest[across > 180])
+    def beyond(self, pen: Graphics, time: float) -> None:
+        """The water out to the horizon, with lines of light on it that lie closer the farther off they are."""
+        filled(pen, Gradient.linear(0, HORIZON, 0, HIGH - 170, [("#b7b1a2", 0), ("#9c9686", 0.35), ("#857f70", 1)]))
+        pen.rect(0, HORIZON, WIDE, HIGH - 170 - HORIZON)
+        count = np.arange(420)
+        near = random(count, seed="near") ** 1.8
+        x = (random(count, seed="light") * WIDE + (6 + 30 * near) * time) % (WIDE + 80) - 40
+        long = (5 + 46 * near) * (0.5 + 0.5 * np.sin(count + (1.1 - 0.5 * near) * time))
+        y = HORIZON + 3 + 190 * near
+        for low, high, color in ((0, 0.3, "#c4beaf"), (0.3, 1, "#a8a292")):
+            here = (near >= low) & (near < high)
+            stroked(pen, color, 0.7 if low == 0 else 1.1)
+            pen.lines(np.column_stack([x - long / 2, y, x + long / 2, y])[here])
 
     def quay(self, pen: Graphics, time: float) -> None:
-        face = Path.polygon([(WALL[0] - 5, STONE + 9), (WIDE, STONE + 9), (WIDE, HIGH), (WALL[0] - 34, HIGH)])
+        face = Path.polygon([(WALL[1] + 3, STONE + 9), (WIDE, STONE + 9), (WIDE, HIGH), (WALL[0], HIGH)])
         filled(pen, "#e4dfd3")
         pen.path(face)
         with pen.layer(clip=face):
             self.record(pen, time)
         filled(pen, "#8d8778")
-        pen.polygon([(WALL[0] - 8, STONE), (WIDE, STONE), (WIDE, STONE + 9), (WALL[0] - 8, STONE + 9)])
+        pen.polygon([(WALL[1], STONE), (WIDE, STONE), (WIDE, STONE + 9), (WALL[1], STONE + 9)])
         stroked(pen, INK, 2)
-        pen.line(WALL[0] - 8, STONE, WIDE, STONE)
+        pen.line(WALL[1], STONE, WIDE, STONE)
         stroked(pen, INK, 1.4)
-        through(pen, [(WALL[0] - 34, HIGH), (WALL[0] - 5, STONE + 9), (WALL[0] - 8, STONE + 9), (WALL[0] - 8, STONE)])
+        through(pen, [(WALL[0], HIGH), (WALL[1] + 3, STONE + 9), (WALL[1], STONE + 9), (WALL[1], STONE)])
         # A bollard, for the size of things.
         filled(pen, INK)
         pen.path(Path.polygon([(405, STONE), (407, STONE - 24), (402, STONE - 30), (402, STONE - 36), (426, STONE - 36), (426, STONE - 30), (421, STONE - 24), (423, STONE)]))
 
     def record(self, pen: Graphics, time: float) -> None:
         """The wind along the quay, now at the top and older downward, and the lean of each thing as it was."""
-        left = WALL[0] - 40
+        left = WALL[0] - 6
         across, ago = np.linspace(left, WIDE, 200), np.linspace(0, KEPT, 90)
         blows = breeze(across[None] / METRE, time - ago[:, None])
         share = np.clip((blows - 1.4) / 7.4, 0, 1)[..., None]
@@ -176,47 +170,49 @@ class Stage:
             words(pen, NAMES[thing], leans[-1, 0], TOP - 4, 11, RED if spoken_of else INK, 700 if spoken_of else 500, "center")
 
     def scales(self, pen: Graphics) -> None:
-        blows = float(breeze(np.array([WALL[0] / METRE]), self.harbour.time)[0])
+        blows = float(breeze(np.array([WALL[1] / METRE]), self.harbour.time)[0])
         words(pen, f"{blows:.1f}", 60, 128, 34, INK, 700)
         words(pen, "m/s at the wall", 116, 128, 11, INK)
         arrow(pen, (60, 144), (blows * METRE / 4, 0), INK, 2, 9)
         for ago in (0, 2, 4, 6, 8):
             y = TOP + ago / KEPT * (FOOT - TOP)
-            stroked(pen, WHITE if ago else INK, 1)
-            pen.line(154, y, 164, y)
-            words(pen, "now" if not ago else f"-{ago} s", 148, y + 4, 11, WHITE if ago else INK, 500, "right")
-        for x, y, long, said, beside in ((60, 64, METRE, "1 m, on the quay", (60, 54)), (WIDE - 16 - 10 * FAR, TOP - 8, 10 * FAR, "roofs, 10 m", (WIDE - 88 - 10 * FAR, TOP - 4))):
+            stroked(pen, INK, 1)
+            pen.line(WIDE - 10, y, WIDE, y)
+            words(pen, "now" if not ago else f"-{ago} s", WIDE - 15, y + (4 if 0 < ago < KEPT else -4), 11, INK, 500, "right")
+        for x, y, long, said, beside in ((60, 64, METRE, "1 m, on the quay", (60, 54)), (WIDE - 16 - 10 * FAR, SHORE + 20, 10 * FAR, "10 m, on the far shore", (WIDE - 134, SHORE + 36))):
             stroked(pen, INK, 1.4)
             pen.line(x, y, x + long, y)
             pen.line(x, y - 4, x, y + 4)
             pen.line(x + long, y - 4, x + long, y + 4)
             words(pen, said, *beside, 11, INK)
-        words(pen, "The cut face keeps the wind of the last eight seconds along the quay. The darker, the faster the air. Each line leans as the thing over it leaned.", WALL[0] - 20, HIGH - 4, 10.5, INK)
+        words(pen, "The cut face keeps the wind of the last eight seconds along the quay. The darker, the faster the air. Each line leans as the sheet over it leaned; the rope's is how far its belly stood out, the starlings' where the middle of them was.", WALL[0] + 14, HIGH - 4, 10.5, INK)
 
 
 def readings(stage: Stage) -> Element:
-    """What is read off the picture twice a second: how late each thing is, and how it is made."""
-    harbour, read = stage.harbour, signal(0)
+    """How late each thing is, over two minutes and now, and how it is made. What is now is read off twice a second."""
+    harbour, read, long = stage.harbour, signal(0), measured()
     use_frame(lambda frame: read.set(read.peek() + 1), time_step=0.5)
-    things = {"the large sheet": (2, harbour.washing.body, HOLD), "the towel": (1, None, HOLD), "the rope": (3, harbour.rope.body, ROPE_HOLD),
-              "the starlings": (None, harbour.roofs.birds, None), "the spray": (None, harbour.spray.body, None), "the smoke": (None, harbour.roofs.smoke, 6)}
+    washing = harbour.washing
+    things = {"the large sheet": (2, lambda: washing.sheets[2].size, HOLD), "the sheet": (0, lambda: washing.sheets[0].size, HOLD),
+              "the towel": (1, lambda: washing.sheets[1].size, HOLD), "the rope": (3, lambda: len(harbour.rope.body), ROPE_HOLD),
+              "the starlings": (None, lambda: len(harbour.roofs.birds), "it flies"), "the spray": (None, lambda: len(harbour.spray.body), "by size"),
+              "the smoke": (None, lambda: len(harbour.roofs.smoke), 6)}
+
+    def now(column: int) -> str:
+        late, agree = harbour.late(column)
+        return f"{late:.2f}" if agree >= ALIKE and harbour.time > 0.7 * WINDOW else ""
 
     @computed
     def rows() -> list[tuple]:
         read()
-        found = []
-        for name, (column, body, hold) in things.items():
-            late, agree = harbour.late(column) if column is not None else (None, None)
-            grid = harbour.washing.sheets[column] if column in (1, 2) else None
-            points = grid.size if grid is not None else len(body)
-            found.append((name, points, f"{hold}" if hold else "by size" if name == "the spray" else "it flies",
-                          f"{late:.2f}" if column is not None else "", f"{agree:.2f}" if column is not None else ""))
-        return found
+        return [(name, points(), f"{hold}", *((f"{long[name][0]:.2f}", f"{long[name][1]:.2f} to {long[name][2]:.2f}", now(column)) if column is not None else ("", "", "")))
+                for name, (column, points, hold) in things.items()]
 
+    late, least, most, agree = long["the large sheet"]
     return kit.columns(
-        kit.numeral(computed(lambda: rows()[0][3]), "s", caption="is how far the hem of the large sheet is behind the wind at its own place. "
-                    "The red line on the quay and the bands beside it, moved over each other until they agree best."),
-        kit.table(rows, heads=("", "points now", "held by the air", "late by, s", "agree"), marked=0),
-        kit.figure(kit.listing("body.step(delta, gravity(),", "    drag(hold),", "    hold * air(places, body.time))", marked="hold"), caption="One wind for all of them, and one number for how fast it takes a thing along. A drop has its own, by its size, "
-                   "and a bird flies in it: it steers by its speed less that of the air, and goes round of itself, so no one delay can be read off it."),
-        spans=(4, 4, 4))
+        kit.numeral(f"{late:.2f}", "s", caption=f"is how far the hem of the large sheet is behind the wind at its own place, over two minutes with no hand near. In any twenty seconds of them it is from {least:.2f} to {most:.2f}. "
+                    f"The red line and the bands beside it are moved over each other until they agree best, which is to {agree:.2f}."),
+        kit.table(rows, heads=("", "points", "held by the air", "late by, s", "in any 20 s", "now"), marked=0),
+        kit.figure(kit.listing("body.step(delta, gravity(),", "    drag(hold),", "    hold * air(places, body.time))", marked="hold", font_size=12), caption="One wind for all of them, and one number for how fast it takes a thing along. A drop has its own, by its size. "
+                   "A bird flies in it and goes round of itself, so no one delay can be read off it. Under now are the last twenty seconds, and nothing where the two are less than 0.8 alike."),
+        spans=(4, 5, 3))
