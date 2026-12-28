@@ -5421,8 +5421,8 @@ its colours, and once for each thing that differs from finish to finish. A
 drawing covers the whole surface at whatever size it was drawn. In a function
 sketch any of them may be a signal or a `computed` of a drawing, and takes
 hold in the next picture, as does what is painted anew into one a surface
-wears. `sketches/finishes_function.py` shows each beside the surface without
-it.
+wears. `sketches/surface_lobes.py` puts a record together a drawing at a time, and
+brushes a house number along its own outline.
 
 **A light can have a size, and its shadows are then soft.** `radius=` on a
 `point_light` or a `spot_light` is the ball its light comes from: a smooth
