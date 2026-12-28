@@ -238,8 +238,10 @@ def _live(options, advice: str | None = None) -> int:
     from .live import Live, run
     from .prompt import Prompt, vocabulary
 
+    if options.command == "repl" and options.sketch and options.size:
+        raise ValueError(f"--size is of a sketch started at an empty prompt, and {options.sketch} has a size of its own: give one of them")
     # Ahead of reading the sketch, which may take long.
-    ended = _leaving.with_input() if getattr(options, "until_eof", False) else None
+    ended = _leaving.with_input() if options.until_eof else None
     if options.sketch:
         path = sketchbook.find(options.sketch)
         try:
@@ -254,7 +256,7 @@ def _live(options, advice: str | None = None) -> int:
         live.namespace.update(vocabulary())
 
     # A program that started this one and named the port knows where its frames are, and tells the person itself.
-    told_already = getattr(options, "until_eof", False) and bool(options.port)
+    told_already = options.until_eof and bool(options.port)
     hosts = []
     offers = {}
     # What another program or a reader of the file is given is the whole picture, and what the window has the sketch
@@ -288,7 +290,7 @@ def _live(options, advice: str | None = None) -> int:
             print(f"showing {live.session.sketch.name} at {preview.url}", file=sys.stderr)
         if advice:
             print(advice, file=sys.stderr)
-        if options.open or options.command == "open":
+        if options.open:
             import webbrowser
 
             webbrowser.open(preview.url)

@@ -44,17 +44,22 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
                                    "said, in a window where a person typed this at a terminal and sigil-window is found, "
                                    "unless --open, --port, --no-preview, --duration or --until-eof is given")
         live.add_argument("--port", type=int, help="the port the preview is served on; 8765 when left out")
-        live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
-        live.add_argument("--open", action="store_true", help="open the preview in the default browser")
+        if name == "open":
+            live.set_defaults(open=True, no_preview=False)
+        else:
+            live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
+            live.add_argument("--open", action="store_true", help="open the preview in the default browser")
         live.add_argument("--out", help="also keep this PNG up to date with the latest frame")
         live.add_argument("--syphon", nargs="?", const="", action="append", metavar="NAME",
                           help="also offer each frame, as a texture, to the programs on this Mac that read "
                                "Syphon, under NAME or else the sketch's name")
         live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
         live.add_argument("--pixel-ratio", type=float, help="pixels a unit; the sketch's own when left out")
-        live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
         live.add_argument("--duration", type=float, help="stop after this many seconds, for scripts")
-        if name != "repl":
+        if name == "repl":
+            live.add_argument("--size", help="WIDTHxHEIGHT of a sketch started at an empty prompt")
+            live.set_defaults(until_eof=False)
+        else:
             live.add_argument("--until-eof", action="store_true",
                               help="stop when standard input ends, for a program that started this one "
                                    "and holds the other end")

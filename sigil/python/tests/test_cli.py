@@ -470,6 +470,20 @@ def watched(written, capsys, monkeypatch):
 ADDRESS = "showing Counts at http://here/"
 
 
+def test_an_option_is_offered_only_by_the_command_it_acts_on(watched, written, capsys, monkeypatch):
+    counts, opened = written(COUNTS), []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    for command, *refused in (("watch", "--size", "300x200"), ("open", "--size", "300x200"), ("open", "--open"), ("open", "--no-preview")):
+        with pytest.raises(SystemExit) as ended:
+            cli.main([command, counts, *refused])
+        assert ended.value.code == 2 and f"unrecognized arguments: {' '.join(refused)}" in capsys.readouterr().err
+    assert cli.main(["open", counts, "--target", "cpu"]) == 0 and opened == ["http://here/"]
+    # A sketch that is read from a file has a size, and only one that is typed is told it.
+    capsys.readouterr()
+    assert cli.main(["repl", counts, "--size", "300x200"]) == 2
+    assert capsys.readouterr().err == f"sigil: --size is of a sketch started at an empty prompt, and {counts} has a size of its own: give one of them\n"
+
+
 def test_where_no_window_program_is_found_the_address_is_followed_by_how_to_get_one(watched, monkeypatch):
     monkeypatch.setattr(_window, "find", lambda: None)
     monkeypatch.delenv("SIGIL_WINDOW")

@@ -8690,8 +8690,8 @@ python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]      a still
                               [--duration S] [--width W] [--quality Q] [--max-size SIZE]      of a video or a clip
 python -m sigil watch  SKETCH [--window | --no-window] [--port P] [--no-preview] [--open] [--out FILE] [--syphon [NAME]]
                               [--target T] [--pixel-ratio R] [--duration N] [--until-eof]
-python -m sigil repl  [SKETCH] [--size WxH] and what watch takes, but for --until-eof and --window
-python -m sigil open   SKETCH                       watch, with the preview opened in the browser
+python -m sigil repl  [SKETCH] and what watch takes, but for --window and --until-eof; or with no SKETCH [--size WxH] as well
+python -m sigil open   SKETCH and what watch takes, but for --window, --no-preview and --open      the preview, opened in the browser
 python -m sigil new   [NAME] [--size WxH] [--replace]
 python -m sigil save   SKETCH [NAME] [--replace]
 python -m sigil list
