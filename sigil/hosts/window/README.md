@@ -141,13 +141,16 @@ written in the window and told to the terminal, once each time it falls and not 
 
 ## Building
 
+`uv run set_up.py`, from `sigil/`, builds it with the rest of the tree, on
+every system. To build it alone:
+
 ```sh
 cargo build --release
 ```
 
-from `sigil/hosts/window`, on every system. The program lands at
+from `sigil/hosts/window`. The program lands at
 `target/release/sigil-window`, on Windows `target\release\sigil-window.exe`, where
-`watch` finds it. Neither `setup.sh` nor `setup.ps1` builds it. It is its own workspace root with its own
+`watch` finds it. It is its own workspace root with its own
 `Cargo.lock` and `target/`, because the window and its input are features
 of Bevy that the workspace's crates are built without, and one shared
 resolution would turn them on for the Python extension too.

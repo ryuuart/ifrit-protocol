@@ -8,6 +8,14 @@ the work: rasterising, shaping, layout, GPU composition and 3D
 rendering, in crates that know nothing of Python and nothing of each
 other's authoring concerns.
 
+On a new clone, one command run from this directory builds everything, the
+native window that shows a sketch included. It is the same on macOS, Linux and
+Windows, and [Build and test](#build-and-test) says what it needs:
+
+```sh
+uv run set_up.py        # without uv: python3 set_up.py, or on Windows python set_up.py
+```
+
 ```
 sketch.py ── sigil (Python): graphics, elements, scenes, compositions, motion,
      │        the sketch contract, sessions, live reload, prompt, plates
@@ -82,21 +90,16 @@ uv pip install "sigil-sketch @ git+https://github.com/ryuuart/ifrit-protocol#sub
 `packaging/sigil_build.py`: it builds `engines/blitz`, stands the library
 beside the extension and hands the rest to maturin.
 
-To work on the tree, run `./setup.sh`, on a new clone and again after a pull,
-or on Windows
-
-```powershell
-powershell -ExecutionPolicy Bypass -File setup.ps1
-```
-
-Either script needs Rust, a C compiler, which on Windows is that of Visual
-Studio's C++ build tools, and `uv`, which finds a Python by itself, or in place of
-`uv` a Python new enough. What is missing it names, with how to get it;
-`./setup.sh --help` and `Get-Help .\setup.ps1 -Detailed` say what it takes. It
-makes `.venv` with `uv` where that is on the `PATH` and with Python's own `venv`
-where it is not, and does the same with either: it installs what the build and the
-tests need, builds the extension and the page engine, installs the tests' fonts,
-except on Windows, and ends with `sigil info`. The window it leaves out. By hand,
+To work on the tree, run `uv run set_up.py` from this directory, on a new clone
+and again after a pull, on macOS, Linux and Windows alike. It makes `.venv`,
+builds the extension, the page engine and the window that `sigil watch` opens,
+installs the tests' fonts, except on Windows, and ends with `sigil info`, so
+that nothing is left to be built by hand. Without `uv`, a Python new enough runs
+it as well: `python3 set_up.py`, or on Windows `python set_up.py`. It needs Rust
+and a C compiler, which on Windows is that of Visual Studio's C++ build tools,
+and on Linux `pkg-config` and the headers of fontconfig. What is missing it
+names, with how to get it. `--no-window` leaves the window out, `--no-fonts` the
+fonts, `--test` runs the tests as well, and `--help` says the rest. By hand,
 from this directory:
 
 ```sh
@@ -105,7 +108,7 @@ uv pip install 'maturin>=1.9,<2' pytest pyright numpy pillow   # or: .venv/bin/p
 VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop            # builds crates/sigil-python into the venv, for everyday work
 VIRTUAL_ENV=$PWD/.venv .venv/bin/maturin develop --release  # the same, optimised: build this before measuring speed
 (cd engines/blitz && cargo build --release)   # the page engine, built apart
-(cd hosts/window && cargo build --release)    # the window that `watch` opens, built apart; optional
+(cd hosts/window && cargo build --release)    # the window that `watch` opens, built apart
 .venv/bin/python assets/fonts/install.py   # installs the tests' fonts for this user
 .venv/bin/python -m pytest           # the Python package's tests
 cargo test --workspace               # the primitives' tests
@@ -500,7 +503,7 @@ run by its path:
 .venv/bin/python -m sigil render sketches/flipbook_fire.py -o fire.mp4   # its duration, as a video
 .venv/bin/python -m sigil render sketches/flipbook_fire.py -o fire.webp --width 480 --max-size 2MB   # as a clip to share
 .venv/bin/python -m sigil render sketches/gilding_and_foil.py -o book.png --region 40,124,1360,800   # a part of it
-.venv/bin/python -m sigil watch sketches/hello_function.py # live, reloads on save: in a window once hosts/window is built
+.venv/bin/python -m sigil watch sketches/hello_function.py # live, reloads on save: in a window
 .venv/bin/python -m sigil watch sketches/hello_function.py --no-window   # the same at an address for a browser
 uv run --no-sync sigil watch sketches/hello_function.py    # with uv, which finds .venv by itself; --no-sync leaves it as it was built
 .venv/bin/python -m sigil repl sketches/hello_function.py     # live, with a prompt inside it
@@ -655,8 +658,8 @@ and drops their machinery:
   `guest.publishing`, `guest.publication`, `guest.width` and `guest.height` are found and that
   `guest.wide` is not. Until then print the name of the attribute alone, as
   `sketches/import_native.py` does.
-- `setup.ps1` and the lines for Windows above are written from what the build and
-  `setup.sh` do, and have been run on no Windows machine.
+- What `set_up.py` runs on Windows, and the lines for Windows above, are written from
+  what the build does elsewhere, and have been run on no Windows machine.
 - `assets/fonts/install.py` refuses to run on Windows, so the tests that name an
   instrument family fail there until the fonts are installed by hand. It was meant to
   install them as it does elsewhere: a copy in `%LOCALAPPDATA%\Microsoft\Windows\Fonts`,

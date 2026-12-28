@@ -45,7 +45,7 @@ def find() -> str | None:
 def how_to_get_one() -> str:
     """What to do for a window where no program was found, in one line."""
     if os.path.isdir(_SOURCE):
-        return f"to have a window, run `cargo build --release` in {_SOURCE}"
+        return f"to have a window, run `cargo build --release --manifest-path \"{os.path.join(_SOURCE, 'Cargo.toml')}\"`"
     return f"to have a window, build hosts/window of sigil's source and put {_PROGRAM} on the PATH, or name it in {VARIABLE}"
 
 

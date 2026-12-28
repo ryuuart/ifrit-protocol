@@ -57,8 +57,10 @@ python -m sigil info                              # what this machine has for a 
 ```
 
 `python -m sigil --help` says where to begin. From Python the same is
-`sigil.render("hello.py", time=2.0)`. How the package is
-built and installed is told in [`sigil/README.md`](../README.md).
+`sigil.render("hello.py", time=2.0)`. In a clone
+`uv run set_up.py`, from `sigil/`, builds all of it, the window that `watch` opens
+included; [`sigil/README.md`](../README.md) tells the rest of how the package is built
+and installed.
 
 ## The pages
 
