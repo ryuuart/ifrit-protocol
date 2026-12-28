@@ -1039,6 +1039,19 @@ crate's `src/installed.rs`.
   whole.
 - Optical kerning measures a distance where a designer judges an area, so a
   face with serifs comes out tight.
+- Optical kerning parts letters that are joined by a line and not by their forms: `कमल` in Noto Serif Devanagari comes
+  apart, its head line broken between every two letters, and is a fifth longer. Arabic keeps its joins. Such letters were meant to stand as the face
+  has them. A test should assert that the word is as wide with `Kerning::Optical` as without. Until then leave
+  those languages the face's own table.
+- A letter in a span of another size or with other features is shaped apart from what stands beside it, so an Arabic word comes
+  apart there: `معلم` in Geeza Pro with one letter a unit larger, or given a feature that the face has not, has
+  that letter in the form it has alone. A span of another colour leaves the word whole. It was meant to keep the forms of the whole word, as
+  CSS has it. A test should assert that the letters are the same glyphs. Until then give the word one size and
+  one set of features, and mark the letter by its colour.
+- A character the named family lacks is drawn alike for Simplified and Traditional Chinese: `骨` in Helvetica
+  Neue is one outline under `zh-Hans` and `zh-Hant`, and another under `ja`. The region was meant to choose, as the
+  language does. A test should assert that the two differ where the machine has faces for both. Until then name a family
+  of that region.
 - A word is what white space parts, so text written without spaces is
   one word a stretch.
 - A flow's stretches lie along x, or along y for text in columns. A line that
