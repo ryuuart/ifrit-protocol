@@ -121,7 +121,7 @@ and a variable is set on a line of its own:
 
 ```powershell
 uv venv --python '>=3.11' .venv
-uv pip install 'maturin~=1.9' pytest pyright numpy pillow
+uv pip install 'maturin~=1.9' pytest pyright numpy pillow tzdata   # tzdata: Python on Windows comes without the time zones that zoneinfo reads
 $env:VIRTUAL_ENV = "$PWD\.venv"; .venv\Scripts\maturin.exe develop
 $env:PYTHON3 = "$PWD\.venv\Scripts\python.exe"          # what the build of the page engine runs, where python is not on the PATH
 Push-Location engines\blitz; cargo build --release; Pop-Location

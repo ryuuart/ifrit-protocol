@@ -90,7 +90,9 @@ def steps(platform: str, options: argparse.Namespace, machine: Machine) -> list[
         found.append(Step("Seeing to it that .venv has pip", [python, "-m", "ensurepip"],
                           ".venv has no pip and cannot be given one: remove .venv and run this again"))
         install = [python, "-m", "pip", "install", "--quiet"]
-    found.append(Step("Installing the build's tools into .venv", [*install, *PACKAGES], f"the build's tools could not be installed: {again}"))
+    # Python on Windows comes without the time zones that `zoneinfo` reads, and a sketch that tells the time of a place asks for them.
+    packages = [*PACKAGES, "tzdata"] if windows else PACKAGES
+    found.append(Step("Installing the build's tools into .venv", [*install, *packages], f"the build's tools could not be installed: {again}"))
 
     found.append(Step("Building the extension into .venv", [_of_the_environment(platform, "maturin"), "develop"],
                       f"the extension was not built: {built_again}, which goes on from what was built", environment=given))

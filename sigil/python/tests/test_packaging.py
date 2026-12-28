@@ -88,6 +88,14 @@ def test_the_window_can_be_left_out(set_up, platform):
     assert builds(planned(set_up, platform, "--no-window")) == [EXTENSION, PAGE_ENGINE]
 
 
+def test_on_windows_the_time_zones_that_python_lacks_there_are_installed(set_up):
+    def installed(platform):
+        return next(step.command for step in planned(set_up, platform) if "install" in step.command and "pytest" in step.command)
+
+    assert "tzdata" in installed("win32")
+    assert "tzdata" not in installed("darwin") and "tzdata" not in installed("linux")
+
+
 def test_the_programs_of_the_environment_are_where_windows_keeps_them(set_up):
     def inside(steps):
         return {pathlib.Path(word).relative_to(ROOT).parts for step in steps for word in [*step.command, *step.environment.values()]
