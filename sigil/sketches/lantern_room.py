@@ -4,9 +4,10 @@ What stands round a flame settles what leaves it. Cut brass throws its cut, enla
 rakes the floor with its wires; a lens sends a cone. The walls do the rest. Every lamp is one row of a list, and of that
 row come its body, its light, its place on the plot, its line in the schedule and its name over the picture.
 
-Under the room the light is taken apart: each lamp alone and the sum of them, a lantern of coloured glass, five shades over four flames, one lamp at
-five distances, three coloured lanterns whose shadows make a picture, what a wall gives back, what air shows, and one flame
-that reaches four words at once. What is said in numbers is read back from pictures that the sheet takes of itself.
+Under the room the light is taken apart: each lamp alone and the sum of them, one body left out of the shadows of one lamp, a lantern of
+coloured glass, five shades over four flames, one lamp at five distances, three coloured lanterns whose shadows make a picture, what a
+wall gives back, what air shows, and one flame that reaches four words at once. What is said in numbers is read back from pictures that
+the sheet takes of itself.
 
 EDIT THESE FIRST, a word or a number each
   LAMPS: a lamp is a row. Its shade, its colour, the light it gives what it is for, how large its flame is and where it hangs.
@@ -18,6 +19,7 @@ EDIT THESE FIRST, a word or a number each
   HAZE, SHEETS: how much of what is behind the air of the room hides, and how many sheets stand in for it, far off and near.
   FEW, THIN, COARSE: what the live room makes do with, for the sake of moving. A still has it all.
   RETURNED: the light that comes back off the walls, by hand. LEAK: how much goes through paper, by hand too.
+  left_out(body, lamp): which body throws no shadow of which lamp. The bodies are the words of plaster(), the lamps the rows of LAMPS.
   LIME, DADO, PLASTER: what is lit. EXPOSURE, NIGHT: how the picture is taken, and how much light there is from all round.
   WINDOW: where the hole for the moon is, and how large. EYE, DRIFT: where the camera stands, and how far it goes to each side.
   PICTURE: what the three lanterns show. Any drawing goes there, and the bow is in lantern_room.ribbon. SCREEN is how fine its dots are.
@@ -30,7 +32,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from lantern_room.pictures import EXPOSURE, UNIT, coded, developed, linear, luminance, taken
+from lantern_room.pictures import EXPOSURE, LUMINANCE, UNIT, coded, developed, linear, luminance, taken
 from lantern_room.ribbon import bow
 from lantern_room.shades import GLASSES, TIN, caged, canned, glazed, hooded, in_black, louvred, material, papered, pierced, star
 from sigil import Frame, Graphics, Session, kit, paths, shapes, sketch, solids, use_frame, use_time
@@ -127,25 +129,31 @@ def night(color, bright: float):
                  material=material("black", emissive=coded(linear(color) ** 2), emissive_strength=bright / UNIT))
 
 
-def drum(high: float = 0.56, radius: float = 0.23, flutes: int = 16):
+def fluted(high: float = 0.56, radius: float = 0.23, flutes: int = 16):
     """A length of a fluted column, whose edges are for light from the side."""
     around = np.linspace(0, tau, flutes * 12, endpoint=False)
     out = radius * (1 - 0.13 * np.abs(np.sin(flutes * around / 2)) ** 0.8)
     return solids.extrude(shapes.polygon([*zip(out * np.cos(around), out * np.sin(around))]), high)
 
 
-def plaster():
-    """What a drawing school draws from, all of one plaster, on a low round stand. All that differs on it is the light."""
+AS_IT_IS, CASTS_NONE, TAKES_NONE = {}, {"cast_shadow": False}, {"receive_shadow": False}      # what a body is told of shadows
+
+
+def plaster(cube=AS_IT_IS, ball=AS_IT_IS, cone=AS_IT_IS, drum=AS_IT_IS, egg=AS_IT_IS):
+    """What a drawing school draws from, all of one plaster, on a low round stand. All that differs on it is the light.
+
+    Each of the five is by its name, for what else it is told.
+    """
     cast, up = PLASTER(), 0.3
     return group(
         lathe([(0, 0), (1.35, 0), (1.35, up - 0.03), (1.38, up - 0.03), (1.38, up), (0, up)], segments=96,
               material=material("#8f887c", roughness=0.85, specular=0.3)),
-        group(cuboid(0.62, 0.62, 0.62, radius=0.008, position=(-0.62, 0.31, -0.12), rotation=(0, 0.5, 0), material=cast),
-              sphere(0.3, position=(0.36, 0.3, 0.5), material=cast),
-              lathe([(0, 0), (0.36, 0), (0, 1.16)], segments=96, position=(0.12, 0, -0.52), material=cast),
-              model(drum(), position=(0.86, 0.28, -0.16), rotation=(pi / 2, 0, 0), material=cast),
+        group(cuboid(0.62, 0.62, 0.62, radius=0.008, position=(-0.62, 0.31, -0.12), rotation=(0, 0.5, 0), material=cast, **cube),
+              sphere(0.3, position=(0.36, 0.3, 0.5), material=cast, **ball),
+              lathe([(0, 0), (0.36, 0), (0, 1.16)], segments=96, position=(0.12, 0, -0.52), material=cast, **cone),
+              model(fluted(), position=(0.86, 0.28, -0.16), rotation=(pi / 2, 0, 0), material=cast, **drum),
               model(solids.superellipsoid((0.2, 0.27, 0.2), 2, width_segments=48, height_segments=32), position=(-0.3, 0.2, 0.68),
-                    rotation=(0, 0.5, 1.45), material=cast),
+                    rotation=(0, 0.5, 1.45), material=cast, **egg),
               position=(0, up, 0)),
         position=(0, 0, 0.1))
 
@@ -349,9 +357,10 @@ RETURNED = {                                    # a lit wall and a lit floor, ea
 
 
 def room(lamps=LAMPS, haze: float = HAZE, returned=RETURNED, exposure: float = EXPOSURE, time=None, high=None, eye=EYE, drift=None,
-         whole=None, only_air=False, **said):
+         whole=None, only_air=False, told=AS_IT_IS, **said):
     """The whole room, by any of its lamps, or with ``only_air`` what of their light the air in it sends to the eye.
 
+    ``told`` is what any of the plaster is told besides, by its name: ``{"ball": CASTS_NONE}``.
     ``high`` is how high the flame that gutters stands. ``whole`` is a signal of whether there is the time now for all of the air and
     for even shadows, and without one there is.
     """
@@ -361,7 +370,7 @@ def room(lamps=LAMPS, haze: float = HAZE, returned=RETURNED, exposure: float = E
     given = {"exposure": UNIT * exposure, "tonemap": "neutral", "background": "#040406", "ambient_intensity": NIGHT, "bloom": 0.05} | said
     if only_air:
         with in_black():
-            return scene(*shell(), plaster(), *(placed(lamp, time, guttering(lamp), FEW) for lamp in lamps), air(haze, only_air), look,
+            return scene(*shell(), plaster(**told), *(placed(lamp, time, guttering(lamp), FEW) for lamp in lamps), air(haze, only_air), look,
                          **given | {"background": "black", "ambient_intensity": 0, "bloom": 0})
     back = []
     for lamp in lamps:
@@ -369,7 +378,7 @@ def room(lamps=LAMPS, haze: float = HAZE, returned=RETURNED, exposure: float = E
             burns = burnt(lamp, guttering(lamp))
             back.append(returned[lamp.name](follow(lambda lamp=lamp, burns=burns: lamp.lux * now(burns["share"]), burns["share"]), burns["color"]))
     samples = None if whole is None else computed(lambda: 128 if whole() else FEW)
-    return scene(*shell(), plaster(), *(placed(lamp, time, guttering(lamp), samples) for lamp in lamps), *back,
+    return scene(*shell(), plaster(**told), *(placed(lamp, time, guttering(lamp), samples) for lamp in lamps), *back,
                  air(haze, visible=True if whole is None else whole), look, **given)
 
 
@@ -386,21 +395,34 @@ def still(made: Callable, width: int, height: int, **placed):
     return image(drawn, width=width, height=height, **placed)
 
 
+def by(*lit_by, **said):
+    """The room by some of its lamps, to be taken. One that is out still stands there."""
+    def made(exposure, **given):
+        space = room([lamp if lamp in lit_by else lamp.out() for lamp in LAMPS], high=0.5, exposure=1, **said, **given)
+        space.exposure = exposure
+        return space
+    return made
+
+
 def one_by_one() -> tuple[list[np.ndarray], np.ndarray, np.ndarray, float]:
-    """The room by each lamp alone, by all of them, and the first added up, with how far the last two are apart.
-
-    A lamp that is out still stands there.
-    """
-    def by(*lit_by):
-        def made(exposure, **given):
-            space = room([lamp if lamp in lit_by else lamp.out() for lamp in LAMPS], high=0.5, exposure=1, **given)
-            space.exposure = exposure
-            return space
-        return made
-
+    """The room by each lamp alone, by all of them, and the first added up, with how far the last two are apart."""
     *alone, every = taken(660, 340, [*(by(lamp) for lamp in LAMPS), by(*LAMPS)])
     added = sum(alone)
     return alone, every, added, float(np.abs(added - every).mean() / every.mean())
+
+
+def left_out(body: str, lamp: Lamp, size: tuple, eye: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """One body out of the shadows of one lamp: the room as it is, the room so, what light that let through, and how large a share of the
+    lamp's own that is.
+
+    A body says for every lamp at once whether it casts, and a lamp for every body whether its light has shadows. So that lamp is taken
+    by itself, once with the body casting none, and the light of the others is added. The body is there in both, and lit as it was where
+    it does not shade itself: what casts none casts none on itself either, so the flutes of the drum fill with light.
+    """
+    others = [each for each in LAMPS if each is not lamp]
+    rest, shut, clear = taken(*size, [by(*others, eye=eye), by(lamp, eye=eye), by(lamp, eye=eye, told={body: CASTS_NONE})])
+    through = np.maximum(clear - shut, 0)
+    return rest + shut, rest + clear, through, float((through @ LUMINANCE).sum() / (clear @ LUMINANCE).sum())
 
 
 # A lantern of coloured glass, which is as many lanterns as it has colours.
@@ -812,6 +834,10 @@ def by_day():
         camera((-0.05, 3.3, 11), (-0.05, 0.78, 0), fov="15.9deg"), reach=6, floor=0)
 
 
+BEAM = {"position": (0, 1.75, 8.3), "target": (0.95, 1.2, 0), "fov": "15.5deg"}         # the cone, and where the beam behind it ends
+TABLE = {"position": (0.9, 2.6, 5.6), "target": (0, 0.5, 0.1), "fov": "12.6deg"}        # the ball and what stands round it
+
+
 def each(**changed) -> list[Lamp]:
     """The lamps of the room with a word or two of all of them changed. The paper stays as large as it is."""
     return [lamp._replace(**{word: value for word, value in changed.items() if word != "radius" or lamp is not PAPER}) for lamp in LAMPS]
@@ -839,7 +865,7 @@ def burning_bare(high: float):
                  ambient_intensity=0.02, bloom=0.12)
 
 
-@sketch(size=(1440, 6680), capture_at=STILL, pixel_ratio=2)
+@sketch(size=(1440, 7401), capture_at=STILL, pixel_ratio=2)
 def lantern_room():
     time = use_time()
     high = computed(lambda: flicker(time()))
@@ -864,6 +890,11 @@ def lantern_room():
             name.translate_x, name.translate_y = x - 80, y - 14
 
     alone, every, added, apart = one_by_one()
+    # A side of a picture that is taken is even, and twice as long as it is shown.
+    wide, near = (880, 560), (650, 440)
+    notched, whole_disc, shadow, share = left_out("cone", SIGNAL, wide, BEAM)
+    on_the_stand, cube_lit, _, _ = left_out("ball", STORM, near, TABLE)
+    casting_none, taking_none = taken(*near, [by(*LAMPS, eye=TABLE, told={"ball": says}) for says in (CASTS_NONE, TAKES_NONE)])
 
     def of_the_cut(shade, radius):
         if shade == "Nothing":
@@ -885,8 +916,9 @@ def lantern_room():
         half = (third[0] - 4) / 2, third[1]
         return kit.figure(kit.well(row(taken_of(half, eye=eye), taken_of(half, lamps, eye=eye, **words), gap=4), **BARE), label=label, code=code, caption=caption)
 
-    def shown(light, label, caption=None):
-        return kit.figure(image(developed(light), width="100%", aspect_ratio=660 / 340), label=label, caption=caption)
+    def shown(light, label, caption=None, code=None):
+        rows, across, _ = light.shape
+        return kit.figure(image(developed(light), width="100%", aspect_ratio=across / rows), label=label, code=code, caption=caption)
 
     def told(word, written):
         return word, *(written(burning(at)) for at in (0, 1)), computed(lambda: written(burning(high())))
@@ -936,6 +968,22 @@ def lantern_room():
             shown(added, "The six pictures, added", f"By this sketch, as light, pixel by pixel. It is {100 * apart:.1f}% off the one beside it."),
             columns=4),
             note="One lamp lit in each, and the others standing there. A shadow is where one is missing, so it has the colour of the rest."),
+        kit.section("Left out of a light", kit.comparison(
+            shown(notched, "The cone, in the way", "It stands in the beam of the signal lamp. What the lamp sees of it is its tip."),
+            shown(whole_disc, "Out of the way of the signal lamp", "The disc is whole, the tip is as green as it was, and every other shadow stands.",
+                  'left_out("cone", SIGNAL)'),
+            shown(shadow, "What that let through", f"The second less the first, which is the shadow as light: {100 * share:.0f}% of what is seen here of that lamp. The "
+                                                   "dim cones in a row are the sheets that stand for air."),
+            columns=3), kit.comparison(
+            shown(on_the_stand, "The ball, in the way", "It keeps the storm lantern off the cube and the spot off the stand."),
+            shown(cube_lit, "Out of the way of one lamp", "The cube has its blue side back. The ball keeps its black foot.", 'left_out("ball", STORM)'),
+            shown(casting_none, "Out of the way of all", "It floats, and a star falls where its foot was. A fluted body would lose the shadows in its "
+                                                         "flutes too.", "sphere(..., cast_shadow=False)"),
+            shown(taking_none, "Nothing in its way", "Not even the walls shade it: the moon comes in through them, and the flame through its brass.",
+                  "sphere(..., receive_shadow=False)"),
+            columns=4), code="left_out(body, lamp)",
+            note="A body is told whether it casts, and not of which lamp. So that lamp is taken alone with the body casting none in it, and its "
+                 "light is added to the rest."),
         kit.section("Light through glass", box(
             box(*(kit.figure(image(developed(light[::2, 160:1294:2]), width=212, height=172), label=name, code=f'glazed("{name}")')
                   for name, light in zip(GLASSES, panes)), classes="glasses"),
@@ -1026,7 +1074,9 @@ def lantern_room():
         subtitle="A lantern is a flame and what stands round it. The rest is done by the walls.",
         footer=f"By hand: the air is {sum(SHEETS)} thin sheets, and while the page is watched {sum(THIN)} in a picture a tenth as wide. What comes off the "
                f"walls is two flat lamps. A flame wider than 2 cm in the crossing is {STEPS} small ones added. Paper lets no light through here, so the "
-               f"globe throws no shadow, and behind the paper that is cut stands a lamp of {LEAK:g} of the flame that throws none.",
+               f"globe throws no shadow, and behind the paper that is cut stands a lamp of {LEAK:g} of the flame that throws none. "
+               "The hoods of the signal lamp and of the spot throw no shadow of any lamp, since each would shut its own. "
+               "A body left out of one lamp is three pictures of the room, so it is not shown moving.",
         stylesheet=[
             kit.STYLESHEET,
             rule(".room", position="relative", width=STAGE[0], height=STAGE[1], flex_shrink=0, overflow="hidden", color=kit.DARK.foreground),

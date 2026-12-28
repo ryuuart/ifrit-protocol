@@ -7834,6 +7834,34 @@ Its limits:
   letters of a span and over the whole of a drawing, not letter by letter, and leaf lies the
   same way in every element of one finish. A path has its own, and so has an initial that is
   a span.
+- A finish says how far a film reaches down into the grain, and where a die is soft at its edge or something clear lies over it that is
+  mixed with nothing, which is taken for a film that holds everywhere. So foil with a `VARNISH` over it is bare in fewer places than
+  without, and a hairline of foil on a rough sheet, drawn in few pixels, is whole where a broad one breaks. A test should assert that
+  as much of a foil is bare under a varnish as without it. Until then varnish what is not foil, and draw small type at a higher `density`.
+- A varnish takes a part of what it lies on away: under `VARNISH` a film is drawn a tenth thinner, which is another colour. It was meant
+  to lie over it and change nothing beneath but how dark that is. A test should assert that the
+  `iridescence_thickness_texture` is the same with a varnish over it as without.
+- A varnish faces as its own edge does and not as the sheet beneath, so over an emboss its shine is that of a flat sheet. It was meant to
+  go up and down with it. A test should assert that across the edge of a `BLIND_EMBOSS` under a `VARNISH` the
+  `clearcoat_normal_texture` leans as the `normal_texture` does. Until then `replace(made, clearcoat_normal_texture=made.normal_texture)`,
+  which has the grain in it too.
+- Where a film breaks only its colour, its metal and its roughness are gone: the thickness of a `FILMED_FOIL` is there in the holes as
+  well, and foil over a varnish takes the coat from them. What shows in a hole was meant to be what lay there before. A test should
+  assert that in the holes of a foil stamped over a `VARNISH` the `clearcoat_texture` is white.
+- A finish of no colour that is told a `roughness`, `replace(DEBOSS, roughness=0.1)`, leaves the sheet as rough as it was and says
+  nothing. It was meant to polish it, as a warm die does, or to be refused as other words without a colour are. A test should assert the
+  one or the other. Until then give it the colour of the paper.
+- Whether the laps of leaf stand up is read from whether it has an `anisotropy`, so a `BURNISHED_LEAF` told `anisotropy=0` for an even
+  shine has its laps back. The one was meant to have no part in the other. A test should assert that the `normal_texture` of the two
+  is the same.
+- A `grain=` that is a `Graphics` smaller than the sheet lies once in its corner, and past it the paper counts as all valley, where foil
+  does not hold. It was meant to be laid over the whole sheet. A test should assert that foil on a sheet with a white grain of any size
+  is metal all over. Until then draw it as large as the sheet, or give a `shader`, which is stretched over it.
+- The edge of what is `struck` is seen as a flight of steps at a high `density`, from about 24, since a height has 256 levels and is asked
+  at one pixel to either side, where a `raised` one is asked at several. It was meant to be as smooth. A test should assert that across a
+  struck edge at 24 the `normal_texture` leans one way and back once. Until then draw the sheet in more units, not in more pixels.
+- A `Stock` whose `color` is a drawing raises an error about what can be gone through, with no word of `color`. It was meant to say that a
+  paper has one colour. A test should assert that the message names it.
 - A height is over the sheet and not over what is there: a panel pushed down inside one
   pushed up goes down past the sheet.
 
@@ -7979,8 +8007,8 @@ import sigil
 
 image = sigil.render("sketches/hello_function.py", time=2.0)       # a still
 sigil.io.save(image, "hello.png")
-sigil.render_video("sketches/shadow_play.py", "shadows.mp4", frames=60)   # its first second, as a video
-sigil.render_video("sketches/shadow_play.py", "shadows.webp", width=480, max_size="2MB")   # a clip to share
+sigil.render_video("sketches/flipbook_fire.py", "fire.mp4", frames=60)   # its first second, as a video
+sigil.render_video("sketches/flipbook_fire.py", "fire.webp", width=480, max_size="2MB")   # a clip to share
 
 session = sigil.Session(sigil.load("sketches/hello_function.py"))
 frame = session.run_to(1.5)                               # a ComposedFrame: what the makers made
@@ -8012,8 +8040,8 @@ sketch again within it draws on the same one.
 command:
 
 ```sh
-python -m sigil render foil_paragraphs.py --region 40,160,1360,900 -o sheet.png
-python -m sigil render foil_paragraphs.py --region scene -o sheet.webp --max-size 2MB
+python -m sigil render gilding_and_foil.py --region 40,124,1360,800 -o book.png
+python -m sigil render gilding_and_foil.py --region scene -o book.webp --max-size 2MB
 ```
 
 It is `(x, y, width, height)` in the sketch's own units, or a selector as a
@@ -8073,8 +8101,8 @@ shown where a picture is, starts by itself and loops for ever. Nothing more
 has to be said:
 
 ```sh
-python -m sigil render shadow_play.py -o shadows.webp
-python -m sigil render shadow_play.py -o shadows.webp --width 480 --max-size 2MB
+python -m sigil render flipbook_fire.py -o fire.webp
+python -m sigil render flipbook_fire.py -o fire.webp --width 480 --max-size 2MB
 ```
 
 A clip has less than the sketch does, so that it is small. Unless told, it is at
@@ -8094,7 +8122,7 @@ everywhere. Four words make either smaller, the same as flags of the command:
 | --- | --- |
 | `width=480` | how many pixels wide it is, with the sketch's own shape. The sketch is drawn at that size, so nothing is blurred. It is said of every kind of video, in place of `pixel_ratio`. A part of a row at the bottom is left out, and in an `.mp4`, which takes an even width, the row that would make its height odd |
 | `max_size="2MB"` | how large the file may be, in bytes or with a unit: `KB`, `MB` and `GB` are thousands, `KiB`, `MiB` and `GiB` are of 1024 |
-| `region=(40, 160, 1360, 900)` | the part of the sketch to write; `width` is then how wide the part is |
+| `region=(40, 124, 1360, 800)` | the part of the sketch to write; `width` is then how wide the part is |
 | `quality=0.5` | how good it is, from 0, the smallest file, to 1; 0.75 where nothing is said. At 1 a `.webp` keeps every pixel |
 
 A clip that would be larger than `max_size` gives up quality first, down to
@@ -8106,7 +8134,7 @@ the attempts, and `attempt_callback=` is a function called with each.
 `render_video` answers with what was written, a `sigil.video.Written`:
 
 ```python
-clip = sigil.render_video("sketches/shadow_play.py", "shadows.webp", max_size="2MB")
+clip = sigil.render_video("sketches/flipbook_fire.py", "fire.webp", max_size="2MB")
 clip.width, clip.height, clip.fps, clip.frames, clip.quality, clip.bytes
 ```
 
@@ -8816,6 +8844,14 @@ the sketch's own lines, and the command answers 2.
   assert that a list for `visible` raises, and that a row of three for a `scale` is taken in one
   way at any count. Until then leave out the places that are not to be seen, and give a `scale`
   as a row a place.
+- The `shadows` of a light and the `cast_shadow` and `receive_shadow` of a body take any value for yes or no, so
+  `spot_light(shadows=[ball])`, which asks for the shadow of one body, has every body cast one and says nothing. It was meant to be
+  refused. A test should assert that a list raises a `TypeError` that names the word and says that it is for all alike. Until then
+  give each `True` or `False`.
+- `sigil.world.parametric` calls its function a little outside of 0 and 1, by a ten thousandth at each edge, to find the way the
+  surface faces there, so `math.sqrt(u)` raises Python's own error for a number below 0, and `u ** 1.4` one about a complex number.
+  It was meant to keep to 0 and 1, as it says. A test should assert that no `u` and no `v` that the function is given lies
+  outside of them. Until then write `max(0, u)`.
 - A sketch that is a function is painted in every frame, though nothing in it
   changed, while it shows something that does not say whether it goes on: a
   step of `paint=`, a kind of a sketch's own that is `volatile`, a world, a page
@@ -9132,6 +9168,29 @@ the sketch's own lines, and the command answers 2.
   `graphics.glyphs(layout, layout.glyphs)`, which takes the letters as `layout.rest` answers them, with one about the number of arguments. Each was meant to name its
   argument and what it takes, and a test should assert that the message
   does.
+- `sigil.solids.read` takes no notice of a `crease_angle` where the file says how each point faces: `crease_angle=0`, which asks for
+  flat faces, answers the mesh that is answered without it. The way a file says was meant to hold only where no angle is asked for. A
+  test should assert that of a file with normals `crease_angle=0` has three points for each triangle. Until then work the way of
+  each face out from `measures` and give it to `Mesh.triangles`.
+- `sigil.solids.read` keeps the way a file says that its points face and never holds it against the way the triangles are wound, so a
+  file in which the two are against each other is lit as from behind, with no word of it. It was meant to be told of. A test should
+  assert a warning, with the name of the file, where most of the triangles are wound against their normals. Until then turn
+  `measures[1]` about, or make the triangles run the other way.
+- `sigil.solids.read` passes over the places on a texture that a `.ply` keeps as a list for each face, `texcoord`, and answers (0, 0)
+  for every point, as of a file that has none, so all of a body wears one pixel of its drawing. They were meant to be read. A test
+  should assert that the three pairs of such a triangle come back as its `uvs`. Until then give a point to each corner in the file,
+  with columns `s` and `t`.
+- `sigil.solids.read` keeps the places of a file in 32 bits as they are written, before `size=` brings them to the middle, so what lies
+  far from the middle of its map is torn: of a sheet a fifth of a unit wide at x = 500,000, points a hundredth apart fall together,
+  and two thirds of its triangles have no area. It was meant to be the sheet it is at 0. A test should assert that a `.obj` moved by
+  500,000 answers with `size=1` as many points as it does unmoved. Until then take that off the numbers in the file.
+- `sigil.solids.read` refuses a file that is not what its name says in the words of the parser beneath: a web page saved as `page.glb` is
+  "Expecting value: line 1 column 1 (char 0)", and an `.obj` with a comma for its decimals one that "could not convert string to
+  float". Each was meant to say what the file is and where it goes wrong. A test should assert that the first message says that the
+  file does not begin as a `.glb`, and that the second names the line.
+- A `Mesh` that is printed writes out every number it holds, however many a file had, and so does a message
+  that shows what it is about. It was meant to say how many points and triangles it has, as its `describe` does. A test should assert
+  that `repr(mesh)` is no longer for a thousand triangles than for one. Until then print `mesh.describe()`.
 - `sigil.io.image` of a Pillow image takes its numbers as an array and does not ask its `mode`, so one with a palette, `"P"`, comes
   out in the numbers of its colours as greys, one in `"CMYK"` as if the four were red, green, blue and an alpha, and one in `"LA"` is
   refused as an array of a wrong shape. The same picture given as a file is right. It was meant to be the picture that Pillow shows. A
@@ -9148,6 +9207,17 @@ the sketch's own lines, and the command answers 2.
   says nothing, so a `uint16` of 40000 is 64. It was meant to be scaled to the 256 levels, or
   refused. A test should assert that a white of 65535 is white, or that a `TypeError` names what
   to write. Until then divide by 65535.0.
+- `sigil.io.image` of an array of yes and no is black all over, since `True` is taken for a level of 1 out of 255. It was meant to be
+  white where it is `True`, or refused. A test should assert the one or the other. Until then write `mask * 1.0`.
+- `sigil.io.image` leaves a photograph lying as the camera held it: a `.jpg` that is to be shown turned, by its EXIF orientation, comes
+  as its pixels are kept, and nothing says so. It was meant to stand as a browser shows it. A test should assert that a picture 8 wide
+  and 4 tall with an orientation of 6 is an image 4 wide and 8 tall. Until then give `PIL.ImageOps.exif_transpose(picture)`.
+- `sigil.io.save` and `sigil.io.encode` of an array raise an `AttributeError` about `to_png`, though `io.difference` and `io.image` take
+  one. They were meant to take what `image` reads, or to say that they take an `Image`. A test should assert the one or the other.
+  Until then write `io.save(io.image(array), path)`.
+- `sigil.io.difference` makes a picture of each side before it compares them, so two arrays of light, one of 4.0 and one of 2.0, are both
+  white and nothing differs, with no word of it. It was meant to be told that they are past what a picture holds. A test should assert
+  that fractions above 1 are refused or warned of by name. Until then compare arrays with NumPy.
 - `sigil.fills.distance` measures to every line that a path is written with, those that lie inside
   what is filled among them. So where two of its outlines overlap, as the bars of a cross do and
   the strokes of a letter in many variable and Chinese fonts, a border, a glow or a slope runs
@@ -9178,6 +9248,13 @@ the sketch's own lines, and the command answers 2.
   `filter` of an element, which is made larger than the box, a map as large as the box and grey all over draws the box again past
   its right and bottom edges, by 8 for a `scale` of 16. A place with no map was meant to stay where it is. A test should assert that
   such a map changes nothing of a black box. Until then make the map larger than the box, or call the filter on a drawing.
+- A program that the device refuses fails the whole picture, though the element that shows it is in an `error_boundary`: the program is
+  first read as it is drawn, when the part that made it has long answered. It was meant to be of that part. A test should assert that
+  beside a box whose background is a program with a mistake in it, in a boundary, the rest is drawn, with the fallback in its place.
+- `shader` refuses a uniform whose name is a word of WGSL, `target=`, `filter=` or `of=`, in the device's words and at a line that the
+  library wrote, `wgsl:20:5`, which the text given to it does not have. And one named `frame` is taken without a word, though in the
+  program `frame` is what is told of the pass. Both were meant to be refused as the call is made. A test should assert that each raises
+  a `ValueError` that names the uniform before anything is drawn. Until then name it otherwise, `lens_target`.
 - A composition that reads `previous()` keeps nothing as the `filter` of an element with no `background`: a trail
   through `filter=lambda drawing: stack(layer(previous(), opacity=0.9), drawing)` is the drawing alone. It was meant to be kept, as it
   is with a `background`, `"transparent"` among them. A test should assert that the two draw one picture. Until then state
