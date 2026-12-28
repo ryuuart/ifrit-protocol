@@ -34,7 +34,7 @@ from sigil import kit, sketch, use_time
 from sigil.elements import Element, rule
 
 HEIGHT = 8880
-SHARP = 1.84             # pixels to a unit: a picture is at most 16,384 pixels tall, and this page fills that
+SHARP = 1.8125           # pixels to a unit: a whole number of them each way, and no side over the 16,384 a picture may have
 
 
 @sketch(size=(1440, HEIGHT), pixel_ratio=SHARP, capture_at=30.5, fps=30, tags=("Drawing/Brushes",))
