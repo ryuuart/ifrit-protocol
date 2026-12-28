@@ -193,6 +193,12 @@ def shape(*layers, x=(0, 1)):
     return plot(rules(y=(0, 1), stroke=RULE), *layers, x=x, y=(0, 1), height=62, font_size=8.5)
 
 
+def tenfold(scale):
+    """A logarithmic scale at its own ticks. Each is ten times the one before, so they crowd along the foot, and go up by even steps."""
+    ticks = scale.ticks(3)
+    return shape(rules(x=ticks, y=[scale(tick) for tick in ticks], stroke=RULE), line(scale, stroke=INK, stroke_width=1.6), x=(1, 1000))
+
+
 def curve(scale, along=None):
     return shape(line(scale, stroke=INK, stroke_width=1.6), x=along or scale.domain)
 
@@ -226,7 +232,7 @@ def asked() -> list[Row]:
     return [
         Row("How much more?", "Linear", curve(scales.linear()), warmth, lambda: scales.linear((-250, 500)), lambda: scales.log((1, 500)),
             "Degrees Celsius. As far apart as they differ.", f"{cold} of {len(MEASURED)} are below nought and have no place. Nothing says so."),
-        Row("How many times?", "Logarithmic", curve(scales.log((1, 1000)), (1, 1000)), weight, lambda: scales.log((1e15, 1e28)), lambda: scales.linear((0, 2e27)),
+        Row("How many times?", "Logarithmic", tenfold(scales.log((1, 1000))), weight, lambda: scales.log((1e15, 1e28)), lambda: scales.linear((0, 2e27)),
             "Mass. Twelve powers of ten, and room for each.", "Jupiter, Saturn, and all that is left in a heap."),
         Row("Is it this law?", "Power", curve(scales.power(exponent=1.5)), period, lambda: scales.power((0, 2e6), exponent=1.5), lambda: scales.power((0, 2e6), exponent=1),
             "Days to go round. Straight, and through nought: it is.", "Both bend. Any of many laws would."),
