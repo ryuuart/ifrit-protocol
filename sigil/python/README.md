@@ -8821,6 +8821,21 @@ the sketch's own lines, and the command answers 2.
   renderer, such as `ball.position.x = 1e39`, is refused only as the scene is drawn,
   by the line that made the body. It was meant to be refused where it is written. A
   test should assert that the assignment itself raises.
+- A camera takes some of what no camera can be: an `orthographic` of 0, below 0, that is no finite number or that is `True`, an
+  `orthographic` and a `fov` together, of which the first is used, and a `target` that is its own `position`, which shows nothing. Each
+  was meant to be refused where the camera is made, as a `fov` of 0 is. A test should assert that each raises a `ValueError` or a
+  `TypeError` that names the word. Until then give one of the two, a height above 0, and a target away from the camera.
+- `curves.project` reads a camera of a function sketch as it stands when it is called and does not follow it, so a line drawn on a
+  `canvas` over a scene whose camera moves stays where it was first; with a `fov` that is a computed it raises Python's own
+  `TypeError` for a division; and a camera that looks straight down, which the scene shows with x up the page, is refused by it
+  for lack of an `up`. It was meant to answer for whatever camera the scene shows, now and after it moved. A test should assert that a
+  canvas that draws such a line is painted again as the camera's `position` follows a signal, that a computed `fov` is read, and
+  that from straight above the line lies on the picture of a tube along it. Until then read what moves the camera in the drawing too,
+  make a plain camera of it there, and state `up=(0, 0, -1)` for a plan.
+- `curves.project` parts a closed curve at its own first point as well as where it passes the camera, so a ring of which one piece is
+  seen is two paths, and a dash or a cap shows where the ring was begun. It was meant to be parted only where it is hidden. A
+  test should assert that a ring with its first point in view, seen from inside it, has one subpath. Until then begin the ring at a
+  point behind the camera.
 - `scene.raycast(*scene.ray(x, y))` meets what stands nearer to the camera than its `near`, which is not seen and which `scene.raycast(x, y)`
   passes over. The two were meant to be one question. A test should assert that with a `near` of 0.1 and a sheet 0.05 before the
   camera both answer nothing. Until then ask by `x` and `y`, or leave out what is met at less than `near`.
