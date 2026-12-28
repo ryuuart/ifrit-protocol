@@ -1085,3 +1085,195 @@ def test_a_function_declared_at_the_prompt_takes_over_and_one_that_fails_does_no
     live.step(0.1)
     assert live.image.pixel(5, 5) == (255, 0, 0, 255)
     assert "starting page failed" in live.error and len(reports) == 1
+
+
+# -- drawn at the size it is shown ----------------------------------------------------------
+
+def shown(page, **settings):
+    """A function running live as it is watched, and the pixels a unit and the pixels across of each frame drawn of it."""
+    live = Live(sketch=as_sketch(sketch(**{"size": (300, 200), "fps": 10, "pixel_ratio": 2, **settings})(page)))
+    live.playback.playing = False
+    made = []
+
+    def step(delta=0.0):
+        drawn = live.step(delta)
+        if drawn is not None:
+            made.append((live.status()["pixel_ratio"], drawn.width))
+        return drawn
+
+    return live, step, made
+
+
+def test_a_frame_is_drawn_with_the_pixels_it_is_shown_with_and_never_with_more_than_the_sketchs_own():
+    live, step, made = shown(lambda: box(_square()), size=(1440, 8190))
+    # A sheet this tall is drawn at a small ratio alone here, so the size it has at its own is only reckoned.
+    assert live._shown_ratio() == live.finest_pixel_ratio == live.status()["pixel_ratio"] == 2
+    live.look(0.25)
+    drawn = step()
+    assert (made, drawn.height) == ([(0.25, 360)], 2048)
+    for told, asked in [(1.5, 1.5), (2.0, 2.0), (7.0, 2.0), (1e-6, 256 / 8190), (None, 2.0)]:
+        live.look(told)
+        assert live._shown_ratio() == pytest.approx(asked), told
+    assert live.status()["finest_pixel_ratio"] == 2
+
+
+def test_a_view_has_the_frame_drawn_anew_once_and_runs_no_line_of_the_sketch_again():
+    ran = []
+
+    def page():
+        ran.append("body")
+        return box(_square())
+
+    live, step, made = shown(page)
+    assert step() is not None and step() is None
+    for told, fresh in [(1.0, True), (1.0, False), (1.5, True), (5.0, True), (2.0, False), (9.0, False), (None, False)]:
+        live.look(told)
+        assert (step() is not None) is fresh and step() is None, told
+    assert made == [(2, 600), (1, 300), (1.5, 450), (2, 600)]
+    assert ran == ["body"] and live.playback.time == 0.0
+
+
+def test_a_view_outlives_a_save_and_a_restart_and_holds_for_an_edited_pixel_ratio(tmp_path):
+    source = """
+        from sigil import sketch
+        from sigil.elements import box
+        @sketch(size=(300, 200), pixel_ratio={ratio})
+        def page():
+            return box(background="{ink}")
+    """
+    path = write(tmp_path / "page.py", source.format(ratio=2, ink="#ff0000"))
+    live = Live(path)
+    live.look(1.5)
+    assert live.step(0.0).width == 450
+    write(path, source.format(ratio=2, ink="#00ff00"), later=2)
+    assert live.poll() and live.step(0.0).width == 450
+    write(path, source.format(ratio=1, ink="#00ff00"), later=4)
+    assert live.poll() and live.step(0.0).width == 300
+    write(path, source.format(ratio=2, ink="#0000ff"), later=6)
+    assert live.poll() and live.step(0.0).width == 450
+    live.restart()
+    image = live.step(0.0).image()
+    assert (image.width, image.pixel(5, 5)) == (450, (0, 0, 255, 255))
+
+
+def test_a_pixel_ratio_asked_for_by_name_stands_whatever_the_view():
+    live = Live(sketch=as_sketch(sketch(size=(300, 200), pixel_ratio=2)(lambda: _square())), pixel_ratio=1.25)
+    live.look(0.9)
+    assert live.step(0.0).width == 375
+    live.look(4.0)
+    assert not live._dirty and live.finest_pixel_ratio == 1.25
+
+
+def test_a_frame_drawn_for_a_view_is_the_one_drawn_afresh_for_it(needs_device):
+    def page():
+        return box(box(text("sheet", font_size=40), *(_square() for _ in range(6)), key="card", background="#204060"),
+                   box(image(shader(STILL_SHADE, time=0.5), height=20)), background="#ffffff")
+
+    live, step, _ = shown(page)
+    # Enough frames that what stands is shown from textures of its own.
+    for _ in range(6):
+        live.touch()
+        step()
+    live.look(1.0)
+    after = step().image()
+    fresh, first, _ = shown(page)
+    fresh.look(1.0)
+    drawn = first().image()
+    assert (after.width, after.height) == (drawn.width, drawn.height)
+    assert max(abs(one - other) for one, other in zip(after.rgba8(), drawn.rgba8())) <= 1
+
+
+def _trail():
+    square = _square()
+
+    @use_frame
+    def move(frame):
+        square.translate_x = 200 * frame.time
+
+    return box(image(stack(previous().faded(0.9), canvas_of(square)), width=300, height=200))
+
+
+def canvas_of(thing):
+    tree = Tree(300, 200)
+    tree.render(box(thing, width=300, height=200))
+    return tree
+
+
+def test_a_sketch_that_reads_the_frame_before_stays_at_its_own_size_and_keeps_its_trail(needs_device):
+    def pictures(looks):
+        live, step, made = shown(_trail)
+        live.playback.playing = True
+        images = []
+        for told in looks:
+            if told is not None:
+                live.look(told)
+            images.append(step(0.1).image().rgba8())
+        return images, made
+
+    unseen, plain = pictures([None] * 5)
+    # It is told before the first frame, and as it runs.
+    for looks in ([1.0, None, None, None, None], [None, None, 0.9, 1.0, 5.0]):
+        images, made = pictures(looks)
+        assert made == plain == [(2, 600)] * 5
+        assert images[-1] == unseen[-1]
+    assert len({*unseen}) == 5
+
+
+def test_a_sketch_that_comes_to_read_the_frame_before_goes_to_its_own_size_and_back_as_it_stops(tmp_path, needs_device):
+    source = """
+        from sigil import sketch
+        from sigil.compositor import previous, solid, stack
+        from sigil.elements import box, image
+        @sketch(size=(300, 200), pixel_ratio=2)
+        def page():
+            return box(image({shown}, width=300, height=200))
+    """
+    path = write(tmp_path / "page.py", source.format(shown='solid("#ff0000")'))
+    live = Live(path)
+    live.look(1.0)
+    widths = [live.step(0.0).width]
+    for later, now in enumerate(['stack(solid("#ff0000"), previous().faded(0.5))', 'solid("#00ff00")'], start=1):
+        write(path, source.format(shown=now), later=2 * later)
+        assert live.poll()
+        live.step(0.0)
+        widths.append(live.step(0.0).width)
+    assert widths == [300, 600, 300]
+
+
+def test_the_view_is_told_as_any_input_is_and_one_that_is_no_size_is_reported():
+    reports = []
+    live = Live(sketch=as_sketch(sketch(size=(300, 200), pixel_ratio=2)(lambda: _square())), report=reports.append)
+    live.step(0.0)
+
+    class Viewer:
+        closed = False
+
+        def __init__(self):
+            self.waiting = [[{"type": "view", "pixel_ratio": 1.0}], [{"type": "view", "pixel_ratio": 1.0}],
+                            [{"type": "view", "pixel_ratio": 0}]]
+            self.widths = []
+
+        def events(self):
+            if len(self.waiting) == 1:
+                self.closed = True
+            return self.waiting.pop(0)
+
+        def show(self, drawn, status):
+            self.widths += [] if drawn is None else [(drawn.width, status["pixel_ratio"], status["finest_pixel_ratio"])]
+
+    viewer = Viewer()
+    live.playback.playing = False
+    run(live, viewer, fps=1000)
+    assert viewer.widths == [(300, 1.0, 2)]
+    assert len(reports) == 1 and "a unit is shown with a number of pixels above 0, not 0" in reports[0]
+
+
+def test_a_picture_saved_at_the_prompt_has_the_sketchs_own_size_however_small_it_is_shown(tmp_path):
+    from sigil import io
+
+    live, step, made = shown(lambda: _square())
+    live.look(1.0)
+    step()
+    saved = Prompt(live).names()["save"](str(tmp_path / "frame.png"))
+    assert io.image(saved).width == 600
+    assert step().width == 300 and step() is None

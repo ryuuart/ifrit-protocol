@@ -12,7 +12,9 @@ What the page says is what any other viewer says:
     204 when none came within five seconds. ``X-Frame`` is the frame's
     number and ``X-Status`` the sketch's status as percent-encoded JSON:
     its ``name``, ``width`` and ``height`` in units, ``time``,
-    ``playing``, ``generation`` and ``error``. The body is a PNG. With
+    ``playing``, ``generation``, ``error``, the ``pixel_ratio`` the frame
+    was drawn with, and ``finest_pixel_ratio``, the most it would be drawn
+    with. The body is a PNG. With
     ``&pixels=rgba8`` it is instead the frame's pixels, four bytes each,
     row after row from the top, colour not multiplied by alpha, with
     ``X-Width`` and ``X-Height`` their counts. With ``&pixels=none``
@@ -25,8 +27,10 @@ What the page says is what any other viewer says:
     down or came up there, numbered as a browser numbers them, 0 the main
     one and 2 the second; ``{"type": "wheel", "delta_x", "delta_y"}`` in
     pixels, more than 0 to the right and down; ``{"type": "key", "key",
-    "pressed"}`` with the key named as a browser names it; or
-    ``{"type": "command", "name": "toggle" | "restart"}``.
+    "pressed"}`` with the key named as a browser names it;
+    ``{"type": "view", "pixel_ratio"}`` with how many of the screen's pixels
+    a unit of the sketch is shown with, which the frames from then on are
+    drawn with; or ``{"type": "command", "name": "toggle" | "restart"}``.
 """
 
 from __future__ import annotations

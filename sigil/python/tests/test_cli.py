@@ -515,6 +515,41 @@ def test_a_program_that_named_the_port_is_not_told_the_address(watched, monkeypa
     assert watched("--target", "cpu", "--port", "80") == [ADDRESS]
 
 
+@pytest.mark.parametrize("flags, told", [
+    ((), True), (("--syphon",), True), (("--syphon", "mine"), False), (("--out", "frame.png"), False),
+], ids=["pixels", "a publication for the window", "one by name for another program", "a file"])
+def test_a_view_is_passed_on_where_nobody_else_is_given_the_picture(watched, monkeypatch, tmp_path, flags, told):
+    import sigil.host.preview
+    import sigil.host.syphon
+    import sigil.live
+
+    class Syphon:
+        closed, identity = False, "one"
+
+        def __init__(self, name):
+            self.name = name
+
+        def events(self):
+            return []
+
+        close = events
+
+    view, key = {"type": "view", "pixel_ratio": 0.5}, {"type": "key", "key": "a"}
+    passed = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sigil.host.syphon, "Syphon", Syphon)
+    monkeypatch.setattr(sigil.host.preview.Preview, "events", lambda self: [view, key], raising=False)
+    monkeypatch.setattr(sigil.live, "run", lambda live, host, **more: passed.extend(host.events()))
+    monkeypatch.setattr(_leaving, "with_input", threading.Event)
+    # As the window starts it.
+    watched("--until-eof", "--port", "80", *flags)
+    assert passed == ([view, key] if told else [key])
+    # A publication that nobody but who typed the command could have asked for is another program's.
+    passed.clear()
+    watched("--no-window", *flags)
+    assert passed == ([key] if flags else [view, key])
+
+
 def test_what_is_said_of_the_window_program_tells_none_found_from_none_wanted(tmp_path, monkeypatch, capsys):
     def told():
         assert cli.main(["info"]) == 0

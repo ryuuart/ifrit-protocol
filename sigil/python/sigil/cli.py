@@ -227,11 +227,16 @@ def _render_video(sketch, options) -> int:
 
 
 class _Hosts:
-    """Several hosts driven as one, each told with the status what the others offer."""
+    """Several hosts driven as one, each told with the status what the others offer.
 
-    def __init__(self, hosts: list, offers: dict | None = None):
+    ``whole`` says that one of them wants every frame at the sketch's own
+    size, so how large another shows it is not passed on.
+    """
+
+    def __init__(self, hosts: list, offers: dict | None = None, *, whole: bool = False):
         self.hosts = hosts
         self.offers = offers or {}
+        self.whole = whole
 
     @property
     def closed(self) -> bool:
@@ -243,7 +248,7 @@ class _Hosts:
             host.show(drawn, status)
 
     def events(self) -> list[dict]:
-        return [event for host in self.hosts for event in host.events()]
+        return [event for host in self.hosts for event in host.events() if not (self.whole and event.get("type") == "view")]
 
     def close(self) -> None:
         for host in self.hosts:
@@ -323,6 +328,9 @@ def _live(options, advice: str | None = None) -> int:
     told_already = getattr(options, "until_eof", False) and bool(options.port)
     hosts = []
     offers = {}
+    # What another program or a reader of the file is given is the whole picture, and what the window has the sketch
+    # publish for the window alone may be as small as it is shown there.
+    published = options.syphon is not None and bool(options.syphon or not told_already)
     if options.syphon is not None:
         from .host.syphon import Syphon
 
@@ -338,7 +346,7 @@ def _live(options, advice: str | None = None) -> int:
         # Ahead of the preview, so that a viewer told of a frame finds it published.
         hosts.append(syphon)
         offers["syphon"] = syphon.identity
-        if options.syphon or not told_already:
+        if published:
             print(f"offering {live.session.sketch.name} through Syphon as {syphon.name}", file=sys.stderr)
     if not options.no_preview:
         preview = Preview(8765 if options.port is None else options.port)
@@ -356,7 +364,7 @@ def _live(options, advice: str | None = None) -> int:
     if not hosts:
         print("nothing to show the sketch on: give --out or --syphon, or leave the preview on", file=sys.stderr)
         return 2
-    host = _Hosts(hosts, offers)
+    host = _Hosts(hosts, offers, whole=published or bool(options.out))
 
     prompt = None
     if options.command == "repl":
