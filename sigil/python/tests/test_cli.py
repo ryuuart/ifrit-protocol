@@ -1,5 +1,9 @@
+import argparse
 import os
+import re
 import select
+import shlex
+import shutil
 import signal
 import socket
 import subprocess
@@ -557,6 +561,12 @@ def test_a_port_that_another_program_has_is_told_by_its_number(written, capsys):
     assert told.startswith(f"sigil: no preview can be served at port {port}: ") and "give another with --port" in told
 
 
+def test_what_is_said_of_the_preview_is_refused_where_there_is_to_be_none(written, tmp_path, capsys):
+    for idle in (["--open"], ["--port", "0"]):
+        assert cli.main(["watch", written(COUNTS), "--no-preview", "--duration", "0.1", "--out", str(tmp_path / "latest.png"), *idle]) == 2
+        assert f"--no-preview serves no address for a browser, and {idle[0]} can be said only of one" in capsys.readouterr().err
+
+
 def test_a_transcript_takes_nothing_that_is_said_of_a_picture(written, tmp_path, capsys):
     counts = written(COUNTS)
     for said in (["-o", str(tmp_path / "still.png")], ["--frames", "3"], ["--pixel-ratio", "2"], ["--target", "cpu"],
@@ -616,6 +626,50 @@ def test_a_refusal_names_the_option_as_the_command_line_has_it(written, tmp_path
     assert "which is --target device at the command line" in capsys.readouterr().err
 
 
+def test_the_help_of_every_command_says_what_it_does_and_every_option_what_it_is(monkeypatch, capsys):
+    built = []
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", lambda parser, arguments: built.append(parser) or argparse.Namespace(command=None))
+    _arguments.read([])
+    root, = built
+    commands = next(action for action in root._actions if isinstance(action, argparse._SubParsersAction))
+    assert "sigil COMMAND --help" in root.epilog and len(commands.choices) == len(commands._choices_actions) == 9
+    for name, command in {"": root, **commands.choices}.items():
+        # Text that is a format to argparse is no longer one here.
+        assert command.description and "  sigil " in command.epilog and command.format_help(), name
+        for action in command._actions:
+            assert action.help or action is commands, f"{name} {action.option_strings or action.dest}"
+            # What each choice means is said.
+            assert all(f"{choice}: " in action.help or f"{choice}, when left out: " in action.help
+                       for choice in action.choices or () if action is not commands), f"{name} {action.option_strings}"
+
+
+def test_the_examples_of_the_help_work_as_they_are_printed(tmp_path, monkeypatch, capsys):
+    def examples(*command):
+        with pytest.raises(SystemExit):
+            cli.main([*command, "--help"])
+        # What an example is for stands two spaces and more behind it.
+        return [shlex.split(re.split("  +", line.strip())[0])[1:]
+                for line in capsys.readouterr().out.splitlines() if line.startswith("  sigil ")]
+
+    monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["new", "orbit"]) == 0
+    shutil.copy(capsys.readouterr().out.strip(), "orbit.py")
+    assert [line[0] for line in examples()] == ["info", "new", "watch"]
+    for command in ("render", "watch", "open", "repl", "new", "save", "list", "plates", "info"):
+        lines = examples(command)
+        # Those of each command begin with nothing kept.
+        shutil.rmtree(tmp_path / "book", ignore_errors=True)
+        assert command in [line[0] for line in lines]
+        for line in lines:
+            options = _arguments.read(line)
+            # A video is long to write, and what is shown stays until it is closed.
+            if options.command not in ("watch", "open", "repl") and not getattr(options, "duration", None) and not getattr(options, "max_size", None):
+                assert cli.main(line) == 0, line
+                capsys.readouterr()
+    assert {"orbit.png", "part.png", "plates", "stills"} <= set(os.listdir())
+
+
 def test_a_sketch_written_after_syphon_is_not_taken_for_a_name(written, tmp_path, capsys, monkeypatch):
     counts = written(COUNTS)
     monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))
@@ -631,7 +685,7 @@ def test_a_sketch_written_after_syphon_is_not_taken_for_a_name(written, tmp_path
     for typed in (("watch",), ("watch", "--syphon", "mine"), ("open",)):
         with pytest.raises(SystemExit) as ended:
             cli.main([*typed])
-        assert ended.value.code == 2 and "the following arguments are required: sketch" in capsys.readouterr().err
+        assert ended.value.code == 2 and "the following arguments are required: SKETCH" in capsys.readouterr().err
     # A name is one still, that of a kept sketch among them where another is published.
     for typed, sketch_there in ((("repl", "--syphon", "mine"), None), (("watch", counts, "--syphon", "orbit"), counts), (("repl", "--syphon"), None)):
         assert _arguments.read([*typed]).sketch == sketch_there

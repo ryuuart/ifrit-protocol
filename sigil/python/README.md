@@ -8684,6 +8684,10 @@ numbers.
 
 ## The command line
 
+`python -m sigil --help` says where to begin, and `python -m sigil COMMAND --help` what
+a command does, what each of its options means and how it is typed, with examples. In
+short:
+
 ```
 python -m sigil render SKETCH [-o OUT] [--time T] [--pixel-ratio R]      a still, a video or a clip as OUT ends
                               [--region X,Y,WIDTH,HEIGHT|SELECTOR] [--target auto|cpu|device]

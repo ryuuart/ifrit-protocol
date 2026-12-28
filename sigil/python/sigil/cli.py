@@ -253,6 +253,8 @@ def _live(options, advice: str | None = None) -> int:
 
     if options.command == "repl" and options.sketch and options.size:
         raise ValueError(f"--size is of a sketch started at an empty prompt, and {options.sketch} has a size of its own: give one of them")
+    if options.no_preview and (idle := [flag for flag, said in (("--open", options.open), ("--port", options.port is not None)) if said]):
+        raise ValueError(f"--no-preview serves no address for a browser, and {' and '.join(idle)} can be said only of one: give one of them")
     # Ahead of reading the sketch, which may take long.
     ended = _leaving.with_input() if options.until_eof else None
     if options.sketch:
