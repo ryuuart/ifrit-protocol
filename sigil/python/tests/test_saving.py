@@ -1662,3 +1662,27 @@ def test_a_drag_goes_on_where_the_body_ran_again_while_the_button_was_held(tmp_p
 def click(page):
     for pressed in (True, False):
         page.live.session.pointer(5, 5, pressed)
+
+
+@pytest.mark.parametrize("edit", [
+    ("INK = Ink(255)", "INK = Ink(0)"),
+    ("return canvas(", "return box() if False else canvas("),
+], ids=["the object itself", "the body"])
+def test_a_save_is_taken_where_the_top_of_the_file_makes_an_object_that_is_frozen(tmp_path, edit):
+    page = Saved(tmp_path, """
+        @dataclass(frozen=True)
+        class Ink:
+            red: int
+
+        INK = Ink(255)
+        PAPER = Ink(255)
+
+        @sketch(size=(20, 10), fps=10)
+        def page():
+            return canvas(lambda pen: (pen.no_stroke(), pen.fill(f"#{INK.red:02x}0000"), pen.rect(0, 0, 20, 10)), height=10)
+    """).step(1)
+    assert page.live.image.pixel(5, 5)[0] == 255
+    page.save(edit)
+    page.step()
+    assert page.live.error is None
+    assert page.live.image.pixel(5, 5)[0] == (0 if "Ink(0)" in edit[1] else 255)

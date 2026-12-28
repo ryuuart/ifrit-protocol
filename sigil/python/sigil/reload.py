@@ -72,7 +72,9 @@ def adopt(classes: Iterable[tuple[type, type]]) -> None:
         for made in gc.get_referrers(new):
             if type(made) is new:
                 try:
-                    made.__class__ = old
+                    # Said through `object`, since a class may refuse every
+                    # assignment to what is made of it, as a frozen dataclass does.
+                    object.__setattr__(made, "__class__", old)
                 except TypeError:
                     # The two are laid out otherwise in memory, and it stays what it is.
                     pass
