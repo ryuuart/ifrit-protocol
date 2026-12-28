@@ -1886,7 +1886,7 @@ A layout keeps what setting found, for an author to use:
   left"`. `text_decoration_skip_ink=` is whether a line under or over the
   letters is broken where one reaches into it: `"auto"`, for every letter but
   the characters that stand upright in a column, `"all"`, for those too, or `"none"`
-  (`sketches/lines_and_forms.py`).
+  (`sketches/type_specimen.py`).
 - **Faces.** `font_style=` is `"normal"`, `"italic"`, or `"oblique"`, the
   upright letters leant over by 14 degrees, or by the angle beside it, up to a quarter turn either way:
   `"oblique 20deg"`. A family with no italic is leant over for one, and one
@@ -1984,7 +1984,7 @@ A layout keeps what setting found, for an author to use:
   them is opened by what it lacks, and no other is. They are drawn with
   the layout and are in its `outline()`, but are none of its `glyphs`, so
   glyphs placed one by one or along a path have none beside them
-  (`sketches/notes_and_initials.py`).
+  (`sketches/japanese_page.py`).
 - **Initial letters.** A span's `initial_letter=` makes it an initial, set
   several lines tall with the lines beside it made shorter, where it starts
   the text or a paragraph of it: a letter, or a letter with the quote before
@@ -2185,7 +2185,7 @@ states one is refused: `no_line_start`, `no_line_end`, `hanging_punctuation`,
 `tab_stops`, `direction`, `justification_limits`, `hyphenate_limit_lines`,
 `hyphenate_limit_zone`, `text_align_last`, `text_justify`, `text_box_trim`
 and `text_box_edge`.
-`sketches/japanese_page.py` and `sketches/optical_kerning.py` show the rules of
+`sketches/japanese_page.py` and `sketches/type_specimen.py` show the rules of
 the language, the room between Japanese characters, columns round a shape and the kerning, and
 `sketches/paragraph_setting.py` where lines break, what is left of the white space,
 the indents, the tabs, the limits and the rest of what is of the lines.
@@ -7132,7 +7132,7 @@ they may be, such as above a floor.
 
 To draw many points give `graphics.instances` their arrays:
 `graphics.instances(mark, points.positions, scale=points.values["size"])`.
-`graphics.lines` draws the lines between them. `sketches/flock.py` draws
+`graphics.lines` draws the lines between them. `sketches/forces.py` draws
 birds, drops and threads so.
 
 ## Shapes: `sigil.shapes`
@@ -7285,8 +7285,8 @@ share of it, so `size` alone makes it larger:
   origin, so every stroke drawn from one place shares it, and it moves
   where the pen is moved
 
-`sketches/brush_dynamics.py` shows what one of these settings changes at a
-time.
+`sketches/brushes.py` shows what each of these settings changes by itself,
+under each thing that a hand tells.
 
 **The hand.** `pressure=`, `speed=`, `tilt=`, `azimuth=` and `twist=` are
 what the hand did: one number for the whole path, or a run of them spread
@@ -7310,7 +7310,7 @@ for each dab, over the stretch `over=(0, 1)`. A setting may have several.
 `position`, `rotate`, `scale` and `opacity`, for a sketch that puts
 something of its own there; they are the sketch's to write into. A stroke is
 one operation of the picture however many dabs it has. It needs NumPy
-(`sketches/brush_engine_atlas.py`).
+(`sketches/brushes.py`).
 
 **Bands, hatching and washes.** Two makers of paths and one more verb:
 
@@ -7963,7 +7963,7 @@ graphics.image(masks.mask(leaves, linear_gradient("to right", "black", "transpar
 A mask by alpha is vectors, so a frame that is one, or a `stack` with one
 in it, needs a graphics device only where its drawings do. By luminance it
 needs one, as a tile does, and as `image` does for any drawing shown in
-another. `sketches/masks_and_tiles.py` shows each.
+another. `sketches/layers_and_mattes.py` shows each.
 
 ## Running one: `sigil.session`
 
