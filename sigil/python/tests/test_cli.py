@@ -10,7 +10,7 @@ import pytest
 from PIL import Image as Pillow
 
 import sigil
-from sigil import _leaving, _window, cli, sketch
+from sigil import _arguments, _leaving, _window, cli, sketch
 from sigil.session import Drawn
 from sigil.video import Video
 
@@ -528,6 +528,27 @@ def test_a_program_that_named_the_port_is_not_told_the_address(watched, monkeypa
     assert watched("--target", "cpu", "--until-eof", "--port", "80") == []
     assert watched("--target", "cpu", "--until-eof", "--port", "0") == [ADDRESS]
     assert watched("--target", "cpu", "--port", "80") == [ADDRESS]
+
+
+def test_a_sketch_written_after_syphon_is_not_taken_for_a_name(written, tmp_path, capsys, monkeypatch):
+    counts = written(COUNTS)
+    monkeypatch.setenv("SIGIL_SKETCHBOOK", str(tmp_path / "book"))
+    assert cli.main(["save", counts, "orbit"]) == 0
+    for typed, taken in ((("watch", "--syphon", counts), counts), (("watch", "--syphon", "orbit"), "orbit"), (("open", "--syphon", counts), counts),
+                         (("repl", "--syphon", counts), counts), (("repl", "--syphon", "orbit"), "orbit"), (("repl", "--syphon", "gone.py"), "gone.py"),
+                         (("watch", "orbit", "--syphon", counts), counts)):
+        with pytest.raises(SystemExit) as ended:
+            cli.main([*typed])
+        told = capsys.readouterr().err
+        assert ended.value.code == 2, typed
+        assert f"'{taken}' is a sketch: write the sketch first, as in `sigil {typed[0]} {taken} --syphon`" in told, typed
+    for typed in (("watch",), ("watch", "--syphon", "mine"), ("open",)):
+        with pytest.raises(SystemExit) as ended:
+            cli.main([*typed])
+        assert ended.value.code == 2 and "the following arguments are required: sketch" in capsys.readouterr().err
+    # A name is one still, that of a kept sketch among them where another is published.
+    for typed, sketch_there in ((("repl", "--syphon", "mine"), None), (("watch", counts, "--syphon", "orbit"), counts), (("repl", "--syphon"), None)):
+        assert _arguments.read([*typed]).sketch == sketch_there
 
 
 @pytest.mark.parametrize("flags, told", [

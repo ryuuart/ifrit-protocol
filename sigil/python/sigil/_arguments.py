@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 
+from . import sketchbook
+
 __all__ = ["read"]
 
 
@@ -33,11 +35,13 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
                                                            "then of fewer frames, then narrower until it is no larger")
     render.add_argument("--transcript", action="store_true", help="print the frame as text instead of drawing it")
 
+    lives = {}
     for name, summary in (("watch", "show a sketch in a window, or in a browser, and reload it on save"),
                           ("open", "the same in the default browser"),
                           ("repl", "show a sketch in a browser and open a prompt inside it")):
-        live = commands.add_parser(name, help=summary)
-        live.add_argument("sketch", nargs="?" if name == "repl" else None)
+        live = lives[name] = commands.add_parser(name, help=summary)
+        # Left out it is refused below, where what was taken for the name after --syphon is known.
+        live.add_argument("sketch", nargs="?")
         if name == "watch":
             live.add_argument("--window", action=argparse.BooleanOptionalAction,
                               help="show the sketch in a window, or in none but at an address for a browser; when neither is "
@@ -84,4 +88,25 @@ def read(arguments: list[str] | None = None) -> argparse.Namespace:
 
     commands.add_parser("info", help="say what this machine draws with")
 
-    return parser.parse_args(arguments)
+    options = parser.parse_args(arguments)
+    if options.command in lives:
+        _place_sketch(lives[options.command], options)
+    return options
+
+
+def _place_sketch(parser: argparse.ArgumentParser, options: argparse.Namespace) -> None:
+    """Refuses a sketch written where the name after ``--syphon`` goes, and none where the command needs one."""
+    for name in options.syphon or ():
+        # A name may be that of a kept sketch too, as one to publish another sketch under is, but no name ends in .py.
+        if name.endswith(".py") or options.sketch is None and _is_a_sketch(name):
+            parser.error(f"--syphon takes a name to publish under, and '{name}' is a sketch: "
+                         f"write the sketch first, as in `{parser.prog} {name} --syphon`")
+    if options.sketch is None and options.command != "repl":
+        parser.error("the following arguments are required: sketch")
+
+
+def _is_a_sketch(name: str) -> bool:
+    try:
+        return bool(name and sketchbook.find(name))
+    except FileNotFoundError:
+        return False
