@@ -1,4 +1,4 @@
-## Known limits
+# Known limits
 
 - An element that states nothing but children, a key and classes, and one that is a
   bare text, notes no line where it is a value, in a class or in what a signal

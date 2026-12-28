@@ -1,4 +1,4 @@
-## A drawing as a surface: `sigil.surface`
+# A drawing as a surface: `sigil.surface`
 
 A material's maps are drawings, and `sigil.surface` makes them from the
 drawing the material wears, so it is painted once and lit as more than a
@@ -63,4 +63,3 @@ straight to a material; one of a generated fill alone is given a size,
 `texture(title, density=2)` makes every map of a relief as fine as the
 drawing. A map holds 256 levels, so a slope that is long and gentle and
 deep shows them as contours under a glancing light.
-

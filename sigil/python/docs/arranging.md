@@ -1,4 +1,4 @@
-## Arranging: `sigil.arrange`
+# Arranging: `sigil.arrange`
 
 Where a run of things goes, and which way each one faces. These functions
 answer places and draw nothing:
@@ -79,4 +79,3 @@ to face back along it, an angle to stand at that angle everywhere (`0` is
 upright), or a word and an angle: `"auto -90deg"` points a drawing's x
 axis out from a ring. A path that does not change is best arranged once
 and its places kept, since they are values.
-

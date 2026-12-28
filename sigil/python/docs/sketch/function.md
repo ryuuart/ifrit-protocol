@@ -1,4 +1,4 @@
-### A sketch that is a function
+# A sketch that is a function
 
 A function under `@sketch` takes no argument and returns the one element that
 fills the frame. Its body runs once. It makes the elements and the functions
@@ -34,9 +34,9 @@ is part of the body, and may use whatever the body may.
 sketch's clock as a live value: `time()` is another in every frame. It goes
 wherever a signal goes, `box(rotate=time)`, and is read in the function of a
 canvas and in a computed, `computed(lambda: f"{time():.1f} seconds")`, which
-*Values that change* tells of. It is the very same live value each time a save has the body run again, but where that
+[*Values that change*](../signals.md) tells of. It is the very same live value each time a save has the body run again, but where that
 edited the settings in `@sketch(...)` too. `sigil.use_bounds(card)` is asked likewise, for
-where a thing is seen: *What is to follow a thing*, below.
+where a thing is seen: [*What is to follow a thing*](measuring.md), below.
 
 | What | Runs |
 | --- | --- |
@@ -109,8 +109,8 @@ def orbit():
   `"pre-wrap"`. It is never what a rule states, what is handed
   down or what a transition is on its way through: that is `dot.computed_style`.
   Where the thing is seen is
-  `dot.bounds`, and what else is worked out of it is told of below, under *Where a
-  thing is*. A few are read as
+  `dot.bounds`, and what else is worked out of it is told of below, under [*Where a
+  thing is*](measuring.md). A few are read as
   what their text says and not as the text: `classes` as a frozenset of names, `stylesheet` as a `Stylesheet`,
   `border`, `outline` and one side's border as `(width, style, colour)`,
   `transition` with every part spelled out, and `text_decoration`, `text_emphasis`
@@ -181,7 +181,7 @@ every whole step the clock has passed since the body ran, with that for
 `frame.delta` and the step's own time for `frame.time`. A frame goes so:
 
 1. The handlers of what the pointer and the keys did since the last frame are
-   called, as *What a thing hears* tells. Everything is still where the last
+   called, as [*What a thing hears*](events.md) tells. Everything is still where the last
    picture had it.
 2. The time is told. What a transition is moving is brought to where this frame shows it, and what
    has gone by then ends. A thing no picture has shown yet is left as it was
@@ -219,8 +219,8 @@ on by itself: a transition or an animation, a video that plays, a shader that
 reads `frame.time` or the picture before, a guest that sends one.
 
 **A scene in space is an element too**, `scene(cuboid(1, 1, 1), point_light())`,
-and its bodies are things that are assigned to as these are: *A scene in a
-sketch that is a function*, under *Worlds*, tells of it.
+and its bodies are things that are assigned to as these are: [*A scene in a
+sketch that is a function*](../scenes.md), under [*Worlds*](../worlds.md), tells of it.
 
 **A thing is made in the body.** One made at the top of the file, in a
 computed, in a drawing, or in a cleanup would belong to nothing or be made
@@ -343,7 +343,7 @@ def watches():
   hundred rounds it is an error that names the component.
 - **Two equal items are two rows.** `each([*"hello"], letter)` shows five, and a
   list that loses one `l` ends one row. Which row an item has as the list changes is
-  told under *A list and a condition*.
+  told under [*A list and a condition*](../elements/over-time.md#a-list-and-a-condition).
 - **A row whose component raises, or answers what is no child, keeps no other out.** A
   list that becomes `a, bad, c` shows `a` and `c`, each at its place, and what the body
   of `bad` had made has ended. A host names the row and what was raised, by the lines of
@@ -398,7 +398,7 @@ the same function writes the signal, so one that is shown and then written over
 goes unsaid. What is read after the last writing is warned of.
 
 **What the body opened, it closes,** but for a feed, which is closed by itself, and goes on over a
-save: *Messages from outside*. `sigil.on_cleanup(function)` has a function
+save: [*Messages from outside*](../messages.md). `sigil.on_cleanup(function)` has a function
 of no arguments called once when its component ends. The body of the sketch ends
 when that is closed or started again, when a save has had it run again and that
 new run has drawn, and also when it raises after that line. A row ends when it is
@@ -673,4 +673,3 @@ called before the picture and not after.
 The decorator takes the same settings as over a class but `time_step`, since a
 function has no `update` and gives each of its steps a length of its own. `sketches/hello_function.py` is a small one to
 start from.
-

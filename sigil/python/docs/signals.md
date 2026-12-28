@@ -1,4 +1,4 @@
-## Values that change: `sigil.signals`
+# Values that change: `sigil.signals`
 
 A signal holds a value that is written. A computed is a value worked out
 from others by a function of no arguments, kept until something the
@@ -125,7 +125,7 @@ gives that one: `box(width=dial.level)`.
 computed raise `RuntimeError` at that line and stay as they were, since a frame may be in the middle of
 reading them. They are known by the thread that made them, so one is made in the body or at the top of a file, and one that
 another thread made is refused where the sketch reads it. What another thread has to say is brought over by a feed:
-`Feed(source, on_message=lambda message: level.set(message.data))`, as *Messages from outside* tells, where
+`Feed(source, on_message=lambda message: level.set(message.data))`, as [*Messages from outside*](messages.md) tells, where
 `source` starts the thread. So `computed` takes no `async def`, which it refuses where it is given: what
 that answers is only to be waited for. The things of the tree, `label.content = "on air"`, are of the sketch's
 thread too, but nothing refuses it where another assigns to them: what a frame that is being drawn then
@@ -151,10 +151,10 @@ its companion library solid-primitives. What differs here from there, and why:
 
 `each(items, component)` and `when(condition, component)` of the same module
 answer computeds too: of what a component makes for every item of a list, and
-of what one makes while a condition holds. *A list and a condition* below
+of what one makes while a condition holds. [*A list and a condition*](elements/over-time.md#a-list-and-a-condition) below
 tells of them.
 
-Elements take both where a value goes, as *An element that follows a signal*
+Elements take both where a value goes, as [*An element that follows a signal*](elements/over-time.md#an-element-that-follows-a-signal)
 tells. A function alone is not followed, and `width=lambda: count() * 2` is refused
 where it is written: wrap it, `width=computed(lambda: count() * 2)`. Whatever else keeps something worked out from a value (a meter that
 prints, a plot, a plug-in's drawing) follows the value the way the element
@@ -195,5 +195,4 @@ write of a signal in it is refused, and so is asking a tree that follows it
 where something is. `close()` ends it, and one that is let go
 of is closed. A layout and a kind of elements follow a value so as well, and
 have the tree marked by what `notify` is given: `layout.rearrange`,
-`placed.repaint` or `placed.remeasure`, which *Components* tells of.
-
+`placed.repaint` or `placed.remeasure`, which [*Components*](elements/extending.md) tells of.

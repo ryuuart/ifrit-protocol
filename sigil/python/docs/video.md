@@ -1,4 +1,4 @@
-## A video file: `sigil.video`
+# A video file: `sigil.video`
 
 `sigil.video.Video(path)` is a video file, made in `setup` and kept, or in
 the body of a sketch that is a function, whose picture is the frame of the sketch's present time. `sigil.video.save`
@@ -113,4 +113,3 @@ at once than it did before; one that a program writes over in place is
 refused by name once the video comes round or is sent elsewhere. Of a
 `.mp4`, a `.mov` and a `.webm` `save` takes how finely to code from the size
 and the rate of the frames, and has no word for it.
-

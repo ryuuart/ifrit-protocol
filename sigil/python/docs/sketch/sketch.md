@@ -1,8 +1,8 @@
-## A sketch
+# A sketch
 
 A sketch is a class or a function under `@sketch`. A class is asked for
 the whole of what is shown in every frame, by its `draw`; a function runs
-once, as *A sketch that is a function* below tells. A class:
+once, as [*A sketch that is a function*](function.md) below tells. A class:
 
 ```python
 from math import sin
@@ -70,7 +70,7 @@ takes an argument:
 A class that defines `describe`, `world`, `compose`, `pointer` or `key`
 is refused where it is declared, with what to write instead.
 
-### What a sketch is given
+## What a sketch is given
 
 Before `setup` runs, the instance of a class finds `self.context`, a
 `sigil.context.Context`. The context only holds its parts, and each part
@@ -94,7 +94,7 @@ is a class that works with no sketch at all:
   tree in every frame, and is there to be asked and changed: `find(key)`,
   `bounds(key)`, `hit_test(x, y)`.
 
-### A description
+## A description
 
 One element returned from `draw` is rendered into `self.context.tree`
 every frame, and that tree is what is shown. The tree is told the clock's
@@ -186,7 +186,7 @@ class Levels:
 ```
 
 A list whose rows come and go is written with `each`, and what is there only
-while a condition holds with `when`, as *A list and a condition* below tells. A
+while a condition holds with `when`, as [*A list and a condition*](../elements/over-time.md#a-list-and-a-condition) below tells. A
 sketch may as well describe everything again, from `draw` or with
 `self.context.tree.render`.
 
@@ -204,7 +204,7 @@ times 16 there, whatever `font_size` the element states, and `tree.measure`
 measures in the type and the stylesheets the tree was made with, which are
 none. A sketch that needs either otherwise holds a tree of its own.
 
-### What else `draw` shows
+## What else `draw` shows
 
 When `draw` returns nothing, the frame is the canvas. It may also return
 a maker, or a composition of makers; a `layer(...)` by itself is
@@ -263,7 +263,7 @@ returns nothing, leaves the canvas empty and the instance holds makers of
 its own, or a description stands in the sketch's tree, the sketch is told
 once that `draw` probably meant to return them.
 
-### Time
+## Time
 
 The clock is the caller's. Nothing reads the time of day, so the same
 calls give the same frames on any machine. The session owns a fixed step,
@@ -289,7 +289,7 @@ A live host keeps time across reloads, and moves the clock at most
 sketch whose frames are longer than that, so a stall is not followed by
 every step it missed.
 
-### Input
+## Input
 
 A host tells the session where the pointer is with `Session.pointer(x, y,
 pressed)`, which keys go down and up with `Session.key(name,
@@ -300,4 +300,3 @@ A sketch reads the rest in `update`. A press or a release belongs
 to the first step after it: `just_pressed` is true in exactly that
 `update`, however many frames or steps come between, and still true if
 the pointer was let go before the step came. `draw` sees no edges.
-

@@ -1,4 +1,4 @@
-## Running one: `sigil.session`
+# Running one: `sigil.session`
 
 ```python
 import sigil
@@ -163,4 +163,3 @@ something else has set it since. The collector still runs.
 `sigil.Session(sketch, fewer_collections=False)` leaves it alone. A program
 that makes sessions of its own calls `session.finish()` on each, or lets go
 of it and of its frames, since a `ComposedFrame` holds the session it came from.
-

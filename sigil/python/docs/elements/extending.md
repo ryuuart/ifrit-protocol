@@ -1,3 +1,5 @@
+# Painting steps, layouts and kinds of your own
+
 The usual painting is two steps of `sigil.elements.paint`: `paint.box`,
 the element's shadows, background and border as it declares them, then
 `paint.content`, what its kind shows. The parts of `paint.box` are steps
@@ -447,7 +449,7 @@ image, or `align_items="flex-start"` on the box, leaves it 40 by 20. It
 shows a composition too, which has no size and so takes the room the
 element declares, and is made at that room's size. A picture file is given by
 its path, `image("harbour.jpeg")`, which starts from the sketch's own file; see
-*Data in and out*. Anything else is refused
+[*Data in and out*](../data.md). Anything else is refused
 where it is written: an array is read with `sigil.io.image`, as is a file that a
 signal is to hold, and a `Picture`, which has no size of its own, is shown by giving the graphics,
 the tree or the page that drew it, or drawn in a `canvas`.
@@ -481,4 +483,3 @@ type scale and stylesheet (`sigil.kit.PALETTE`, `sigil.kit.PAGE_STYLESHEET`),
 say where the key stands, and `sigil.kit.orbit_camera(time, radius, height)`
 for a camera that goes round a `target` once every `period` seconds, a number,
 the other way where that is negative.
-

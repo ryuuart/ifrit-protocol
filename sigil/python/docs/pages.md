@@ -1,4 +1,4 @@
-## Pages: `sigil.page`
+# Pages: `sigil.page`
 
 A page is a tree of elements styled by CSS. An element is a function
 call: `div(...)`, `p(...)`, `h1(...)`, `row(...)`, `column(...)` and the
@@ -55,4 +55,3 @@ the engine was looked for and how to build it. It is looked for at the
 file `SIGIL_PAGE_ENGINE` names, then beside the package's extension, then
 where `cargo build --release` in `sigil/engines/blitz` puts it in a
 checkout.
-

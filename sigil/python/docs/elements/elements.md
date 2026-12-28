@@ -1,19 +1,19 @@
-## Components: `sigil.elements`
+# Components: `sigil.elements`
 
 Sigil's own components are a tree of elements laid out in boxes and
 painted by the drawing verbs. An element is a function call and a plain
 value, not changed after it is made: setting anything on one is refused,
 and another is described instead, or a mounted one restated with
 `placed.set`. Only in the body of a sketch that is a function is it a thing that
-is changed by assigning to it, as *A sketch that is a function* tells, and equal
+is changed by assigning to it, as [*A sketch that is a function*](../sketch/function.md) tells, and equal
 to nothing but itself. `box(...)` stacks its children
 downward, `row(...)` runs them across, `grid(...)` fills tracks,
 `text(...)` is text. Children are
 positional, lists and generators among them are opened in order, a
 string or a number is text, and `None`, `True` and `False` are nothing,
 so `condition and child` is a child or nothing; `0` and `""` are text. A
-signal or a computed is whatever its value is, as *A child that is a
-signal or a computed* below says. A
+signal or a computed is whatever its value is, as [*A child that is a
+signal or a computed*](over-time.md#a-child-that-is-a-signal-or-a-computed) below says. A
 dict, a set and bytes are refused: the first two hold no children in an
 order, and bytes are not text. Two elements are equal when they hold
 equal children and state the same, each declaration as it is read:
@@ -248,7 +248,7 @@ by its `name`) or `*`, any number of `.name`, and `:root`, `:hover` and
 the element the stylesheet was given to; for a tree's stylesheet that is the
 surface, whose own declarations are the tree's keywords. `:hover` and `:active`
 hold for a thing of a sketch that is a function while the pointer is over it
-or pressed on it, as *What a thing hears* tells. Any other form
+or pressed on it, as [*What a thing hears*](../sketch/events.md) tells. Any other form
 (a combinator such as a space or `>`, another pseudo-class, an id, an
 attribute) is not matched, and is refused when the rule is written,
 saying which form it is.
@@ -349,4 +349,3 @@ broken, by the shorthand `transition`, or within CSS text. A paint step
 reads the ones in force as `placed.inherited["variables"]`. A variable
 itself changes at once, whatever a `transition` names; a declaration that
 takes one moves to its new value as to any other.
-

@@ -1,4 +1,4 @@
-## A sheet that is finished: `sigil.finishing`
+# A sheet that is finished: `sigil.finishing`
 
 `sigil.finishing` prints on paper: ink, foil stamped by a die, leaf laid by
 hand, varnish, and the sheet itself pushed up or down. It is an extra,
@@ -168,4 +168,3 @@ Its limits:
   paper has one colour. A test should assert that the message names it.
 - A height is over the sheet and not over what is there: a panel pushed down inside one
   pushed up goes down past the sheet.
-

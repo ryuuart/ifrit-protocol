@@ -1,4 +1,4 @@
-### An element over time
+# An element over time
 
 An element may say how it changes, what it starts from and what it ends
 as. The sketch describes what is there now, and the tree moves it there on
@@ -89,7 +89,7 @@ when it was last told a time itself, or shows what is stated, and any other
 maker is painted at 0. A still at a moment is the moment a run comes to, and in a
 frame where nothing changes the tree does no work for any of this.
 
-### An element that follows a signal
+## An element that follows a signal
 
 A signal or a computed of `sigil.signals` stands where a value goes in a
 description. The element shows the value it has now, and when it changes
@@ -190,7 +190,7 @@ notes.
   answers the whole gradient or shadow is followed:
   `background=computed(lambda: linear_gradient(low(), "#000000"))`.
 
-### A condition, and styles that come and go
+## A condition, and styles that come and go
 
 **A condition is a class.** A dictionary among the classes has a condition for
 each name, a signal, a computed or a plain value, and the element carries the
@@ -264,7 +264,7 @@ among it. The error names the element, the signal and the rule. A `Stylesheet` i
 value and a rule's declarations are plain, so neither holds a signal: a rule takes
 one through `var()`, as above. A tree's own `stylesheet=` stays as it was made.
 
-### A child that is a signal or a computed
+## A child that is a signal or a computed
 
 A signal or a computed stands among the children of an element too, or is
 the whole of what `tree.render` is given. Its value is whatever a child may
@@ -344,13 +344,13 @@ finished and what it reads would not be followed: answer a list. A function
 that is not a computed is refused too: `box(lambda: ...)` is
 `box(computed(lambda: ...))`.
 
-### A list and a condition
+## A list and a condition
 
 `each(items, component)` is a row for every item of a list, and
 `when(condition, component)` is there while a condition holds. A *component* is a
 function from data to whatever a child may be. Both answer a computed, so they
 stand wherever a child does. In the body of a sketch that is a function each row
-is a component whose body runs once, as *A sketch that is a function* above
+is a component whose body runs once, as [*A sketch that is a function*](../sketch/function.md) above
 tells. What is said here is so there too, where it does not say otherwise:
 
 ```python
@@ -478,11 +478,10 @@ page there is, and once more as another comes.
 what is no child, changes nothing of the list where no body holds it, and the error
 names the list and the item. In a body a row whose component raises or answers what is
 no child keeps no other out, and neither does a new row with a live value that raises, or with
-a value that the layout refuses, as *A sketch that is a function* tells. Given to either, a function that is not a computed is refused,
+a value that the layout refuses, as [*A sketch that is a function*](../sketch/function.md) tells. Given to either, a function that is not a computed is refused,
 `each(lambda: ..., card)`, and so is an element where the component goes, which is
 given without calling it.
 
 **In a `draw`,** which describes everything in every frame, write
 `[card(item) for item in items]`. An `each` called there is a new one in each
 frame and makes every row anew, which shows the same and costs more.
-

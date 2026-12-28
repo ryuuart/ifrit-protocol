@@ -1,4 +1,4 @@
-## Plots: `sigil.plot`
+# Plots: `sigil.plot`
 
 `sigil.plot` draws data by two scales, in whatever box layout gives it. It
 is an extra, imported by its own name: nothing else in the package needs it
@@ -131,4 +131,3 @@ layers, one or a list, and the scales may be signals, and the plot follows them.
 `paint(graphics, *layers, within=)`,
 from the same module, draws a plot on a graphics with no tree, in its
 fill and its type.
-

@@ -1,4 +1,4 @@
-### The house's pieces: `sigil.kit`
+# The house's pieces: `sigil.kit`
 
 A sheet of specimens is made of pieces, each a function that answers an
 element, and `sigil.kit.STYLESHEET` is the stylesheet that styles them
@@ -413,4 +413,3 @@ a `.section`, and `ruled=False` draws no rule. The palette is there as custom
 properties, `var(--warm)`. A name or a caption that wraps in one figure of a
 comparison moves what is under it in that figure alone, so what is to be
 compared is written to one length of lines.
-

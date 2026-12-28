@@ -1,4 +1,4 @@
-## Fills: `sigil.fills`
+# Fills: `sigil.fills`
 
 Fills that are worked out and not drawn: patterns, noise, grain, and
 colours laid by how far a shape is. Each function answers what `shader`
@@ -65,4 +65,3 @@ The numbers are uniforms and only how many colours there are changes the
 program, so a fill that moves with the clock is compiled once:
 `stripes("gold", "navy", y=time * 20)`. A fill of the sketch's own is a
 `shader`. A frame with a fill needs a graphics device.
-

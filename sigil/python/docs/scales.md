@@ -1,4 +1,4 @@
-## Scales: `sigil.scales`
+# Scales: `sigil.scales`
 
 A scale carries a value of the data to the place, or the colour, that
 stands for it. It is a value, called with a datum:
@@ -41,4 +41,3 @@ format of Python's (`".0%"`, `"%H:%M"`), text that holds one
 (`"{:g} cm"`), or a function. A value a log scale has no place for is
 answered `nan`. Every scale but `time`, `band` and `point` takes a NumPy
 array and gives one back.
-

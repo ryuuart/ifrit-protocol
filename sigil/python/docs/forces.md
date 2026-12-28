@@ -1,4 +1,4 @@
-## Points under forces: `sigil.physics`
+# Points under forces: `sigil.physics`
 
 Particles, a flock, a rope and a cloth are one thing, `Points`: arrays of
 positions and velocities that a sketch makes in `setup` and moves on in
@@ -72,4 +72,3 @@ To draw many points give `graphics.instances` their arrays:
 `graphics.instances(mark, points.positions, scale=points.values["size"])`.
 `graphics.lines` draws the lines between them. `sketches/forces.py` draws
 birds, drops and threads so.
-

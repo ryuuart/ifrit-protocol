@@ -1,4 +1,4 @@
-## Drawing: `sigil.draw`
+# Drawing: `sigil.draw`
 
 A `Graphics` is a surface and the verbs that draw on it, recorded into a
 `Picture`. Lengths are units with y running down, angles are radians, and
@@ -197,4 +197,3 @@ a line by a distance along it and not across the page, see
 The values every module shares, `sigil.Path`, `sigil.Picture`,
 `sigil.Gradient` and `sigil.Image`, are imported from the package
 itself, not from the module that uses them.
-

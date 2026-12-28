@@ -1,3 +1,5 @@
+# The tree: `sigil.elements.Tree`
+
 `sigil.elements.Tree(width, height, **declared)` is the surface and a
 maker. A sketch has one, `self.context.tree`, which the description its
 `draw` returns is rendered into. It makes another in `setup` where it shows
@@ -255,4 +257,3 @@ so a sketch can stand between any two:
   function that adds to it. The pen starts with the element's colour as its
   fill and the element's type as its own, as a `canvas` does, and its
   stroke is black.
-

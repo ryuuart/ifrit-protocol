@@ -1,3 +1,5 @@
+# Where a thing is, and what it touches
+
 **Where a thing is, and what it touches, is asked of the thing,** in a function
 under `@use_frame`. A sketch keeps no copy of a size or a place that the layout
 and the stylesheet settle:
@@ -218,7 +220,7 @@ def marked():
   one shape, as most do with `fi`, have an equal share of it each, so any letter that
   is seen has a rectangle; an accent, or a part of an emoji, has the whole of what it
   is seen in. It is where the words are set, so what a `move=` does to each letter is
-  not in it, and a large first letter has a rectangle one line tall (*Known limits*). What is put there by `left` and
+  not in it, and a large first letter has a rectangle one line tall ([*Known limits*](../known-limits.md)). What is put there by `left` and
   `top` in something else than the page is put at `holder.to_local(spot.x, spot.y)`.
 - **`thing.text`** is the `TextLayout` it is set as: its `lines`, each with its
   `start`, `end`, `baseline` and `width`, its `glyphs`, and `text`, all the
@@ -301,4 +303,3 @@ and Pixi's `containsPoint` take.
 
 `sketches/collisions_function.py` is pieces of many shapes that drift, turn, and
 are asked in every frame what they touch.
-

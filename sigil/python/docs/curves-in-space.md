@@ -1,4 +1,4 @@
-## Curves in space: `sigil.curves`
+# Curves in space: `sigil.curves`
 
 `sigil.curves.curve(points)` is the smooth curve through points in space,
 with the `tension` and `closed` that `sigil.shapes.curve` has in the
@@ -80,4 +80,3 @@ tighter than a tube's radius folds the tube into itself.
 A curve and what is made of it are values, and the same arguments answer the
 same mesh, so any of it may stand in `draw`. It needs NumPy
 (`sketches/mesh_generators.py`).
-

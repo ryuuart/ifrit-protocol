@@ -1,4 +1,4 @@
-## The glyphs of a text: `sigil.glyphs`
+# The glyphs of a text: `sigil.glyphs`
 
 ```python
 from sigil import Graphics, glyphs, text
@@ -77,4 +77,3 @@ that a letter goes on changing for, or two shares, `settle=(0.35, 0.95)`,
 for chance to give each its own between, and `origin=`, `each`, `total` and
 `duration` are as for `enter`. `sketches/moving_type.py` shows each, and moves
 written for one text: a sung line, and letters that give as bodies do.
-

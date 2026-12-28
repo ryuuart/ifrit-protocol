@@ -1,4 +1,4 @@
-## Shapes: `sigil.shapes`
+# Shapes: `sigil.shapes`
 
 Each function answers a `sigil.Path`, which the pen draws with
 `graphics.path`, an element takes as its `border_shape` and a layer takes as
@@ -80,4 +80,3 @@ box(width=120, height=80, background="#8bd0bd",
 box(width=96, height=96, background="#8bd0bd",
     border_shape=shapes.rounded(shapes.inscribed(shapes.star(5)), 9))
 ```
-

@@ -1,3 +1,5 @@
+# How an element is painted
+
 An element is painted in one order, each step over the one before: the
 shadows its box casts outward, its background, the shadows cast into it, its
 border, its own content (text, an image, a canvas), what it holds, its
@@ -272,4 +274,3 @@ its origin, then slid. That is CSS's order, so `rotate` and `scale` turn
 and scale where on the path it stands too, and `offset_rotate` turns it
 where it stands. `placed.transform` is what they come to, as a
 `sigil.geometry.Transform`.
-

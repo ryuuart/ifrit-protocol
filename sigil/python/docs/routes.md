@@ -1,4 +1,4 @@
-## Curves and wires: `sigil.route`
+# Curves and wires: `sigil.route`
 
 `sigil.shapes.curve(points)` is the smooth curve through a run of points,
 and `sigil.route.wire(source, target)` a line from one box to another.
@@ -53,4 +53,3 @@ and the size of its `place`, and first translates back by the holder's own
 
 `sigil.arrange.nearest(path, x, y)` is the place on any path nearest a
 point, such as the pointer's.
-

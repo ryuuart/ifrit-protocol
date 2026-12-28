@@ -1,4 +1,4 @@
-## Text: `sigil.text`
+# Text: `sigil.text`
 
 `sigil.text.layout(text, width=..., text_align=..., spans=..., **style)`
 sets text and returns a `TextLayout`: its `width`, `height`, `lines`, and
@@ -489,4 +489,3 @@ again in the faces there are now, and a `TextLayout` stays as it was set. A
 file that is not there raises `FileNotFoundError`, or whichever `OSError`
 opening it raises, and what is no font a `ValueError`; a font packed for the
 web, as WOFF, is refused so too. The CSS of a page finds installed fonts alone.
-

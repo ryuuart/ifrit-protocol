@@ -1,10 +1,10 @@
-## Live: `sigil.live`, `sigil.prompt`
+# Live: `sigil.live`, `sigil.prompt`
 
 `python -m sigil watch SKETCH` shows a sketch and reads
 it again when its file, or a file it imports from beside itself, is
 saved. Typed at a terminal it opens a window, where the program for one is
 found; everywhere else it serves the sketch at an address for a browser, which it
-prints. *Where a sketch is shown*, below, has the ways to say which. Saving does not start the sketch again: the running instance
+prints. [*Where a sketch is shown*](#where-a-sketch-is-shown), below, has the ways to say which. Saving does not start the sketch again: the running instance
 keeps its data and its clock and takes the new code, and `setup` does
 not run. Every class the file defines is changed in place, so instances
 of the file's helper classes take their new methods too and stay
@@ -155,7 +155,7 @@ the names anew. So does an edited `__init__` or field what the class made. A par
 for it, and with its default where that gives nothing. A variable that holds a thing the
 body made, a maker such as a `Graphics`, or what is open until it is closed, such
 as a file, always has what the new run gave it. A `Feed` is made anew too, and takes over the line
-of the one before with what had arrived, as *Messages from outside* tells. A lock and a
+of the one before with what had arrived, as [*Messages from outside*](messages.md) tells. A lock and a
 `queue.Queue` are the ones they were, since a thread may be waiting on them.
 
 The version before goes on until the new one has drawn a frame, and its cleanups
@@ -192,7 +192,7 @@ writes the frame on show as a PNG at the sketch's own size. With no sketch it st
 one. `save_sketch(name)` keeps the sketch in the sketchbook and
 `open_sketch(name)` runs a kept sketch or a sketch file in its place.
 
-### Where a sketch is shown
+## Where a sketch is shown
 
 The window is a program apart, `sigil-window`, built from `hosts/window`; the
 package does without it. `watch` looks for it in this order:
@@ -250,4 +250,3 @@ the address, which the program knows. The sketch leaves by itself where it can.
 One that is still being read, or is in a frame that takes long, is ended after a
 second by a small process that is started beside it to keep watch and that
 goes when it does.
-

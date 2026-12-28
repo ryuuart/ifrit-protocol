@@ -1,4 +1,4 @@
-## Motion: `sigil.motion`
+# Motion: `sigil.motion`
 
 Functions of time, with no clock of their own: `tween(time, start, end,
 duration, delay, easing)`, `spring(time, start, end, stiffness, damping)`,
@@ -22,7 +22,7 @@ from 0 to 1; a number past either end is refused by the name of what was
 given it, since a colour written from 0 to 255 would be white: write
 `"rgb(230 212 173)"`.
 
-### Many things in turn, and springs
+## Many things in turn, and springs
 
 ```python
 from sigil import motion
@@ -63,7 +63,7 @@ place = place.step(400, 1 / 60)                                    # in `update`
 - `decay(time, time_constant)` is 1 at time 0 and falls by the same share
   in every time constant, never quite to nothing
 
-### Easings, signals and chance
+## Easings, signals and chance
 
 ```python
 from sigil import motion
@@ -107,4 +107,3 @@ moves.
 Python's `random.Random(seed)` serves as well. The waves, `noise`, `random`,
 `hold`, `step_index`, `decay` and the value of `smoothstep` take a NumPy array
 and give one back, and so may each part of a place be one.
-

@@ -1,4 +1,4 @@
-## Paths made of paths: `sigil.paths`
+# Paths made of paths: `sigil.paths`
 
 Areas united, cut and grown, lines moved sideways, and lines that pass over
 and under one another. Each function takes paths and answers a `sigil.Path`:
@@ -137,4 +137,3 @@ crossing twice in one place, a line may go over twice running, and a pass may
 be given a `distance` a little off the crossing's `point`. Where three
 strands close together each pass over the next, a few pixels at the edge of
 one may show the wrong strand. See `crates/sigil-path`.
-

@@ -1,4 +1,4 @@
-### A scene in a sketch that is a function
+# A scene in a sketch that is a function
 
 There a scene is an element of the page, and there is no `World` to make or to
 hand it to. What `cuboid(...)`, `group(...)`, `directional_light(...)`,
@@ -190,7 +190,7 @@ else here in these:
 - A plain value assigned over a signal, which ends the following, where a binding
   there would write over the value at its next change.
 
-### Where the things of a scene are
+## Where the things of a scene are
 
 A body in a group in a group stands where all of them take it. That is asked of the
 body when it is needed, in a function under `@use_frame`:
@@ -374,4 +374,3 @@ and its answer the `intersection` of three.js, with its `distance`, `point` and
 `normal`, but that what is `object` there is `body` here, and `instanceId` is
 `instance`. three.js answers a body seen from both sides once for each side it is met
 on, and here it comes once.
-

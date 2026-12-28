@@ -1,4 +1,4 @@
-## Messages from outside: `sigil.feed`
+# Messages from outside: `sigil.feed`
 
 A controller, another program or a server sends messages while a sketch
 runs. A `sigil.feed.Feed` is opened on their address in the body of a component,
@@ -19,7 +19,7 @@ def meter():
 
 - **Every message is heard once, in the order they came,** on the sketch's own thread, at
   the start of a frame: after the time is told and before the functions under
-  `@use_frame`, as *A sketch that is a function* lists. What the function writes is in the
+  `@use_frame`, as [*A sketch that is a function*](sketch/function.md) lists. What the function writes is in the
   picture of that frame, and a message that comes in the middle of a frame is heard in the next.
   The function is given the message, or nothing where it takes nothing. It makes no things, as
   a handler makes none: it writes a signal. A frame hears up to `capacity` of them, 1024 unless `Feed(..., capacity=)`
@@ -263,4 +263,3 @@ What arrives is not a function of the sketch's clock, so a still shows
 what had arrived by then. A still that has to be the same every time
 reads a recording, `Feed("file:recording.jsonl")`, whose lines, the last
 `capacity` of them, are there at the start.
-

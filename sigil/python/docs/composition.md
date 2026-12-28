@@ -1,4 +1,4 @@
-## Composition: `sigil.compositor`
+# Composition: `sigil.compositor`
 
 A composition is a value that says how what the makers made becomes the
 frame. `draw` returns one, built from the makers themselves:
@@ -145,7 +145,7 @@ flatten into one picture and need no device. A blur, a shader, a world or
 device at every frame of `Session.run_to`, at the pixel ratio the still is
 asked for, so a still has its history.
 
-### A composition in a drawing
+## A composition in a drawing
 
 A composition returned from `draw` is the frame. Given to a drawing, it
 is made at the size the drawing gives it and drawn there like an image,
@@ -243,4 +243,3 @@ until its pixels are asked for. A frame with a composition in a drawing therefor
 needs a device, and painted it is a surface named `composition`,
 `composition 2` and so on, which the frame's transcript shows with its
 size. `previous()` in one is that composition the frame before.
-

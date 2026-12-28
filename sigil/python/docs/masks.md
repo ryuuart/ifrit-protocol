@@ -1,4 +1,4 @@
-## Masks and tiles: `sigil.masks`, `sigil.fills`
+# Masks and tiles: `sigil.masks`, `sigil.fills`
 
 `sigil.masks.mask(drawing, by)` is the drawing shown only where `by` lets
 it, and is itself a drawing, the size of the first: `image` shows it, a
@@ -67,4 +67,3 @@ A mask by alpha is vectors, so a frame that is one, or a `stack` with one
 in it, needs a graphics device only where its drawings do. By luminance it
 needs one, as a tile does, and as `image` does for any drawing shown in
 another. `sketches/layers_and_mattes.py` shows each.
-

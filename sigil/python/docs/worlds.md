@@ -1,8 +1,8 @@
-## Worlds: `sigil.world`
+# Worlds: `sigil.world`
 
 A scene is values: a camera, lights and objects. That is of a sketch that is a
-class; in one that is a function they are things that exist, which *A scene in a
-sketch that is a function* tells of, with the same words. Units are the scene's
+class; in one that is a function they are things that exist, which [*A scene in a
+sketch that is a function*](scenes.md) tells of, with the same words. Units are the scene's
 own, x right, y up, z toward the viewer; angles are radians. A
 `sigil.world.World` is the maker that shows one: the sketch makes it in
 `setup`, hands it a scene with `world.render(scene)` in `draw`, and shows
@@ -502,4 +502,3 @@ they are made from, made on the device with the rest. `world.image()` is
 the world on its own, read back as an image.
 
 A world needs a graphics device.
-

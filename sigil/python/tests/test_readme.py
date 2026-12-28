@@ -59,6 +59,35 @@ def test_every_name_the_guide_spells_exists():
         assert hasattr(sigil.world, shape.split(".")[-1]), shape
 
 
+def prose(page: pathlib.Path) -> str:
+    """A page without its blocks of code."""
+    return re.sub(r"^ *```.*?^ *```$", "", page.read_text(encoding="utf-8"), flags=re.S | re.M)
+
+
+def anchors(page: pathlib.Path) -> set[str]:
+    """What a code host calls each heading of a page in an address: its words in small letters, joined by hyphens."""
+    return {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+            for heading in re.findall(r"^#+ (.+)$", prose(page), re.M)}
+
+
+def test_every_link_between_the_readme_and_its_pages_leads_somewhere():
+    faults = []
+    for page in (README, *sorted(DOCS.glob("**/*.md"))):
+        for link in re.findall(r"\]\(([^)\s]+)\)", re.sub(r"`[^`]*`", "", prose(page))):
+            if "://" in link:
+                continue
+            path, _, anchor = link.partition("#")
+            target = (page.parent / path).resolve() if path else page
+            if not target.exists():
+                wrong = f"there is no {path}: write the path to the page from the folder {page.name} is in"
+            elif anchor and anchor not in anchors(target):
+                wrong = f"{target.name} has no heading #{anchor}: write one of {sorted(anchors(target))}"
+            else:
+                continue
+            faults.append(f"{page.relative_to(README.parent)} links to {link}, but {wrong}")
+    assert not faults, "\n".join(faults)
+
+
 SIGIL = README.parents[1]
 
 

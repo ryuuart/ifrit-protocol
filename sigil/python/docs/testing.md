@@ -1,4 +1,4 @@
-## Testing a sketch: `sigil.testing`
+# Testing a sketch: `sigil.testing`
 
 `sigil.testing.mount` runs a component for as long as a `with` block lasts, as a
 window would run it, and answers a page to look at it by. The test is a plain
@@ -160,4 +160,3 @@ Testing Library's order, where a query by a selector is not to be had; its
 `find` waits for what is to come, and this one does not, since nothing comes
 until the clock is moved. `advance` is `advanceFrames` of React Three Fiber's test
 renderer, and here every frame is a whole one.
-

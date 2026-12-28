@@ -1,4 +1,4 @@
-## Solids: `sigil.solids`
+# Solids: `sigil.solids`
 
 A mesh made from a path or from numbers, or read from a file. Each function answers a
 `sigil.world.Mesh`, which `sigil.world.model` places in a scene:
@@ -68,4 +68,3 @@ The same path and settings answer the same mesh, so either call may stand
 in `draw`. So may `read`, since a file is read once until it changes on disk, but
 not of a `.gltf`, which is read at every call: read that in `setup`. This module
 needs NumPy (`sketches/mesh_generators.py`, `sketches/mesh_codecs.py`).
-

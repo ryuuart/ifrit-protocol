@@ -1,4 +1,4 @@
-### What a thing hears
+# What a thing hears
 
 What is to be done when something happens to a thing is a function, given to it
 by the word for what happens:
@@ -247,4 +247,3 @@ This is React Three Fiber's way for a scene, and here it is a page's too, where 
 the web's: a browser tells the front element and what holds it, and nothing that lies
 behind. The words are the DOM's, spelt for Python. `frame.pointer` and `frame.keys` are
 there as before, for what asks in every frame.
-

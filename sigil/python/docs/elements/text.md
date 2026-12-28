@@ -1,3 +1,5 @@
+# A text among elements
+
 A text shows strings and spans, in the order they read:
 `text("Signal ", span("lost", font_weight=700, color="#ff5a4e"))`. A
 `sigil.elements.span(*parts, **style)` states the type and colour of its
@@ -131,4 +133,3 @@ in columns or through a flow takes for each line all that fits, whatever its
 `text_wrap`. A vertical text is not divided by `column_count` or `column_width`,
 which it passes over, and one that states `flow_into` is refused
 (`sketches/page_makeup.py`).
-

@@ -1,4 +1,4 @@
-## Filters: `sigil.filters`
+# Filters: `sigil.filters`
 
 A filter is a function that takes a drawing and answers it filtered. A
 drawing is a graphics, a tree, a page, a world, an image or another
@@ -62,4 +62,3 @@ compiled once. A shadow, a bevel, a glow and a bloom read their drawing twice, a
 a filter nested in one is worked out twice. A filter of the sketch's own
 is a `shader` over the drawing. A frame with a filter needs a graphics
 device. Every one is shown in `sketches/filters.py`.
-

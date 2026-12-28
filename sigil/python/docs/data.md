@@ -1,4 +1,4 @@
-## Data in and out: `sigil.io`
+# Data in and out: `sigil.io`
 
 IO is Python's. `sigil.io.image(source)` takes a path, the bytes of a
 picture, a Pillow image or an array; `to_array` and `to_pil` go the other
@@ -35,4 +35,3 @@ much at the `widest`, from 0 to 255, and the `x` and `y` of the widest, or
 and `channels="a"` looks at the alpha alone. Tables, audio, network data and anything else are
 loaded with whatever Python library reads them and reach a sketch as
 numbers.
-

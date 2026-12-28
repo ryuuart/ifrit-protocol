@@ -1,4 +1,4 @@
-## Brushes: `sigil.brush`
+# Brushes: `sigil.brush`
 
 A natural-media brush paints a path by putting a tip down many times along
 it, each time a little otherwise, as charcoal, a wet brush or a spray can
@@ -136,4 +136,3 @@ outline: none runs past it, as a wash that bleeds does. The lines of a
 not change is drawn once, on a graphics of its own that is then shown. A
 `watercolor` stroke has no pigment gathered along its edge, as an area
 covered by `sigil.brush.fill` has with `edge=`.
-

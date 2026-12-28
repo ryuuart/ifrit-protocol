@@ -1,4 +1,4 @@
-## The sketchbook: `sigil.sketchbook`
+# The sketchbook: `sigil.sketchbook`
 
 The sketchbook is a folder of sketches kept by name, one folder a sketch:
 `NAME/NAME.py`, the modules it imports from beside itself, and
@@ -41,4 +41,3 @@ plain names. Statements that drove the session (`seek(2)`,
 is kept with the imports of the starting names its statements read. With
 no name, `save_sketch()` keeps under the name the sketch was opened by or
 last kept under.
-

@@ -1,4 +1,4 @@
-## Another program's picture: `sigil.guest`
+# Another program's picture: `sigil.guest`
 
 A program on the same machine offers its frames under a name: a second
 sketch run with `--syphon`, a VJ program, a projection mapper, anything
@@ -56,4 +56,3 @@ go of some seconds after its last frame.
 machine now, each a `Publication` with a `name` and an `application`. A
 program hears of publications a moment after it first asks, which is
 what `wait` allows for. `python -m sigil info` prints the same list.
-

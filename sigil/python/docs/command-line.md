@@ -1,4 +1,4 @@
-## The command line
+# The command line
 
 `python -m sigil --help` says where to begin, and `python -m sigil COMMAND --help` what
 a command does, what each of its options means and how it is typed, with examples. In
@@ -39,4 +39,3 @@ is published now, the window program, Pillow, NumPy, FFmpeg with what it writes 
 on this system, the fonts that the tests name where the package runs from its source, and
 the sketchbook. What is not there it says with what is lost by it and, where one
 command mends that, the command.
-
