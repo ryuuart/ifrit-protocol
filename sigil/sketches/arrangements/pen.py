@@ -10,6 +10,7 @@ from sigil.geometry import Transform
 INK, ASH, RULE, WARM, PAPER, ROSE, SKY, CELL = (
     getattr(kit.PALETTE, name) for name in ("figure", "ash", "rule", "warm", "background", "rose", "sky", "cell"))
 MID, PALE = "#837d70", "#b7b1a3"                # chairs that see less, and least
+CLEAR, FLOW = "#ddd7c8", "#5f5a4e"              # the width a way is kept clear for, and what goes along it
 
 
 class Map(NamedTuple):

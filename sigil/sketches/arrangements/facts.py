@@ -34,7 +34,7 @@ def _slots() -> list[float]:
 SLOTS = _slots()
 LAST = len(SLOTS)
 #: The seats of the row that are there, in the order somebody wrote them down.
-WRITTEN = random.Random(5).sample([seat.number for seat in house.seats().values() if seat.row == ROW], LAST - len(house.GONE[ROW]))
+WRITTEN = random.Random(5).sample([seat.number for seat in house.seats().values() if seat.row == ROW], LAST - len(house.gone()[ROW]))
 
 
 def at(slot: int) -> Placement:
@@ -140,7 +140,7 @@ class Frame:
     x: float
     y: float
     radius: float
-    zero: float = -90
+    zero: float = 90
     sense: int = 1
 
     def at(self, degrees: float, share: float = 1) -> Placement:
@@ -155,15 +155,18 @@ HOUSE = Frame(162, 104, 80)
 READINGS = (0, 126)
 
 
-def _dial(pen: Graphics, frame: Frame, ticks: bool = True) -> None:
+def _dial(pen: Graphics, frame: Frame) -> None:
+    """The circle in tens of degrees, and where the people sit: the stage is at the top of this sheet, and they are at its foot."""
     stroked(pen, SKY, 1)
     pen.circle(frame.x, frame.y, frame.radius)
-    if ticks:
-        for degrees in range(0, 360, 10):
-            inner, outer = frame.at(degrees, 0.95 if degrees % 30 else 0.9), frame.at(degrees)
-            pen.line(inner.x, inner.y, outer.x, outer.y)
-        for degrees in range(0, 360, 90):
-            words(pen, degrees, *frame.at(degrees, 1.14)[:2], 9.5, ASH, align="center", baseline="middle")
+    for degrees in range(0, 360, 10):
+        inner, outer = frame.at(degrees, 0.95 if degrees % 30 else 0.9), frame.at(degrees)
+        pen.line(inner.x, inner.y, outer.x, outer.y)
+    for degrees in range(0, 360, 90):
+        words(pen, degrees, *frame.at(degrees, 1.14)[:2], 9.5, ASH, align="center", baseline="middle")
+    row = [house.facing(place, (frame.x, frame.y)) for place in ring(frame.x, frame.y, 113, 9, start="62deg", end="118deg")]
+    chairs(pen, row, 12, ASH)
+    words(pen, "the house", frame.x + 66, frame.y + 110, 9.5, ASH)
 
 
 def frames(time: Callable[[], float]) -> Element:
@@ -178,13 +181,13 @@ def frames(time: Callable[[], float]) -> Element:
                 words(pen, f"{degrees}°", *frame.at(degrees + 24 * frame.sense, 0.42)[:2], 12, color, 700, "center", "middle")
         return draw
 
-    turned = computed(lambda: (30 + 9 * time()) % 360), computed(lambda: (126 - 31 * time()) % 360)
+    turned = computed(lambda: (210 + 9 * time()) % 360), computed(lambda: (126 - 31 * time()) % 360)
 
     def standing() -> tuple[Frame, Placement]:
         # The small revolve is carried round by the large one, so its zero is turned as far as that is.
-        large = replace(HOUSE, zero=-90 + turned[0]())
+        large = replace(HOUSE, zero=90 + turned[0]())
         middle = large.at(0, 0.56)
-        small = Frame(middle.x, middle.y, 31, zero=-90 + turned[0]())
+        small = Frame(middle.x, middle.y, 31, zero=90 + turned[0]())
         return small, small.at(turned[1](), 0.62)
 
     def riding(pen: Graphics) -> None:
@@ -203,21 +206,21 @@ def frames(time: Callable[[], float]) -> Element:
     def angle(of: str) -> object:
         def read() -> str:
             small, chair = standing()
-            return f"{small.read(chair) if of == 'small' else replace(HOUSE, zero=-90 + turned[0]()).read(chair) if of == 'large' else HOUSE.read(chair):.0f}°"
+            return f"{small.read(chair) if of == 'small' else replace(HOUSE, zero=90 + turned[0]()).read(chair) if of == 'large' else HOUSE.read(chair):.0f}°"
         return computed(read)
 
     def spans(pen: Graphics) -> None:
         arc = {"start": "-225deg", "end": "45deg"}
-        for radius, places, color in ((82, ring(162, 112, 82, 7, **arc), INK), (50, ring(162, 112, 50, 8, **arc)[:-1], WARM)):
+        for radius, places, color in ((82, ring(162, 124, 82, 7, **arc), INK), (50, ring(162, 124, 50, 8, **arc)[:-1], WARM)):
             stroked(pen, SKY, 1)
-            pen.arc(162, 112, radius, radius, math.radians(-225), math.radians(45))
+            pen.arc(162, 124, radius, radius, math.radians(-225), math.radians(45))
             chairs(pen, places, 17, color)
-        words(pen, f"{270 / 6:.1f}° a step", 162, 104, 11, INK, 700, "center")
-        words(pen, f"{270 / 7:.1f}° a step", 162, 121, 11, WARM, 700, "center")
+        words(pen, f"{270 / 6:.1f}° a step", 162, 116, 11, INK, 700, "center")
+        words(pen, f"{270 / 7:.1f}° a step", 162, 133, 11, WARM, 700, "center")
 
-    high = 208
+    high = 232
     return kit.comparison(
-        kit.figure(kit.well(readings(HOUSE), height=high), kit.listing("zero=-90, sense=1", classes="call"), label="As the stage counts", caption="Zero is down the middle line, and the angle grows clockwise."),
+        kit.figure(kit.well(readings(HOUSE), height=high), kit.listing("zero=90, sense=1", classes="call"), label="As the stage counts", caption="Zero is down the middle line, towards the house, and the angle grows clockwise."),
         kit.figure(kit.well(readings(replace(HOUSE, zero=0, sense=-1)), height=high), kit.listing("zero=0, sense=-1", classes="call"), label="As the drawing office counts",
                    caption="The same 0° and 126°. Zero is east, and they grow the other way."),
         kit.figure(kit.well(canvas(riding, flex_grow=1, align_self="stretch"), height=high),

@@ -12,7 +12,7 @@ from sigil import Frame, Graphics, arrange, kit, route, use_frame
 from sigil.elements import PAINT, Element, Kind, Placed, box, paint, rule, text
 from sigil.signals import computed, signal
 
-from arrangements.pen import INK, MID, PAPER, WARM, arrow, filled, stroked, tagged, words
+from arrangements.pen import CELL, INK, MID, PAPER, WARM, arrow, filled, stroked, tagged, words
 
 WIDE, HIGH = 440, 256
 CARD = (104, 32)
@@ -85,18 +85,45 @@ def calls(panel: Placed) -> Iterator[tuple[int, tuple, tuple]]:
 
 
 def by_calls(pen: Graphics, panel: Placed) -> None:
-    for _, caller, called in calls(panel):
-        arrow(pen, route.wire(caller, called, source_side="bottom", target_side="top", corner_radius=8), size=9)
+    """A line for each call: down from its caller, along a level that no other caller of the row has, and into the top of the one that is called.
+
+    ``route.wire`` turns half way between two cards whoever else does, so the callers of a row would all share one level.
+    """
+    stands = standing(panel)
+    into: dict[str, list[str]] = {}
+    for each in panel.children:
+        for name in each.own["calls"]:
+            into.setdefault(name, []).append(each.element.key)
+    callers = [each for each in panel.children if each.own["calls"]]
+    for _, row in groupby(callers, key=lambda each: each.place[1]):
+        # The one that goes the furthest aside has the highest level, and the least is crossed.
+        row = sorted(row, key=lambda each: -max(abs(middle(stands[name])[0] - middle(each.place[:4])[0]) for name in each.own["calls"]))
+        for level, each in enumerate(row, 1):
+            x, bottom = middle(each.place[:4])[0], each.place[1] + each.place[3]
+            lines = []
+            for name in each.own["calls"]:
+                # Two that call one card come in side by side, in the order they stand.
+                left, top, width, _ = stands[name]
+                sides = sorted(into[name], key=lambda key: stands[key][0])
+                end = left + width * (sides.index(each.element.key) + 1) / (len(sides) + 1)
+                turn = bottom + (top - bottom) * level / (len(row) + 1)
+                lines.append(route.through([(x, bottom), (x, turn), (end, turn), (end, top)], corner_radius=min(8, (top - bottom) / 6)))
+            # Where a line of this caller goes over one of another, that one is broken.
+            for line in lines:
+                stroked(pen, CELL, 6, (max(0.01, line.length() - 10), line.length()))
+                pen.path(line)
+            for line in lines:
+                arrow(pen, line, size=9)
 
 
 def by_cues(pen: Graphics, panel: Placed) -> None:
-    # A straight one runs from middle to middle, under the cards, and its figure stands half way between their walls.
+    # A straight one runs from middle to middle, under the cards, and its figure stands two thirds of the way, clear of where two cross.
     for cues, caller, called in calls(panel):
         stroked(pen, WARM if cues == most() else INK, max(1, cues * WEIGHT))
         pen.path(route.through([middle(caller), middle(called)]))
     for cues, caller, called in calls(panel):
         between = route.wire(caller, called, kind="straight")
-        x, y, _ = between.point_at_length(between.length() / 2)
+        x, y, _ = between.point_at_length(between.length() * 0.68)
         tagged(pen, cues, x, y, WARM if cues == most() else INK, 11)
 
 
@@ -201,7 +228,7 @@ def wells(time: Callable[[], float]) -> list[Element]:
 
     return [
         kit.comparison(
-            well("Wired by what they state", 'for name in card.own["calls"]', "A line for each call, out below and in above, under the cards.", drawn(tiers(), by=by_calls)),
+            well("Wired by what they state", 'for name in card.own["calls"]', "A line for each call. A wire has no lanes, so each caller is given a level of its own, and a line that is crossed is broken.", drawn(tiers(), by=by_calls)),
             well("As wide as it carries", 'stroke_width(card.own["calls"][name] * 0.22)', "The same calls. Of all that the deputy gives, more than half goes to one desk.", drawn(tiers(), by=by_cues)),
             well("Another reading", 'width * sum(card.own["calls"].values()) / most', "The same cards again, by what each of them gives in all.", drawn(tiers(), by=by_bars))),
         kit.comparison(

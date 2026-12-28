@@ -6,23 +6,24 @@ from itertools import pairwise
 
 from sigil import Graphics, Path, kit
 from sigil.arrange import Rectangle, along, cells, nearest, on_path, on_ring, ring
-from sigil.elements import Element, canvas
+from sigil.elements import Element, box, canvas, text
 from sigil.signals import computed
 
 from arrangements.house import facing
 from arrangements.pen import ASH, INK, PAPER, SKY, WARM, chairs, crossed, filled, stroked, words
 
-ROUND = (106, 74, 50)                           # a table of one radius
-HALL = (106, 74, (84, 46))                      # one with two
-RAIL = Path.from_svg("M 18 22 C 18 150, 194 150, 194 22")
-OVAL = Path.ellipse(106, 74, 84, 46)
-ROOM = (22, 26, 168, 98)
-STAGE = (106, 6)
+MIDDLE_X = 95                                   # half the width of a field of the first part
+ROUND = (MIDDLE_X, 74, 50)                      # a table of one radius
+HALL = (MIDDLE_X, 74, (78, 46))                 # one with two
+RAIL = Path.from_svg("M 14 22 C 14 150, 176 150, 176 22")
+OVAL = Path.ellipse(MIDDLE_X, 74, 78, 46)
+ROOM = (13, 26, 164, 98)
+STAGE = (MIDDLE_X, 6)
 
 # Each row is a call and each column a word of it. None is where the call has no such word, and what is said there instead.
 WORDS = ("So many of them", "One every so far", "Over a part", "From another zero", "The other way round", "Turned")
 CROSSING: list[tuple[str, Path, list[tuple[Callable | None, str]]]] = [
-    ("ring, one radius", Path.circle(*ROUND), [
+    ("Ring, of one radius", Path.circle(*ROUND), [
         (lambda: ring(*ROUND, 9), "9"),
         (None, "A ring takes no spacing. Along a circle there is one."),
         (lambda: ring(*ROUND, 6, start="180deg", end="360deg"), ("start", "end")),
@@ -30,7 +31,7 @@ CROSSING: list[tuple[str, Path, list[tuple[Callable | None, str]]]] = [
         (lambda: ring(*ROUND, 9, end="-450deg"), "end"),
         (lambda: ring(*ROUND, 9, offset_rotate="auto 90deg"), "offset_rotate"),
     ]),
-    ("ring, two radii", OVAL, [
+    ("Ring, of two", OVAL, [
         (lambda: ring(*HALL, 12), "12"),
         (None, "Equal angles are not equal distances here. That is what along is for."),
         (lambda: ring(*HALL, 7, start="180deg", end="0deg"), ("start", "end")),
@@ -38,7 +39,7 @@ CROSSING: list[tuple[str, Path, list[tuple[Callable | None, str]]]] = [
         (lambda: ring(*HALL, 12, end="-450deg"), "end"),
         (lambda: [facing(place, STAGE) for place in ring(*HALL, 12)], "facing"),
     ]),
-    ("along a path", RAIL, [
+    ("Along a path", RAIL, [
         (lambda: along(RAIL, 10), "10"),
         (lambda: along(RAIL, spacing=38), "spacing"),
         (lambda: along(RAIL, 6, start="25%", end="75%"), ("start", "end")),
@@ -46,13 +47,13 @@ CROSSING: list[tuple[str, Path, list[tuple[Callable | None, str]]]] = [
         (lambda: along(RAIL, 10, start="100%", end="0%"), ("start", "end")),
         (lambda: along(RAIL, 10, offset_rotate="auto -90deg"), "offset_rotate"),
     ]),
-    ("cells", Path(), [
-        (lambda: cells(*ROOM, columns=4, rows=3, gap=12), ("4", "3")),
-        (lambda: cells(*ROOM, columns=4, rows=3, column_gap=4, row_gap=20), ("column_gap", "row_gap")),
-        (lambda: cells(*ROOM, columns=4, rows=3, gap=12)[4:8], "[4:8]"),
+    ("Cells of a room", Path(), [
+        (lambda: cells(*ROOM, columns=4, rows=3, column_gap=8, row_gap=16), ("4", "3")),
+        (None, "No word gives a cell a size of its own. It takes its share of the room, less the gaps."),
+        (lambda: cells(*ROOM, columns=4, rows=3, column_gap=8, row_gap=16)[4:8], "[4:8]"),
         (None, "Always from the top left, row by row."),
-        (lambda: cells(*ROOM, columns=4, rows=3, gap=12)[::-1], "[::-1]"),
-        (lambda: [facing(cell.center, STAGE) for cell in cells(*ROOM, columns=4, rows=3, gap=12)], "facing"),
+        (lambda: cells(*ROOM, columns=4, rows=3, column_gap=8, row_gap=16)[::-1], "[::-1]"),
+        (lambda: [facing(cell.center, STAGE) for cell in cells(*ROOM, columns=4, rows=3, column_gap=8, row_gap=16)], "facing"),
     ]),
 ]
 
@@ -62,14 +63,14 @@ def gaps(places: Sequence[tuple], closed: bool) -> list[float]:
     return [math.dist(a[:2], b[:2]) for a, b in pairwise(around)]
 
 
-def _cell(guide: Path, call: Callable | None, marked: str | tuple[str, ...], word: str) -> Element:
+def _cell(guide: Path, call: Callable | None, marked: str | tuple[str, ...]) -> Element:
     if call is None:
         def none(pen: Graphics) -> None:
             stroked(pen, SKY, 1)
             pen.line(0, 0, pen.width, pen.height)
             pen.line(0, pen.height, pen.width, 0)
 
-        return kit.figure(kit.well(none, height=148), label=word, caption=marked)
+        return kit.figure(kit.well(none, height=148), caption=marked)
     answered = call()
     rooms = [each for each in answered if isinstance(each, Rectangle)]
     places = [each.center if isinstance(each, Rectangle) else each for each in answered]
@@ -77,18 +78,19 @@ def _cell(guide: Path, call: Callable | None, marked: str | tuple[str, ...], wor
     closed = line.is_closed() and len(places) > 7
     between = gaps(places, closed)
     grid = guide.length() == 0
-    apart = f"{rooms[1].x - rooms[0].x - rooms[0].width:.0f} between them" if rooms and "[::-1]" not in marked else \
-        f"{between[0]:.0f} apart" if max(between) - min(between) < 0.5 else f"{min(between):.0f} to {max(between):.0f} apart"
+    apart = f"{between[0]:.0f} apart" if max(between) - min(between) < 0.5 else f"{min(between):.0f} to {max(between):.0f} apart"
     left_over = line.length() - 38 * (len(places) - 1) if "spacing" in marked else 0
     if left_over:
         apart = f"38 along it, and {left_over:.0f} left over"
-    if grid and "facing" in marked:
-        apart = "to the red point"
+    if grid:
+        # Every cell of the row by the same two measures: what is left between one and the next.
+        dealt = cells(*ROOM, columns=4, rows=3, column_gap=8, row_gap=16)
+        apart = f"{dealt[1].x - dealt[0].x - dealt[0].width:.0f} across" + ("" if len(places) == 4 else f", and {dealt[4].y - dealt[0].y - dealt[0].height:.0f} down")
 
     def draw(pen: Graphics) -> None:
         stroked(pen, SKY, 1)
         if grid:
-            for room in rooms or cells(*ROOM, columns=4, rows=3, gap=12):
+            for room in rooms or dealt:
                 pen.rect(*room)
         else:
             pen.path(line)
@@ -103,11 +105,14 @@ def _cell(guide: Path, call: Callable | None, marked: str | tuple[str, ...], wor
             words(pen, number, *place.transform.apply(0.5, 0), 7.5, PAPER, 700, "center", "middle")
         words(pen, 1, *places[0].transform.apply(0.5, 0), 7.5, PAPER, 700, "center", "middle")
 
-    return kit.figure(kit.well(draw, height=148), kit.listing(kit.source(call), marked=marked, classes="call"), label=word, caption=apart)
+    return kit.figure(kit.well(draw, height=148), kit.listing(kit.source(call), marked=marked, classes="call"), caption=apart)
 
 
-def crossing() -> list[Element]:
-    return [kit.comparison(*(_cell(guide, *each, word) for each, word in zip(row, WORDS)), columns=6, row_gap=14) for _, guide, row in CROSSING]
+def crossing() -> Element:
+    """The four calls down the side, and over them once the six words that each can be told."""
+    heads = [box(), *(text(word, classes="label") for word in WORDS)]
+    rows = [(text(name, classes="label"), *(_cell(guide, *each) for each in row)) for name, guide, row in CROSSING]
+    return box(heads, rows, display="grid", grid_template_columns="100px repeat(6, minmax(0px, 1fr))", column_gap=20, row_gap=16, align_items="start")
 
 
 # An ellipse of eighteen metres by ten.
@@ -245,7 +250,7 @@ def one_place(time: Callable[[], float]) -> Element:
         pen.circle(x, y, 58)
         for tick in ring(x, y, 58, 36, offset_rotate="auto -90deg"):
             pen.line(tick.x, tick.y, *tick.transform.apply(4, 0))
-        place = on_ring(x, y, 42, f"{turned() - 90:.2f}deg", offset_rotate="auto -90deg")
+        place = on_ring(x, y, 42, f"{turned() + 90:.2f}deg", offset_rotate="auto -90deg")
         stroked(pen, INK, 2)
         pen.line(x, y, place.x, place.y)
         chairs(pen, [place], 22, WARM)
@@ -267,6 +272,6 @@ def one_place(time: Callable[[], float]) -> Element:
     return kit.comparison(
         kit.figure(kit.well(canvas(usher, flex_grow=1, align_self="stretch"), height=150), kit.listing('on_path(way, share * way.length())', marked="on_path", classes="call"),
                    label="How far along a way", caption="An usher on her round."),
-        kit.figure(kit.well(canvas(revolve, flex_grow=1, align_self="stretch"), height=150), kit.listing('on_ring(x, y, 42, f"{angle - 90}deg")', marked="on_ring", classes="call"),
-                   label="At an angle", caption="A chair on a revolve, with the zero at twelve."),
+        kit.figure(kit.well(canvas(revolve, flex_grow=1, align_self="stretch"), height=150), kit.listing('on_ring(x, y, 42, f"{angle + 90}deg")', marked="on_ring", classes="call"),
+                   label="At an angle", caption="A chair on a revolve, whose zero points to the house."),
         kit.figure(kit.well(programmes, height=150), kit.listing("nearest(row, x, y)", marked="nearest", classes="call"), label="Nearest to a point", caption="Dropped programmes, and the row each lies by."))

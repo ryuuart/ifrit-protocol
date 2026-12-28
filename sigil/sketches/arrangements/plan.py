@@ -1,7 +1,6 @@
 """The head of the sheet: the plan of the house at thirty units to the metre, with its ways out and one ticket after another."""
 
 import math
-from collections import Counter
 from collections.abc import Callable
 from itertools import groupby
 
@@ -12,9 +11,9 @@ from sigil.events import PointerEvent
 from sigil.signals import computed, signal
 
 from arrangements import house
-from arrangements.house import CENTER, CHAIR, DEPTH, FOCUS, OPENING, Seat
+from arrangements.house import A_PERSON, CENTER, CHAIR, DEPTH, FOCUS, FURTHEST, OPENING, Seat
 from arrangements.pen import (
-    ASH, CELL, INK, MID, PALE, PAPER, ROSE, RULE, WARM, Map, arrow, chairs, crossed, filled, stroked, tagged, words,
+    ASH, CELL, CLEAR, FLOW, INK, MID, PALE, PAPER, ROSE, RULE, WARM, Map, arrow, chairs, crossed, filled, stroked, tagged, words,
 )
 
 WIDE, HIGH, METRE = 1360, 1186, 30
@@ -51,6 +50,9 @@ def door_leaf(pen: Graphics, door: house.Door) -> None:
 def stage_house(pen: Graphics) -> None:
     filled(pen, CELL)
     pen.path(house.STAGE)
+    pen.path(house.FRONT)
+    stroked(pen, INK, 0.05)
+    pen.path(house.FRONT)
     stroked(pen, RULE, 0.03)
     for step in range(1, 11):
         pen.line(step - OPENING / 2, -DEPTH, step - OPENING / 2, 0)
@@ -82,17 +84,26 @@ def box_walls(pen: Graphics) -> None:
         pen.polygon(room)
         stroked(pen, INK, 0.05)
         pen.polygon(room)
-        stroked(pen, INK, 0.13)
-        pen.polygon(room[7:], closed=False)
+        # The wall behind is in two pieces, with the door of the box between them.
+        behind = Path.polygon(room[7:], closed=False)
+        stroked(pen, INK, 0.13, ((behind.length() - 0.8) / 2, 0.8))
+        pen.path(behind)
+    for _, place in house.box_places():
+        with pen.state():
+            pen.apply(house.box_door(place).transform)
+            stroked(pen, INK, 0.05)
+            pen.line(0, -0.4, 0.8, -0.4)
+            stroked(pen, ASH, 0.03)
+            pen.arc(0, -0.4, 0.8, 0.8, 0, math.pi / 2)
 
 
 def balcony_floor(pen: Graphics) -> None:
+    """The floor over whatever goes by under it, which is seen through it, and a stair at each of its two gaps."""
     rail, back = paths.displace(house.BALCONY, 0.62), paths.displace(house.BALCONY, -1.5)
-    for _, low, high in house.balcony_runs():
-        floor = [place[:2] for line, start, end in ((rail, low, high), (back, high, low))
-                 for place in along(line, 40, start=f"{100 * start}%", end=f"{100 * end}%")]
-        filled(pen, "#ebe7dd")
-        pen.polygon(floor)
+    with pen.layer(opacity=0.72):
+        for _, low, high in house.balcony_runs():
+            filled(pen, "#ebe7dd")
+            pen.polygon([place[:2] for line, start, end in ((rail, low, high), (back, high, low)) for place in along(line, 40, start=f"{100 * start}%", end=f"{100 * end}%")])
     # What lies above the floor that is cut is dashed.
     stroked(pen, INK, 0.05, (0.36, 0.2))
     pen.path(rail)
@@ -101,67 +112,75 @@ def balcony_floor(pen: Graphics) -> None:
             pen.apply(place.transform)
             stroked(pen, ASH, 0.035)
             for tread in range(7):
-                pen.line(-house.STAIRS / 2 + 0.1, 0.05 - 0.24 * tread, house.STAIRS / 2 - 0.1, 0.05 - 0.24 * tread)
+                pen.line(-house.STAIRS / 2 + 0.05, 0.24 * tread, house.STAIRS / 2 - 0.05, 0.24 * tread)
 
 
-def ways_out(pen: Graphics) -> None:
-    """Every way as wide as the people it carries, five millimetres for each. One layer is faded, so that where two meet none is darker."""
-    with pen.layer(opacity=0.26):
-        for line, people in house.runs(house.ways()):
-            stroked(pen, INK, house.needed(people), cap="round")
+def ways_out(pen: Graphics, shut: str = "", clear: str = CLEAR, flow: str = FLOW, least: float = 0.0) -> None:
+    """Every way as wide as it has to be, and within that what goes along it, five millimetres for each."""
+    lines = house.runs(shut)
+    for color, wide in ((clear, house.needed), (flow, lambda people: max(least, people * A_PERSON))):
+        for line, people in lines:
+            stroked(pen, color, wide(people), cap="round")
             pen.path(line)
 
 
+#: The legs that have their people said, by the node they begin at: how far along each, and how far to one side in metres. What is wide has it within.
+FIGURES = {"outer {} E": (0.4, 0.36), "cross inner {}": (0.5, -0.41), "cross outer {}": (0.33, 0.8), "rear inner {}": (0.5, -0.36), "rear outer {}": (0.35, 0.4),
+           "stair {} Y": (0.2, 0.0), "corner {}": (0.4, 0.34), "before {}": (0.5, 0.33)}
+
+
 def ways_said(pen: Graphics) -> None:
-    """The line of each way, a dot and a number where people gather, and a number beside each leg that is of more than one of them."""
-    for line, _ in house.runs(house.ways()):
-        stroked(pen, INK, 1)
-        pen.path(SHEET.path(line))
+    """How many go by a leg, within what is kept clear for them, and an arrow through each door."""
     for door in house.doors():
         tip = door.place.transform.apply(-0.55, 0), door.place.transform.apply(0.75, 0)
         arrow(pen, Path.line(*SHEET.at(*tip[0]), *SHEET.at(*tip[1])), size=11)
-    gathered: Counter = Counter()
-    for way in house.ways():
-        gathered[way.stops[0]] += way.people
-    for node, people in gathered.items():
-        x, y = SHEET.at(*house.NODES[node])
-        filled(pen, INK)
-        pen.circle(x, y, 2.5)
-        # Over the dot, or beside it where a line goes up from there or a wall is near.
-        way = {"tables": 1, "stair": 1, "corridor middle": -1, "corridor front": -1}.get(node.rsplit(" ", 1)[0], 0)
-        words(pen, people, x + math.copysign(16, x - SHEET.x) * way, y + (0 if way else -11), 10, INK, 700, "center", "middle")
-    for leg, people in house.carried(house.ways()):
-        if leg.start.startswith(("rear end", "stair", "cross end")) and people > max(gathered[leg.start], 60):
-            place = on_path(leg.line, "50%")
-            aside = house.needed(people) / 2 + 0.42
-            beside = min((place.transform.apply(0, way * aside) for way in (-1, 1)), key=lambda at: at[1])
-            words(pen, people, *SHEET.at(*beside), 10, INK, 700, "center", "middle")
+    flows = house.flows()
+    for name, (share, aside) in FIGURES.items():
+        for side, way in house.MIRRORED.items():
+            node = name.format(side)
+            if node in flows:
+                people, line = flows[node].people, house.leg_line(node, flows[node].end)
+                place = on_path(line, share * line.length())
+                words(pen, people, *SHEET.at(*place.transform.apply(0, way * aside)), 10, INK if aside else PAPER, 700, "center", "middle")
 
 
 def rows_said(pen: Graphics) -> None:
-    """The letter of a row at both of its ends, and in every fifth chair and each beside an aisle its number."""
+    """The name of each chair beside a gangway, and in every fifth of the others its number."""
     by_row = groupby((seat for seat in house.seats().values() if seat.row in house.LETTERS or seat.row in "XY"), key=lambda seat: seat.row)
-    for letter, seats in by_row:
+    for _, seats in by_row:
         seats = list(seats)
-        for seat, side in ((seats[0], -1), (seats[-1], 1)):
-            if letter in "XY":
-                place = on_path(paths.displace(house.BALCONY, -0.95 if letter == "Y" else 0), 0 if side < 0 else "100%")
-                x, y = SHEET.at(place.x, place.y - 0.3)
-            else:
-                radius = math.dist(CENTER, seat.place[:2])
-                angle = math.atan2(seat.place.y - CENTER[1], seat.place.x - CENTER[0]) - side * 0.62 / radius
-                x, y = SHEET.at(*on_ring(*CENTER, radius, angle)[:2])
-            words(pen, letter, x, y, 10, INK, 700, "center", "middle")
-        ends = {seat.name for before, seat in zip([None, *seats], seats) if before is None or before.number != seat.number - 1 or before.block != seat.block}
-        ends |= {before.name for before, seat in zip(seats, [*seats[1:], None]) if seat is None or before.number != seat.number - 1 or before.block != seat.block}
-        for seat in seats:
-            if seat.name in ends or seat.number % 5 == 0:
+        for before, seat, after in zip([None, *seats], seats, [*seats[1:], None]):
+            is_end = any(next_to is None or abs(next_to.number - seat.number) != 1 or next_to.block != seat.block for next_to in (before, after))
+            if is_end or seat.number % 5 == 0:
                 x, y = SHEET.at(*seat.place.transform.apply(0.04, 0))
-                words(pen, seat.number, x, y, 6.6, PAPER, 700, "center", "middle")
+                said = seat.name if is_end else seat.number
+                words(pen, said, x, y, 6.6 if len(str(said)) < 4 else 5.4, INK if tone(seat) == PALE else PAPER, 700, "center", "middle")
+
+
+def places_for_wheelchairs(pen: Graphics) -> None:
+    wide, deep = house.WHEELCHAIR
+    for place in house.wheelchairs():
+        with pen.state():
+            pen.apply(place.transform)
+            filled(pen, PAPER)
+            pen.rect(-deep / 2, -wide / 2, deep, wide)
+            stroked(pen, INK, 0.06)
+            pen.rect(-deep / 2, -wide / 2, deep, wide)
+            # A wheelchair from above: a seat and its back between two wheels.
+            pen.rect(-0.2, -0.22, 0.44, 0.44)
+            stroked(pen, INK, 0.1)
+            pen.line(-0.27, -0.24, -0.27, 0.24)
+            for side in (-1, 1):
+                pen.line(-0.36, 0.33 * side, 0.26, 0.33 * side)
 
 
 def plan(pen: Graphics) -> None:
     seats, worst = house.seats(), house.worst()
+
+    def seated(is_above: bool) -> None:
+        for color in (PALE, MID, INK):
+            chairs(pen, [SHEET.place(seat.place) for seat in seats.values() if tone(seat) == color and seat.row != "W" and (seat.row in "XY") == is_above], 0.52 * METRE, color)
+
     with pen.state():
         pen.apply(SHEET.transform)
         stage_house(pen)
@@ -169,22 +188,25 @@ def plan(pen: Graphics) -> None:
         pen.path(house.seen_from(worst.place))
         stroked(pen, INK, 0.05, (0.2, 0.12))
         pen.line(-OPENING / 2, -0.62, OPENING / 2, -0.62)
-        balcony_floor(pen)
+        ways_out(pen, least=1 / METRE)
         stroked(pen, INK, 0.3, wall_pieces())
         pen.path(house.WALL)
         for door in house.doors():
             door_leaf(pen, door)
         box_walls(pen)
+        places_for_wheelchairs(pen)
         for cell in house.tables():
             stroked(pen, INK, 0.05)
-            pen.circle(cell.center.x, cell.center.y - 0.1, 0.5)
+            pen.circle(*house.table_in(cell), 0.5)
         # The desk where three rows leave their numbers unused.
         gone = [on_ring(*CENTER, house.radius_of(row), "90deg") for row in (7, 8)]
         stroked(pen, INK, 0.05)
-        pen.rect(-1.35, gone[0].y - 0.42, 2.7, gone[1].y - gone[0].y + 0.84)
-        ways_out(pen)
-    for color in (PALE, MID, INK):
-        chairs(pen, [SHEET.place(seat.place) for seat in seats.values() if tone(seat) == color], 0.52 * METRE, color)
+        pen.rect(-house.DESK / 2, gone[0].y - 0.42, house.DESK, gone[1].y - gone[0].y + 0.84)
+    seated(False)
+    with pen.state():
+        pen.apply(SHEET.transform)
+        balcony_floor(pen)
+    seated(True)
     ways_said(pen)
     rows_said(pen)
     said(pen, worst)
@@ -210,12 +232,20 @@ def said(pen: Graphics, worst: Seat) -> None:
         words(pen, what, px - 10, py + 3.5, 10.5, INK, align="right")
     words(pen, "STAGE", *SHEET.at(-5.2, -6.45), 10.5, INK, 700)
     words(pen, "iron", *SHEET.at(5.3, -0.75), 9.5, ASH, align="right")
-    words(pen, "the balcony lies above: what is over the cut is dashed", *SHEET.at(0, 29.15), 9.5, ASH, align="center")
+    words(pen, "the balcony lies above: what is over the cut is dashed", *SHEET.at(0, 30.8), 9.5, ASH, align="center")
     words(pen, "sound", *SHEET.at(0, 18.35), 9.5, ASH, align="center")
+    first, second = (SHEET.place(place) for place in house.wheelchairs())
+    with pen.state():
+        # Along the back of the two, as they stand.
+        pen.translate((first.x + second.x) / 2, (first.y + second.y) / 2)
+        pen.rotate(first.angle + math.pi / 2)
+        words(pen, "wheelchairs", 0, 31, 9, INK, align="center")
+    people = house.at_door()
     for door in house.doors():
         px, py = SHEET.at(*door.place.transform.apply(1.12, 0))
         tagged(pen, door.name, px, py - 1)
-        words(pen, f"{door.width:.2f} m", px, py + 17, 9.5, ASH, align="center")
+        words(pen, people[door.name], px, py + 19, 11, INK, 700, align="center")
+        words(pen, f"{door.width:.2f} m", px, py + 31, 9.5, ASH, align="center")
     # A length to measure by.
     left, top = SHEET.at(17.6, 29.4)
     stroked(pen, INK, 1)
@@ -233,8 +263,9 @@ def figures() -> Element:
     for name, begins in (*parts.items(), ("All", ("",))):
         held = [seat for seat in everyone if seat.block.startswith(begins)]
         rows.append((name, len(held), f"{min(seat.seen for seat in held):.0%}", f"{max(seat.far for seat in held):.1f}",
-                     f"{max(house.way_of(seat)[1] for seat in held):.1f}"))
-    return kit.table(rows, heads=("", "seats", "worst seen", "furthest from the stage, m", "way to a door, m"), grid_template_columns="1fr 44px 58px 88px 72px")
+                     f"{max(house.how_far(seat) for seat in held):.1f}"))
+    return box(kit.table(rows, heads=("", "places", "worst seen", "furthest from the stage, m", "longest way to a door, m"), grid_template_columns="1fr 44px 58px 88px 78px"),
+               text(f"A way is measured from the chair. No more than {FURTHEST:.0f} m is allowed here.", classes="caption"), gap=8)
 
 
 def head(time: Callable[[], float]) -> Element:
@@ -251,12 +282,9 @@ def head(time: Callable[[], float]) -> Element:
         seat = seats[shown()]
         line, _ = house.way_of(seat)
         place = SHEET.place(seat.place)
-        for sub in SHEET.path(line).subpaths():
-            stroked(pen, PAPER, 5, cap="round")
-            pen.path(sub)
-        for sub in SHEET.path(line).subpaths():
-            stroked(pen, WARM, 2.2, cap="round")
-            pen.path(sub)
+        for color, width in ((PAPER, 5), (WARM, 2.2)):
+            stroked(pen, color, width, cap="round")
+            pen.path(SHEET.path(line))
         chairs(pen, [place], 0.52 * METRE, WARM)
         stroked(pen, WARM, 2)
         pen.circle(place.x, place.y, 11)
@@ -278,15 +306,16 @@ def head(time: Callable[[], float]) -> Element:
         text("A ticket, looked up by its name", classes="eyebrow"),
         ticket(lambda seat: seat.name, font_size=46, font_weight=700, letter_spacing="-0.03em", line_height=1, color=WARM),
         ticket(lambda seat: f"sees {seat.seen:.0%} of the stage from {seat.far:.1f} m"),
-        ticket(lambda seat: f"{house.way_of(seat)[1]:.1f} m to the door"),
+        ticket(lambda seat: f"{house.how_far(seat):.1f} m to door {house.way_of(seat)[1]}"),
         text("Point at any chair for its own.", classes="caption"),
-        position="absolute", left=0, bottom=-8, width=210, gap=4, border_width=(1, 0, 0, 0), border_color=INK, padding=(8, 0, 0, 0))
+        position="absolute", left=0, bottom=-8, width=190, gap=4, white_space="nowrap", border_width=(1, 0, 0, 0), border_color=INK, padding=(8, 0, 0, 0))
     whole = box(
         ground, over,
-        box(kit.numeral(f"{worst.seen:.0%}", caption=f"of the stage is all that {worst.name} sees, the worst of {len(seats)} seats", font_size=150), position="absolute", left=0, top=0, width=390),
+        box(kit.numeral(f"{worst.seen:.0%}", caption=f"of the stage is all that {worst.name} sees, the worst of {len(seats)} places", font_size=150), position="absolute", left=0, top=0, width=390),
         box(figures(), position="absolute", right=0, top=0, width=400),
         card,
-        kit.legend([(INK, "sees 95% of the stage or more"), (MID, "60% or more"), (PALE, "less")], position="absolute", right=0, bottom=74),
+        kit.legend([(INK, "sees 95% of the stage or more"), (MID, "60% or more"), (PALE, "less"), (FLOW, "on their way, 5 mm each"), (CLEAR, f"kept clear, {house.LEAST} m or more")],
+                   position="absolute", left=1166, bottom=62),
         on_pointer_move=nearest, on_pointer_leave=lambda: pointed.set(""),
         position="relative", width=WIDE, height=HIGH, flex_shrink=0)
     return whole

@@ -15,10 +15,9 @@ from arrangements.pen import ASH, INK, MID, PAPER, ROSE, WARM, Map, chairs, fill
 HIGH = 290
 THIRD, QUARTER = 440, 325                       # how wide a field is, three in a row and four
 STALLS = [seat for seat in house.seats().values() if seat.row in house.LETTERS]
-#: One price of the house, by two things that a seat states: all of the stage is seen from it, and it is so far off.
-CHOSEN = [seat for seat in STALLS if seat.seen >= 0.95 and 13.2 <= seat.far <= 17.6]
+CHOSEN = [seat for seat in STALLS if house.price(seat) == 2]
 NAME = (84, 20)
-HOUSE, SMALL = Map(THIRD / 2, 16, 8.5), Map(QUARTER / 2, 30, 7.2)
+HOUSE, SMALL = Map(THIRD / 2, 16, 8.5), Map(QUARTER / 2, 46, 6.4)
 
 
 def cut_out(seats: Sequence[Seat], of: Sequence[Seat] = STALLS, wide: float = QUARTER) -> list[Placement]:
@@ -66,9 +65,9 @@ def _stamps(pen: Graphics) -> None:
         words(pen, seat.name, *place.transform.apply(0.04 * unit, 0), 9.5, PAPER, 700, "center", "middle")
 
 
-def pinned(on: Map, wide: float, width: float = NAME[0]) -> list[Element]:
+def pinned(on: Map, wide: float, size: tuple[float, float] = NAME) -> list[Element]:
     """The name of each door, hung outward from it, or inward where it would leave the field. The place that is refused is dashed."""
-    height = NAME[1]
+    width, height = size
     found = []
     for door in house.doors():
         x, y = on.at(*door.place[:2])
@@ -78,7 +77,7 @@ def pinned(on: Map, wide: float, width: float = NAME[0]) -> list[Element]:
         stands = dict(left=0, top=0, width=width, height=height, translate_y=y - height / 2)
         if is_out:
             found.append(box(classes="refused", translate_x=outward, **stands))
-        found.append(box(text(f"Door {door.name}"), text(f"{door.width:.2f} m", color=ASH, font_weight=400) if width >= NAME[0] else None, classes="pinned", translate_x=inward if is_out else outward, **stands))
+        found.append(box((text(f"Door {door.name}"), text(f"{door.width:.2f} m", color=ASH, font_weight=400)) if size == NAME else text(door.name), classes="pinned", translate_x=inward if is_out else outward, **stands))
     return found
 
 
@@ -97,11 +96,16 @@ def _shell(on: Map) -> Callable[[Graphics], None]:
     return draw
 
 
-def banded(on: Map) -> Element:
-    """A band inside the edge of the ellipse that the boxes stand on, painted by the edge itself."""
+def banded(on: Map) -> list[Element]:
+    """A band where the boxes stand, inside the edge of the ellipse that runs behind them. The edge itself paints it, from the first of a run of boxes to the last."""
     x, y, across, down = house.HALL
     edge = on.path(Path.ellipse(x, y, across + 1, down + 1))
-    return box(position="absolute", inset=0, border_shape=lambda width, height: edge, stroke=Stroke(ROSE, 2.1 * on.scale, align="inside"))
+    part, stand = 1 / house.BOXES, {number for number, _ in house.box_places()}
+    # The path begins in the middle of a box. A run that this box stands in ends past the end of the path, and the stroke goes on from its beginning.
+    begins = [number for number in sorted(stand) if (number - 1) % house.BOXES not in stand]
+    long = [next(count for count in range(1, house.BOXES) if (first + count) % house.BOXES not in stand) for first in begins]
+    return [box(position="absolute", inset=0, border_shape=lambda width, height: edge, stroke=Stroke(ROSE, 2.1 * on.scale, align="inside"),
+                stroke_start=(first - 0.5) * part, stroke_end=(first + count - 0.5) * part) for first, count in zip(begins, long)]
 
 
 def _boxes(on: Map) -> Callable[[Graphics], None]:
@@ -157,13 +161,13 @@ def section() -> list[Element]:
             kit.figure(well(_over(_stamps)), label="A mark on each", code="contain(points, 0, 0, 440, 290, padding=22, of=whole)", caption="The middle of rows A to F, cut out and as large as there is room for."),
             kit.figure(well(_over(_shell(HOUSE)), pinned(HOUSE, THIRD)), label="A name beside some", code="left = inward if is_out else outward",
                        caption="A door's name hangs outward, and inward where it would leave the field. What is refused is dashed."),
-            kit.figure(well(_over(_shell(HOUSE)), banded(HOUSE), _over(_boxes(HOUSE))), label="A band within an edge", code='stroke=Stroke(ROSE, 18, align="inside")',
-                       caption="Painted by the ellipse the boxes stand on, inside the edge of it.")),
+            kit.figure(well(_over(_shell(HOUSE)), banded(HOUSE), _over(_boxes(HOUSE))), label="A band within an edge", code='stroke=Stroke(ROSE, 18, align="inside"), stroke_start=0.32',
+                       caption="Painted by the ellipse behind the boxes, inside its edge, from the first of a run of them to the last.")),
         kit.comparison(
-            kit.figure(well(_over(outlined(string, taken))), label=f"A string round {len(CHOSEN)} of one price", code="offset(polygon(corners(points)), 5)",
-                       caption=f"From 13.2 to 17.6 m off, with all of the stage in sight. It takes in {len(taken)} of another price, in red."),
+            kit.figure(well(_over(outlined(string, taken))), label=f"A string round {len(CHOSEN)} of the second price", code="offset(polygon(corners(points)), 5)",
+                       caption=f"13.2 to 17.6 m off, with 95% of the stage or more in sight. It takes in {len(taken)} of another price, in red."),
             kit.figure(well(_over(outlined(close))), label="A line that keeps to them", code="offset(offset(union(*discs), 5), -5)", caption="A disc on each, grown together and drawn in again. No other is within."),
             kit.figure(well(_over(muddle)), label="Joined as they come", code="polygon(points)", caption="The points of a ring in their order are their own string. These come by when they were sold."),
-            kit.figure(well(_over(_shell(SMALL)), banded(SMALL), _over(_boxes(SMALL)), _over(on_the_house), pinned(SMALL, QUARTER, 48)), label="All of it on one house", code="box(shell, band, boxes, seats, names)",
-                       caption="Each reads the same places, and none asks how they were dealt.")),
+            kit.figure(well(_over(_shell(SMALL)), banded(SMALL), _over(_boxes(SMALL)), _over(on_the_house), pinned(SMALL, QUARTER, (17, 17))), label="All of it on one house", code="box(shell, band, boxes, seats, names)",
+                       caption="Each reads the same places, and none asks how they were dealt. A shorter name has room outside.")),
     ]

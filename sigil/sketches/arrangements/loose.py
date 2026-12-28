@@ -6,7 +6,7 @@ from random import Random
 
 from sigil import Graphics, Path, kit
 from sigil import text as typesetting
-from sigil.arrange import cells, on_path
+from sigil.arrange import Placement, cells, on_path, ring
 from sigil.elements import Element
 
 from arrangements import house
@@ -20,24 +20,40 @@ EYE, BOARDS = 1.2, 1.0                          # how high an eye is over its fl
 
 
 def pushed(pen: Graphics) -> None:
-    """Four tables of 1.8 m by 0.8, 0.9 m apart, and two of them in each row pushed together."""
-    unit = 37
-    rooms = cells(37, 66, 9.9 * unit, 4.1 * unit, columns=4, rows=2, column_gap=0.9 * unit, row_gap=2.5 * unit)
-    joined = rooms[1].union(rooms[2]), rooms[6].union(rooms[7])
-    lone = [rooms[index] for index in (0, 3, 4, 5)]
-    for room in [*lone, *joined]:
-        is_joined = room in joined
-        filled(pen, INK)
-        pen.rect(*room)
-        seats = int(room.width / unit / 0.6 + 1e-6)
-        for side in (-1, 1):
-            row = cells(room.x, room.center.y + side * (room.height / 2 + 13), room.width, 0, columns=seats)
-            chairs(pen, [house.facing(place.center, (place.center.x, room.center.y)) for place in row], 17, INK)
-        words(pen, f"{room.width / unit:.1f}", room.center.x, room.center.y, 13 if is_joined else 11, PAPER, 700, "center", "middle")
-    for left, right in ((rooms[1], rooms[2]), (rooms[6], rooms[7])):
-        stroked(pen, WARM, 1)
-        pen.rect(left.x + left.width, left.y, right.x - left.x - left.width, left.height)
-        words(pen, f"+{(right.x - left.x - left.width) / unit:.1f}", (left.x + left.width + right.x) / 2, left.y - 32, 13, WARM, 700, "center")
+    """The ten cells of the tables of this house, and two of them pushed together."""
+    unit, x0, y0 = 28, 220, 68
+    rooms = house.tables()
+    joined = rooms[1].union(rooms[2])
+
+    def at(x: float, y: float) -> tuple[float, float]:
+        return x0 + x * unit, y0 + (y - rooms[0].y) * unit
+
+    for index, room in enumerate(rooms):
+        x, y = at(*house.table_in(room))
+        stroked(pen, SKY, 1)
+        pen.rect(*at(room.x, room.y), room.width * unit, room.height * unit)
+        if index not in (1, 2):
+            stroked(pen, INK, 1.5)
+            pen.circle(x, y, 0.5 * unit)
+            chairs(pen, [house.facing(place, (x, y - 8 * unit)) for place in ring(x, y, 0.92 * unit, 5, start="180deg", end="0deg")], 14)
+    left, top = at(joined.x, joined.y)
+    filled(pen, WARM)
+    pen.rect(at(rooms[1].x + rooms[1].width, 0)[0], top, (rooms[2].x - rooms[1].x - rooms[1].width) * unit, joined.height * unit)
+    stroked(pen, WARM, 2)
+    pen.rect(left, top, joined.width * unit, joined.height * unit)
+    wide, across = joined.width * unit, 0.8 * unit
+    middle = top + (house.table_in(joined)[1] - joined.y) * unit
+    filled(pen, PAPER)
+    pen.rect(left + 0.62 * unit, middle - across / 2, wide - 1.24 * unit, across)
+    stroked(pen, INK, 1.5)
+    pen.rect(left + 0.62 * unit, middle - across / 2, wide - 1.24 * unit, across)
+    seated = [cell.center for cell in cells(left + 0.62 * unit, middle + across / 2 + 0.3 * unit, wide - 1.24 * unit, 0, columns=8)]
+    ends = [Placement(left + 0.3 * unit, middle, 0.0), Placement(left + wide - 0.3 * unit, middle, math.pi)]
+    chairs(pen, [*(place._replace(angle=-math.pi / 2) for place in seated), *ends], 14)
+    words(pen, f"{joined.width:.1f} m", left + wide / 2, top - 10, 13, WARM, 700, "center")
+    for room in (rooms[0], rooms[3]):
+        words(pen, f"{room.width:.1f}", at(room.center.x, 0)[0], top - 10, 11, INK, 700, "center")
+    words(pen, f"{rooms[1].x - rooms[0].x - rooms[0].width:.1f}", at(rooms[1].x - 0.45, 0)[0], top - 10, 11, ASH, 400, "center")
 
 
 def shaken(pen: Graphics) -> None:
@@ -63,46 +79,60 @@ def shaken(pen: Graphics) -> None:
 
 
 def stepped(pen: Graphics) -> None:
-    """The bowed front of a stage, built of platforms half a metre wide that come only in half metres."""
-    unit, step, left, top = 36, 0.5, 40, 34
-    wide = 10.0
+    """The bowed front of this stage, built of platforms half a metre wide that come only in half metres, and the first tables before it."""
+    unit, step, x0, y0 = 29, 0.5, 220, 102
+    half = house.OPENING / 2
+
+    def at(x: float, y: float) -> tuple[float, float]:
+        return x0 + x * unit, y0 + y * unit
 
     def bow(x: float) -> float:
-        """How far the front should stand out, x metres from the left."""
-        return 0.6 + 4.2 * math.sqrt(max(0.0, 1 - ((x - wide / 2) / (wide / 2 + 0.3)) ** 2))
+        """How far the front stands out, x metres from the middle."""
+        return house.FRONT.nearest(x, house.BOW * (1 - (x / half) ** 2))[1]
 
-    middles = [step * (index + 0.5) for index in range(int(wide / step))]
+    filled(pen, "#d3ccbb")
+    pen.rect(*at(-half, -3), house.OPENING * unit, 3 * unit)
+    middles = [step * (index + 0.5) - half for index in range(int(house.OPENING / step))]
     # Half goes up, always. ``round`` takes a half to the even number, and two platforms as far out would come to different steps.
     built = [step * math.floor(bow(x) / step + 0.5) for x in middles]
     misses = [abs(bow(x) - depth) for x, depth in zip(middles, built)]
     for x, depth in zip(middles, built):
         filled(pen, MID)
         for number in range(round(depth / step)):
-            pen.rect(left + (x - step / 2) * unit + 0.5, top + number * step * unit + 0.5, step * unit - 1, step * unit - 1)
-    stroked(pen, INK, 2)
-    pen.path(Path.polygon([(left + x / 20 * unit, top + bow(x / 20) * unit) for x in range(int(wide * 20) + 1)], closed=False))
+            left, top = at(x - step / 2, number * step)
+            pen.rect(left + 0.5, top + 0.5, step * unit - 1, step * unit - 1)
     worst = misses.index(max(misses))
-    x = left + middles[worst] * unit
-    ends = sorted((top + bow(middles[worst]) * unit, top + built[worst] * unit))
+    x = at(middles[worst], 0)[0]
+    ends = sorted((at(0, bow(middles[worst]))[1], at(0, built[worst])[1]))
     filled(pen, WARM)
     pen.rect(x - step * unit / 2, ends[0], step * unit, ends[1] - ends[0])
-    words(pen, f"{100 * misses[worst]:.0f} cm", x, ends[1] + 17, 14, WARM, 700, "center")
+    stroked(pen, INK, 2)
+    pen.path(house.FRONT.transformed(at))
+    words(pen, f"{100 * misses[worst]:.0f} cm", x, ends[1] + 19, 14, WARM, 700, "center")
     stroked(pen, INK, 3)
-    pen.line(left - 14, top, left + wide * unit + 14, top)
-    words(pen, "setting line", left - 14, top - 9, 10.5, ASH)
+    for side in (-1, 1):
+        pen.line(*at(side * half, 0), *at(side * 6.4, 0))
+    words(pen, "stage", *at(-half + 0.25, -0.3), 10.5, ASH)
+    words(pen, f"{house.BOW} m", *at(0, 0.85), 11, PAPER, 700, "center")
+    for name, seat in house.seats().items():
+        if seat.block == "tables" and int(seat.row[1:]) < 6:
+            chairs(pen, [Placement(*at(*seat.place[:2]), seat.place.angle)], 0.52 * unit)
+    for cell in house.tables()[:5]:
+        stroked(pen, INK, 1.5)
+        pen.circle(*at(*house.table_in(cell)), 0.5 * unit)
 
 
 def bill(pen: Graphics) -> None:
     """A line in either size drops from where the one before leaves it until its baseline is on the next line of the rhythm."""
     left, top = 58, 18
-    said = (("The Winter", 44, INK), ("in five acts, with one interval", 17, INK), ("Guest", 44, INK), ("doors at a quarter to seven", 17, INK))
+    said = (("The Winter’s", 44, INK), ("Tale", 44, INK), ("in five acts, with one interval", 17, INK), ("doors at a quarter to seven", 17, INK))
     used, flow, dropped = [], 0.0, []
     for line, size, _ in said:
         measured = typesetting.layout(line, font_family=kit.SANS, font_size=size, font_weight=700 if size > 20 else 400)
         used.append(STEP * math.ceil((flow + measured.baseline) / STEP))
         dropped.append((flow + measured.baseline, used[-1]))
         flow = used[-1] - measured.baseline + measured.height
-    for index in range(1, 7):
+    for index in range(1, 8):
         y = index * STEP
         stroked(pen, WARM if y in used else SKY, 1.5 if y in used else 1)
         pen.line(left, top + y, pen.width - 24, top + y)
@@ -123,7 +153,7 @@ def rake() -> tuple[list[float], list[float], list[float]]:
 
     A line from the edge of the stage to an eye passes over the head in front by the same height for every row.
     """
-    far = [house.radius_of(row) + house.CENTER[1] for row in range(len(house.LETTERS))]
+    far = [house.radius_of(row) + house.CENTER[1] - house.BOW for row in range(len(house.LETTERS))]
     high = [EYE - BOARDS]
     for near, next_far in zip(far, far[1:]):
         high.append((high[-1] + CLEAR) * next_far / near)
@@ -132,7 +162,7 @@ def rake() -> tuple[list[float], list[float], list[float]]:
 
 
 def section(pen: Graphics) -> None:
-    unit, x0, y0 = 42, 26, 156
+    unit, x0, y0 = 42, 26, 144
     far, high, even = rake()
 
     def at(distance: float, height: float) -> tuple[float, float]:
@@ -180,16 +210,16 @@ def section_figures() -> list[Element]:
     def figure(label: str, code: str, caption: str, draw: Callable[[Graphics], None], high: float = HIGH) -> Element:
         return kit.figure(kit.well(draw, height=high), label=label, code=code, caption=caption)
 
-    far, high, _ = rake()
+    (far, high, _), rooms = rake(), house.tables()
     return [
         kit.comparison(
-            figure("Pushed together", "cells[1].union(cells[2])", "Two tables take what lay between them too: 1.8 and 1.8 make 4.5, with seven chairs a side where each had three.", pushed),
+            figure("Pushed together", "cells[1].union(cells[2])", f"Two cells of the plan take what lay between them too, and {rooms[0].width:.1f} and {rooms[0].width:.1f} make {rooms[1].union(rooms[2]).width:.1f}. Ten sit there as before, now at one table.", pushed),
             figure("Shaken", "place.x + Random(11).uniform(-0.34, 0.34) * cell.width", "Chairs after the interval, each tied to where it belongs. In red, the one that strayed the furthest.", shaken),
-            figure("Cut to a lattice", "0.5 * floor(depth / 0.5 + 0.5)", "A bowed stage front built of platforms of half a metre. In red, where it misses the line by the most.", stepped)),
+            figure("Cut to a lattice", "0.5 * floor(depth / 0.5 + 0.5)", "The front of this stage built of platforms of half a metre. In red, where they miss the line by the most.", stepped)),
         kit.columns(
-            figure("Dropped to a rhythm", "34 * ceil((flow + line.baseline) / 34)", "Each line goes down to the next step that it reaches. In red, how far it was dropped.", bill, 300),
+            figure("Dropped to a rhythm", "34 * ceil((flow + line.baseline) / 34)", "Each line goes down to the next step that it reaches. In red, how far it was dropped.", bill, 280),
             figure("Raised on a slope", "eye[n + 1] = (eye[n] + 0.12) * far[n + 1] / far[n]",
                    f"Each eye is 12 cm over the line of the head in front, a height chosen for this house. "
                    f"The steps grow, and row K is {high[-1] - high[0]:.1f} m above row A. Dashed: the same rows on one even slope.",
-                   section, 300), spans=(4, 8)),
+                   section, 280), spans=(4, 8)),
     ]

@@ -8,15 +8,15 @@ from sigil.elements import Element, canvas, row, text
 
 from arrangements import house
 from arrangements.pen import ASH, CELL, INK, PAPER, WARM, Map, filled, stroked, words
+from arrangements.plan import ways_out
 
-SHEET = Map(220, 14, 9.4)
+SHEET = Map(220, 13, 9.3)
 CLEAR = 0.45                                    # metres that are left between two rows: 0.95 less the depth of a chair whose seat is up
 ALLOWED = 22                                    # how many may sit in a row with a gangway at both its ends where that is 0.4 m or more
 
 
 def plan(shut: str) -> Callable[[Graphics], None]:
-    ways = house.ways(shut)
-    at_door = house.at_door(ways)
+    at_door = house.at_door(shut)
 
     def draw(pen: Graphics) -> None:
         with pen.state():
@@ -29,9 +29,8 @@ def plan(shut: str) -> Callable[[Graphics], None]:
             pen.path(wall)
             pen.polygon([left, (left[0], -0.15), (-house.OPENING / 2, -0.15)], closed=False)
             pen.polygon([right, (right[0], -0.15), (house.OPENING / 2, -0.15)], closed=False)
-            for line, people in house.runs(ways):
-                stroked(pen, INK, house.needed(people), cap="round")
-                pen.path(line)
+            pen.path(house.FRONT)
+            ways_out(pen, shut, "#beb7a5", INK, least=0.1)
         for door in house.doors():
             people = at_door[door.name]
             narrow = house.needed(people) > door.width
@@ -62,17 +61,18 @@ def plan(shut: str) -> Callable[[Graphics], None]:
 
 
 def _narrow(shut: str) -> list[str]:
-    found = house.at_door(house.ways(shut))
+    found = house.at_door(shut)
     return [door.name for door in house.doors() if house.needed(found[door.name]) > door.width]
 
 
 def plans() -> Element:
     def said(shut: str) -> str:
-        narrow = _narrow(shut)
-        longest = max(way.length for way in house.ways(shut))
-        return (f"Door {narrow[0]} is too narrow for what comes to it." if narrow else "The doors that are left are wide enough.") + f" The longest way for a block is {longest:.0f} m."
+        narrow, far = _narrow(shut), [house.how_far(seat, shut) for seat in house.seats().values()]
+        beyond = sum(each > house.FURTHEST for each in far)
+        return (f"Door {narrow[0]} is too narrow for what comes to it. " if narrow else "The doors that are left are wide enough. ") + \
+            f"The longest way is {max(far):.1f} m, " + (f"and {beyond} people have more than {house.FURTHEST:.0f}." if beyond else f"within {house.FURTHEST:.0f}.")
 
-    return kit.comparison(*(kit.figure(kit.well(plan(door.name), height=318), label=f"Door {door.name} is shut", caption=said(door.name)) for door in house.doors()), columns=3, row_gap=18)
+    return kit.comparison(*(kit.figure(kit.well(plan(door.name), height=304), label=f"Door {door.name} is shut", caption=said(door.name)) for door in house.doors()), columns=3, row_gap=18)
 
 
 def _bar(built: float, most: float) -> Element:
@@ -90,9 +90,9 @@ def _bar(built: float, most: float) -> Element:
 
 
 def table() -> Element:
-    everyday, rows, spare = house.at_door(house.ways()), [], []
+    everyday, rows, spare = house.at_door(), [], []
     for door in house.doors():
-        most, when = max((house.at_door(house.ways(other.name))[door.name], other.name) for other in house.doors() if other is not door)
+        most, when = max((house.at_door(other.name)[door.name], other.name) for other in house.doors() if other is not door)
         name = row(text(f"Door {door.name}", width=48), _bar(door.width, house.needed(most)), gap=10, align_items="center")
         spare.append(door.width - house.needed(most))
         people = everyday[door.name]

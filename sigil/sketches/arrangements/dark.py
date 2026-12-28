@@ -2,30 +2,41 @@
 
 from functools import cache
 
-from sigil import Graphics, Path, kit
+from sigil import Graphics, Path, kit, paths
+from sigil.arrange import along
 from sigil.elements import Element, Placed, box, paint, row, text, var
 
 from arrangements import house
 from arrangements.pen import Map, arrow, chairs, filled, stroked, words
-from arrangements.plan import wall_pieces
+from arrangements.plan import wall_pieces, ways_out
 
-WIDE, HIGH = 670, 578
-SHEET = Map(WIDE / 2, 138, 13)
+WIDE, HIGH = 670, 550
+SHEET = Map(WIDE / 2, 134, 12.5)
 
 
 def _drawn(pen: Graphics, placed: Placed) -> None:
     """The seats, the walls and the ways out, in the variables that are in force where this stands."""
     ink = placed.inherited["variables"]
-    seat, dear, wall, way, door, ground = (ink[name] for name in ("seat", "dear", "wall", "way", "door", "ground"))
+    wall, door, ground = ink["wall"], ink["door"], ink["ground"]
+    prices = {3: ink["third"], 2: ink["second"], 1: ink["first"]}
+
+    def seated(is_above: bool) -> None:
+        for price, color in prices.items():
+            chairs(pen, [each.place for each in house.seats().values() if house.price(each) == price and (each.row in "XY") == is_above], 0.52, color)
+
     with pen.state():
         pen.apply(SHEET.transform)
         filled(pen, ink["stage"])
         pen.path(house.STAGE)
-        for line, people in house.runs(house.ways()):
-            stroked(pen, way, max(0.09, house.needed(people)), cap="round")
-            pen.path(line)
-        for color, best in ((seat, False), (dear, True)):
-            chairs(pen, [each.place for each in house.seats().values() if (each.seen >= 0.95) == best], 0.5, color)
+        pen.path(house.FRONT)
+        ways_out(pen, "", ink["clear"], ink["people"], least=0.08)
+        seated(False)
+        # The balcony is over all of that, and hides what goes by under it.
+        filled(pen, ink["balcony"])
+        rail, back = paths.displace(house.BALCONY, 0.5), paths.displace(house.BALCONY, -1.45)
+        for _, low, high in house.balcony_runs():
+            pen.polygon([place[:2] for line, start, end in ((rail, low, high), (back, high, low)) for place in along(line, 40, start=f"{100 * start}%", end=f"{100 * end}%")])
+        seated(True)
         stroked(pen, wall, 0.32, wall_pieces())
         pen.path(house.WALL)
         stroked(pen, wall, 0.32)
@@ -47,13 +58,13 @@ def plan(title: str, said: str, colors: tuple[tuple[str, str], ...]) -> Element:
     names = [name for name, _ in colors]
     return box(
         row(text(title, font_size=22, font_weight=700, color=var("door")), text(said, font_size=12, color=var("said")), justify_content="space-between", align_items="baseline"),
-        row((row(box(width=22, height=12, background=var(name)), text(name, font_size=10.5, color=var("said")), gap=6, align_items="center") for name in names if name != "ground"),
-            gap=14, margin_top="auto"),
+        row((row(box(width=14, height=12, background=var(name)), text(name, font_size=10.5, color=var("said")), gap=5, align_items="center") for name in names if name != "ground"),
+            gap=12, margin_top="auto"),
         paint=[paint.box, _drawn], background=var("ground"), height=HIGH, padding=(16, 18), flex_grow=1, flex_basis=0, variables=dict(colors))
 
 
 # Pairs and no dictionary, since what a remembered function is asked for has to be hashable.
-DAY = (("ground", kit.PALETTE.cell), ("seat", "#b1aa99"), ("dear", kit.PALETTE.figure), ("wall", kit.PALETTE.figure), ("way", "#cbc4b3"),
-       ("door", kit.PALETTE.figure), ("stage", kit.PALETTE.background), ("said", kit.PALETTE.ash))
-NIGHT = (("ground", kit.DARK.background), ("seat", "#2a2924"), ("dear", "#2a2924"), ("wall", kit.DARK.rule), ("way", kit.DARK.figure),
-         ("door", kit.DARK.warm), ("stage", "#161614"), ("said", kit.DARK.ash))
+DAY = (("ground", kit.PALETTE.cell), ("first", kit.PALETTE.figure), ("second", "#6d675b"), ("third", "#aba390"), ("people", "#5f5a4e"), ("clear", "#c3bba7"),
+       ("balcony", "#d6d0c0"), ("wall", kit.PALETTE.figure), ("door", kit.PALETTE.figure), ("stage", kit.PALETTE.background), ("said", kit.PALETTE.ash))
+NIGHT = (("ground", kit.DARK.background), ("first", "#2a2924"), ("second", "#2a2924"), ("third", "#2a2924"), ("people", kit.DARK.figure), ("clear", "#8d897d"),
+         ("balcony", "#141411"), ("wall", kit.DARK.rule), ("door", kit.DARK.warm), ("stage", "#161614"), ("said", kit.DARK.ash))
