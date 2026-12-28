@@ -22,6 +22,7 @@ mod input;
 mod link;
 mod python;
 mod shared;
+mod view;
 
 use std::process::ExitCode;
 use std::sync::Mutex;
@@ -37,6 +38,7 @@ use backend::Backend;
 use input::input;
 use link::{Frame, Link, Lost, Status};
 use shared::{Shared, SharedPlugin};
+use view::placement;
 
 const USAGE: &str = "\
 usage: sigil-window SKETCH [--python PROGRAM] [-- WATCH OPTIONS]
@@ -313,14 +315,6 @@ fn receive(
     }
 }
 
-/// How many window pixels a unit of the sketch takes, and where the
-/// sketch's top left corner is in the window, for a frame fitted inside
-/// the window and centred.
-fn placement(window: Vec2, sketch: Vec2) -> (f32, Vec2) {
-    let scale = (window.x / sketch.x).min(window.y / sketch.y);
-    (scale, (window - sketch * scale) / 2.0)
-}
-
 fn fit(
     shown: Res<Shown>,
     window: Single<&Window, With<PrimaryWindow>>,
@@ -554,14 +548,5 @@ mod tests {
         let _ = app.kill();
         let _ = app.wait();
         assert_eq!(ended.and_then(|status| status.code()), Some(7));
-    }
-
-    #[test]
-    fn a_frame_is_fitted_inside_the_window_and_centred() {
-        // A window twice as wide as the sketch needs: the height decides.
-        let (scale, corner) = placement(Vec2::new(800.0, 200.0), Vec2::new(200.0, 100.0));
-        assert_eq!((scale, corner), (2.0, Vec2::new(200.0, 0.0)));
-        let (scale, corner) = placement(Vec2::new(100.0, 300.0), Vec2::new(200.0, 100.0));
-        assert_eq!((scale, corner), (0.5, Vec2::new(0.0, 125.0)));
     }
 }

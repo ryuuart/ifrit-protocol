@@ -8,7 +8,8 @@ use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowEvent};
 
 use crate::link::Input;
-use crate::{Shown, Sketch, placement};
+use crate::view::{Fitted, placement};
+use crate::{Shown, Sketch};
 
 /// The number a browser's `MouseEvent.button` gives a button, which is the
 /// one a sketch reads it by.
@@ -59,22 +60,6 @@ fn key_name(key: &Key) -> Option<String> {
         Key::Super => Some("Meta".into()),
         // Every other key is named here as the browser names it.
         named => Some(format!("{named:?}")),
-    }
-}
-
-/// Where the frame is in the window, and how large in the sketch's units.
-struct Fitted {
-    scale: f32,
-    corner: Vec2,
-    size: Vec2,
-}
-
-impl Fitted {
-    /// A place in the window in the sketch's units, and whether it is over
-    /// the sketch.
-    fn place(&self, at: Vec2) -> (Vec2, bool) {
-        let at = (at - self.corner) / self.scale;
-        (at, at.x >= 0.0 && at.y >= 0.0 && at.x <= self.size.x && at.y <= self.size.y)
     }
 }
 
