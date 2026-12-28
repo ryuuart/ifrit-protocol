@@ -9308,6 +9308,11 @@ the sketch's own lines, and the command answers 2.
   `surface.relief` refuses each by its name. They were meant to be refused as there. A test should assert that
   `material(relief=drawing, relief_depth=math.nan)` and one with a `relief_shoulder` of -4 are
   a `ValueError` that names the word. Until then see to a depth that is worked out.
+- A material with two images, a `color_texture` and a `roughness_texture`, has them joined to one picture at the pixel ratio of the frame, where
+  one alone is worn as it is. So nothing is gained at a ratio of 2 for four times the room, and at 8 a wall of 2304 by 602 is refused, as
+  a texture of 18432 by 4816. They were meant to be joined at their own size. A test should assert that a world whose plane
+  wears two images of that size gives an image at a `pixel_ratio` of 8, as it does with one. Until then wear each as a `texture` with
+  a `width`, a `height` and a `density` that keep it small enough.
 - In a world a relief is lit, not displaced: it turns the light that falls on
   a surface, moves no edge of the body and casts no shadow. This and finer
   limits of surfaces, glass and lights are told in `crates/sigil-world`.
