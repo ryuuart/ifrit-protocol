@@ -118,6 +118,11 @@ class Layout:
         """How many bytes hold nothing."""
         return self.size - sum(member.size for member in self.members)
 
+    @property
+    def inside(self) -> int:
+        """How many bytes hold nothing before the last member begins."""
+        return self.members[-1].at - sum(member.size for member in self.members[:-1])
+
     def __getitem__(self, name: str) -> Member:
         return next(member for member in self.members if member.name == name)
 

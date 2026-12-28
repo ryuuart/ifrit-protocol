@@ -48,9 +48,10 @@ fn sunlight() -> vec3<f32> {
 }
 
 // The hour at which the edge of the shadow lies over a place, `q`, east and north of the style's foot.
-// The style is as thick as a blade, so at noon there is a gap of that.
+// The style is as thick as a blade, so at noon there is a gap of that. Toward north it is the near side of the blade that throws
+// the edge, and toward south, before six and after eighteen, the far one.
 fn hour_at(q: vec2<f32>) -> f32 {
-    let aside = q.x - clamp(q.x, -BLADE, BLADE);
+    let aside = select(q.x + BLADE * sign(q.x), q.x - clamp(q.x, -BLADE, BLADE), q.y > 0.0);
     return 12.0 + atan2(aside, sin(params.latitude) * q.y) * 12.0 / PI;
 }
 // And the way the shadow lies at an hour.
@@ -61,8 +62,9 @@ fn way_of(hour: f32) -> vec2<f32> {
 // The place on a ring so far out where the shadow's edge lies at an hour.
 fn on_ring(hour: f32, out: f32) -> vec2<f32> {
     let way = way_of(hour);
-    let along = FOOT * way.y + sqrt(max(FOOT * FOOT * (way.y * way.y - 1.0) + out * out, 0.0));
-    return way * along + vec2(BLADE * sign(way.x), 0.0);
+    let from_ = vec2(BLADE * sign(way.x) * sign(way.y), 0.0); let middle = from_ - vec2(0.0, FOOT);
+    let along = sqrt(max(dot(way, middle) * dot(way, middle) - dot(middle, middle) + out * out, 0.0)) - dot(way, middle);
+    return from_ + way * along;
 }
 
 
@@ -97,8 +99,12 @@ fn along_wall(p: vec3<f32>) -> vec3<f32> {       // the wall runs its own way, a
     return vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);
 }
 fn joint(q: vec3<f32>) -> f32 { return abs(abs(q.x + 0.05) - 0.78) - 0.005 - 0.005 * noise(q.xz * 30.0); }
+// A pit is a bubble that the stone was sawn through: one ball at the most in each small cube of it, and more of them in some parts.
 fn pits(p: vec3<f32>) -> f32 {
-    return smoothstep(0.70, 0.90, grain(p * 190.0)) * smoothstep(0.45, 0.75, grain(p * 9.0));
+    let q = p * 95.0 + 0.6 * grain(p * 40.0); let cube = floor(q); let which = cube.xy + cube.z * vec2(37.0, 17.0);
+    let middle = 0.38 + 0.24 * vec3(chance(which), chance(which + 5.3), chance(which + 11.7));
+    let size = 0.38 * chance(which + 23.1) * smoothstep(0.40, 0.70, grain(p * 9.0));
+    return smoothstep(size, 0.55 * size, distance(fract(q), middle)) * step(0.06, size);
 }
 fn coping(p: vec3<f32>) -> f32 {
     let q = along_wall(p);
@@ -137,17 +143,22 @@ fn letters(q: vec2<f32>, half: vec2<f32>, corner: vec2<f32>, size: vec2<f32>) ->
     let at = corner + (vec2(q.x, -q.y) / half * 0.5 + 0.5) * size;
     return sample(input0, at / vec2(2400.0, 320.0)).r;
 }
-fn numeral(p: vec2<f32>, hour: f32) -> f32 {
-    var n = clamp(round(hour), 5.0, 19.0);
-    // Near the equator the hours about noon run together, and XII takes the room of XI and I.
-    if (params.latitude < 0.55 && abs(n - 12.0) == 1.0) { n = 12.0; }
-    let line_at = on_ring(n, 0.2405); let at = vec2(line_at.x, FOOT - line_at.y);
-    let up = -normalize(at); let off = vec2(dot(p - at, vec2(-up.y, up.x)), dot(p - at, up));
-    return letters(off, vec2(0.048, 0.0240), vec2(160.0 * (n - 5.0), 0.0), vec2(160.0, 80.0));
+// A row of `numerals` is one of them: which, from 0 for I, how large, how far round from north, and how far round half of it reaches.
+fn numeral(p: vec2<f32>) -> f32 {
+    let turned = atan2(p.x, -p.y);
+    var nearest = vec4(0.0); var least = 9.0;
+    for (var i = 0u; i < params.numerals_count; i++) {
+        let away = abs(turned - params.numerals[i].z) - params.numerals[i].w;
+        if (away < least) { least = away; nearest = params.numerals[i]; }
+    }
+    let up = vec2(-sin(nearest.z), cos(nearest.z)); let q = p + 0.2405 * up;
+    return letters(vec2(dot(q, vec2(-up.y, up.x)), dot(q, up)) / nearest.y,
+                   vec2(0.048, 0.0240), vec2(160.0 * nearest.x, 0.0), vec2(160.0, 80.0));
 }
+// They are cut for as long as the sun is ever up.
 fn hour_lines(q: vec2<f32>, hour: f32, out: f32) -> f32 {
-    if (hour < 4.4 || hour > 19.6) { return 0.0; }
-    if (hour == 12.0) { return line(BLADE - abs(q.x), 0.0011) * step(out, 0.206); }     // noon has two lines, with the gap between
+    if (hour < params.hours.x || hour > params.hours.y) { return 0.0; }
+    if (abs(q.x) <= BLADE) { return line(BLADE - abs(q.x), 0.0011) * step(out, 0.206); }     // noon has two lines, with the gap between
     // How much of an hour goes by in a metre here, so that a line is as wide at its foot as at its end.
     let e = 0.0005;
     let next = vec2(hour_at(q + vec2(e, 0.0)), hour_at(q + vec2(0.0, e)));
@@ -179,7 +190,7 @@ fn engraved(p: vec2<f32>) -> f32 {
     let q = vec2(p.x, FOOT - p.y); let out = length(p); let hour = hour_at(q);
     var cut = max(line(out - 0.281, 0.0012), line(out - 0.275, 0.0005));
     cut = max(cut, max(line(out - 0.206, 0.0010), line(out - 0.190, 0.0006)));
-    cut = max(cut, max(hour_lines(q, hour, out), numeral(p, hour)));
+    cut = max(cut, max(hour_lines(q, hour, out), numeral(p)));
     // The latitude it is made for, at the south.
     cut = max(cut, letters(vec2(-p.x, p.y - 0.226), vec2(0.066, 0.0135), vec2(0.0, 80.0), vec2(390.0, 80.0)));
     return max(cut, max(noons(q), screws(p)));
@@ -188,7 +199,7 @@ fn engraved(p: vec2<f32>) -> f32 {
 
 // THE LIGHT. One table of colours is the sky, and what brass and water mirror.
 
-fn sky(way: vec3<f32>) -> vec3<f32> {
+fn air(way: vec3<f32>) -> vec3<f32> {
     let up = clamp(way.y, 0.0, 1.0); let near = max(dot(way, sun()), 0.0);
     var c = light(sample(input1, vec2((sqrt(up) * 15.0 + 0.5) / 16.0, 0.5)).rgb);
     // Darker away from the sun, and bluer when that is high.
@@ -197,7 +208,16 @@ fn sky(way: vec3<f32>) -> vec3<f32> {
     let far = 0.8 / (way.y + 0.10);
     let cloud = smoothstep(0.50, 0.80, swell((way.xz * far + vec2(3.0, 0.0)) * vec2(0.9, 1.7)));
     c = mix(c, sunlight() * 0.24 + c * 0.35, 0.60 * cloud * smoothstep(0.01, 0.10, way.y));
-    return c + sunlight() * (0.05 * pow(near, 8.0) + 0.16 * pow(near, 60.0) + 1.2 * pow(near, 900.0));
+    return c + sunlight() * (0.05 * pow(near, 8.0) + 0.16 * pow(near, 60.0));
+}
+fn sky(way: vec3<f32>) -> vec3<f32> { return air(way) + sunlight() * 1.2 * pow(max(dot(way, sun()), 0.0), 900.0); }      // and the sun
+// A brushed face mirrors no one place of it, but the mean of what lies from the horizon to well over that.
+// The sun itself is left out, for its shine is worked out by itself.
+fn open_sky(way: vec3<f32>, wide: f32) -> vec3<f32> {
+    let at = vec3(way.x, abs(way.y) + 0.05, way.z);
+    let down = mix(0.8, 0.05, smoothstep(0.0, 0.5, length(way.xz)));       // straight up has no horizon of its own
+    let low = air(normalize(vec3(at.x, down, at.z))) + air(normalize(vec3(-at.z, 2.0 * down, at.x)));
+    return 0.15 * low + 0.28 * (air(normalize(at)) + air(normalize(at + vec3(0.0, wide, 0.0))));
 }
 fn sea(eye: vec3<f32>, way: vec3<f32>) -> vec3<f32> {
     let t = -(eye.y + 34.0) / way.y; let p = eye.xz + way.xz * t;
@@ -221,8 +241,8 @@ fn around(eye: vec3<f32>, way: vec3<f32>) -> vec3<f32> {
         let rise = smoothstep(0.86 + 0.25 * i, 0.20, turn + 0.22 * noise(vec2(turn * 6.0, i)));
         let ridge = (0.036 + 0.014 * i) * rise * (0.75 + 0.35 * noise(vec2(turn * 11.0, i)));
         let haze = mix(sky(normalize(vec3(way.x, 0.03, way.z))), light(vec3(0.17, 0.23, 0.28)), 0.62 - 0.32 * i);
-        let within = smoothstep(ridge + 0.0008, ridge - 0.0008, way.y) * step(0.0015 * i - 0.0045, way.y);
-        c = mix(c, haze, within * step(0.001, ridge));
+        let above = way.y - 0.0015 * i + 0.0045;       // the water
+        c = mix(c, haze, smoothstep(0.0008, -0.0008, above - ridge) * smoothstep(-0.0008, 0.0008, above) * smoothstep(0.0, 0.0024, ridge));
     }
     return c;
 }
@@ -235,11 +255,14 @@ fn seen(p: vec3<f32>, way: vec3<f32>, wide: f32, looks: i32) -> f32 {
         if (part < 0.0 || t > 1.6) { break; }
         t += clamp(off, 0.0007, 0.05);
     }
-    // The style is thin, and a wide light would come through it: so it is also asked where the way crosses its middle.
-    let over = -p.x / (way.x + 1e-6);
-    if (over > 0.0) {
-        let at = p + way * over;
-        part = min(part, 0.5 + 0.5 * style_side(vec2(FOOT - at.z, at.y - THICK)) / (wide * over + 1e-5));
+    // A low sun lies along the brass, and the steps past that are so small that they run out before the style is come to.
+    // So it is asked for by itself, where the way crosses each of its faces and its middle.
+    for (var i = -1.0; i < 1.5; i += 1.0) {
+        let over = (i * BLADE - p.x) / (way.x + 1e-6);
+        if (over > 0.0) {
+            let at = p + way * over;
+            part = min(part, 0.5 + 0.5 * style_side(vec2(FOOT - at.z, at.y - THICK)) / (wide * over + 1e-5));
+        }
     }
     part = clamp(part, 0.0, 1.0);
     return part * part * (3.0 - 2.0 * part);
@@ -317,8 +340,10 @@ fn brass(p: vec3<f32>, smooth_: vec3<f32>, way: vec3<f32>) -> vec3<f32> {
     let lit = sunlight() * nl * shadow(p + smooth_ * 0.0012);
     // What stands round it: sky, or stone and brass where they are in the way.
     let soft = normalize(mix(reflect(way, n), n, rough * 0.7));
-    let close = light(params.stone.rgb) * (0.22 * sunlight() * max(s.y, 0.0) + 0.13 * sky(vec3(0.0, 1.0, 0.0)));
-    let open = sky(normalize(vec3(soft.x, abs(soft.y) + 0.05, soft.z)));
+    var close = light(params.stone.rgb) * (0.22 * sunlight() * max(s.y, 0.0) + 0.13 * sky(vec3(0.0, 1.0, 0.0)));
+    // What stands over the plate is the style: the side of it that is turned this way, in the sun or out of it.
+    if (soft.y > 0.0) { close = metal * (0.45 * open_sky(soft, 0.5) + 0.20 * sunlight() * smoothstep(-0.1, 0.4, s.x * sign(p.x))); }
+    let open = open_sky(soft, rough);
     let mirrored = mix(close, open, seen(p + smooth_ * 0.002, soft, rough * 0.5, 40));
     let f = metal + (1.0 - metal) * pow(1.0 - nv, 5.0);
     let c = f * (mirrored * mix(0.55, 1.0, open_to_sky(p, smooth_)) + lit * (shine * 3.0 + 0.16));

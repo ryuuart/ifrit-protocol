@@ -50,8 +50,8 @@ def _ring() -> Graphics:
         pen.rect(5 + 15 * each, 0, 2, 20 if each % 2 == 0 else 10)
     pen.rect(0, 0, SIZE[0], 2)
     pen.text_style("Hoefler Text, Didot, serif", 30)
-    for place, numeral in enumerate(NUMERALS[1:14:2]):
-        pen.text(numeral, 36 + 60 * place, 54)
+    for place, hour in enumerate(range(6, 19, 2)):
+        pen.text(NUMERALS[(hour - 1) % 12], 36 + 60 * place, 54)
     return pen
 
 
@@ -145,7 +145,8 @@ def section(time) -> list[Element]:
     ring = _ring()
     inquiry = Inquiry(GIVEN)
     layouts = {order: inquiry.layout(order) for order in permutations(GIVEN)}
-    orders, count = sorted(layouts, key=lambda order: -layouts[order].size), len(inquiry.types)
+    # The widest first. Of those that are as short as any, the last is the one with no hole before its end.
+    orders, count = sorted(layouts, key=lambda order: (-layouts[order].size, -layouts[order].inside)), len(inquiry.types)
     held, numbers = inquiry.held(orders[0]), inquiry.numbers(orders[0])
     best = layouts[orders[-1]]
     rows = layouts[orders[0]].size // 16 + 1
@@ -214,11 +215,13 @@ def section(time) -> list[Element]:
                 box(background=computed(lambda: shader(BAND, ring, **{each: GIVEN[each] for each in order()})), width=SIZE[0], height=SIZE[1]),
                 gap=10),
             kit.figure(canvas(running, height=high), label=computed(lambda: f"In the order at the left: {layout().size} bytes, {layout().holes} of them holes"),
-                       caption="Grey is room that a list has for rows that were not given. Hatched is nothing: a vec4 and a list begin only at a "
-                               "multiple of 16, and a vec2 at one of 8."),
+                       caption="Hatched bytes hold nothing. They are there since a vec4 and a list may begin only at a multiple of 16, and "
+                               "a vec2 at one "
+                               "of 8. In grey is room in a list for rows that were not given."),
             kit.figure(canvas(standing, height=high), label=f"In the best: {best.size} bytes, {best.holes} of them holes",
-                       caption=["What is short goes in beside what is "
-                                "short: ", span(", ".join(orders[-1]), font_family=kit.MONO, font_size=10), "."]),
+                       caption=["Short values are given one after another, so they share "
+                                "a row: ", span(", ".join(orders[-1]), font_family=kit.MONO, font_size=10),
+                                ". Only the end is empty."]),
             spans=(4, 4, 4)),
         kit.columns(
             box(kit.table(computed(lambda: [(each.name, each.type, each.at, each.size, each.rows or 1, each.stride or "") for each in layout().members]),
@@ -226,25 +229,25 @@ def section(time) -> list[Element]:
                           grid_template_columns="120px 1fr 56px 50px 44px 44px", marked=in_question),
                 kit.well(text(computed(lambda: "\n".join(wrap(member().question, 88, subsequent_indent="    "))), classes="code", white_space="pre", font_size=10),
                          text(computed(lambda: member().answer), classes="code", color=RED, font_size=10), place="start", padding=10, height=72, gap=6),
-                text("The library does not say where a program’s numbers lie. So the compiler is asked, by a program that is wrong in one "
-                     "place: a struct "
-                     "may begin only at a multiple of 16, and the refusal names the byte.", classes="caption"),
+                text("The library does not say where a program’s numbers lie, so the compiler is asked. A struct may begin only at a multiple of "
+                     "16. Put anywhere else it is refused, and the refusal names the byte.", classes="caption"),
                 kit.columns(
                     kit.figure(kit.table([
                         ("metals[1]", computed(lambda: f"{metals().at} + {metals().stride}"), computed(lambda: metals().at + metals().stride)),
                         ("moved[0].w", computed(lambda: f"{layout()['moved'].at} + 12"), computed(lambda: layout()["moved"].at + 12))],
                         heads=("to find", "add", "at byte")),
-                        caption="A matrix goes in as a list of its rows. One that is kept in columns is turned before it is given."),
+                        caption="A matrix is given as a list of its rows. If yours is kept as columns, transpose it first."),
                     kit.numeral(f"+{cost}", "bytes", minor=True, label="A value that no line reads",
-                                caption=f"unread={UNREAD} is taken and handed over, and "
-                                        + ("every bit of the rest is read as before." if unmoved else "the rest is read otherwise.")),
+                                caption=f"unread={UNREAD} is accepted and handed over. "
+                                        + ("Every other value is read as before, bit for bit." if unmoved else "The other values are read wrongly.")),
                     spans=(6, 6), margin_top=8), gap=10),
             box(kit.columns(
                     kit.figure(kit.strip(computed(lambda: [mark(*each) for each in enumerate(orders)]), height=54),
                                label=computed(lambda: f"{sum(alike())} of {len(orders)} orders, every bit read alike"),
-                               caption="One mark an order, as high as its holes. A program reads by name, so the picture is the same in all "
-                                       "of them."),
-                    kit.table([(f"{size} bytes", many) for size, many in sizes], heads=("handed over", "in so many orders"),
+                               caption="One mark for each order, as tall as its holes are large. A program reads its values by name, so all "
+                                       "orders give the "
+                                       "same picture."),
+                    kit.table([(f"{size} bytes", many) for size, many in sizes], heads=("handed over", "orders"),
                               marked=computed(lambda: [size for size, _ in sizes].index(layout().size))), spans=(6, 6)),
                 kit.table(_programs(), heads=("programs of this sheet", "lines", "told", "bytes", "drawings", ""), grid_template_columns="1fr 56px 50px 60px 70px 80px"),
                 gap=22),

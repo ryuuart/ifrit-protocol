@@ -10,6 +10,7 @@ from shaders.hero import clocked
 
 FIRST, LAST = 5, 19
 SIDE = 177
+LABELS, DAY_WIDE, DAY_HIGH = 26, 874, 440      # the hours beside the picture of the day, and the picture
 ROWS = 7000
 
 
@@ -32,26 +33,32 @@ def _apart(told: float, read: float) -> str:
 
 
 def section() -> list[Element]:
+    shown = 6, 8, 10, 12, 14, 16, 18
     plans = [kit.figure(image(taken(dial(OVERHEAD, hour=hour, across=0.74, exposure=1.0), SIDE, SIDE), width=SIDE, height=SIDE),
-                        code=f"hour={hour}") for hour in (6, 8, 10, 12, 14, 16, 18)]
-    whole = taken(dial(DAY, first=FIRST, last=LAST, at=-1, dark=kit.PALETTE.figure, pale=kit.PALETTE.cell), 880, 440)
+                        code=f"hour={hour}") for hour in shown]
+    whole = taken(dial(DAY, first=FIRST, last=LAST, at=-1, dark=kit.PALETTE.figure, pale=kit.PALETTE.cell), DAY_WIDE, DAY_HIGH)
     hours = [6.5, 8, 9.6, 11, 13, 14.5, 16.4, 17.75]
     marks = [((each - FIRST) / (LAST - FIRST), f"{each}") for each in range(6, 19)]
-    beside = [text(f"{each}", classes="caption", position="absolute", right=0, top=440 * (each - FIRST) / (LAST - FIRST) - 7)
+    beside = [text(f"{each}", classes="caption", position="absolute", left=0, top=DAY_HIGH * (each - FIRST) / (LAST - FIRST) - 7)
               for each in range(6, 19, 2)]
+    # The picture and the hours under it stand in one box, so they begin and end together.
+    chart = box(*beside, box(image(whole, width=DAY_WIDE, height=DAY_HIGH), kit.timeline(marks, width=DAY_WIDE, margin_top=4)),
+                position="relative", padding_left=LABELS)
     return [
         kit.comparison(*plans),
         kit.columns(
-            box(box(box(*beside, width=20, height=440, position="relative"), image(whole, width=880, height=440), flex_direction="row", gap=6),
-                kit.timeline(marks, margin_left=26, margin_top=4), gap=0),
-            box(text("The same function, with its hour taken from uv.x. Down the picture lies the ring of the hours, and black is where "
-                     "the sun is hidden from it. Each column is what one of the seven above has on its ring.", font_size=13),
-                text("The outer edge is a straight line from corner to corner: at every hour it lies at that hour. The hours are cut by "
-                     "one line of the program, hour_at, and the shadow is found by going toward the sun from there, past solid brass that has never "
-                     "heard of it. The white ovals are the sun through the holes in the style.", classes="caption"),
+            chart,
+            box(text("One picture of a whole day. The program takes the hour from uv.x, so time runs from left to right. Down the side is "
+                     "the ring of the hours, and black is where the shadow lies on it. The seven dials above are the columns at "
+                     f"{', '.join(map(str, shown[:-1]))} and {shown[-1]} o’clock.", font_size=13),
+                text("The outer edge of the shadow runs straight from corner to corner: at every hour it lies on the line of that hour. "
+                     "Nothing in the program makes them agree but the geometry. One formula cuts the lines, hour_at, and the shadow is "
+                     "found another way, by going from the brass toward the sun until something is in the way. The white ovals are "
+                     "sunlight through the holes in the style.", classes="caption"),
                 kit.table([(clocked(hour), clocked(edge), _apart(hour, edge)) for hour, edge in zip(hours, _edges(hours))],
-                          heads=("the program is told", "the shadow says", "apart")),
-                text(f"Read from a column {ROWS:,} pixels high, one to each {(LAST - FIRST) * 3600 / ROWS:.1f} seconds.", classes="caption"),
+                          heads=("hour given to the program", "hour read off the shadow", "apart")),
+                text(f"Read from a column {ROWS:,} pixels high, in which one "
+                     f"pixel is {(LAST - FIRST) * 3600 / ROWS:.1f} seconds.", classes="caption"),
                 gap=14),
             spans=(8, 4)),
     ]

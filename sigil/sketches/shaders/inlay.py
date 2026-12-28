@@ -1,22 +1,24 @@
-"""Brass laid on stone by a mask: the mask, what is made of its number, and what comes of it, eight times."""
+"""Brass let into stone by a mask: the mask, what is made of its number, and what comes of it, eight times."""
 
+from math import cos, radians, sin
 from pathlib import Path
 
 import numpy as np
 
 from sigil import Graphics, Image, kit
 from sigil.compositor import Node, layer, shader, stack
-from sigil.elements import Element, box, canvas, image, row
+from sigil.elements import Element, box, canvas, image
 from sigil.filters import invert
 from sigil.masks import mask
 from sigil.surface import height, normal
 
 from shaders.dial import PATCH, dial, taken
-from shaders.facts import HIGH, LOW
+from shaders.facts import HIGH, HOUR, LOW
+from shaders.hero import sun_at
 
-WEAR = (Path(__file__).parent / "inlay.wgsl").read_text(encoding="utf-8")
+WEAR, LIP = ((Path(__file__).parent / f"{name}.wgsl").read_text(encoding="utf-8") for name in ("inlay", "lip"))
 CELL = WIDE, TALL = 325, 232
-INK, RED, GREY = kit.PALETTE.figure, kit.PALETTE.warm, kit.PALETTE.ash
+INK, RED = kit.PALETTE.figure, kit.PALETTE.warm
 SMALL = 124, 88
 
 # What a drawing comes to along an axis of its colour, stretched so that `low` is black and `high` is white. A map of the way a surface
@@ -59,9 +61,21 @@ def _rose() -> Graphics:
     return pen
 
 
-def over(base, top, by=None, **laid) -> Node:
-    """``top`` over ``base`` as far as ``by`` is light, or all of it. ``laid`` is what a layer takes."""
-    return stack(base, layer(top if by is None else mask(top, by, mode="luminance", size=CELL), **laid))
+def _by(top, by, **laid):
+    """A layer of ``top`` as far as ``by`` is light. ``laid`` is what a layer takes."""
+    return layer(mask(top, by, mode="luminance", size=CELL), **laid)
+
+
+def over(base, top, by, **laid) -> Node:
+    """``top`` over ``base`` as far as ``by`` is light."""
+    return stack(base, _by(top, by, **laid))
+
+
+def let_in(base, top, by, **laid) -> Node:
+    """``top`` over ``base`` as far as ``by`` is light, with its edges lit by the sun of the dial. Where they are is the slope of ``by``."""
+    west = radians(sun_at(HOUR)[1])
+    edge = shader(LIP, by, sun=(-sin(west), cos(west)), light="#fff0c8", dark="#1c140a")
+    return stack(base, _by(top, by, **laid), layer(edge))
 
 
 def fit(drawing, low: float, high: float, along=(1, 0, 0), spread: float = 0) -> Node:
@@ -88,64 +102,69 @@ def _cell(label: str, code: str, caption: str, made: Node, by, curve=None, ends=
                       box(beside, graph, height=SMALL[1], flex_direction="row", gap=14, align_items="flex-start"), label=label, code=code, caption=caption)
 
 
-def _tree(surface: Node) -> Element:
+def _tree() -> Element:
     """The last of them as what it is: layers over a base, which is itself layers over a base."""
+    rows = [("over(…, soot, smoke)", 0), ("base: let_in(stone, brass, wear)", 1), ("base: stone", 2), ("top: brass, by the wear", 2),
+            ("top: its edges, by the slope", 2), ("top: soot, by the smoke", 1)]
+    high = SMALL[1] / len(rows)
 
     def draw(pen: Graphics):
-        pen.text_style(kit.MONO, 10.5)
-        names = [("over(…, soot, smoke, blend_mode=\"multiply\")", 0, 0), ("base", 1, 1), ("top: soot, by the smoke", 1, 4),
-                 ("base: stone", 2, 2), ("top: brass, by the wear", 2, 3)]
-        for words, deep, row_ in names:
-            x, y = 12 + 34 * deep, 9 + 18.5 * row_
-            pen.no_stroke()
-            pen.fill(RED if words.startswith("top") else INK)
-            pen.rect(x - 8, y - 7, 5, 5)
-            pen.text(words if words != "base" else "base: over(stone, brass, wear)", x + 4, y)
         pen.no_fill()
         pen.stroke(kit.PALETTE.rule)
-        for x, top, bottom, right in ((7, 8, 79.5, 34), (41, 27, 60.5, 68)):
-            pen.line(x, top, x, bottom)
-        for x, y in ((7, 23.5), (7, 79), (41, 42), (41, 60.5)):
-            pen.line(x, y, x + 28, y)
+        for place, (_, deep) in enumerate(rows[1:], 1):
+            above = max(at for at in range(place) if rows[at][1] < deep)
+            x, y = 6 + 30 * (deep - 1), high * (place + 0.5)
+            pen.line(x, high * (above + 0.5), x, y)
+            pen.line(x, y, x + 26, y)
+        pen.no_stroke()
+        pen.text_style(kit.MONO, 10)
+        for place, (words, deep) in enumerate(rows):
+            pen.fill(RED if words.startswith("top") else INK)
+            pen.rect(4 + 30 * deep, high * (place + 0.5) - 2.5, 5, 5)
+            pen.text(words, 15 + 30 * deep, high * (place + 0.5) + 3.5)
     return canvas(draw, height=SMALL[1], flex_grow=1)
 
 
 def section() -> list[Element]:
-    stone, brass = dial(PATCH, is_brass=0, origin=(300, 40), grown=0, sun_ink="#fff2e2", exposure=0.72), dial(PATCH, is_brass=1, origin=(0, 0), metal="#dfa345", exposure=1.4, patina=0.35)
+    stone = dial(PATCH, is_brass=0, origin=(300, 40), grown=0, sun_ink="#fff2e2", exposure=0.72)
+    brass = dial(PATCH, is_brass=1, origin=(0, 0), metal="#dfa345", exposure=0.66, patina=0.45)
     rose = _rose()
     wear = shader(WEAR, rose)
     heights = height(rose, mode="luminance", shoulder=5)
     facing = normal(heights, depth=6)
     soot = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4(0.16, 0.13, 0.11, 1.0); }")
     # A lamp stood in the corner, and its smoke went up the stone.
-    smoke = shader("fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4(vec3(smoothstep(0.85, 0.1, distance(uv * vec2(1.4, 1.0), vec2(0.1, "
-                   "0.1)))), 1.0); }")
-    mixed = over(stone, brass, wear)
+    smoke = shader("""fn shade(uv: vec2<f32>) -> vec4<f32> {
+        return vec4(vec3(smoothstep(0.85, 0.1, distance(uv * vec2(1.4, 1.0), vec2(0.1, 0.1)))), 1.0);
+    }""")
+    mixed = let_in(stone, brass, wear)
     twice = over(mixed, soot, smoke, blend_mode="multiply", opacity=0.9)
     low, turned = fit(heights, 0.85, 0.35), fit(facing, 0.05, 0.6, along=(0.6, 0.8, 0), spread=1)
-    two = row(*(image(_levels(each), width=94, height=67) for each in (stone, brass)), gap=6)
     cells = [
-        _cell("A number and no mask", "over(stone, brass, opacity=0.35)", "Stone, and brass over all of it by the one amount. Below, the "
-                                                                          "two as they are.",
-              over(stone, brass, opacity=0.35), two, lambda light: 0.35),
-        _cell("As it is worn", "over(stone, brass, wear)", "How light the mask is, is how much is laid on. Feet went from the upper right "
-                                                           "to the lower left.",
+        _cell("One number everywhere", "let_in(stone, brass, rose, opacity=0.35)",
+              "The rose as it was drawn. Wherever it is white, 35 per cent brass is laid on, like a thin gilding.",
+              let_in(stone, brass, rose, opacity=0.35), rose, lambda light: 0.35 * light),
+        _cell("A number at every place", "let_in(stone, brass, wear)",
+              "The lighter the mask, the more brass. People have walked from the upper right to the lower left, and worn it away.",
               mixed, wear, lambda light: light),
-        _cell("Inverted", "over(stone, brass, invert(wear))", "The same number taken from one: what was let in is now what is round it.",
-              over(stone, brass, invert(wear)), invert(wear), lambda light: 1 - light),
-        _cell("Stretched", f"fit(wear, {LOW}, {HIGH})", "A slope becomes an edge. Metal is there or it is not, and does not thin out to a mist.",
-              over(stone, brass, fit(wear, LOW, HIGH)), fit(wear, LOW, HIGH), lambda light: min(1, max(0, (light - LOW) / (HIGH - LOW)))),
-        _cell("Read as a height", "fit(height(rose), 0.85, 0.35)", "The rose is raised, and gilding is rubbed off what stands highest. It "
-                                                                   "is left along the foot of every edge.",
-              over(stone, brass, low), low, lambda light: min(1, max(0, (0.85 - light) / 0.5))),
-        _cell("Read as a slope", "fit(normal(height(rose)), …)", "Not how high it is but which way it faces: brass on what looks up and to "
-                                                                 "the right.",
-              over(stone, brass, turned), turned, lambda facing: min(1, max(0, (2 * facing - 1.05) / 0.55)), ("away", "toward")),
-        _cell("Added and not laid over", 'blend_mode="plus-lighter"', "Light is added to light. The brass glows, as nothing let into stone does.",
-              over(stone, brass, wear, blend_mode="plus-lighter"), wear, lambda light: light),
-        _cell("A third surface over the two", 'over(mixed, soot, …, blend_mode="multiply")',
-              f"What was answered is a surface again, so it goes under "
-              f"another. Here {depth(twice)} layers lie over the lowest: the value is asked, and says so.",
-              twice, _tree(twice)),
+        _cell("Inverted", "let_in(stone, brass, invert(wear))", "Light and dark change places, so the rose is stone and all round it is brass.",
+              let_in(stone, brass, invert(wear)), invert(wear), lambda light: 1 - light),
+        _cell("Stretched", f"let_in(stone, brass, fit(wear, {LOW}, {HIGH}))",
+              f"All that is darker than {LOW} becomes black and all that is lighter than {HIGH} white, so the brass ends in an edge and not "
+              "in a mist.",
+              let_in(stone, brass, fit(wear, LOW, HIGH)), fit(wear, LOW, HIGH), lambda light: min(1, max(0, (light - LOW) / (HIGH - LOW)))),
+        _cell("Read as a height", "let_in(…, fit(height(rose), 0.85, 0.35))",
+              "The rose is taken as raised. The brass is rubbed off its high parts, and is left low down along every edge.",
+              let_in(stone, brass, low), low, lambda light: min(1, max(0, (0.85 - light) / 0.5))),
+        _cell("Read as a slope", "let_in(…, fit(normal(height(rose)), …))",
+              "What counts is the way a side faces, not how high it is. The brass is on the sides that face up and to the right.",
+              let_in(stone, brass, turned), turned, lambda facing: min(1, max(0, (2 * facing - 1.05) / 0.55)), ("away", "toward")),
+        _cell("Added, not laid over", 'let_in(…, blend_mode="plus-lighter")',
+              "The light of the brass is added to that of the stone. It glows, as no metal in stone would.",
+              let_in(stone, brass, wear, blend_mode="plus-lighter"), wear, lambda light: light),
+        _cell("A third surface over the two", 'over(worn, soot, smoke, blend_mode="multiply")',
+              f"The answer is a surface like any other, so soot can be laid on it. That is a stack inside a stack, {depth(twice)} deep, "
+              "and the value can be asked for its layers.",
+              twice, _tree()),
     ]
     return [kit.comparison(*cells, columns=4)]

@@ -31,19 +31,21 @@ fn lit(slope: vec2<f32>) -> vec4<f32> {
 ACROSS = """
 fn across(uv: vec2<f32>) -> vec2<f32> { return (uv - 0.5) * 2.0 * vec2(frame.resolution.x / frame.resolution.y, 1.0); }
 """
+FOUR_TIMES = "form(p + vec2(e, 0.0)) - form(p - vec2(e, 0.0)), form(p + vec2(0.0, e)) - form(p - vec2(0.0, e))"
 ONE = FORM + LIT + ACROSS + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
     let p = across(uv); let e = 2.0 / frame.resolution.y;
-    return lit(vec2(form(p + vec2(e, 0.0)) - form(p - vec2(e, 0.0)), form(p + vec2(0.0, e)) - form(p - vec2(0.0, e))) / (2.0 * e));
+    return lit(vec2(""" + FOUR_TIMES + """) / (2.0 * e));
 }
 """
 HEIGHT = FORM + ACROSS + """
 fn shade(uv: vec2<f32>) -> vec4<f32> { return vec4(vec3(form(across(uv))), 1.0); }
 """
+TWO_PARTS = "vec4(floor(v) / 255.0, fract(v), 0.0, 1.0)"
 SPLIT = FORM + ACROSS + """
 fn shade(uv: vec2<f32>) -> vec4<f32> {
-    let steps = clamp(form(across(uv)), 0.0, 1.0) * 255.0;
-    return vec4(floor(steps) / 255.0, fract(steps), 0.0, 1.0);
+    let v = clamp(form(across(uv)), 0.0, 1.0) * 255.0;
+    return """ + TWO_PARTS + """;
 }
 """
 READ = LIT + """
@@ -68,22 +70,24 @@ def _cell(label: str, code: str, caption: str, made: Node) -> Element:
     return kit.figure(
         image(picture, width=WIDE, height=TALL, image_rendering="pixelated"),
         kit.chart(cut.tolist(), x_ticks=(), y=(0, 255), y_ticks=(0, 255), marked=True, height=76),
-        label=label, code=code, caption=[caption, f" Along the line {levels} levels, and at most {step} from one pixel to the next."])
+        label=label, code=code, caption=[caption, f" Along the line there are {levels} different levels, and the largest jump is {step}."])
 
 
 def section() -> list[Element]:
     return [
         kit.comparison(
-            _cell("In one program", "shader(ONE)", "The height is asked twice, a little apart, and the difference is lit.", shader(ONE)),
-            _cell("The height handed on", "shader(READ, shader(HEIGHT))", "Between the two it was a picture, 256 levels of grey, and its "
-                                                                          "slope is mostly none.",
-                  shader(READ, shader(HEIGHT), fine=0)),
-            _cell("By the library’s own word", "shader(MAP, normal(shader(HEIGHT)))", "The slope is worked out for it, from the same picture.",
+            _cell("In one program", "shader(ONE)",
+                  "To find the slope the height is asked four times, two across and two down. Each answer is a full number.", shader(ONE)),
+            _cell("The height handed on", "shader(READ, shader(HEIGHT))",
+                  "The second program reads the height as a picture of 256 greys. Between neighbours the grey is mostly the same or one more, "
+                  "and that shows as steps.", shader(READ, shader(HEIGHT), fine=0)),
+            _cell("The library’s own word", "shader(MAP, normal(shader(HEIGHT)))",
+                  "normal() works out the slope, but from the same picture of 256 greys.",
                   shader(MAP, normal(shader(HEIGHT), depth=TALL / 2))),
-            _cell("Split over two channels", "vec4(floor(v), fract(v), 0, 1)", "By hand: whole steps in the red and what is left of a step "
-                                                                               "in the green.",
+            _cell("Split over two channels", TWO_PARTS,
+                  "By hand: red holds the whole steps and green what is left over, so the number arrives with 256 times as many.",
                   shader(READ, shader(SPLIT), fine=1))),
-        text("What goes from one program to the next is a colour: from 0 to 1, in 256 steps, multiplied by its alpha. A place, a direction or a "
-             "distance that is less than 0 or more than 1 does not arrive. So work that needs a number is done in the program that has it, "
-             "and what is handed on is a picture.", classes="caption", width=900),
+        text("What one program hands to another is a colour: each part from 0 to 1, in 256 steps, multiplied by its alpha. A place, a "
+             "direction or a distance below 0 or above 1 does not arrive. So work that needs exact numbers is done in one program, and "
+             "what is handed on is a picture.", classes="caption", width=900),
     ]

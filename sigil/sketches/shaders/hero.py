@@ -48,9 +48,9 @@ def hero(hour: Computed) -> Element:
     return box(
         picture, ring,
         kit.timeline(names, at=computed(lambda: (hour() - FIRST) / (LAST - FIRST)), margin_top=3),
-        row(text("The ring of the hours, unrolled, and asked by itself: is the sun seen from here? The red mark is the hour the "
-                 "program was told, and the outer edge of the shadow lies on it all day. "
-                 "Ringed in red above is the pixel that is followed below.", classes="caption", width=900),
+        row(text("The dial’s ring of hours laid out straight, with the shadow that falls on it. The red mark is the hour given to the program, "
+                 "and the outer edge of the shadow stays on it all day. The pixel in the red ring above is followed below, as it is at "
+                 f"{clocked(facts.HOUR)}.", classes="caption", width=900),
             text(span(computed(lambda: clocked(hour())), color=kit.PALETTE.warm, font_weight=700), " by the sun, which stands ",
                  height, " high, ", side, classes="caption", font_variant_numeric="tabular-nums"),
             justify_content="space-between"),

@@ -30,7 +30,7 @@ def values(asked: list[tuple[str, str]], pixel: tuple[int, int], room: tuple[int
     text = _putting_by(asked).replace("frame.resolution", "params.room").replace("fn shade(", "fn whole(") + f"""
         fn shade(uv: vec2<f32>) -> vec4<f32> {{
             clock = params.hour;
-            let there = look((params.pixel + 0.5) / params.room);
+            let there = film(look((params.pixel + 0.5) / params.room));
             let byte = u32(uv.x * {4 * len(asked)}.0);
             let bits = (bitcast<u32>(told[byte / 4u]) >> (8u * (byte % 4u))) & 255u;
             return vec4(f32(bits) / 255.0, 0.0, 0.0, 1.0 + 0.0 * there.x);
