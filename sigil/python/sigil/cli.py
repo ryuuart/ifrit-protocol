@@ -52,7 +52,9 @@ def main(arguments: list[str] | None = None) -> int:
         # What a sketch raised is told by its own lines, and anything else but a refusal is this program's own failure.
         if names_a_line(problem):
             print(told(problem), file=sys.stderr)
-        elif isinstance(problem, (OSError, LookupError, ValueError, _native.MissingProgramError)):
+        # An import that Python itself refuses names the module, and the refusal of what needs a package that is not installed none.
+        elif (isinstance(problem, (OSError, LookupError, ValueError, _native.MissingProgramError))
+              or isinstance(problem, ImportError) and problem.name is None):
             print(f"sigil: {problem}", file=sys.stderr)
         else:
             raise

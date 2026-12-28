@@ -153,3 +153,12 @@ and to nothing of their parameters.
 
 Build it into a virtual environment with `maturin develop`, run from the
 workspace root.
+
+## Known limits
+
+- A path moved by a function where NumPy is not installed is refused with
+  `pip install numpy`, and an environment that uv made has no `pip`. It was
+  meant to say the command that installs it there, `uv pip install numpy`, as
+  `sigil._extras.missing` does for what Python itself refuses. A test should
+  assert that the refusal names `uv pip install numpy` where Python finds no
+  module `pip`, and `pip install numpy` where it does.

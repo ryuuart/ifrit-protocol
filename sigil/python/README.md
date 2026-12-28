@@ -8652,8 +8652,9 @@ way. An array of one number a pixel is grey, or with
 `colors=("black", "gold")` the colours a gradient between them has.
 `sigil.io.save(image, path, quality=)` writes the format the path's name
 ends in, and `sigil.io.encode(image, "webp", quality=0.24)` answers the
-bytes. PNG is written here, and every other format by Pillow, which
-`pip install pillow` installs. `"jpg"` names JPEG as `"jpeg"` does, and a
+bytes. PNG is written here, and every other format by Pillow, one of the two
+packages of the extra `io`; where it is not installed the refusal says how to
+install it. `"jpg"` names JPEG as `"jpeg"` does, and a
 format may also be named as a web page's canvas names it, `"image/png"`,
 `"image/jpeg"` or `"image/webp"`. A quality is from 0, the smallest, to 1;
 WebP at 1 keeps every pixel, the colour under a transparent one too, and

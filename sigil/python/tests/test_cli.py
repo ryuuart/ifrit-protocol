@@ -10,7 +10,7 @@ import pytest
 from PIL import Image as Pillow
 
 import sigil
-from sigil import _arguments, _leaving, _window, cli, sketch
+from sigil import _arguments, _extras, _leaving, _window, cli, sketch
 from sigil.session import Drawn
 from sigil.video import Video
 
@@ -538,6 +538,21 @@ def test_what_is_no_size_is_told_what_a_size_looks_like(capsys):
             told = capsys.readouterr().err
             assert ended.value.code == 2 and f"argument --size: a size is WIDTHxHEIGHT, two numbers more than 0 with an x between them, as in 640x420, not '{size}'" in told
         assert _arguments.read([command, "--size", "800X450.5"]).size == (800, 450.5)
+
+
+def test_a_package_that_is_not_installed_is_named_in_one_line_with_how_to_install_it(written, tmp_path, capsys, monkeypatch):
+    counts = written(COUNTS)
+    # What stands in the place of a module so refuses its import as one that is not there does.
+    monkeypatch.setitem(sys.modules, "PIL", None)
+    for has_pip, command in ((True, "pip install pillow"), (False, "uv pip install pillow")):
+        monkeypatch.setattr(_extras, "find_spec", lambda name: has_pip or None)
+        assert cli.main(["render", counts, "-o", str(tmp_path / "still.jpg")]) == 2
+        assert capsys.readouterr().err == f"sigil: formats other than PNG are read and written by Pillow: install it with `{command}`\n"
+    # An import that goes wrong in the package itself is no refusal, and is shown whole.
+    monkeypatch.setitem(sys.modules, "sigil._machine", None)
+    monkeypatch.delattr(sigil, "_machine", raising=False)
+    with pytest.raises(ImportError, match="_machine"):
+        cli.main(["info"])
 
 
 def test_a_refusal_names_the_option_as_the_command_line_has_it(written, tmp_path, capsys, monkeypatch):
