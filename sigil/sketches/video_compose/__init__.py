@@ -1,1 +1,1 @@
-"""The films of the sketch `video_compose`, and what makes them."""
+"""Films that stand in for footage somebody would have downloaded, and what makes them."""
