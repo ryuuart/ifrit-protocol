@@ -9,8 +9,8 @@ from sigil.signals import computed, signal
 
 from interface_gloss.controls import Dress, Hand, hears, part
 
-WIDTH, HEIGHT = 1440, 2330
-FLOOR = 1256                                    # the windows stay above the workbench
+WIDTH, HEIGHT = 1440, 3440
+FLOOR = 1846                                    # the windows stay above the workbench
 
 
 class Window:

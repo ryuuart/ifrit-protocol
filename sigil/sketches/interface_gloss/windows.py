@@ -1,7 +1,7 @@
-"""The six windows and the borrowed page: one small program about the tide, and what it shows in each of its dresses."""
+"""The five windows and the borrowed page: one small program about the tide, and what it shows in each of its dresses."""
 
 from collections.abc import Callable
-from math import cos, exp, pi, sin, tau
+from math import cos, exp, pi, sin
 from typing import NamedTuple
 
 import numpy as np
@@ -10,7 +10,7 @@ from sigil import Frame, Graphics, Path, use_frame
 from sigil.elements import Element, box, canvas, row, text
 from sigil.signals import computed, signal
 
-from interface_gloss import gel, glass, metal, plastic, player, shell, web
+from interface_gloss import gel, glass, metal, plastic, shell, web
 from interface_gloss.controls import (Hand, button, entry, hears, part, progress, scroller, slider, specimens, tabs, tick, tooltip)
 from interface_gloss.desk import Desk, Window
 from interface_gloss.lights import PIXEL, laid, stands
@@ -392,61 +392,6 @@ def buoy(desk: Desk, time) -> Window:
     return window
 
 
-# The skinned player.
-
-
-def foghorn(desk: Desk, time) -> Window:
-    window = Window(desk, "player", 560, 984, player.WIDTH, player.HEIGHT)
-    dress = player.dress()
-    loud, tone, state, at = signal(0.7), signal(0.45), signal("▶"), signal(277.0)
-    shape = player.region()
-    beats = np.random.default_rng(3).uniform(0, tau, (15, 2))
-
-    def wheel(value, **declared):
-        made = part(dress, "wheel", turn=computed(lambda: 5 * value()), **declared)
-        return hears(made, Hand(move=lambda x, y, dx, dy: value.set(min(max(value.peek() - dy / 160, 0.0), 1.0))), dress)
-
-    @use_frame
-    def runs(frame: Frame):
-        if state.peek() == "▶":
-            at.set(at.peek() + frame.delta)
-
-    def readout(pen: Graphics):
-        now = at()
-        player.digits(pen, f"{int(now) // 60:02d}:{int(now) % 60:02d}", 16, 15, 17, 4.6)
-        # The tone wheel gives to the low ones, at the left, what it takes from the high ones, or the other way about.
-        swells = [loud() * (0.25 + 0.75 * abs(sin(first + 2.6 * now) * sin(second + 1.1 * now))) * (1 + 1.2 * (tone() - 0.5) * (place / 7 - 1))
-                  for place, (first, second) in enumerate(beats)]
-        player.levels(pen, [round(min(max(level, 0.06), 1.0), 2) if state() != "■" else 0.12 for level in swells], 128, 13, 116, 36)
-
-    def pressed(sign):
-        if sign in "⏮■":
-            at.set(0.0)
-        if sign != "⏮":
-            state.set(sign)
-
-    signs = {"⏮": lambda pen: (pen.rect(2, 2, 2, 8), pen.triangle(11, 2, 11, 10, 4.5, 6)), "▶": lambda pen: pen.triangle(3, 1.5, 3, 10.5, 11, 6),
-             "⏸": lambda pen: (pen.rect(3, 2, 2.6, 8), pen.rect(7.4, 2, 2.6, 8)), "■": lambda pen: pen.rect(2.5, 2.5, 7.5, 7.5)}
-
-    def key(sign):
-        drawn = canvas(lambda pen: (pen.no_stroke(), pen.fill("#dfe6ee"), signs[sign](pen)), width=13, height=12)
-        return button(dress, drawn, 30, height=30, role="key", default=lambda: state() == sign, on_click=lambda: pressed(sign))
-
-    beside = dict(position="absolute")
-    window.element = window.opened(
-        dress, None,
-        wheel(loud, **beside, left=32, top=58, width=36, height=94), wheel(tone, **beside, left=369, top=60, width=30, height=62),
-        text("volume", **beside, left=44, top=158, font_size=10, color="#aab4c0"), text("tone", **beside, left=372, top=44, font_size=10, color="#aab4c0"),
-        part(dress, "crystal", canvas(readout, width=260, height=70),
-             text("FOGHORN  3 s IN EVERY 30", **beside, left=132, top=58, font_size=9, color=player.SEGMENT), **beside,
-             left=88, top=42, width=268, height=76),
-        specimens(dress, 51, **beside, left=74, top=128),
-        row(*(key(sign) for sign in signs), **beside, left=236, top=166, gap=8),
-        border_shape=lambda width, height: shape, stylesheet=player.STYLESHEET, **player.TYPE)
-    window.dress = dress
-    return window
-
-
 # The page of 2006, in a frame of nobody's.
 
 
@@ -472,7 +417,6 @@ def notes(windows: dict) -> list[Element]:
         "glass": (206, 384, "After the glass of 2006", "The room's windows lie on the screen: it slides under them."),
         "plastic": (54, 364, "After the moulded plastic of 2001", "A lamp over the left shoulder. The frame is one picture, cut in nine."),
         "shell": (64, 458, "After a computer's case of 1999, not an interface", "Lit from behind, and through its rim."),
-        "player": (150, 226, "After the skinned players", "Cut from whole pixels, so it casts no shadow."),
         "web": (4, 146, "After the web of 2006", "No window of its own: the scroll bar is the system's."),
     }
     return [tooltip(windows[name].dress, *note(windows[name].dress.heavy, *lines), left=computed(lambda window=windows[name], x=x: window.x() + x),
@@ -480,4 +424,12 @@ def notes(windows: dict) -> list[Element]:
             for name, (x, y, *lines) in said.items()]
 
 
-OPENERS = (moulding, candy, brushed, buoy, foghorn, browser, pane)
+def skinned(block: tuple) -> Element:
+    """The tooltip of the players, in the paper of the system they ran on: they have no window that is theirs alone."""
+    x, y = block
+    lines = ("After the skins for Winamp 2, from 1998 on", "One skeleton of 275 by 116 pixels, and six coats of paint. The paint is ours.",
+             "D doubles the large one and PL hides its list. O, A, I and V and the marks in the bars only light.")
+    return tooltip(plastic.dress(), *note(700, *lines), left=x, top=y + 525, z_index=60)
+
+
+OPENERS = (moulding, candy, brushed, buoy, browser, pane)
