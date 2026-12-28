@@ -792,7 +792,6 @@ host, Grimoire.
 | `moving_type.py` | `elastic_type`, `karaoke_wipe`, `kinetic_card`, `python_text_fx` |
 | `marked_text.py` | `annotated_margin`, `rich_slot_reserve` |
 | `page_makeup.py` | `bullets_dropcap`, `horizontal_flow`, `python_type_atelier`, `threaded_story` |
-| `encode_write.py` | `encode_write` |
 | `fills.py` | `field_shelf`, `paint_shelf`, `pattern_sequence`, `place_repeat_tiles`, `stock_materials` |
 | `cascade.py` | `cascade`, `document_styles`, `python_document`, `web_panel` |
 | `text_on_path.py` | `text_on_path` |
@@ -828,7 +827,7 @@ host, Grimoire.
 | `fallout2_charsheet.py` | `fallout2_charsheet` |
 | `scene_through_a_camera.py` | `first_light` |
 | `flipbook_fire.py` | `flipbook_fire` |
-| `float_planes.py` | `float_planes` |
+| `float_planes.py` | `encode_write`, `float_planes` |
 | `flourish.py` | `flourish` |
 | `fludd_monochord.py` | `fludd_monochord` |
 | `form_system.py` | `form_system` |
