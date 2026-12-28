@@ -6,12 +6,12 @@ import numpy as np
 
 from sigil import Frame, Graphics, Path, io, kit, motion, use_frame
 from sigil.color import mix
-from sigil.elements import Element, image
+from sigil.elements import Element, box, canvas, image
 from sigil.signals import Readable, computed, signal
 
 from .contour import area, contours
 from .field import HOURS, ISLANDS, MILE, RELIEF, Grid, number
-from .pen import ASH, FAINT, INK, PAPER, RED, filled, lines, pictured, stroked, words
+from .pen import ASH, CELL, DOT, FAINT, INK, PAPER, RED, filled, lines, pictured, stroked, words
 
 SIDE = 256                                      # units: a well is as high as it is wide
 WINDOW = Grid(left=230, top=190, width=320, height=320, cell=4)
@@ -20,10 +20,10 @@ CROSS = np.array([428.0, 330.0])                # one place, marked in every one
 VALUES = number(*WINDOW.places)
 SMOOTH = number(*WINDOW.places, octaves=2)      # its two longest octaves, which the stream of the chart is made of too
 STEEP = 0.6                                     # units to a metre of height, in the section
-PIXELS = 128                                    # along a side of the dye
-STEP, LAP = 1 / 30, 15.0                        # seconds of a step of the dye, and until it is laid anew
+PIXELS = 256                                    # along a side of the dye
+STEP, LAP = 1 / 30, 9.0                         # seconds of a step of the dye, and until it is laid anew
 BEGINS = 7.0                                    # the hour of the tide that the gauges begin at
-BOX = np.array([(290, 250), (400, 250), (400, 360), (290, 360)], dtype=float)
+BOX = np.array([(335, 295), (445, 295), (445, 405), (335, 405)], dtype=float)
 NET = 110 / 6
 
 
@@ -64,7 +64,7 @@ def lightness() -> Element:
         stroked(pen, INK, 1, cap="butt")
         pen.line(0, 54.5, SIDE, 54.5)
         words(pen, "how much of the page is so light", 0, 68, 10, ASH)
-    return reading("A lightness", "io.image(number, colors=(INK, PAPER))", draw, under, f"{0.5 + at_the_cross():.2f} of white at the cross. Most of a noise is near its middle, so most of the page is grey.")
+    return reading("A lightness", "io.image(0.5 + number, colors=)", draw, under, f"{0.5 + at_the_cross():.2f} of white at the cross. Most of a noise is near its middle, so most of the page is grey.")
 
 
 # As a height.
@@ -99,7 +99,7 @@ def heights() -> Element:
         filled(pen, RED)
         pen.circle((CROSS[0] - WINDOW.left) * SMALLER, 18 - float(np.interp(CROSS[0], across, level)) * STEEP, 3)
         words(pen, f"along the broken line, made {STEEP / (SMALLER * MILE / 1852):.0f} times as steep", 0, 68, 10, ASH)
-    return reading("A height", "contours(number, level)", draw, under, f"{abs((at_the_cross() - ISLANDS) * RELIEF):.0f} metres of water at the cross. Where one value holds is a line, so it closes or leaves the page. It is steep where they crowd.")
+    return reading("A height", "contours(grid, number, level)", draw, under, f"{abs((at_the_cross() - ISLANDS) * RELIEF):.0f} metres of water at the cross. Where one value holds is a line, so it closes or leaves the page. It is steep where they crowd.")
 
 
 # As a heading.
@@ -140,7 +140,9 @@ def dye(hour: Readable[float]) -> Element:
 
     So nothing blurs however long it goes on: what is kept is where every pixel came from, and not what colour it was.
     """
-    way = WINDOW.curl(SMOOTH) * 6500
+    way = WINDOW.curl(SMOOTH) * 5000
+    fast = float(np.hypot(*WINDOW.at(way, CROSS[None])[0]))
+    column, row = (CROSS - BOX[0]) // NET
     side = np.stack(np.meshgrid(*((np.arange(PIXELS) + 0.5) / PIXELS * 320 + start for start in (WINDOW.left, WINDOW.top))), axis=-1).reshape(-1, 2)
     corners = np.concatenate([start + (end - start) * (np.arange(90) / 90)[:, None] for start, end in zip(BOX, np.roll(BOX, -1, 0))])
     state = {"from": side.copy(), "outline": corners.copy(), "steps": 0, "long": [440.0], "area": [1.0]}
@@ -165,12 +167,12 @@ def dye(hour: Readable[float]) -> Element:
         drawn()
         x, y = (state["from"] - BOX[0]).T
         inside = (x >= 0) & (x < 110) & (y >= 0) & (y < 110)
-        net = (x % NET < 2.6) | (y % NET < 2.6)
+        net = (x % NET < 2.2) | (y % NET < 2.2)
         pixels = np.empty((PIXELS * PIXELS, 3), dtype=np.uint8)
         pixels[:] = (226, 222, 210)
         pixels[inside] = (20, 20, 16)
         pixels[inside & net] = (226, 222, 210)
-        pixels[inside & (x < NET) & (y < NET)] = (228, 0, 43)
+        pixels[inside & ~net & (x // NET == column) & (y // NET == row)] = (228, 0, 43)
         return io.image(pixels.reshape(PIXELS, PIXELS, 3))
 
     def under(pen: Graphics) -> None:
@@ -185,21 +187,36 @@ def dye(hour: Readable[float]) -> Element:
             words(pen, f"{values[-1]:.1f}", across[-1] + 5, 57 - 6 * values[-1] - (5 if color == INK else -2), 10, color, 700)
         words(pen, "how long its edge is, and in red how large it is", 0, 68, 10, ASH)
 
-    held = kit.well(image(computed(picture), width=SIDE, height=SIDE, image_rendering="pixelated"), height=SIDE)
-    return kit.figure(held, pictured(under, 72, background="transparent"), label="A push on something else", code="places + step * heading(places)",
-                      caption="The net is sheared and folded, and its edge grows without end, but no part of it is squeezed: what this heading brings in at one side it takes out at another.")
+    held = kit.well(image(computed(picture), width=SIDE, height=SIDE), canvas(crossed, position="absolute", inset=0), height=SIDE, padding=0, position="relative")
+    return kit.figure(held, pictured(under, 72, background="transparent"), label="A push on something else", code="came_from -= step * heading(came_from)",
+                      caption=f"{fast:.0f} units a second at the cross, where the red square began. The net is sheared and drawn out, and its edge grows, but no part of it is squeezed: what this heading brings in at one side it takes out at another.")
 
 
 # As a delay.
 
 
+def named(hours: dict[int, list[np.ndarray]]) -> dict[int, np.ndarray]:
+    """A place in the picture for the number of each line of equal hour: well inside, clear of the cross and of the other numbers."""
+    found: dict[int, np.ndarray] = {}
+    for each, of in hours.items():
+        at = shown(np.concatenate(of)) if of else np.empty((0, 2))
+        at = at[((at > 14) & (at < SIDE - 14)).all(axis=1)]
+        if len(at):
+            others = np.array([shown(CROSS), *found.values()])
+            away = np.hypot(at[:, None, 0] - others[:, 0], at[:, None, 1] - others[:, 1]).min(1)
+            if away.max() > 20:
+                found[each] = at[int(np.argmax(np.minimum(away, 60)))]
+    return found
+
+
 def delays(hour: Readable[float]) -> Element:
-    """The number as the hour of high water: a column at every gauge, which rises when the tide has come to it."""
+    """The number as the hour of high water: a disc for every gauge, which swells when the tide has come to it."""
     low, high = float(VALUES.min()), float(VALUES.max())
     late = (VALUES - low) / (high - low) * HOURS
     places = np.stack(np.meshgrid(np.arange(WINDOW.left + 10, WINDOW.left + 320, 17), np.arange(WINDOW.top + 22, WINDOW.top + 324, 17)), axis=-1).reshape(-1, 2)
     waits, places = WINDOW.at(late, places), shown(places)
-    hours = [contours(WINDOW, late, each) for each in range(1, 12)]
+    hours = {each: contours(WINDOW, late, each) for each in range(1, 12)}
+    said = named(hours)
 
     def level(wait: np.ndarray, now: float) -> np.ndarray:
         since = (now - wait + 1.5) % HOURS
@@ -211,13 +228,17 @@ def delays(hour: Readable[float]) -> Element:
             pen.scale(SMALLER)
             pen.translate(-WINDOW.left, -WINDOW.top)
             stroked(pen, "#b9b2a1", 0.9)
-            for found in hours:
+            for found in hours.values():
                 lines(pen, found, closed=True)
             stroked(pen, RED, 2)
             lines(pen, contours(WINDOW, late, now), closed=True)
         up = level(waits, now)
         filled(pen, INK)
-        pen.instances(Path.rect(-2.6, -1, 5.2, 1), places, scale=np.column_stack([np.ones(len(places)), 1.2 + 11.5 * up]))
+        pen.instances(DOT, places, scale=1.0 + 4.6 * up)
+        for each, (x, y) in said.items():
+            filled(pen, CELL)
+            pen.circle(x, y, 7.5)
+            words(pen, each, x, y + 3.8, 10.5, INK, 700, "center")
         crossed(pen)
 
     def under(pen: Graphics) -> None:
@@ -228,8 +249,8 @@ def delays(hour: Readable[float]) -> Element:
         pen.polygon(np.vstack([np.column_stack([across / HOURS * SIDE, 54 - share * 100]), [(SIDE, 54), (0, 54)]]))
         stroked(pen, RED, 1.6, cap="butt")
         pen.line(now / HOURS * SIDE, 0, now / HOURS * SIDE, 58)
-        words(pen, "how much of the coast has it, by the hour", 0, 68, 10, ASH)
-    return reading("A delay", "smoothstep(0, 1.5, hour - number)", draw, under, f"{float(WINDOW.at(late, CROSS[None])[0]):.1f} hours at the cross. Each column is a gauge and rises when high water has come to it. The red line is where it is now.")
+        words(pen, "how many of the gauges have it, by the hour", 0, 68, 10, ASH)
+    return reading("A delay", "smoothstep(0, 1.5, hour - late)", draw, under, f"{float(WINDOW.at(late, CROSS[None])[0]):.1f} hours at the cross. Each disc is a gauge and swells when high water has come to it. The red line is where it is now, and a grey one where it is at the hour it is marked with.")
 
 
 def reading(name: str, code: str, draw, under, said: str) -> Element:
@@ -247,15 +268,35 @@ def shapes_of_a_field() -> Element:
         ("compositor.shader", "uv, from 0 to 1", "a colour, in WGSL", "on the device"),
         ("io.image", "nothing: it is handed the array", "from 0 to 1, 256 of them", "all at once"),
     ]
-    return kit.figure(kit.table(rows, heads=("a field is taken by", "it is asked", "and answers", "how"), left=(1, 2, 3)), label="Seven words that take a field, and what each takes for one",
+    return kit.figure(kit.table(rows, heads=("a field is taken by", "it is asked", "and answers", "how"), left=(1, 2, 3), grid_template_columns="auto auto auto auto"), label="Seven words that take a field, and what each takes for one",
                       caption="There is no word for a field, so the one number of this sheet is a function of two arrays and is made over for each of these.")
+
+
+def term(octave: int) -> np.ndarray:
+    """One octave of the number over the window, with the share it has in the sum."""
+    return number(*WINDOW.places, octaves=octave + 1) * weights(octave + 1) - (number(*WINDOW.places, octaves=octave) * weights(octave) if octave else 0)
+
+
+def weights(octaves: int) -> float:
+    return sum(0.48 ** octave for octave in range(octaves))
+
+
+def the_terms() -> Element:
+    """The five things that are added, each as light and dark as it is strong, and what they come to."""
+    def shade(values: np.ndarray) -> Element:
+        return image(io.image(np.clip(0.5 + values[2:62, 2:-2] / 1.6, 0, 1), colors=(INK, PAPER)), width="100%", height=78)
+    pictures = [kit.figure(kit.well(shade(term(octave)), height=78, padding=0), code=f"{330 / 2 ** octave:.0f} units", caption=f"times {0.48 ** octave:.2f}", gap=3) for octave in range(5)]
+    whole = kit.figure(kit.well(shade(VALUES * weights(5)), height=78, padding=0), code="added", caption=f"over {weights(5):.2f}", gap=3)
+    return box(*pictures, whole, display="grid", grid_template_columns="repeat(6, minmax(0px, 1fr))", column_gap=8)
 
 
 def section(hour: Readable[float]) -> list[Element]:
     return [
         kit.comparison(lightness(), heights(), headings(), dye(hour), delays(hour)),
         kit.columns(shapes_of_a_field(), kit.figure(
-            kit.listing("def number(x, y, octaves=5):", "    for octave in range(octaves):", "        finer = 2 ** octave / 330", "        across, down = turned(x, y, 0.6 + 1.9 * octave)",
-                        "        total += 0.48 ** octave * noise((across * finer, down * finer),", '                                        seed=f"{SEED} {octave}")', marked=("turned", "seed"), font_size=12),
-            label="The number itself", caption="Five octaves, each half as long as the last and about half as strong. Each is turned off the one before. Section 4 shows what comes of it where they are not."), spans=(7, 5)),
+            kit.listing("for octave in range(5):", "    finer, share = 2 ** octave / 330, 0.48 ** octave", "    across, down = turned(x, y, 0.6 + 1.9 * octave) * finer",
+                        "    place = across + 31.7 * octave, down + 17.3 * octave", '    total += share * noise(place, seed=f"{SEED} {octave}")', "    shares += share", "number = total / shares",
+                        marked=("turned", "seed"), font_size=12),
+            the_terms(),
+            label="The number itself", caption="Five octaves over the window, each half as long as the last and about half as strong. Each is turned and moved off the one before. Section 4 shows what comes of it where they are not."), spans=(6, 6)),
     ]

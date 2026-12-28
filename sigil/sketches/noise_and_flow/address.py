@@ -161,9 +161,19 @@ def combine(key: int, value: int) -> int:
     return key ^ ((value ^ value >> 32) + 0x9E3779B9 + (key << 6) + (key >> 2) & WORD)
 
 
+def spread(key: int) -> int:
+    """A key put through the mixer once more, so that whatever was folded last reaches every bit of it too."""
+    with np.errstate(over="ignore"):
+        return int(mix64(np.array([key], dtype="uint64"))[0])
+
+
 def keys() -> Element:
     seven, stamp = (7).to_bytes(8, "little"), fnv1a(OFFSET, b"stamp")
+    stamq, letters = fnv1a(OFFSET, b"stamq"), [fnv1a(OFFSET, b"stam" + bytes([letter])) for letter in range(ord("a"), ord("z") + 1) if letter != ord("p")]
+    last, mixed = (float(np.mean([(make(stamp) ^ make(other)).bit_count() for other in letters])) for make in (int, spread))
     pairs = [('fnv1a(offset, "stamp")', stamp, 'fnv1a(offset, "stomp")', fnv1a(OFFSET, b"stomp")),
+             ('fnv1a(offset, "stamp")', stamp, 'fnv1a(offset, "stamq")', stamq),
+             ('mix64(fnv1a(offset, "stamp"))', spread(stamp), 'mix64(fnv1a(offset, "stamq"))', spread(stamq)),
              ("fnv1a(offset, 7)", fnv1a(OFFSET, seven), "fnv1a(offset, 6)", fnv1a(OFFSET, (6).to_bytes(8, "little"))),
              ("fnv1a(stamp, 7)", fnv1a(stamp, seven), "fnv1a(7, stamp)", fnv1a(fnv1a(OFFSET, seven), stamp.to_bytes(8, "little"))),
              ("combine(stamp, 7)", combine(stamp, 7), "combine(stamp, 6)", combine(stamp, 6)),
@@ -185,7 +195,8 @@ def keys() -> Element:
              canvas(bits(one, other), width=876, height=22), f"{(one ^ other).bit_count()}") for first, one, second, other in pairs]
     return kit.figure(kit.table(rows, heads=("folded", "the key", "its 64 bits, and in red those that are others now", "changed"), left=(1, 2), grid_template_columns="230px 160px 1fr auto"),
                       label="A key, and one letter of it changed",
-                      caption="What a cache finds a picture by is a word that its name and numbers are folded into. A good fold changes about half of the bits for any change at all. The short one, combine, changes few, and is meant for words that are mixed already.")
+                      caption="What a cache finds a picture by is a word that its name and numbers are folded into. A good key has about half of its bits changed by any change at all. This fold reaches that for a letter that others follow, since each multiplies what came before it. "
+                              f"The last letter is multiplied once: another in its place changes {last:.0f} bits in the mean, and {mixed:.0f} once the key is put through a mixer. The short one, combine, changes few, and is meant for words that are mixed already.")
 
 
 def section() -> list[Element]:

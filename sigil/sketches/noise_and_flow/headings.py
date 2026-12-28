@@ -28,7 +28,9 @@ AFTER = 7.0                                     # seconds that they are carried
 CELLS = (49, 34)                                # that they are counted in
 
 PIGMENTS = ("#141410", "#2f5561", "#7a4a24", "#e4002b", "#6d675b")
-RIBBONS, BRISTLES = 15, 9
+RIBBONS, BRISTLES = 10, 9
+PACE = 2.0                                      # how many times as fast as the other rows the pigment is laid
+SHORTEST = 50.0                                 # units that a bundle goes before it may be lifted
 
 VALUES = number(*GRID.places, octaves=2, seed=SEED, wave=LONG)
 ISLAND = np.array([(168 + 36 * (1 + 0.16 * sin(3 * turn + 0.6) + 0.10 * sin(5 * turn)) * cos(turn), 112 + 30 * (1 + 0.14 * sin(2 * turn) + 0.09 * sin(5 * turn + 2)) * sin(turn))
@@ -99,10 +101,10 @@ def streets(_: float = 0.0) -> np.ndarray:
     return evened(GRID.curl(motion.noise((x / 62 + 0.3, y / 62 + 0.2), seed=SEED, num_octaves=3)))
 
 
-WAYS = (Way("The number as an angle", "cos(number * pi), sin(number * pi)", "All go at one speed, and nothing says that what comes in must go out.", raw),
-        Way("Its curl", "slope_y, -slope_x", "They go along the level lines, faster where those crowd.", curled),
-        Way("Its curl, bent round an island", "held(number, island)", "The coast is made a level line first.", bent, island=True),
-        Way("Its curl, and a tide", "curl + tide * (cos(time), sin(time))", "The same push for every place, which turns with the time.", turning, moves=True))
+WAYS = (Way("The number as an angle", "turn = number / spread * 0.62 * pi\n(cos(turn), sin(turn))", "All go at one speed, and nothing says that what comes in must go out.", raw),
+        Way("Its curl", "(slope_y, -slope_x)\nof number", "They go along the level lines, faster where those crowd.", curled),
+        Way("Its curl, bent round an island", "(slope_y, -slope_x)\nof held(number, island)", "The coast is made a level line first.", bent, island=True),
+        Way("Its curl, and a tide", "0.8 * curl\n+ 0.95 * speed * (cos(turned), sin(turned))", "The same push for every place, which turns with the time.", turning, moves=True))
 STREETS = Way("The noise as it comes", "noise((x, y), num_octaves=3)", "", streets)
 
 
@@ -162,19 +164,24 @@ class Deposit:
 
     def __init__(self, way: Way):
         self.way, self.chance, self.time = way, np.random.default_rng(7), 0.0
-        self.places = np.zeros((RIBBONS * BRISTLES, 2))
+        self.places, self.gone = np.zeros((RIBBONS * BRISTLES, 2)), np.zeros(RIBBONS)
         self.wet = Graphics(WIDE, HIGH)
         self.marks: list[np.ndarray] = []
         for ribbon in range(RIBBONS):
             self.enter(ribbon)
 
     def enter(self, ribbon: int) -> None:
-        """Sets a bundle down side by side across the way things go there."""
+        """Sets a bundle down side by side across the way things go there, at a place that it will go far enough from without leaving the picture."""
         while True:
             middle = self.chance.uniform((0, 0), (WIDE, HIGH))
             x, y = self.way.velocity(middle[None], self.time)[0]
-            if np.hypot(x, y) > 0.3 * SPEED and not (self.way.island and Path.polygon(ISLAND).contains(*middle.tolist())):
+            if self.way.island and Path.polygon(ISLAND).contains(*middle.tolist()):
+                continue
+            ahead = followed(self.way.velocity, middle[None], self.time, self.time + 9, 18)[:, 0]
+            stays = ((ahead > 0) & (ahead < (WIDE, HIGH))).all(axis=1)
+            if np.hypot(*np.diff(ahead[: int(stays.argmin()) if not stays.all() else len(ahead)], axis=0).T).sum() > SHORTEST:
                 break
+        self.gone[ribbon] = 0.0
         side = np.array([-y, x]) / max(float(np.hypot(x, y)), 1e-6)
         beside = (np.arange(BRISTLES) - (BRISTLES - 1) / 2) * self.chance.uniform(0.9, 1.7)
         self.places[ribbon * BRISTLES:(ribbon + 1) * BRISTLES] = middle + beside[:, None] * side
@@ -185,9 +192,10 @@ class Deposit:
         half = before + delta / 2 * self.way.velocity(before, self.time)
         self.places = before + delta * self.way.velocity(half, self.time)
         self.marks.append(np.column_stack([before, self.places]))
+        self.gone += np.hypot(*(self.places - before).T).reshape(RIBBONS, BRISTLES).mean(axis=1)
         x, y = self.places.reshape(RIBBONS, BRISTLES, 2).transpose(2, 0, 1)
         gone = ((x > WIDE + 10) | (x < -10) | (y < -10) | (y > HIGH + 10)).all(axis=1)
-        for ribbon in np.flatnonzero(gone | (self.chance.random(RIBBONS) < delta / 10)):
+        for ribbon in np.flatnonzero(gone | (self.gone > SHORTEST) & (self.chance.random(RIBBONS) < delta / 10)):
             self.enter(ribbon)
 
     def picture(self, key: str):
@@ -214,7 +222,7 @@ def pigment(way: Way) -> Element:
 
     @use_frame
     def go(frame: Frame) -> None:
-        deposit.step(min(frame.delta, 0.1))
+        deposit.step(PACE * min(frame.delta, 0.1))
         drawn.set(drawn.peek() + 1)
 
     ground = image(computed(lambda: (drawn(), deposit.picture(way.name))[1]), width="100%", height=HIGH, position="absolute", inset=0)
@@ -257,8 +265,8 @@ def gathering(way: Way) -> Element:
 def crossing(time: Readable[float]) -> Element:
     """A column is one way of making a heading and a row one way of drawing it, and every picture is one call."""
     heads = [kit.figure(label=way.name, code=way.code, gap=3) for way in WAYS]
-    named = [("Ticks", "at every place of a grid, as long as it is fast there"), ("Lines", "set evenly apart, wherever there is room for one"),
-             ("Pigment", "laid by bundles of hairs, on a ground that is kept"), ("How many to a cell", f"of {FLOATS:,} let go evenly, after {AFTER:.0f} seconds")]
+    named = [("Ticks", "at every place of a grid, longer where it is faster"), ("Lines", "set evenly apart, wherever there is room for one"),
+             ("Pigment", "laid by bundles of hairs at twice the pace, on a ground that is kept"), ("How many to a cell", f"of {FLOATS:,} let go evenly, after {AFTER:.0f} seconds")]
     rows = [[ticks(way, time) for way in WAYS], [even_lines(way, time) for way in WAYS], [pigment(way) for way in WAYS], [gathering(way) for way in WAYS]]
     said = lambda name, words_of: box(text(span(name, font_weight=700, color=INK), f"  {words_of}", classes="caption"), grid_column="1 / -1", margin_top=2)
     return box(*heads, *(each for (name, words_of), row in zip(named, rows) for each in (said(name, words_of), *row)),
@@ -311,7 +319,7 @@ def line_and_track(time: Readable[float]) -> Element:
             pen.polygon(track[:count, each], closed=False)
             filled(pen, RED)
             pen.circle(*track[count - 1, each], 4)
-    return kit.figure(pictured(draw, HIGH), label="A line is not a track", code="streamlines(now)   followed(places, 0, now)",
+    return kit.figure(pictured(draw, HIGH), label="A line is not a track", code="streamlines(water)   followed(water, places)",
                       caption="A grey line is where everything is going at this moment. The red is where two floats have been, and lies on no line, since the lines were others when they were there.")
 
 

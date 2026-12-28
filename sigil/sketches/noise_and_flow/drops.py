@@ -74,7 +74,7 @@ def two_at_once() -> Element:
             pen.fill(PAPER)
             pen.circle(*went[0, 0], 8)
     return kit.figure(pictured(draw, 560 * HEIGHT / WIDTH), label="Two at once, a hand's breadth apart", code="followed(sea.velocity, places, 0, hours)",
-                      caption="Three pairs on the chart, each let go at a ring and followed for twelve tides, or until it leaves the sheet. At this size each pair is one line. How far the two of it are apart is told beside it.")
+                      caption="Three pairs on the chart, each let go at a ring and followed for twelve tides. At this size each pair is one line. How far the two of it are apart is told beside it.")
 
 
 def how_far_apart() -> Element:
@@ -85,12 +85,13 @@ def how_far_apart() -> Element:
         series[name] = [(index / 4 / HOURS, max(float(value), 0.01)) for index, value in enumerate(apart[:count])][::3]
     red = series["by the dead point"]
     said = f"{red[-1][1] / 1852:.1f} miles" if red[-1][1] > 1852 else f"{red[-1][1]:.0f} metres"
+    most, least = (max(value for _, value in series[name]) for name in ("in the eddy", "in the stream"))
     names_at = {name: rows[int(len(rows) * share)][0] for (name, rows), share in zip(series.items(), (0.75, 0.6, 0.5))}
     return kit.figure(kit.chart(series, rules(y=[HAND], stroke=FAINT, stroke_width=0.8), label("a hand's breadth", TIDES, HAND, text_align="right", offset=(0, -6), color=ASH),
                                 x=(0, TIDES), y=scales.log((0.05, 2000)), y_ticks={0.1: "10 cm", 1: "1 m", 10: "10 m", 100: "100 m", 1000: "1 km"},
                                 x_ticks={0: "0", 3: "3", 6: "6", 9: "9", 12: "12 tides"}, marked="by the dead point", names_at=names_at, height=560 * HEIGHT / WIDTH - 24),
                       label="How far apart they are", code="hypot(*(one - other).T)",
-                      caption=f"In the eddy they part as the hours do, for the one farther in goes round sooner. The third pair goes by the dead point, where four streams meet and part, and its distance is multiplied each tide by {(red[-1][1] / HAND) ** (1 / red[-1][0]):.1f}, and is {said} at the last. "
+                      caption=f"In the eddy they stay within {most:.1f} metres of each other through all twelve tides, and in the stream within {least:.1f}. The third pair goes by the dead point, where four streams meet and part, and its distance is multiplied each tide by {(red[-1][1] / HAND) ** (1 / red[-1][0]):.1f}, and is {said} at the last. "
                               f"Two let go at the same place and the same moment are {same:g} metres apart for ever: nothing here is chance.")
 
 
@@ -141,7 +142,7 @@ def carried_or_pushed() -> tuple[Element, Element]:
         return draw
     return (kit.figure(pictured(drawing("carried", INK), HIGH), label="Carried", code="places += step * water(places)",
                        caption="The speed of the water is the float's own. After a quarter of a minute they still lie more evenly than chance would lay them, which is uneven by 1."),
-            broken(pictured(drawing("pushed", INK), HIGH), label="Only pushed", code="Points.step(delta, water, drag(0.7))",
+            broken(pictured(drawing("pushed", INK), HIGH), label="Only pushed", code="Points.step(delta, 0.7 * water, drag(0.7))",
                    caption="The same water given as a force. A float that is heavy is late in every bend and is thrown out of it, so the eddies empty and they crowd between."))
 
 

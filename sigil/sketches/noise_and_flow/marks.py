@@ -9,11 +9,12 @@ from sigil import Gradient, Graphics, Path, fills, kit, motion
 from sigil.color import rgba
 from sigil.compositor import shader
 from sigil.elements import Element
-from sigil.signals import Readable
-from sigil.world import camera, cuboid, instances, lathe, material
+from sigil.signals import Readable, computed
+from sigil.solids import extrude
+from sigil.world import camera, cuboid, cylinder, instances, lathe, material, model
 
 from .contour import contours
-from .field import MILE, WIDTH, Grid
+from .field import HEIGHT, MILE, WIDTH, Grid
 from .pen import CELL, DART, INK, PAPER, RED, filled, lines, pictured, stroked
 from .sea import sea
 from .streams import streamlines, swelling
@@ -69,6 +70,12 @@ def by_depth(depth: np.ndarray) -> np.ndarray:
     return np.stack([np.interp(depth, levels, shades[:, channel]) for channel in range(shades.shape[1])], axis=1)
 
 
+def sized(fast: np.ndarray) -> np.ndarray:
+    """How long and how wide a dart is where the water goes at so many knots: nothing for nothing, and twice as long where it is four times as fast."""
+    long = 6.4 * np.sqrt(fast)
+    return np.column_stack([long, 1.1 + 0.28 * long]) * np.minimum(1, long)[:, None]
+
+
 def ten_thousand(hour: Readable[float]) -> Element:
     places, depth = strewn()
     shades = by_depth(depth)
@@ -78,8 +85,8 @@ def ten_thousand(hour: Readable[float]) -> Element:
         fast = np.hypot(x, y) / MILE
         coasts(pen, TOP)
         pen.no_stroke()
-        pen.instances(DART, places - (0, TOP), rotate=np.arctan2(y, x), scale=np.column_stack([2.6 + 8.5 * np.minimum(fast / 2.5, 1.2), 2.0 + 1.5 * np.minimum(fast / 2.5, 1.2)]), fill=shades)
-    return kit.figure(pictured(draw, HIGH, background=PAPER), label=f"{DARTS:,} darts, and one call", caption="A strip of the chart. Each dart lies along the stream, is as long as the stream is fast, and is red where the water is shoal. All of them turn with the tide.")
+        pen.instances(DART, places - (0, TOP), rotate=np.arctan2(y, x), scale=sized(fast), fill=shades)
+    return kit.figure(pictured(draw, HIGH, background=PAPER), label=f"{DARTS:,} darts, and one call", caption="A strip of the chart. Each dart lies along the stream and is red where the water is shoal. It is as long as the root of the speed, so one that is twice as long lies in water four times as fast. All of them turn with the tide.")
 
 
 def coasts(pen: Graphics, top: float) -> None:
@@ -101,12 +108,12 @@ def one_at_a_time(hour: Readable[float]) -> Element:
     def drawing(has_turn: bool, has_size: bool, has_color: bool):
         def draw(pen: Graphics) -> None:
             x, y = sea().velocity(here, hour()).T
-            fast = np.minimum(np.hypot(x, y) / MILE / 2.5, 1.4)
+            fast = np.hypot(x, y) / MILE
             filled(pen, INK)
-            pen.instances(DART, here - (left, TOP), rotate=np.arctan2(y, x) if has_turn else 0, scale=3.0 + 5.0 * fast if has_size else 5.0, fill=shades if has_color else None)
+            pen.instances(DART, here - (left, TOP), rotate=np.arctan2(y, x) if has_turn else 0, scale=1.25 * sized(fast) if has_size else 5.0, fill=shades if has_color else None)
         return draw
     said = (("Where", "instances(DART, places)", "A row (x, y) for each."), ("and which way", "rotate=heading", "One number for each, in radians."),
-            ("and how large", "scale=speed", "One number for each, or two for its length and its width."), ("and in what colour", "fill=colours", "A row of four for each. All of them have one shape."))
+            ("and how large", "scale=sizes", "Two numbers for each, its length and its width, or one for both."), ("and in what colour", "fill=colours", "A row of four for each. All of them have one shape."))
     return kit.comparison(*(kit.figure(pictured(drawing(count > 0, count > 1, count > 2), high), label=name, code=code, caption=caption) for count, (name, code, caption) in enumerate(said)))
 
 
@@ -162,38 +169,83 @@ def sea_fire(time: Readable[float]) -> Element:
             pen.translate(0, -FIRE_TOP)
             filled(pen, DARK, "evenodd")
             lines(pen, shores(), closed=True)
-            stroked(pen, "#21303f", 1.2)
-            lines(pen, shores(), closed=True)
+            # Where the water breaks on the land: a stroke takes the same shader that filled the streams.
+            for width, share in ((7, 0.10), (3.4, 0.22), (1.3, 0.9)):
+                with pen.layer(blend_mode="plus-lighter", opacity=share):
+                    stroked(pen, shader(LIGHT, cloud, time=float(now)), width)
+                    lines(pen, shores(), closed=True)
     return kit.figure(pictured(draw, DARK_HIGH, background=DARK), label="By night", code='pen.instances(glow, places, tint=light, blend_mode="plus-lighter")',
                       caption=f"The north of the chart when the water is alight. It is brightest where it is torn, which is where a fast stream lies beside a slow one: {len(sparks):,} sparks of one soft white mark, each with a tint of its own, added to the light under them. "
-                              "The streams are one fill, a shader whose colours are moved by a noise and by the clock, and every eighth ends in a lamp.")
+                              "The streams are one fill, a shader whose colours are moved by a noise and by the clock, and every eighth ends in a lamp. The surf along the land is a stroke of the same shader.")
 
 
 # In a world.
 
 
-def model_of_the_bed() -> Element:
-    """Pins of one length stand through a board, each pushed up as high as the bed is there."""
+def raised(height: np.ndarray) -> np.ndarray:
+    """How high over the board a pin's head stands where the ground is so many metres over the water."""
+    return 0.10 + (np.clip(height, -100, 60) + 100) / 160 * 1.05
+
+
+def on_board(places: np.ndarray, up: np.ndarray | float) -> np.ndarray:
+    """Places of the chart as places over the board, so high up."""
+    return np.column_stack([(places[:, 0] / WIDTH - 0.5) * BOARD[0], np.broadcast_to(up, len(places)), (places[:, 1] / HEIGHT - 0.5) * BOARD[1]])
+
+
+@cache
+def vanes() -> np.ndarray:
+    """The places of the vanes: staggered rows over water that is deep enough, clear of the edge and of the land."""
+    here, each = sea(), 80.0
+    columns, rows = np.meshgrid(np.arange(1, int(WIDTH / each)), np.arange(1, int(HEIGHT / each) + 1))
+    places = np.column_stack([((columns + 0.5 * (rows % 2)) * each).ravel(), (rows - 0.35).ravel() * each])
+    around = np.array([(0, 0), *((26 * np.cos(turn), 26 * np.sin(turn)) for turn in np.arange(8) * tau / 8)])
+    clear = np.min([here.depth(places + away) for away in around], axis=0) > 6
+    return places[clear & (places[:, 0] < WIDTH - 30) & (places[:, 1] < HEIGHT - 30)]
+
+
+def model_of_the_bed(hour: Readable[float]) -> Element:
+    """Pins stand through a board, each pushed up as high as the bed is there, and vanes stand a little over the water, turned as it goes."""
     here = sea()
-    across, down = np.meshgrid((np.arange(PINS[0]) + 0.5) / PINS[0], (np.arange(PINS[1]) + 0.5) / PINS[1])
-    on_chart = np.column_stack([across.ravel() * WIDTH, down.ravel() * here.grid.height])
+    across, down = np.meshgrid((np.arange(PINS[0]) + 0.5) / PINS[0] * WIDTH, (np.arange(PINS[1]) + 0.5) / PINS[1] * HEIGHT)
+    on_chart = np.column_stack([across.ravel(), down.ravel()])
     high = here.grid.at(here.height, on_chart)
-    up = 0.10 + (np.clip(high, -100, 60) + 100) / 160 * 1.05
-    places = np.column_stack([(across.ravel() - 0.5) * BOARD[0], up, (down.ravel() - 0.5) * BOARD[1]])
+    up, water, is_land = raised(high), float(raised(np.zeros(1))[0]), high > 0
     reach = 0.033
     # The head is round, so that somewhere on every pin a lamp is mirrored.
     head = [(reach * np.cos(turn), reach * 0.7 * (np.sin(turn) - 1)) for turn in np.linspace(0, pi / 2, 8)]
-    profile = [(0, -1.3), (reach, -1.3), *head[:-1], (0, 0)]
-    pins = [instances(lathe(profile, segments=20, material=worn), places[which], color=shades[which])
-            for which, worn in ((high <= 0, material("white", metallic=1.0, roughness=0.34)), (high > 0, material("white", roughness=0.28, clearcoat=0.6)))
-            for shades in [np.where((high > 0)[:, None], np.array(rgba(RED)[:3]), np.array(rgba("#ffdc8f")[:3]) * (0.55 + 0.45 * np.clip((high[:, None] + 100) / 100, 0, 1)))]]
+    brass, lacquer = material("white", metallic=1.0, roughness=0.34), material("white", roughness=0.28, clearcoat=0.6)
+    gold = np.array(rgba("#ffdc8f")[:3]) * (0.55 + 0.45 * np.clip((np.minimum(high, 0)[:, None] + 100) / 100, 0, 1))
+    pins = instances(lathe([(0, -1.3), (reach, -1.3), *head[:-1], (0, 0)], segments=20, material=brass), on_board(on_chart, np.minimum(up, water)), color=gold)
+    # What of a pin is over the water is a red sleeve one unit high, made as long as is wanted, under a head of its own.
+    land, red = on_chart[is_land], np.tile(rgba(RED)[:3], (int(is_land.sum()), 1))
+    sleeves = instances(lathe([(reach, -1), (reach, 0)], segments=20, material=lacquer), on_board(land, up[is_land] - 0.7 * reach),
+                        scale=np.column_stack([np.ones(len(land)), up[is_land] - water, np.ones(len(land))]), color=red)
+    heads = instances(lathe([*head[:-1], (0, 0)], segments=20, material=lacquer), on_board(land, up[is_land]), color=red)
+
+    # A vane is an arrow cut from plate, that lies flat over its place on a stem from the bed.
+    places = vanes()
+    arrow = extrude(Path.polygon([(0.5, 0), (0.08, 0.24), (0.14, 0.075), (-0.5, 0.075), (-0.5, -0.075), (0.14, -0.075), (0.08, -0.24)]), 0.05, bevel_size=0.012)
+    level = water + 0.17
+
+    def turned() -> np.ndarray:
+        """Three turns for each vane: about x, which lays it down, and then about the upright, the way the water goes."""
+        x, y = here.velocity(places, hour()).T
+        return np.column_stack([np.full(len(x), -pi / 2), -np.arctan2(y, x), np.zeros(len(x))])
+
+    def as_large() -> np.ndarray:
+        fast = np.hypot(*here.velocity(places, hour()).T) / MILE
+        return np.column_stack([size := 0.50 * np.sqrt(fast), size, np.full(len(places), 0.45)])
+    enamel = material("#f7f3e8", roughness=0.3, clearcoat=0.8)
+    needles = instances(model(arrow, material=enamel), on_board(places, level), rotation=computed(turned), scale=computed(as_large))
+    stems = instances(cylinder(0.006, 1.0, material=material("#1b1a17", roughness=0.4)), on_board(places, level - 0.5))
     wood = material("#2a2622", roughness=0.45, clearcoat=0.4)
-    scene = kit.studio(*pins, cuboid(BOARD[0] + 0.36, 0.5, BOARD[1] + 0.36, radius=0.05, position=(0, -0.27, 0), material=wood),
-                       camera((-3.2, 4.9, 8.6), (0.05, -0.36, 0.1), fov="25.5deg"), reach=3.4, floor=-0.52, ground="#cfcabd", background="#cfcabd", height=560)
-    return kit.figure(scene, label="In a world", code="world.instances(pin, places, color=colours)",
-                      caption=f"The bed as a harbour office might keep it: {len(places):,} pins of one length, each pushed up through the board as far as the ground stands there, brass under water and red over it. Two objects, one for the metal and one for the lacquer, with a row of an array for each pin. "
+    scene = kit.studio(pins, sleeves, heads, needles, stems, cuboid(BOARD[0] + 0.36, 0.5, BOARD[1] + 0.36, radius=0.05, position=(0, -0.27, 0), material=wood),
+                       camera((-3.0, 5.7, 9.5), (-0.04, -0.12, 0.3), fov="25.5deg"), reach=3.4, floor=-0.52, ground="#cfcabd", background="#cfcabd", height=640)
+    return kit.figure(scene, label="In a world", code="world.instances(vane, places, rotation=headings, scale=sizes)   world.instances(pin, places, color=colours)",
+                      caption=f"The bed as a harbour office might keep it: {len(on_chart):,} brass pins, each pushed up through the board as far as the ground stands there, and in a red sleeve where that is over the water. "
+                              f"A little over the water stand {len(places)} vanes of white enamel, one shape in one object, each turned to the stream, as long as the root of its speed, and turning with the tide. "
                               "The sketch compute_variant has sets whose bodies are each moved by a rule as well.")
 
 
 def section(time: Readable[float], hour: Readable[float]) -> list[Element]:
-    return [ten_thousand(hour), one_at_a_time(hour), sea_fire(time), model_of_the_bed()]
+    return [ten_thousand(hour), one_at_a_time(hour), sea_fire(time), model_of_the_bed(hour)]

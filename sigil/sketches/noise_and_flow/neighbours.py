@@ -7,7 +7,7 @@ import numpy as np
 
 from sigil import Graphics, fills, io, kit, motion, scales
 from sigil.elements import Element, box
-from sigil.plot import label, line, rules
+from sigil.plot import dots, label, line, rules
 from sigil.signals import Readable
 
 from .contour import contours
@@ -125,7 +125,7 @@ def how_often() -> Element:
             cells.append(coast(grid, values, 0.05, 92, 0.5 if finer > 1 else None))
     heads = [kit.figure(label=f"{finer} to the page" if finer == 1 else f"{finer}") for finer in FINER]
     return kit.figure(box(*heads, *cells, display="grid", grid_template_columns=f"repeat({len(FINER)}, 1fr)", gap=8),
-                      label="Which, and how fine", code="noise(..., seed=, frequency=)",
+                      label="Which, and how fine", code="number(x, y, octaves=3, seed=, wave=150 / finer)",
                       caption="Each row is one seed, and each picture along it is read twice as finely. What the last one showed is in the red frame, half as large. The shape has stayed: a frequency makes nothing new. A seed does.")
 
 
@@ -137,28 +137,58 @@ def rough(octaves: int) -> np.ndarray:
 
 
 def octaves() -> Element:
+    """The same window at some octaves, once cut at one level and once at the level that leaves as much land in each."""
     grid = Grid(width=180, height=112, cell=2)
     x, y = grid.places
     first, second = [], []
     for count in OCTAVES:
         values = motion.noise((x / 46 + 0.37, y / 46 + 0.71), seed=5, num_octaves=count)
-        level = float(np.quantile(rough(count), 1 - SHARE))
-        share, spread = float((rough(count) > LEVEL).mean()), float(rough(count).std())
-        first.append(kit.figure(coast(grid, values, LEVEL, 92), label=f"{count}", code=f"{share:.0%} is land", caption=f"spread {spread:.2f}"))
-        second.append(kit.figure(coast(grid, values, level, 92), code=f"level {level:.2f}"))
+        seen = values[2:-2, 2:-2]
+        level = float(np.quantile(seen, 1 - SHARE))
+        first.append(kit.figure(coast(grid, values, LEVEL, 92), label=f"{count}", code=f"{(seen > LEVEL).mean():.0%} is land", caption=f"spread {seen.std():.2f}"))
+        second.append(kit.figure(coast(grid, values, level, 92), code=f"{(seen > level).mean():.0%} is land", caption=f"level {level:.2f}"))
     return box(kit.figure(kit.comparison(*first, gap=8), label="Octaves, at one level", code=f"noise(place, num_octaves=) > {LEVEL}",
                           caption="Only roughness was asked for, and there is less land. The octaves are added and divided by the most they could come to, which they do ever more seldom, so the whole draws in to its middle. The upright walls of the first are the noise's own, and section 4 has more of them."),
-               kit.figure(kit.comparison(*second, gap=8), code="noise(...) > numpy.quantile(noise(...), 0.8)", caption="The cure: the level is said as a share of the page. A fifth is land in all four, and only the coast is rougher."), gap=14)
+               kit.figure(kit.comparison(*second, gap=8), code="picture > numpy.quantile(picture, 0.8)", caption="The cure: the level is taken from the picture, as the one that a fifth of it stands over. A fifth is land in all four, and only the coast is rougher."), gap=14)
 
 
 # How far neighbours agree.
+
+WIDE = 3 * pi                                   # how far either way a whole unit of the noise turns a float
+CELL_STEPS = 40                                 # steps of a walk to a cell of the noise it goes by
 
 
 @cache
 def agreement(octaves: int) -> np.ndarray:
     """How alike a noise is with itself so many eighths of a cell off: 1 for the same, 0 for nothing to do with each other."""
-    values = rough(octaves) - rough(octaves).mean()
+    return alike(rough(octaves))
+
+
+def alike(values: np.ndarray) -> np.ndarray:
+    """How alike the values of an array are with those so many columns off, as a share of what each is with itself."""
+    values = values - values.mean()
     return np.array([1.0 if step == 0 else float((values[:, :-step] * values[:, step:]).mean() / (values ** 2).mean()) for step in range(17)])
+
+
+@cache
+def of_the_chart() -> np.ndarray:
+    """The same for the number of the chart, over a sea thirty times as wide as its longest swell."""
+    across = np.arange(0, 30 * WAVE, WAVE / 8)
+    return alike(number(across[None], across[:, None]))
+
+
+@cache
+def of_a_heading(wide: float, steps: int = 65) -> np.ndarray:
+    """How alike a noise is with itself, by 32nds of a cell, once it is made a heading of so many times itself: the mean of the cosine between."""
+    across = np.arange(0, 60, 1 / 32) + 0.37
+    turned = wide * motion.noise((across[None], np.arange(0, 60, 0.5)[:, None] + 0.71), seed=5)
+    return np.array([float(np.cos(turned[:, step:] - turned[:, :turned.shape[1] - step]).mean()) for step in range(steps)])
+
+
+def half_of(alike: np.ndarray, to_a_cell: int) -> float:
+    """How far off, in cells, agreement has first fallen to a half."""
+    after = int(np.argmax(alike < 0.5))
+    return (after - (0.5 - alike[after]) / (alike[after - 1] - alike[after])) / to_a_cell
 
 
 @cache
@@ -167,7 +197,7 @@ def gone(steps: int = 1024, count: int = 500) -> tuple[np.ndarray, np.ndarray, n
     index = np.arange(steps, dtype=float)
     seen = np.unique(np.round(2 ** np.arange(0, 10.01, 0.25)).astype(int))
     found = []
-    for heading in (motion.noise((np.arange(count)[:, None] * 7.37, index[None] / 40 + np.arange(count)[:, None] * 0.317), -3 * pi, 3 * pi, seed=2),
+    for heading in (motion.noise((np.arange(count)[:, None] * 7.37, index[None] / CELL_STEPS + np.arange(count)[:, None] * 0.317), -WIDE, WIDE, seed=2),
                     motion.random((np.arange(count)[:, None], index[None]), 0, tau, seed=2)):
         way = np.cumsum(np.stack([np.cos(heading), np.sin(heading)]), axis=2)
         found.append(np.sqrt((way ** 2).sum(0).mean(0))[seen - 1])
@@ -176,28 +206,32 @@ def gone(steps: int = 1024, count: int = 500) -> tuple[np.ndarray, np.ndarray, n
 
 def how_far() -> Element:
     at = np.arange(17) / 8
-    one, four = agreement(1), agreement(4)
-    half = float(np.interp(-0.5, -one, at))
-    cell = WAVE / MILE
+    one, chart = agreement(1), of_the_chart()
+    heading = of_a_heading(WIDE)
+    half, sooner = half_of(chart, 8), half_of(heading, 32)
     return kit.figure(
-        kit.chart({"noise": [*zip(at, one)], "4 octaves": [*zip(at, four)], "chance": [(0, 1), (0.02, 0), (2, 0)]}, rules(y=[0.5], stroke=RED, stroke_width=0.8),
-                  label(f"half at {half:.2f} of a cell, {half * cell:.0f} miles on the chart", 2, 0.5, text_align="right", offset=(0, -8), color=RED, font_weight=700),
-                  x=(0, 2), y=(-0.1, 1), marked=None, y_ticks=(0, 0.5, 1), x_ticks={0: "0", 0.5: "half a cell", 1: "a cell", 1.5: "1.5", 2: "2 cells"}, names_at={"noise": 0.42, "4 octaves": 0.75, "chance": 1.5}, height=210),
-        label="How fast neighbours stop agreeing", code="(a * b).mean() / (a * a).mean()",
-        caption="How alike two places are, by how far apart they are. For chance it falls to nothing at once. For a noise it falls over one cell of its longest octave and is nothing beyond, and that length is all that tells the two apart.")
+        kit.chart({"one octave": [*zip(at, one)], "as a heading": [*zip(np.arange(65) / 32, heading)], "chance": [(0, 1), (0.02, 0), (2, 0)]},
+                  rules(y=[0.5], stroke=FAINT, stroke_width=0.8), line([*zip(at, chart)], stroke=RED, stroke_width=2), dots([(half, 0.5), (sooner, 0.5)], fill=RED, radius=4),
+                  label(f"the chart's number is at a half after {half:.2f} of a cell, {half * WAVE / MILE:.1f} miles", 2, 0.5, text_align="right", offset=(0, -8), color=RED, font_weight=700),
+                  x=(0, 2), y=(-0.1, 1), marked=None, y_ticks=(0, 0.5, 1), x_ticks={0: "0", 0.5: "half a cell", 1: "a cell", 1.5: "1.5", 2: "2 cells"},
+                  names_at={"one octave": 0.45, "as a heading": 0.24, "chance": 1.5}, height=230),
+        label="How fast neighbours stop agreeing", code="(a * b).mean() / (a * a).mean()   cos(3 * pi * (a - b)).mean()",
+        caption="How alike two places are, by how far apart they are. For chance it falls to nothing at once. For a noise it falls over one cell of its longest octave, and sooner where finer ones are added, as in the chart's, in red. "
+                f"The same octave made a heading, of three half turns either way, is at a half after {sooner:.2f} of a cell: a number turned into a wide angle forgets sooner than the number does.")
 
 
 def how_far_gone() -> Element:
     seen, noisy, drawn = gone()
-    bend = 40 * float(np.interp(-0.1, -agreement(1), np.arange(17) / 8))
+    bend = CELL_STEPS * half_of(of_a_heading(WIDE), 32)
     return kit.figure(
         kit.chart({"by a noise": [*zip(seen, noisy)], "by chance": [*zip(seen, drawn)]}, rules(x=[bend], stroke=RED, stroke_width=0.8),
-                  line([(1, 1), (100, 100)], stroke=FAINT, stroke_width=1, stroke_dasharray=(2, 3)), label("as the steps", 9, 9, text_align="right", offset=(-9, -6), color=ASH),
+                  line([(1, 1), (100, 100)], stroke=FAINT, stroke_width=1, stroke_dasharray=(2, 3)), label("as the steps", 30, 30, text_align="right", offset=(-9, -6), color=ASH),
                   label("as their root", 200, 200 ** 0.5, text_align="left", offset=(0, 14), color=ASH),
-                  label("neighbours agree no more", bend, 1.3, text_align="left", offset=(6, 0), color=RED, font_weight=700),
-                  x=scales.log((1, 1024)), y=scales.log((1, 400)), x_ticks=(1, 10, 100, 1000), y_ticks=(1, 10, 100), names_at={"by a noise": 160, "by chance": 40}, height=210),
-        label="How far a float gets", code="sqrt((way ** 2).mean())",
-        caption="Five hundred walks of each sort, by the number of their steps, both by tens. While a heading agrees with itself a float goes straight on, as far as it has steps. Past that it has forgotten, and gets on by the root, as chance does from the first.")
+                  label(f"the headings half agree, {bend:.0f} steps", bend, 1.3, text_align="left", offset=(6, 0), color=RED, font_weight=700),
+                  x=scales.log((1, 1024)), y=scales.log((1, 400)), x_ticks=(1, 10, 100, 1000), y_ticks=(1, 10, 100), names_at={"by a noise": 160, "by chance": 40}, height=230),
+        label="How far a float gets", code="sqrt((way ** 2).sum(-1).mean())",
+        caption=f"Five hundred walks of each sort, by the number of their steps, both by tens. A cell of the noise is {CELL_STEPS} steps. A float goes nearly straight on while its headings agree, and falls behind the broken line where they agree by half. "
+                "Some cells on it has forgotten, and gets on by the root of its steps, as chance does from the first.")
 
 
 def section(time: Readable[float]) -> list[Element]:

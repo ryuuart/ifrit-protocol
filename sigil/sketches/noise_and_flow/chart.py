@@ -12,7 +12,7 @@ from sigil.signals import Readable, computed, signal
 
 from .contour import along, area, contours, ways
 from .field import FLOW, HEIGHT, HOURS, MILE, WIDTH
-from .pen import DOT, ENGRAVED, FAINT, INK, RED, filled, lines, pictured, stroked, words
+from .pen import ASH, DOT, ENGRAVED, FAINT, INK, RED, filled, lines, pictured, stroked, words
 from .sea import Gap, Sea, gap, sea
 from .streams import followed, streamlines, swelling
 
@@ -30,6 +30,14 @@ SLOPES = (2.5, 8.0, 14.0, 21.0, 29.0, 38.0, 48.0, 59.0, 71.0)      # metres: whe
 
 ROSE = 47.0                                     # units: how far the compass reaches
 LEVELLED = (-60.0, -45.0, -25.0, -10.0)         # the level lines that carry their number
+TITLE = (1088.0, 46.0, 226.0, 108.0)            # units: where the title piece stands, and its size
+DIAL = (1277.0, 116.0, 23.0)                    # the middle of the clock of the tide, and how far it reaches
+BETWEEN = 105.0                                 # units from one arrow of the stream to the next, at the least
+
+
+def thick(fast: np.ndarray | float) -> np.ndarray | float:
+    """How wide a line of the stream is where it goes at so many knots: twice as wide where it is four times as fast."""
+    return 2.1 * np.sqrt(fast)
 
 
 def lettered(island: int) -> str:
@@ -107,8 +115,8 @@ def soundings(sea: Sea) -> list[tuple[np.ndarray, int]]:
     chance, kept = np.random.default_rng(1), []
     tried = chance.uniform((FRAME + 14, FRAME + 12), (WIDTH - FRAME - 14, HEIGHT - FRAME - 12), (5000, 2))
     for place, deep in zip(tried, sea.depth(tried)):
-        clear = [(*eye(), ROSE + 26), *((x, y, 20) for x, y in diamonds())]
-        if deep > 3 and all(np.hypot(place[0] - x, place[1] - y) > reach for x, y, reach in clear) and all((place[0] - at[0]) ** 2 + (place[1] - at[1]) ** 2 > 56 ** 2 for at, _ in kept):
+        clear = [(*eye(), ROSE + 26), *((x, y, 34) for x, y in diamonds())]
+        if deep > 3 and not in_title(place, 9) and all(np.hypot(place[0] - x, place[1] - y) > reach for x, y, reach in clear) and all((place[0] - at[0]) ** 2 + (place[1] - at[1]) ** 2 > 56 ** 2 for at, _ in kept):
             kept.append((place, round(float(deep))))
     return kept
 
@@ -124,7 +132,7 @@ def numbers_on(line: np.ndarray, taken: list[np.ndarray]) -> list[tuple[np.ndarr
     found = []
     for place in np.argsort(bends):
         at = line[place]
-        if not (60 < at[0] < WIDTH - 60 and 50 < at[1] < HEIGHT - 50) or bends[place] > 0.3:
+        if not (60 < at[0] < WIDTH - 60 and 50 < at[1] < HEIGHT - 50) or bends[place] > 0.3 or in_title(at, 12):
             continue
         if any(np.hypot(*(at - other)) < 150 for other, _ in found) or any(np.hypot(*(at - other)) < 34 for other in taken):
             continue
@@ -134,6 +142,73 @@ def numbers_on(line: np.ndarray, taken: list[np.ndarray]) -> list[tuple[np.ndarr
         if len(found) == 5:
             break
     return found
+
+
+def in_title(place: np.ndarray, round_it: float = 0.0) -> bool:
+    """Whether a place is under the title piece, or so near it."""
+    left, top, wide, high = TITLE
+    return left - round_it < place[0] < left + wide + round_it and top - round_it < place[1] < top + high + round_it
+
+
+def arrows(sea: Sea, streams: list[np.ndarray], taken: list[np.ndarray]) -> list[np.ndarray]:
+    """Short stretches of the streams that are to bear an arrow, one to a line and no two near each other, each from its feathers to its point."""
+    found, points = [], []
+    for line in streams:
+        bends = 1 - (ways(line)[8:] * ways(line)[:-8]).sum(1) if len(line) > 24 else np.empty(0)
+        for start in np.argsort(bends):
+            here, middle = line[start:start + 9], line[start + 4]
+            if bends[start] > 0.12:
+                break
+            if not (58 < middle[0] < WIDTH - 58 and 52 < middle[1] < HEIGHT - 52) or in_title(middle, 18) or sea.depth(here).min() < 4:
+                continue
+            if np.hypot(*(middle - eye())) < ROSE + 26 or any(np.hypot(*(middle - at)) < 21 for at in taken) or any(np.hypot(*(middle - at)) < 46 for at in diamonds()) or any(np.hypot(*(middle - at)) < BETWEEN for at in points):
+                continue
+            found.append(here)
+            points.append(middle)
+            break
+    return found
+
+
+def arrow(pen: Graphics, line: np.ndarray, size: float = 1.0) -> None:
+    """The point and the feathers of an arrow, laid on a stretch of a line."""
+    (way, back), tip = (ways(line)[each] for each in (-1, 0)), line[-1]
+    side, off = np.array([-way[1], way[0]]), np.array([-back[1], back[0]])
+    stroked(pen, "#ece7d8", 1.6 * size)
+    pen.polygon([tip + 2 * size * way, tip - 8 * size * way + 4.2 * size * side, tip - 6 * size * way, tip - 8 * size * way - 4.2 * size * side])
+    filled(pen, INK)
+    pen.polygon([tip + 2 * size * way, tip - 8 * size * way + 4.2 * size * side, tip - 6 * size * way, tip - 8 * size * way - 4.2 * size * side])
+    stroked(pen, INK, 0.9 * size)
+    for feather in (0.0, 2.6, 5.2):
+        root = line[0] + feather * size * back
+        for hand in (1, -1):
+            pen.line(*root, *(root - 3.6 * size * back + hand * 3.6 * size * off))
+
+
+def title(pen: Graphics) -> None:
+    """The title piece: what the sheet is, what its numbers are in, a scale of miles and the face of the tide's clock."""
+    left, top, wide, high = TITLE
+    filled(pen, "#f1ecdf")
+    pen.rect(left, top, wide, high)
+    stroked(pen, INK, 0.7)
+    pen.rect(left + 4, top + 4, wide - 8, high - 8)
+    stroked(pen, INK, 1.5)
+    pen.rect(left, top, wide, high)
+    words(pen, "A SEA OF ONE NUMBER", left + 14, top + 25, 13.5, INK, 600, "left", ENGRAVED, letter_spacing=1.1)
+    words(pen, "Soundings in metres", left + 14, top + 41, 11.5, INK, 400, "left", ENGRAVED, font_style="italic")
+    words(pen, "Nautical miles", left + 14, top + 66, 10, INK, 400, "left", ENGRAVED, font_style="italic")
+    foot, bar = top + 74, left + 16
+    for part, (start, end) in enumerate(((0, 1), (1, 2), (2, 3), (3, 4), (4, 6))):
+        stroked(pen, INK, 0.7, cap="butt")
+        pen.fill(INK if part % 2 == 0 else "#f1ecdf")
+        pen.rect(bar + start * MILE, foot, (end - start) * MILE, 4.5)
+    for miles in (0, 2, 4, 6):
+        words(pen, miles, bar + miles * MILE, foot + 16, 9.5, INK, 400, "center", ENGRAVED)
+    x, y, reach = DIAL
+    stroked(pen, INK, 1.0)
+    pen.circle(x, y, reach)
+    turns = np.arange(HOURS) * tau / HOURS - pi / 2
+    pen.lines(np.column_stack([x + 0.84 * reach * np.cos(turns), y + 0.84 * reach * np.sin(turns), x + reach * np.cos(turns), y + reach * np.sin(turns)]))
+    words(pen, "Tide", x, top + 25 + 18, 10, INK, 400, "center", ENGRAVED, font_style="italic")
 
 
 def rose(pen: Graphics, x: float, y: float, reach: float) -> None:
@@ -203,9 +278,10 @@ def engraved() -> Graphics:
     pen = Graphics(WIDTH, HEIGHT)
     levels = {level: contours(here.grid, here.height, level, least=260) for level in FATHOMS}
     streams = streamlines(here.grid, here.ways[0], APART, slowest=0.02, shortest=60)
+    bearing = arrows(here, streams, [at for at, _ in soundings(here)])
     x_rose, y_rose = eye()
     marks = soundings(here)
-    taken = [at for at, _ in marks]
+    taken = [*(at for at, _ in marks), *(each[4] for each in bearing)]
     with pen.layer(clip=Path.rect(FRAME, FRAME, WIDTH - 2 * FRAME, HEIGHT - 2 * FRAME)):
         for level, tint in TINTS:
             filled(pen, tint, "evenodd")
@@ -230,7 +306,7 @@ def engraved() -> Graphics:
                         filled(pen, "black")
                         pen.rect(-3.2 * len(name) - 2, -4, 6.4 * len(name) + 4, 8)
 
-        # The streams, as wide as they are fast, broken round every number that stands among them.
+        # The streams, wider where they are faster, broken round every number that stands among them.
         with pen.layer():
             outlines = []
             for line in streams:
@@ -238,7 +314,7 @@ def engraved() -> Graphics:
                 gone = np.arange(len(line)) * 2.5
                 is_closed = np.hypot(*(line[0] - line[-1])) < 4
                 ends = 1 if is_closed else np.minimum(1, np.minimum(gone, gone[-1] - gone) / 46 + 0.1)
-                outlines.append(swelling(line, np.clip(0.3 + 2.9 * fast ** 0.95, 0.3, 3.2) * ends))
+                outlines.append(swelling(line, thick(fast) * ends))
             filled(pen, INK)
             pen.path(Path.polygons(outlines))
             with pen.layer(blend_mode="destination-out"):
@@ -252,6 +328,8 @@ def engraved() -> Graphics:
                         pen.rotate(angle)
                         pen.rect(-3.0 * len(name) - 2, -4.5, 6.0 * len(name) + 4, 9)
                 pen.circle(x_rose, y_rose, ROSE + 8)
+        for each in bearing:
+            arrow(pen, each, 0.9)
         for at, angle, name in said:
             with pen.state():
                 pen.translate(*at)
@@ -309,9 +387,6 @@ class Floats:
         self.begun = np.zeros(len(places), dtype=int)       # the first of the kept places that is each one's own
         self.count = 0
 
-    def places(self) -> np.ndarray:
-        return self.trail[-1]
-
     def step(self, hours: float) -> None:
         """Goes on by some hours in whole steps, and by what is left over from the last whole one."""
         self.hour += hours
@@ -339,9 +414,12 @@ class Floats:
         self.trail = np.concatenate([self.trail, np.broadcast_to(place, (len(self.trail), 1, 2))], axis=1)
         self.begun = np.append(self.begun, len(self.trail) - 1)
 
-    def outlines(self) -> list[np.ndarray]:
+    def now(self) -> np.ndarray:
+        """Where each is at this moment, which is a part of a step past the last place kept."""
+        return followed(self.sea.velocity, self.trail[-1], self.count / self.EACH, self.hour, 1)[-1]
+
+    def outlines(self, now: np.ndarray) -> list[np.ndarray]:
         """The way each came, from nothing at its oldest to its thickest where the float is now."""
-        now = self.trail[-1] + (self.hour - self.count / self.EACH) * self.sea.velocity(self.trail[-1], self.hour)
         found = []
         for index, begun in enumerate(self.begun):
             line = np.vstack([self.trail[begun:, index], now[index]])
@@ -366,7 +444,10 @@ def afloat(count: int, seed: int = 5) -> np.ndarray:
 
 
 def chart(hour: Readable[float]) -> Element:
-    """The chart, with its floats going on by the clock. A press lets one more go where the pointer is."""
+    """The chart, with its floats going on by the clock. A press lets one more go where the pointer is.
+
+    The upper drawing is passed over by the pointer: a box hears a press once for each thing in it that lies under the pointer.
+    """
     floats, shown = Floats(afloat(FLOATS)), signal(0)
 
     @use_frame
@@ -378,9 +459,10 @@ def chart(hour: Readable[float]) -> Element:
         shown()
         here, now = sea(), hour()
         with pen.layer(clip=Path.rect(FRAME, FRAME, WIDTH - 2 * FRAME, HEIGHT - 2 * FRAME)):
+            at = floats.now()
             filled(pen, RED)
-            pen.path(Path.polygons(floats.outlines()))
-            pen.instances(DOT, floats.places(), scale=3.7)
+            pen.path(Path.polygons(floats.outlines(at)))
+            pen.instances(DOT, at, scale=3.7)
             for number, (x, y) in enumerate(diamonds(), start=1):
                 way = here.velocity(np.array([[x, y]]), now)[0]
                 way *= 27 / max(float(np.hypot(*way)), 0.1)
@@ -391,25 +473,62 @@ def chart(hour: Readable[float]) -> Element:
                 filled(pen, INK)
                 pen.polygon([(x - 9, y), (x, y - 9), (x + 9, y), (x, y + 9)])
                 words(pen, number, x, y + 3.8, 10.5, "#ece7d8", 700, "center")
+            title(pen)
+            x, y, reach = DIAL
+            turned = tau * now / HOURS - pi / 2
+            stroked(pen, RED, 2)
+            pen.line(x, y, x + 0.76 * reach * cos(turned), y + 0.76 * reach * sin(turned))
+            filled(pen, RED)
+            pen.circle(x, y, 2.4)
 
     def drop(event: PointerEvent) -> None:
         place = np.array(field.to_local(event.x, event.y), dtype=float)
-        if sea().depth(place[None])[0] > 0:
+        if sea().depth(place[None])[0] > 0 and not in_title(place):
             floats.add(place)
 
-    field = box(canvas(lambda pen: pen.draw(engraved()), position="absolute", inset=0), canvas(moving, position="absolute", inset=0),
-                position="relative", width=WIDTH, height=HEIGHT, overflow="hidden", on_pointer_down=drop)
+    field = box(canvas(lambda pen: pen.draw(engraved()), position="absolute", inset=0), canvas(moving, position="absolute", inset=0, pointer_events="none"),
+                position="relative", width=WIDTH, height=HEIGHT, flex_shrink=0, overflow="hidden", on_pointer_down=drop)
     return field
 
 
-KEYS = (("A black line", "goes the way the stream goes, and is as thick as it is fast there. Nothing crosses one."),
-        ("A blue line and a number in it", "is where it is so many metres deep. The numbers among the lines are soundings, taken from the same bed."),
-        ("A stroke on the land", "runs down the slope, from one level to the next, and is thicker on the side away from the north west."),
-        ("A red line", "is the way a float has come in the last four tides, with a loop or a cusp for each. Press on the water to let one go."))
-
-
 def key() -> Element:
-    return kit.comparison(*(kit.figure(label=name, caption=f"{said[0].upper()}{said[1:]}", gap=2) for name, said in KEYS))
+    """A sample of each thing the chart is drawn with, and what it says."""
+    def streams(pen: Graphics) -> None:
+        for place, fast in enumerate((0.1, 1.0, 5.0)):
+            x = 4 + 104 * place
+            line = np.column_stack([np.linspace(x, x + 58, 24), np.full(24, 14.0)])
+            filled(pen, INK)
+            pen.polygon(swelling(line, np.full(24, thick(fast))))
+            arrow(pen, line[8:17])
+            words(pen, f"{fast:g} kn", x + 64, 18, 10, ASH)
+
+    def depths(pen: Graphics) -> None:
+        for level, (left, right) in {25: (0, 66), 10: (84, 124)}.items():
+            stroked(pen, FATHOM, 1.15 if level == 25 else 0.6)
+            pen.line(left, 14, left + 24, 14)
+            pen.line(right - 16, 14, right, 14)
+            words(pen, level, (left + 24 + right - 16) / 2, 17.5, 10, FATHOM, 600, "center", ENGRAVED)
+        for at, deep in ((160, 46), (190, 68), (220, 34)):
+            words(pen, deep, at, 18.5, 12.5, WATER, 400, "center", ENGRAVED, font_style="italic")
+
+    def slopes(pen: Graphics) -> None:
+        filled(pen, LAND)
+        pen.rect(0, 0, 150, 26)
+        filled(pen, LAND_INK)
+        pen.path(Path.polygons([swelling(np.column_stack([np.full(6, x), np.linspace(5, 21, 6)]), np.linspace(1, 0.35, 6) * (0.4 + 1.5 * (x / 150) ** 1.6)) for x in np.arange(6, 148, 3.0)]))
+
+    def tracks(pen: Graphics) -> None:
+        turn = np.linspace(0, 4 * tau, 220)
+        way = np.column_stack([4 + 5.4 * turn - 7.5 * np.sin(turn), 14 + 6 * np.cos(turn)])
+        filled(pen, RED)
+        pen.polygon(swelling(way, 0.25 + 2.3 * np.linspace(0, 1, 220) ** 1.5))
+        pen.circle(*way[-1], 3.7)
+
+    said = ((streams, "A black line", "goes the way the stream goes when the tide is taken out, thicker where it is faster. No two of them ever cross, and the steady stream alone would carry nothing over one."),
+            (depths, "A blue line and a number in it", "is where it is so many metres deep. The numbers among the lines are soundings, taken from the same bed."),
+            (slopes, "A stroke on the land", "runs down the slope, from one level to the next, and is thicker on the side away from the north west."),
+            (tracks, "A red line", "is the way a float has come in the last four tides, a loop or a cusp for each. It crosses the black lines because the tide pushes it over them. Press on the water to let one go."))
+    return kit.comparison(*(kit.figure(canvas(draw, height=28, width="100%"), label=name, caption=f"{of[0].upper()}{of[1:]}", gap=4) for draw, name, of in said))
 
 
 # What is read off it.
@@ -420,6 +539,10 @@ def fastest(hour: float) -> float:
     here, narrows = sea(), straits()[0]
     line = here.across(narrows)[0]
     return float(np.hypot(*here.velocity(line, hour).T).max()) / MILE
+
+
+def clocked(hours: float) -> str:
+    return f"{int(hours)} h {int(hours % 1 * 60):02d}"
 
 
 def through_the_straits(hour: float) -> list[tuple]:
@@ -466,11 +589,12 @@ def readings(hour: Readable[float]) -> Element:
     quarter = computed(lambda: floor(4 * hour()) / 4)
     peak = max(fastest(each) for each in np.linspace(0, HOURS, 49))
     least = min(fastest(each) for each in np.linspace(0, HOURS, 49))
+    steady = float(np.hypot(*sea().grid.at(sea().ways[0], sea().across(straits()[0])[0]).T).max()) / MILE
     names = (("1", "In the narrows"), ("2", "In the open stream"), ("3", "At the dead point"))
     said = ("Along the strait or nothing. Here a ring is two knots.", "It never turns back. Dots are hours, rings a tenth of a knot.", "No stream at all, so the tide alone: its round is about nothing.")
     return kit.columns(
         kit.numeral(computed(lambda: f"{fastest(quarter()):.1f}"), unit="kn",
-                    caption=f"is the fastest water between C and A now, at diamond 1. Through a tide it goes from {least:.1f} to {peak:.1f}."),
+                    caption=computed(lambda: f"is the fastest water between C and A, by diamond 1, {clocked(quarter() % HOURS)} into a tide. The steady stream alone goes at {steady:.1f} there. With the tide it goes from {least:.1f} to {peak:.1f}.")),
         kit.figure(kit.table(computed(lambda: through_the_straits(quarter())), heads=("strait", "miles", "one has", "other has", "difference", "measured", "bowed", "other way"),
                              grid_template_columns="1fr repeat(7, auto)"),
                    label="What an island's number is for",
