@@ -76,7 +76,10 @@ def stuffs() -> dict[str, object]:
     walls, sides = ashlar(2 * AISLE, CROWN, 0.40, 0.86, 105, 1), ashlar(FAR, CROWN, 0.40, 0.86, 60, 2)
     drums = ashlar(3.2, CROWN, 0.55, 1.6, 90, 3, 0.008)
     shells = ashlar(6.0, 8.0, 0.24, 0.5, 80, 4, 0.008)
+    # The window's own stone is of large blocks and shows no course: only its grain, and where rain has run.
+    grain, stain = smooth(1024, 1536, 6, 31, 3), smooth(1024, 1536, 170, 32, 4)
+    carved = 1.12 + 0.05 * grain + 0.07 * stain, np.clip(0.5 + 0.25 * grain, 0, 1)
     given, rough = flags()
-    return {"wall": stone(*walls, WARM), "sides": stone(*sides, 0.9 * WARM), "piers": stone(*drums, 1.04 * WARM, 0.8),
+    return {"wall": stone(*walls, WARM), "tracery": stone(*carved, 1.08 * WARM, 0.4), "sides": stone(*sides, 0.9 * WARM), "piers": stone(*drums, 1.04 * WARM, 0.8),
             "ribs": stone(*ashlar(1.0, 12.0, 0.5, 9, 60, 6, 0.008), 1.08 * WARM), "webs": stone(*shells, 0.92 * WARM),
             "floor": material(color_texture=image(lit(given)), roughness_texture=image(rough), roughness=1, specular=0.6)}

@@ -1,27 +1,35 @@
 """What a file of light holds: one picture of a church, kept as numbers, and everything those numbers can be asked.
 
 A rose window is a hundred times brighter than a sheet of white paper in the
-room it lights, and the vault over it a hundred times darker. A screen shows
-neither. A file of light keeps both, since it keeps numbers and not colours,
-and it keeps them in planes that have names: three of light, one of cover, one
-of how far off a thing is, three of which way it faces. The picture at the head
-is developed out of halves as it is looked at, and a meter lies on it.
+room it lights, and the stone in its shade a thousand times darker. A screen
+shows neither. A file of light keeps both, since it keeps numbers and not
+colours, and it keeps them in planes that have names: three of the light of the
+church, one of how much of each pixel is stone, three of the window seen past
+it, one of how far off a thing is, three of which way it faces. The whole sheet
+is drawn from one such file, written and read back.
 
-Under it the picture is taken apart. Nine exposures are what it was made of,
-and each holds a part of it. Four stores are asked for more light and for less.
-The file is read a row at a time. Its planes are put to use as mist, as focus,
-as a lamp and as another glass, and worn by a slab of stone. A sum is done on
-the light and on the picture made of the light. Then the picture is handed out
-in bytes, and each format says what it keeps and what that costs. Last the file
-is laid out as Blender writes one, with what goes wrong when it is taken for a
-picture.
+The picture at the head is two prints on one sheet: the window is held back, by
+a plane of its own, or it would burn out. A meter lies on it. Under it the
+light is asked what bytes would hold of it at nine exposures, and how four
+stores answer for more light and for less. The file is read a row at a time.
+Its planes are put to use as mist, as focus, as a lamp and as another glass,
+and worn by a slab of stone. A sum is done on the light and on the picture made
+of the light. Then the picture is handed out in bytes, and each format says
+what it keeps and what that costs. Last is what goes wrong with a file laid out
+as Blender lays one out, when it is taken for a picture.
 
-The room is lit in parts, each photographed at many exposures and put together
-as light, because a world hands back bytes. No lamp shines through a picture,
-so what the glass lets by is looked up along the sun's ray, pixel by pixel.
+A world hands back bytes. So the room is lit by its lamps in four groups, each
+is photographed at five to nine exposures of its own, and those are put
+together as light. What the floor mirrors is the same room photographed from as
+far under it, and the dust in the sun and the glare of the lens are worked out
+and added. A depth and a direction are worked out in floats from the triangle
+that the renderer says each pixel sees.
+No lamp shines through a picture, so what the glass lets by is looked up along
+the sun's ray, pixel by pixel.
 
 EDIT THESE FIRST
   taken.SUN, taken.SUNLIGHT, taken.CANDLES: where the sun stands, how strong it is, and where the candles are.
+  nave.PIERS, nave.CROWN: where the piers stand and how high the vault goes.
   glass.PETALS, glass.COBALT, glass.RUBY: how the rose is divided, and its colours.
   hero.EXPOSURE, hero.WINDOW: how the picture at the head is developed.
   stores.STORES, stores.ASKED: the ways the light is kept, and the stops it is asked for.
@@ -36,29 +44,30 @@ from float_planes.drawing import STYLESHEET
 from float_planes.planes import planes
 
 
-@sketch(size=(1440, 7640), pixel_ratio=2, capture_at=9, tags=("image", "light", "file"))
+@sketch(size=(1440, 8190), pixel_ratio=2, capture_at=9, tags=("image", "light", "file"))
 def float_planes():
     time = use_time()
     known = planes()
-    sharp = given.focused(known, *given.parted(known))
+    sharp = given.focused(known)
     return kit.stage(
         hero.hero(known, time),
-        kit.section("Nine exposures of one place", *exposures.section(known), index=1,
-                    note="Each is bytes, and tells the truth of a part of what it saw; the rest is washed over. Together they are the light."),
+        hero.printed(known),
+        kit.section("What bytes would hold of it", *exposures.section(known), index=1,
+                    note="Nine exposures taken from the light, each rounded to bytes. What it burns out or cannot tell from black is washed over."),
         kit.section("What the store lets you ask later", *stores.section(known, time), index=2,
-                    note="The same piece of the same light, kept in four ways. Only the exposure is changed after."),
+                    note="The same light kept in four ways. What is asked of it comes after."),
         kit.section("A row at a time", *rows.section(known, time), index=3,
-                    note="The file has planes and not colours. The red line reads it down, and under each plane is the row it is at."),
+                    note="The file of this church has eleven planes and no colour. The red line reads it down, and under each plane is the row it is at."),
         kit.section("A plane means what it is given to", given.in_the_picture(known, sharp, time), given.on_a_slab(known), index=4,
                     note=f"In the picture it came with, and on a slab in a studio. {given.asked_back(known)}"),
         kit.section("In light, or after", *order.section(known), index=5,
-                    note=f"The same sum before the picture is made and after, shown {-order.BELOW:g} stops down."),
+                    note=f"The same sum before the picture is made and after. Both are made {-order.BELOW:g} stops down, along the curve of sRGB."),
         kit.section("What a picture costs", *costs.section(sharp), index=6,
                     note="Handed out it is bytes. One picture through five formats and straight back."),
-        kit.section("From another program", *program.section(rows.filed(known)), index=7,
-                    note="The same church as Blender lays out a frame: a layer, its passes, their channels, and nothing where the window is."),
+        kit.section("From another program", *program.section(known), index=7,
+                    note="The same file, as Blender lays out a frame with its sky left open: a layer, its passes, their channels, and a floor that lies on X and Y."),
         title="What a file of light holds",
-        subtitle="An image is not always a picture. This one is eight planes of numbers, from a vault a hundred times darker than paper to glass a hundred times brighter.",
-        footer="Not shown: planes from the renderer itself, which hands back a picture in bytes; and a frame of tiles, of several parts or of deep pixels, which the reader here does not read.",
+        subtitle="An image is not always a picture. This one is eleven planes of numbers, from stone a thousand times darker than paper to glass a hundred times brighter.",
+        footer="Not shown: planes straight from the renderer, which hands back bytes, so that these were put together from many pictures; and a frame of tiles, of several parts or of deep pixels, which the reader here does not read.",
         stylesheet=STYLESHEET, ruled=True,
     )

@@ -8,7 +8,7 @@ import numpy as np
 
 from sigil import solids
 from sigil.io import image, to_array
-from sigil.world import Object, Scene, World, camera, directional_light, material, point_light, rect_light
+from sigil.world import Mesh, Object, Scene, World, camera, directional_light, material, point_light, rect_light
 
 from float_planes.glass import DENSITY, FIELD, MIDDLE, window
 from float_planes.light import blurred, enlarged, glowing, linear, lit
@@ -70,43 +70,57 @@ def merged(world: World, things, stops=STOPS, **said) -> np.ndarray:
 
 # ------------------------------------------------------------------ what is known of each pixel besides its light
 
-COARSE = 4096
+TABLE = 4096                            # how many colours stand in a row of the picture that tells the triangles apart
 
 
-def _told(world: World, u, v, table: np.ndarray, samples: int = 1) -> np.ndarray:
-    """The room with two numbers of each point in place of its colour, read off a table picture that both look up."""
-    wears = material("#ffffff", unlit=True, double_sided=True, color_texture=image(table))
-    bodies = [Object(body.mesh(np.column_stack([u(body), v(body)])), wears) for body in [*room().values(), glass(), *furniture().values()]]
-    return shot(world, bodies, 1.0, samples).astype(np.float32)
+def measured(world: World) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """What each pixel sees: how far before the camera it is in metres, which way it faces, the share of it that is window, and whether its middle is.
 
-
-def measured(world: World) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """How far before the camera each pixel's stone is, in metres, and which way it faces: from the picture the renderer makes, so of the very pixels it lit."""
-    deep = EYE[2] + 1.0
-    # The fine digit runs up and then down again, so that mixing two texels never mixes its two ends.
-    k = np.arange(COARSE)
-    fine = np.abs((k % 32) - 16) * 15
-    table = np.zeros((256, COARSE, 3), np.uint8)
-    table[..., 0], table[..., 1], table[..., 2] = k >> 4, fine, np.arange(256)[:, None]
-    told = _told(world, lambda body: (EYE[2] - body.points[:, 2]) / deep, lambda body: body.normals[:, 2] * 0.5 + 0.5, table)
-    coarse, digit = told[..., 0], told[..., 1] / 15
-    whole = coarse * 16 + np.where(coarse.astype(int) % 2 == 0, 16 - digit, digit)
-    depth = (whole + 0.5) / COARSE * deep
-    across = np.zeros((256, 256, 3), np.uint8)
-    across[..., 0], across[..., 1] = np.arange(256), np.arange(256)[:, None]
-    flat = _told(world, lambda body: body.normals[:, 0] * 0.5 + 0.5, lambda body: body.normals[:, 1] * 0.5 + 0.5, across)
-    facing = np.dstack([flat[..., 0], flat[..., 1], told[..., 2]]) / 127.5 - 1
+    A world hands back bytes, too few for a depth or a direction. So the renderer is asked only which triangle is seen, each
+    of them in a colour of its own, and where on it the pixel lies is worked out from the corners, in floats.
+    """
+    bodies = [*room().values(), *furniture().values(), glass()]
+    corners, normals = (np.concatenate([each(body)[body.triangles].reshape(-1, 3, 3) for body in bodies]) for each in (lambda body: body.points, lambda body: body.normals))
+    count = len(corners)
+    number = np.arange(1, -(-(count + 1) // TABLE) * TABLE + 1)         # nothing is black, so they are counted from 1
+    table = np.dstack([number >> 16, number >> 8 & 255, number & 255]).astype(np.uint8).reshape(-1, TABLE, 3)
+    place = np.arange(count).repeat(3)
+    spots = np.column_stack([(place % TABLE + 0.5) / TABLE, (place // TABLE + 0.5) / len(table)])
+    apart = Mesh("triangles", (corners.reshape(-1, 3), normals.reshape(-1, 3), spots, np.arange(3 * count)))
+    told = shot(world, [Object(apart, material("#ffffff", unlit=True, double_sided=True, color_texture=image(table)))], 1.0, 1).astype(np.int64)
+    struck = (told[..., 0] << 16 | told[..., 1] << 8 | told[..., 2]) - 1
+    depth, facing = np.empty(struck.shape, np.float32), np.empty((*struck.shape, 3), np.float32)
+    lines = ways(*struck.shape)
+    first, second, third = np.moveaxis(corners, 1, 0)
+    across, along = second - first, third - first
+    square = np.cross(across, along)
+    for rows in np.array_split(np.arange(len(struck)), 16):
+        which, way = struck[rows], lines[rows]
+        flat = square[which]
+        far = ((first[which] - EYE) * flat).sum(axis=2) / (way * flat).sum(axis=2)
+        on = np.array(EYE) + way * far[..., None] - first[which]
+        area = (flat * flat).sum(axis=2)
+        v = (np.cross(on, along[which]) * flat).sum(axis=2) / area
+        w = (np.cross(across[which], on) * flat).sum(axis=2) / area
+        shares = np.clip(np.stack([1 - v - w, v, w], axis=2), 0, 1)
+        turned = (normals[which] * shares[..., None]).sum(axis=2)
+        depth[rows], facing[rows] = far, turned / np.maximum(np.linalg.norm(turned, axis=2, keepdims=True), 1e-9)
     black, white = (material(color, unlit=True, double_sided=True) for color in ("#000000", "#ffffff"))
-    panes = shot(world, [*(Object(body.mesh(), black) for body in [*room().values(), *furniture().values()]), Object(glass().mesh(), white)], 1.0, 4)
-    return depth, facing / np.maximum(np.linalg.norm(facing, axis=2, keepdims=True), 1e-6), linear(panes[..., 0] / 255)
+    panes = shot(world, [*(Object(body.mesh(), black) for body in bodies[:-1]), Object(glass().mesh(), white)], 1.0, 4)
+    return depth, facing, linear(panes[..., 0] / 255), struck >= count - len(glass().triangles) // 3
 
 
-def places(depth: np.ndarray, scale: float = SCALE) -> np.ndarray:
-    """Where in the room each pixel lies."""
-    rows, columns = depth.shape
+def ways(rows: int, columns: int) -> np.ndarray:
+    """The way from the camera to each pixel, as far as is one metre before it."""
+    scale = columns / WIDE
     x = ((np.arange(columns) + 0.5) / scale - WIDE / 2) / LONG
     y = (HORIZON - (np.arange(rows) + 0.5) / scale) / LONG
-    return np.dstack([EYE[0] + x[None] * depth, EYE[1] + y[:, None] * depth, EYE[2] - depth])
+    return np.dstack(np.broadcast_arrays(x[None], y[:, None], -1.0))
+
+
+def places(depth: np.ndarray) -> np.ndarray:
+    """Where in the room each pixel lies."""
+    return np.array(EYE) + ways(*depth.shape) * depth[..., None]
 
 
 # ------------------------------------------------------------------ light
@@ -167,7 +181,7 @@ def furnished() -> list:
 
 
 def stones(without=(), casting=True) -> list:
-    return [Object(body.mesh(), stuffs()[name], cast_shadow=casting and name not in ("wall",)) for name, body in room().items() if name not in without]
+    return [Object(body.mesh(), stuffs()[name], cast_shadow=casting and name not in ("wall", "tracery")) for name, body in room().items() if name not in without]
 
 
 def burning() -> list:
@@ -177,13 +191,14 @@ def burning() -> list:
 
 def filling() -> list:
     """The sky's light through the glass, and what the lit floor gives back."""
-    return [rect_light((0, MIDDLE, 0.2), (0, 3.0, 12), width=5.2, height=5.2, color="#3f74ff", intensity=15.0, shadows=True),
+    # The first lies at the glass itself, behind the front of the stone, so that it runs along the sides of every opening.
+    return [rect_light((0, MIDDLE, -0.26), (0, 3.0, 12), width=5.2, height=5.2, color="#3f74ff", intensity=15.0, shadows=True),
             rect_light((0, 2.2, 0.2), (0, 1.5, 12), width=7.0, height=2.2, color="#5a78ff", intensity=3.0), *returned()]
 
 
 def openness(depth: np.ndarray, facing: np.ndarray, scale: float, reach: float = 1.3, asked: int = 40) -> np.ndarray:
     """How much of the room each place looks out on, from 0 in a crease to 1 in the open: places about it are asked whether they stand before it."""
-    points, chance = places(depth, scale), np.random.default_rng(2)
+    points, chance = places(depth), np.random.default_rng(2)
     rows, columns = depth.shape
     shut = np.zeros(depth.shape, np.float32)
     row, column = np.mgrid[:rows, :columns]
@@ -213,19 +228,17 @@ def beams(depth: np.ndarray, coarse: int = 4, steps: int = 72) -> np.ndarray:
 class Taken:
     """The planes of the picture, one array for each, all of one size."""
 
-    light: np.ndarray
     depth: np.ndarray
     facing: np.ndarray
     glass: np.ndarray
-    layers: dict[str, np.ndarray]
-
-
-LAYERS = "Sky", "Sun", "Candles", "Window"      # what the light of the picture is made up of, each a picture of its own
+    pane: np.ndarray                    # whether it is glass that the middle of the pixel sees
+    church: np.ndarray                  # the light of everything but the glass
+    window: np.ndarray                  # and that of the glass
 
 
 def taken() -> Taken:
     world = stage()
-    depth, facing, panes = measured(world)
+    depth, facing, panes, middle = measured(world)
     points, near = places(depth), dict(ambient_intensity=0)
     pane = Object(glass().mesh(), material("#000000", specular=0, roughness=1, emissive="#ffffff", emissive_texture=image(lit(window())), emissive_strength=SKY / 998))
     open_to_the_room = enlarged(openness(depth[::2, ::2], facing[::2, ::2], SCALE / 2)[..., None], 2)
@@ -236,9 +249,8 @@ def taken() -> Taken:
     # The sun alone, on bodies that shade one another. The window's own shadow is its glass, looked up along the ray.
     sun = merged(world, [*stones(), *furnished()[:2], directional_light(tuple(float(each) for each in SUN), intensity=SUNLIGHT, angular_size="0.53deg", shadows=True)], (2, 0, -2, -4, -6), **near) * through(points, softened())
     floor = mirrored([*stones(("floor",)), pane, *furnished(), *burning(), *filling()], points, facing)
-    layers = dict(Sky=sky + floor, Sun=sun + beams(depth) * AIR, Candles=candles, Window=own)
-    layers = {name: glowing(layer, 4 * GLARE if name == "Candles" else GLARE).astype(np.float32) for name, layer in layers.items()}
-    return Taken(sum(layers.values()), depth, facing, panes, layers)
+    church = glowing(sky + floor + sun + beams(depth) * AIR, GLARE) + glowing(candles, 4 * GLARE)
+    return Taken(depth, facing, panes, middle, church.astype(np.float32), glowing(own, GLARE).astype(np.float32))
 
 
 def mirrored(things, points: np.ndarray, facing: np.ndarray) -> np.ndarray:

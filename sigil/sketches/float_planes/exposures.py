@@ -1,4 +1,4 @@
-"""Nine exposures of one place, what each has to say, and how far apart the ends of it lie."""
+"""What bytes would hold of the light at nine exposures, and how far apart the ends of it lie."""
 
 from math import log2
 
@@ -13,11 +13,11 @@ from float_planes.planes import Planes
 
 STOPS = (8, 6, 4, 2, 0, -2, -4, -6, -8)
 COLUMN = 632                            # the column of the picture that the chart goes down
-LEAST, MOST = 8, 250                    # the levels between which a byte is believed
+LEAST, MOST = 8, 250                    # the levels between which a byte is trusted
 
 
 def _taken(light: np.ndarray, stop: float) -> np.ndarray:
-    """The bytes a camera would give at an exposure."""
+    """The bytes that hold the light at an exposure."""
     return np.round(lit(light * 2.0**stop) * 255).astype(np.uint8)
 
 
@@ -43,20 +43,21 @@ def section(planes: Planes) -> list[Element]:
     for stop, take in takes.items():
         said, levels = _said(take), take / 255
         faded = np.where(said[..., None], levels, 0.16 * levels + 0.84 * paper)
-        strip.append(kit.figure(picture(faded[::2, ::2], 101), label=f"{signed(stop)}", caption=f"{said.mean():.0%} of it"))
+        strip.append(kit.figure(picture(faded[::2, ::2], 101), label=f"{signed(stop)}", caption=f"holds {said.mean():.0%}"))
 
     brightest = light.max(axis=2)
     low, high = np.percentile(brightest, (0.1, 99.9))
     again = _joined(takes)
     off = np.abs(again - light).max(axis=2) / np.maximum(brightest, 1e-6)
     readings = [("brightest pane", f"{brightest.max():,.0f} × white"), ("half the picture is under", f"{np.median(brightest):.3f} × white"), ("darkest stone", f"{brightest.min():.5f} × white"),
-                ("one exposure in bytes, 5 to 255", f"{log2(1 / float(linear(np.array(5 / 255)))):.1f} stops"), ("the nine joined again, off by", f"{np.median(off):.1%}")]
+                (f"one exposure in bytes, level {LEAST} to {MOST}", f"{log2(float(linear(np.array(MOST / 255)) / linear(np.array(LEAST / 255)))):.1f} stops"),
+                ("the nine joined again, off by", f"{np.median(off):.1%}")]
     return [
         kit.comparison(*strip, columns=9, gap=8),
         kit.columns(
-            kit.figure(kit.well(canvas(lambda pen: _chart(pen, brightest[:, COLUMN], takes)), height=390, padding=16, place="stretch"),
+            kit.figure(kit.well(canvas(lambda pen: _chart(pen, brightest[:, COLUMN], takes)), height=350, padding=16, place="stretch"),
                        label="Down the middle of the picture, and what each exposure can hold of it", code=f"light[:, {COLUMN}].max(axis=1)",
-                       caption="Each line across is ten times the one under it. Red is past white. A bar runs from the least light an exposure tells apart to where it burns out."),
+                       caption=f"Each line across is ten times the one under it. Red is past white. A bar runs from level {LEAST} of an exposure to level {MOST}: under that its steps are too large to trust, and over it lies what is burnt out."),
             kit.section("How far apart its ends lie", kit.numeral(f"{log2(high / low):.1f}", caption="stops, each twice the light of the one before, from the darkest thousandth of the picture to the brightest"), kit.table(readings), minor=True),
             spans=(8, 4))]
 

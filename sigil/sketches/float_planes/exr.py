@@ -4,12 +4,12 @@ It is for a picture in one part, of rows and not of tiles, which is what most pr
 """
 
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from struct import pack, unpack_from
 
 import numpy as np
 
-KINDS = {1: "half", 2: "float"}
 PACKINGS = {"none": (0, 1), "ZIPS": (2, 1), "ZIP": (3, 16)}          # the byte that names each, and how many rows it packs together
 LONG_NAMES = 0x400
 
@@ -47,11 +47,14 @@ def write(planes: dict[str, np.ndarray], packing: str = "none") -> bytes:
     ]
     version = 2 | (LONG_NAMES if any(len(name) > 31 for name in names) else 0)
     header = pack("<2i", 20000630, version) + b"".join(f"{name}\0{kind}\0".encode() + pack("<i", len(value)) + value for name, kind, value in stated) + b"\0"
-    blocks = []
-    for y in range(0, height, together):
+
+    def block(y: int) -> bytes:
         raw = b"".join(planes[name][row].tobytes() for row in range(y, min(height, y + together)) for name in names)
         held = packed(raw) if code else raw
-        blocks.append(pack("<2i", y, len(held)) + held)
+        return pack("<2i", y, len(held)) + held
+
+    with ThreadPoolExecutor() as pool:      # each block is packed by itself, so they may be packed side by side
+        blocks = list(pool.map(block, range(0, height, together)))
     starts = np.cumsum([len(header) + 8 * len(blocks), *(len(block) for block in blocks[:-1])])
     return header + starts.astype("<i8").tobytes() + b"".join(blocks)
 
@@ -102,10 +105,14 @@ def read(file: bytes) -> tuple[dict[str, np.ndarray], np.ndarray]:
     row = np.dtype([(name, kind, (width,)) for name, kind in header.channels.items()])
     starts = np.frombuffer(file, "<i8", -(-height // together), header.end)
     planes = {name: np.empty((height, width), kind) for name, kind in header.channels.items()}
-    for start in starts:
+
+    def lay(start: int) -> None:
         y, length = unpack_from("<2i", file, start)
         rows = min(together, height - y)
         lines = np.frombuffer(unpacked(file[start + 8:start + 8 + length], rows * row.itemsize), row)
         for name, plane in planes.items():
             plane[y:y + rows] = lines[name]
+
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(lay, starts))
     return planes, starts

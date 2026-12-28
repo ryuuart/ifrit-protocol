@@ -12,8 +12,13 @@ from float_planes.drawing import picture
 
 QUALITY = 0.24                          # what the lossy ones are asked for
 ENCODED = {"PNG": ("png", None), "WebP, whole": ("webp", 1.0), "WebP": ("webp", QUALITY), "AVIF": ("avif", QUALITY), "JPEG": ("jpeg", QUALITY)}
-EDGE = slice(596, 648), slice(886, 972)                     # candles in focus, and iron
-SMOOTH = slice(20, 118), slice(806, 966)                     # a wall out of focus, as dusk comes over it
+EDGE = slice(655, 687), slice(997, 1049)                    # a candle that is sharp, before stone that is not
+SMOOTH = slice(20, 118), slice(806, 966)                    # a wall out of focus, with a beam of light across it
+FOUND = {
+    "A hard edge": "JPEG rings: fainter copies of the edge stand round the flame, as far as its square of 8 pixels goes. WebP and AVIF smear the flame, and keep the stone beside it clean.",
+    "A smooth ramp": "JPEG breaks the ramp into squares of 8 pixels, each of nearly one level. WebP breaks it too, into fainter ones. AVIF keeps it nearly smooth.",
+    "What is lost": "All three let go of what is finest first: the grain of the floor, and every edge. An even grey is nothing lost.",
+}
 STRETCH, TIMES = 6, 8
 SAVES = 12
 
@@ -45,10 +50,11 @@ def section(print_: np.ndarray) -> list[Element]:
     cells = []
     for name, *_ in [("",), *columns]:
         cells.append(text(name, classes="at_side"))
-    for said, more, cut in (("A hard edge", "86 pixels by 52", lambda levels: levels[EDGE]), ("A smooth ramp", f"its contrast × {STRETCH}", lambda levels: _stretched(levels[SMOOTH], about)),
+    for said, more, cut in (("A hard edge", "52 pixels by 32", lambda levels: levels[EDGE]), ("A smooth ramp", f"its contrast × {STRETCH}", lambda levels: _stretched(levels[SMOOTH], about)),
                             ("What is lost", f"× {TIMES}, over grey", lambda levels: np.clip((levels - before)[::2, ::2] * TIMES + 0.5, 0, 1))):
         cells.append(box(text(said, classes="at_side"), text(more, classes="at_side small"), classes="tight", align_self="center"))
         cells += [picture(cut(levels), 122, pixelated=said != "What is lost") for _, levels, *_ in columns]
+        cells += [box(), text(FOUND[said], classes="found", grid_column="2 / 8", margin_bottom=8)]
     cells.append(box())
     cells += [box(text(much, classes="at_side"), text(asked, classes="at_side small"), classes="tight") for *_, much, asked in columns]
     return [box(*cells, display="grid", grid_template_columns="118px repeat(6, 1fr)", gap=8), kit.columns(_curve(source, before), _again(before), _through_a_file(source), spans=(4, 5, 3))]
@@ -84,7 +90,7 @@ def _again(before: np.ndarray) -> Element:
     closes = [kit.figure(picture(shown[top - gone:top - gone + 56, left - gone:left - gone + 60], 142, pixelated=True), caption=said)
               for said, shown, gone in (("once", _levels(io.image(io.encode(io.image(before[480:800, 700:1120]), "jpeg", quality=QUALITY))), 0), (f"{SAVES} times, as it stands", last["as it stands"], 0),
                                         (f"{SAVES} times, cut between", last["cut"], 3 * SAVES))]
-    return kit.figure(box(kit.well(kit.chart(lines, marked="cut", names_at={"as it stands": 8, "cut": 9.6}, y=(0, 14), x=(1, SAVES), y_ticks=(0, 5, 10), x_ticks=(1, SAVES)), height=190, padding=16, place="stretch"), *closes, display="grid", grid_template_columns="1.7fr 1fr 1fr 1fr", gap=8),
+    return kit.figure(box(kit.well(kit.chart(lines, marked="cut", names_at={"as it stands": 8, "cut": 9.6}, y=(0, 18), x=(1, SAVES), y_ticks=(0, 5, 10, 15), x_ticks=(1, SAVES)), height=190, padding=16, place="stretch"), *closes, display="grid", grid_template_columns="1.7fr 1fr 1fr 1fr", gap=8),
                       label=f"Saved {SAVES} times as a JPEG", code=f'io.encode(image, "jpeg", quality={QUALITY:g})',
                       caption="Saved over itself it settles: the squares fall where they fell. With 3 pixels cut off between one save and the next they never do, and each loses more.")
 

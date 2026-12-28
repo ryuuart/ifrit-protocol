@@ -8,66 +8,71 @@ from sigil.io import image
 from sigil.motion import keyframes
 from sigil.signals import computed
 
-from float_planes import exr
 from float_planes.drawing import ASH, HAIR, INK, RED, filled, stroked, words
 from float_planes.light import lit
-from float_planes.planes import Planes
+from float_planes.planes import EMPTY, LAYER, Planes, halved
 
-READING, REST, AROUND = 6.0, 414, 16.0         # the seconds the file takes to read, the row the line comes back to, and the seconds until it all begins again
-LAYER = "ViewLayer."
-SHOWN = ("Combined.R", "Combined.G", "Combined.B", "Combined.A", "Depth.Z", "Normal.X", "Normal.Y", "Normal.Z")
+READING, REST, AROUND = 6.0, 1300, 16.0        # the seconds the file takes to read, the row the line comes back to, and the seconds until it all begins again
+SHOWN = ("Combined.R", "Combined.G", "Combined.B", "Combined.A", "Environment.R", "Environment.G", "Environment.B", "Depth.Z", "Normal.X", "Normal.Y", "Normal.Z")
 TOLD = {
-    "Combined.R": "Red light, most of it from the candles. Past white it is red here.", "Combined.G": "Green light, which is most of what looks bright.", "Combined.B": "Blue light, which is what dusk sends through the glass.",
-    "Combined.A": "How much of the pixel is stone. The panes are holes.", "Depth.Z": "Metres before the camera. Past an empty pane: 10,000,000,000.", "Normal.X": "Faces right above the line, left below it.",
-    "Normal.Y": "Faces up: all of the floor, none of the walls.", "Normal.Z": "Faces the camera: most of what can be seen.",
+    "Combined.R": "Red, of all but the window. More than half of it is the candles'. Past white it is red here.", "Combined.G": "Green, which is most of what looks bright.",
+    "Combined.B": "Blue. More than half of it is late morning sun, come through blue glass.", "Combined.A": "How much of the pixel is stone. One minus this is the matte of the glass.",
+    "Environment.R": "What is seen past the stone: the window's ruby and gold.", "Environment.G": "Its leaf, its pearl and its gold.", "Environment.B": "Its cobalt, which is most of it.",
+    "Depth.Z": "Metres before the camera. An empty pane is ten thousand million off.", "Normal.X": "Faces right above the line, left below it.",
+    "Normal.Y": "Faces away from the camera. What can be seen faces back.", "Normal.Z": "Faces up: all of the floor. Blender's rooms stand on X and Y.",
 }
-FIELD = kit.PALETTE.cell
-EMPTY = 1e10                            # how far off nothing is
-
-
-def filed(planes: Planes, step: int = 2) -> dict[str, np.ndarray]:
-    """What a renderer would hand on of the church with its window taken out: light already multiplied by how much stone there is, in halves, and the rest in floats."""
-    church = sum(planes.layers[name] for name in ("Sky", "Sun", "Candles"))
-    stone = 1 - planes.glass
-    # Where there is no more than glass there is nothing, and nothing is lit.
-    light, cover = (church * stone[..., None])[::step, ::step], stone[::step, ::step]
-    deep = np.where(planes.glass > 0.5, EMPTY, planes.depth)[::step, ::step].astype(np.float32)
-    facing = np.where(planes.glass[..., None] > 0.5, 0, planes.facing)[::step, ::step].astype(np.float32)
-    made = {f"{LAYER}Combined.{name}": plane.astype(np.float16) for name, plane in zip("RGBA", (*np.moveaxis(light, 2, 0), cover))}
-    return made | {f"{LAYER}Depth.Z": deep} | {f"{LAYER}Normal.{name}": facing[..., place] for place, name in enumerate("XYZ")}
+MARGIN = 34                             # beside each plane, for its scale
 
 
 def _levels(name: str, plane: np.ndarray) -> np.ndarray:
     """A plane as a picture: light a little opened up, a depth as a share of the room, a direction with its nothing at a middle grey."""
+    if name.endswith(".A"):
+        return plane
     if name.startswith("Combined"):
-        return lit(plane * (1 if name.endswith("A") else 6))
+        return lit(plane * 6)
+    if name.startswith("Environment"):
+        return lit(plane / 100)
     return np.clip(plane / 16.2, 0, 1) if name.startswith("Depth") else plane / 2 + 0.5
 
 
 def section(planes: Planes, time) -> list[Element]:
-    file = exr.write(filed(planes))
-    values, starts = exr.read(file)
+    values, starts = planes.read, planes.starts
     height, width = values[LAYER + "Depth.Z"].shape
     going = keyframes([(0, 0), (READING, height - 1), (READING + 2, REST, "cubic-in-out")])
     row = computed(lambda: int(going(time() % AROUND)))
     arrived = computed(lambda: height if time() % AROUND >= READING else row() + 1)
-    figures = [kit.figure(kit.well(canvas(_plane(name, values[LAYER + name], arrived, row)), height=356, padding=0, place="stretch"), label=name,
-                          code=f'planes["{LAYER}{name}"]', caption=TOLD[name]) for name in SHOWN]
-    said = computed(lambda: f"Row {row()} starts at byte {starts[row()]:,}, with its number and its length. Its planes lie end to end, by the alphabet.")
-    return [kit.comparison(*figures, columns=4), kit.figure(canvas(_strip(values, starts, row), height=62), caption=said)]
+    figures = [kit.figure(kit.well(canvas(_plane(name, values[LAYER + name], arrived, row)), height=236, padding=0, place="stretch"), label=name, caption=TOLD[name]) for name in SHOWN]
+    said = computed(lambda: f"Row {row():,} starts at byte {starts[row()]:,}, with its number and its length. Its planes lie end to end, by the alphabet.")
+    return [kit.comparison(*figures, _ends(values), columns=6), kit.figure(canvas(_strip(values, starts, row), height=62), caption=said)]
+
+
+def _ends(values: dict[str, np.ndarray]) -> Element:
+    """The least and the most in every pass."""
+    def told(number: float) -> str:
+        if number >= EMPTY:
+            return "1e10"
+        return f"{number:.0f}" if number >= 10 else f"{number:.6f}".rstrip("0") if 0 < number < 0.001 else f"{number:.2g}".replace("-", "\N{MINUS SIGN}")
+
+    rows = []
+    for name, held in {"Combined.RGB": SHOWN[:3], "Combined.A": SHOWN[3:4], "Environment.RGB": SHOWN[4:7], "Depth.Z": SHOWN[7:8], "Normal.XYZ": SHOWN[8:]}.items():
+        rows.append((name, told(min(float(values[LAYER + each].min()) for each in held)), told(max(float(values[LAYER + each].max()) for each in held))))
+    return kit.figure(kit.table(rows, heads=("plane", "least", "most")), label="The ends of each",
+                      caption="A picture ends at 0 and 1. Only the cover does.")
 
 
 def _plane(name: str, plane: np.ndarray, arrived, row):
     """A plane as far as it has been read, and under it the numbers of the row the line is at."""
-    shown, light = image(_levels(name, plane)), name in SHOWN[:3]
+    # The plane is drawn at a small part of its size, so it is averaged for that: light as light, and what is no light as it is shown. The row under it has all its numbers.
+    light = name[0] in "CE" and name[-1] != "A"
+    shown = image(_levels(name, halved(halved(plane))) if light else halved(halved(_levels(name, plane))))
     height, width = plane.shape
 
     def draw(pen: Graphics) -> None:
-        wide = pen.width
+        wide = pen.width - MARGIN
         high = wide * height / width
         scale = wide / width
-        pen.image(shown, 0, 0, wide, arrived() * scale, source_rect=(0, 0, width, arrived()))
-        top, foot = high + 14, pen.height - 12
+        pen.image(shown, 0, 0, wide, arrived() * scale, source_rect=(0, 0, width / 4, arrived() / 4))
+        top, foot = high + 12, pen.height - 10
         run = plane[row()]
         x = np.linspace(0, wide, width)
         if light:                               # by tens, from a ten-thousandth of white to a hundred times it
@@ -90,12 +95,10 @@ def _plane(name: str, plane: np.ndarray, arrived, row):
                 filled(pen, RED)
                 pen.polygon(edge)
         for value, said in marks.items():
-            if said:                            # light on what is dark there, and dark on what is light
-                at, ends = float(place(value)) - 4, place(run[-width // 14:])
-                dark = np.mean((np.minimum(ends, float(place(base))) < at - 4) & (np.maximum(ends, float(place(base))) > at - 4)) > 0.5
-                words(pen, said, wide - 6, at, FIELD if dark else ASH, align="right", size=10)
+            words(pen, said, wide + 6, float(place(value)) + 3.5, size=10)
         filled(pen, RED)
         pen.rect(0, row() * scale - 1, wide, 2)
+        words(pen, f"{row():,}", wide + 6, max(9.0, row() * scale + 3.5), RED, size=10)
 
     return draw
 

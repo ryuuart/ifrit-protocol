@@ -52,6 +52,12 @@ def pair(label: str, code: str, wrong: np.ndarray, right: np.ndarray, said: str,
     return kit.figure(box(*sides, display="grid", grid_template_columns="minmax(0, 1fr) minmax(0, 1fr)", gap=6), label=label, code=code, caption=said)
 
 
+def checkered(levels: np.ndarray, empty: np.ndarray, cell: int = 5) -> np.ndarray:
+    """A picture with a checker where there is nothing, which is what a program for pictures shows there."""
+    row, column = np.indices(empty.shape) // cell
+    return np.where(empty[..., None], np.where((row + column) % 2, 0.93, 0.72)[..., None], levels)
+
+
 def signed(number: float, digits: int = 0) -> str:
     """A number with its sign, as a photographer says stops."""
     return f"{number:+.{digits}f}".replace("-", "\N{MINUS SIGN}") if round(number, digits) else "0"
@@ -60,12 +66,13 @@ def signed(number: float, digits: int = 0) -> str:
 STYLESHEET = [
     kit.STYLESHEET,
     rule(".title", font_size=72),
-    rule(".content", gap=40),
+    rule(".content", gap=36),
     rule(".comparison", gap=16),
     rule(".in_picture", position="absolute", color=CREAM, font_size=12, line_height=1.35, white_space="nowrap"),
     rule(".plate", background="#0c0a0ad0", padding="6px 9px"),
-    rule(".strong", font_size=15, font_weight=700),
     rule(".at_side", font_size=13, font_weight=600, line_height=1.25),
     rule(".at_side.small", font_size=11, font_weight=400, color=ASH),
     rule(".tight", gap=6),
+    rule(".told", font_size=13, line_height=1.45),
+    rule(".found", font_size=13, line_height=1.4, color=ASH),
 ]

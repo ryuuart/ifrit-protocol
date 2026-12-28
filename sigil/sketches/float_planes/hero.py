@@ -4,14 +4,15 @@ from math import log2, pi, sin
 
 import numpy as np
 
-from sigil import Frame, Graphics, use_frame
+from sigil import Frame, Graphics, kit, use_frame
 from sigil.compositor import shader
 from sigil.elements import Element, box, canvas, text
 from sigil.io import image
 from sigil.signals import computed, signal
 
-from float_planes.drawing import CREAM, filled, line, signed, stroked
-from float_planes.planes import Planes
+from float_planes.drawing import CREAM, filled, line, picture, signed, stroked
+from float_planes.light import developed
+from float_planes.planes import Planes, together
 from float_planes.taken import HIGH, WIDE
 
 EXPOSURE, WINDOW = 1.85, -7.8           # stops: how the church is developed, and how much darker than that its window is
@@ -62,7 +63,7 @@ def in_stops(light: np.ndarray) -> str:
 
 
 def hero(planes: Planes, time) -> Element:
-    inputs = [each for halves in planes.fine for each in in_bytes(halves)]
+    inputs = [each for passed in ("Combined", "Environment") for each in in_bytes(together(planes.read, passed))]
     breath = computed(lambda: BREATH * sin(2 * pi * time() / PERIOD))
     film = computed(lambda: shader(DEVELOP, *inputs, church=2 ** (EXPOSURE + breath()), window=2 ** (EXPOSURE + WINDOW + breath())))
     place = signal(None)
@@ -89,12 +90,27 @@ def hero(planes: Planes, time) -> Element:
         x, y = place()
         red, green, blue = planes.light[y, x]
         right, up, near = planes.facing[y, x]
-        return (f"R {red:.3g}   G {green:.3g}   B {blue:.3g}\n{in_stops(planes.light[y, x])} from white\n{planes.depth[y, x]:.2f} m off\n"
-                f"faces {signed(right, 2)}, {signed(up, 2)}, {signed(near, 2)}")
+        where = ("a pane: the file has\nno depth or direction here" if planes.glass[y, x] > 0.5 else
+                 f"{planes.depth[y, x]:.2f} m off\nfaces {signed(right, 2)}, {signed(up, 2)}, {signed(near, 2)}")
+        return f"R {red:.3g}   G {green:.3g}   B {blue:.3g}\n{in_stops(planes.light[y, x])} from white\n{where}"
 
     meter = box(text(computed(lambda: told() if place() else ""), white_space="pre"), classes="in_picture plate", opacity=computed(lambda: 1 if place() else 0),
                 left=computed(lambda: min(place()[0] + 18, WIDE - 190) if place() else 0), top=computed(lambda: min(place()[1] + 18, HIGH - 90) if place() else 0))
     labels = [box(text(name, font_weight=700), text(f"{metered(planes.light[y, x])}, {in_stops(planes.light[y, x])}"), classes="in_picture plate" if x < 700 and y > 700 else "in_picture", left=left, top=top)
               for (x, y), name, (left, top) in RESTS]
-    dial = box(text(computed(lambda: f"Exposure {signed(EXPOSURE + breath(), 1)} stops, and the window {signed(EXPOSURE + WINDOW + breath(), 1)}")), classes="in_picture", right=24, bottom=18)
+    dial = box(text(computed(lambda: f"Stone at {signed(EXPOSURE + breath(), 1)} stops, window at {signed(EXPOSURE + WINDOW + breath(), 1)}")), classes="in_picture plate", right=16, bottom=16)
     return box(space, canvas(leads, position="absolute", inset=0), *labels, dial, meter, position="relative", height=HIGH, overflow="hidden", flex_shrink=0)
+
+
+def printed(planes: Planes) -> Element:
+    """What one exposure makes of the same light, at either end, and how the picture at the head comes by both."""
+    stone, glass = EXPOSURE, EXPOSURE + WINDOW
+    straight = [kit.figure(picture(developed(planes.light * 2.0**stop), 204), label=f"One print, at {signed(stop, 1)} stops", code=f"developed(light * 2 ** {stop:.2f})", caption=said)
+                for stop, said in ((stone, "Right for the stone. The panes are at their brightest and their leads awash."), (glass, "Right for the glass. The room is gone."))]
+    round_it = planes.light[140:480, 460:820].max(axis=2)
+    more = np.median(round_it[planes.glass[140:480, 460:820] > 0.99]) / np.median(round_it[planes.glass[140:480, 460:820] < 0.01])
+    words = (f"One exposure and one curve do not give the picture above. An ordinary pane is {round(more, -2):,.0f} times as bright as the stone it is set in, "
+             "and a screen has hardly more than that between its white and its black. So the window is held back, as a printer holds back a sky with a card under the enlarger. It is a plane of its own "
+             "in the file, and it is added after it has been brought down.")
+    return kit.columns(*straight, kit.section("Two prints on one sheet", text(words, classes="told"),
+                                              kit.table([("the stone, the candles and the air", f"{signed(stone, 1)} stops"), ("the window", f"{signed(glass, 1)} stops"), ("held back by", f"{-WINDOW:g} stops")]), minor=True), spans=(4, 4, 4))
