@@ -7,7 +7,7 @@ came in by one `Feed`, and what the sheet shows below is that same sky taken apa
 five doors it may come through, what a reader makes of what is missing, how long a reading is good for, who else may listen, and what
 it costs a drum to say so.
 
-A second of the sketch is twenty of the sky, and after a minute the sky begins again. The island, the flights and the towns' gates are
+A second of the sketch is twenty of the sky, and after a minute the sky begins again. One flight is heard by a second mast too, which is another feed. The island, the flights and the towns' gates are
 made up; the frames are as real ones are.
 
 EDIT THESE FIRST
@@ -40,7 +40,7 @@ RED = 0x4B17F2                          # LQA327, which is about to land
 HIDDEN = 0x4B1A03                       # LQA551, which goes behind the hills
 
 
-@sketch(size=(1440, 6260), capture_at=20, pixel_ratio=1.75, fps=30)
+@sketch(size=(1440, 7640), capture_at=19.3, pixel_ratio=1.75, fps=30)
 def feed_doors():
     folder = Path(tempfile.mkdtemp(prefix="sky-"))
     time, now, sky = use_time(), signal(0.0), Sky()
@@ -70,19 +70,20 @@ def feed_doors():
     hall = Hall(sky, f"file:{schedule}")
     return kit.stage(
         overview.hero(sky, now, hall, RED),
+        overview.key(),
         overview.summary(port, sky, hall, tally, now, 'def hear(message: Message):\n    sky.hear(*message.data)\n    tally.hear()\n\nport = Feed("udp://127.0.0.1:0",\n            decode=tally.checked,\n            on_message=hear)'),
         kit.section("One message, opened", *bits.section(sky, now, time, RED), index=1,
-                    note="A frame has 112 bits and takes as many microseconds. This is the newest of LQA327."),
+                    note="A frame has 112 bits and takes 112 microseconds. This is the newest of LQA327."),
         kit.section("The same facts, four ways", *facts.section(sky, now, RED), index=2, note="One report of LQA327, by the byte."),
-        kit.section("Any door, any encoding", *crossing.section(doors, hall, now), index=3,
-                    note="KTA377 goes round its hold once, and is sent through each of the five in each of the four ways. A cross is a report that was sent and not heard."),
+        kit.section("Any door, any encoding", *crossing.section(doors, hall, port, sky, now), index=3,
+                    note="KTA377 goes once round its hold, and is sent through each of the five doors in each of the four ways. Above is its way, below it its height over the time. In red: a cross for a report that was lost, a dot for one with an old value."),
         kit.section("Something is missing", *missing.section(folder, time), index=4,
-                    note="Nine messages of one landing, seven times. What the sixth lacks, three readers take in three ways."),
-        kit.section("When a reading is too old", *ages.section(sky, now, HIDDEN), index=5, note="LQA551 went behind the hills. Nothing says so: it is only no longer heard."),
-        kit.section("One feed, three who hear it", *listeners.section(port), index=6, note="The frames of the whole sky, by how high they are."),
-        kit.section("A drum has one way round", *drum.section(), index=7, note="A board is told what is so, and has to go there."),
+                    note="Nine messages of one landing, seven times. What is wrong with the sixth, three readers take in three ways."),
+        ages.section(sky, now, HIDDEN),
+        kit.section("One feed, three who hear it", *listeners.section(port), index=6, note="All of them hear the frames of the roof, and each keeps one height."),
+        kit.section("A drum has one way round", *drum.section(), index=7, note="It turns forward only, so one minute less costs nearly a whole round of cards."),
         title="A sky by five doors",
-        subtitle=f"What a receiver hears of fourteen aircraft, twenty times as fast as it is. A model is {round(LARGER, -1):.0f} times life size, and heights are {LIFT:.0f} times as high.",
-        footer="Not shown: messages that come late, twice or in another order, for which a feed has no word, and what is sent back the other way.",
+        subtitle=f"What a receiver hears of fourteen aircraft, twenty times as fast as it is. A model is {round(LARGER, -1):.0f} times life size, and heights are {LIFT:g} times as high.",
+        footer="Not shown: messages that come late, twice or out of order, which a feed hands on as they are, and what is sent back. The reports of section 3 are sent without a trail.",
         stylesheet=[*STYLESHEET, rule(".content", gap=30)],
     )

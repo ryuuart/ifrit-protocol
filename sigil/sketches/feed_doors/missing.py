@@ -44,7 +44,7 @@ def careful(raw: bytes):
         yield taken(said, None)
 
 
-READERS = {"Strict: all of it or none": strict, "Lenient: nothing said is 0": lenient, "Careful: nothing said is not known": careful}
+READERS = {"Strict: all of it or nothing": strict, "Lenient: what is missing is 0": lenient, "Careful: what is missing is unknown": careful}
 
 # One flight on its way in, a report every twenty seconds, of which the sixth is not as it should be.
 SOUND = [{"flight": "LQA327", "miles": 9.4 - 0.85 * step, "altitude": round(3000 - 265 * step), "speed": 148 - step} for step in range(9)]
@@ -162,8 +162,8 @@ def readers() -> Element:
 
 # A door that goes on: departures called by a desk on a thread of its own.
 
-PACE = 0.4                              # seconds from one call to the next
-CUT_SHORT = 9                           # which of every ten cannot be read
+PACE, FIRST = 0.4, 0.2                  # seconds from one call to the next, and to the first of them
+CUT_SHORT = 5                           # which of every ten cannot be read
 PLACES = ("Lisbon", "Oslo", "Naples", "Tallinn", "Porto", "Bergen", "Athens", "Riga", "Seville", "Tromsø")
 ROWS, HIGH = 5, 34
 
@@ -185,7 +185,7 @@ def desk(asked: Queue, sent: Queue) -> Callable:
             while not ended.is_set():
                 with suppress(Empty):
                     time = asked.get(timeout=0.1)
-                    while number * PACE <= time:
+                    while FIRST + number * PACE <= time:
                         arrive(printed(number, chance))
                         number += 1
                     sent.put(None)
@@ -220,7 +220,7 @@ def departures(time) -> tuple[Element, Element]:
 
     def departure(message: Message, place: Readable[int]) -> Element:
         said = message.data
-        return row(text(said["leaves"], classes="leaves"), text(said["flight"], classes="flight"), text(said["to"]), text(f"Gate {said['gate']}", classes="gate"),
+        return row(text(str(said["number"]), classes="call"), text(said["leaves"], classes="leaves"), text(said["flight"], classes="flight"), text(said["to"]), text(f"Gate {said['gate']}", classes="gate"),
                    classes="departure", translate_y=computed(lambda: HIGH * place()))
 
     def draw(pen: Graphics) -> None:
@@ -243,9 +243,9 @@ def departures(time) -> tuple[Element, Element]:
         row(box(width=10, height=10, border_radius=5, background=lamp), text(said, font_weight=700), gap=8, align_items="center"),
         box(each(board, departure), position="relative", height=ROWS * HIGH, overflow="hidden"),
         label="A bad message costs itself alone", code="Feed(desk, decode=json.loads, on_message=hear)",
-        caption="Departures, called by a thread of this program, one of ten cut short. The next is heard as if nothing had been. That one is missing is known "
-                "by the numbers of the others, and by no name: what could not be read is counted, and not kept.")
-    return rows, kit.figure(canvas(draw, height=52, width="100%"), label="When each came", caption="In red those that could not be read. What the lamp says of one is over as soon as the next is heard.")
+        caption="Departures, called by a thread of this program. One of every ten is cut short and is left out; the next is heard as usual. Each call has a number, "
+                "so a gap in the numbers tells that one was lost. Which flight it was nobody can say: a feed counts what it could not read and does not keep it.")
+    return rows, kit.figure(canvas(draw, height=52, width="100%"), label="When each came", caption="In red the calls that could not be read. The lamp is red until the next one is heard.")
 
 
 def guessed(raw: bytes, *more: bytes, **said) -> Feed:
@@ -257,28 +257,40 @@ def guessed(raw: bytes, *more: bytes, **said) -> Feed:
     return Feed(source, **said)
 
 
+class Trusting(reading.Table):
+    """Reads what was written as if it could not be otherwise: it does not ask whether as many letters are there as it says there are."""
+
+    def text(self, place: int) -> str:
+        start = self.follow(self.raw, self.find(place)) + 4
+        return self.raw[start:start + self.long(start - 4)].decode()
+
+
 def silent(folder: Path) -> Element:
     """What is wrong and says nothing."""
     (folder / "addresses.txt").write_text("4840e6\n", encoding="utf-8")
     report = writing.reported(0x4B17F2, "LQA327", 400)
     buffer = writing.whole(writing.as_flatbuffer(report)[0])
-    cut, whole = guessed(buffer[:-3], decode=reading.from_buffer), guessed(buffer, decode=reading.from_buffer)
+    cut = guessed(buffer[:-3], decode=lambda raw: reading.from_buffer(raw, Trusting))
+    refused = guessed(buffer[:-3], decode=reading.from_buffer)
     both = guessed(b'{"cut', b"1", decode=json.loads)
     endless = guessed(b'{"altitude": NaN}', decode=json.loads)
     guess = Feed(f"file:{folder / 'addresses.txt'}")
+
+    def bad(said) -> Element:
+        return text(said, color=RED, font_weight=700)
 
     def latest(feed: Feed, of: Callable = lambda data: data):
         return computed(lambda: str(of(feed.latest().data)) if feed.latest() else "nothing yet")
 
     return kit.figure(
         kit.table([
-            ("A FlatBuffer, whole", latest(whole, lambda data: data.flight), "No sum is in it by which a reader could tell the two apart."),
-            ("The same, three bytes short", text(latest(cut, lambda data: data.flight), color=RED, font_weight=700), "Its reader slices, and a slice past the end is only shorter."),
-            ("4840e6, an address, in a file", text(latest(guess, lambda data: f"{data!r}"), color=RED, font_weight=700), "No decode= was given, and what is JSON is taken for it: this is a number."),
-            ('{"altitude": NaN}', text(latest(endless, lambda data: f"{data['altitude']} ft"), color=RED, font_weight=700), "JSON has no such number, and Python reads it all the same."),
-            ("One cut short, then a sound one", text(computed(lambda: f"error: {both.error()}"), color=RED, font_weight=700), "In one frame the second takes the word of the first away. The count stays."),
-        ], heads=("Sent", "Heard", "And nobody is told"), left=(1, 2), grid_template_columns="205px 150px 1fr"),
-        label="Wrong, and silent", caption="A frame from the air has 24 bits of its 112 for this alone; that is why it needs no other word.")
+            ("A FlatBuffer of LQA327, 3 bytes short", bad(latest(cut, lambda data: data.flight)), "It says that six letters follow. Python's slice gives the five that are there."),
+            ("The same, to a reader that compares", text(computed(lambda: f"{refused.undecodable()} refused")), text("if start + size > len(raw): raise ValueError", classes="code")),
+            ("4840e6, an address, in a file", bad(latest(guess, lambda data: f"{data!r}")), "Without decode= a feed takes for JSON what can be JSON, and this can be a number."),
+            ('{"altitude": NaN}', bad(latest(endless, lambda data: f"{data['altitude']} ft")), "JSON has no such number. Python's json.loads reads it all the same."),
+            ("One cut short, then a sound one", bad(computed(lambda: f"error: {both.error()}")), "Both came in one frame, and a sound message clears feed.error. feed.undecodable is still 1."),
+        ], heads=("What was sent", "what is heard", "why"), left=(1, 2), grid_template_columns="222px 112px 1fr"),
+        label="Wrong, and nothing says so", caption="A frame from the air is safe from all of these: 24 of its 112 bits are there only to show whether it came whole.")
 
 
 def section(folder: Path, time) -> list[Element]:

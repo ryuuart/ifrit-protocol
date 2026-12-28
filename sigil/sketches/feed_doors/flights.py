@@ -1,4 +1,4 @@
-"""Fourteen flights over the island, each flown once by a rule and then a function of the time alone.
+"""Fourteen flights over the island and round it, each flown once by a rule and then a function of the time alone.
 
 An aircraft turns toward its next place by no more than so many degrees a second, and climbs and slows evenly to be there as it is
 told to be. Times are seconds of the sky since two o'clock.
@@ -29,7 +29,8 @@ class Flight(NamedTuple):
     lands: bool = False
 
 
-HOLD = [(-22, -27), (-29, -27), (-29, -21), (-22, -21)]        # one that waits goes round these, and slowly down
+# One that waits goes round these as holds are flown: a minute straight, half a turn to the right, and the same back.
+HOLD = [(-21.7, -26.1), (-28.6, -26.1), (-28.6, -22.8), (-21.7, -22.8)]
 FLIGHTS = (
     Flight(0x4B17F2, "LQA327", 722, ((30, -62, 15000, 330), (23, -34, 8600, 280), (20, -12, 5600, 230), (15.6, 0, 4500, 180), (7, 0, 2500, 150), (0.6, 0, 340, 135)), True),
     Flight(0x3C4A91, "NOV118", 330, ((-34, -40, 11000, 300), (-4, -23, 6000, 240), (13, -13, 4200, 200), (12.4, 0, 3900, 170), (0.6, 0, 340, 135)), True),
@@ -37,14 +38,14 @@ FLIGHTS = (
     Flight(0x4B1A03, "LQA551", 1270, ((-66, 34, 13000, 330), (-34, 20, 8600, 280), (-14, 27, 8000, 250), (16, 27, 7000, 230), (28, 10, 5400, 200), (17, 0, 4600, 180), (0.6, 0, 340, 135)), True),
     Flight(0x3995C0, "BRV230", 1289, ((74, -34, 20000, 400), (44, -16, 12000, 310), (28, -6, 7000, 230), (18, 0, 4700, 180), (0.6, 0, 340, 135)), True),
     Flight(0x4784D7, "NOV642", 1720, ((40, 84, 23000, 420), (36, 42, 15000, 330), (30, 12, 7600, 250), (18, 0, 4700, 180), (0.6, 0, 340, 135)), True),
-    Flight(0x4CC2B6, "KTA377", -355, ((-34, -47, 13000, 290), (-22, -34, 9500, 230), *((*HOLD[corner % 4], 9005 - 75 * corner, 220) for corner in range(24)))),
+    Flight(0x4CC2B6, "KTA377", -355, ((-34, -47, 13000, 290), (-21, -33, 9500, 230), *((*HOLD[corner % 4], 9005 - 45 * corner, 220) for corner in range(30)))),
     Flight(0x502D1C, "LQA812", 410, ((-90, -8, 24000, 420), (-44, -14, 13000, 320), (-6, -24, 8000, 250), (20, -14, 5400, 210), (17, 0, 4600, 180), (0.6, 0, 340, 135))),
     Flight(0x406E7A, "NOV205", 60, ((-1.5, 0, 340, 150), (-9, -0.5, 3200, 210), (-22, -9, 8500, 290), (-60, -34, 21000, 420), (-120, -70, 29000, 440))),
     Flight(0x4B1C48, "LQA640", 180, ((-1.5, 0, 340, 150), (-8, -0.6, 3000, 210), (-13, -9, 6500, 270), (2, -24, 13000, 340), (36, -56, 24000, 430), (90, -110, 31000, 450))),
     Flight(0x3950D3, "BRV017", 318, ((-1.5, 0, 340, 150), (-9, -0.4, 3400, 210), (-15, -5, 5600, 250), (-33, 6, 12500, 330), (-62, 40, 25000, 430), (-110, 90, 31000, 450))),
     Flight(0xA3E1F0, "TRN71", -300, ((-80, 52, 23000, 440), (0, 33, 23000, 440), (120, 6, 23000, 440))),
     Flight(0x71BE24, "SVA408", -160, ((60, 70, 21000, 430), (22, 23, 21000, 430), (-60, -80, 21000, 430))),
-    Flight(0x8963A9, "QEL9", -250, ((-24, -96, 19000, 410), (24, -30, 19000, 410), (70, 60, 19000, 410))),
+    Flight(0x8963A9, "QEL9", -127, ((-60, -281.58, 41000, 470), (60, -281.58, 41000, 470))),
 )
 
 

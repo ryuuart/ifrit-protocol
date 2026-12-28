@@ -1,6 +1,7 @@
 """The same facts four ways: every byte of each with what it is for, how much it comes to, and how each is read."""
 
 from collections.abc import Callable
+from functools import partial
 from math import ceil
 from pathlib import Path
 
@@ -13,14 +14,16 @@ from feed_doors.drawing import ASH, FAINT, INK, PAPER, RED, filled, stroked, wor
 from feed_doors.writing import ENCODINGS, FACTS, Message, whole
 
 COLUMNS, PITCH = 20, 25
+TRAIL = 3                               # how many places before are sent along
 SCHEMA = Path(__file__).with_name("aircraft.fbs")
 FOLLOWED = "altitude"                   # the fact that is in red in each of the four
 SHOWN = "From the air", "JSON", "OSC", "FlatBuffer"
+WRITES = ENCODINGS | {"From the air": partial(writing.from_air, apart=0.1)}
 SAY = {
-    "From the air": "Four frames, each after the four bytes in which the receiver writes when it heard it. Numbers go by bits, so three facts have one box.",
-    "JSON": "Every name goes along every time, and every number as it is read aloud.",
-    "OSC": "A message for each fact: its address, its type, its value, each filled up to four bytes.",
-    "FlatBuffer": "First where the table is, then a list of how far into it each field stands, then the numbers. No name is in it.",
+    "From the air": "Four frames, each after the four bytes in which the receiver writes when it heard it. Its numbers do not end at whole bytes, so three facts share a box.",
+    "JSON": "Every name is sent every time, and every number digit by digit.",
+    "OSC": "A message for each fact: its address, its types, its values, each filled up to four bytes. A place is one message of two numbers.",
+    "FlatBuffer": "Where the table is, a list of how far into it each field stands (its vtable), the numbers, the letters, and a list of three tables for the trail. No name is in it.",
 }
 
 
@@ -70,18 +73,19 @@ def newer() -> dict[str, str]:
     report = writing.reported(0x3C4A91, "NOV118", 200)
     found = {}
     grown = whole(writing.as_flatbuffer(report, squawk=7700)[0])
-    found["FlatBuffer"] = "passed over" if reading.from_buffer(grown).flight == report.flight else "misread"
+    found["FlatBuffer"] = "beyond the fields it asks for, passed over" if reading.from_buffer(grown).flight == report.flight else "misread"
     said = whole(writing.as_json(report)[0])[:-1] + b',"squawk":7700}'
     try:
         reading.from_json(said)
         found["JSON"] = "passed over"
     except TypeError:
-        found["JSON"] = "refused, by a strict reader"
+        found["JSON"] = "refused, by this strict reader"
     found["From the air"] = "another kind of frame, passed over" if reading.frames.read(reading.frames.standing_frame(1)) is None else "misread"
     gathered = reading.Gathered()
     try:
-        list(gathered(b"/3C4A91/squawk\0\0,f\0\0\x45\xf0\xa0\0"))
-        found["OSC"] = "another address, taken in"
+        for message in (b"/3C4A91/squawk\0\0,f\0\0\x45\xf0\xa0\0", *map(whole, writing.as_osc(report))):
+            list(gathered(message))
+        found["OSC"] = "another address, passed over"
     except TypeError:
         found["OSC"] = "refused"
     return found
@@ -91,9 +95,9 @@ BEFOREHAND = {
     "From the air": "what every bit is", "JSON": "nothing: it says its names", "OSC": "the addresses", "FlatBuffer": "the schema, field by field"}
 
 
-ROWS = {"From the air": 4, "JSON": 7, "OSC": 13, "FlatBuffer": 4}
+ROWS = {"From the air": 4, "JSON": 11, "OSC": 16, "FlatBuffer": 8}
 READS = {"From the air": [reading.Frames.__call__, reading.Pairs.__call__], "JSON": [reading.from_json], "OSC": [reading.Gathered.__call__],
-         "FlatBuffer": [reading.from_buffer, reading.Table.find]}
+         "FlatBuffer": [reading.from_buffer, reading.Table.text]}
 
 
 def column(name: str, messages: Callable[[], list[Message]], *more: Element) -> Element:
@@ -108,16 +112,16 @@ def section(sky, now, address: int) -> list[Element]:
     def said():
         now()
         found = sky.aircraft.get(address)
-        return writing.reported(address, found.name, 2 * (int(sky.now) // 2)) if found and found.name else None
+        return writing.reported(address, found.name, 2 * (int(sky.now) // 2), TRAIL) if found and found.name else None
 
     report = computed(said)
     empty = writing.Report(0.0, address, "", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    messages = {name: computed(lambda name=name: ENCODINGS[name](report() or empty)) for name in SHOWN}
+    messages = {name: computed(lambda name=name: WRITES[name](report() or empty)) for name in SHOWN}
 
     names = row(*(row(text(str(place), font_weight=700, color=RED if fact == FOLLOWED else INK), text(fact, color=RED if fact == FOLLOWED else INK), gap=5) for place, fact in enumerate(FACTS, 1)),
                 row(box(width=13, height=13, background="#c9c4b6"), text("a name"), gap=5, align_items="center"),
                 row(box(width=13, height=13, outline=(1, "solid", INK), background=PAPER), text("a value"), gap=5, align_items="center"),
-                row(text("7B", font_family=kit.MONO, color=ASH), text("what holds it together"), gap=5), gap=20, font_size=11.5)
+                row(text("7B", font_family=kit.MONO, color=ASH), text("structure"), gap=5), gap=20, font_size=11.5)
 
     def counted(name: str, count: Callable[[list[Message]], object]):
         return computed(lambda: count(messages[name]()))
@@ -132,12 +136,51 @@ def section(sky, now, address: int) -> list[Element]:
         ("Bytes in all", *(text(counted(name, lambda sent: sum(len(whole(each)) for each in sent)), font_weight=700) for name in SHOWN)),
         ("The share of them that is a value", *(counted(name, share) for name in SHOWN)),
         ("In one packet, as a bundle", "–", "–", computed(lambda: f"{len(whole(writing.as_bundle(report() or empty)[0]))} bytes"), "–"),
-        ("Holds all of it at once", "no: a name every five seconds", "yes", "only once the last has come", "yes"),
+        ("Holds all of it at once", "no: a name comes every five seconds", "yes", "only once the last has come", "yes"),
+        ("The trail, which is a list", "is not sent: the reader keeps its own", "a list of lists", "pairs in brackets, an optional part of OSC", "a list of tables"),
         ("What a reader has to know", *(BEFOREHAND[name] for name in SHOWN)),
-        ("A tenth fact, to a reader of nine", *(met[name] for name in SHOWN))],
-        heads=("One report of nine facts", *SHOWN), left=(1, 2, 3, 4), grid_template_columns="1.1fr 1fr 1fr 1fr 1fr")
-    forms = {"at": "{:.0f} s", "address": "{:06X}", "flight": "{}", "lat": "{:.5f}°", "lon": "{:.5f}°", "altitude": "{:,.0f} ft", "speed": "{:.1f} kt", "heading": "{:.1f}°", "climb": "{:,.0f} ft/min"}
-    said = {f"{place} {fact}": computed(lambda fact=fact: forms[fact].format(getattr(report() or empty, fact))) for place, fact in enumerate(FACTS, 1)}
-    beside = {"JSON": kit.figure(kit.output(said, font_size=11), label="What each of the four comes to"),
-              "FlatBuffer": kit.listing(SCHEMA.read_text(encoding="utf-8").split("\n\n", 1)[1].strip(), font_size=9.6, line_height=1.45)}
-    return [names, kit.comparison(*(column(name, messages[name], *([beside[name]] if name in beside else [])) for name in SHOWN)), table]
+        ("An eleventh fact, to a reader of ten", *(met[name] for name in SHOWN))],
+        heads=("One report of ten facts", *SHOWN), left=(1, 2, 3, 4), grid_template_columns="1.1fr 1fr 1fr 1fr 1fr")
+    schema = kit.figure(kit.listing(SCHEMA.read_text(encoding="utf-8").split("\n\n", 1)[1].strip(), font_size=9.6, line_height=1.45), label="The schema of the FlatBuffer, aircraft.fbs")
+    beside = {"JSON": schema}
+    return [names, kit.comparison(*(column(name, messages[name], *([beside[name]] if name in beside else [])) for name in SHOWN)), decoded(messages), table]
+
+
+# How each fact is printed, and the smallest step it takes in the bits of a frame and in a number of 32 bits.
+PRINTED = {
+    "at": ("{:.3f} s", "0.001 s, by the receiver", "0.00003 s"), "address": ("{:06X}", "exact", "exact"), "flight": ("{}", "8 letters at most", "any letters"),
+    "lat": ("{:.7f}°", "0.0000458°, or 5 m", "0.0000038°, or 0.4 m"), "lon": ("{:.7f}°", "0.0000687°, or 5 m", "0.0000019°, or 0.1 m"),
+    "altitude": ("{:,.0f} ft", "25 ft", "0.0002 ft"), "speed": ("{:.1f} kt", "1 kt east and 1 kt north", "0.00002 kt"), "heading": ("{:.1f}°", "comes of those two", "0.00003°"),
+    "climb": ("{:,.0f} ft/min", "64 ft/min", "0.00006 ft/min"), "trail": ("{} places before", "is not sent", "as a place")}
+
+
+def decoded(messages: dict[str, Callable[[], list[Message]]]) -> Element:
+    """What the reader of each of the four makes of the bytes above, with every value in red that is not as the writer had it."""
+    readers = {"From the air": reading.Frames, "JSON": lambda: reading.from_json, "OSC": reading.Gathered, "FlatBuffer": lambda: reading.from_buffer}
+
+    def read(name: str) -> writing.Report | None:
+        made, found = readers[name](), None
+        for message in messages[name]():
+            answer = made(whole(message))
+            for found in [answer] if isinstance(answer, writing.Report) else answer:
+                pass
+        return found
+
+    reports = {name: computed(lambda name=name: read(name)) for name in SHOWN}
+
+    def printed(name: str, fact: str) -> str:
+        if (report := reports[name]()) is None:
+            return "–"
+        value = getattr(report, fact)
+        if fact == "trail":
+            return f"{len(value)} places before" if value else "none"
+        return PRINTED[fact][0].format(value)
+
+    def cell(name: str, fact: str) -> Element:
+        return text(computed(lambda: printed(name, fact)), color=computed(lambda: RED if printed(name, fact) != printed("JSON", fact) else INK))
+
+    return kit.figure(kit.table(
+        [(row(text(str(place), font_weight=700), text(fact), gap=6), *(cell(name, fact) for name in SHOWN), *PRINTED[fact][1:]) for place, fact in enumerate(FACTS, 1)],
+        heads=("Read back", *SHOWN, "one step on the air", "one step of a 32-bit number"), left=(1, 2, 3, 4, 5, 6),
+        grid_template_columns="110px 1fr 1fr 1fr 1fr 1.25fr 1.25fr"),
+        label="What each of the four comes to", caption="The bytes above, each read by its own reader. In red is what differs from the JSON, which has every number as it was written. The four frames are a tenth of a second apart, so their place is 0.3 s later.")

@@ -12,7 +12,7 @@ from feed_doors.hearing import Sky
 
 SCHEDULE = Path(__file__).with_name("schedule.jsonl")
 SAVED = 240                             # when the schedule is saved again, in seconds of the sky
-LIT, DARK = (1.0, 0.72, 0.25), (0.20, 0.185, 0.165)     # a row's lamp while its flight is heard, and while it is not
+LIT, DARK = (1.0, 0.72, 0.25), (0.20, 0.185, 0.165)     # a row's lamp while what it says of its flight is believed, and while it is not
 
 
 class Hall:
@@ -42,7 +42,7 @@ class Hall:
         for row, (flight, said) in enumerate([*self.rows.items()][:len(self.words)]):
             one = named.get(flight)
             words = line(said["time"], f"{flight[:3]} {flight[3:]}", said["from"].upper(), str(said["gate"]), one.status(self.sky.now) if one else "")
-            lamps.append(LIT if one and (one.landed or one.believed(self.sky.now)) else DARK)
+            lamps.append(LIT if one and (one.landed or one.timed(self.sky.now)) else DARK)
             if words != self.words[row]:
                 self.words[row] = words
                 self.drums.write(row, words)
@@ -50,7 +50,7 @@ class Hall:
 
 
 def editions() -> dict[float, str]:
-    """The schedule as it is at first, and as it is saved again: one gate is another, and one flight is struck out."""
+    """The schedule as it is at first, and as it is saved again: one gate is another, and a flight that never left is struck out."""
     first = SCHEDULE.read_text(encoding="utf-8")
-    kept = [line for line in first.splitlines(keepends=True) if '"BRV230"' not in line]
+    kept = [line for line in first.splitlines(keepends=True) if '"NOV511"' not in line]
     return {0: first, SAVED: "".join(kept).replace('"gate": 16', '"gate": 21')}

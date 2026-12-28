@@ -10,15 +10,15 @@ from feed_doors.frames import BITS, LETTERS, PLACES, POSITION, ZONES, Name, Posi
 
 PREAMBLE = (0, 1, 3.5, 4.5)             # microseconds at which the four pulses before a frame begin
 BEFORE = 8                              # microseconds from the first of them to the first bit
-OPENED = 262
-MEANS = {                               # what each field of a frame about a place is worth to one who knows
-    "kind": lambda n: "unasked", "ability": lambda n: "in the air", "address": lambda n: "this airframe, for as long as it flies",
-    "type": lambda n: "a place", "status": lambda n: "no alarm", "antenna": lambda n: "two of them",
+OPENED = 296
+MEANS = {                               # what the number in each field of a frame about a place stands for
+    "downlink format": lambda n: "sent without being asked", "capability": lambda n: "it is in the air", "address": lambda n: "this airframe, for as long as it flies",
+    "type code": lambda n: "a place in the air", "surveillance status": lambda n: "no alarm", "antenna": lambda n: "two of them",
     "altitude": lambda n: f"25 × {(n >> 5) * 16 + (n & 15):,} − 1,000 = {25 * ((n >> 5) * 16 + (n & 15)) - 1000:,} ft",
-    "time": lambda n: "not by the clock", "form": lambda n: "odd: 59 zones" if n else "even: 60 zones",
+    "time sync": lambda n: "not by the clock", "CPR format": lambda n: "odd: 59 zones" if n else "even: 60 zones",
     "latitude": lambda n: f"{n / PLACES:.4f} of the way up its zone", "longitude": lambda n: f"{n / PLACES:.4f} of the way along its zone",
-    "parity": lambda n: "all of it divides by 1FFF409, and nothing is left"}
-LOW = {"ability": 1, "type": 0, "status": 2, "antenna": 1, "time": 2, "form": 1}      # how far down the narrow ones have their words
+    "parity": lambda n: "the whole frame divides by 1FFF409"}
+LOW = {"downlink format": 2, "capability": 1, "type code": 3, "surveillance status": 2, "antenna": 1, "time sync": 2, "CPR format": 1}   # how far down each has its words
 
 
 def opened(sky, now, address: int) -> Element:
@@ -78,8 +78,8 @@ def opened(sky, now, address: int) -> Element:
             words(pen, shown, left + 5, down + 14, 11, RED if told else INK, face=kit.MONO)
             words(pen, MEANS[name](value), left + 5, down + 27, 10, ASH)
 
-    return kit.figure(pictured(draw, OPENED, background=PAPER), caption="What is said of a place is in red. A 1 is a pulse in the first half of its microsecond and a 0 "
-                      "one in the second, so a frame has as many pulses as bits whatever it says. The boxes do not go by bytes: the byte is the reader's, and not the sender's.")
+    return kit.figure(pictured(draw, OPENED, background=PAPER), caption="In red are height and place. A 1 is a pulse in the first half of its microsecond and a 0 one in the "
+                      "second half, so every frame has 112 pulses. The fields are not whole bytes: an altitude is 12 bits, and begins and ends where it has to.")
 
 
 def lettered(sky, now, address: int) -> Element:
@@ -101,7 +101,7 @@ def lettered(sky, now, address: int) -> Element:
             words(pen, code, left + wide / 2, 108, 10, ASH, align="center", face=kit.MONO)
             words(pen, "␣" if LETTERS[code] == " " else LETTERS[code], left + wide / 2, 134, 22, FAINT if LETTERS[code] == " " else INK, 700, "center")
 
-    return kit.figure(pictured(draw, 150), label="A letter is six bits", caption="A is 1 and Z is 26, 0 is 48 and a space 32. The name comes in a frame of its own, every five seconds: until then an aircraft is a number.")
+    return kit.figure(pictured(draw, 150), label="A letter is six bits", caption="A is 1, Z is 26, 0 is 48 and a space is 32. The name comes in a frame of its own every five seconds. Until the first has come, an aircraft is only its address.")
 
 
 def zoned(sky, now, address: int) -> Element:
@@ -139,21 +139,21 @@ def zoned(sky, now, address: int) -> Element:
                 words(pen, f"{even:.2f}° north", across(even) + 6, 97, 11, RED, 700)
         words(pen, "how many miles the two are apart", 14, 145, 9.5, ASH)
 
-    return kit.figure(pictured(draw, 150), label="One frame does not say where", caption="17 bits tell a place in a zone and not which zone. The even and the odd have one more and one less, so they agree in one alone.")
+    return kit.figure(pictured(draw, 150), label="One frame does not say where", caption="A frame gives the place within a zone and not which zone (compact position reporting, CPR). Even frames cut the world into 60 zones and odd ones into 59, so only one latitude fits both.")
 
 
-# What fell on the way, and what the parity says of it.
+# What is changed on the way, and what the parity says of it.
 
 SYNDROMES = [remainder((1 << bit).to_bytes(14)) for bit in range(BITS)]
 
 
-def fallen(sky, now, address: int) -> Element:
-    """One frame with no bit, one, two and three bytes fallen, and what is left of each when it is divided."""
+def changed(sky, now, address: int) -> Element:
+    """One frame as it was, with one bit changed, with two, and with its last three bytes lost, and what is left of each when it is divided."""
     def frame() -> bytes:
         now()
         return sky.newest.get((address, Position), (0, bytes(14)))[1]
 
-    faults = (("Nothing", ()), ("One bit", (60,)), ("Two bits", (47, 81)), ("The end, cut off", tuple(range(88, 112))))
+    faults = (("Nothing", ()), ("One bit", (60,)), ("Two bits", (47, 81)), ("The end, lost", tuple(range(88, 112))))
     whole = computed(frame)
 
     def came(bits_: tuple[int, ...]) -> bytes:
@@ -178,19 +178,19 @@ def fallen(sky, now, address: int) -> Element:
                 pen.rect(x + 0.5, y + (0 if set_ else 5), pen.width / 56 - 1, 8 if set_ else 3)
         return canvas(draw, height=18, width="100%")
 
-    def rest(bits_: tuple[int, ...]):
+    def left(bits_: tuple[int, ...]):
         def said() -> str:
             raw = came(bits_)
             return "–" if len(raw) < 14 else f"{remainder(raw):06X}"
         return computed(said)
 
-    fates = ("is believed", "is thrown away, though the rest names the bit", "is thrown away", "is refused by its length")
-    rows = [(name, shown(bits_), text(rest(bits_), classes="code"), fate) for (name, bits_), fate in zip(faults, fates)]
+    fates = ("kept", "thrown away", "thrown away", "refused: too short")
+    rows = [(name, shown(bits_), text(left(bits_), classes="code"), fate) for (name, bits_), fate in zip(faults, fates)]
     singles = len({*SYNDROMES})
     pairs = sum(1 for a in range(BITS) for b in range(a) if SYNDROMES[a] ^ SYNDROMES[b] == 0)
-    return kit.figure(kit.table(rows, heads=("What fell on the way", "the frame", "what is left", "and so it"), left=(1, 2, 3), grid_template_columns="92px 1fr 62px 132px"),
+    return kit.figure(kit.table(rows, heads=("Changed on the way", "the frame", "remainder", "and it is"), left=(1, 2, 3), grid_template_columns="120px 1fr 66px 116px"),
                       label="Parity", code="remainder(frame) == 0",
-                      caption=f"One bit can fall in {BITS} ways and leaves {singles} different rests; two can in {BITS * (BITS - 1) // 2:,}, and {pairs or 'none'} of those leaves 0. It could be mended by its rest, and is not: the next frame is half a second off.")
+                      caption=f"A sound frame leaves the remainder 0. The {BITS} ways to change one bit leave {singles} different remainders, so that bit could be found and put right. Of the {BITS * (BITS - 1) // 2:,} ways to change two, {pairs or 'none'} leaves 0, so no such frame passes. This reader mends nothing: the next frame is half a second away.")
 
 
 def heard_now(sky, now, time) -> Element:
@@ -208,4 +208,4 @@ def heard_now(sky, now, time) -> Element:
 
 def section(sky, now, time, address: int) -> list[Element]:
     return [heard_now(sky, now, time), opened(sky, now, address),
-            kit.columns(lettered(sky, now, address), zoned(sky, now, address), fallen(sky, now, address), spans=(3, 4, 5))]
+            kit.columns(lettered(sky, now, address), zoned(sky, now, address), changed(sky, now, address), spans=(3, 4, 5))]

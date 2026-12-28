@@ -35,7 +35,9 @@ MANY = 200                              # packets after which it waits, since a 
 PACE = 20                               # seconds of the sky to one, by its own clock
 NOISE = 0.025                           # the share of frames in which a bit or two is turned over on the way
 SHOWN = 0x4CC2B6                        # the flight that goes by every door
-FIRST, LAST, EACH = 30, 325, 5          # when its reports begin and end, and the seconds from one to the next
+FIRST, LAST, EACH = 30, 330, 5          # when its reports begin and end, and the seconds from one to the next: once round its hold
+TWICE = 0x4B1A03                        # the flight that a second mast hears too, which stands on the other side of the hills
+SELDOM, LATE = 8, 4                     # the seconds from one report of that mast to the next, and those that each is on its way
 
 Due = Iterator[tuple[float, Callable[[], object]]]
 
@@ -95,6 +97,15 @@ def one_flight(encoding: str, put: Callable[[bytes], object], begin: Callable[[]
                 yield lap * LAP + report.at + spaced, lambda message=message: put(writing.whole(message))
 
 
+def second_mast(put: Callable[[bytes], object]) -> Due:
+    """What another mast has of one flight, as JSON. It is seldom and late, and there are no hills between."""
+    name = next(flight.name for flight in FLIGHTS if flight.address == TWICE)
+    for lap in count():
+        for at in range(SELDOM, int(LAP) - LATE, SELDOM):
+            if report := writing.reported(TWICE, name, at):
+                yield lap * LAP + at + LATE, lambda report=report: put(writing.whole(writing.as_json(report)[0]))
+
+
 def recording(path: Path) -> None:
     """The same flight as a file that is there from the first: a line of JSON for each report."""
     path.write_text("".join(writing.whole(writing.as_json(report)[0]).decode() + "\n" for report in shown()), encoding="utf-8")
@@ -140,16 +151,17 @@ def lines(path: str, *, written: Callable[[bytes], bytes] = bytes) -> tuple[Call
 
 
 class Server:
-    """A server on a port the system picks, that sends each message after how long it is to the one who calls."""
+    """A server on a port the system picks, that sends each message to the one who calls: after how long it is, or as a line."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, by_line: bool = False) -> None:
+        self.by_line = by_line
         self.listening, self.line = socket.create_server(("127.0.0.1", 0)), None
         self.listening.settimeout(5)
 
     def put(self, message: bytes) -> None:
         if self.line is None:
             self.line, _ = self.listening.accept()
-        self.line.sendall(len(message).to_bytes(2) + message)
+        self.line.sendall(message + b"\n" if self.by_line else len(message).to_bytes(2) + message)
 
 
 def by_the_clock() -> Callable[[float], None]:
@@ -177,15 +189,20 @@ def by_what_is_told() -> Callable[[float], None]:
 def main() -> None:
     parser = ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--roof", required=True, help="the port that all of the sky is sent to, as udp://host:port")
-    parser.add_argument("--doors", default="{}", help="where one flight is sent, as JSON: for each kind of door an address for each encoding")
+    parser.add_argument("--doors", default="{}", help="where one flight is sent, as JSON: for each kind of door an address for each encoding, and what else there is to send")
     parser.add_argument("--told", action="store_true", help="go by the times on standard input")
     given = parser.parse_args()
     doors = {"port": {}, "region": {}, "file": {}, "pipe": {}, "server": [], "hex": {}} | json.loads(given.doors)
 
     regions = {encoding: Region(name, make=True) for encoding, name in doors["region"].items()}
     servers = {encoding: Server() for encoding in doors["server"]}
-    print(json.dumps({encoding: server.listening.getsockname()[1] for encoding, server in servers.items()}), flush=True)
     due = [roof(port(given.roof)[0])]
+    ports = {encoding: server.listening.getsockname()[1] for encoding, server in servers.items()}
+    if "second mast" in doors:
+        across = Server(by_line=True)
+        due.append(second_mast(across.put))
+        ports["second mast"] = across.listening.getsockname()[1]
+    print(json.dumps(ports), flush=True)
     for opened, open_ in (("port", port), ("pipe", pipe), ("file", lines), ("hex", lambda path: lines(path, written=lambda raw: raw.hex().encode()))):
         due += [one_flight(encoding, *open_(address)) for encoding, address in doors[opened].items()]
     due += [one_flight(encoding, region.write, lambda: None) for encoding, region in regions.items()]

@@ -15,21 +15,22 @@ from feed_doors.country import CELLS, FEET, HALF, MAST, ground, heights
 from feed_doors.hearing import KEPT
 
 MILES = 20.0                            # to one unit of the scene
-LIFT = 5.0                              # how many times higher everything is than it would be
+LIFT = 4.3                              # how many times higher everything is than it would be
 STEP = 500.0                            # feet from one sheet of the relief to the next
 THICK = STEP * LIFT / FEET / MILES
 SPAN = 40.0                             # miles from the field to the edge of the table, across; it is a little less deep
 FAR, NEAR = 35.0, 28.0                  # and to its edges behind and before the field
+PIECE = 0.024                           # how long the pieces of a broken pin are
 CRAFT = 0.122                           # half the length of a model
 LONG = 40.0                             # metres: the aircraft that all the models are of
 LARGER = 2 * CRAFT * MILES * 1852 / LONG            # how many times life size a model is
-WARM, COOL, WHITE, RED = (1.0, 0.80, 0.42), (0.33, 0.42, 0.50), (0.90, 0.89, 0.86), (0.89, 0.0, 0.17)
-VIEW = {"position": (0.35, 2.25, 6.9), "target": (0.03, 0.93, -0.6), "fov": "24.6deg"}
+WARM, COOL, WHITE, RED, BLUE = (1.0, 0.80, 0.42), (0.33, 0.42, 0.50), (0.90, 0.89, 0.86), (0.89, 0.0, 0.17), (0.30, 0.62, 0.84)
+VIEW = {"position": (0.30, 2.75, 6.5), "target": (0.02, 0.715, -0.6), "fov": "24.4deg"}
 
 PANELS = {                              # what light there is, each as a lamp and as what is mirrored of it
-    "Window": LightPanel("-70deg", "17deg", 5.5, 1.5, 1.9, "#ffdfb4", 7000, shadows=True),
-    "Over": LightPanel("8deg", "66deg", 5, 5, 1.0, "#e6edff", 1100),
-    "Fill": LightPanel("58deg", "24deg", 7, 5, 4, "#cfdcf2", 480),
+    "Window": LightPanel("-66deg", "24deg", 5.5, 0.34, 0.5, "#ffdcae", 8600, shadows=True),
+    "Over": LightPanel("8deg", "66deg", 5, 5, 1.0, "#e6edff", 800),
+    "Fill": LightPanel("58deg", "24deg", 7, 5, 4, "#e6eaf2", 1250),
 }
 
 
@@ -116,7 +117,7 @@ def engraved() -> Graphics:
     """The lid of the table: dark lacquer with rings round the field, north, and the scale."""
     unit = 14.0                         # of the drawing to a mile
     pen = Graphics(int(2 * SPAN * unit), int((FAR + NEAR) * unit))
-    pen.clear("#10242c")
+    pen.clear("#1b3b47")
     pen.no_fill()
     middle = SPAN * unit, FAR * unit
     pen.stroke("#7f9aa0")
@@ -253,10 +254,10 @@ def scene(sky, now, drums, moved, lamps, red: int, **stated):
         for one in flying():
             x, y = one.carried(sky.now)
             bank = 0.0
-            if len(one.headings) > 4 and one.believed(sky.now):          # it leans as far as it turned of late
+            if len(one.headings) > 4 and one.believed("speed", sky.now):          # it leans as far as it turned of late
                 (was, before), (at, by) = one.headings[-5], one.headings[-1]
                 bank = max(-0.55, min(0.55, 0.22 * (by - before) / max(at - was, 0.1)))
-            color = WHITE if not one.believed(sky.now) else RED if one.address == red else (0.27, 0.42, 0.50)
+            color = WHITE if not one.believed("place", sky.now) else RED if one.address == red else BLUE
             rows.append((placed(x, y, one.feet), one.heading, bank, color))
         if not rows:
             return np.zeros((0, 3)), np.zeros((0, 4)), np.zeros((0, 3))
@@ -287,25 +288,34 @@ def scene(sky, now, drums, moved, lamps, red: int, **stated):
         """Dots from where one was heard last to where it would be by now."""
         now()
         return np.array([placed(one.x + share * (one.carried(sky.now)[0] - one.x), one.y + share * (one.carried(sky.now)[1] - one.y), one.feet)
-                         for one in flying() if not one.believed(sky.now) for share in np.linspace(0, 0.93, 14)] or np.zeros((0, 3)))
+                         for one in flying() if not one.believed("place", sky.now) for share in np.linspace(0, 0.93, 14)] or np.zeros((0, 3)))
 
     def feet_of_pins():
         return np.array([(at[0], top(at[0] * MILES, -at[2] * MILES), at[2]) for at in crowded()[0]] or np.zeros((0, 3)))
 
-    def pins():
-        at, foot = crowded()[0], feet_of_pins()
-        return np.column_stack([at[:, 0], (at[:, 1] + foot[:, 1]) / 2, at[:, 2]]), np.column_stack([np.ones(len(at)), np.maximum(at[:, 1] - foot[:, 1], 1e-3), np.ones(len(at))])
+    def pinned():
+        """Where every length of brass stands and how long it is. A pin is one of them, or in pieces once the height is too old."""
+        rows = []
+        for one, at, foot in zip(flying(), crowded()[0], feet_of_pins()):
+            long = max(at[1] - foot[1], 1e-3)
+            if one.believed("height", sky.now):
+                rows.append(((at[0], foot[1] + long / 2, at[2]), (1, long, 1)))
+            else:
+                rows += [((at[0], low + PIECE / 2, at[2]), (1, PIECE, 1)) for low in np.arange(foot[1], at[1] - PIECE, 1.9 * PIECE)]
+        return tuple(np.array(each, dtype=float) for each in zip(*rows)) if rows else (np.zeros((0, 3)), np.ones((0, 3)))
+
+    pins = computed(pinned)
 
     brass = material("#e0b468", metallic=0.5, roughness=0.45)
     dot = material(unlit=True)
-    share = 3.12 / (ACROSS * WIDE)
+    share = 2.80 / (ACROSS * WIDE)
     return kit.studio(
         table(), *relief(), *field(), *fleet(crowded),
         instances(cylinder(0.0032, 1.0, material=brass), computed(lambda: pins()[0]), scale=computed(lambda: pins()[1])),
         instances(cylinder(0.011, 0.004, material=brass), computed(lambda: feet_of_pins() + (0, 0.002, 0))),
         instances(sphere(1.0, material=dot), computed(lambda: marked()[0]), scale=computed(lambda: marked()[1]), color=computed(lambda: marked()[2]), cast_shadow=False),
         instances(sphere(0.0055, material=material("#e8e4da", unlit=True)), computed(lost), cast_shadow=False),
-        board(drums, moved, lamps, rods=12, position=(0.02, 1.66, -2.3), rotation=(0.04, 0, 0), scale=share),
+        board(drums, moved, lamps, rods=12, position=(0.02, 1.35, -2.3), rotation=(0.05, 0, 0), scale=share),
         plane(24, 9, position=(0, 3.0, -4.3), material=material("#a7a094", roughness=0.95)),
         camera(VIEW["position"], VIEW["target"], fov=VIEW["fov"]),
         panels=PANELS, reach=1.7, floor=-1.5, ground="#6d665b", **stated)

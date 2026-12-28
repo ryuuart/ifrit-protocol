@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from math import atan2, cos, degrees, hypot, radians, sin
 
 from feed_doors import frames
-from feed_doors.country import mapped
+from feed_doors.country import MAST, mapped
 from feed_doors.flights import LAP, turned
 from feed_doors.frames import Name, Position, Speed
 from feed_doors.reading import Pairs, unstamped
@@ -18,8 +18,9 @@ BELIEVED = {
     "speed": 30.0,                      # one that slows down to land loses 30 knots in as long
 }
 KEPT = 400.0                            # how long a trail is
+FARTHEST = 48.0                         # miles off within which it is asked why one is silent
 BEAD = 10.0                             # the seconds from one mark of it to the next
-ROUND = 300.0                           # an aircraft that turned by so many degrees within its trail goes round and round
+ROUND = 250.0                           # an aircraft that turned by so many degrees within its trail goes round and round
 NEAR, STRAIGHT = 17.0, 20.0             # miles from the field and degrees off the runway within which one is on its final way in
 
 SWAY = 0.62                             # minutes off what is said before another is. With a half, one that is between two turns many cards for nothing
@@ -45,9 +46,13 @@ class Aircraft:
     def age(self, kind: str, now: float) -> float:
         return now - self.times.get(kind, -LAP)
 
-    def believed(self, now: float) -> bool:
-        """Whether it is still held to be where it is drawn."""
-        return self.age("place", now) <= BELIEVED["place"]
+    def believed(self, kind: str, now: float) -> bool:
+        """Whether a kind of reading of it is no older than such a one is good for."""
+        return self.age(kind, now) <= BELIEVED[kind]
+
+    def timed(self, now: float) -> bool:
+        """Whether it can be said when it lands, which takes both where it is and how fast it goes."""
+        return self.believed("place", now) and self.believed("speed", now)
 
     def carried(self, now: float) -> tuple[float, float]:
         """Where it is by now, if it went on as it went when it was last heard."""
@@ -55,11 +60,13 @@ class Aircraft:
         return self.x + on * sin(way), self.y + on * cos(way)
 
     def status(self, now: float) -> str:
-        """The word of the hall for it, by what it said and by nothing else."""
+        """The word of the hall for it, by what it said and by nothing else. Once that is too old it gives no minutes."""
         if "place" not in self.times or not self.knots:
             return ""
         if self.landed:
             return "LANDED"
+        if not self.timed(now):
+            return "SILENT"
         if self.headings and abs(self.headings[-1][1] - self.headings[0][1]) > ROUND:
             return "HOLDING"
         away = hypot(self.x, self.y)
@@ -123,8 +130,16 @@ class Sky:
                 marks.popleft()
 
     def seen(self) -> list[Aircraft]:
-        """Those whose place and height are known, in the order of their addresses. One that has landed is on the ground and is not among them."""
-        return [one for _, one in sorted(self.aircraft.items()) if "place" in one.times and one.feet is not None and not one.landed]
+        """Those whose place and height are known, in the order of their addresses. One that has landed is on the ground and is not
+        among them, nor is one that has been silent for as long as a trail is kept."""
+        return [one for _, one in sorted(self.aircraft.items())
+                if "place" in one.times and one.feet is not None and not one.landed and one.age("place", self.now) < KEPT]
+
+
+def silent(one: Aircraft, now: float) -> bool:
+    """Whether a flight is one to ask after: a reading of it is too old, and it should be near enough to be heard."""
+    x, y = one.carried(now)
+    return not one.landed and not one.believed("height", now) and hypot(x - MAST[0], y - MAST[1]) < FARTHEST
 
 
 def checked(raw: bytes) -> tuple[float, bytes, Name | Position | Speed | None]:

@@ -2,6 +2,11 @@
 // who was made by an older schema passes over it.
 namespace FeedDoors;
 
+table Place {
+  lat: float;
+  lon: float;
+}
+
 table Aircraft {
   at: float;         // seconds since two o'clock
   address: uint;     // the 24 bits it is known by
@@ -12,6 +17,7 @@ table Aircraft {
   speed: float;      // knots
   heading: float;    // degrees from north
   climb: float;      // feet a minute
+  trail: [Place];    // where it was, ten seconds apart
 }
 
 root_type Aircraft;

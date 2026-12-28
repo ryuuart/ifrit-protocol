@@ -26,9 +26,11 @@ class Report(NamedTuple):
     speed: float                        # knots
     heading: float                      # degrees from north
     climb: float                        # feet a minute
+    trail: tuple[tuple[float, float], ...] = ()     # the latitudes and longitudes it was at before, the newest first
 
 
 FACTS = Report._fields
+APART = 10                              # seconds from one place of a trail to the next
 
 
 class Part(NamedTuple):
@@ -44,12 +46,18 @@ def whole(message: Message) -> bytes:
     return b"".join(part.written for part in message)
 
 
-def reported(address: int, name: str, time: float) -> Report | None:
-    """The report of a flight at a time, its numbers no longer than they are worth."""
+def reported(address: int, name: str, time: float, trail: int = 0) -> Report | None:
+    """The report of a flight at a time, its numbers no longer than they are worth, with as many of the places before as are asked for."""
     if (now := state(address, time)) is None:
         return None
-    lat, lon = located(now.x, now.y)
-    return Report(round(float(time), 1), address, name, round(lat, 5), round(lon, 5), round(now.feet), round(now.knots, 1), round(now.heading, 1), round(now.climb))
+
+    def rounded(at: State) -> tuple[float, float]:
+        lat, lon = located(at.x, at.y)
+        return round(lat, 5), round(lon, 5)
+
+    before = [state(address, time - APART * step) for step in range(1, trail + 1)]
+    return Report(round(float(time), 1), address, name, *rounded(now), round(now.feet), round(now.knots, 1), round(now.heading, 1), round(now.climb),
+                  tuple(rounded(at) for at in before if at))
 
 
 # From the air: two halves of a place, a speed and a name, each a frame of its own. The receiver writes when it heard each before it.
@@ -65,16 +73,16 @@ def called(address: int, name: str, now: State) -> tuple[bytes, ...]:
             frames.speed_frame(address, now.knots * sin(way), now.knots * cos(way), now.climb), frames.name_frame(address, name))
 
 
-SAID = ("lat", "lon", "altitude"), ("lat", "lon", "altitude"), ("speed", "heading", "climb"), ("flight",)
+ON_AIR = ((3, ("flight",)), (2, ("speed", "heading", "climb")), (0, ("lat", "lon", "altitude")), (1, ("lat", "lon", "altitude")))    # by the place in `called`
 
 
-def from_air(report: Report) -> list[Message]:
-    """The four frames, each with the time it was heard: a second lies between one and the next."""
+def from_air(report: Report, apart: float = 1.0) -> list[Message]:
+    """The four frames, each with the time it was heard, as many seconds apart as is said. None of them says where the flight was before."""
     messages = []
-    for later, said in enumerate(SAID):
-        now = state(report.address, report.at + later) or state(report.address, report.at)
-        frame = called(report.address, report.flight, now)[later]
-        messages.append([Part(STAMP.pack(round(1000 * (report.at + later))), "value", ("at",)), Part(frame[:1], "form"),
+    for step, (which, said) in enumerate(ON_AIR):
+        at = report.at + step * apart
+        frame = called(report.address, report.flight, state(report.address, at) or state(report.address, report.at))[which]
+        messages.append([Part(STAMP.pack(round(1000 * at)), "value", ("at",)), Part(frame[:1], "form"),
                          Part(frame[1:4], "value", ("address",)), Part(frame[4:11], "value", said), Part(frame[11:], "form")])
     return messages
 
@@ -84,6 +92,8 @@ def from_air(report: Report) -> list[Message]:
 def as_json(report: Report) -> list[Message]:
     parts = [Part(b"{", "form")]
     for fact, value in report._asdict().items():
+        if value == ():
+            continue
         written = f'"{value:06X}"' if fact == "address" else json.dumps(value, ensure_ascii=False)
         parts += [Part(b"" if fact == FACTS[0] else b",", "form"), Part(f'"{fact}"'.encode(), "name", (fact,)), Part(b":", "form"),
                   Part(written.encode(), "value", (fact,))]
@@ -98,19 +108,26 @@ def padded(words: str, use: str, *facts: str) -> Message:
 
 
 def as_osc(report: Report) -> list[Message]:
-    """A message for each fact, and last of all when they were so, by which a reader knows that it has them all."""
+    """A message for each fact, and last of all when they were so, by which a reader knows that it has them all.
+
+    A place is one message of two numbers, so that no reader has the new latitude with the old longitude, and a trail one of as many
+    pairs as it has places, each between brackets.
+    """
+    said = [("flight", ",s", [report.flight], [("flight",)]), ("place", ",ff", [report.lat, report.lon], [("lat",), ("lon",)])]
+    said += [(fact, ",f", [getattr(report, fact)], [(fact,)]) for fact in ("altitude", "speed", "heading", "climb")]
+    if report.trail:
+        said.append(("trail", "," + "[ff]" * len(report.trail), [value for place in report.trail for value in place], [("trail",)] * 2 * len(report.trail)))
+    said.append(("at", ",f", [report.at], [("at",)]))
     messages = []
-    for fact in (*FACTS[2:], "at"):
-        value = getattr(report, fact)
-        told = padded(value, "value", fact) if isinstance(value, str) else [Part(struct.pack(">f", value), "value", (fact,))]
-        kind = padded(",s" if isinstance(value, str) else ",f", "form")
-        messages.append([*addressed(report, fact), *kind, *told])
+    for name, kinds, values, facts in said:
+        told = padded(values[0], "value", *facts[0]) if kinds == ",s" else [Part(struct.pack(">f", value), "value", fact) for value, fact in zip(values, facts)]
+        messages.append([*addressed(report, name), *padded(kinds, "form"), *told])
     return messages
 
 
-def addressed(report: Report, fact: str) -> Message:
-    written = f"/{report.address:06X}/{fact}"
-    return [Part(b"/", "form"), Part(written[1:7].encode(), "value", ("address",)), Part(written[7:].encode(), "name", (fact,)),
+def addressed(report: Report, name: str) -> Message:
+    written = f"/{report.address:06X}/{name}"
+    return [Part(b"/", "form"), Part(written[1:7].encode(), "value", ("address",)), Part(written[7:].encode(), "name", (name,)),
             Part(b"\0" * (4 - len(written) % 4), "padding")]
 
 
@@ -124,22 +141,54 @@ def as_bundle(report: Report) -> list[Message]:
 
 # As a FlatBuffer by the schema aircraft.fbs: numbers where a list of offsets says they are, and no name anywhere.
 
+def headed(forms: list[str], left_out: set[int] = frozenset()) -> tuple[bytes, list[int]]:
+    """The list that says how far into its table each field stands, 0 for one that is left out, and those distances."""
+    at, offsets = 4, []
+    for place, form in enumerate(forms):
+        offsets.append(0 if place in left_out else at)
+        at += 0 if place in left_out else struct.calcsize(form)
+    head = struct.pack(f"<{2 + len(forms)}H", 4 + 2 * len(forms), at, *offsets)
+    return head, offsets
+
+
 def as_flatbuffer(report: Report, squawk: int | None = None) -> list[Message]:
-    """The table of an aircraft. With a `squawk` it has a field more than the schema that most readers were made by."""
-    fields = [("f", report.at), ("I", report.address), ("I", 0), *(("f", value) for value in report[3:])]
+    """The table of an aircraft, then its name, then the list of its trail, whose places are each a table of their own.
+
+    With a `squawk` it has a field more than the schema that most readers were made by.
+    """
+    fields = [("f", report.at), ("I", report.address), ("I", "flight"), *(("f", value) for value in report[3:9]), ("I", "trail")]
     if squawk is not None:
         fields.append(("I", squawk))
-    head = struct.pack(f"<{2 + len(fields)}H", 4 + 2 * len(fields), 4 + 4 * len(fields), *(4 + 4 * place for place in range(len(fields))))
+    absent = set() if report.trail else {FACTS.index("trail")}
+    head, offsets = headed([form for form, _ in fields], absent)
     gap = b"\0" * (-len(head) % 4)
     name = report.flight.encode()
+    letters = [Part(struct.pack("<I", len(name)), "form"), Part(name, "value", ("flight",)), Part(b"\0" * (4 - len(name) % 4), "padding")]
+    size = 4 + 4 * (len(fields) - len(absent))
+    follows = {"flight": size, "trail": size + len(whole(letters))}         # how far from the table each thing stands that it only refers to
+
     parts = [Part(struct.pack("<I", 4 + len(gap) + len(head)), "form"), Part(gap, "padding"), Part(head, "form"), Part(struct.pack("<i", len(head)), "form")]
     for place, (form, value) in enumerate(fields):
-        fact = FACTS[place] if place < len(FACTS) else "squawk"
-        if fact == "flight":            # the distance from here to where its letters are
-            parts.append(Part(struct.pack("<I", 4 * (len(fields) - place)), "form"))
+        if place in absent:
+            continue
+        if isinstance(value, str):      # the distance from here to where it is
+            parts.append(Part(struct.pack("<I", follows[value] - offsets[place]), "form"))
         else:
-            parts.append(Part(struct.pack(f"<{form}", value), "value", (fact,)))
-    return [[*parts, Part(struct.pack("<I", len(name)), "form"), Part(name, "value", ("flight",)), Part(b"\0" * (4 - len(name) % 4), "padding")]]
+            parts.append(Part(struct.pack(f"<{form}", value), "value", (FACTS[place] if place < len(FACTS) else "squawk",)))
+    return [[*parts, *letters, *(listed(report.trail) if report.trail else [])]]
+
+
+def listed(trail: tuple[tuple[float, float], ...]) -> Message:
+    """A list of tables: how many there are, how far off each is, the one head that they share, and then the tables."""
+    head, _ = headed(["f", "f"])
+    first = 4 * len(trail) + len(head)                      # from the first of the distances to the first table
+    parts = [Part(struct.pack("<I", len(trail)), "form")]
+    parts += [Part(struct.pack("<I", first + 12 * place - 4 * place), "form") for place in range(len(trail))]
+    parts.append(Part(head, "form"))
+    for place, where in enumerate(trail):
+        parts.append(Part(struct.pack("<i", len(head) + 12 * place), "form"))
+        parts += [Part(struct.pack("<f", value), "value", ("trail",)) for value in where]
+    return parts
 
 
 ENCODINGS: dict[str, Callable[[Report], list[Message]]] = {

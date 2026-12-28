@@ -1,36 +1,47 @@
-"""When a reading is too old: four kinds of it by their age, how far wrong an old place comes, and why an aircraft is not heard."""
+"""When a reading is too old: four kinds of it by their age, how far wrong an old place comes, and why an aircraft is not heard.
+
+What is shown is of whichever flight is silent now, or of the one that was last, so all that is said of it is asked of it in every frame.
+"""
 
 from functools import cache
 from math import cos, hypot, radians, sin, sqrt
 
-from sigil import Graphics, kit
-from sigil.elements import Element, canvas
-from sigil.signals import computed
+from sigil import Frame, Graphics, kit, use_frame
+from sigil.elements import Element, canvas, text
+from sigil.signals import Readable, computed, signal
 
-from feed_doors.country import MAST, ground, horizon
+from feed_doors.country import MAST, ground, heard, horizon
 from feed_doors.drawing import ASH, CELL, FAINT, INK, PAPER, RED, clock, filled, stroked, words
 from feed_doors.flights import state
-from feed_doors.hearing import BELIEVED
+from feed_doors.hearing import BELIEVED, FARTHEST, Aircraft, silent
 
 SPAN = 240.0                            # the seconds that are seen
 LANE = 44
 HOLDS, STRAIGHT = 0x4CC2B6, 0xA3E1F0     # a flight that goes round and round, and one that never turns
 KINDS = {
-    "name": ("Name", "It does not change, so it is good until the sky begins again."),
-    "place": ("Place", "It is carried on by its speed. By then one that goes round is {drift:.1f} miles from there, and three is the least there may be between two."),
-    "height": ("Height", "A climb of 3,000 feet a minute makes a thousand of them, which is what keeps two apart."),
-    "speed": ("Speed", "One that slows down to land loses thirty knots."),
+    "name": ("Name", "It does not change in flight."),
+    "place": ("Place", "It is carried on by the last speed. After 45 s an aircraft in a hold is up to {drift:.1f} miles from there, and two must stay 3 apart."),
+    "height": ("Height", "At 3,000 ft a minute it is 1,000 ft wrong by then, and two must stay 1,000 apart."),
+    "speed": ("Speed", "An aircraft that slows down to land loses 30 knots in that time."),
 }
 
 
-def lanes(sky, now, address: int) -> Element:
+def reason(one: Aircraft, now: float) -> str:
+    """What stands between the mast and where a flight is by now, if anything does."""
+    x, y = one.carried(now)
+    if hypot(x - MAST[0], y - MAST[1]) > horizon(one.feet):
+        return "below the horizon"
+    return "in plain view" if heard(x, y, one.feet) else "behind a hill"
+
+
+def lanes(sky, now, address: Readable[int]) -> Element:
     """A tick for each reading of a flight, solid as long as it is believed and dashed from then on."""
     def draw(pen: Graphics) -> None:
         now()
-        one, left = sky.aircraft.get(address), 0
+        one, left = sky.aircraft.get(address()), 0
         across = lambda at: pen.width - (sky.now - at) * (pen.width - left) / SPAN
         mark = 30 * (int(sky.now) // 30)
-        while mark > sky.now - SPAN:
+        while mark >= max(0, sky.now - SPAN):
             stroked(pen, FAINT, 0.8)
             pen.line(across(mark), 0, across(mark), pen.height - 16)
             if across(mark) < pen.width - 50:
@@ -78,20 +89,20 @@ def drifted() -> Element:
         stroked(pen, RED, 1.2)
         pen.line(field.left, field.y(3), field.right, field.y(3))
         pen.line(field.x(limit), field.y(0), field.x(limit), field.y(3))
-        words(pen, "3 miles: as near as two may come", field.left + 4, field.y(3) - 5, 10, RED)
+        words(pen, "3 miles: no two may be nearer", field.left + 4, field.y(3) - 5, 10, RED)
         words(pen, f"{limit:.0f} s", field.x(limit) + 5, field.y(0.35), 10, RED, 700)
 
-    return kit.figure(kit.chart({"straight on": drift(STRAIGHT, 0, 600), "going round": drift(HOLDS, 100, 600)}, ruled, x=(0, 90), y=(0, 7), marked="going round",
+    return kit.figure(kit.chart({"straight on": drift(STRAIGHT, 0, 600), "in a hold": drift(HOLDS, 100, 600)}, ruled, x=(0, 90), y=(0, 7), marked="in a hold",
                                 x_ticks=(0, 15, 30, 45, 60, 75, 90), y_ticks=(0, 3, 6), height=186),
                       label="How far wrong an old place is", code="x + knots × seconds",
-                      caption="Miles between where it is drawn and where it is, by the seconds since it was heard, at the worst of its way.")
+                      caption="Miles between where it is drawn and where it really is, by the seconds since it was last heard. The worst case along its way.")
 
 
-def section_through(sky, now, address: int) -> Element:
+def section_through(sky, now, address: Readable[int], why: Readable[str]) -> Element:
     """The sky on edge, from the mast toward a flight: the hills, and what is below the straight way past them or below the horizon."""
     def draw(pen: Graphics) -> None:
         now()
-        one, floor_, far, deep = sky.aircraft.get(address), pen.height - 26, 48.0, 13000.0
+        one, floor_, far, deep = sky.aircraft.get(address()), pen.height - 26, FARTHEST, 13000.0
         if one is None or one.feet is None or "place" not in one.times:
             words(pen, "It has not been heard yet", 12, 24, 11.5, ASH)
             return
@@ -122,23 +133,50 @@ def section_through(sky, now, address: int) -> Element:
             stroked(pen, FAINT, 0.8)
             pen.line(0, up(feet), pen.width, up(feet))
             words(pen, f"{feet:,} ft", pen.width - 3, up(feet) - 4, 9.5, ASH, align="right")
-        lost = not one.believed(sky.now)
+        lost = not one.believed("height", sky.now)
         stroked(pen, RED if lost else INK, 1, (4, 3))
         pen.line(1, up(foot), across(away), up(one.feet))
         filled(pen, RED if lost else INK)
         pen.circle(across(away), up(one.feet), 4.5)
-        words(pen, f"{one.name or '?'}, {one.age('place', sky.now):.0f} s old", across(away) + 8, up(one.feet) + 4, 11.5, RED if lost else INK, 700)
-        words(pen, "not heard from below here", across(38), up(1500), 10.5, INK, align="center")
+        words(pen, f"{one.name or '?'}, {one.age('place', sky.now):.0f} s old", across(away) + 8, up(max(one.feet, 5200)) + 4, 11.5, RED if lost else INK, 700)
+        words(pen, "hidden from the mast", across(38), up(700), 10.5, INK, align="center")
 
-    return kit.figure(kit.well(canvas(draw, height=186, width="100%"), padding=0, place="start stretch", background=CELL), label="Why it is silent",
-                      caption=f"The way from the mast to it, on edge. A hill hides what is behind it, and the edge of the world what is far: one at 3,000 feet is lost "
-                              f"{horizon(3000):.0f} miles off, one at 23,000 {horizon(23000):.0f}.")
+    return kit.figure(kit.well(canvas(draw, height=186, width="100%"), padding=0, place="start stretch", background=CELL), label=why,
+                      caption=f"A cut from the mast to the aircraft. Whatever is in the grey is hidden, by a hill or by the curve of the earth. With no hill between, an aircraft at 3,000 ft is lost "
+                              f"at {horizon(3000):.0f} miles, and one at 23,000 ft at {horizon(23000):.0f}.")
 
 
-def section(sky, now, address: int) -> list[Element]:
-    """The ages of a flight that has gone behind the hills, and what they are worth."""
-    age = {kind: computed(lambda kind=kind: (now(), sky.aircraft[address].age(kind, sky.now) if address in sky.aircraft else None)[1]) for kind in KINDS}
-    table = kit.table([(name, computed(lambda kind=kind: "–" if age[kind]() is None else f"{age[kind]():.1f} s"), f"{BELIEVED[kind]:.0f} s", reason.format(drift=dict(drift(HOLDS, 100, 600))[45])) for kind, (name, reason) in KINDS.items()],
-                      heads=("LQA551", "is", "good for", "because"), left=(3,), marked=computed(lambda: 1 if (age["place"]() or 0) > BELIEVED["place"] else None),
-                      grid_template_columns="60px 54px 62px 1fr", )
-    return [kit.columns(table, lanes(sky, now, address), spans=(5, 7)), kit.columns(section_through(sky, now, address), drifted(), spans=(7, 5))]
+def section(sky, now, first: int) -> Element:
+    """The ages of the flight that is silent, and what they are worth. Until one is, and once none is any more, the last of them, which is ``first`` at first."""
+    address = signal(first)
+
+    @use_frame
+    def follow(frame: Frame) -> None:
+        asked = [one for one in sky.seen() if silent(one, sky.now)]
+        if asked and address() not in {one.address for one in asked}:
+            address.set(min(asked, key=lambda one: one.age("height", sky.now)).address)
+
+    def said(say, otherwise: str):
+        """What there is to say of the flight now."""
+        return computed(lambda: (now(), say(one) if (one := sky.aircraft.get(address())) and one.feet is not None and "place" in one.times else otherwise)[1])
+
+    def status(one: Aircraft) -> str:
+        if one.landed:
+            return f"{one.name} has landed."
+        if not silent(one, sky.now):
+            return f"Every flight within {FARTHEST:.0f} miles is heard now. {one.name} was the last that was not."
+        return f"{one.name} is {reason(one, sky.now)} and was last heard {one.age('place', sky.now):.0f} s ago. Nothing announces that: the frames only stop."
+
+    def old(kind: str) -> Readable[bool]:
+        return computed(lambda: (now(), bool(one := sky.aircraft.get(address())) and kind in one.times and not one.believed(kind, sky.now))[1])
+
+    def reading(kind: str) -> Element:
+        late = old(kind)
+        return text(said(lambda one: f"{one.age(kind, sky.now):.1f} s" if kind in one.times else "–", "–"), color=computed(lambda: RED if late() else INK), font_weight=computed(lambda: 700 if late() else 400))
+
+    drifted_by = dict(drift(HOLDS, 100, 600))[45]
+    table = kit.table([(name, reading(kind), "all of its flight" if kind == "name" else f"{BELIEVED[kind]:.0f} s", why.format(drift=drifted_by)) for kind, (name, why) in KINDS.items()],
+                      heads=(said(lambda one: one.name, "–"), "last heard", "good for", "because"), left=(3,), grid_template_columns="70px 74px 96px 1fr")
+    why = said(lambda one: f"{one.name} is {reason(one, sky.now)}" if not one.landed else f"{one.name} has landed", "Nothing is silent yet")
+    return kit.section("When a reading is too old", kit.columns(table, lanes(sky, now, address), spans=(5, 7)), kit.columns(section_through(sky, now, address, why), drifted(), spans=(7, 5)),
+                       index=5, note=said(status, "Nothing is silent yet."))

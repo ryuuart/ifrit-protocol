@@ -1,7 +1,7 @@
 """The frames an aircraft calls out, 112 bits each, made and read: what it is called, where it is, how fast it goes.
 
-A frame is 5 bits of a kind, 3 of an ability, 24 of the aircraft's address, 56 of what is said and 24 of parity. Every aircraft
-sends these many times a minute to whoever listens. Nothing but Python's own library is needed.
+A frame is 5 bits of downlink format, 3 of capability, 24 of the aircraft's address, 56 of what is said and 24 of parity. Every
+aircraft sends these many times a minute to whoever listens: they are Mode S extended squitters, and the whole of it is called ADS-B. Nothing but Python's own library is needed.
 """
 
 from collections.abc import Iterator
@@ -16,9 +16,9 @@ PLACES = 1 << 17                        # how many places a zone is told apart i
 APART = 10.0                            # seconds between an even and an odd frame past which the two are no pair
 
 # The fields of a frame that says a position, each as its name, its first bit and how many it has.
-KIND, ABILITY, ADDRESS, SAID, PARITY = ("kind", 0, 5), ("ability", 5, 3), ("address", 8, 24), ("said", 32, 56), ("parity", 88, 24)
-TYPE, ALTITUDE, FORM, LATITUDE, LONGITUDE = ("type", 32, 5), ("altitude", 40, 12), ("form", 53, 1), ("latitude", 54, 17), ("longitude", 71, 17)
-POSITION = (KIND, ABILITY, ADDRESS, TYPE, ("status", 37, 2), ("antenna", 39, 1), ALTITUDE, ("time", 52, 1), FORM, LATITUDE, LONGITUDE, PARITY)
+FORMAT, CAPABILITY, ADDRESS, SAID, PARITY = ("downlink format", 0, 5), ("capability", 5, 3), ("address", 8, 24), ("said", 32, 56), ("parity", 88, 24)
+TYPE, ALTITUDE, ODD, LATITUDE, LONGITUDE = ("type code", 32, 5), ("altitude", 40, 12), ("CPR format", 53, 1), ("latitude", 54, 17), ("longitude", 71, 17)
+POSITION = (FORMAT, CAPABILITY, ADDRESS, TYPE, ("surveillance status", 37, 2), ("antenna", 39, 1), ALTITUDE, ("time sync", 52, 1), ODD, LATITUDE, LONGITUDE, PARITY)
 
 _STEPS = []
 for _byte in range(256):
@@ -126,7 +126,7 @@ def read(frame: bytes) -> Name | Position | Speed | None:
     if 9 <= kind <= 18:
         height = bits(frame, ALTITUDE)
         return Position(address, 25 * (height >> 5 << 4 | height & 15) - 1000 if height & 16 else None,
-                        bits(frame, FORM), bits(frame, LATITUDE), bits(frame, LONGITUDE))
+                        bits(frame, ODD), bits(frame, LATITUDE), bits(frame, LONGITUDE))
     if kind == 19:
         def signed(first: int, room: int) -> int:
             value = said >> first & (1 << room) - 1

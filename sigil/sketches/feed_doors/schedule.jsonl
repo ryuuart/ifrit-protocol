@@ -5,4 +5,5 @@
 {"flight": "LQA551", "time": "14:20", "from": "Tallinn", "gate": 12}
 {"flight": "NOV642", "time": "14:25", "from": "Tromsø", "gate": 16}
 {"flight": "KTA377", "time": "14:25", "from": "Athens", "gate": 6}
-{"flight": "LQA812", "time": "14:35", "from": "Riga", "gate": 9}
+{"flight": "NOV511", "time": "14:30", "from": "Bergen", "gate": 9}
+{"flight": "LQA812", "time": "14:35", "from": "Riga", "gate": 11}

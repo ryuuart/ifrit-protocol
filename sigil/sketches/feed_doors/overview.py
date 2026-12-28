@@ -1,17 +1,18 @@
 """The hero of the sheet with its labels, and what stands right under it: how many are up there, and what was heard to know it."""
 
 from collections import Counter
+from collections.abc import Callable
 from math import ceil
 
 from sigil import Frame, Graphics, kit, use_frame
-from sigil.elements import Element, box, canvas, text
+from sigil.elements import Element, box, canvas, row, text
 from sigil.feed import Feed
 from sigil.signals import computed, signal
 
 from feed_doors import stage
 from feed_doors.drawing import ASH, FAINT, INK, RED, clock, filled, stroked, words
 from feed_doors.hall import Hall
-from feed_doors.hearing import Sky, checked
+from feed_doors.hearing import Aircraft, Sky, checked
 from feed_doors.reading import unstamped
 
 LABELS = {                              # the flights that are named on the stage, and how far the words stand from each
@@ -23,14 +24,21 @@ def hero(sky: Sky, now, hall: Hall, red: int) -> Element:
     """The stage, and beside four of the aircraft what is known of each and for how long."""
     space = stage.scene(sky, now, hall.drums, hall.moved, hall.lamps, red)
 
-    def known(address: int) -> list[str]:
-        now()
-        one = sky.aircraft.get(address)
-        if one is None or one.feet is None:
-            return ["", ""]
-        return [one.name or f"{address:06X}", f"{one.feet:,.0f} ft  {one.knots:.0f} kt  " + (f"{one.age('place', sky.now):.1f} s ago" if one.believed(sky.now) else f"silent {one.age('place', sky.now):.0f} s")]
+    def known(address: int, say: Callable[[Aircraft], str]):
+        """What is to be said of a flight, or nothing before its height was heard."""
+        return computed(lambda: (now(), say(one) if (one := sky.aircraft.get(address)) and one.feet is not None else "")[1])
 
-    labels = {address: box(text(computed(lambda address=address: known(address)[0]), font_weight=700), text(computed(lambda address=address: known(address)[1]), white_space="pre"),
+    def reading(address: int, kind: str, say: Callable[[Aircraft], str]) -> Element:
+        """One reading, struck through once it is older than it is good for."""
+        return text(known(address, say), classes=["reading", {"old": known(address, lambda one: not one.believed(kind, sky.now))}])
+
+    def heard(one: Aircraft) -> str:
+        age = one.age("place", sky.now)
+        return f"{age:.1f} s ago" if one.believed("place", sky.now) else f"silent {age:.0f} s"
+
+    labels = {address: box(text(known(address, lambda one: one.name or f"{one.address:06X}"), font_weight=700),
+                           row(reading(address, "height", lambda one: f"{one.feet:,.0f} ft"), reading(address, "speed", lambda one: f"{one.knots:.0f} kt"),
+                               text(known(address, heard)), gap=8, white_space="nowrap"),
                            classes="on_air" + (" red" if address == red else "")) for address in LABELS}
     places = signal({})
 
@@ -53,7 +61,52 @@ def hero(sky: Sky, now, hall: Hall, red: int) -> Element:
             stroked(pen, "#f6efdc", 1)
             pen.line(x, y, x + (right if right > 0 else -14), y + down + (0 if down > 20 else 18))
 
-    return box(space, canvas(leads, position="absolute", inset=0), *labels.values(), position="relative", height=820, overflow="hidden")
+    return box(space, canvas(leads, position="absolute", inset=0), *labels.values(), position="relative", height=820, flex_shrink=0, overflow="hidden")
+
+
+def key() -> Element:
+    """What each sign on the stage and on the board stands for."""
+    def bead(pen: Graphics, x: float, size: float = 3.4, color: str = "#d9a441") -> None:
+        filled(pen, color)
+        pen.circle(x, 9, size)
+
+    def beads(pen: Graphics) -> None:
+        for step in range(4):
+            bead(pen, 5 + 11 * step, 2 + 0.5 * step)
+
+    def gap(pen: Graphics) -> None:
+        for x in (4, 13, 37, 46):
+            bead(pen, x, 2.8)
+
+    def model(pen: Graphics) -> None:
+        for x, color in ((12, "#4c9ed6"), (36, "#ffffff")):
+            filled(pen, color)
+            pen.stroke(INK)
+            pen.stroke_width(0.8)
+            pen.stroke_dasharray([])
+            pen.polygon([(x + 10 * a, 9 + 10 * b) for a, b in ((1, 0), (0.75, -0.1), (0.2, -0.1), (-0.25, -0.85), (-0.4, -0.85), (-0.15, -0.1), (-0.75, -0.1), (-0.95, -0.4), (-1, -0.4), (-0.9, 0),
+                                                              (-1, 0.4), (-0.95, 0.4), (-0.75, 0.1), (-0.15, 0.1), (-0.4, 0.85), (-0.25, 0.85), (0.2, 0.1), (0.75, 0.1))])
+
+    def carried(pen: Graphics) -> None:
+        for step in range(7):
+            filled(pen, "#ffffff")
+            pen.stroke(ASH)
+            pen.stroke_width(0.7)
+            pen.stroke_dasharray([])
+            pen.circle(4 + 7 * step, 9, 2)
+
+    def pin(pen: Graphics) -> None:
+        for x, dash in ((14, ()), (32, (3, 2.4))):
+            stroked(pen, "#b07d1e", 2, dash)
+            pen.line(x, 0, x, 18)
+
+    def lamps(pen: Graphics) -> None:
+        bead(pen, 14, 5, "#ffb840")
+        bead(pen, 34, 5, "#4a453d")
+
+    signs = ((beads, "a place heard, every ten seconds"), (gap, "silence"), (model, "believed to be there; no longer"), (carried, "carried on by its last speed"),
+             (pin, "its height; one too old"), (lamps, "flight heard; not heard"))
+    return row(*(row(canvas(draw, width=50, height=18, flex_shrink=0), text(said, classes="caption", white_space="nowrap"), gap=8, align_items="center") for draw, said in signs), gap=22, justify_content="space-between")
 
 
 class Tally:
@@ -112,18 +165,20 @@ def tallied(tally: Tally, now) -> Element:
 
 def summary(port: Feed, sky: Sky, hall: Hall, tally: Tally, now, code: str) -> Element:
     """How many are believed to be there, by how much that came, and the call that hears it."""
-    def believed() -> int:
+    def believed() -> list[Aircraft]:
         now()
-        return sum(one.believed(sky.now) and not one.landed for one in sky.aircraft.values())
+        return [one for one in sky.aircraft.values() if one.believed("place", sky.now) and not one.landed]
+
+    def beyond() -> str:
+        off = [one.name or f"{one.address:06X}" for one in believed() if not stage.within(*one.carried(sky.now))]
+        return f"Of these {len(off)} beyond the table: {', '.join(off)}. " if off else "All of them over the table. "
 
     def oldest() -> str:
-        now()
-        ages = [one.age("place", sky.now) for one in sky.aircraft.values() if one.believed(sky.now) and not one.landed]
-        return f"{max(ages, default=0):.1f} s"
+        return f"{max((one.age('place', sky.now) for one in believed()), default=0):.1f} s"
 
-    lost = computed(lambda: (now(), ", ".join(one.name for one in sky.seen() if not one.believed(sky.now)) or "none")[1])
+    lost = computed(lambda: (now(), ", ".join(one.name for one in sky.seen() if not one.believed("place", sky.now)) or "none")[1])
     return kit.columns(
-        kit.numeral(computed(lambda: f"{believed()}"), label="Aircraft believed to be there", font_size=132, caption=computed(lambda: f"No longer: {lost()}")),
+        kit.numeral(computed(lambda: f"{len(believed())}"), label="Aircraft believed to be there", font_size=132, caption=computed(lambda: f"{beyond()}No longer believed: {lost()}.")),
         kit.output({
             "frames heard": computed(lambda: f"{port.received():,}"),
             "thrown away by their parity": computed(lambda: f"{port.undecodable():,}"),

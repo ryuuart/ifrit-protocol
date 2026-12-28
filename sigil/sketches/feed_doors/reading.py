@@ -12,6 +12,8 @@ from feed_doors import frames
 from feed_doors.frames import APART, Name, Position, Speed, placed
 from feed_doors.writing import FACTS, STAMP, Report
 
+MOTION = "speed", "heading", "climb"
+
 
 def unstamped(raw: bytes) -> tuple[float, bytes]:
     """When a frame was heard, and the frame."""
@@ -41,7 +43,7 @@ class Frames:
     """A report from frames that each hold a part of it, whenever two of them say where the aircraft is."""
 
     def __init__(self) -> None:
-        self.pairs, self.known = Pairs(), dict.fromkeys(FACTS[6:], 0) | {"flight": ""}
+        self.pairs, self.known = Pairs(), dict.fromkeys(MOTION, 0) | {"flight": ""}
 
     def __call__(self, raw: bytes) -> Iterator[Report]:
         at, frame = unstamped(raw)
@@ -55,7 +57,7 @@ class Frames:
                     yield self.report(at, said, where)
 
     def report(self, at: float, said: Position, where: tuple[float, float]) -> Report:
-        return Report(at, said.address, self.known["flight"], *where, said.altitude, *(self.known[fact] for fact in FACTS[6:]))
+        return Report(at, said.address, self.known["flight"], *where, said.altitude, *(self.known[fact] for fact in MOTION))
 
 
 def motion(said: Speed) -> dict[str, float]:
@@ -65,21 +67,29 @@ def motion(said: Speed) -> dict[str, float]:
 def from_json(raw: bytes) -> Report:
     said = json.loads(raw)
     said["address"] = int(said["address"], 16)
+    trail = said.get("trail", ())
+    said["trail"] = tuple(map(tuple, trail))
     return Report(**said)
 
 
 class Gathered:
-    """A report from OSC messages of one value each. It is whole as the time comes, which is sent last."""
+    """A report from OSC messages that each hold one fact. It is whole as the time comes, which is sent last."""
 
     def __init__(self) -> None:
         self.known: dict[str, Any] = {}
 
     def __call__(self, raw: bytes) -> Iterator[Report]:
-        for message in osc(raw):
-            _, address, fact = message.address.split("/")
-            self.known["address"] = int(address, 16)
-            self.known[fact] = message.arguments[0]
-            if fact == "at":        # the last of a report
+        for address, arguments in osc(raw):
+            _, aircraft, name = address.split("/")
+            self.known["address"] = int(aircraft, 16)
+            match name, arguments:
+                case "place", (lat, lon):
+                    self.known |= {"lat": lat, "lon": lon}
+                case "trail", places:
+                    self.known["trail"] = places
+                case fact, (value,) if fact in FACTS:
+                    self.known[fact] = value
+            if name == "at":        # the last of a report
                 yield Report(**self.known)
 
 
@@ -89,9 +99,14 @@ class Table:
     It is read offset by offset, since `sigil.feed` reads JSON and OSC and nothing by a schema.
     """
 
-    def __init__(self, raw: bytes) -> None:
-        self.raw, self.at = raw, struct.unpack_from("<I", raw)[0]
+    def __init__(self, raw: bytes, at: int | None = None) -> None:
+        self.raw, self.at = raw, self.follow(raw, 0) if at is None else at
         self.offsets = self.at - struct.unpack_from("<i", raw, self.at)[0]
+
+    @staticmethod
+    def follow(raw: bytes, at: int) -> int:
+        """Where that is which a distance kept at a place leads to."""
+        return at + struct.unpack_from("<I", raw, at)[0]
 
     def short(self, at: int) -> int:
         return struct.unpack_from("<H", self.raw, at)[0]
@@ -108,13 +123,28 @@ class Table:
         return None if (at := self.find(place)) is None else struct.unpack_from(f"<{form}", self.raw, at)[0]
 
     def text(self, place: int) -> str:
-        at = self.find(place)
-        start = at + struct.unpack_from("<I", self.raw, at)[0] + 4
-        return self.raw[start:start + struct.unpack_from("<I", self.raw, start - 4)[0]].decode()
+        start = self.follow(self.raw, self.find(place)) + 4
+        size = self.long(start - 4)
+        if start + size > len(self.raw):
+            raise ValueError("the text is cut short")
+        return self.raw[start:start + size].decode()
+
+    def long(self, at: int) -> int:
+        return struct.unpack_from("<I", self.raw, at)[0]
+
+    def tables(self, place: int) -> "Iterator[Table]":
+        """A list of tables, or none where it was left out."""
+        if (at := self.find(place)) is not None:
+            start = self.follow(self.raw, at) + 4
+            for item in range(self.long(start - 4)):
+                yield Table(self.raw, self.follow(self.raw, start + 4 * item))
 
 
-def from_buffer(raw: bytes) -> Report:
-    table = Table(raw)
-    at, address = table.number(0), table.number(1, "I")
-    rest = map(table.number, range(3, 9))
-    return Report(at, address, table.text(2), *rest)
+def from_buffer(raw: bytes, table=Table) -> Report:
+    said = table(raw)
+    at, address = said.number(0), said.number(1, "I")
+    rest = map(said.number, range(3, 9))
+    trail = tuple((place.number(0), place.number(1))
+                  for place in said.tables(9))
+    name = said.text(2)
+    return Report(at, address, name, *rest, trail)
