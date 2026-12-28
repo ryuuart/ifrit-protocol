@@ -124,7 +124,7 @@ as large, whatever it was made with.
 
 The sketch never draws finer than its own `pixel_ratio`. Beyond that the picture is
 enlarged, with its pixels blended into one another. A sketch that was told `--pixel-ratio`, `--out FILE` or
-`--syphon NAME` after `--`, or that reads the frame before, draws at that one size whatever the window tells.
+`--syphon` after `--`, or that reads the frame before, draws at that one size whatever the window tells.
 
 What a sketch means in pixels looks otherwise with fewer of them: a hairline, a
 grain or a screen of fine dots is coarser or fainter on a fitted sheet than in its still. Press 1 with Ctrl or Cmd held to see it as
@@ -173,8 +173,9 @@ picture shown is the same either way.
 
 A sketch that publishes says so in its status, as `syphon`, the
 publication's identity. A sketch the window starts is started with
-`--syphon` when the window can read one; a sketch connected to publishes
-if it was run with `--syphon`. The window shows pixels until the
+`--syphon` when the window can read one, for the window alone. A `--syphon` after `--` is said beside
+that, and then the one publication is for other programs too, which are given the whole picture at the sketch's own
+size. A sketch connected to publishes if it was run with `--syphon`. The window shows pixels until the
 renderer has drawn a frame from the publication, then stops asking for
 pixels, and the sketch then reads none back. When the publication goes,
 because the sketch stopped or was started again, the texture's last

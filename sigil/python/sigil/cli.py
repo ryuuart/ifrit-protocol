@@ -79,7 +79,7 @@ def main(arguments: list[str] | None = None) -> int:
         live.add_argument("--no-preview", action="store_true", help="serve no browser preview")
         live.add_argument("--open", action="store_true", help="open the preview in the default browser")
         live.add_argument("--out", help="also keep this PNG up to date with the latest frame")
-        live.add_argument("--syphon", nargs="?", const="", metavar="NAME",
+        live.add_argument("--syphon", nargs="?", const="", action="append", metavar="NAME",
                           help="also offer each frame, as a texture, to the programs on this Mac that read "
                                "Syphon, under NAME or else the sketch's name")
         live.add_argument("--target", default="live", choices=("live", "auto", "cpu", "device"))
@@ -281,7 +281,7 @@ def _watch(options) -> int:
                      f"no window program was found, so open that address in a browser; {_window.how_to_get_one()}")
     # A sketch that is not there is refused before a window opens for it.
     sketchbook.find(options.sketch)
-    said = [("--out", options.out), ("--syphon", options.syphon), ("--target", None if options.target == "live" else options.target),
+    said = [("--out", options.out), *(("--syphon", name) for name in options.syphon or ()), ("--target", None if options.target == "live" else options.target),
             ("--pixel-ratio", options.pixel_ratio), ("--duration", options.duration)]
     print(f"opening {options.sketch} in a window with {program}; if none comes, --no-window serves it at an address for a browser",
           file=sys.stderr)
@@ -329,9 +329,13 @@ def _live(options, advice: str | None = None) -> int:
     hosts = []
     offers = {}
     # What another program or a reader of the file is given is the whole picture, and what the window has the sketch
-    # publish for the window alone may be as small as it is shown there.
-    published = options.syphon is not None and bool(options.syphon or not told_already)
-    if options.syphon is not None:
+    # publish for the window alone may be as small as it is shown there. The window asks for that by one --syphon of its
+    # own with no name, beside whatever the sketch's author asks for.
+    asked = list(options.syphon or ())
+    if told_already and "" in asked:
+        asked.remove("")
+    published = bool(asked)
+    if options.syphon:
         from .host.syphon import Syphon
 
         if options.target not in ("live", "device"):
@@ -339,7 +343,7 @@ def _live(options, advice: str | None = None) -> int:
                   file=sys.stderr)
             return 2
         try:
-            syphon = Syphon(options.syphon or live.session.sketch.name)
+            syphon = Syphon(next((name for name in reversed(asked) if name), live.session.sketch.name))
         except RuntimeError as problem:
             print(f"--syphon: {problem}", file=sys.stderr)
             return 2

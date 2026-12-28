@@ -377,6 +377,7 @@ def test_a_window_opens_for_who_types_the_command_at_a_terminal_and_for_nothing_
         "typed after uv run": ([str(uv), "-c", f"{line}; exit"], {}, opened),
         "with what is said of the sketch": ([*typed, "--target", "cpu", "--pixel-ratio", "2", "--syphon", "--out", "a.png"], {},
                                             f"{opened} -- --out a.png --syphon --target cpu --pixel-ratio 2.0"),
+        "with a name to publish it under": ([*typed, "--syphon", "mine"], {}, f"{opened} -- --syphon mine"),
         "asked for by a script": (["/bin/sh", "-c", f"{line} --window --duration 1; exit"], {}, f"{opened} -- --duration 1.0"),
         "in a script": (["/bin/sh", "-c", f"{line}; exit"], {}, None),
         "in a script under uv run": ([str(uv), "-c", f"/bin/sh -c \"{line}; exit\"; exit"], {}, None),
@@ -517,7 +518,9 @@ def test_a_program_that_named_the_port_is_not_told_the_address(watched, monkeypa
 
 @pytest.mark.parametrize("flags, told", [
     ((), True), (("--syphon",), True), (("--syphon", "mine"), False), (("--out", "frame.png"), False),
-], ids=["pixels", "a publication for the window", "one by name for another program", "a file"])
+    (("--syphon", "--syphon"), False), (("--syphon", "--syphon", "mine"), False),
+], ids=["pixels", "a publication for the window", "one by name for another program", "a file",
+        "one asked for beside that of the window", "one by name beside that of the window"])
 def test_a_view_is_passed_on_where_nobody_else_is_given_the_picture(watched, monkeypatch, tmp_path, flags, told):
     import sigil.host.preview
     import sigil.host.syphon
@@ -535,15 +538,17 @@ def test_a_view_is_passed_on_where_nobody_else_is_given_the_picture(watched, mon
         close = events
 
     view, key = {"type": "view", "pixel_ratio": 0.5}, {"type": "key", "key": "a"}
-    passed = []
+    passed, names = [], []
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sigil.host.syphon, "Syphon", Syphon)
+    monkeypatch.setattr(sigil.host.syphon, "Syphon", lambda name: names.append(name) or Syphon(name))
     monkeypatch.setattr(sigil.host.preview.Preview, "events", lambda self: [view, key], raising=False)
     monkeypatch.setattr(sigil.live, "run", lambda live, host, **more: passed.extend(host.events()))
     monkeypatch.setattr(_leaving, "with_input", threading.Event)
     # As the window starts it.
     watched("--until-eof", "--port", "80", *flags)
     assert passed == ([view, key] if told else [key])
+    # One publication serves both.
+    assert len(names) == ("--syphon" in flags) and (names == ["mine"]) is ("mine" in flags)
     # A publication that nobody but who typed the command could have asked for is another program's.
     passed.clear()
     watched("--no-window", *flags)

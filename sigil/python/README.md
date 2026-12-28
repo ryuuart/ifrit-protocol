@@ -8345,7 +8345,7 @@ A frame has the sketch's own `pixel_ratio` all the same where
 
 - it is a still, a clip or a video, whatever is watched meanwhile;
 - `--pixel-ratio` is said, which then holds at every size;
-- the frames are written with `--out` or published for other programs with `--syphon NAME`,
+- the frames are written with `--out` or published for other programs with `--syphon`, under a name or none,
   which are given the whole picture, and so is `save(path)` at the prompt;
 - the sketch reads the frame before with `previous()`, in anything it shows. A history is of one
   size, and at another it would begin anew.
